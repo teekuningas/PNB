@@ -69,7 +69,6 @@ int main(void)
     rules.referee.batting_players[0].has_pending_run_of_honor = 1;
     rules.referee.wounding_evaluation_active = 1;
     rules.referee.wounding_evaluation_finished = 1;
-    rules.referee.ball_in_third_base_since_pitch = 1;
     rules.referee.homerun_pair_has_pitch = 1;
     rules.half_inning.end_period = 1;
     rules.half_inning.batter_may_leave_home = 1;

@@ -28,3 +28,11 @@ int is_run_of_honor(
     }
     return 0;
 }
+
+int is_displaced_run_of_honor_batter(
+    BaseID displaced_base, BaseID player_original_base, int run_of_honor_scored, int has_pending_run_of_honor
+)
+{
+    return displaced_base == BASE_THIRD && player_original_base == BASE_HOME &&
+           (run_of_honor_scored != 0 || has_pending_run_of_honor != 0);
+}

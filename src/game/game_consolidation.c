@@ -136,15 +136,22 @@ static int enforce_legal_state(
         }
 
         // 4. React to displacement (Panic Run)
-        if (match->players[i].batting.presence.state == PLAYER_STATE_ON_BASE ||
-            match->players[i].batting.presence.state == PLAYER_STATE_LEADING ||
+        // Redirect any player physically on, leading off, or retreating toward a safe haven where
+        // they no longer hold safety — except wounded players or a §42-displaced run-of-honor batter
+        // waiting on a pending fly/ground verdict.
+        int isRetreatingActive =
             (match->players[i].batting.presence.state == PLAYER_STATE_RUNNING &&
-             match->players[i].batting.presence.base_id == BASE_HOME && match->players[i].path.going_forward == 0)) {
+             match->players[i].path.going_forward == 0 &&
+             base_is_safe_haven(match->players[i].batting.presence.base_id) &&
+             referee->batting_players[i].status == PLAYER_STATUS_ACTIVE);
+        if (match->players[i].batting.presence.state == PLAYER_STATE_ON_BASE ||
+            match->players[i].batting.presence.state == PLAYER_STATE_LEADING || isRetreatingActive) {
             BaseID physBase = match->players[i].batting.presence.base_id;
             if (referee->batting_players[i].current_safety_base != physBase) {
                 int isWounded = (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED);
+                int waitingPendingHonor = referee->batting_players[i].has_pending_run_of_honor;
 
-                if (!isWounded) {
+                if (!isWounded && !waitingPendingHonor) {
                     // Player is physically at (or retreating to) a base where they legally have no safety.
                     // They must run forward.
                     run_to_next_base(match, field_positions, i, physBase);

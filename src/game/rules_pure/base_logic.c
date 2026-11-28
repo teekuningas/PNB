@@ -59,32 +59,16 @@ int base_to_int_index(BaseID id)
 
 bool player_is_safe_from_fly(PlayerUnitState state, BaseID current_base, BaseID original_base)
 {
-    // If taking free walk, always safe from fly (rule 36/31?)
+    // §36 / §39: A runner is safe from a caught fly (koppi) only while advancing on a free walk,
+    // or while still settled (ON_BASE / AT_BAT) on their pitch-start base. Leaving that base —
+    // whether still between bases or already arrived at a later base — leaves them vulnerable.
     if (state == PLAYER_STATE_ADVANCING_FREELY) {
         return true;
     }
-
-    // Legacy logic: "if not wound... if ball out of base... its a wound"
-    // "its also wound if the player has arrived the next base already."
-
-    // Player is safe if they are at their original base.
-    // "Mikäli sisäpelaaja on irti pesästä..." -> If off base.
-
-    // If current_base matches original_base, they are safe (haven't advanced past return point).
-    // Note: This logic assumes they can return.
-
-    // Simplified check based on game_analysis.c:
-    // return false (not safe) if they have advanced.
     if (current_base != original_base) {
         return false;
     }
-
-    // If they are physically safe on the original base, they are safe.
-    if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) {
-        return true;
-    }
-
-    return false; // Off base
+    return state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT;
 }
 
 int count_active_batting_players(const PlayerInfo* players)

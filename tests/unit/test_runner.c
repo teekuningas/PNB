@@ -177,6 +177,7 @@ int main(int argc, char* argv[])
     // Rules Runs tests
     RUN_TEST(test_is_regular_run);
     RUN_TEST(test_is_run_of_honor);
+    RUN_TEST(test_is_displaced_run_of_honor_batter);
     RUN_TEST(test_designate_last_batter);
     RUN_TEST(test_is_last_batter_turn_reached);
     RUN_TEST(test_player_has_reached_final_resolution);

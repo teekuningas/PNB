@@ -119,7 +119,6 @@ static void update_initialization_events(
         referee->wounding_evaluation_timer = -1;
         referee->foul_timer = -1;
         referee->foul_state = FOUL_STATE_NONE;
-        referee->ball_in_third_base_since_pitch = 0;
 
         // §32: the in-turn batter may advance from home once the turn's first pitch leaves the hand.
         halfInningState->batter_may_leave_home = 1;
@@ -328,8 +327,28 @@ static void update_wounding_logic(
             referee->wounding_evaluation_active = 0;
             referee->wounding_evaluation_timer = -1;
             for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED ||
-                    referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
+                if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED) {
+                    // §30 / §20(1): if this arriving runner was sharing a base with a
+                    // WOUND_MARKED_DOUBLE occupant while the catch was under evaluation, clear
+                    // their safety so update_safety_status (immediately below) re-processes them
+                    // as a clean arrival and runs standard §20(1)/§42 displacement on the occupant.
+                    BaseID sharedBase = referee->batting_players[i].current_safety_base;
+                    if (base_is_safe_haven(sharedBase) && game->players[i].batting.presence.base_id == sharedBase &&
+                        (game->players[i].batting.presence.state == PLAYER_STATE_ON_BASE ||
+                         game->players[i].batting.presence.state == PLAYER_STATE_AT_BAT)) {
+                        for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
+                            if (j != i && referee->batting_players[j].current_safety_base == sharedBase &&
+                                referee->batting_players[j].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
+                                referee->batting_players[i].current_safety_base = BASE_NONE;
+                                break;
+                            }
+                        }
+                    }
+                    referee->batting_players[i].status = PLAYER_STATUS_ACTIVE;
+                }
+            }
+            for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+                if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
                     referee->batting_players[i].status = PLAYER_STATUS_ACTIVE;
                 }
             }
@@ -378,111 +397,128 @@ static void update_wounding_logic(
 
 static void update_safety_status(const MatchSession* game, RefereeState* referee)
 {
-
-    // Process players in base order (HOME -> FIRST -> SECOND -> THIRD)
-    // This ensures deterministic safety resolution when two players are at the same base.
-    // Lead runners (higher bases at pitch start) are processed first and lose safety.
-    // Rear runners (lower bases at pitch start) are processed last and win safety.
-
-    // Build sorted list of active players by their base_at_pitch_start
-    int sortedPlayers[PLAYERS_IN_TEAM + JOKER_COUNT];
-    int playerCount = 0;
+    // §20: Collect ONLY newly arrived players (settled on a base where they do not yet hold safety)
+    // BEFORE mutating any safety state. Evaluating arrivals against the pre-update snapshot prevents
+    // an existing occupant from re-acquiring safety in the same frame after being displaced by an
+    // overtaken runner with a higher base_at_pitch_start.
+    int arrivals[PLAYERS_IN_TEAM + JOKER_COUNT];
+    int arrivalCount = 0;
 
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         const PlayerInfo* player = &game->players[i];
-        if (player->batting.presence.base_id != BASE_NONE && (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
-                                                              player->batting.presence.state == PLAYER_STATE_AT_BAT)) {
-            sortedPlayers[playerCount++] = i;
+        BaseID physicalBase = player->batting.presence.base_id;
+        if (physicalBase != BASE_NONE && referee->batting_players[i].status != PLAYER_STATUS_OUT &&
+            !(referee->batting_players[i].has_pending_run_of_honor &&
+              referee->batting_players[i].current_safety_base == BASE_NONE) &&
+            (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
+             player->batting.presence.state == PLAYER_STATE_AT_BAT) &&
+            referee->batting_players[i].current_safety_base != physicalBase) {
+            arrivals[arrivalCount++] = i;
         }
     }
 
-    // Sort by base_at_pitch_start (HIGHER bases first: THIRD=3, SECOND=2, FIRST=1, HOME=0)
-    // So lead runners (higher bases) processed first, rear runners processed last and win conflicts
-    for (int i = 0; i < playerCount - 1; i++) {
-        for (int j = i + 1; j < playerCount; j++) {
-            BaseID baseI = referee->batting_players[sortedPlayers[i]].base_at_pitch_start;
-            BaseID baseJ = referee->batting_players[sortedPlayers[j]].base_at_pitch_start;
-            if (baseI < baseJ) { // REVERSED: higher bases first
-                int temp = sortedPlayers[i];
-                sortedPlayers[i] = sortedPlayers[j];
-                sortedPlayers[j] = temp;
+    // Order same-frame arrivals:
+    // 1. Higher destination base first (BASE_HOME_SCORED > THIRD > SECOND > FIRST > HOME), so a
+    //    runner vacating base B by reaching B+1 clears B before another runner arriving at B runs
+    //    displacement or §36 tuplahaava — even when overtaking has inverted base_at_pitch_start.
+    // 2. For a true same-frame tie at the SAME base, higher base_at_pitch_start first so the
+    //    trailing runner runs last and holds safety deterministically.
+    for (int i = 0; i < arrivalCount - 1; i++) {
+        for (int j = i + 1; j < arrivalCount; j++) {
+            int pi = arrivals[i];
+            int pj = arrivals[j];
+            BaseID physI = game->players[pi].batting.presence.base_id;
+            BaseID physJ = game->players[pj].batting.presence.base_id;
+            int swap = 0;
+            if (physI < physJ) {
+                swap = 1;
+            } else if (physI == physJ) {
+                BaseID startI = referee->batting_players[pi].base_at_pitch_start;
+                BaseID startJ = referee->batting_players[pj].base_at_pitch_start;
+                if (startI < startJ) {
+                    swap = 1;
+                }
+            }
+            if (swap) {
+                arrivals[i] = pj;
+                arrivals[j] = pi;
             }
         }
     }
 
-    // 2.5 Safety Acquisition &Displacement
-    // Process in field order (rear runners processed last, win safety conflicts)
-    for (int idx = 0; idx < playerCount; idx++) {
-        int i = sortedPlayers[idx];
+    // 2.5 Safety Acquisition & Displacement (§20 / §36 / §42)
+    for (int idx = 0; idx < arrivalCount; idx++) {
+        int i = arrivals[idx];
         const PlayerInfo* player = &game->players[i];
         BaseID physicalBase = player->batting.presence.base_id;
 
-        // Player is physically at a base (we already filtered for ON_BASE/AT_BAT)
-        // But Referee doesn't recognize them as the controller yet
-        if (referee->batting_players[i].current_safety_base != physicalBase) {
+        // Don't grant safety if wound status is WOUNDED or WOUND_PENDING;
+        // safety was already stripped and must not be restored.
+        int isWounded =
+            (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED ||
+             referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING ||
+             referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE);
 
-            // BUG FIX: Don't grant safety if wound status is WOUNDED or WOUND_PENDING
-            // These statuses mean safety was already stripped and should not be restored
-            int isWounded =
-                (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED ||
-                 referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING ||
-                 referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE);
+        if (!isWounded) {
+            referee->batting_players[i].current_safety_base = physicalBase;
+        }
 
-            if (!isWounded) {
-                // Grant Safety (unless wounded/pending)
-                referee->batting_players[i].current_safety_base = physicalBase;
-            }
+        // Only the four safe havens (HOME..THIRD) have single-occupancy displacement or tuplahaava.
+        // Multiple runners crossing home (BASE_HOME_SCORED) never displace each other.
+        if (!base_is_safe_haven(physicalBase)) {
+            continue;
+        }
 
-            // Check if this arriving player is marked for a wound
-            int isWoundPending = (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING) ||
-                                 (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE) ||
-                                 (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) ||
-                                 (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED) ||
-                                 (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE);
+        // Check if this arriving player is marked for a wound
+        int isWoundPending = (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING) ||
+                             (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE) ||
+                             (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) ||
+                             (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED) ||
+                             (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE);
 
-            if (isWoundPending) {
-                // TUPLAHAAVA LOGIC: Do not displace. Mark existing occupants for Tuplahaava.
-                for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
-                    if (i == j) continue;
+        if (isWoundPending) {
+            // §36 TUPLAHAAVA: Do not displace. Mark existing occupants for Tuplahaava.
+            for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
+                if (i == j) continue;
 
-                    if (referee->batting_players[j].current_safety_base == physicalBase) {
-                        // Found an existing occupant. Mark them for Tuplahaava.
-
-                        // Don't downgrade stricter wound states
-                        // WOUND_MARKED is stricter than WOUND_MARKED_DOUBLE
-                        // WOUND_PENDING is stricter than WOUND_PENDING_DOUBLE
-                        if (referee->batting_players[j].status == PLAYER_STATUS_WOUND_MARKED ||
-                            referee->batting_players[j].status == PLAYER_STATUS_WOUND_PENDING) {
-                            // Keep existing stricter status, don't change
-                            continue;
-                        }
-
-                        // If the timer has already expired (arriving player has pending wound),
-                        // we must immediately set the occupant to pending as well.
-                        if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING ||
-                            referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE ||
-                            referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) {
-                            referee->batting_players[j].status = PLAYER_STATUS_WOUND_PENDING_DOUBLE;
-                        } else {
-                            // Arriving player is still WOUND_MARKED (timer hasn't expired)
-                            // Mark occupant as WOUND_MARKED_DOUBLE so timer knows to treat them as tuplahaava
-                            referee->batting_players[j].status = PLAYER_STATUS_WOUND_MARKED_DOUBLE;
-                        }
-
-                        // Crucial: They KEEP safety for now.
+                if (referee->batting_players[j].current_safety_base == physicalBase) {
+                    // Don't downgrade stricter wound states
+                    if (referee->batting_players[j].status == PLAYER_STATUS_WOUND_MARKED ||
+                        referee->batting_players[j].status == PLAYER_STATUS_WOUND_PENDING) {
+                        continue;
                     }
-                }
-                // Ensure arriving player is marked correctly (normal wound if not already double)
-                if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED) {
-                    // This shouldn't happen, but keep logic simple
-                }
-            } else {
-                // STANDARD LOGIC: Displace old owner (if any)
-                for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
-                    if (i == j) continue;
 
-                    if (referee->batting_players[j].current_safety_base == physicalBase) {
-                        referee->batting_players[j].current_safety_base = BASE_NONE;
+                    // If the timer has already expired (arriving player has pending wound),
+                    // immediately set the occupant to pending as well.
+                    if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING ||
+                        referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE ||
+                        referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) {
+                        referee->batting_players[j].status = PLAYER_STATUS_WOUND_PENDING_DOUBLE;
+                    } else {
+                        referee->batting_players[j].status = PLAYER_STATUS_WOUND_MARKED_DOUBLE;
+                    }
+                    // Occupant keeps safety until tuplahaava resolves.
+                }
+            }
+        } else {
+            // §20(1): Displace prior occupant (last legal arrival holds safety).
+            for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
+                if (i == j) continue;
+
+                if (referee->batting_players[j].current_safety_base == physicalBase) {
+                    referee->batting_players[j].current_safety_base = BASE_NONE;
+                    // §42: If this pitch's run-of-honor batter is displaced off 3rd by an overtaken
+                    // runner arriving legally after them, retire them cleanly to the home side
+                    // without a burn or panic run. (A pending run of honor waits for fair/foul/catch
+                    // resolution in resolve_pending_runs before setting has_scored.)
+                    if (is_displaced_run_of_honor_batter(
+                            physicalBase, referee->batting_players[j].base_at_pitch_start,
+                            referee->batting_players[j].run_of_honor_scored,
+                            referee->batting_players[j].has_pending_run_of_honor
+                        )) {
+                        if (referee->batting_players[j].run_of_honor_scored) {
+                            referee->batting_players[j].has_scored = 1;
+                        }
                     }
                 }
             }
@@ -519,8 +555,13 @@ static void update_force_outs(
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             const PlayerInfo* player = &game->players[i];
 
-            // Only check active players
+            // Only check active players not already retired (§41/§42)
             if (player->batting.presence.base_id == BASE_NONE) continue;
+            if (referee->batting_players[i].has_scored) continue;
+            if (referee->batting_players[i].has_pending_run_of_honor &&
+                referee->batting_players[i].current_safety_base == BASE_NONE) {
+                continue;
+            }
 
             BaseID ballBaseId = (BaseID)ballAtBase;
             BaseID checkBaseId;
@@ -610,9 +651,8 @@ static void update_tuplahaava_logic(
                 }
             } else if (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
                        player->batting.presence.state == PLAYER_STATE_AT_BAT) {
-                // Player is ON_BASE or AT_BAT - check if at source or next base
-                if (currentBase == source || currentBase == next) {
-                    // Tuplahaava player at source/next base should be wounded
+                // Player arrived at a base -> finalize Tuplahaava as WOUNDED
+                if (currentBase != BASE_NONE) {
                     referee->batting_players[i].current_safety_base = BASE_NONE;
                     referee->batting_players[i].status = PLAYER_STATUS_WOUNDED;
                 }
@@ -622,9 +662,8 @@ static void update_tuplahaava_logic(
         // Handle regular WOUND_PENDING (non-tuplahaava) players
         if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING) {
 
-            BaseID source = referee->batting_players[i].base_at_pitch_start;
-            BaseID next = base_get_next(source);
             BaseID currentBase = player->batting.presence.base_id;
+            BaseID next = base_get_next(currentBase);
             // In-between: RUNNING or LEADING (actively between bases)
             // Note: ADVANCING_FREELY is treated like ON_BASE (safe at next base)
             int is_in_between =
@@ -633,15 +672,15 @@ static void update_tuplahaava_logic(
 
             if (is_in_between && ballAtBase != -1) {
                 // Ball at NEXT base -> OUT
-                if (base_to_int_index(next) == ballAtBase) {
+                if (base_to_int_index(next) == ballAtBase || (next == BASE_HOME_SCORED && ballAtBase == 0)) {
                     referee->batting_players[i].status = PLAYER_STATUS_OUT;
-                    record_out_capped(halfInningState, scoreboard, announcement); // §28: never a spurious 4th
+                    record_out_capped(halfInningState, scoreboard, announcement); // §12(1): never a spurious 4th
                     referee->batting_players[i].current_safety_base = BASE_NONE;
                 }
             } else if (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
                        player->batting.presence.state == PLAYER_STATE_AT_BAT) {
-                // Player arrived at base (ON_BASE or AT_BAT) -> finalize as WOUNDED
-                if (currentBase == source || currentBase == next) {
+                // Player arrived at any base (ON_BASE or AT_BAT) -> finalize as WOUNDED
+                if (currentBase != BASE_NONE) {
                     referee->batting_players[i].current_safety_base = BASE_NONE;
                     referee->batting_players[i].status = PLAYER_STATUS_WOUNDED;
                 }
@@ -653,8 +692,8 @@ static void update_tuplahaava_logic(
 // §41/§42: the batting team scores one run. Every scoring path ends in exactly these three writes, and
 // they are the ONLY thing those paths share. What the run then implies is specific to the rule that
 // awarded it and deliberately stays at the call site: which player flag it sets (`has_scored` removes the
-// player; `run_of_honor_scored` leaves them on third), whether it refreshes the batting pool, and the §42
-// overtaking check. Folding those in would need a mode flag per rule — four rules wearing one name.
+// player; `run_of_honor_scored` leaves them on third unless displaced under §42). Folding those in would
+// need a mode flag per rule — four rules wearing one name.
 static void award_run(Scoreboard* scoreboard, HalfInningState* halfInningState, GameEventType* announcement)
 {
     const int battingTeamIndex = get_batting_team_index(scoreboard);
@@ -761,23 +800,8 @@ static void update_runs(
                         award_run(scoreboard, halfInningState, announcement);
 
                         referee->batting_players[i].run_of_honor_scored = 1;
-                        // Do NOT set has_scored=1, as that removes the player. Run of Honor players stay at 3rd.
-
-                        // §42 Overtaking Logic (Check if Kunniajuoksu overtakes someone)
-                        if (game->players[i].batting.presence.base_id == BASE_THIRD) {
-                            int someone_else_has_third_safety = 0;
-                            for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
-                                if (j != i && referee->batting_players[j].current_safety_base == BASE_THIRD) {
-                                    someone_else_has_third_safety = 1;
-                                    break;
-                                }
-                            }
-
-                            if (someone_else_has_third_safety) {
-                                referee->batting_players[i].status = PLAYER_STATUS_OUT;
-                                record_out_capped(halfInningState, scoreboard, announcement); // §28 cap
-                            }
-                        }
+                        // Do NOT set has_scored=1, as that removes the player. Run of Honor players stay at 3rd
+                        // unless an overtaken runner later displaces them off 3rd (§42 in update_safety_status).
                     }
                 }
             }
@@ -910,6 +934,12 @@ static void resolve_pending_runs(
 
                     referee->batting_players[i].run_of_honor_scored = 1;
                     referee->batting_players[i].has_pending_run_of_honor = 0;
+                    // §42: if an overtaken runner already displaced this batter off 3rd while the
+                    // ball was still in flight, retire them cleanly to the home side now that the
+                    // run of honor is confirmed.
+                    if (referee->batting_players[i].current_safety_base != BASE_THIRD) {
+                        referee->batting_players[i].has_scored = 1;
+                    }
                 }
             }
 
@@ -1061,7 +1091,6 @@ static void clear_referee_for_pair_end(
     refereeState->wounding_evaluation_active = 0;
     refereeState->wounding_evaluation_finished = 0;
     refereeState->wounding_evaluation_timer = -1;
-    refereeState->ball_in_third_base_since_pitch = 0;
     refereeState->foul_state = FOUL_STATE_NONE;
     refereeState->foul_timer = -1;
     refereeState->homerun_pair_has_pitch = 0;
@@ -1115,7 +1144,6 @@ static void clear_referee_for_inning_end(
     refereeState->wounding_evaluation_active = 0;
     refereeState->wounding_evaluation_finished = 0;
     refereeState->wounding_evaluation_timer = -1;
-    refereeState->ball_in_third_base_since_pitch = 0;
     refereeState->homerun_pair_has_pitch = 0;
 
     // Sub-state machines (foul + next-pair are done if inning is ending)
@@ -1290,12 +1318,7 @@ void update_referee(
     // 1. Where is the ball?
     int ballAtBase = get_ball_at_base_index(game, fieldPositions);
 
-    // 2. Track if ball has been at 3rd base since pitch started (for run of honor logic)
-    if (ballAtBase == 3) {
-        refereeState->ball_in_third_base_since_pitch = 1;
-    }
-
-    // 2.5 Foul Play & Wounding Logic (Milestone 17)
+    // 2. Foul Play & Wounding Logic (Milestone 17)
     update_foul_play_logic(
         game, fieldPositions, refereeState, halfInningState, &game->events, betweenPitchState, announcement
     );
@@ -1646,7 +1669,6 @@ static void initialize_referee_state(RefereeState* referee)
     referee->wounding_evaluation_active = 0;
     referee->wounding_evaluation_finished = 0;
     referee->wounding_evaluation_timer = -1;
-    referee->ball_in_third_base_since_pitch = 0;
 
     referee->foul_state = FOUL_STATE_NONE;
     referee->foul_timer = -1;

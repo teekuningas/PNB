@@ -136,4 +136,13 @@ int test_pitch_rights_gate_refuses_without_rights(void);
 int test_referee_pitch_rights_lifecycle(void);
 int test_ai_throw_guard_never_emits_too_close_throw(void);
 
+// §20 / §42 overtaking, same-frame arrival ordering, and §36 tuplahaava edge cases
+int test_overtaking_cross_base_same_frame_avoids_false_tuplahaava(void);
+int test_overtaking_same_frame_tie_resolves_deterministically(void);
+int test_displaced_run_of_honor_not_burnt_when_ball_at_home_same_tick(void);
+int test_tactical_drop_after_tuplahaava_arrival_displaces_prior_occupant(void);
+int test_wound_pending_finalizes_after_multi_base_advance(void);
+int test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward(void);
+int test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly(void);
+
 #endif // ALL_CONTRACTS_H

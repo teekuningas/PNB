@@ -35,5 +35,11 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void); // §30/§36 — 
 int test_pitch_rights_requires_home_base_home_round_trip(void); // §24 — strict Home -> Field Base -> Home round-trip
 int test_pitch_rights_earned_during_bunt_putout_survives_next_batter(void); // §24 — Home -> 1st -> Home before Batter 2
 int test_pitch_rights_preserved_on_early_foul_and_revoked_on_third_strike_foul(void); // §24 — foul resets
+int test_general_overtaking_on_second_base(void); // §20 — overtaken runner arriving last holds 2nd safety
+int test_run_of_honor_overtaking_retires_batter_cleanly(void); // §42 — displaced run-of-honor batter retires cleanly
+int test_run_of_honor_overtaking_pending_retires_on_fair_landing(
+    void
+); // §42 — displaced pending run-of-honor retires on fair landing
+int test_earlier_pitch_run_of_honor_runner_displaced_normally(void); // §42/§20 — earlier-pitch runner on 3rd runs home
 
 #endif // ALL_SCENARIOS_H

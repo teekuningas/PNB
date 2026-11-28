@@ -101,6 +101,7 @@ int test_out_of_bounds_protection(void);
 // Rules: runs (rules_pure/rules_runs.c — §41/§42)
 int test_is_regular_run(void);
 int test_is_run_of_honor(void);
+int test_is_displaced_run_of_honor_batter(void);
 
 // Rules: the §12 side change (rules_pure/rules_side_change.c)
 int test_designate_last_batter(void);

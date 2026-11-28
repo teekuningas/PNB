@@ -50,3 +50,40 @@ int test_is_run_of_honor(void)
 
     return TEST_PASSED;
 }
+
+int test_is_displaced_run_of_honor_batter(void)
+{
+    // §42: this pitch's run-of-honor batter (started at HOME, confirmed or pending) displaced at 3rd -> 1
+    ASSERT_EQ(
+        1, is_displaced_run_of_honor_batter(BASE_THIRD, BASE_HOME, 1, 0),
+        "Confirmed run-of-honor batter displaced at 3rd retires cleanly"
+    );
+    ASSERT_EQ(
+        1, is_displaced_run_of_honor_batter(BASE_THIRD, BASE_HOME, 0, 1),
+        "Pending run-of-honor batter displaced at 3rd is recognized"
+    );
+
+    // Runner who remained on 3rd from an EARLIER pitch has base_at_pitch_start == BASE_THIRD -> 0
+    ASSERT_EQ(
+        0, is_displaced_run_of_honor_batter(BASE_THIRD, BASE_THIRD, 1, 0),
+        "Earlier-pitch run-of-honor runner on 3rd must be displaced normally"
+    );
+    ASSERT_EQ(
+        0, is_displaced_run_of_honor_batter(BASE_THIRD, BASE_SECOND, 1, 0),
+        "Runner who started on 2nd is not this pitch's run-of-honor batter"
+    );
+
+    // Displacement on any other base -> 0
+    ASSERT_EQ(
+        0, is_displaced_run_of_honor_batter(BASE_SECOND, BASE_HOME, 1, 0),
+        "Displacement on 2nd base is never a §42 3rd-base retirement"
+    );
+
+    // Neither confirmed nor pending run of honor -> 0
+    ASSERT_EQ(
+        0, is_displaced_run_of_honor_batter(BASE_THIRD, BASE_HOME, 0, 0),
+        "Batter on 3rd with neither confirmed nor pending run of honor does not retire"
+    );
+
+    return TEST_PASSED;
+}

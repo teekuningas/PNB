@@ -42,6 +42,10 @@ static void run_scenario_tests(void)
     RUN_TEST(test_pitch_rights_requires_home_base_home_round_trip);
     RUN_TEST(test_pitch_rights_earned_during_bunt_putout_survives_next_batter);
     RUN_TEST(test_pitch_rights_preserved_on_early_foul_and_revoked_on_third_strike_foul);
+    RUN_TEST(test_general_overtaking_on_second_base);
+    RUN_TEST(test_run_of_honor_overtaking_retires_batter_cleanly);
+    RUN_TEST(test_run_of_honor_overtaking_pending_retires_on_fair_landing);
+    RUN_TEST(test_earlier_pitch_run_of_honor_runner_displaced_normally);
 }
 
 int main(int argc, char* argv[])

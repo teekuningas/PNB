@@ -379,6 +379,35 @@ int state_validator_check(StateInfo* state)
         }
     }
 
+    // Invariant 1b: §20 unique per-base safety outside an active wounding evaluation, and a player
+    // never simultaneously has_scored and status == OUT (§41/§42).
+    if (rules) {
+        if (!rules->referee.wounding_evaluation_active) {
+            int safe_holders[BASE_COUNT] = {0};
+            for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+                BaseID sb_id = rules->referee.batting_players[i].current_safety_base;
+                if (sb_id >= BASE_HOME && sb_id < BASE_COUNT) {
+                    safe_holders[sb_id]++;
+                    if (safe_holders[sb_id] > 1) {
+                        printf(
+                            "\n[STATE ERROR] FATAL: §20 — multiple players hold safety on base %d outside wounding "
+                            "evaluation\n",
+                            (int)sb_id
+                        );
+                        return 0;
+                    }
+                }
+            }
+        }
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            if (rules->referee.batting_players[i].has_scored &&
+                rules->referee.batting_players[i].status == PLAYER_STATUS_OUT) {
+                printf("\n[STATE ERROR] FATAL: player %d has_scored while status is PLAYER_STATUS_OUT\n", i);
+                return 0;
+            }
+        }
+    }
+
     // Invariant 2: Batter Consistency
     int activeBatterCount = 0;
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {

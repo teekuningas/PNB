@@ -40,7 +40,6 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->referee.end_of_inning_timer);
     RULE_VALUE(r->referee.period_transition);
     RULE_VALUE(r->referee.period_transition_winner);
-    RULE_VALUE(r->referee.ball_in_third_base_since_pitch);
     RULE_VALUE(r->referee.homerun_pair_has_pitch);
     RULE_VALUE(r->half_inning.outs);
     RULE_VALUE(r->half_inning.balls);

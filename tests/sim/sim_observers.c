@@ -108,6 +108,23 @@ void invariant_observer_hook(const SimGame* g, void* ctx)
             sim_fail((SimGame*)g, "invariant: player is AT_BAT while referee status is OUT");
             return;
         }
+        if (r->referee.batting_players[i].has_scored && r->referee.batting_players[i].status == PLAYER_STATUS_OUT) {
+            sim_fail((SimGame*)g, "invariant: player has_scored while referee status is OUT");
+            return;
+        }
+    }
+    if (!r->referee.wounding_evaluation_active) {
+        int safe_holders[BASE_COUNT] = {0};
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            BaseID sb_id = r->referee.batting_players[i].current_safety_base;
+            if (sb_id >= BASE_HOME && sb_id < BASE_COUNT) {
+                safe_holders[sb_id]++;
+                if (safe_holders[sb_id] > 1) {
+                    sim_fail((SimGame*)g, "invariant: §20 multiple players hold safety on the same base");
+                    return;
+                }
+            }
+        }
     }
 
     if (!o->initialized) {
@@ -498,8 +515,15 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             }
         }
         if (state == PLAYER_STATE_SCORED && pstate != PLAYER_STATE_SCORED) {
-            o->scored_from_third++;
-            pbp(o, g, r, "runner came home from third — SCORED");
+            // §41 / §26 runs from third land on BASE_HOME_SCORED; §42 run-of-honor overtaking
+            // retires the batter off third with current_safety_base == BASE_NONE (run already
+            // counted on the scoreboard at 3rd-base arrival — do not double-count as from-third).
+            if (r->referee.batting_players[i].current_safety_base == BASE_HOME_SCORED) {
+                o->scored_from_third++;
+                pbp(o, g, r, "runner came home from third — SCORED");
+            } else {
+                pbp(o, g, r, "run-of-honor batter retired off third (§42)");
+            }
         }
         if ((base == BASE_FIRST || base == BASE_SECOND || base == BASE_THIRD) && base > o->furthest_base) {
             o->furthest_base = base;

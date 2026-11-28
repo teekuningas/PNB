@@ -222,7 +222,8 @@ static void advance_runners_on_loose_hit(
         int shouldRun = 1;
         if (i == 0 && rules->half_inning.batter_may_leave_home == 0) continue;
         if (index == -1 || match->players[index].path.going_forward == 1) continue;
-        // don't send a runner into a base interval someone else already occupies.
+        // Tactically avoid sending a second runner into an interval another active runner is still
+        // crossing (one throw to the next base would burn both under §33).
         for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
             BaseID bid = match->players[j].batting.presence.base_id;
             if (bid != BASE_NONE && base_to_int_index(bid) == i && j != index) {

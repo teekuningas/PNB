@@ -71,7 +71,7 @@ typedef struct _RefereePlayerState {
 
     // === CURRENT SAFETY STATUS ===
     BaseID current_safety_base; // Which base has their safety (-1 if none)
-    int has_scored; // Logical scored status (decided by Referee)
+    int has_scored; // Finalized score / §42 run-of-honor retirement (enforced as PLAYER_STATE_SCORED)
     int run_of_honor_scored; // Logical run of honor scored status (decided by Referee)
 
     // === PENDING RUNS (Milestone 17) ===
@@ -103,9 +103,6 @@ typedef struct _RefereeState {
     int end_of_inning_timer; // Timer for end-of-inning transition
     PeriodTransitionType period_transition; // Result of period logic (set at DETECTED→RESETTING)
     int period_transition_winner; // Winner index (valid when period_transition == GAME_OVER)
-
-    // Run of Honor tracking (Homerun Contest)
-    int ball_in_third_base_since_pitch; // Has ball been held at 3rd base by catching team since pitch started
 
     int homerun_pair_has_pitch; // Has at least one pitch been released for current pair
 } RefereeState;

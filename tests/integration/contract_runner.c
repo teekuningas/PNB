@@ -137,6 +137,15 @@ static void run_contract_tests(void)
     RUN_TEST(test_pitch_rights_gate_refuses_without_rights);
     RUN_TEST(test_referee_pitch_rights_lifecycle);
     RUN_TEST(test_ai_throw_guard_never_emits_too_close_throw);
+
+    printf("\n--- §20 / §42 overtaking & §36 tuplahaava edge cases ---\n");
+    RUN_TEST(test_overtaking_cross_base_same_frame_avoids_false_tuplahaava);
+    RUN_TEST(test_overtaking_same_frame_tie_resolves_deterministically);
+    RUN_TEST(test_displaced_run_of_honor_not_burnt_when_ball_at_home_same_tick);
+    RUN_TEST(test_tactical_drop_after_tuplahaava_arrival_displaces_prior_occupant);
+    RUN_TEST(test_wound_pending_finalizes_after_multi_base_advance);
+    RUN_TEST(test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward);
+    RUN_TEST(test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly);
 }
 
 int main(int argc, char* argv[])
