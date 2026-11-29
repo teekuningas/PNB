@@ -44,7 +44,8 @@ typedef enum {
     EVENT_BALL = 6,
     EVENT_INNING_ENDING = 7,
     EVENT_NEXT_PAIR = 8,
-    EVENT_TWO_RUNS_SCORED = 9
+    EVENT_TWO_RUNS_SCORED = 9,
+    EVENT_DECISIVE_RUN = 10
 } GameEventType;
 
 // soundcodes

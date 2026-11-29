@@ -9,6 +9,7 @@
 */
 
 #include "fielder_behaviours.h"
+#include <float.h>
 #include <math.h>
 #include "field.h"
 #include "world.h"
@@ -166,8 +167,8 @@ void rank_players_and_move_them(MatchSession* match)
         }
         // initialize rankedIndices and rankedEvals
         for (i = 0; i < RANKED_FIELDERS_COUNT; i++) {
-            rankedIndices[i] = 0;
-            rankedEvals[i] = 500.0f; // infinity
+            rankedIndices[i] = -1;
+            rankedEvals[i] = FLT_MAX;
         }
         // calculate how long it takes for ball come back down from heights
         time = (float)(-v - sqrt(v * v - 2 * a * s)) / a;

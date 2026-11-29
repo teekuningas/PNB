@@ -9,6 +9,7 @@
 #include "fixtures.h"
 #include "game_setup.h"
 #include "game_consolidation.h"
+#include "engine_tick.h"
 #include "simulate.h"
 #include "ball_flight.h"
 #include "frame_events.h"
@@ -16,8 +17,6 @@
 #include "fielder_behaviours.h"
 #include "referee.h"
 #include "intent_channel.h"
-#include "ingest.h"
-#include "actualize.h"
 #include "action_invocations.h"
 #include <stdlib.h>
 #include <string.h>
@@ -292,44 +291,25 @@ int simulate_frames(ScenarioContext* ctx, int maxFrames)
 
     for (int i = 0; i < maxFrames; i++) {
         // action_invocations() is intentionally omitted here: in this tier the TEST is the producer.
-        // It declares intent straight onto the channel (intent_push), and the INGEST gate
-        // judges and drains it exactly as it would a human's or the AI's.
-        {
-            IngestedCommands ingested = ingest_intents(
-                ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels
-            );
-            actualize(
-                ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ingested,
-                &ctx->state->play_sound_effect
-            );
+        // It declares intent straight onto the channel (intent_push), and engine_tick() runs the exact
+        // production INGEST -> ACTUALIZE -> SIMULATE -> ADJUDICATE -> ENFORCE -> SETTLE -> CLEAR stages.
+        TickOutputs outputs;
+        engine_tick(
+            ctx->state->match, ctx->state->rules, ctx->state->field_positions, ctx->state->team_data,
+            &ctx->state->channels, ctx->state->game_conclusion, &outputs
+        );
+        ctx->state->announcement = outputs.announcement;
+        if (outputs.play_sound_effect != 0) {
+            ctx->state->play_sound_effect = outputs.play_sound_effect;
         }
-        simulate(ctx->state->match, ctx->state->field_positions, &ctx->state->play_sound_effect);
+        ctx->state->tick_facts = outputs.facts;
 
-        // Milestone 14: Rules engine must run after physics to reconcile state
-        GameRulesState* rules = ctx->state->rules;
-        update_referee(
-            ctx->state->match, ctx->state->field_positions, &rules->referee, &rules->half_inning, &rules->between_pitch,
-            &rules->scoreboard, &rules->homerun_contest, &ctx->state->announcement
-        );
-        ConsolidationOutput consolidation_output;
-        consolidation_update(
-            ctx->state->match, ctx->state->field_positions, ctx->state->team_data, ctx->state->game_conclusion, rules,
-            &consolidation_output
-        );
         // Handle screen transition in test context
-        if (consolidation_output.request_screen_change) {
-            ctx->state->screen = consolidation_output.target_screen;
+        if (outputs.consolidation.request_screen_change) {
+            ctx->state->screen = outputs.consolidation.target_screen;
             ctx->state->change_screen = 1;
             ctx->state->updated = 0;
         }
-
-        // Foul Play Reset is now handled by consolidation_update. Manual logic removed.
-
-        // 5. Referee Finalize (RESETTING→NONE transitions)
-        referee_finalize(ctx->state->match, &rules->referee, &rules->between_pitch);
-
-        // Clear transient events for next frame (Critical for correct event loop)
-        clear_frame_events(&ctx->state->match->events);
 
         ctx->currentFrame++;
     }

@@ -25,38 +25,14 @@
 #include "session.h"
 #include "ball.h"
 #include "player.h"
-#include "ingest.h"
 #include "actualize.h"
 #include "action_invocations.h"
 #include "ai/ai_controller.h"
-#include "game_consolidation.h"
-#include "simulate.h"
-#include "frame_events.h"
+#include "engine_tick.h"
 
 #include "game_frame.h"
 #include "../renderer/player_renderer.h" // Include player_renderer.h
 #include "state_validator.h"
-#include "referee.h"
-#include "rules_pure/player_utils.h"
-#include "base_control.h"
-
-static ThirdBaseControl observe_third_base_control(const MatchSession* match, const RefereeState* referee)
-{
-    int runner = get_base_controller(match, referee, BASE_THIRD);
-    if (runner == -1) return THIRD_NO_CONTROLLER;
-    return match->players[runner].batting.presence.state == PLAYER_STATE_ON_BASE ? THIRD_CONTROLLER_ON_BASE
-                                                                                 : THIRD_CONTROLLER_OFF_BASE;
-}
-
-static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
-{
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
-        facts[i] = (PlayerTickFacts){.activity = match->players[i].events,
-                                     .holds_ball = match->ball.holder == i,
-                                     .throw_recovering = match->players[i].fielding.throw_recovery_ticks != 0};
-        match->players[i].events = (PlayerActivityEvents){0};
-    }
-}
 
 // The menu a period's end opens, from why it ended. The session's routing, not the engine's: ENFORCE only says
 // that the game screen is done and which transition finished it.
@@ -133,65 +109,29 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
     );
     ai_update(game, rules, stateInfo->field_positions, stateInfo->ai_controller, &stateInfo->channels);
 
-    // StateInfo is destructured here (the assembly point): each stage receives exactly the
-    // worlds it touches — mutable physical (MatchSession), read-only legal (GameRulesState),
-    // geometry, the tick's input (the channels) and outputs — a signature is its complete
-    // edge list. The client's input memory is not among them: only CONTROL ever names it.
-
-    // 2. INGEST — every controller's declarations, judged against the world as it stands now. After this
-    // line the channels are empty and no intent-shaped thing is left to read; what survives is a local
-    // of this tick, handed to the next stage and gone with the frame.
-    IngestedCommands commands = ingest_intents(game, rules, stateInfo->field_positions, &stateInfo->channels);
-
-    // 3. ACTUALIZE — the engine's own order, whatever order the messages came in.
-    actualize(game, rules, stateInfo->field_positions, &commands, &stateInfo->play_sound_effect);
-
-    // 4. SIMULATE — the physical world takes its step.
-    simulate(game, stateInfo->field_positions, &stateInfo->play_sound_effect);
-
-    int homeward_runs = game->events.homeward_runs_started;
-    TickFacts facts = {
-        .pitch_released = game->events.pitch_released,
-        .homeward_run_started = homeward_runs != 0,
-        .ball_home = ball_is_home(game, stateInfo->field_positions),
-        .third_base_control = observe_third_base_control(game, &rules->referee)
-    };
-    collect_player_facts(game, facts.simulated_players);
-
-    // 5. ADJUDICATE — the referee, the sole legal authority, reads the physical world const and
-    // pronounces what it means.
-    update_referee(
-        stateInfo->match, stateInfo->field_positions, &rules->referee, &rules->half_inning, &rules->between_pitch,
-        &rules->scoreboard, &rules->homerun_contest, &stateInfo->announcement
+    // StateInfo is destructured here (the assembly point): engine_tick receives only the worlds,
+    // config, channels, and per-tick outputs — never controller memory, keys, pause, or menus.
+    TickOutputs outputs;
+    engine_tick(
+        game, rules, stateInfo->field_positions, stateInfo->team_data, &stateInfo->channels, stateInfo->game_conclusion,
+        &outputs
     );
-
-    // 6. ENFORCE — the legal decisions made physical: the burnt and the scored leave the field, the
-    // batting side is asked its questions, and a reset the referee called for is performed. It reads
-    // the legal world const; only the referee writes it.
-    ConsolidationOutput consolidation_output;
-    consolidation_update(
-        game, stateInfo->field_positions, stateInfo->team_data, stateInfo->game_conclusion, rules, &consolidation_output
-    );
-    facts.world_reset = consolidation_output.world_reset;
-    facts.enforcement_completed = consolidation_output.enforcement_completed;
-    facts.homeward_run_started_in_enforcement = game->events.homeward_runs_started > homeward_runs;
-    collect_player_facts(game, facts.enforced_players);
-    stateInfo->tick_facts = facts;
+    stateInfo->announcement = outputs.announcement;
+    if (outputs.play_sound_effect != 0) {
+        stateInfo->play_sound_effect = outputs.play_sound_effect;
+    }
+    stateInfo->tick_facts = outputs.facts;
 
     // Handle screen transition requests from consolidation
-    if (consolidation_output.request_screen_change) {
-        route_menu(menuInfo, consolidation_output.period_transition);
-        stateInfo->screen = consolidation_output.target_screen;
+    if (outputs.consolidation.request_screen_change) {
+        route_menu(menuInfo, outputs.consolidation.period_transition);
+        stateInfo->screen = outputs.consolidation.target_screen;
         stateInfo->change_screen = 1;
         stateInfo->updated = 0;
     }
 
-    // 7. SETTLE — the referee closes the RESETTING→NONE handshake once the resets are done, and
-    // rescans the new physical world to establish its legal tracking.
-    referee_finalize(stateInfo->match, &rules->referee, &rules->between_pitch);
-
     // 8. VALIDATE — capture a snapshot when a pitch is released, then check the state's invariants.
-    if (stateInfo->match->events.pitch_released) {
+    if (outputs.facts.pitch_released) {
         state_validator_capture_snapshot(stateInfo, "PITCH_START");
     }
 
@@ -201,8 +141,6 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
         stateInfo->paused = 1;
     }
 
-    // 9. CLEAR — the frame's events end with the frame.
-    clear_frame_events(&stateInfo->match->events);
     return 1;
 }
 void draw_game_frame(

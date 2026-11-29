@@ -14,6 +14,7 @@
 #include "hutunkeitto_menu.h"
 #include "homerun_contest_menu.h"
 #include "front_menu.h"
+#include "period_summary_menu.h"
 #include "game_over_menu.h"
 #include "help_menu.h"
 #include "menu_helpers.h"
@@ -44,39 +45,11 @@ void update_main_menu(
             reset_menu_for_new_game(menuData, stateInfo);
             break;
         case MENU_ENTRY_INTER_PERIOD:
-            init_batting_order_state(
-                &menuData->batting_order, stateInfo->rules->scoreboard.teams[0].value - 1,
-                stateInfo->rules->scoreboard.teams[0].control, stateInfo
-            );
-            menuData->stage = MENU_STAGE_BATTING_ORDER_1;
-            for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                menuData->pending_game_setup.team1_batting_order[i] = i;
-                menuData->pending_game_setup.team2_batting_order[i] = i;
-            }
-            break;
         case MENU_ENTRY_SUPER_INNING:
-            init_batting_order_state(
-                &menuData->batting_order, stateInfo->rules->scoreboard.teams[0].value - 1,
-                stateInfo->rules->scoreboard.teams[0].control, stateInfo
-            );
-            menuData->stage = MENU_STAGE_BATTING_ORDER_1;
-            for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                menuData->pending_game_setup.team1_batting_order[i] = i;
-                menuData->pending_game_setup.team2_batting_order[i] = i;
-            }
+        case MENU_ENTRY_HOMERUN_CONTEST:
+            init_period_summary_state(&menuData->period_summary, menuInfo->mode, &stateInfo->rules->scoreboard);
+            menuData->stage = MENU_STAGE_PERIOD_SUMMARY;
             break;
-        case MENU_ENTRY_HOMERUN_CONTEST: {
-            int total_picks = (stateInfo->rules->scoreboard.period == 4) ? 10 : 6;
-            int team1_index = stateInfo->rules->scoreboard.teams[0].value - 1;
-            int team2_index = stateInfo->rules->scoreboard.teams[1].value - 1;
-            init_homerun_contest_state(
-                &menuData->homerun1, team1_index, stateInfo->rules->scoreboard.teams[0].control, total_picks
-            );
-            init_homerun_contest_state(
-                &menuData->homerun2, team2_index, stateInfo->rules->scoreboard.teams[1].control, total_picks
-            );
-            menuData->stage = MENU_STAGE_HOMERUN_CONTEST_1;
-        } break;
         case MENU_ENTRY_GAME_OVER:
             menuData->stage = MENU_STAGE_GAME_OVER;
             break;
@@ -174,6 +147,31 @@ void update_main_menu(
             }
         }
         menuData->stage = next_stage;
+        break;
+    }
+    case MENU_STAGE_PERIOD_SUMMARY: {
+        next_stage = update_period_summary_menu(&menuData->period_summary, keyStates);
+        if (next_stage != menuData->stage) {
+            const Scoreboard* sb = &stateInfo->rules->scoreboard;
+            int team1_index = sb->teams[0].value - 1;
+            int team2_index = sb->teams[1].value - 1;
+            menuData->pending_game_setup.team1 = team1_index;
+            menuData->pending_game_setup.team2 = team2_index;
+            menuData->pending_game_setup.team1_control = sb->teams[0].control;
+            menuData->pending_game_setup.team2_control = sb->teams[1].control;
+            if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
+                init_batting_order_state(&menuData->batting_order, team1_index, sb->teams[0].control, stateInfo);
+                for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+                    menuData->pending_game_setup.team1_batting_order[i] = i;
+                    menuData->pending_game_setup.team2_batting_order[i] = i;
+                }
+            } else if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
+                int total_picks = (sb->period == 4) ? 10 : 6;
+                init_homerun_contest_state(&menuData->homerun1, team1_index, sb->teams[0].control, total_picks);
+                init_homerun_contest_state(&menuData->homerun2, team2_index, sb->teams[1].control, total_picks);
+            }
+            menuData->stage = next_stage;
+        }
         break;
     }
     case MENU_STAGE_GAME_OVER: {
@@ -312,6 +310,9 @@ void draw_main_menu(
             &menuData->hutunkeitto, rs, rm, team_data, menuData->pending_game_setup.team1,
             menuData->pending_game_setup.team2
         );
+        break;
+    case MENU_STAGE_PERIOD_SUMMARY:
+        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, rs, rm);
         break;
     case MENU_STAGE_GAME_OVER:
         draw_game_over_menu(conclusion, team_data, num_teams, rs, rm);

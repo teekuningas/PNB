@@ -50,6 +50,25 @@ int test_contest_side_change_starts_from_the_first_pair(void)
     ASSERT_EQ(BASE_HOME, (int)ctx->state->match->players[3].batting.presence.base_id, "at home");
     ASSERT_EQ(BASE_THIRD, (int)ctx->state->match->players[4].batting.presence.base_id, "and its runner is on third");
 
+    // Early bottom-half end (walk-off on pair 2 of 5): pair_index also resets unconditionally to 0
+    // when the inning ends into GAME_OVER (no vestigial mid-range preservation).
+    sb->inning = sb->half_innings_in_period * 2 + 3; // bottom half of round 1
+    sb->teams[0].period3_runs = 0;
+    sb->teams[1].period3_runs = 0;
+    sb->teams[nextBattingTeam].runs = 2;
+    sb->teams[(nextBattingTeam + 1) % 2].runs = 1;
+    ctx->state->rules->homerun_contest.pair_index = 2;
+    referee->end_of_inning_state = END_INNING_STATE_DETECTED;
+    referee->end_of_inning_timer = 200;
+
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "early walk-off leaves SCREEN_GAME");
+    ASSERT_EQ(
+        nextBattingTeam, ctx->state->game_conclusion->winner, "early walk-off populates GameConclusion with the winner"
+    );
+    ASSERT_EQ(0, ctx->state->rules->homerun_contest.pair_index, "pair_index resets to 0 on early contest end too");
+
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

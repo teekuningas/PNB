@@ -301,3 +301,80 @@ int test_free_walk_skips_player_out_or_scored_on_ball_frame(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+/**
+ * Playtest QoL — 3rd-base free walk (*vapaataival*) walk-off clarity:
+ *   1. A period-deciding 3rd-base free walk emits EVENT_DECISIVE_RUN rather than having
+ *      EVENT_INNING_ENDING clobber EVENT_RUN_SCORED on the same tick.
+ *   2. The scorer walks homeward via run_left_point -> home -> home_location instead of
+ *      being sent straight off to the sideline via move_player_out.
+ */
+int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    GameRulesState* r = st->rules;
+    const FieldPositions* fp = st->field_positions;
+
+    // Bottom of the final inning of period 0, tied 1-1: next run wins the period immediately.
+    r->scoreboard.period = 0;
+    r->scoreboard.half_innings_in_period = 4;
+    r->scoreboard.inning = 3; // last half-inning (team 1 batting)
+    r->scoreboard.plays_first = 0;
+    r->scoreboard.teams[0].runs = 1;
+    r->scoreboard.teams[1].runs = 1;
+
+    const int runner = 0;
+    place_runner_at_base(ctx, runner, BASE_THIRD, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+
+    m->free_walk.runner = runner;
+    m->free_walk.from = BASE_THIRD;
+    m->offers.free_walk = 1;
+    r->half_inning.balls = 2;
+
+    intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(2, r->scoreboard.teams[1].runs, "3rd-base free walk scores the winning run");
+    ASSERT_EQ(1, r->half_inning.end_period, "decisive run ends the period");
+    ASSERT_EQ(
+        END_INNING_STATE_DETECTED, (int)r->referee.end_of_inning_state,
+        "period-deciding run enters END_INNING_STATE_DETECTED on the same tick"
+    );
+    ASSERT_EQ(
+        EVENT_DECISIVE_RUN, (int)st->announcement,
+        "period-deciding run must announce EVENT_DECISIVE_RUN rather than being clobbered by EVENT_INNING_ENDING"
+    );
+    ASSERT_EQ(PLAYER_STATE_SCORED, (int)m->players[runner].batting.presence.state, "scorer enters PLAYER_STATE_SCORED");
+    ASSERT_FLOAT_EQ(
+        fp->run_left_point.x, m->players[runner].body.target_location.x, 1e-4f,
+        "3rd-base free-walk scorer walks along the 3rd-to-home path (run_left_point.x), not off the sideline"
+    );
+    ASSERT_FLOAT_EQ(
+        fp->run_left_point.z, m->players[runner].body.target_location.z, 1e-4f,
+        "3rd-base free-walk scorer targets run_left_point.z"
+    );
+
+    // Step through the 200-tick end-of-inning grace window and verify the scorer walks homeward
+    // (never sent out to left_point.x - 5.0f).
+    float min_x = m->players[runner].body.location.x;
+    for (int f = 0; f < 190; f++) {
+        simulate_frames(ctx, 1);
+        if (m->players[runner].body.location.x < min_x) {
+            min_x = m->players[runner].body.location.x;
+        }
+    }
+    ASSERT(
+        min_x > fp->left_point.x - 1.5f,
+        "3rd-base free-walk scorer must never walk off to the sideline (left_point.x - 5)"
+    );
+    ASSERT(
+        m->players[runner].body.location.z > fp->third_base_run.z + 10.0f,
+        "3rd-base free-walk scorer must make clear progress homeward during the grace period"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

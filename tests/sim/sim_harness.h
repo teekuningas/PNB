@@ -96,6 +96,25 @@ int sim_tick(SimGame* g);
  */
 long sim_run_until(SimGame* g, SimPredicate pred, long max_frames);
 
+/**
+ * @brief Apply a between-period menu transition directly to a World (no controllers/StateInfo).
+ *
+ * Mirrors menu_helpers.c::launch_game_from_menu + game_screen.c::load_game_screen_settings for
+ * MENU_ENTRY_INTER_PERIOD, MENU_ENTRY_SUPER_INNING, and MENU_ENTRY_HOMERUN_CONTEST.
+ */
+void sim_apply_period_transition(
+    MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data,
+    MenuMode mode, int super_plays_first
+);
+
+/**
+ * @brief Cross a period boundary cleanly inside a headless SimGame.
+ *
+ * Precondition: g->state->screen == SCREEN_MAIN_MENU and g->menu.mode != MENU_ENTRY_GAME_OVER.
+ * Returns 1 if the game resumed SCREEN_GAME for the next period, 0 otherwise.
+ */
+int sim_advance_period(SimGame* g);
+
 void sim_destroy(SimGame* g);
 
 /* ---- World capture / restore ------------------------------------------- *

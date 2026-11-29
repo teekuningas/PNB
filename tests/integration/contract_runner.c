@@ -146,6 +146,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_wound_pending_finalizes_after_multi_base_advance);
     RUN_TEST(test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward);
     RUN_TEST(test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly);
+
+    printf("\n--- Between-period score summary menu ---\n");
+    RUN_TEST(test_period_summary_menu_transitions);
 }
 
 int main(int argc, char* argv[])

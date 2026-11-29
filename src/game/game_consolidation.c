@@ -118,9 +118,10 @@ static int enforce_legal_state(
 
         // 2. React to SCORE
         if (referee->batting_players[i].has_scored && match->players[i].batting.presence.state != PLAYER_STATE_SCORED) {
+            BaseID scored_from = match->players[i].batting.presence.base_id;
             match->players[i].batting.presence.state = PLAYER_STATE_SCORED;
             match->players[i].batting.presence.base_id = BASE_NONE;
-            move_player_out(match->players, field_positions, i);
+            move_scored_player_home(match->players, field_positions, i, scored_from);
         }
 
         // 3. React to WOUNDED

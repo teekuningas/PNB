@@ -69,7 +69,8 @@ _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
                  tests/integration/contracts/test_contest_foul_contracts.o \
                  tests/integration/contracts/test_koppi_catch_guard.o \
                  tests/integration/contracts/test_pitch_rights_contract.o \
-                 tests/integration/contracts/test_overtaking_contracts.o
+                 tests/integration/contracts/test_overtaking_contracts.o \
+                 tests/integration/contracts/test_period_summary_menu.o
 
 # Simulation test objects (headless AI-vs-AI, drive the real pipeline, live in tests/sim/)
 _OBJ_SIMS = tests/sim/sim_harness.o \
@@ -84,7 +85,9 @@ _OBJ_SIMS = tests/sim/sim_harness.o \
             tests/sim/test_ai_ignores_frame_events.o \
             tests/sim/test_ai_swing_plan_lifecycle.o \
             tests/sim/test_announcements.o \
-            tests/sim/test_screen_writes_nothing.o
+            tests/sim/test_screen_writes_nothing.o \
+            tests/sim/test_whole_match.o \
+            tests/sim/test_world_replay.o
 
 # Scripted-human test objects (headless, drive the REAL action_invocations via scripted KeyStates,
 # live in tests/scripted/). Reuses the sim harness + observers (boot, real rosters, validator).

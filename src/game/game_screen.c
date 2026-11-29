@@ -356,6 +356,9 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
         case EVENT_TWO_RUNS_SCORED:
             msg = i18n_get(STR_HUD_TWO_RUNS);
             break;
+        case EVENT_DECISIVE_RUN:
+            msg = i18n_get(STR_HUD_DECISIVE_RUN);
+            break;
         case EVENT_NONE:
             break;
         }

@@ -29,6 +29,9 @@ int main(void)
     RUN_TEST(test_announcements_do_not_depend_on_the_screen);
     RUN_TEST(test_the_info_line_holds_its_message_while_paused);
     RUN_TEST(test_the_screen_writes_nothing_into_the_world);
+    RUN_TEST(test_whole_match_crosses_all_period_boundaries);
+    RUN_TEST(test_world_only_replay_matches_live_play_byte_for_byte);
+    RUN_TEST(test_world_only_replay_diverges_when_an_intent_is_perturbed);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

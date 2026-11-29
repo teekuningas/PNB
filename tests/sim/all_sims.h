@@ -31,4 +31,11 @@ int test_the_info_line_holds_its_message_while_paused(void);
 // The screen writes nothing into the World, and the World holds no pointers: screened and bare, the same bytes.
 int test_the_screen_writes_nothing_into_the_world(void);
 
+// Whole-match coverage across period boundaries (Period 0 -> Period 1 -> Super Inning -> Contest -> GAME_OVER).
+int test_whole_match_crosses_all_period_boundaries(void);
+
+// World-only replay proof: recorded IntentChannels replay into a bare World via engine_tick with zero controllers.
+int test_world_only_replay_matches_live_play_byte_for_byte(void);
+int test_world_only_replay_diverges_when_an_intent_is_perturbed(void);
+
 #endif /* ALL_SIMS_H */

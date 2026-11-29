@@ -100,6 +100,36 @@ void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positio
     // and move to target takes care of the rest.
     move_to_target(playerInfo, index, &target);
 }
+// Walk a scoring runner home rather than off to the sideline (move_player_out is for outs and wounds):
+// already at home -> straight to their home-circle spot; scoring from 3rd (free walk or §42 run-of-honor
+// retirement) -> along the 3rd-to-home path (run_left_point -> home -> home_location) via body_step.c's
+// PLAYER_STATE_SCORED waypoint chain.
+void move_scored_player_home(
+    PlayerInfo* playerInfo, const FieldPositions* field_positions, int index, BaseID scored_from
+)
+{
+    Vector3D target;
+    playerInfo[index].motion.running = 0;
+    if (scored_from == BASE_HOME_SCORED) {
+        playerInfo[index].path.waypoint = 2;
+        target.x = playerInfo[index].body.home_location.x;
+        target.z = playerInfo[index].body.home_location.z;
+    } else if (scored_from == BASE_THIRD) {
+        if (playerInfo[index].path.waypoint >= 1) {
+            playerInfo[index].path.waypoint = 1;
+            target.x = field_positions->pitch_plate.x;
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS;
+        } else {
+            playerInfo[index].path.waypoint = 0;
+            target.x = field_positions->run_left_point.x;
+            target.z = field_positions->run_left_point.z;
+        }
+    } else {
+        move_player_out(playerInfo, field_positions, index);
+        return;
+    }
+    move_to_target(playerInfo, index, &target);
+}
 // so we have the ranked fielders-array and those are players who are somewhat important in relation
 // to ball's current location and velocity. so its natural that we have those players moving to catch
 // the ball.

@@ -1173,17 +1173,12 @@ void referee_reset_for_new_inning(RefereeState* ref, HalfInningState* his, Betwe
     clear_between_pitch_state(bps);
 }
 
-// A half-inning of the home-run contest starts from its first pair: the counter the last pair left at
-// pair_count goes back to 0 at the side change, by the referee that owns it. (It used to be zeroed inside the
-// physical reset recipe — the one write to the legal world outside the referee.) A counter still inside the
-// range is kept, exactly as before: only an early end reaches the side change with one, and that ends the game
-// through the menu, which starts the next contest from 0 itself.
+// A half-inning of the home-run contest starts from its first pair: the referee resets pair_index
+// to 0 at every contest half-inning end (both side changes within a round and early bottom-half ends).
 static void start_contest_half_inning_at_its_first_pair(HomeRunContestState* hrcs, const Scoreboard* scoreboard)
 {
     if (scoreboard->period < 4) return;
-    if (!(hrcs->pair_index > 0 && hrcs->pair_index < scoreboard->pair_count)) {
-        hrcs->pair_index = 0;
-    }
+    hrcs->pair_index = 0;
 }
 
 // Advance the scoreboard at end-of-inning and determine what period transition occurs.
@@ -1516,7 +1511,8 @@ void update_referee(
                 // Milestone 18: Referee applies rule logic immediately at DETECTED
                 homeRunContestState->pair_index++;
 
-                if (refereeState->end_of_inning_state == END_INNING_STATE_NONE) {
+                if (refereeState->end_of_inning_state == END_INNING_STATE_NONE && *announcement != EVENT_RUN_SCORED &&
+                    *announcement != EVENT_TWO_RUNS_SCORED) {
                     *announcement = EVENT_NEXT_PAIR;
                 }
             }
@@ -1542,7 +1538,12 @@ void update_referee(
         if (wants_inning_end) {
             refereeState->end_of_inning_state = END_INNING_STATE_DETECTED;
             refereeState->end_of_inning_timer = 0;
-            *announcement = EVENT_INNING_ENDING;
+            const int run_announced = (*announcement == EVENT_RUN_SCORED || *announcement == EVENT_TWO_RUNS_SCORED);
+            if (run_announced && halfInningState->end_period == 1) {
+                *announcement = EVENT_DECISIVE_RUN;
+            } else if (!run_announced) {
+                *announcement = EVENT_INNING_ENDING;
+            }
         }
     } else if (endState == END_INNING_STATE_DETECTED) {
         refereeState->end_of_inning_timer++;

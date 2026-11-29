@@ -343,11 +343,10 @@ int test_ui_layout_bounds_finnish_and_english(void)
         const float info_font = 36.0f;
         const float stats_font = 32.0f;
 
-        const StringId hud_msgs[] = {
-            STR_HUD_OUT,          STR_HUD_WOUNDED,       STR_HUD_RUN,       STR_HUD_FOUL,     STR_HUD_STRIKE,
-            STR_HUD_BALL,         STR_HUD_INNING_ENDING, STR_HUD_NEXT_PAIR, STR_HUD_TWO_RUNS, STR_HUD_FREE_WALK_PROMPT,
-            STR_HUD_THROW_TO_BASE
-        };
+        const StringId hud_msgs[] = {STR_HUD_OUT,           STR_HUD_WOUNDED,          STR_HUD_RUN,
+                                     STR_HUD_FOUL,          STR_HUD_STRIKE,           STR_HUD_BALL,
+                                     STR_HUD_INNING_ENDING, STR_HUD_NEXT_PAIR,        STR_HUD_TWO_RUNS,
+                                     STR_HUD_DECISIVE_RUN,  STR_HUD_FREE_WALK_PROMPT, STR_HUD_THROW_TO_BASE};
         for (size_t i = 0; i < sizeof(hud_msgs) / sizeof(hud_msgs[0]); i++) {
             const char* m = i18n_get_for(L, hud_msgs[i]);
             float w = font_atlas_measure_width(&atlas, m, (unsigned int)strlen(m), info_font);
@@ -424,6 +423,35 @@ int test_ui_layout_bounds_finnish_and_english(void)
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 36.0f) < VIRTUAL_WIDTH - 120.0f,
             "game over matchup line fits screen width"
         );
+
+        // 7. Period summary titles and situation lines fit within VIRTUAL_WIDTH - 120 without shrinking
+        const StringId summary_titles[] = {
+            STR_PERIOD_SUMMARY_P1_TITLE, STR_PERIOD_SUMMARY_SUPER_TITLE, STR_PERIOD_SUMMARY_CONTEST_TITLE,
+            STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE
+        };
+        for (size_t i = 0; i < sizeof(summary_titles) / sizeof(summary_titles[0]); i++) {
+            const char* s = i18n_get_for(L, summary_titles[i]);
+            ASSERT(
+                font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 60.0f) < VIRTUAL_WIDTH - 120.0f,
+                "period summary title fits screen width"
+            );
+        }
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PERIOD_SUMMARY_LEADS_FMT), widest_team);
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 42.0f) < VIRTUAL_WIDTH - 120.0f,
+            "period summary leader line fits screen width for widest team"
+        );
+        const StringId summary_situations[] = {
+            STR_PERIOD_SUMMARY_P1_TIED, STR_PERIOD_SUMMARY_SUPER_SITUATION, STR_PERIOD_SUMMARY_CONTEST_SITUATION,
+            STR_PERIOD_SUMMARY_CONTEST_EXTRA_SITUATION
+        };
+        for (size_t i = 0; i < sizeof(summary_situations) / sizeof(summary_situations[0]); i++) {
+            const char* s = i18n_get_for(L, summary_situations[i]);
+            ASSERT(
+                font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 42.0f) < VIRTUAL_WIDTH - 120.0f,
+                "period summary situation line fits screen width"
+            );
+        }
     }
 
     clean_player_data(&state);

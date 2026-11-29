@@ -145,4 +145,7 @@ int test_wound_pending_finalizes_after_multi_base_advance(void);
 int test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward(void);
 int test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly(void);
 
+// Between-period score summary menu
+int test_period_summary_menu_transitions(void);
+
 #endif // ALL_CONTRACTS_H

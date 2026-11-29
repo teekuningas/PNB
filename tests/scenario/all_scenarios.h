@@ -2,6 +2,7 @@
 #define ALL_SCENARIOS_H
 
 int test_runner_scores_from_third(void);
+int test_normal_walkoff_run_announces_decisive_run_and_walks_to_home_circle(void);
 int test_batter_forced_out_at_first(void);
 int test_fly_ball_runner_wounded(void);
 int test_runner_chain_reaction_no_catch(void);
@@ -15,6 +16,9 @@ int test_free_walk_resolution(void);
 int test_free_walk_is_not_offered_to_nobody(void); // §26 — an offer names a player, or there is none
 int test_free_walk_offered_to_running_batter_from_home(void); // §26+§32 — running batter off home gets 1-ball walk
 int test_free_walk_skips_player_out_or_scored_on_ball_frame(void); // ENFORCE order — OUT/SCORED excluded on BALL tick
+int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(
+    void
+); // 3rd-base free walk walk-off emits EVENT_DECISIVE_RUN and walks homeward
 int test_run_of_honor(void); // §42 Kunniajuoksu (Run of Honor)
 int test_run_arrival_before_ball_lands(void); // Regression test for "Lost Run" bug
 int test_run_arrival_before_catch(void); // Pending run voided by catch

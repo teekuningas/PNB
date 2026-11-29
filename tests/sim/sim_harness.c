@@ -16,6 +16,7 @@
 #include "referee.h"
 #include "state_validator.h"
 #include "fill_player_data.h"
+#include "rng.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -163,6 +164,99 @@ long sim_run_until(SimGame* g, SimPredicate pred, long max_frames)
         int alive = sim_tick(g);
         if (!alive && !(pred && pred(g))) return -1;
     }
+}
+
+// Mirror homerun_contest_menu.c's deterministic AI pair selection (top power batters,
+// top speed disjoint runners).
+static void pick_ai_homerun_pairs(const TeamData* team, int pair_count, int out_indices[2][MAX_HOMERUN_PAIRS])
+{
+    for (int r = 0; r < 2; r++) {
+        for (int j = 0; j < MAX_HOMERUN_PAIRS; j++) {
+            out_indices[r][j] = -1;
+        }
+    }
+
+    int counter = 0;
+    int current_index = 0;
+    while (counter < pair_count && current_index < pair_count) {
+        for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT && current_index < pair_count; p++) {
+            if (team->players[p].power == 5 - counter) {
+                out_indices[0][current_index++] = p;
+            }
+        }
+        counter++;
+    }
+
+    counter = 0;
+    current_index = 0;
+    while (counter < pair_count && current_index < pair_count) {
+        for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT && current_index < pair_count; p++) {
+            if (team->players[p].speed == 5 - counter) {
+                int valid = 1;
+                for (int k = 0; k < pair_count; k++) {
+                    if (out_indices[0][k] == p) {
+                        valid = 0;
+                        break;
+                    }
+                }
+                if (valid) out_indices[1][current_index++] = p;
+            }
+        }
+        counter++;
+    }
+}
+
+void sim_apply_period_transition(
+    MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data,
+    MenuMode mode, int super_plays_first
+)
+{
+    Scoreboard* sb = &rules->scoreboard;
+    if (mode == MENU_ENTRY_INTER_PERIOD) {
+        sb->teams[0].batter_order_index = 0;
+        sb->teams[1].batter_order_index = 0;
+    } else if (mode == MENU_ENTRY_SUPER_INNING) {
+        sb->teams[0].batter_order_index = 0;
+        sb->teams[1].batter_order_index = 0;
+        sb->plays_first = super_plays_first;
+    } else if (mode == MENU_ENTRY_HOMERUN_CONTEST) {
+        int pair_count = (sb->period == 4) ? 5 : 3;
+        for (int t = 0; t < 2; t++) {
+            int roster_idx = sb->teams[t].value - 1;
+            pick_ai_homerun_pairs(&team_data[roster_idx], pair_count, sb->teams[t].batter_runner_indices);
+        }
+        sb->pair_count = pair_count;
+        rules->homerun_contest.pair_index = 0;
+    }
+
+    reset_for_new_half_inning(match, field_positions, team_data, rules);
+    referee_reset_for_new_inning(&rules->referee, &rules->half_inning, &rules->between_pitch);
+    initialize_referee(match, &rules->scoreboard, &rules->referee);
+}
+
+int sim_advance_period(SimGame* g)
+{
+    if (!g || g->failed) return 0;
+    if (g->state->screen != SCREEN_MAIN_MENU) return 0;
+    if (g->menu.mode != MENU_ENTRY_INTER_PERIOD && g->menu.mode != MENU_ENTRY_SUPER_INNING &&
+        g->menu.mode != MENU_ENTRY_HOMERUN_CONTEST) {
+        return 0;
+    }
+
+    int super_plays_first = (g->menu.mode == MENU_ENTRY_SUPER_INNING) ? seeded_rand(&g->seed, 2) : 0;
+    sim_apply_period_transition(
+        g->state->match, g->state->rules, g->state->field_positions, g->state->team_data, g->menu.mode,
+        super_plays_first
+    );
+
+    g->state->screen = SCREEN_GAME;
+    g->state->change_screen = 0;
+    g->state->updated = 1;
+    g->state->paused = 0;
+    g->menu.mode = MENU_ENTRY_NORMAL;
+    g->start_inning = g->state->rules->scoreboard.inning;
+    g->start_period = g->state->rules->scoreboard.period;
+    return 1;
 }
 
 void sim_destroy(SimGame* g)

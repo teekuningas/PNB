@@ -31,6 +31,7 @@ typedef enum {
     MENU_STAGE_BATTING_ORDER_1,
     MENU_STAGE_BATTING_ORDER_2,
     MENU_STAGE_HUTUNKEITTO,
+    MENU_STAGE_PERIOD_SUMMARY,
     MENU_STAGE_GAME_OVER,
     MENU_STAGE_HOMERUN_CONTEST_1,
     MENU_STAGE_HOMERUN_CONTEST_2,
@@ -115,6 +116,17 @@ typedef struct {
 typedef struct {
     int page;
 } HelpMenuState;
+
+// Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
+typedef struct {
+    MenuMode entry_mode; // MENU_ENTRY_INTER_PERIOD, MENU_ENTRY_SUPER_INNING, or MENU_ENTRY_HOMERUN_CONTEST
+    int period; // Next period about to begin (1, 2, 4, 6, ...)
+    int team_ids[2]; // Roster indices into StateInfo.team_data (value - 1)
+    int period0_runs[2];
+    int period1_runs[2];
+    int period2_runs[2];
+    int period3_runs[2];
+} PeriodSummaryState;
 
 // State for the home-run contest stages (one per team)
 typedef struct {
@@ -211,6 +223,7 @@ typedef struct MenuData {
     HomerunContestState homerun2;
     CupMenuState cup_menu;
     HelpMenuState help_menu;
+    PeriodSummaryState period_summary;
 } MenuData;
 
 #endif /* MENU_TYPES_H */

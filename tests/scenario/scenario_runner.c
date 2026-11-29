@@ -11,6 +11,7 @@ static void run_scenario_tests(void)
 {
     printf("Running Scenario Tests (Full-Game Simulations)...\n");
     RUN_TEST(test_runner_scores_from_third);
+    RUN_TEST(test_normal_walkoff_run_announces_decisive_run_and_walks_to_home_circle);
     RUN_TEST(test_batter_forced_out_at_first);
     RUN_TEST(test_fly_ball_runner_wounded);
     RUN_TEST(test_runner_chain_reaction_no_catch);
@@ -24,6 +25,7 @@ static void run_scenario_tests(void)
     RUN_TEST(test_free_walk_is_not_offered_to_nobody);
     RUN_TEST(test_free_walk_offered_to_running_batter_from_home);
     RUN_TEST(test_free_walk_skips_player_out_or_scored_on_ball_frame);
+    RUN_TEST(test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home);
     RUN_TEST(test_run_of_honor);
     RUN_TEST(test_run_arrival_before_ball_lands);
     RUN_TEST(test_run_arrival_before_catch);

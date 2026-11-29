@@ -77,21 +77,20 @@ static void declare_batter_choice(const MatchSession* match, const GameRulesStat
     }
 }
 
-// Before the pitch, with the ball home: arm whoever the strategy sends. Both are self-limiting, so
-// neither needs bookkeeping. The batter's command sets runner_commitments.armed[BASE_HOME] when it is
-// actualized, which makes its guard false next frame; an armed runner (who, on 1st/2nd, leads off) is
-// no longer ON_BASE-and-unarmed, so it is not re-commanded.
+// Before the pitch, with the ball home: arm whoever the strategy sends. Both are self-limiting without
+// reading runner_commitments.armed back from the engine: for 1st/2nd, RUN_FORWARD immediately transitions
+// the runner to LEADING so the ON_BASE check stops re-sending on the next frame; for home and 3rd,
+// actualize.c guards on armed[base] == 0 so restating RUN_FORWARD while settled is a repeat-safe no-op.
 static void arm_runners_for_the_pitch(const MatchSession* match, const GameRulesState* rules, IntentChannel* channel)
 {
     const BattingStrategy strategy = batting_strategy_now(match, rules);
-    if (strategy.run_batter == 1 && match->runner_commitments.armed[BASE_HOME] == 0) {
+    if (strategy.run_batter == 1) {
         declare_run(channel, BASE_HOME, RUN_FORWARD);
     }
     if (strategy.run_base_runners == 1) {
         for (int i = 1; i < BASE_COUNT; i++) {
             int index = get_base_controller(match, &rules->referee, (BaseID)i);
-            if (index != -1 && match->players[index].batting.presence.state == PLAYER_STATE_ON_BASE &&
-                match->runner_commitments.armed[i] == 0) {
+            if (index != -1 && match->players[index].batting.presence.state == PLAYER_STATE_ON_BASE) {
                 declare_run(channel, (BaseID)i, RUN_FORWARD);
             }
         }
