@@ -1,7 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <malloc.h>
 #include <math.h>
 
 #include "loadobj.h"
@@ -202,20 +201,20 @@ int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
     }
 
     // All went well, so load the things into the mesh object!
-    meshObj->uFaceCount = uFaceCount;
-    meshObj->uFaceList = uFaceList;
-    meshObj->fPositionIndex = fPositionIndex;
-    meshObj->fNormalIndex = fNormalIndex;
-    meshObj->fColorIndex = fColorIndex;
-    meshObj->fTexCoordIndex = fTexCoordIndex;
-    meshObj->uTexCoordCount = uTexCoordCount;
-    meshObj->uPositionCount = uPositionCount;
+    meshObj->face_count = uFaceCount;
+    meshObj->face_list = uFaceList;
+    meshObj->positions = fPositionIndex;
+    meshObj->normals = fNormalIndex;
+    meshObj->colors = fColorIndex;
+    meshObj->tex_coords = fTexCoordIndex;
+    meshObj->tex_coord_count = uTexCoordCount;
+    meshObj->position_count = uPositionCount;
     if (bNoNormals) {
-        meshObj->uNormalCount = 1;
+        meshObj->normal_count = 1;
     } else {
-        meshObj->uNormalCount = uNormalCount;
+        meshObj->normal_count = uNormalCount;
     }
-    meshObj->uColorCount = 1;
+    meshObj->color_count = 1;
 
     if (objfile != NULL) fclose(objfile);
 

@@ -189,6 +189,14 @@ int main(int argc, char* argv[])
     RUN_TEST(test_rng_split_siblings_are_independent);
     RUN_TEST(test_rng_split_child_stream_is_uniform);
 
+    printf("\n--- Text layout, font atlas, i18n, and UI bounds ---\n");
+    RUN_TEST(test_utf8_decoding_and_validation);
+    RUN_TEST(test_font_atlas_loads_and_covers_nordic_glyphs);
+    RUN_TEST(test_font_atlas_measure_and_chunked_quad_layout);
+    RUN_TEST(test_text_layout_wrap_paragraphs_and_utf8_breaks);
+    RUN_TEST(test_i18n_completeness_and_glyph_coverage);
+    RUN_TEST(test_ui_layout_bounds_finnish_and_english);
+
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);
     printf("Tests failed: %d\n", tests_failed);

@@ -7,9 +7,9 @@
 #include "render.h"
 
 void init_front_menu_state(FrontMenuState* state);
-MenuStage update_front_menu(FrontMenuState* state, KeyStates* keyStates);
+MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates);
 
-// New orthographic-only front menu rendering (background, figures, arrow, text)
+// Orthographic front menu rendering (background, figures, arrow, text)
 void draw_front_menu(const FrontMenuState* state, const RenderState* rs, ResourceManager* rm);
 
 #endif /* FRONT_MENU_H */

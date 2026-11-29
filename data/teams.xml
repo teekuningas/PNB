@@ -1,4 +1,4 @@
-<?xml version="1.0"?>
+<?xml version="1.0" encoding="UTF-8"?>
 <teams>
 	<team id="t1">
 		<team_name>Vankkurit</team_name>
@@ -84,7 +84,7 @@
 				<power>4</power>
 			</player>
 			<player id="p204">
-				<name>Rantajarvi</name>
+				<name>Rantajärvi</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
@@ -99,7 +99,7 @@
 				<power>2</power>
 			</player>
 			<player id="p207">
-				<name>Leevila</name>
+				<name>Leevilä</name>
 				<speed>5</speed>
 				<power>3</power>
 			</player>
@@ -109,7 +109,7 @@
 				<power>4</power>
 			</player>
 			<player id="p209">
-				<name>Viljonpaa</name>
+				<name>Viljonpää</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
@@ -124,7 +124,7 @@
 				<power>1</power>
 			</player>
 			<player id="p212">
-				<name>Jaatelo</name>
+				<name>Jäätelö</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
@@ -154,17 +154,17 @@
 				<power>5</power>
 			</player>
 			<player id="p305">
-				<name>Porhonen</name>
+				<name>Pörhönen</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
 			<player id="p306">
-				<name>Horhonen</name>
+				<name>Hörhönen</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
 			<player id="p307">
-				<name>Sorhonen</name>
+				<name>Sörhönen</name>
 				<speed>3</speed>
 				<power>4</power>
 			</player>
@@ -189,7 +189,7 @@
 				<power>4</power>
 			</player>
 			<player id="p312">
-				<name>Teraksinen</name>
+				<name>Teräksinen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
@@ -229,7 +229,7 @@
 				<power>3</power>
 			</player>
 			<player id="p407">
-				<name>Naatala</name>
+				<name>Näätälä</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
@@ -239,7 +239,7 @@
 				<power>4</power>
 			</player>
 			<player id="p409">
-				<name>Eestilainen</name>
+				<name>Eestiläinen</name>
 				<speed>1</speed>
 				<power>5</power>
 			</player>
@@ -279,7 +279,7 @@
 				<power>4</power>
 			</player>
 			<player id="p504">
-				<name>Kytola</name>
+				<name>Kytölä</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
@@ -294,7 +294,7 @@
 				<power>1</power>
 			</player>
 			<player id="p507">
-				<name>Myllyjarvi</name>
+				<name>Myllyjärvi</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
@@ -304,7 +304,7 @@
 				<power>4</power>
 			</player>
 			<player id="p509">
-				<name>Hirvenystava</name>
+				<name>Hirvenystävä</name>
 				<speed>3</speed>
 				<power>4</power>
 			</player>
@@ -314,7 +314,7 @@
 				<power>5</power>
 			</player>
 			<player id="p511">
-				<name>Leppa-aho</name>
+				<name>Leppä-aho</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
@@ -374,7 +374,7 @@
 				<power>4</power>
 			</player>
 			<player id="p610">
-				<name>Hamara</name>
+				<name>Hämärä</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
@@ -384,14 +384,14 @@
 				<power>2</power>
 			</player>
 			<player id="p612">
-				<name>Myyra</name>
+				<name>Myyrä</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 		</players>
 	</team>
 	<team id="t7">
-		<team_name>Sarma</team_name>
+		<team_name>Särmä</team_name>
 		<players>
 			<player id="p701">
 				<name>Kaarlepoika</name>
@@ -404,7 +404,7 @@
 				<power>4</power>
 			</player>
 			<player id="p703">
-				<name>Tokkonen</name>
+				<name>Tökkönen</name>
 				<speed>5</speed>
 				<power>4</power>
 			</player>
@@ -464,7 +464,7 @@
 				<power>1</power>
 			</player>
 			<player id="p802">
-				<name>Hirvenpaa</name>
+				<name>Hirvenpää</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
@@ -494,7 +494,7 @@
 				<power>3</power>
 			</player>
 			<player id="p808">
-				<name>Janis</name>
+				<name>Jänis</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>

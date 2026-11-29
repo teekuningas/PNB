@@ -53,3 +53,11 @@ Third-party headers vendored under external/ retain their own licenses:
 - external/stb_image.h (v2.28, Sean Barrett):
   Dual-licensed under Public Domain (The Unlicense) or the MIT License.
   See the full license text at the end of external/stb_image.h.
+
+- external/stb_truetype.h (v1.28, Sean Barrett):
+  Dual-licensed under Public Domain (The Unlicense) or the MIT License.
+  See the full license text at the end of external/stb_truetype.h.
+
+- data/fonts/LiberationSerif-Regular.ttf (Liberation Fonts 2.1.5):
+  Licensed under the SIL Open Font License 1.1.
+  See data/fonts/Liberation-OFL.txt for the full license text.

@@ -1,5 +1,8 @@
 #include "team_selection_menu.h"
+#include <string.h>
 #include "display.h"
+#include "font.h"
+#include "i18n.h"
 #include "key_states.h"
 #include "team_data.h"
 #include "render.h"
@@ -28,7 +31,7 @@ void init_team_selection_state(TeamSelectionState* state, int numTeams)
     state->team2_controller = DEFAULT_CONTROLLED_2;
     state->innings = 2; // Default innings
     state->rem = numTeams;
-    state->numTeams = numTeams;
+    state->num_teams = numTeams;
 }
 
 MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates* keyStates, GameSetup* gameSetup)
@@ -45,33 +48,29 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
             state->rem = 3;
         }
         if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer += 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer + 1) % state->rem;
         }
         if (keyStates->released[0][KEY_UP]) {
-            state->pointer -= 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
         if (keyStates->released[0][KEY_1]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_1;
             state->pointer = state->team1;
-            state->rem = state->numTeams;
+            state->rem = state->num_teams;
         }
         if (keyStates->released[0][KEY_2]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_2;
             state->team1_controller = state->pointer;
             state->pointer = DEFAULT_TEAM_2;
-            state->rem = state->numTeams;
+            state->rem = state->num_teams;
         }
         if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer += 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer + 1) % state->rem;
         }
         if (keyStates->released[0][KEY_UP]) {
-            state->pointer -= 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
         }
         break;
     case TEAM_SELECTION_STAGE_TEAM_2:
@@ -86,23 +85,20 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
             state->rem = 3;
             state->pointer = DEFAULT_CONTROLLED_2;
             if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer++;
-                state->pointer = (state->pointer + state->rem) % state->rem;
+                state->pointer = (state->pointer + 1) % state->rem;
             }
         }
         if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer += 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer + 1) % state->rem;
         }
         if (keyStates->released[0][KEY_UP]) {
-            state->pointer -= 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_2:
         if (keyStates->released[0][KEY_1]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_2;
-            state->rem = state->numTeams;
+            state->rem = state->num_teams;
             state->pointer = state->team2;
         }
         if (keyStates->released[0][KEY_2]) {
@@ -112,19 +108,15 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
             state->rem = 3;
         }
         if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer += 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer + 1) % state->rem;
             if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer++;
-                state->pointer = (state->pointer + state->rem) % state->rem;
+                state->pointer = (state->pointer + 1) % state->rem;
             }
         }
         if (keyStates->released[0][KEY_UP]) {
-            state->pointer -= 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
             if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer--;
-                state->pointer = (state->pointer + state->rem) % state->rem;
+                state->pointer = (state->pointer - 1 + state->rem) % state->rem;
             }
         }
         break;
@@ -134,8 +126,7 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
             state->rem = 3;
             state->pointer = state->team2_controller;
             if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer++;
-                state->pointer = (state->pointer + state->rem) % state->rem;
+                state->pointer = (state->pointer + 1) % state->rem;
             }
         }
         if (keyStates->released[0][KEY_2]) {
@@ -155,16 +146,35 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
             return MENU_STAGE_BATTING_ORDER_1;
         }
         if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer += 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer + 1) % state->rem;
         }
         if (keyStates->released[0][KEY_UP]) {
-            state->pointer -= 1;
-            state->pointer = (state->pointer + state->rem) % state->rem;
+            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
         }
         break;
     }
-    return MENU_STAGE_TEAM_SELECTION; // Stay in this stage by default
+    return MENU_STAGE_TEAM_SELECTION;
+}
+
+static float max_team_name_width(const TeamData* teamData, int num_teams, float text_size)
+{
+    float max_w = 0.0f;
+    for (int i = 0; i < num_teams; i++) {
+        float w = get_text_width_2d(teamData[i].name, (unsigned int)strlen(teamData[i].name), text_size);
+        if (w > max_w) max_w = w;
+    }
+    return max_w;
+}
+
+static float max_controller_label_width(float text_size)
+{
+    const char* labels[3] = {i18n_get(STR_PAD_1), i18n_get(STR_PAD_2), i18n_get(STR_AI)};
+    float max_w = 0.0f;
+    for (int i = 0; i < 3; i++) {
+        float w = get_text_width_2d(labels[i], (unsigned int)strlen(labels[i]), text_size);
+        if (w > max_w) max_w = w;
+    }
+    return max_w;
 }
 
 void draw_team_selection_menu(
@@ -172,97 +182,82 @@ void draw_team_selection_menu(
 )
 {
     begin_2d_render(rs);
-    draw_menu_layout_2d(rm, rs);
+    draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
-
-    const float title_y = VIRTUAL_HEIGHT * 0.1f;
-    const float team_name_y = VIRTUAL_HEIGHT * 0.25f;
-    const float options_start_y = VIRTUAL_HEIGHT * 0.35f;
-    const float option_spacing = VIRTUAL_HEIGHT * 0.07f;
-    const float arrow_size = VIRTUAL_HEIGHT * 0.06f;
+    const float title_y = VIRTUAL_HEIGHT * 0.09f;
+    const float team_name_y = VIRTUAL_HEIGHT * 0.23f;
+    const float options_start_y = VIRTUAL_HEIGHT * 0.34f;
+    const float option_spacing = VIRTUAL_HEIGHT * 0.068f;
+    const float arrow_size = VIRTUAL_HEIGHT * 0.055f;
 
     const float column_1_x = VIRTUAL_WIDTH * 0.35f;
     const float column_2_x = VIRTUAL_WIDTH * 0.65f;
 
-    const float title_size = VIRTUAL_HEIGHT * 0.08f;
-    const float subtitle_size = VIRTUAL_HEIGHT * 0.06f;
-    const float text_size = VIRTUAL_HEIGHT * 0.045f;
+    const float title_size = VIRTUAL_HEIGHT * 0.075f;
+    const float subtitle_size = VIRTUAL_HEIGHT * 0.055f;
+    const float text_size = VIRTUAL_HEIGHT * 0.042f;
+    const float arrow_gap = 30.0f;
 
-    // --- Title ---
-    draw_text_2d("Game Setup", center_x, title_y, title_size, TEXT_ALIGN_CENTER, rs);
+    draw_text_2d(i18n_get(STR_SETUP_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
 
-    // --- Team 1 Column ---
-    if (state->state >= TEAM_SELECTION_STAGE_TEAM_1 && state->state < TEAM_SELECTION_STAGE_CONTROL_1) {
-        draw_text_2d("Team 1", column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
-        for (int i = 0; i < state->numTeams; i++) {
-            const char* team_name = teamData[i].name;
-            draw_text_2d(team_name, column_1_x, options_start_y + i * option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-        }
-    }
-
-    // --- Team 1 Controller Column ---
-    if (state->state >= TEAM_SELECTION_STAGE_CONTROL_1 && state->state < TEAM_SELECTION_STAGE_TEAM_2) {
-        draw_text_2d("Controlled by", column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("Pad 1", column_1_x, options_start_y, text_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("Pad 2", column_1_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("AI", column_1_x, options_start_y + 2 * option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-    }
-
-    // --- Team 2 Column ---
-    if (state->state >= TEAM_SELECTION_STAGE_TEAM_2 && state->state < TEAM_SELECTION_STAGE_CONTROL_2) {
-        draw_text_2d("Team 2", column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
-        for (int i = 0; i < state->numTeams; i++) {
-            const char* team_name = teamData[i].name;
-            draw_text_2d(team_name, column_2_x, options_start_y + i * option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-        }
-    }
-
-    // --- Team 2 Controller Column ---
-    if (state->state >= TEAM_SELECTION_STAGE_CONTROL_2 && state->state < TEAM_SELECTION_STAGE_INNINGS) {
-        draw_text_2d("Controlled by", column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("Pad 1", column_2_x, options_start_y, text_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("Pad 2", column_2_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("AI", column_2_x, options_start_y + 2 * option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-    }
-
-    // --- Innings Column ---
-    if (state->state == TEAM_SELECTION_STAGE_INNINGS) {
-        draw_text_2d("Innings", center_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("1", center_x, options_start_y, text_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("2", center_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-        draw_text_2d("4", center_x, options_start_y + 2 * option_spacing, text_size, TEXT_ALIGN_CENTER, rs);
-    }
-
-    // --- Arrow ---
-    float arrow_x = 0;
-    float arrow_y = options_start_y + state->pointer * option_spacing;
+    float arrow_col_x = center_x;
+    float arrow_col_width = 0.0f;
 
     switch (state->state) {
     case TEAM_SELECTION_STAGE_TEAM_1:
+        draw_text_2d(i18n_get(STR_TEAM_1), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+        for (int i = 0; i < state->num_teams; i++) {
+            draw_text_2d(
+                teamData[i].name, column_1_x, options_start_y + (float)i * option_spacing, text_size, TEXT_ALIGN_CENTER
+            );
+        }
+        arrow_col_x = column_1_x;
+        arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
+        break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
-        arrow_x = column_1_x + (VIRTUAL_WIDTH * 0.1f);
+        draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_PAD_1), column_1_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_PAD_2), column_1_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(
+            i18n_get(STR_AI), column_1_x, options_start_y + 2.0f * option_spacing, text_size, TEXT_ALIGN_CENTER
+        );
+        arrow_col_x = column_1_x;
+        arrow_col_width = max_controller_label_width(text_size);
         break;
     case TEAM_SELECTION_STAGE_TEAM_2:
+        draw_text_2d(i18n_get(STR_TEAM_2), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+        for (int i = 0; i < state->num_teams; i++) {
+            draw_text_2d(
+                teamData[i].name, column_2_x, options_start_y + (float)i * option_spacing, text_size, TEXT_ALIGN_CENTER
+            );
+        }
+        arrow_col_x = column_2_x;
+        arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
+        break;
     case TEAM_SELECTION_STAGE_CONTROL_2:
-        arrow_x = column_2_x + (VIRTUAL_WIDTH * 0.1f);
+        draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_PAD_1), column_2_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_PAD_2), column_2_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(
+            i18n_get(STR_AI), column_2_x, options_start_y + 2.0f * option_spacing, text_size, TEXT_ALIGN_CENTER
+        );
+        arrow_col_x = column_2_x;
+        arrow_col_width = max_controller_label_width(text_size);
         break;
     case TEAM_SELECTION_STAGE_INNINGS:
-        arrow_x = center_x + (VIRTUAL_WIDTH * 0.1f);
+        draw_text_2d(i18n_get(STR_INNINGS), center_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+        draw_text_2d("1", center_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
+        draw_text_2d("2", center_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER);
+        draw_text_2d("4", center_x, options_start_y + 2.0f * option_spacing, text_size, TEXT_ALIGN_CENTER);
+        arrow_col_x = center_x;
+        arrow_col_width = get_text_width_2d("4", 1, text_size) + 40.0f;
         break;
     }
 
-    if (arrow_x > 0) {
-        glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/arrow.tga"));
-        glBegin(GL_QUADS);
-        glTexCoord2f(0, 1);
-        glVertex2f(arrow_x, arrow_y);
-        glTexCoord2f(0, 0);
-        glVertex2f(arrow_x, arrow_y + arrow_size);
-        glTexCoord2f(1, 0);
-        glVertex2f(arrow_x + arrow_size, arrow_y + arrow_size);
-        glTexCoord2f(1, 1);
-        glVertex2f(arrow_x + arrow_size, arrow_y);
-        glEnd();
-    }
+    float arrow_x = arrow_col_x + arrow_col_width * 0.5f + arrow_gap;
+    float arrow_y = options_start_y + (float)state->pointer * option_spacing - (arrow_size - text_size) * 0.5f;
+    draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+
+    draw_text_2d(i18n_get(STR_MENU_KEY_HINT), center_x, VIRTUAL_HEIGHT * 0.93f, 24.0f, TEXT_ALIGN_CENTER);
 }

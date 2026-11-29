@@ -1,12 +1,13 @@
 #include "homerun_contest_menu.h"
 #include <stdio.h>
+#include <string.h>
 #include "display.h"
+#include "i18n.h"
 #include "key_states.h"
 #include "team_data.h"
 #include "render.h"
 #include "menu_helpers.h"
 #include "player_utils.h"
-#include <string.h>
 
 void init_homerun_contest_state(HomerunContestState* state, int team_index, int player_control, int choiceCount)
 {
@@ -14,15 +15,25 @@ void init_homerun_contest_state(HomerunContestState* state, int team_index, int 
     state->player_control = player_control;
     state->pointer = 1; // start at first player slot
     state->rem = PLAYERS_IN_TEAM + JOKER_COUNT + 1; // slots + Continue
-    state->choiceCount = choiceCount;
-    state->choiceCounter = 0;
-    // clear previous choices
-    int pairCount = choiceCount / 2;
+    state->choice_count = choiceCount;
+    state->choice_counter = 0;
+    int pair_count = choiceCount / 2;
     for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < pairCount; j++) {
+        for (int j = 0; j < pair_count; j++) {
             state->choices[i][j] = -1;
         }
     }
+}
+
+static void
+finish_homerun_selection(const HomerunContestState* state, MenuStage currentStage, GameSetup* gameSetup, int pair_count)
+{
+    if (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) {
+        memcpy(gameSetup->homerun_choices1, state->choices, sizeof(state->choices));
+    } else {
+        memcpy(gameSetup->homerun_choices2, state->choices, sizeof(state->choices));
+    }
+    gameSetup->homerun_choice_count = pair_count;
 }
 
 // NOTE: This menu does NOT modify batter_order in gameSetup.
@@ -34,87 +45,75 @@ MenuStage update_homerun_contest_menu(
     const TeamData* teamData
 )
 {
-    int pairCount = state->choiceCount / 2;
-
-    // Common logic for finishing a team's selection
-    void finish_selection()
-    {
-        if (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) {
-            memcpy(gameSetup->homerun_choices1, state->choices, sizeof(state->choices));
-        } else {
-            memcpy(gameSetup->homerun_choices2, state->choices, sizeof(state->choices));
-        }
-        gameSetup->homerun_choice_count = pairCount;
-    }
+    int pair_count = state->choice_count / 2;
 
     // AI auto-selection
     if (team_is_ai(state->player_control)) {
-        // first select batters by descending power
-        int counter = 0, currentIndex = 0;
-        // clear slots
+        int counter = 0, current_index = 0;
         for (int i = 0; i < 2; i++)
-            for (int j = 0; j < pairCount; j++)
+            for (int j = 0; j < pair_count; j++)
                 state->choices[i][j] = -1;
-        // batters
-        while (counter < pairCount) {
+
+        // Batters by descending power
+        while (counter < pair_count) {
             for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT; p++) {
-                if (currentIndex == pairCount) break;
+                if (current_index == pair_count) break;
                 if (teamData[state->team_index].players[p].power == 5 - counter) {
-                    state->choices[0][currentIndex++] = p;
+                    state->choices[0][current_index++] = p;
                 }
             }
-            if (currentIndex == pairCount) break;
+            if (current_index == pair_count) break;
             counter++;
         }
-        // runners by descending speed
+
+        // Runners by descending speed
         counter = 0;
-        currentIndex = 0;
-        while (counter < pairCount) {
+        current_index = 0;
+        while (counter < pair_count) {
             for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT; p++) {
-                if (currentIndex == pairCount) break;
+                if (current_index == pair_count) break;
                 if (teamData[state->team_index].players[p].speed == 5 - counter) {
                     int valid = 1;
-                    for (int k = 0; k < pairCount; k++) {
+                    for (int k = 0; k < pair_count; k++) {
                         if (state->choices[0][k] == p) {
                             valid = 0;
                             break;
                         }
                     }
-                    if (valid) state->choices[1][currentIndex++] = p;
+                    if (valid) state->choices[1][current_index++] = p;
                 }
             }
-            if (currentIndex == pairCount) break;
+            if (current_index == pair_count) break;
             counter++;
         }
 
-        finish_selection();
+        finish_homerun_selection(state, currentStage, gameSetup, pair_count);
         return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2 : MENU_STAGE_GO_TO_GAME;
     }
 
-    // Human selection
-    // undo last pick
+    // Human selection: undo last pick
     if (keyStates->released[state->player_control][KEY_1]) {
-        if (state->choiceCounter > 0) {
-            int idx = state->choiceCounter - 1;
-            int row = idx / pairCount;
-            int col = idx % pairCount;
+        if (state->choice_counter > 0) {
+            int idx = state->choice_counter - 1;
+            int row = idx / pair_count;
+            int col = idx % pair_count;
             state->choices[row][col] = -1;
-            state->choiceCounter--;
+            state->choice_counter--;
         }
     }
-    // select or continue
+
+    // Select or continue
     if (keyStates->released[state->player_control][KEY_2]) {
-        if (state->pointer == 0) { // "Continue" selected
-            if (state->choiceCounter >= state->choiceCount) {
-                finish_selection();
+        if (state->pointer == 0) {
+            if (state->choice_counter >= state->choice_count) {
+                finish_homerun_selection(state, currentStage, gameSetup, pair_count);
                 return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2
                                                                       : MENU_STAGE_GO_TO_GAME;
             }
-        } else if (state->choiceCounter < state->choiceCount) { // Player selected
-            // validate no duplicate
+        } else if (state->choice_counter < state->choice_count) {
             int valid = 1;
             for (int r = 0; r < 2; r++) {
-                for (int c = 0; c < pairCount; c++) {
+                for (int c = 0; c < pair_count; c++) {
                     if (state->choices[r][c] == state->pointer - 1) {
                         valid = 0;
                         break;
@@ -123,15 +122,15 @@ MenuStage update_homerun_contest_menu(
                 if (!valid) break;
             }
             if (valid) {
-                int idx = state->choiceCounter;
-                int row = idx / pairCount;
-                int col = idx % pairCount;
+                int idx = state->choice_counter;
+                int row = idx / pair_count;
+                int col = idx % pair_count;
                 state->choices[row][col] = state->pointer - 1;
-                state->choiceCounter++;
+                state->choice_counter++;
             }
         }
     }
-    // navigate cursor
+
     if (keyStates->released[state->player_control][KEY_DOWN]) {
         state->pointer = (state->pointer + 1) % state->rem;
     }
@@ -139,7 +138,6 @@ MenuStage update_homerun_contest_menu(
         state->pointer = (state->pointer + state->rem - 1) % state->rem;
     }
 
-    // stay in current stage
     return currentStage;
 }
 
@@ -147,102 +145,86 @@ void draw_homerun_contest_menu(
     const HomerunContestState* state, const RenderState* rs, ResourceManager* rm, const TeamData* teams
 )
 {
-    if (state->player_control == 2) return; // nothing to draw for AI
+    if (state->player_control == 2) return;
 
     begin_2d_render(rs);
-    draw_menu_layout_2d(rm, rs);
+    draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.05f;
-    const float subtitle_y = VIRTUAL_HEIGHT * 0.12f;
+    const float subtitle_y = VIRTUAL_HEIGHT * 0.13f;
     const float headers_y = VIRTUAL_HEIGHT * 0.22f;
-    const float list_start_y = VIRTUAL_HEIGHT * 0.27f;
-    const float option_spacing = VIRTUAL_HEIGHT * 0.045f;
-    const float continue_y = VIRTUAL_HEIGHT * 0.9f;
+    const float list_start_y = VIRTUAL_HEIGHT * 0.28f;
+    const float option_spacing = VIRTUAL_HEIGHT * 0.044f;
+    const float continue_y = VIRTUAL_HEIGHT * 0.855f;
 
     const float title_size = VIRTUAL_HEIGHT * 0.06f;
-    const float subtitle_size = VIRTUAL_HEIGHT * 0.05f;
+    const float subtitle_size = VIRTUAL_HEIGHT * 0.048f;
     const float text_size = VIRTUAL_HEIGHT * 0.035f;
     const float arrow_size = VIRTUAL_HEIGHT * 0.05f;
 
-    const float col_number_x = VIRTUAL_WIDTH * 0.15f;
-    const float col_name_x = VIRTUAL_WIDTH * 0.25f;
-    const float col_speed_x = VIRTUAL_WIDTH * 0.55f;
-    const float col_power_x = VIRTUAL_WIDTH * 0.65f;
-    const float col_choice_x = VIRTUAL_WIDTH * 0.75f;
+    const float col_number_x = VIRTUAL_WIDTH * 0.12f;
+    const float col_name_x = VIRTUAL_WIDTH * 0.18f;
+    const float col_speed_center_x = VIRTUAL_WIDTH * 0.50f;
+    const float col_power_center_x = VIRTUAL_WIDTH * 0.61f;
+    const float col_choice_x = VIRTUAL_WIDTH * 0.70f;
+    const float name_max_width = (col_speed_center_x - 80.0f) - col_name_x;
 
-    // --- Title and Subtitle ---
-    draw_text_2d("Homerun Contest Setup", center_x, title_y, title_size, TEXT_ALIGN_CENTER, rs);
-    draw_text_2d(teams[state->team_index].name, center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
+    draw_text_2d(i18n_get(STR_HOMERUN_CONTEST_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
+    draw_text_2d(teams[state->team_index].name, center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
 
-    // --- Column Headers ---
-    draw_text_2d("Name", col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
-    draw_text_2d("Speed", col_speed_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
-    draw_text_2d("Power", col_power_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
-    draw_text_2d("Role", col_choice_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
+    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_COL_POWER), col_power_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_COL_ROLE), col_choice_x, headers_y, text_size, TEXT_ALIGN_LEFT);
 
-    // --- Player List ---
     int total_players = PLAYERS_IN_TEAM + JOKER_COUNT;
     for (int i = 0; i < total_players; i++) {
-        float current_y = list_start_y + i * option_spacing;
+        float current_y = list_start_y + (float)i * option_spacing;
 
-        // Number/Joker
-        char num_str[4];
+        char num_str[8];
         if (i < PLAYERS_IN_TEAM) {
-            sprintf(num_str, "%d", i + 1);
+            snprintf(num_str, sizeof(num_str), "%d.", i + 1);
         } else {
-            sprintf(num_str, "J");
+            snprintf(num_str, sizeof(num_str), "%s", i18n_get(STR_JOKER_SHORT));
         }
-        draw_text_2d(num_str, col_number_x, current_y, text_size, TEXT_ALIGN_LEFT, rs);
+        draw_text_2d(num_str, col_number_x, current_y, text_size, TEXT_ALIGN_LEFT);
 
-        // Name
         const char* name = teams[state->team_index].players[i].name;
-        draw_text_2d(name, col_name_x, current_y, text_size, TEXT_ALIGN_LEFT, rs);
+        draw_text_2d_fit(name, col_name_x, current_y, name_max_width, text_size, TEXT_ALIGN_LEFT);
 
-        // Speed
         char stat_str[16];
         snprintf(stat_str, sizeof(stat_str), "%d", teams[state->team_index].players[i].speed);
-        draw_text_2d(stat_str, col_speed_x, current_y, text_size, TEXT_ALIGN_LEFT, rs);
+        draw_text_2d(stat_str, col_speed_center_x, current_y, text_size, TEXT_ALIGN_CENTER);
 
-        // Power
         snprintf(stat_str, sizeof(stat_str), "%d", teams[state->team_index].players[i].power);
-        draw_text_2d(stat_str, col_power_x, current_y, text_size, TEXT_ALIGN_LEFT, rs);
+        draw_text_2d(stat_str, col_power_center_x, current_y, text_size, TEXT_ALIGN_CENTER);
 
-        // Chosen Role (Batter/Runner)
         for (int r = 0; r < 2; r++) {
-            for (int c = 0; c < state->choiceCount / 2; c++) {
+            for (int c = 0; c < state->choice_count / 2; c++) {
                 if (state->choices[r][c] == i) {
-                    char role_str[24]; // Buffer for "X. Batter" or "X. Runner"
-                    const char* role_type = (r == 0) ? "Batter" : "Runner";
+                    char role_str[48];
+                    const char* role_type = (r == 0) ? i18n_get(STR_ROLE_BATTER) : i18n_get(STR_ROLE_RUNNER);
                     snprintf(role_str, sizeof(role_str), "%d. %s", c + 1, role_type);
-                    draw_text_2d(role_str, col_choice_x, current_y, text_size, TEXT_ALIGN_LEFT, rs);
+                    draw_text_2d(role_str, col_choice_x, current_y, text_size, TEXT_ALIGN_LEFT);
                 }
             }
         }
     }
 
-    // --- Instructions &Continue ---
-    draw_text_2d("Continue", center_x, continue_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
+    const char* continue_label = i18n_get(STR_CONTINUE);
+    draw_text_2d(continue_label, center_x, continue_y, subtitle_size, TEXT_ALIGN_CENTER);
 
-    // --- Arrow ---
     float arrow_y;
     float arrow_x;
-    if (state->pointer == 0) { // Pointing at "Continue"
-        arrow_y = continue_y - (arrow_size - subtitle_size) / 2.0f;
-        arrow_x = center_x + (VIRTUAL_WIDTH * 0.1f);
-    } else { // Pointing at a player
-        arrow_y = list_start_y + (state->pointer - 1) * option_spacing - (arrow_size - text_size) / 2.0f;
-        arrow_x = col_name_x + (VIRTUAL_WIDTH * 0.2f); // Position to the right of the name column
+    if (state->pointer == 0) {
+        arrow_y = continue_y - (arrow_size - subtitle_size) * 0.5f;
+        arrow_x = menu_arrow_x_for_centered(center_x, continue_label, subtitle_size, 30.0f);
+    } else {
+        arrow_y = list_start_y + (float)(state->pointer - 1) * option_spacing - (arrow_size - text_size) * 0.5f;
+        arrow_x = VIRTUAL_WIDTH * 0.87f; // Right of the role column so left-pointing '<' points at the row
     }
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/arrow.tga"));
-    glBegin(GL_QUADS);
-    glTexCoord2f(0, 1);
-    glVertex2f(arrow_x, arrow_y);
-    glTexCoord2f(0, 0);
-    glVertex2f(arrow_x, arrow_y + arrow_size);
-    glTexCoord2f(1, 0);
-    glVertex2f(arrow_x + arrow_size, arrow_y + arrow_size);
-    glTexCoord2f(1, 1);
-    glVertex2f(arrow_x + arrow_size, arrow_y);
-    glEnd();
+    draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+
+    draw_text_2d(i18n_get(STR_HOMERUN_CONTEST_HINT), center_x, VIRTUAL_HEIGHT * 0.94f, 24.0f, TEXT_ALIGN_CENTER);
 }

@@ -58,7 +58,8 @@ typedef enum { SCREEN_LOADING, SCREEN_MAIN_MENU, SCREEN_GAME } ScreenState;
 
 // How a match ended, written by ENFORCE when it ends and read by the game-over screen.
 typedef struct _GameConclusion {
-    int winner;
+    int winner; // Match slot index (0 or 1)
+    int team_ids[2]; // Roster indices into StateInfo.team_data (value - 1)
     int period0_runs[2];
     int period1_runs[2];
     int period2_runs[2];

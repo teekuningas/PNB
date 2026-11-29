@@ -1,12 +1,13 @@
 #include "batting_order_menu.h"
-#include "render.h"
 #include <stdio.h>
+#include <string.h>
+#include "render.h"
 #include "display.h"
+#include "i18n.h"
 #include "key_states.h"
 #include "session.h"
 #include "menu_types.h"
 #include "menu_helpers.h"
-#include <string.h>
 
 void init_batting_order_state(BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo)
 {
@@ -77,95 +78,94 @@ MenuStage update_batting_order_menu(
         state->pointer = (state->pointer + state->rem - 1) % state->rem;
     }
 
-    return currentStage; // Stay in the current stage by default
+    return currentStage;
 }
 
 void draw_batting_order_menu(
-    const BattingOrderState* state, MenuStage currentStage, const RenderState* rs, ResourceManager* rm
+    const BattingOrderState* state, MenuStage currentStage, const TeamData* team_data, const RenderState* rs,
+    ResourceManager* rm
 )
-
 {
     if (state->player_control == 2) { // AI, so nothing is drawn
         return;
     }
 
     begin_2d_render(rs);
-    draw_menu_layout_2d(rm, rs);
+    draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.05f;
-    const float subtitle_y = VIRTUAL_HEIGHT * 0.15f;
-    const float headers_y = VIRTUAL_HEIGHT * 0.25f;
-    const float list_start_y = VIRTUAL_HEIGHT * 0.3f;
-    const float option_spacing = VIRTUAL_HEIGHT * 0.045f;
-    const float continue_y = VIRTUAL_HEIGHT * 0.9f;
-    const float title_size = VIRTUAL_HEIGHT * 0.07f;
-    const float subtitle_size = VIRTUAL_HEIGHT * 0.05f;
+    const float subtitle_y = VIRTUAL_HEIGHT * 0.135f;
+    const float headers_y = VIRTUAL_HEIGHT * 0.23f;
+    const float list_start_y = VIRTUAL_HEIGHT * 0.29f;
+    const float option_spacing = VIRTUAL_HEIGHT * 0.044f;
+    const float continue_y = VIRTUAL_HEIGHT * 0.855f;
+    const float title_size = VIRTUAL_HEIGHT * 0.068f;
+    const float subtitle_size = VIRTUAL_HEIGHT * 0.048f;
     const float text_size = VIRTUAL_HEIGHT * 0.035f;
-    const float arrow_size = VIRTUAL_HEIGHT * 0.06f;
-    const float col_number_x = VIRTUAL_WIDTH * 0.25f;
-    const float col_name_x = VIRTUAL_WIDTH * 0.35f;
-    const float col_speed_x = VIRTUAL_WIDTH * 0.65f;
-    const float col_power_x = VIRTUAL_WIDTH * 0.75f;
+    const float arrow_size = VIRTUAL_HEIGHT * 0.052f;
+    const float col_number_x = VIRTUAL_WIDTH * 0.22f;
+    const float col_name_x = VIRTUAL_WIDTH * 0.28f;
+    const float col_speed_center_x = VIRTUAL_WIDTH * 0.63f;
+    const float col_power_center_x = VIRTUAL_WIDTH * 0.74f;
+    const float name_max_width = (col_speed_center_x - 80.0f) - col_name_x;
 
-    // --- Title and Subtitle ---
-    draw_text_2d("Change Batting Order", center_x, title_y, title_size, TEXT_ALIGN_CENTER, rs);
-    if (currentStage == MENU_STAGE_BATTING_ORDER_1) {
-        draw_text_2d("Team 1", center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
+    draw_text_2d(i18n_get(STR_BATTING_ORDER_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
+
+    char subtitle[128];
+    const char* slot_label = (currentStage == MENU_STAGE_BATTING_ORDER_1) ? i18n_get(STR_TEAM_1) : i18n_get(STR_TEAM_2);
+    if (team_data) {
+        snprintf(subtitle, sizeof(subtitle), "%s  ·  %s", slot_label, team_data[state->team_index].name);
     } else {
-        draw_text_2d("Team 2", center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
+        snprintf(subtitle, sizeof(subtitle), "%s", slot_label);
     }
+    draw_text_2d(subtitle, center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
 
-    // --- Column Headers ---
-    draw_text_2d("Name", col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
-    draw_text_2d("Speed", col_speed_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
-    draw_text_2d("Power", col_power_x, headers_y, text_size, TEXT_ALIGN_LEFT, rs);
+    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_COL_POWER), col_power_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);
 
-    // --- Player List ---
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        char num_str[4];
+        float row_y = list_start_y + (float)i * option_spacing;
+        char num_str[8];
         if (i < PLAYERS_IN_TEAM) {
-            sprintf(num_str, "%d", i + 1);
+            snprintf(num_str, sizeof(num_str), "%d.", i + 1);
         } else {
-            sprintf(num_str, "J");
+            snprintf(num_str, sizeof(num_str), "%s", i18n_get(STR_JOKER_SHORT));
         }
         int player_index = state->batting_order[i];
-        draw_text_2d(num_str, col_number_x, list_start_y + i * option_spacing, text_size, TEXT_ALIGN_LEFT, rs);
-        draw_text_2d(
-            state->players[player_index].name, col_name_x, list_start_y + i * option_spacing, text_size,
-            TEXT_ALIGN_LEFT, rs
+        draw_text_2d(num_str, col_number_x, row_y, text_size, TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(
+            state->players[player_index].name, col_name_x, row_y, name_max_width, text_size, TEXT_ALIGN_LEFT
         );
-        char stat_str[2];
-        sprintf(stat_str, "%d", state->players[player_index].speed);
-        draw_text_2d(stat_str, col_speed_x, list_start_y + i * option_spacing, text_size, TEXT_ALIGN_LEFT, rs);
-        sprintf(stat_str, "%d", state->players[player_index].power);
-        draw_text_2d(stat_str, col_power_x, list_start_y + i * option_spacing, text_size, TEXT_ALIGN_LEFT, rs);
+
+        char stat_str[16];
+        snprintf(stat_str, sizeof(stat_str), "%d", state->players[player_index].speed);
+        draw_text_2d(stat_str, col_speed_center_x, row_y, text_size, TEXT_ALIGN_CENTER);
+        snprintf(stat_str, sizeof(stat_str), "%d", state->players[player_index].power);
+        draw_text_2d(stat_str, col_power_center_x, row_y, text_size, TEXT_ALIGN_CENTER);
     }
 
-    // --- Continue Option ---
-    draw_text_2d("Continue", center_x, continue_y, subtitle_size, TEXT_ALIGN_CENTER, rs);
+    const char* continue_label = i18n_get(STR_CONTINUE);
+    draw_text_2d(continue_label, center_x, continue_y, subtitle_size, TEXT_ALIGN_CENTER);
 
-    // --- Arrow ---
     float arrow_y;
     float current_arrow_x;
-    if (state->pointer == 0) { // Pointing at "Continue"
-        arrow_y = continue_y - (arrow_size - subtitle_size) / 2.0f;
-        current_arrow_x = center_x + (VIRTUAL_WIDTH * 0.1f);
-    } else { // Pointing at a player
-        arrow_y = list_start_y + (state->pointer - 1) * option_spacing - (arrow_size - text_size) / 2.0f;
-        current_arrow_x = col_power_x + (VIRTUAL_WIDTH * 0.03f);
+    if (state->pointer == 0) {
+        arrow_y = continue_y - (arrow_size - subtitle_size) * 0.5f;
+        current_arrow_x = menu_arrow_x_for_centered(center_x, continue_label, subtitle_size, 30.0f);
+    } else {
+        arrow_y = list_start_y + (float)(state->pointer - 1) * option_spacing - (arrow_size - text_size) * 0.5f;
+        current_arrow_x = col_power_center_x + VIRTUAL_WIDTH * 0.06f;
     }
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/arrow.tga"), current_arrow_x, arrow_y, arrow_size, arrow_size
-    );
+    draw_menu_arrow_2d(rm, current_arrow_x, arrow_y, arrow_size);
 
-    // --- Marked Player Arrow ---
     if (state->mark != 0) {
-        float marked_arrow_y = list_start_y + (state->mark - 1) * option_spacing - (arrow_size - text_size) / 2.0f;
-        float marked_arrow_x = col_power_x + (VIRTUAL_WIDTH * 0.03f);
-        draw_texture_2d(
-            resource_manager_get_texture(rm, "data/textures/arrow.tga"), marked_arrow_x, marked_arrow_y, arrow_size,
-            arrow_size
-        );
+        float marked_arrow_y =
+            list_start_y + (float)(state->mark - 1) * option_spacing - (arrow_size - text_size) * 0.5f;
+        float marked_arrow_x = col_power_center_x + VIRTUAL_WIDTH * 0.06f;
+        draw_menu_arrow_2d(rm, marked_arrow_x, marked_arrow_y, arrow_size);
     }
+
+    draw_text_2d(i18n_get(STR_BATTING_ORDER_HINT), center_x, VIRTUAL_HEIGHT * 0.94f, 24.0f, TEXT_ALIGN_CENTER);
 }

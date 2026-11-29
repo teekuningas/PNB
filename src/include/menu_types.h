@@ -8,22 +8,6 @@
 // The menus' layout slots.
 #define SLOT_COUNT 14
 
-#define ARROW_SCALE 0.05f
-#define ARROW_SMALLER_SCALE 0.03f
-
-#define PLAYER_LIST_ARROW_CONTINUE_POS 0.35f
-#define PLAYER_LIST_ARROW_POS 0.42f
-#define PLAYER_LIST_TEAM_TEXT_HEIGHT -0.4f
-#define PLAYER_LIST_TEAM_TEXT_POS -0.1f
-#define PLAYER_LIST_INFO_HEIGHT -0.3f
-#define PLAYER_LIST_INFO_OFFSET 0.22f
-#define PLAYER_LIST_INFO_NAME_OFFSET 0.1f
-#define PLAYER_LIST_INFO_FIRST -0.4f
-#define PLAYER_LIST_FIRST_PLAYER_HEIGHT -0.2f
-#define PLAYER_LIST_PLAYER_OFFSET 0.05f
-#define PLAYER_LIST_NUMBER_OFFSET 0.1f
-#define PLAYER_LIST_CONTINUE_HEIGHT 0.45f
-
 #define DEFAULT_TEAM_1 0
 #define DEFAULT_TEAM_2 1
 
@@ -92,31 +76,31 @@ typedef struct {
     int team2_controller;
     int innings;
     int rem;
-    int numTeams;
+    int num_teams;
 } TeamSelectionState;
 
 // State for hutunkeitto screen
 
 typedef struct {
     int state;
-    int batTimer;
-    int batTimerLimit;
-    int batTimerCount;
-    int leftReady;
-    int rightReady;
-    int turnCount;
-    float batHeight;
-    float batPosition;
-    float leftHandHeight;
-    float leftHandPosition;
-    float rightHandHeight;
-    float rightHandPosition;
-    float tempLeftHeight;
-    float handsZ;
-    float refereeHandHeight;
-    int leftScaleCount;
-    int rightScaleCount;
-    int playsFirst;
+    int bat_timer;
+    int bat_timer_limit;
+    int bat_timer_count;
+    int left_ready;
+    int right_ready;
+    int turn_count;
+    float bat_height;
+    float bat_position;
+    float left_hand_height;
+    float left_hand_position;
+    float right_hand_height;
+    float right_hand_position;
+    float temp_left_height;
+    float hands_z;
+    float referee_hand_height;
+    int left_scale_count;
+    int right_scale_count;
+    int plays_first;
     int pointer;
     int rem;
 } HutunkeittoState;
@@ -138,8 +122,8 @@ typedef struct {
     int player_control; // 0=Pad1,1=Pad2,2=AI
     int pointer; // current menu cursor (0=Continue, 1+ = player slots)
     int rem; // total cursor positions = players+1
-    int choiceCount; // total picks per team (batters+runners)
-    int choiceCounter; // how many picks made so far
+    int choice_count; // total picks per team (batters+runners)
+    int choice_counter; // how many picks made so far
     int choices[2][MAX_HOMERUN_PAIRS]; // [0]=batters, [1]=runners
 } HomerunContestState;
 
@@ -162,7 +146,7 @@ typedef struct {
 } TreeCoordinates;
 
 typedef struct {
-    float creditsScrollX;
+    float credits_scroll_x;
 } CreditsMenuState;
 
 typedef struct {
@@ -197,7 +181,7 @@ typedef struct {
 } SaveSlotInfo;
 
 typedef struct {
-    TreeCoordinates treeCoordinates[SLOT_COUNT];
+    TreeCoordinates tree_coordinates[SLOT_COUNT];
 } CupViewTreeState;
 
 typedef struct {
@@ -215,7 +199,7 @@ typedef struct {
 
 typedef struct MenuData {
     // Game Setup Data
-    GameSetup pendingGameSetup;
+    GameSetup pending_game_setup;
 
     // Menu State
     MenuStage stage;

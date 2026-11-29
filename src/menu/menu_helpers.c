@@ -5,17 +5,23 @@
 #include "resource_manager.h"
 #include "render.h"
 #include "font.h"
+#include "text_layout.h"
 #include "front_menu.h"
 #include "game_setup.h"
 #include "cup.h"
 
-// Draws a full-screen 2D background quad for menus
-// Uses the "empty_background" texture from ResourceManager
-void draw_menu_layout_2d(ResourceManager* rm, const RenderState* rs)
+#define TEXT_WRAP_MAX_LINES 64
+#define TEXT_FIT_MIN_SIZE 16.0f
+
+void draw_menu_layout_2d(ResourceManager* rm)
 {
-    // Bind the shared empty background texture
     GLuint tex = resource_manager_get_texture(rm, "data/textures/empty_background.tga");
     draw_texture_2d(tex, 0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
+}
+
+void draw_menu_arrow_2d(ResourceManager* rm, float x, float y, float size)
+{
+    draw_texture_2d(resource_manager_get_texture(rm, "data/textures/arrow.tga"), x, y, size, size);
 }
 
 // Apply the batting orders chosen in the menu without touching the scoreboard's
@@ -71,10 +77,10 @@ void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, uns
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
 {
     // Reset the pending game setup to a clean state
-    memset(&menuData->pendingGameSetup, 0, sizeof(GameSetup));
+    memset(&menuData->pending_game_setup, 0, sizeof(GameSetup));
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        menuData->pendingGameSetup.team1_batting_order[i] = i;
-        menuData->pendingGameSetup.team2_batting_order[i] = i;
+        menuData->pending_game_setup.team1_batting_order[i] = i;
+        menuData->pending_game_setup.team2_batting_order[i] = i;
     }
 
     if (stateInfo->rules->scoreboard.is_cup_game != 1) {
@@ -88,80 +94,47 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
     }
 }
 
-void draw_text_2d(const char* text, float x, float y, float size, TextAlign align, const RenderState* rs)
+void draw_text_2d(const char* text, float x, float y, float size, TextAlign align)
 {
     if (!text) return;
 
     float final_x = x;
-    unsigned int len = strlen(text);
+    unsigned int len = (unsigned int)strlen(text);
 
     if (align == TEXT_ALIGN_CENTER) {
         float text_width = get_text_width_2d(text, len, size);
-        final_x = x - (text_width / 2.0f);
+        final_x = x - (text_width * 0.5f);
     }
 
     print_text_2d(text, len, final_x, y, size);
 }
 
-void draw_text_block_2d(
-    const char* text, float x, float y, float width, float size, float lineSpacing, const RenderState* rs
-)
+void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align)
 {
     if (!text) return;
 
-    const char* p = text;
-    float current_y = y;
+    unsigned int len = (unsigned int)strlen(text);
+    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, TEXT_FIT_MIN_SIZE);
+    float final_y = y + (size - fitted) * 0.5f;
+    draw_text_2d(text, x, final_y, fitted, align);
+}
 
-    while (*p != '\0') {
-        // Explicit empty line (e.g., paragraph break "\n\n").
-        if (*p == '\n') {
-            current_y += lineSpacing;
-            p++;
-            continue;
-        }
+void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing)
+{
+    if (!text) return;
 
-        const char* para_end = p;
-        while (*para_end != '\0' && *para_end != '\n') {
-            para_end++;
-        }
-
-        // Greedily pack whole words up to para_end that fit within width.
-        const char* line_end = p;
-        const char* scan = p;
-        while (scan < para_end) {
-            const char* word_end = scan;
-            while (word_end < para_end && *word_end == ' ') {
-                word_end++;
-            }
-            while (word_end < para_end && *word_end != ' ') {
-                word_end++;
-            }
-
-            if (get_text_width_2d(p, (unsigned int)(word_end - p), size) > width) {
-                break;
-            }
-            line_end = word_end;
-            scan = word_end;
-        }
-
-        // If a single word overflows width, break by character (at least one for progress).
-        if (line_end == p) {
-            const char* c = p;
-            while (c < para_end && get_text_width_2d(p, (unsigned int)(c - p + 1), size) <= width) {
-                c++;
-            }
-            line_end = (c > p) ? c : p + 1;
-        }
-
-        print_text_2d(p, (unsigned int)(line_end - p), x, current_y, size);
-        current_y += lineSpacing;
-
-        p = line_end;
-        while (*p == ' ') {
-            p++;
-        }
-        if (*p == '\n') {
-            p++;
+    TextLine lines[TEXT_WRAP_MAX_LINES];
+    int count = text_layout_wrap(get_font_atlas(), text, width, size, lines, TEXT_WRAP_MAX_LINES);
+    for (int i = 0; i < count; i++) {
+        if (lines[i].length > 0) {
+            print_text_2d(text + lines[i].start, lines[i].length, x, y + (float)i * line_spacing, size);
         }
     }
+}
+
+float menu_arrow_x_for_centered(float center_x, const char* text, float text_size, float gap)
+{
+    if (!text) return center_x + gap;
+    float w = get_text_width_2d(text, (unsigned int)strlen(text), text_size);
+    return center_x + w * 0.5f + gap;
 }

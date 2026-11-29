@@ -76,7 +76,7 @@ other_warnings=$(($(printf '%s\n' "$warnings" | grep -c 'warning:') - dead_param
 # A signature that names a parameter it never reads over-claims its edge in the
 # dependency DAG — the mirror of the missing const. A signature is meant to be the
 # function's complete, honest edge list.
-ratchet "dead parameters (-Wunused-parameter)" "$dead_params" 8
+ratchet "dead parameters (-Wunused-parameter)" "$dead_params" 4
 
 # A non-static function with no prototype in any header is an edge in the include
 # graph that no header records: nothing outside the file can see it declared, yet
@@ -158,7 +158,7 @@ fi
 
 audited=$(printf '%s\n' "$ledger_rows" | cut -f1 | grep -c '^audited$')
 unaudited=$(($(printf '%s\n' "$ledger_rows" | wc -l) - audited))
-ratchet "files awaiting the function-quality audit" "$unaudited" 39 # batting_ai_strategy, catching_ai_strategy audited in Slice 1B
+ratchet "files awaiting the function-quality audit" "$unaudited" 27 # font, text_layout, i18n, and all menus audited in Slice 1
 
 # ---------------------------------------------------------------------------
 # The rules-vocabulary ledger. A handful of rulebook sections define no consequence —
@@ -220,7 +220,7 @@ if ! naming_counts=$(bash tools/naming_debt.sh "$IDIR"); then
     exit 2
 fi
 read -r camel_fields player_abbreviations <<< "$naming_counts"
-ratchet "mixed-case file-scope struct fields" "$camel_fields" 34
+ratchet "mixed-case file-scope struct fields" "$camel_fields" 0
 ratchet "player sub-struct abbreviation words" "$player_abbreviations" 0
 
 # ---------------------------------------------------------------------------

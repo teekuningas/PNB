@@ -1,9 +1,12 @@
 #ifndef FONT_H
 #define FONT_H
 
-int init_font();
+#include "text_layout.h"
+
+int init_font(void);
 void print_text_2d(const char* str, unsigned int len, float x, float y, float size);
 float get_text_width_2d(const char* str, unsigned int len, float size);
-int clean_font();
+const FontAtlas* get_font_atlas(void);
+void clean_font(void);
 
 #endif /* FONT_H */

@@ -31,20 +31,20 @@
        * happens because either the system is out of memory (most likely) or there are too many allocations. */
 
 typedef struct _MeshObject {
-    unsigned int uFaceCount; /**< The number of faces this object has. */
-    int* uFaceList; /**< Pointer to face array. Format should be:
+    unsigned int face_count; /**< The number of faces this object has. */
+    int* face_list; /**< Pointer to face array. Format should be:
                      * \a position \a normal \a color \a texcoord
                      * Each should be the array subscript to access each element. You need three of these for each
                      * three-sided face, etc. */
-    unsigned int uPositionCount;
-    unsigned int uNormalCount;
-    unsigned int uColorCount;
-    unsigned int uTexCoordCount;
+    unsigned int position_count;
+    unsigned int normal_count;
+    unsigned int color_count;
+    unsigned int tex_coord_count;
 
-    float* fPositionIndex; /**< Pointer to the position data array. */
-    float* fNormalIndex; /**< Pointer to the normal data array. */
-    float* fColorIndex; /**< Pointer to the color data array. */
-    float* fTexCoordIndex; /**< Pointer to the texture coordinate data array. */
+    float* positions; /**< Pointer to the position data array. */
+    float* normals; /**< Pointer to the normal data array. */
+    float* colors; /**< Pointer to the color data array. */
+    float* tex_coords; /**< Pointer to the texture coordinate data array. */
 
 } MeshObject;
 

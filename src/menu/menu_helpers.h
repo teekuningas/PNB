@@ -5,21 +5,26 @@
 #include "session.h"
 #include "game_setup.h"
 #include "resource_manager.h"
-#include "render.h"
 
 void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed);
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo);
-// Draws a full-screen 2D background quad for menus
-// Uses the "empty_background" texture from ResourceManager
-void draw_menu_layout_2d(ResourceManager* rm, const RenderState* rs);
+
+// Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
+void draw_menu_layout_2d(ResourceManager* rm);
+
+// Draws the standard menu selection arrow at (x, y) in virtual 1920x1080 coordinates.
+void draw_menu_arrow_2d(ResourceManager* rm, float x, float y, float size);
 
 // --- 2D Text Rendering Framework ---
 
 typedef enum { TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER } TextAlign;
 
-void draw_text_2d(const char* text, float x, float y, float size, TextAlign align, const RenderState* rs);
-void draw_text_block_2d(
-    const char* text, float x, float y, float width, float size, float lineSpacing, const RenderState* rs
-);
+void draw_text_2d(const char* text, float x, float y, float size, TextAlign align);
+void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align);
+void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing);
+
+// Computes an X coordinate for a right-side selection arrow positioned `gap` pixels past
+// the right edge of a centered label.
+float menu_arrow_x_for_centered(float center_x, const char* text, float text_size, float gap);
 
 #endif /* MENU_HELPERS_H */

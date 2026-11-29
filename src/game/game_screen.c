@@ -18,6 +18,8 @@
 #include "game_frame.h"
 #include "render.h"
 #include "font.h"
+#include "i18n.h"
+#include "text_layout.h"
 #include "game_screen.h"
 #include "state_validator.h"
 #include "referee.h"
@@ -26,12 +28,6 @@
 #include "game_reset.h"
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
 
-#define STATISTICS_TEXT_HEIGHT -1.34f
-#define OTHER_STATS_X -0.02f // Midpoint between original -0.12 and current 0.08
-#define METER_X 0.32f
-#define OUTS_X -0.69f // Reverted to original
-#define INFO_X -0.60f // Reverted to original
-#define BASES_X 0.50f
 #define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
 
 static void draw_skybox(ResourceManager* rm);
@@ -260,46 +256,63 @@ static int should_show_pitch_rights_cue(const SceneView* scene)
     return ball_is_home(scene->match, scene->field);
 }
 
+static void draw_hud_text_fit(const char* text, float x, float y, float max_width, float size)
+{
+    unsigned int len = (unsigned int)strlen(text);
+    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, 18.0f);
+    float draw_y = y + (size - fitted) * 0.5f;
+    print_text_2d(text, len, x, draw_y, fitted);
+}
+
 static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha, ResourceManager* rm)
 {
-    char* str4;
-    char str5[2] = "x";
+    const char* batter_name;
     float meterX;
 
-    // Layout Constants
+    // Layout constants across the 1920x80 bottom HUD strip (symmetric ~30px outer margins):
+    //   [32..130]    Outs (X / XX / XXX)
+    //   [152..664]   Info / Batter (number + name + N/V stats, or announcement/cue/pause)
+    //   [680..1435]  Match status (Inning/Pair, Balls, Strikes, Runs) with >=30px worst-case column gaps
+    //   [1465..1665] Power / aim meter
+    //   [1692..1892] Base runner map
     const float BASE_Y = VIRTUAL_HEIGHT - 80.0f;
-    const float TEXT_Y = BASE_Y + 20.0f;
-    const float CENTER_X = VIRTUAL_WIDTH / 2.0f;
-    // Direct pixel offsets from center (derived from previous SCALE_FACTOR 1350.0f)
-    const float OUTS_OFFSET_X = -931.5f; // -0.69 * 1350
-    const float INFO_OFFSET_X = -810.0f; // -0.60 * 1350
-    const float STATS_OFFSET_X = -27.0f; // -0.02 * 1350
-    const float METER_OFFSET_X = 432.0f; //  0.32 * 1350
-    const float BASES_OFFSET_X = 675.0f; //  0.50 * 1350
+    const float HUD_CENTER_Y = BASE_Y + 40.0f;
+    const float OUTS_X = 32.0f;
+    const float INFO_X = 152.0f;
+    const float INFO_MAX_WIDTH = 512.0f;
+    const float BATTER_STATS_X = 485.0f;
+    const float BATTER_NAME_MAX_WIDTH = BATTER_STATS_X - INFO_X - 20.0f;
+    const float INNING_X = 680.0f;
+    const float BALLS_X = 840.0f;
+    const float STRIKES_X = 1020.0f;
+    const float RUNS_X = 1200.0f;
+    const float METER_X = 1465.0f;
+    const float BASES_X = 1692.0f;
 
-    const float FONT_SIZE = 40.0f;
+    const float OUTS_FONT_SIZE = 38.0f;
+    const float INFO_FONT_SIZE = 36.0f;
+    const float STATS_FONT_SIZE = 32.0f;
 
-    // Background
-    // Draw a dark strip at the bottom
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/empty_background.tga"));
-    // Using a simple quad logic here to avoid messing up with scaling of the plane model
-    // Actually draw_texture_2d does exactly this.
+    const float OUTS_Y = HUD_CENTER_Y - OUTS_FONT_SIZE * 0.5f;
+    const float INFO_Y = HUD_CENTER_Y - INFO_FONT_SIZE * 0.5f;
+    const float STATS_Y = HUD_CENTER_Y - STATS_FONT_SIZE * 0.5f;
+
+    // Background strip at the bottom
     draw_texture_2d(
         resource_manager_get_texture(rm, "data/textures/empty_background.tga"), 0, BASE_Y, VIRTUAL_WIDTH, 80.0f
-    ); // Height 80 (was 120)
+    );
 
     // OUTS (Far Left)
-    float outs_x = CENTER_X + OUTS_OFFSET_X;
     if (scene->rules->scoreboard.period < 4) {
         switch (scene->rules->half_inning.outs) {
         case 3:
-            print_text_2d("XXX", 3, outs_x, TEXT_Y, FONT_SIZE);
+            print_text_2d("XXX", 3, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
             break;
         case 2:
-            print_text_2d("XX", 2, outs_x, TEXT_Y, FONT_SIZE);
+            print_text_2d("XX", 2, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
             break;
         case 1:
-            print_text_2d("X", 1, outs_x, TEXT_Y, FONT_SIZE);
+            print_text_2d("X", 1, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
             break;
         case 0:
         default:
@@ -308,56 +321,54 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     }
 
     // INFO AREA (Left-Center)
-    float info_x = CENTER_X + INFO_OFFSET_X;
-
-    if (hud->info_event_timer != -1) {
+    if (scene->paused) {
+        const float PAUSE_FONT_SIZE = 28.0f;
+        draw_hud_text_fit(
+            i18n_get(STR_HUD_PAUSED), INFO_X, HUD_CENTER_Y - PAUSE_FONT_SIZE * 0.5f, INFO_MAX_WIDTH, PAUSE_FONT_SIZE
+        );
+    } else if (hud->info_event_timer != -1) {
         const char* msg = "";
         switch (hud->info_event) {
         case EVENT_OUT:
-            msg = "OUT";
+            msg = i18n_get(STR_HUD_OUT);
             break;
         case EVENT_WOUNDED:
-            msg = "WOUNDED";
+            msg = i18n_get(STR_HUD_WOUNDED);
             break;
         case EVENT_RUN_SCORED:
-            msg = "RUN";
+            msg = i18n_get(STR_HUD_RUN);
             break;
         case EVENT_OUT_OF_BOUNDS:
-            msg = "OUT OF BOUNDS";
+            msg = i18n_get(STR_HUD_FOUL);
             break;
         case EVENT_STRIKE:
-            msg = "STRIKE";
+            msg = i18n_get(STR_HUD_STRIKE);
             break;
         case EVENT_BALL:
-            msg = "BALL";
+            msg = i18n_get(STR_HUD_BALL);
             break;
         case EVENT_INNING_ENDING:
-            msg = "HALF-INNING ENDS";
+            msg = i18n_get(STR_HUD_INNING_ENDING);
             break;
         case EVENT_NEXT_PAIR:
-            msg = "NEXT PAIR";
+            msg = i18n_get(STR_HUD_NEXT_PAIR);
             break;
         case EVENT_TWO_RUNS_SCORED:
-            msg = "TWO RUNS";
+            msg = i18n_get(STR_HUD_TWO_RUNS);
             break;
         case EVENT_NONE:
             break;
         }
-        print_text_2d(msg, (unsigned int)strlen(msg), info_x, TEXT_Y, FONT_SIZE);
+        draw_hud_text_fit(msg, INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
     } else if (scene->match->offers.free_walk == 1) {
-        print_text_2d("Take a walk", 11, info_x, TEXT_Y, FONT_SIZE);
+        draw_hud_text_fit(i18n_get(STR_HUD_FREE_WALK_PROMPT), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
     } else if (should_show_pitch_rights_cue(scene)) {
-        print_text_2d("THROW TO A BASE", 15, info_x, TEXT_Y, FONT_SIZE);
+        draw_hud_text_fit(i18n_get(STR_HUD_THROW_TO_BASE), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
     } else {
         // Who the panel is about: the candidate the human is looking at while a decision is open,
         // and otherwise the player actually at the plate.
-        //
-        // It used to read pII.batterSelectionIndex for both, which worked by accident — the field
-        // was the engine's offer, and nothing cleared it after a seating, so between decisions it
-        // happened to name the batter. With the offer gone the two questions are asked separately,
-        // and the second is asked of the plate, which is the fact it was always really about.
         int index;
-        int shouldContinue = 1;
+        int should_continue = 1;
         if (scene->rules->scoreboard.period < 4) {
             if (scene->match->offers.batter_seat == 1) {
                 int candidates[BATTER_CANDIDATE_MAX];
@@ -366,81 +377,78 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
                 );
                 int cursor = scene->input->batter_widget.highlight;
                 if (count <= 0)
-                    shouldContinue = 0;
+                    should_continue = 0;
                 else
                     index = candidates[(cursor >= 0 && cursor < count) ? cursor : 0];
             } else {
                 index = get_active_batter_index(scene->match);
-                if (index == -1) shouldContinue = 0;
+                if (index == -1) should_continue = 0;
             }
         } else {
-            int battingTeamIndex = get_batting_team_index(&scene->rules->scoreboard);
-            int pairIdx = scene->rules->homerun_contest.pair_index;
-            // pairIdx reaches pair_count at end-of-inning; clamp so we never read past the
-            // current pair row of batter_runner_indices.
-            if (pairIdx < 0 || pairIdx >= scene->rules->scoreboard.pair_count) {
-                shouldContinue = 0;
+            int batting_team_index = get_batting_team_index(&scene->rules->scoreboard);
+            int pair_idx = scene->rules->homerun_contest.pair_index;
+            if (pair_idx < 0 || pair_idx >= scene->rules->scoreboard.pair_count) {
+                should_continue = 0;
             } else {
-                index = scene->rules->scoreboard.teams[battingTeamIndex].batter_runner_indices[0][pairIdx];
-                if (index == -1) shouldContinue = 0;
+                index = scene->rules->scoreboard.teams[batting_team_index].batter_runner_indices[0][pair_idx];
+                if (index == -1) should_continue = 0;
             }
         }
-        if (shouldContinue == 1) {
+        if (should_continue == 1) {
+            const int batting_team_index = get_batting_team_index(&scene->rules->scoreboard);
+            batter_name =
+                scene->teams[scene->rules->scoreboard.teams[batting_team_index].value - 1].players[index].name;
+
+            char batter_label[64];
+            if (scene->match->players[index].batting.joker != JOKER_REGULAR && scene->rules->scoreboard.period < 4) {
+                snprintf(batter_label, sizeof(batter_label), "%s %s", i18n_get(STR_JOKER_SHORT), batter_name);
+            } else {
+                snprintf(
+                    batter_label, sizeof(batter_label), "%d. %s", scene->match->players[index].batting.number,
+                    batter_name
+                );
+            }
+            draw_hud_text_fit(batter_label, INFO_X, INFO_Y, BATTER_NAME_MAX_WIDTH, INFO_FONT_SIZE);
+
             int speed = scene->match->players[index].attributes.speed;
             int power = scene->match->players[index].attributes.power;
-            char p_str[32];
-            sprintf(p_str, "S%d P%d", speed, power);
-            print_text_2d(p_str, (unsigned int)strlen(p_str), info_x, TEXT_Y, FONT_SIZE);
-
-            if (scene->match->players[index].batting.joker != JOKER_REGULAR && scene->rules->scoreboard.period < 4) {
-                str5[0] = 'J';
-            } else {
-                str5[0] = (char)(((int)'0') + scene->match->players[index].batting.number);
-            }
-            // Number at +180 (gap 40 from S/P), Name at +250 (gap 42 from Number)
-            print_text_2d(str5, 1, info_x + 180.0f, TEXT_Y, FONT_SIZE);
-
-            // The name is the roster's, looked up where it is shown: the World holds no pointers.
-            const int battingTeamIndex = get_batting_team_index(&scene->rules->scoreboard);
-            str4 = scene->teams[scene->rules->scoreboard.teams[battingTeamIndex].value - 1].players[index].name;
-            print_text_2d(str4, (unsigned int)strlen(str4), info_x + 250.0f, TEXT_Y, FONT_SIZE);
+            char stats_str[32];
+            snprintf(stats_str, sizeof(stats_str), i18n_get(STR_HUD_PLAYER_STATS_FMT), speed, power);
+            draw_hud_text_fit(stats_str, BATTER_STATS_X, STATS_Y, (INNING_X - 20.0f) - BATTER_STATS_X, STATS_FONT_SIZE);
         }
     }
 
-    // STATS (Center)
-    float stats_x = CENTER_X + STATS_OFFSET_X;
-
-    // Inning
-    char inn_str[16] = "I  ";
+    // MATCH STATUS (Center — clear, readable labels with fixed non-jittering columns)
+    char inn_str[32];
     if (scene->rules->scoreboard.period < 4) {
-        inn_str[2] = (char)(((int)'0') + scene->rules->scoreboard.inning / 2 + 1);
+        snprintf(inn_str, sizeof(inn_str), i18n_get(STR_HUD_INNING_FMT), scene->rules->scoreboard.inning / 2 + 1);
     } else {
-        inn_str[2] = '0';
+        int pair_count = scene->rules->scoreboard.pair_count;
+        int pair_display = scene->rules->homerun_contest.pair_index + 1;
+        if (pair_display < 1) pair_display = 1;
+        if (pair_count > 0 && pair_display > pair_count) pair_display = pair_count;
+        snprintf(inn_str, sizeof(inn_str), i18n_get(STR_HUD_PAIR_FMT), pair_display, pair_count);
     }
-    print_text_2d(inn_str, 3, stats_x - 140.0f, TEXT_Y, FONT_SIZE); // Moved Left
+    print_text_2d(inn_str, (unsigned int)strlen(inn_str), INNING_X, STATS_Y, STATS_FONT_SIZE);
 
-    // Balls
-    char ball_str[16] = "B  ";
-    if (scene->rules->half_inning.balls < 10) {
-        ball_str[2] = (char)(((int)'0') + scene->rules->half_inning.balls);
-    } else {
-        sprintf(ball_str, "B%d", scene->rules->half_inning.balls);
-    }
-    print_text_2d(ball_str, (unsigned int)strlen(ball_str), stats_x - 20.0f, TEXT_Y, FONT_SIZE); // Evenly spaced
+    char ball_str[32];
+    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), scene->rules->half_inning.balls);
+    print_text_2d(ball_str, (unsigned int)strlen(ball_str), BALLS_X, STATS_Y, STATS_FONT_SIZE);
 
-    // Strikes
-    char strike_str[16] = "S  ";
-    strike_str[2] = (char)(((int)'0') + scene->rules->half_inning.strikes);
-    print_text_2d(strike_str, 3, stats_x + 100.0f, TEXT_Y, FONT_SIZE); // Evenly spaced
+    char strike_str[32];
+    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), scene->rules->half_inning.strikes);
+    print_text_2d(strike_str, (unsigned int)strlen(strike_str), STRIKES_X, STATS_Y, STATS_FONT_SIZE);
 
-    // Runs
-    char runs_str[32];
-    sprintf(runs_str, "R %d - %d", scene->rules->scoreboard.teams[0].runs, scene->rules->scoreboard.teams[1].runs);
-    print_text_2d(runs_str, (unsigned int)strlen(runs_str), stats_x + 220.0f, TEXT_Y, FONT_SIZE); // Moved Right
+    char runs_str[48];
+    snprintf(
+        runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), scene->rules->scoreboard.teams[0].runs,
+        scene->rules->scoreboard.teams[1].runs
+    );
+    draw_hud_text_fit(runs_str, RUNS_X, STATS_Y, (METER_X - 20.0f) - RUNS_X, STATS_FONT_SIZE);
 
     // METER (Right-Center)
-    float meter_screen_x = CENTER_X + METER_OFFSET_X;
-    float meter_y = BASE_Y + 17.0f; // Shifted 12px down relative to old (Old was BASE_Y(-120)+25 = -95)
+    float meter_screen_x = METER_X;
+    float meter_y = BASE_Y + 20.0f;
     float meter_w = 200.0f;
     float meter_h = 40.0f;
 
@@ -522,8 +530,8 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     }
 
     // BASES (Far Right)
-    float bases_screen_x = CENTER_X + BASES_OFFSET_X;
-    float bases_y = BASE_Y + 17.0f; // Shifted 12px down relative to old (Old was BASE_Y(-120)+25 = -95)
+    float bases_screen_x = BASES_X;
+    float bases_y = BASE_Y + 20.0f;
     float bases_w = 200.0f;
     float bases_h = 40.0f;
 

@@ -16,6 +16,7 @@
 #include "input.h"
 #include "sound.h"
 #include "font.h"
+#include "i18n.h"
 #include "fill_player_data.h"
 #include "main_menu.h"
 #include "loading_screen_menu.h"
@@ -92,6 +93,15 @@ int main(int argc, char* argv[])
         }
         if (strcmp(argv[i], "--debug-state") == 0 && i + 1 < argc) {
             debugStatePath = argv[i + 1];
+            i++;
+        }
+        if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+            Language parsed_lang;
+            if (i18n_parse_language(argv[i + 1], &parsed_lang)) {
+                i18n_set_language(parsed_lang);
+            } else {
+                printf("Unknown language '%s' (expected 'fi' or 'en').\n", argv[i + 1]);
+            }
             i++;
         }
     }
@@ -251,7 +261,9 @@ draw(StateInfo* stateInfo, MenuData* menuData, GLFWwindow* window, double alpha,
         }
         break;
     case SCREEN_MAIN_MENU:
-        draw_main_menu(stateInfo, menuData, rm, rs);
+        draw_main_menu(
+            menuData, stateInfo->team_data, stateInfo->num_teams, stateInfo->cup, stateInfo->game_conclusion, rm, rs
+        );
         break;
     case SCREEN_LOADING:
         break;
@@ -364,11 +376,7 @@ static int clean(StateInfo* stateInfo, ResourceManager* rm)
         printf("Could not clean main menu completely\n");
         retvalue = -1;
     }
-    result = clean_font();
-    if (result != 0) {
-        printf("Could not clean font completely\n");
-        retvalue = -1;
-    }
+    clean_font();
     result = clean_sound(stateInfo);
     if (result != 0) {
         printf("Could not clean sound completely\n");

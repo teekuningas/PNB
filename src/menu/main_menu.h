@@ -4,16 +4,20 @@
 #include "key_states.h"
 #include "session.h"
 #include "menu_types.h"
+#include "team_data.h"
+#include "cup.h"
+#include "tick_outputs.h"
 #include "resource_manager.h"
 #include "render.h"
 
-// Initialize menuData and prepare menu
 int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm);
-// Update and draw take explicit MenuData pointer for state
 void update_main_menu(
     StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, unsigned int* rng_seed
 );
-void draw_main_menu(const StateInfo* stateInfo, MenuData* menuData, ResourceManager* rm, RenderState* rs);
+void draw_main_menu(
+    const MenuData* menuData, const TeamData* team_data, int num_teams, const Cup* cup,
+    const GameConclusion* conclusion, ResourceManager* rm, const RenderState* rs
+);
 int clean_main_menu(void);
 
 #endif /* MAIN_MENU_H */

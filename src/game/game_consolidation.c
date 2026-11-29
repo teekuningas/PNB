@@ -384,6 +384,8 @@ static int check_next_pair(
 static void populate_game_conclusion(GameConclusion* game_conclusion, const Scoreboard* scoreboard, int winner)
 {
     game_conclusion->winner = winner;
+    game_conclusion->team_ids[0] = scoreboard->teams[0].value - 1;
+    game_conclusion->team_ids[1] = scoreboard->teams[1].value - 1;
     game_conclusion->is_cup_game = scoreboard->is_cup_game;
     game_conclusion->period0_runs[0] = scoreboard->teams[0].period0_runs;
     game_conclusion->period0_runs[1] = scoreboard->teams[1].period0_runs;

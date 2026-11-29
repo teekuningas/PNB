@@ -1,86 +1,108 @@
 #include "front_menu.h"
+#include <string.h>
 #include "render.h"
 #include "display.h"
+#include "font.h"
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "resource_manager.h"
 #include "menu_helpers.h"
 
+enum {
+    FRONT_ITEM_PLAY = 0,
+    FRONT_ITEM_CUP = 1,
+    FRONT_ITEM_HELP = 2,
+    FRONT_ITEM_LANGUAGE = 3,
+    FRONT_ITEM_QUIT = 4,
+    FRONT_ITEM_COUNT = 5
+};
+
 void init_front_menu_state(FrontMenuState* state)
 {
     state->pointer = 0;
-    state->rem = 4;
+    state->rem = FRONT_ITEM_COUNT;
 }
 
-MenuStage update_front_menu(FrontMenuState* state, KeyStates* keyStates)
+MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates)
 {
     if (keyStates->released[0][KEY_DOWN]) {
-        state->pointer += 1;
-        state->pointer = (state->pointer + state->rem) % state->rem;
+        state->pointer = (state->pointer + 1) % state->rem;
     }
     if (keyStates->released[0][KEY_UP]) {
-        state->pointer -= 1;
-        state->pointer = (state->pointer + state->rem) % state->rem;
+        state->pointer = (state->pointer - 1 + state->rem) % state->rem;
+    }
+    if (state->pointer == FRONT_ITEM_LANGUAGE &&
+        (keyStates->released[0][KEY_LEFT] || keyStates->released[0][KEY_RIGHT])) {
+        i18n_toggle_language();
     }
     if (keyStates->released[0][KEY_2]) {
-        if (state->pointer == 0) {
+        switch (state->pointer) {
+        case FRONT_ITEM_PLAY:
             return MENU_STAGE_TEAM_SELECTION;
-        } else if (state->pointer == 1) {
+        case FRONT_ITEM_CUP:
             return MENU_STAGE_CUP;
-        } else if (state->pointer == 2) {
+        case FRONT_ITEM_HELP:
             return MENU_STAGE_HELP;
-        } else if (state->pointer == 3) {
+        case FRONT_ITEM_LANGUAGE:
+            i18n_toggle_language();
+            break;
+        case FRONT_ITEM_QUIT:
             return MENU_STAGE_QUIT;
+        default:
+            break;
         }
     }
     return MENU_STAGE_FRONT;
 }
-// New orthographic-only front menu rendering
+
 void draw_front_menu(const FrontMenuState* state, const RenderState* rs, ResourceManager* rm)
 {
-    // --- Layout Constants ---
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
-    const float menu_start_y = VIRTUAL_HEIGHT * 0.4f;
-    const float menu_spacing = VIRTUAL_HEIGHT * 0.1f;
-    const float title_fontsize = 120.0f;
-    const float menu_fontsize = 60.0f;
+    const float menu_start_y = VIRTUAL_HEIGHT * 0.36f;
+    const float menu_spacing = VIRTUAL_HEIGHT * 0.09f;
+    const float title_fontsize = 110.0f;
+    const float menu_fontsize = 52.0f;
+    const float hint_fontsize = 24.0f;
 
-    // Setup orthographic 2D projection and draw shared menu background
     begin_2d_render(rs);
-    draw_menu_layout_2d(rm, rs);
+    draw_menu_layout_2d(rm);
 
-    // 2. Draw Batter and Catcher
-    // Re-calculate size and position to better match the original perspective layout
-    float imgHeight = VIRTUAL_HEIGHT * 0.8f;
-    float yPos = VIRTUAL_HEIGHT - imgHeight - (VIRTUAL_HEIGHT * 0.10f); // 10% from bottom
+    // Batter (left) and Catcher (right) artwork
+    float img_height = VIRTUAL_HEIGHT * 0.8f;
+    float y_pos = VIRTUAL_HEIGHT - img_height - (VIRTUAL_HEIGHT * 0.10f);
 
-    // Batter on left
-    float batterImgWidth = imgHeight * 0.5f;
-    float batterX = VIRTUAL_WIDTH * 0.1f;
+    float batter_img_width = img_height * 0.5f;
+    float batter_x = VIRTUAL_WIDTH * 0.1f;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/batter.tga"), batterX, yPos, batterImgWidth, imgHeight
+        resource_manager_get_texture(rm, "data/textures/batter.tga"), batter_x, y_pos, batter_img_width, img_height
     );
 
-    // Catcher on right
-    float catcherImgWidth = imgHeight * 0.8f;
-    float catcherX = VIRTUAL_WIDTH * 1.05f - catcherImgWidth;
+    float catcher_img_width = img_height * 0.8f;
+    float catcher_x = VIRTUAL_WIDTH * 1.05f - catcher_img_width;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/catcher.tga"), catcherX, yPos, catcherImgWidth, imgHeight
+        resource_manager_get_texture(rm, "data/textures/catcher.tga"), catcher_x, y_pos, catcher_img_width, img_height
     );
 
-    // 3. Draw Text and Arrow
     const float center_x = VIRTUAL_WIDTH / 2.0f;
-    draw_text_2d("P N B", center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER, rs);
-    draw_text_2d("Play", center_x, menu_start_y, menu_fontsize, TEXT_ALIGN_CENTER, rs);
-    draw_text_2d("Cup", center_x, menu_start_y + menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER, rs);
-    draw_text_2d("Help", center_x, menu_start_y + 2 * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER, rs);
-    draw_text_2d("Quit", center_x, menu_start_y + 3 * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER, rs);
+    draw_text_2d(i18n_get(STR_GAME_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
 
-    // Draw Arrow
-    float arrow_size = 80.0f;
-    float arrow_x = center_x + 120.0f;
-    float arrow_y = menu_start_y + (state->pointer * menu_spacing) - (arrow_size - menu_fontsize) / 2.0f;
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/arrow.tga"), arrow_x, arrow_y, arrow_size, arrow_size
-    );
+    const char* items[FRONT_ITEM_COUNT] = {
+        i18n_get(STR_MENU_PLAY),     i18n_get(STR_MENU_CUP),  i18n_get(STR_MENU_HELP),
+        i18n_get(STR_MENU_LANGUAGE), i18n_get(STR_MENU_QUIT),
+    };
+
+    float max_width = 0.0f;
+    for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+        draw_text_2d(items[i], center_x, menu_start_y + (float)i * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);
+        float w = get_text_width_2d(items[i], (unsigned int)strlen(items[i]), menu_fontsize);
+        if (w > max_width) max_width = w;
+    }
+
+    float arrow_size = 70.0f;
+    float arrow_x = center_x + max_width * 0.5f + 30.0f;
+    float arrow_y = menu_start_y + ((float)state->pointer * menu_spacing) - (arrow_size - menu_fontsize) * 0.5f;
+    draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+
+    draw_text_2d(i18n_get(STR_MENU_KEY_HINT), center_x, VIRTUAL_HEIGHT * 0.93f, hint_fontsize, TEXT_ALIGN_CENTER);
 }

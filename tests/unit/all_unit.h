@@ -124,4 +124,12 @@ int test_swing_vertical_angle_matches_the_legacy_meter_law(void);
 int test_swing_geometry_stays_inside_its_acceptance_bands(void);
 int test_swing_difficulty_rises_with_the_toss(void);
 
+// Text layout, TrueType atlas, i18n, and headless UI bounds (core/text_layout.c, core/i18n.c)
+int test_utf8_decoding_and_validation(void);
+int test_font_atlas_loads_and_covers_nordic_glyphs(void);
+int test_font_atlas_measure_and_chunked_quad_layout(void);
+int test_text_layout_wrap_paragraphs_and_utf8_breaks(void);
+int test_i18n_completeness_and_glyph_coverage(void);
+int test_ui_layout_bounds_finnish_and_english(void);
+
 #endif /* ALL_UNIT_H */

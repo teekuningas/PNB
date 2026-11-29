@@ -12,7 +12,6 @@ typedef struct {
 
 void clean_mesh(MeshObject* mesh);
 void prepare_mesh(MeshObject* mesh, GLuint* displayList);
-int try_loading_texture_gl(GLuint* texture, const char* filename, const char* name);
 
 // Sets up the 3D perspective projection.
 void begin_3d_render(const RenderState* rs);
