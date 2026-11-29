@@ -2,55 +2,29 @@
 
 ## Philosophy
 
-Contract tests prove that **pipeline stages cooperate correctly** at the frame level. Unlike scenario tests (which simulate full plays), contract tests set a precise precondition, run exactly 1 frame through the real pipeline, and verify the immediate reaction.
+Contract tests prove that **subsystems and pipeline stages honor their contracts** from constructed preconditions — including edge states that emergent play rarely reaches. Unlike scenario tests (which play out full pesäpallo rules to a verdict) and unit tests (which test pure stateless functions), contract tests isolate one boundary at a time.
 
-They answer questions like:
-- "When `catch_made` fires, does the referee start wounding evaluation?"
-- "When `pitch_released` fires, does the referee snapshot the legal baseline?"
-- "When the ball lands out of bounds after a hit, does the referee detect foul play?"
+The tier covers four clear categories (matching the section banners in `contract_runner.c`):
 
-### Why 1-Frame?
-
-1. **Precision:** Tests exactly one contract between stages, not emergent behavior
-2. **Speed:** Milliseconds per test, not hundreds of frames
-3. **Catches subtle bugs:** Frame-timing issues that scenario tests can miss
-4. **Enables safe refactoring:** Proves stage cooperation survives structural changes
+1. **Lifecycles, Resets, Motion & Client Views** — struct clears (`clear_frame_events`), reset recipes, body/path transitions, `HomeRunView` and `PlayerView` tick-fact clocks.
+2. **Stage Joinery** — 1-frame handoffs between `SIMULATE`, `ADJUDICATE`, `ENFORCE`, and `SETTLE` (catch → wounding, pitch release → snapshot, foul detection, compound resets, §20/§42 overtaking edge cases).
+3. **INGEST Gate Permissions & Action Lifecycles** — every `RuleId` refusal at the gate, repeat-safety of declared values, pitch/throw/swing windup clocks, fielder movement, and batter seating.
+4. **State Validator Liveness & Menu State Machines** — crafted violations proving every `state_validator` resting invariant actually fires, plus `KeyStates`-driven transitions across the menu screens.
 
 ## Test Infrastructure
 
-Contract tests share the same infrastructure as scenario tests:
-- `fixtures.c/h` — State allocation and cleanup
-- `scenario_builder.c/h` — `create_scenario()`, `simulate_frames()`, player placement
-
-The key difference: scenario tests run hundreds of frames to simulate pesäpallo plays.
-Contract tests run 1 frame to verify a single stage reaction.
+Contract tests share the constructed-state harness with scenario tests:
+- `fixtures.c/h` — `setup_test_state()` / `cleanup_test_state()`
+- `scenario_builder.c/h` — `create_scenario()`, `simulate_frames()` (delegating to `engine_tick`), player placement
 
 ## Writing a Contract Test
 
-Start from a nearby test, such as
-[`test_referee_reacts_to_catch.c`](contracts/test_referee_reacts_to_catch.c),
-rather than copying a second example that can drift from the executable one:
+Start from a nearby test in the same category (for example, [`test_referee_reacts_to_catch.c`](contracts/test_referee_reacts_to_catch.c) for 1-frame stage joinery, [`test_catching_gate.c`](contracts/test_catching_gate.c) for gate permissions, or [`test_menu_flows.c`](contracts/test_menu_flows.c) for menus):
 
-1. Create a `ScenarioContext`, place the actors, and establish the legal pitch-start snapshot.
-2. Set the precise precondition. Physical state and frame events live in `ctx->state->match`;
-   legal state lives in `ctx->state->rules`, never inside `match`.
-3. Stabilize unrelated physics, then call `simulate_frames(ctx, 1)`.
-4. Assert the immediate verdict and relevant non-effects, and clean up the scenario.
-5. Ablate the mechanism the test defends and require the test to fail.
-
-## Examples (not the full inventory)
-
-| Test | Contract Verified |
-|------|-------------------|
-| `test_clear_frame_events_completeness` | `clear_frame_events` clears ALL fields; size guard detects struct growth |
-| `test_referee_starts_wounding_on_catch` | `catch_made` + conditions → wounding evaluation + WOUND_MARKED |
-| `test_referee_snapshots_on_pitch_released` | `pitch_released` → base_at_pitch_start, strikes_at_pitch_start, between_pitch cleared |
-| `test_foul_detected_on_out_of_bounds_hit` | `ball_hit_ground` + bat_outcome=HIT + OOB → foul_state = DETECTED |
-| `test_no_pending_runs_during_end_of_inning` | Pending runs blocked when end_of_inning_state != NONE |
-| `test_no_free_walk_runs_during_end_of_inning` | Free walk runs blocked when end_of_inning_state != NONE |
-| `test_compound_foul_and_end_of_inning` | Foul strike-3 → skip foul timer, go directly to END_INNING_STATE_DETECTED |
-| `test_compound_hr_pair_and_uncatchable` | HR pair end + uncatchable → skip pair SM, go directly to END_INNING_STATE_DETECTED |
-| `test_bat_outcome_promotion` | `ball_hit_by_bat`/`ball_missed_by_bat` → bat_outcome promoted; `pitch_released` → bat_outcome reset |
+1. Create a `ScenarioContext` (or minimal menu struct) and set the exact precondition. Physical state lives in `ctx->state->match`; legal state lives in `ctx->state->rules`.
+2. Drive the exact boundary under test (`ingest_intents` + `actualize`, `simulate_frames(ctx, 1)`, `update_main_menu`, or a short windup loop).
+3. Assert the verdict and relevant non-effects, then clean up.
+4. Ablate the mechanism the test defends and verify the test goes red.
 
 ## Running
 

@@ -174,15 +174,24 @@ int main(int argc, char* argv[])
     RUN_TEST(test_free_walk_protection);
     RUN_TEST(test_out_of_bounds_protection);
 
-    // Rules Runs tests
+    // Rules Runs & Strikes tests
     RUN_TEST(test_is_regular_run);
     RUN_TEST(test_is_run_of_honor);
     RUN_TEST(test_is_displaced_run_of_honor_batter);
+    RUN_TEST(test_determine_pitch_result_strike_and_ball_boundaries);
+    RUN_TEST(test_batter_has_become_runner_permanently_threshold);
     RUN_TEST(test_designate_last_batter);
     RUN_TEST(test_is_last_batter_turn_reached);
     RUN_TEST(test_player_has_reached_final_resolution);
     RUN_TEST(test_advance_pitch_rights_round_trip);
     RUN_TEST(test_pitch_rights_after_foul_reset);
+
+    printf("\n--- Pure physics & geometry utilities ---\n");
+    RUN_TEST(test_physics_apply_gravity_and_velocity);
+    RUN_TEST(test_field_init_positions_geometry);
+    RUN_TEST(test_field_boundary_point_along_rays_and_clamping);
+    RUN_TEST(test_vec3_distances_and_thresholds);
+    RUN_TEST(test_vec3_setters_and_adders);
 
     printf("\n--- RNG stream splitting (core/rng.c) ---\n");
     RUN_TEST(test_rng_split_parent_and_child_do_not_share_a_sequence);

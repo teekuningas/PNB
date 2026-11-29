@@ -9,9 +9,9 @@ int tests_failed = 0;
 
 static void run_contract_tests(void)
 {
-    printf("Running Contract Tests (1-Frame Pipeline Proofs)...\n");
+    printf("Running Contract Tests (Stage Joinery, Gate Permissions, Lifecycles, Client & Menus)...\n");
 
-    // Lifecycle contracts
+    printf("\n--- 1. Lifecycles, Resets, Motion & Client Views ---\n");
     RUN_TEST(test_clear_frame_events_completeness);
     RUN_TEST(test_home_run_view_preserves_phase_and_hold_boundaries);
     RUN_TEST(test_home_run_view_ignores_aborted_break_and_drops_on_retreat);
@@ -35,7 +35,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_a_fielder_walking_out_of_reach_still_catches_this_tick);
     RUN_TEST(test_a_fielder_walking_into_reach_catches_on_the_next_tick);
 
-    // Referee reaction contracts
+    printf("\n--- 2. Stage Joinery (Referee Reactions, Compound Resets, Flow Guards) ---\n");
     RUN_TEST(test_referee_starts_wounding_on_catch);
     RUN_TEST(test_referee_snapshots_on_pitch_released);
 
@@ -67,7 +67,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_reset_clears_declared_intent);
     RUN_TEST(test_ai_declares_and_executes_tactical_drop);
 
-    // Pipeline ordering contracts (the control-stage slice — CONTROL at the frame top)
+    printf("\n--- 3. INGEST Gate Permissions & Action Actualization Lifecycles ---\n");
     RUN_TEST(test_control_stage_precedes_execution);
 
     // Pitch contracts (a declared power and aim → the engine-owned windup)
@@ -147,8 +147,13 @@ static void run_contract_tests(void)
     RUN_TEST(test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward);
     RUN_TEST(test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly);
 
-    printf("\n--- Between-period score summary menu ---\n");
+    printf("\n--- 4. State Validator Liveness & Menu State Machines ---\n");
+    RUN_TEST(test_state_validator_rejects_every_resting_invariant_violation);
     RUN_TEST(test_period_summary_menu_transitions);
+    RUN_TEST(test_front_menu_navigation_and_language_toggle);
+    RUN_TEST(test_team_selection_menu_flow_and_pad_conflict_guard);
+    RUN_TEST(test_batting_order_menu_swap_and_routing);
+    RUN_TEST(test_homerun_contest_game_over_and_help_menus);
 }
 
 int main(int argc, char* argv[])

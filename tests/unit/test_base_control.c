@@ -3,7 +3,6 @@
 #include "field.h"
 #include "rules_state.h"
 #include "world.h"
-#include "session.h"
 #include <string.h>
 
 int test_get_base_controller(void)
@@ -61,16 +60,11 @@ int test_get_base_controller(void)
 
 int test_get_ball_at_base_index(void)
 {
-    StateInfo state;
     MatchSession game;
     FieldPositions fp;
 
-    memset(&state, 0, sizeof(StateInfo));
     memset(&game, 0, sizeof(MatchSession));
     memset(&fp, 0, sizeof(FieldPositions));
-
-    state.match = &game;
-    state.field_positions = &fp;
 
     // No one has ball
     game.ball.holder = -1;

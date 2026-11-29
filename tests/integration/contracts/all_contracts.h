@@ -145,7 +145,12 @@ int test_wound_pending_finalizes_after_multi_base_advance(void);
 int test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward(void);
 int test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly(void);
 
-// Between-period score summary menu
+// Client/App: menu state-machine transitions & state-validator liveness
 int test_period_summary_menu_transitions(void);
+int test_front_menu_navigation_and_language_toggle(void);
+int test_team_selection_menu_flow_and_pad_conflict_guard(void);
+int test_batting_order_menu_swap_and_routing(void);
+int test_homerun_contest_game_over_and_help_menus(void);
+int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

@@ -103,6 +103,17 @@ int test_is_regular_run(void);
 int test_is_run_of_honor(void);
 int test_is_displaced_run_of_honor_batter(void);
 
+// Rules: strikes & §18(1) permanent runner (rules_pure/rules_strikes.c)
+int test_determine_pitch_result_strike_and_ball_boundaries(void);
+int test_batter_has_become_runner_permanently_threshold(void);
+
+// Pure physics & geometry utilities (physics/ball_physics.c, core/field_layout.c, core/vector_math.c)
+int test_physics_apply_gravity_and_velocity(void);
+int test_field_init_positions_geometry(void);
+int test_field_boundary_point_along_rays_and_clamping(void);
+int test_vec3_distances_and_thresholds(void);
+int test_vec3_setters_and_adders(void);
+
 // Rules: the §12 side change (rules_pure/rules_side_change.c)
 int test_designate_last_batter(void);
 int test_is_last_batter_turn_reached(void);

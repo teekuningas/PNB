@@ -1,0 +1,32 @@
+#include "test_helpers.h"
+#include "rules_strikes.h"
+
+int test_determine_pitch_result_strike_and_ball_boundaries(void)
+{
+    const float plate = 0.6f;
+
+    ASSERT_EQ(PITCH_RESULT_STRIKE, determine_pitch_result(0.0f, plate), "center of plate is a strike");
+    ASSERT_EQ(PITCH_RESULT_STRIKE, determine_pitch_result(0.299f, plate), "just inside right edge is a strike");
+    ASSERT_EQ(PITCH_RESULT_STRIKE, determine_pitch_result(-0.299f, plate), "just inside left edge is a strike");
+
+    ASSERT_EQ(PITCH_RESULT_BALL, determine_pitch_result(0.3f, plate), "exact right edge is outside strict strike zone");
+    ASSERT_EQ(PITCH_RESULT_BALL, determine_pitch_result(-0.3f, plate), "exact left edge is outside strict strike zone");
+    ASSERT_EQ(PITCH_RESULT_BALL, determine_pitch_result(1.0f, plate), "wide right is a ball");
+    ASSERT_EQ(PITCH_RESULT_BALL, determine_pitch_result(-1.0f, plate), "wide left is a ball");
+
+    return TEST_PASSED;
+}
+
+int test_batter_has_become_runner_permanently_threshold(void)
+{
+    ASSERT_EQ(0, batter_has_become_runner_permanently(0), "0 correct pitches: still in batting turn");
+    ASSERT_EQ(0, batter_has_become_runner_permanently(1), "1 correct pitch: still in batting turn");
+    ASSERT_EQ(0, batter_has_become_runner_permanently(2), "2 correct pitches: still in batting turn");
+    ASSERT_EQ(
+        1, batter_has_become_runner_permanently(CORRECT_PITCHES_PER_BATTING_TURN),
+        "3 correct pitches (§18(1)): batter has permanently become a runner"
+    );
+    ASSERT_EQ(1, batter_has_become_runner_permanently(4), "above threshold stays permanently a runner");
+
+    return TEST_PASSED;
+}
