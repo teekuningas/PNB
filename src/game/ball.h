@@ -5,7 +5,7 @@
 #include "resource_manager.h"
 
 int init_ball(ResourceManager* rm);
-void draw_ball(const BallInfo* ballInfo, double alpha, ResourceManager* rm);
-int clean_ball();
+void draw_ball(const BallInfo* ballInfo, double alpha);
+int clean_ball(void);
 
 #endif /* BALL_H */

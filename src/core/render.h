@@ -1,25 +1,79 @@
 #ifndef RENDER_H
 #define RENDER_H
 
-#include <GL/glew.h>
-#include "loadobj.h"
+// Graphics-API-agnostic render backend interface.
+// No OpenGL, GLEW, GLU, or GLFW types cross this header: render.c is the sole translation
+// unit that speaks OpenGL/WebGL. Swapping or porting the graphics backend touches render.c alone.
 
-// A struct to hold global rendering state, like window dimensions.
+#include <stdint.h>
+#include "foundation.h"
+#include "loadobj.h"
+#include "mat4.h"
+#include "text_layout.h"
+
+typedef uint32_t RenderTexture;
+typedef uint32_t RenderMesh;
+
+#define RENDER_INVALID_TEXTURE 0u
+#define RENDER_INVALID_MESH 0u
+
 typedef struct {
-    int window_width;
-    int window_height;
+    int framebuffer_width;
+    int framebuffer_height;
 } RenderState;
 
-void clean_mesh(MeshObject* mesh);
-void prepare_mesh(MeshObject* mesh, GLuint* displayList);
+typedef enum {
+    RENDER_TEX_FORMAT_RGB8 = 0,
+    RENDER_TEX_FORMAT_RGBA8 = 1,
+} RenderTextureFormat;
 
-// Sets up the 3D perspective projection.
+typedef enum {
+    RENDER_TEX_WRAP_REPEAT = 0,
+    RENDER_TEX_WRAP_CLAMP = 1,
+} RenderTextureWrap;
+
+typedef struct {
+    int generate_mipmaps;
+    RenderTextureWrap wrap;
+} RenderTextureParams;
+
+typedef enum {
+    RENDER_SHADING_LIT = 0,
+    RENDER_SHADING_UNLIT = 1,
+    RENDER_SHADING_SHADOW = 2,
+} RenderShadingMode;
+
+// Backend lifecycle (call after creating the GL context, and before destroying it).
+int render_init(void);
+void render_shutdown(void);
+
+// Frame boundaries and depth clear.
+void render_begin_frame(const RenderState* rs);
+void render_end_frame(void);
+void render_clear_depth(void);
+
+// GPU resource creation and destruction.
+RenderTexture render_create_texture(
+    int width, int height, RenderTextureFormat format, const unsigned char* pixels, RenderTextureParams params
+);
+void render_destroy_texture(RenderTexture texture);
+
+RenderMesh render_create_mesh(const MeshObject* mesh);
+RenderMesh render_create_batched_mesh(const MeshObject* mesh, const Mat4* transforms, int count);
+void render_destroy_mesh(RenderMesh mesh);
+
+// 3D pass.
 void begin_3d_render(const RenderState* rs);
+void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up);
+void render_set_3d_light(Vector3D world_pos);
+void render_set_depth_write(int enabled);
+void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, RenderShadingMode shading);
 
-// Sets up the 2D orthographic projection.
+// 2D pass (virtual 1920x1080 coordinates, top-left origin, Y down).
 void begin_2d_render(const RenderState* rs);
-
-// Draws a textured 2D quad.
-void draw_texture_2d(GLuint texture, float x, float y, float width, float height);
+void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height);
+void render_draw_font_quads_2d(
+    RenderTexture font_texture, const FontQuad* quads, int count, float r, float g, float b, float a
+);
 
 #endif /* RENDER_H */

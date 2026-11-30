@@ -1,7 +1,7 @@
 /*
     TrueType font atlas renderer. Bakes ASCII + Latin-1 glyphs (including Nordic Ä, Ö, Å and
-    punctuation) into a single power-of-two RGBA atlas at startup via text_layout.c, then batches
-    all quads of a string into one GL draw per chunk with no per-character matrix stack churn.
+    punctuation) into a single power-of-two RGBA atlas at startup via text_layout.c, then submits
+    glyph quads to render.c's batched 2D VBO path with zero direct OpenGL calls here.
 */
 
 #include "font.h"
@@ -13,7 +13,7 @@
 #define FONT_FILE_PATH "data/fonts/LiberationSerif-Regular.ttf"
 #define FONT_QUAD_BATCH_SIZE 256
 
-static GLuint font_texture = 0;
+static RenderTexture font_texture = RENDER_INVALID_TEXTURE;
 static FontAtlas font_atlas;
 
 int init_font(void)
@@ -23,28 +23,18 @@ int init_font(void)
         return -1;
     }
 
-    glGenTextures(1, &font_texture);
-    glBindTexture(GL_TEXTURE_2D, font_texture);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, font_atlas.width, font_atlas.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+    RenderTextureParams params = {.generate_mipmaps = 0, .wrap = RENDER_TEX_WRAP_CLAMP};
+    font_texture = render_create_texture(font_atlas.width, font_atlas.height, RENDER_TEX_FORMAT_RGBA8, rgba, params);
     free(rgba);
 
-    return 0;
+    return (font_texture != RENDER_INVALID_TEXTURE) ? 0 : -1;
 }
 
 void print_text_2d(const char* str, unsigned int len, float x, float y, float size)
 {
-    if (!str || len == 0 || !font_atlas.loaded || font_texture == 0) {
+    if (!str || len == 0 || !font_atlas.loaded || font_texture == RENDER_INVALID_TEXTURE) {
         return;
     }
-
-    glBindTexture(GL_TEXTURE_2D, font_texture);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glColor4f(0.0f, 0.0f, 0.0f, 1.0f);
 
     FontQuad quads[FONT_QUAD_BATCH_SIZE];
     unsigned int byte_pos = 0;
@@ -53,28 +43,10 @@ void print_text_2d(const char* str, unsigned int len, float x, float y, float si
     while (byte_pos < len) {
         int count =
             font_atlas_layout_chunk(&font_atlas, str, len, y, size, &byte_pos, &cursor_x, quads, FONT_QUAD_BATCH_SIZE);
-        if (count == 0) continue;
-
-        // Vertex order TL -> BL -> BR -> TR matches draw_texture_2d under Y-down ortho.
-        glBegin(GL_QUADS);
-        for (int i = 0; i < count; i++) {
-            const FontQuad* q = &quads[i];
-            glTexCoord2f(q->u0, q->v0);
-            glVertex2f(q->x0, q->y0);
-            glTexCoord2f(q->u0, q->v1);
-            glVertex2f(q->x0, q->y1);
-            glTexCoord2f(q->u1, q->v1);
-            glVertex2f(q->x1, q->y1);
-            glTexCoord2f(q->u1, q->v0);
-            glVertex2f(q->x1, q->y0);
+        if (count > 0) {
+            render_draw_font_quads_2d(font_texture, quads, count, 0.0f, 0.0f, 0.0f, 1.0f);
         }
-        glEnd();
     }
-
-    // Restore the global shadow/textured-quad GL defaults set in initGL().
-    glColor4f(1.0f, 1.0f, 1.0f, 0.5f);
-    glBlendFunc(GL_ZERO, GL_SRC_ALPHA);
-    glDisable(GL_BLEND);
 }
 
 float get_text_width_2d(const char* str, unsigned int len, float size)
@@ -89,9 +61,9 @@ const FontAtlas* get_font_atlas(void)
 
 void clean_font(void)
 {
-    if (font_texture != 0) {
-        glDeleteTextures(1, &font_texture);
-        font_texture = 0;
+    if (font_texture != RENDER_INVALID_TEXTURE) {
+        render_destroy_texture(font_texture);
+        font_texture = RENDER_INVALID_TEXTURE;
     }
     memset(&font_atlas, 0, sizeof(font_atlas));
 }

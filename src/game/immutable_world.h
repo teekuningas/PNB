@@ -5,7 +5,7 @@
 #include "resource_manager.h"
 
 int init_immutable_world(StateInfo* stateInfo, ResourceManager* rm);
-void draw_immutable_world(ResourceManager* rm);
+void draw_immutable_world(void);
 int clean_immutable_world(void);
 
 #endif /* IMMUTABLE_WORLD_H */

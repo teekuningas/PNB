@@ -3,6 +3,8 @@
    places when needed.
 */
 
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
 #include "key_states.h"
 #include "session.h"
 #include "input.h"
@@ -13,16 +15,20 @@ static void keyCheck(StateInfo* stateInfo, GLFWwindow* window, int glfwKey, int 
 
 int init_input(StateInfo* stateInfo)
 {
-    int i, j;
-    for (j = 0; j < 3; j++) {
-        for (i = 0; i < KEY_COUNT; i++) {
-            stateInfo->key_states->released[j][i] = 0;
-            stateInfo->key_states->pressed[j][i] = 0;
-            stateInfo->key_states->down[j][i] = 0;
+    reset_input_state(stateInfo->key_states);
+    return 0;
+}
+
+void reset_input_state(KeyStates* keyStates)
+{
+    for (int j = 0; j < 3; j++) {
+        for (int i = 0; i < KEY_COUNT; i++) {
+            keyStates->released[j][i] = 0;
+            keyStates->pressed[j][i] = 0;
+            keyStates->down[j][i] = 0;
             buttonsJustReleased[j][i] = 0;
         }
     }
-    return 0;
 }
 // One key, three readings (see KeyStates). `down` is a level: 1 for as long as the key is held.
 // `pressed` and `released` are one-frame EDGES on either side of that level — pressed on the frame

@@ -158,3 +158,42 @@ int test_scripted_throw_committed_power_stays_on_bar(void)
     ASSERT(returned_to_rest, "once the throw is caught or grounded, the bar must return to rest");
     return TEST_PASSED;
 }
+
+// Focus loss (Alt-Tab) clears held keys without emitting a release edge. A fielder mid-throw-charge
+// must sample the current charge and finish the throw cleanly rather than stalling in CATCHING_ACTION_THROWING.
+int test_scripted_throw_focus_loss_finishes_charge(void)
+{
+    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x2C0FFEE3u);
+    ASSERT_NOT_NULL(g, "scripted_create returned NULL");
+    ASSERT(tick_until_ball_holder_ready(g, 8000), "never reached a human ball-holder ready state");
+
+    MatchSession* m = scripted_match(g);
+    InputWidget* tw = &scripted_state(g)->client_input->throw_widget.meter;
+
+    // Begin and charge a throw to 1st base.
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_LEFT);
+    scripted_run(g, 11);
+    ASSERT_EQ(CATCHING_ACTION_THROWING, (int)m->catching_action.kind, "throw should be charging before focus loss");
+    ASSERT_EQ((int)WIDGET_CHARGE, (int)tw->mode, "charge widget must be active before focus loss");
+
+    // Lose window focus: keys clear silently with no release edge.
+    scripted_lose_focus(g);
+
+    int released = 0;
+    for (int i = 0; i < THROW_WINDUP_MAX_FRAMES + 5 && !released; i++) {
+        scripted_tick(g);
+        if (m->ball.holder == -1) released = 1;
+    }
+    int widget_retired = (tw->mode == WIDGET_IDLE);
+
+    int failed = scripted_failed(g);
+    char reason[SIM_FAIL_REASON_LEN];
+    snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
+    scripted_destroy(g);
+
+    ASSERT(!failed, reason);
+    ASSERT(widget_retired, "focus loss must retire the throw charge widget");
+    ASSERT(released, "focus loss during throw charge must release the throw instead of stalling");
+    return TEST_PASSED;
+}

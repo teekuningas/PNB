@@ -45,33 +45,6 @@ static const char* period_summary_title(const PeriodSummaryState* state)
     }
 }
 
-static void format_period_situation(
-    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, char* out, size_t out_size
-)
-{
-    if (state->entry_mode == MENU_ENTRY_INTER_PERIOD) {
-        if (state->period0_runs[0] != state->period0_runs[1]) {
-            int leader_slot = (state->period0_runs[0] > state->period0_runs[1]) ? 0 : 1;
-            int leader_id = state->team_ids[leader_slot];
-            const char* leader_name = (leader_id >= 0 && leader_id < num_teams) ? teamData[leader_id].name : "";
-            snprintf(out, out_size, i18n_get(STR_PERIOD_SUMMARY_LEADS_FMT), leader_name);
-        } else {
-            snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_P1_TIED));
-        }
-    } else if (state->entry_mode == MENU_ENTRY_SUPER_INNING) {
-        snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_SUPER_SITUATION));
-    } else if (state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
-        snprintf(
-            out, out_size, "%s",
-            i18n_get(
-                state->period > 4 ? STR_PERIOD_SUMMARY_CONTEST_EXTRA_SITUATION : STR_PERIOD_SUMMARY_CONTEST_SITUATION
-            )
-        );
-    } else {
-        out[0] = '\0';
-    }
-}
-
 void draw_period_summary_menu(
     const PeriodSummaryState* state, const TeamData* teamData, int num_teams, const RenderState* rs, ResourceManager* rm
 )
@@ -83,40 +56,35 @@ void draw_period_summary_menu(
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float max_line_w = VIRTUAL_WIDTH - 120.0f;
 
-    draw_text_2d_fit(period_summary_title(state), center_x, 150.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
-
-    format_period_situation(state, teamData, num_teams, buffer, sizeof(buffer));
-    if (buffer[0] != '\0') {
-        draw_text_2d_fit(buffer, center_x, 245.0f, max_line_w, 42.0f, TEXT_ALIGN_CENTER);
-    }
+    draw_text_2d_fit(period_summary_title(state), center_x, 180.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
 
     int t0 = state->team_ids[0];
     int t1 = state->team_ids[1];
     if (t0 >= 0 && t0 < num_teams && t1 >= 0 && t1 < num_teams) {
         snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), teamData[t0].name, teamData[t1].name);
-        draw_text_2d_fit(buffer, center_x, 340.0f, max_line_w, 38.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(buffer, center_x, 310.0f, max_line_w, 40.0f, TEXT_ALIGN_CENTER);
     }
 
     snprintf(buffer, sizeof(buffer), i18n_get(STR_PERIOD_1_FMT), state->period0_runs[0], state->period0_runs[1]);
-    draw_text_2d(buffer, center_x, 420.0f, 40.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(buffer, center_x, 400.0f, 40.0f, TEXT_ALIGN_CENTER);
 
     if (state->entry_mode == MENU_ENTRY_SUPER_INNING || state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
         snprintf(buffer, sizeof(buffer), i18n_get(STR_PERIOD_2_FMT), state->period1_runs[0], state->period1_runs[1]);
-        draw_text_2d(buffer, center_x, 480.0f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(buffer, center_x, 465.0f, 40.0f, TEXT_ALIGN_CENTER);
     }
 
     if (state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
         snprintf(
             buffer, sizeof(buffer), i18n_get(STR_SUPER_INNING_FMT), state->period2_runs[0], state->period2_runs[1]
         );
-        draw_text_2d(buffer, center_x, 540.0f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(buffer, center_x, 530.0f, 40.0f, TEXT_ALIGN_CENTER);
 
         if (state->period > 4) {
             snprintf(
                 buffer, sizeof(buffer), i18n_get(STR_HOMERUN_CONTEST_FMT), state->period3_runs[0],
                 state->period3_runs[1]
             );
-            draw_text_2d(buffer, center_x, 600.0f, 40.0f, TEXT_ALIGN_CENTER);
+            draw_text_2d(buffer, center_x, 595.0f, 40.0f, TEXT_ALIGN_CENTER);
         }
     }
 

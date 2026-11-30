@@ -13,8 +13,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm);
 // game and not with the screen, and only the tick knows whether it ran.
 int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo);
 void draw_game_frame(
-    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, int paused, double alpha,
-    ResourceManager* rm
+    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, int paused, double alpha
 );
 int clean_game_frame(void);
 

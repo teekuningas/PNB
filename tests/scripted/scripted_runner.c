@@ -25,6 +25,7 @@ int main(void)
     RUN_TEST(test_scripted_pitch_blocked_until_pitch_rights_reacquired);
     RUN_TEST(test_scripted_throw_hold_release_to_base);
     RUN_TEST(test_scripted_throw_committed_power_stays_on_bar);
+    RUN_TEST(test_scripted_throw_focus_loss_finishes_charge);
     RUN_TEST(test_scripted_move_held_key_runs_at_run_speed);
     RUN_TEST(test_scripted_move_release_stops_within_a_frame);
     RUN_TEST(test_scripted_move_declared_during_a_pitch_resumes_after_it);

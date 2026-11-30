@@ -60,8 +60,7 @@ void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo
 );
 void draw_game_screen(
-    const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, ResourceManager* rm,
-    const RenderState* rs
+    const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
 );
 // The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
 // is shown and consumed.

@@ -229,12 +229,14 @@ static int checkThrowGesture(
     ThrowWidget* gesture = &clientInput->throw_widget;
     InputWidget* w = &gesture->meter;
 
-    // A throw is gathering and our power is still owed: keep charging while held; a KEY_2 release samples
-    // the widget and says the power. The gesture owns KEY_2 for the whole hold, so a lone arrow release
-    // does not cancel and the KEY_2 release does not also drop.
+    // A throw is gathering and our power is still owed: keep charging while KEY_2 stays held; a KEY_2
+    // release — or losing the held key without a release edge (e.g. window focus loss / Alt-Tab) —
+    // samples the widget and declares power so the thrower can never freeze waiting for a lost edge.
+    // The gesture owns KEY_2 for the whole hold, so a lone arrow release does not cancel and the KEY_2
+    // release does not also drop.
     if (catching == CATCHING_ACTION_THROWING && w->mode == WIDGET_CHARGE) {
         advance_widget(w); // client-local charge; independent of the engine clock
-        if (key_states->released[control][KEY_2]) {
+        if (key_states->released[control][KEY_2] || !key_states->down[control][KEY_2]) {
             float bar_level = (w->counter_max > 0) ? (float)w->counter / (float)w->counter_max : 0.0f;
             if (bar_level < 0.0f) bar_level = 0.0f;
             if (bar_level > 1.0f) bar_level = 1.0f;

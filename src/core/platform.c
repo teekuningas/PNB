@@ -1,3 +1,7 @@
+#ifndef _WIN32
+#define _POSIX_C_SOURCE 199309L
+#endif
+
 #include "platform.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,6 +12,7 @@
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "\\"
 #else
+#include <time.h>
 #include <unistd.h>
 #include <sys/stat.h>
 #define PATH_MAX_LENGTH PATH_MAX
@@ -131,4 +136,19 @@ int platform_get_save_path(char* result, size_t max_len, int slot)
     }
 
     return 0;
+}
+
+void platform_sleep_ms(unsigned int milliseconds)
+{
+    if (milliseconds == 0) {
+        return;
+    }
+#ifdef _WIN32
+    Sleep((DWORD)milliseconds);
+#else
+    struct timespec req;
+    req.tv_sec = (time_t)(milliseconds / 1000u);
+    req.tv_nsec = (long)((milliseconds % 1000u) * 1000000u);
+    nanosleep(&req, NULL);
+#endif
 }

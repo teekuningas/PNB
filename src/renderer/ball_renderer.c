@@ -1,52 +1,51 @@
 #include "ball_renderer.h"
-#include "field.h"
 #include "display.h"
+#include "field.h"
+#include "mat4.h"
+#include "render.h"
 #include "world.h"
-#include <GL/glew.h>
-#include <GL/gl.h>
-#include <stdlib.h> // For malloc
 
 #define BALL_SCALE BALL_SIZE
 #define SHADOW_CONSTANT 0.2f
 
+typedef struct {
+    RenderTexture ball_texture;
+    RenderMesh ball_mesh;
+    RenderMesh shadow_mesh;
+} BallRenderAssets;
+
+static BallRenderAssets ball_assets;
+
 int init_ball_renderer(ResourceManager* rm)
 {
+    ball_assets.ball_texture = resource_manager_get_texture(rm, "data/textures/pallo.tga");
+    ball_assets.ball_mesh = resource_manager_get_model(rm, "data/models/pallo.obj");
+    ball_assets.shadow_mesh = resource_manager_get_model(rm, "data/models/shadow.obj");
     return 0;
 }
 
-// Function to draw the ball
-void draw_ball_renderer(const BallInfo* ballInfo, double alpha, ResourceManager* rm)
+void draw_ball_renderer(const BallInfo* ballInfo, double alpha)
 {
-    if (ballInfo->visible == 1) {
-        // we draw ball and its shadow. shadow's x offset is just proportional to ball's height.
-        glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/pallo.tga"));
-        glPushMatrix();
-        glTranslatef(
-            (float)(alpha * ballInfo->location.x + (1 - alpha) * ballInfo->previous_location.x),
-            (float)(alpha * ballInfo->location.y + (1 - alpha) * ballInfo->previous_location.y),
-            (float)(alpha * ballInfo->location.z + (1 - alpha) * ballInfo->previous_location.z)
-        );
-        glScalef(BALL_SCALE, BALL_SCALE, BALL_SCALE);
-        glCallList(resource_manager_get_model(rm, "data/models/pallo.obj"));
-        glPopMatrix();
-        // and the shadow
-        glEnable(GL_BLEND);
-        glDisable(GL_LIGHTING);
-        glPushMatrix();
-        glTranslatef(
-            (float)(alpha * ballInfo->location.x + (1 - alpha) * ballInfo->previous_location.x +
-                    -SHADOW_CONSTANT * (alpha * ballInfo->location.y + (1 - alpha) * ballInfo->previous_location.y)),
-            SHADOW_HEIGHT, (float)(alpha * ballInfo->location.z + (1 - alpha) * ballInfo->previous_location.z)
-        );
-        glScalef(BALL_SCALE, BALL_SCALE, BALL_SCALE);
-        glCallList(resource_manager_get_model(rm, "data/models/shadow.obj"));
-        glPopMatrix();
-        glDisable(GL_BLEND);
-        glEnable(GL_LIGHTING);
+    if (ballInfo->visible != 1) {
+        return;
     }
+
+    float x = (float)(alpha * ballInfo->location.x + (1.0 - alpha) * ballInfo->previous_location.x);
+    float y = (float)(alpha * ballInfo->location.y + (1.0 - alpha) * ballInfo->previous_location.y);
+    float z = (float)(alpha * ballInfo->location.z + (1.0 - alpha) * ballInfo->previous_location.z);
+    Mat4 scale = mat4_scale(BALL_SCALE, BALL_SCALE, BALL_SCALE);
+
+    Mat4 ball_model = mat4_mul(mat4_translate(x, y, z), scale);
+    render_draw_mesh(ball_assets.ball_mesh, ball_assets.ball_texture, ball_model, RENDER_SHADING_LIT);
+
+    Mat4 shadow_model = mat4_mul(mat4_translate(x - SHADOW_CONSTANT * y, SHADOW_HEIGHT, z), scale);
+    render_set_depth_write(0);
+    render_draw_mesh(ball_assets.shadow_mesh, RENDER_INVALID_TEXTURE, shadow_model, RENDER_SHADING_SHADOW);
+    render_set_depth_write(1);
 }
 
 int clean_ball_renderer(void)
 {
+    ball_assets = (BallRenderAssets){0};
     return 0;
 }

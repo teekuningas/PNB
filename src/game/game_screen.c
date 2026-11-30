@@ -30,9 +30,21 @@
 
 #define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
 
-static void draw_skybox(ResourceManager* rm);
-static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha, ResourceManager* rm);
-static int init_lights(void);
+typedef struct {
+    RenderMesh skybox_mesh;
+    RenderTexture skybox_texture;
+    RenderTexture hud_background;
+    RenderTexture meter_texture;
+    RenderTexture batting_marker;
+    RenderTexture catching_marker;
+    RenderTexture bases_texture;
+    RenderTexture base_marker;
+} GameScreenAssets;
+
+static GameScreenAssets screen_assets;
+
+static void draw_skybox(void);
+static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha);
 static void init_camera(CameraView* camera);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
@@ -40,9 +52,7 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
 // away it is practically directional.
 static const Vector3D CAMERA_UP = {0.0f, 1.0f, 0.0f};
 static const Vector3D SKYBOX_EYE = {0.0f, 0.0f, 0.0f};
-static const float LIGHT_POSITION[4] = {
-    LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z, 1.0f
-};
+static const Vector3D LIGHT_POSITION = {LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z};
 
 int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, ResourceManager* rm)
 {
@@ -50,17 +60,21 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
 
     resource_manager_load_all_game_assets(rm);
 
+    screen_assets.skybox_mesh = resource_manager_get_model(rm, "data/models/skybox.obj");
+    screen_assets.skybox_texture = resource_manager_get_texture(rm, "data/textures/skybox.tga");
+    screen_assets.hud_background = resource_manager_get_texture(rm, "data/textures/empty_background.tga");
+    screen_assets.meter_texture = resource_manager_get_texture(rm, "data/textures/meter.tga");
+    screen_assets.batting_marker = resource_manager_get_texture(rm, "data/textures/selectionBall1.tga");
+    screen_assets.catching_marker = resource_manager_get_texture(rm, "data/textures/selectionBall3.tga");
+    screen_assets.bases_texture = resource_manager_get_texture(rm, "data/textures/bases.tga");
+    screen_assets.base_marker = resource_manager_get_texture(rm, "data/textures/basesMarker.tga");
+
     init_camera(camera);
 
     hud->last_meter_x = 0;
     hud->last_swing_meter_x = -1.0f; // nothing drawn yet — see the marker block
     hud->info_event = EVENT_NONE;
     hud->info_event_timer = -1;
-
-    result = init_lights();
-    if (result != 0) {
-        printf("Could not init lights. Exiting.");
-    }
 
     result = init_immutable_world(stateInfo, rm);
     if (result != 0) {
@@ -166,8 +180,7 @@ void hud_after_tick(HudState* hud, GameEventType* announcement)
 }
 
 void draw_game_screen(
-    const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, ResourceManager* rm,
-    const RenderState* rs
+    const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
 )
 {
     // Ensure the 3D rendering state is correctly set up before drawing the game screen.
@@ -185,61 +198,29 @@ void draw_game_screen(
     skyBoxLook.y = look.y - cam.y;
     skyBoxLook.z = look.z - cam.z;
     // first we draw the skybox. It should not be lit or write to the depth buffer.
-    glDisable(GL_LIGHTING);
-    glDepthMask(GL_FALSE);
-    glLoadIdentity();
-    gluLookAt(
-        SKYBOX_EYE.x, SKYBOX_EYE.y, SKYBOX_EYE.z, skyBoxLook.x, skyBoxLook.y, skyBoxLook.z, CAMERA_UP.x, CAMERA_UP.y,
-        CAMERA_UP.z
-    );
-
-    draw_skybox(rm);
+    render_set_depth_write(0);
+    render_set_3d_camera(SKYBOX_EYE, skyBoxLook, CAMERA_UP);
+    draw_skybox();
 
     // Re-enable depth writes for the rest of the scene.
-    glDepthMask(GL_TRUE);
+    render_set_depth_write(1);
 
-    glLoadIdentity();
-    gluLookAt(cam.x, cam.y, cam.z, look.x, look.y, look.z, CAMERA_UP.x, CAMERA_UP.y, CAMERA_UP.z);
-    glEnable(GL_LIGHTING);
-    glLightfv(GL_LIGHT0, GL_POSITION, LIGHT_POSITION);
+    render_set_3d_camera(cam, look, CAMERA_UP);
+    render_set_3d_light(LIGHT_POSITION);
 
-    draw_immutable_world(rm);
-    draw_game_frame(scene->match, &scene->rules->scoreboard, scene->players, scene->paused, alpha, rm);
+    draw_immutable_world();
+    draw_game_frame(scene->match, &scene->rules->scoreboard, scene->players, scene->paused, alpha);
 
     // statistics - Switch to 2D
     begin_2d_render(rs);
-    draw_statistics_2d(scene, hud, alpha, rm);
+    draw_statistics_2d(scene, hud, alpha);
 }
 
-// lights
-static int init_lights(void)
+static void draw_skybox(void)
 {
-    // our lighting is a point light that is so far away that its practically a directional light.
-    //
-    // some settings, quite random, but reasonable.
-    float globalAmb[] = {0.8f, 0.8f, 0.8f, 1.0f};
-    float diffuse[] = {1.0f, 1.0f, 1.0f, 1.0f};
-    float ambient[] = {0.8f, 0.8f, 0.8f, 1.0f};
-    float specular[] = {1.0f, 1.0f, 1.0f, 1.0f};
-
-    glEnable(GL_LIGHTING);
-    glEnable(GL_LIGHT0);
-    glLightModelfv(GL_LIGHT_MODEL_AMBIENT, globalAmb);
-    glLightfv(GL_LIGHT0, GL_DIFFUSE, diffuse);
-    glLightfv(GL_LIGHT0, GL_AMBIENT, ambient);
-    glLightfv(GL_LIGHT0, GL_SPECULAR, specular);
-    glLightfv(GL_LIGHT0, GL_POSITION, LIGHT_POSITION);
-
-    return 0;
-}
-
-static void draw_skybox(ResourceManager* rm)
-{
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/skybox.tga"));
-    glPushMatrix();
-    glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
-    glCallList(resource_manager_get_model(rm, "data/models/skybox.obj"));
-    glPopMatrix();
+    render_draw_mesh(
+        screen_assets.skybox_mesh, screen_assets.skybox_texture, mat4_rotate_y(90.0f), RENDER_SHADING_UNLIT
+    );
 }
 
 static int should_show_pitch_rights_cue(const SceneView* scene)
@@ -264,7 +245,7 @@ static void draw_hud_text_fit(const char* text, float x, float y, float max_widt
     print_text_2d(text, len, x, draw_y, fitted);
 }
 
-static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha, ResourceManager* rm)
+static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha)
 {
     const char* batter_name;
     float meterX;
@@ -298,9 +279,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     const float STATS_Y = HUD_CENTER_Y - STATS_FONT_SIZE * 0.5f;
 
     // Background strip at the bottom
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/empty_background.tga"), 0, BASE_Y, VIRTUAL_WIDTH, 80.0f
-    );
+    draw_texture_2d(screen_assets.hud_background, 0, BASE_Y, VIRTUAL_WIDTH, 80.0f);
 
     // OUTS (Far Left)
     if (scene->rules->scoreboard.period < 4) {
@@ -455,9 +434,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     float meter_w = 200.0f;
     float meter_h = 40.0f;
 
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/meter.tga"), meter_screen_x, meter_y, meter_w, meter_h
-    );
+    draw_texture_2d(screen_assets.meter_texture, meter_screen_x, meter_y, meter_w, meter_h);
 
     // Meter Markers. The cursor value is in [0,1]; the marker travels the full bar so its edges sit flush
     // with the bar's left/right ends (no gap) — its travel range is (meter_w − marker_w), not meter_w.
@@ -468,9 +445,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     float field_marker_x = meter_screen_x + (alpha * meterX + (1 - alpha) * hud->last_meter_x) / 0.16f * marker_travel;
     hud->last_meter_x = meterX;
 
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/selectionBall3.tga"), field_marker_x, meter_y, marker_w, 40.0f
-    );
+    draw_texture_2d(screen_assets.catching_marker, field_marker_x, meter_y, marker_w, 40.0f);
 
     // The batting side's bar, asked of the gesture itself — as the catching side's is above — rather
     // than of a number the engine carries for it.
@@ -487,10 +462,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
         float previous = (hud->last_swing_meter_x < 0.0f) ? swing.cursor : hud->last_swing_meter_x;
         float swing_marker_x = meter_screen_x + (alpha * swing.cursor + (1 - alpha) * previous) * marker_travel;
         hud->last_swing_meter_x = swing.cursor;
-        draw_texture_2d(
-            resource_manager_get_texture(rm, "data/textures/selectionBall1.tga"), swing_marker_x, meter_y, marker_w,
-            40.0f
-        );
+        draw_texture_2d(screen_assets.batting_marker, swing_marker_x, meter_y, marker_w, 40.0f);
     } else {
         hud->last_swing_meter_x = -1.0f;
     }
@@ -504,10 +476,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     if (scene->input->pitch_widget.meter.mode == WIDGET_DESCENT) {
         float locked_power = scene->input->pitch_widget.power;
         float power_marker_x = meter_screen_x + locked_power * marker_travel;
-        draw_texture_2d(
-            resource_manager_get_texture(rm, "data/textures/selectionBall3.tga"), power_marker_x, meter_y, marker_w,
-            40.0f
-        );
+        draw_texture_2d(screen_assets.catching_marker, power_marker_x, meter_y, marker_w, 40.0f);
     }
 
     // ...and the batting team's own, the same dance on the other side of it: a STATIC marker holding
@@ -526,10 +495,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     // correct when the declaration takes a wire's delay to arrive.
     if (swing.power_committed) {
         float swing_power_marker_x = meter_screen_x + swing.power * marker_travel;
-        draw_texture_2d(
-            resource_manager_get_texture(rm, "data/textures/selectionBall1.tga"), swing_power_marker_x, meter_y,
-            marker_w, 40.0f
-        );
+        draw_texture_2d(screen_assets.batting_marker, swing_power_marker_x, meter_y, marker_w, 40.0f);
     }
 
     // BASES (Far Right)
@@ -538,9 +504,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     float bases_w = 200.0f;
     float bases_h = 40.0f;
 
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/bases.tga"), bases_screen_x, bases_y, bases_w, bases_h
-    );
+    draw_texture_2d(screen_assets.bases_texture, bases_screen_x, bases_y, bases_w, bases_h);
 
     // Base Runners
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -581,10 +545,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
             float runner_x = bases_screen_x + ((int)base * interval_px) + (phase * interval_px) -
                              6.0f; // -6.0f offset to center on image spots
 
-            draw_texture_2d(
-                resource_manager_get_texture(rm, "data/textures/basesMarker.tga"), runner_x, bases_y + 10.0f, 15.0f,
-                15.0f
-            );
+            draw_texture_2d(screen_assets.base_marker, runner_x, bases_y + 10.0f, 15.0f, 15.0f);
         }
     }
 }
@@ -617,6 +578,8 @@ static void init_camera(CameraView* camera)
 int clean_game_screen(void)
 {
     int result;
+
+    screen_assets = (GameScreenAssets){0};
 
     result = clean_immutable_world();
     if (result != 0) {

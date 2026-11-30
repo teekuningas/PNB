@@ -57,11 +57,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_PERIOD_SUMMARY_SUPER_TITLE] = "Supervuoropari!",
             [STR_PERIOD_SUMMARY_CONTEST_TITLE] = "Kotiutuskilpailu!",
             [STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE] = "Kotiutuskilpailun jatkokierros!",
-            [STR_PERIOD_SUMMARY_LEADS_FMT] = "%s johtaa jaksoin 1 - 0",
-            [STR_PERIOD_SUMMARY_P1_TIED] = "1. jakso tasan · 2. jakso ratkaisee",
-            [STR_PERIOD_SUMMARY_SUPER_SITUATION] = "Jaksot tasan · supervuoropari ratkaisee",
-            [STR_PERIOD_SUMMARY_CONTEST_SITUATION] = "Supervuoropari tasan · kotiutuskilpailu",
-            [STR_PERIOD_SUMMARY_CONTEST_EXTRA_SITUATION] = "Kierros tasan · uusi kolmen parin kierros",
 
             [STR_CUP_RESUME] = "Jatka",
             [STR_CUP_NEW] = "Uusi",
@@ -221,11 +216,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_PERIOD_SUMMARY_SUPER_TITLE] = "Super inning!",
         [STR_PERIOD_SUMMARY_CONTEST_TITLE] = "Homerun contest!",
         [STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE] = "Homerun contest · extra round!",
-        [STR_PERIOD_SUMMARY_LEADS_FMT] = "%s leads 1 - 0 in periods",
-        [STR_PERIOD_SUMMARY_P1_TIED] = "First period tied · second period decides",
-        [STR_PERIOD_SUMMARY_SUPER_SITUATION] = "Periods tied · super inning decides",
-        [STR_PERIOD_SUMMARY_CONTEST_SITUATION] = "Super inning tied · homerun contest",
-        [STR_PERIOD_SUMMARY_CONTEST_EXTRA_SITUATION] = "Round tied · extra 3-pair round",
 
         [STR_CUP_RESUME] = "Resume",
         [STR_CUP_NEW] = "New",

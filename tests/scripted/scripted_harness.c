@@ -39,6 +39,14 @@ void scripted_release_all(ScriptedGame* g)
     memset(g->held, 0, sizeof(g->held));
 }
 
+void scripted_lose_focus(ScriptedGame* g)
+{
+    if (!g || !g->sim) return;
+    memset(g->held, 0, sizeof(g->held));
+    memset(g->prev_down, 0, sizeof(g->prev_down));
+    memset(g->sim->state->key_states, 0, sizeof(*g->sim->state->key_states));
+}
+
 int scripted_tick(ScriptedGame* g)
 {
     if (!g || !g->sim) return 0;

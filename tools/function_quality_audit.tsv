@@ -27,17 +27,19 @@
 # gets fixed leaves this file; the commit that fixes it says what it taught.
 #
 # Tab-separated: status <TAB> path <TAB> note.
+audited	src/core/app.c	platform-independent app lifecycle, CLI parsing, focus-loss reset, and fixed-50Hz frame stepper (frameTime clamped to 250 ms); zero GL/GLFW includes so desktop and future WASM hosts stay thin wrappers
 open	src/core/field_layout.c	OPEN FINDING: players store BALL_HEIGHT_WITH_PLAYER (1.45f) in body.location.y instead of ground level, forcing ball_catch.c to approximate catch height with a magic 2/5 factor (Release 2 metric units)
 open	src/core/fill_player_data.c	
 open	src/core/fixtures.c	
-audited	src/core/font.c	TrueType atlas GL uploader and batched 2D text drawer (256 quads/batch, zero per-char matrix ops); clean_font now genuinely deletes the uploaded font texture; UTF-8 width delegates to text_layout.c
+audited	src/core/font.c	GL-free TrueType atlas uploader and batched 2D text drawer delegating texture lifecycle and FontQuad batches to render.h; UTF-8 width delegates to text_layout.c
 audited	src/core/i18n.c	client-side Finnish (default) / English localization table; pure lookup i18n_get_for + CLI code parser; 100% glyph-coverage and UTF-8 verified by unit test
 open	src/core/input.c	
-open	src/core/loadobj.c	
-open	src/core/main.c	
+audited	src/core/loadobj.c	OBJ parser paired with clean_mesh; fixed FILE* and allocation leaks on early errors, safe default tex-coord allocation when vt is absent
+audited	src/core/main.c	thin desktop GLFW host wrapper; zero GL calls, 4x->0x MSAA fallback, HiDPI framebuffer resize and focus-loss callbacks, vsync (glfwSwapInterval(1)) with non-intrusive fallback frame cap
+audited	src/core/mat4.c	pure GL-free column-major 4x4/3x3 matrix math (TRS, perspective, ortho, look_at, inverse-transpose normal matrix) and aspect-locked letterbox/pillarbox viewport helper; unit-tested
 open	src/core/platform.c	
-open	src/core/render.c	
-open	src/core/resource_manager.c	OPEN FINDING: open-codes load_obj + prepare_mesh inline — the body of a helper deleted as dead in 2026-08-23; historical duplication, not genuine
+audited	src/core/render.c	sole OpenGL translation unit (GLSL 1.20 / ES 1.00 shaders, 32-byte interleaved 3D VBOs, static batched VBO builder, dynamic 2D quad batcher with static uint16 IBO and buffer orphaning, GL state cache, aspect-locked viewport)
+audited	src/core/resource_manager.c	GL-free asset loader delegating GPU textures and VBOs to render.h, freeing temporary CPU MeshObjects right after VBO upload; open-coding finding resolved via add_animation_sequence and load_obj+render_create_mesh+clean_mesh
 open	src/core/rng.c	
 open	src/core/sound.c	
 open	src/core/state_validator.c	
@@ -59,7 +61,7 @@ audited	src/game/ai/catching_ai.c	audited at the controller-eviction slice: thre
 audited	src/game/ai_pure/batting_ai_strategy.c	purity verified — explicit AIBattingStyle/AIFieldOccupancy policy, swing profiles, koppi-safe loose-ball advance, and exact ballistic ground-impact is_wrong_pitch; all caller-supplied RNG draws, zero hidden state.
 audited	src/game/ai_pure/catching_ai_strategy.c	purity verified — chase/carry geometry, blind-heartbeat move cadence, throw readiness, tactical drop, and determine_throw_target_base (retreating-runner finding resolved: targets runner.base when going_forward == 0 and prioritizes scoring plays at home).
 audited	src/game/ai_pure/pitching_ai_strategy.c	purity verified — single deterministic decide_pitch_aim taking caller-supplied RNG draws; explicit situational 5-band low/medium/tolppa height tables, strike jitter stays within ±PLATE_WIDTH/2 across the full legal height range.
-open	src/game/ball.c	
+audited	src/game/ball.c	thin NO_RENDER adapter delegating to ball_renderer.c; dropped unused ResourceManager* from draw_ball
 audited	src/game/ball_catch.c	split from game_manipulation.c at the stage split (2026-11-05) and audited there; §30/§25 koppi catch guard resolved in Slice 1A (launch_batted_ball clears released_by = -1 and arms BallInfo.catch_delay_ticks = 18). OPEN FINDING: catch-height check multiplies body.location.y by 2/5 to compensate for field_layout.c storing BALL_HEIGHT_WITH_PLAYER in y (Release 2 metric units). OPEN FINDING: iterates fielders in fixed slot order 12..20, breaking same-frame ties by array index (Release 2 shuffle-storage-order invariant).
 audited	src/game/ball_flight.c	split from game_manipulation.c at the stage split (2026-11-05) and audited there; Slice 1A replaced generic_sling_ball with typed launch helpers (launch_pitched_ball, launch_batted_ball, launch_thrown_ball, launch_dropped_ball) so every loose flight sets complete BallInfo state in one place. The ground contact stays inside the flight step on purpose: a bounce changes the velocity the next step reads.
 open	src/game/body_step.c	split from game_manipulation.c at the stage split (2026-11-05); dead empty get_base_controller check removed, severing simulate() and body_step from rules_state.h.
@@ -71,12 +73,12 @@ audited	src/game/frame_events.c	clear_frame_events, out of the orchestrator (202
 audited	src/game/game_consolidation.c	ENFORCE stage: resets (END_INNING > NEXT_PAIR > FOUL), then enforce_legal_state, then update_game_flow — so flow decisions inspect an already-reconciled world on the same tick. Deleted FreeWalkEntitlement.worked_out (1-frame cross-stage handoff) and the bogus "Ghost Runner" exclusion in favour of pure determine_free_walk_entitlement (§26), which accepts running batters off BASE_HOME and excludes BASE_HOME_SCORED / terminal states; also withdraws open free-walk offers on PLAYER_STATE_SCORED.
 open	src/game/game_frame.c	
 open	src/game/game_reset.c	The reset building blocks joined it from common_logic.c (2026-11-05). Session 3b.3c removed the never-used fielding position and write-only third-base run guard after reauditing their writers and retaining historical zero projection slots. §32 batter_may_leave_home moved to HalfInningState (referee-owned), so foul resets no longer lose it. Write-only RefereeState.ball_in_third_base_since_pitch removed after §42 audit.
-open	src/game/game_screen.c	HUD localized and fit-bounded via text_layout.c; draw_main_menu / draw_cup_menu const StateInfo* finding resolved in Slice 1
+audited	src/game/game_screen.c	GL-free game screen and localized HUD; resolves skybox/HUD GPU handles once at init, delegates 3D/2D passes to render.h, dropped ResourceManager* from draw_game_screen
 open	src/game/game_setup.c	
-open	src/game/immutable_world.c	
+audited	src/game/immutable_world.c	GL-free static stadium renderer and field-layout init; precomputes 12 field tile transforms and bakes 18 grass tiles + 240 fence pieces into 2 static batched VBOs (15 draw calls total)
 audited	src/game/ingest.c	the INGEST gate: drains both channels in two passes (beginnings + claim settlement, then contributions), validates malformed messages separately from rule refusals (Permission with RuleId), leaves channels empty. No findings.
 audited	src/game/intent_channel.c	the channel's one producer-side operation, split from execute_actions.c (2026-11-05).
-open	src/game/player.c	
+audited	src/game/player.c	thin NO_RENDER adapter delegating init to player_renderer.c
 audited	src/game/player_motion.c	split from common_logic.c (2026-11-05) and audited there: a body's movement primitives, one concept each. Facing now takes only PlayerBody and a const ball position; stop-target takes only PlayerMotion (3b.3a, 2026-11-09). Their body-step callers always select valid loop slots; optional selection remains in the other primitives. stop_movement intentionally preserves running/facing mode, unlike stop-target; both request next-step interpolation sync. Since 3b.2b they publish transient activity/start facts, not meshes or animation clocks.
 audited	src/game/referee.c	the pilot audit — run-award and period-end dedup landed; the free-walk pool-refresh finding was resolved when the last-batter slice deleted the pool; start_contest_half_inning_at_its_first_pair simplified to unconditional pair_index = 0 for period >= 4.
 audited	src/game/rules_pure/base_control.c	purity verified; get_ball_at_base_index's position-source comment settled (§15/§16 proximity proxy reads ball.location, which tracks its holder). OPEN FINDING: get_base_controller returns -1 for both 'invalid base' and 'nobody controls it', two meanings on one sentinel
@@ -98,13 +100,13 @@ audited	src/menu/front_menu.c	localized with in-menu Language toggle (FI/EN), dy
 audited	src/menu/game_over_menu.c	localized, renamed update_game_over_menu, fixed wrong-winner-name lookup via GameConclusion.team_ids, const RenderState*
 audited	src/menu/help_menu.c	localized all 5 pages (incl. §24 pitch rights), left/right page navigation, page footer, const KeyStates*
 audited	src/menu/homerun_contest_menu.c	localized, snake_case fields, hoisted GCC nested finish_selection to static helper (Clang/WASM portable), replaced raw glBegin arrow with draw_menu_arrow_2d
-audited	src/menu/hutunkeitto_menu.c	localized, snake_case fields, displays real team names with dynamic arrow placement
+audited	src/menu/hutunkeitto_menu.c	GL-free 3D/2D hutunkeitto menu via render.h and mat4.h, snake_case fields, displays real team names with dynamic arrow placement
 audited	src/menu/loading_screen_menu.c	localized, dropped unused RenderState* forwarding to menu_helpers
 audited	src/menu/main_menu.c	snake_case pending_game_setup, draw_main_menu takes explicit const data instead of const StateInfo*
 audited	src/menu/menu_helpers.c	dropped dead RenderState* parameters, draw_text_block_2d delegates to pure text_layout_wrap, added draw_text_2d_fit, draw_menu_arrow_2d, and menu_arrow_x_for_centered
-audited	src/menu/period_summary_menu.c	localized between-periods/tiebreaker score summary screen (INTER_PERIOD, SUPER_INNING, HOMERUN_CONTEST), explicit PeriodSummaryState snapshot, fit-bounded title and situation lines, const KeyStates*/RenderState*
+audited	src/menu/period_summary_menu.c	localized between-periods/tiebreaker score summary screen (INTER_PERIOD, SUPER_INNING, HOMERUN_CONTEST), explicit PeriodSummaryState snapshot, clean score-only layout, const KeyStates*/RenderState*
 audited	src/menu/team_selection_menu.c	localized, snake_case num_teams, dynamic arrow placement, replaced raw glBegin arrow with draw_menu_arrow_2d
 open	src/physics/ball_physics.c	
 open	src/physics/collision.c	
-open	src/renderer/ball_renderer.c	
-open	src/renderer/player_renderer.c	
+audited	src/renderer/ball_renderer.c	GL-free ball and shadow renderer; resolves mesh/texture handles once at init via render.h/mat4.h
+audited	src/renderer/player_renderer.c	GL-free player, marker, and shadow renderer; resolves all team/joker/animation handles once at init (O(1) lookup, zero per-frame sprintf), groups lit and shadow passes

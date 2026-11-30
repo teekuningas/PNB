@@ -1,249 +1,246 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <math.h>
 
 #include "loadobj.h"
 
 #define MAX_LINE 255
 
-static __inline int SeekToObject(FILE* objfile, const char* objectname);
+static int seek_to_object(FILE* objfile, const char* objectname);
 
 int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
 {
-    char line[MAX_LINE] = {0}; // Buffer to hold each line.
-    char param[2] = {0, 0}; // Returned characters from a line
-    int retval = 0; // Return value from ReadLine.
-    int bNoNormals = 0; // TRUE if this object has no normals.
+    char line[MAX_LINE] = {0};
+    char param[2] = {0, 0};
+    int bNoNormals = 0;
     unsigned int uFaceCount = 0;
     unsigned int uPositionCount = 0;
     unsigned int uNormalCount = 0;
     unsigned int uTexCoordCount = 0;
 
-    int* uFaceList = NULL; // Various lists.
+    int* uFaceList = NULL;
     float* fPositionIndex = NULL;
     float* fNormalIndex = NULL;
     float* fColorIndex = NULL;
     float* fTexCoordIndex = NULL;
 
-    unsigned int vcnt = 0; // Vertex count
-    unsigned int vncnt = 0; // Vertex normal count
-    unsigned int vtcnt = 0; // Tex coord count
-    unsigned int fcnt = 0; // Face count
-    FILE* objfile;
+    unsigned int vcnt = 0;
+    unsigned int vncnt = 0;
+    unsigned int vtcnt = 0;
+    unsigned int fcnt = 0;
 
-    objfile = fopen(path, "rb");
+    memset(meshObj, 0, sizeof(*meshObj));
 
-    if (objfile == NULL) // Exit if we can't open it.
+    FILE* objfile = fopen(path, "rb");
+    if (objfile == NULL) {
         return OBJ_FILE_OPEN_FAILED;
-
-    if (objectname != NULL) {
-        // First we need to find the object group.
-
-        retval = SeekToObject(objfile, objectname);
-        if (retval == 1) return OBJ_NAME_NOT_FOUND;
     }
 
-    // Start counting the values.
-    while (1) {
-        if (fgets(line, MAX_LINE, objfile) != NULL) {
-            sscanf(line, "%c%c", &param[0], &param[1]);
-            switch (param[0]) {
-            case 'v': // One of three other types.
-                switch (param[1]) {
-                case ' ': // Regular vertex.
-                    uPositionCount++;
-                    break;
-                case 'n': // Vertex normal.
-                    uNormalCount++;
-                    break;
-                case 't': // Texture coord.
-                    uTexCoordCount++;
-                    break;
-                }
+    if (objectname != NULL && seek_to_object(objfile, objectname) != 0) {
+        fclose(objfile);
+        return OBJ_NAME_NOT_FOUND;
+    }
+
+    while (fgets(line, MAX_LINE, objfile) != NULL) {
+        param[0] = 0;
+        param[1] = 0;
+        sscanf(line, "%c%c", &param[0], &param[1]);
+        if (objectname != NULL && param[0] == 'o') {
+            break;
+        }
+        switch (param[0]) {
+        case 'v':
+            switch (param[1]) {
+            case ' ':
+                uPositionCount++;
                 break;
-            case 'f':
-                uFaceCount++;
+            case 'n':
+                uNormalCount++;
+                break;
+            case 't':
+                uTexCoordCount++;
                 break;
             }
-
-        } else {
-            // break on ending
+            break;
+        case 'f':
+            uFaceCount++;
             break;
         }
     }
 
-    // Do some basic checks.
-    if (uFaceCount == 0)
+    if (uFaceCount == 0) {
+        fclose(objfile);
         return OBJ_TOO_FEW_FACES;
-    else if (uPositionCount == 0)
+    }
+    if (uPositionCount == 0) {
+        fclose(objfile);
         return OBJ_TOO_FEW_VERTICES;
+    }
 
-    // Now it's time to allocate the arrays.
-    uFaceList = (int*)malloc((sizeof(int) * 3 * 4 * uFaceCount));
-
-    fPositionIndex = (float*)malloc((sizeof(float) * 3) * uPositionCount);
+    uFaceList = (int*)malloc(sizeof(int) * 3 * 4 * uFaceCount);
+    fPositionIndex = (float*)malloc(sizeof(float) * 3 * uPositionCount);
 
     if (uNormalCount == 0) {
-        // Objects without normals get default normal values.
         bNoNormals = 1;
-        fNormalIndex = (float*)malloc((sizeof(float) * 3));
-        fNormalIndex[0] = 0.f;
-        fNormalIndex[1] = 0.f;
-        fNormalIndex[2] = 1.f;
-    } else
-        fNormalIndex = (float*)malloc((sizeof(float) * 3) * uNormalCount);
+        fNormalIndex = (float*)malloc(sizeof(float) * 3);
+        if (fNormalIndex != NULL) {
+            fNormalIndex[0] = 0.0f;
+            fNormalIndex[1] = 0.0f;
+            fNormalIndex[2] = 1.0f;
+        }
+    } else {
+        fNormalIndex = (float*)malloc(sizeof(float) * 3 * uNormalCount);
+    }
 
-    fColorIndex = (float*)malloc((sizeof(float) * 3));
-    fColorIndex[0] = 1.0f;
-    fColorIndex[1] = 1.0f;
-    fColorIndex[2] = 1.0f;
+    fColorIndex = (float*)malloc(sizeof(float) * 3);
+    if (fColorIndex != NULL) {
+        fColorIndex[0] = 1.0f;
+        fColorIndex[1] = 1.0f;
+        fColorIndex[2] = 1.0f;
+    }
 
-    fTexCoordIndex = (float*)malloc((sizeof(float) * 2) * uTexCoordCount);
+    unsigned int alloc_tex_coords = (uTexCoordCount > 0) ? uTexCoordCount : 1;
+    fTexCoordIndex = (float*)calloc(alloc_tex_coords * 2, sizeof(float));
 
-    if (uFaceList == NULL || fPositionIndex == NULL || fNormalIndex == NULL || fTexCoordIndex == NULL) {
+    if (uFaceList == NULL || fPositionIndex == NULL || fNormalIndex == NULL || fColorIndex == NULL ||
+        fTexCoordIndex == NULL) {
         free(uFaceList);
         free(fPositionIndex);
         free(fNormalIndex);
+        free(fColorIndex);
         free(fTexCoordIndex);
+        fclose(objfile);
         return OBJ_ALLOCATE_FAILED;
     }
 
-    // Rewind and find that object block again.
     rewind(objfile);
-
-    if (objectname != NULL) {
-        retval = SeekToObject(objfile, objectname);
-        if (retval == 1) return OBJ_NAME_NOT_FOUND;
+    if (objectname != NULL && seek_to_object(objfile, objectname) != 0) {
+        free(uFaceList);
+        free(fPositionIndex);
+        free(fNormalIndex);
+        free(fColorIndex);
+        free(fTexCoordIndex);
+        fclose(objfile);
+        return OBJ_NAME_NOT_FOUND;
     }
-    // Populate the arrays.
 
-    while (1) {
+    while (fgets(line, MAX_LINE, objfile) != NULL) {
+        param[0] = 0;
+        param[1] = 0;
+        sscanf(line, "%c%c", &param[0], &param[1]);
 
-        if (fgets(line, MAX_LINE, objfile) != NULL) {
-            // Read in the line.
-            sscanf(line, "%c%c", &param[0], &param[1]);
+        if (objectname != NULL && param[0] == 'o') {
+            break;
+        }
+        if (param[0] == 's') {
+            continue;
+        }
 
-            if (objectname != NULL) {
-                if (param[0] == 'o') break; // Break out if it's a new object.
-            }
-
-            if (param[0] == 's') {
-                continue;
-            }
-
-            switch (param[0]) {
-            case 'v': // One of three other types.
-                switch (param[1]) {
-                case ' ': // Regular vertex.
-                    sscanf(
-                        line, "v %f %f %f", &fPositionIndex[vcnt + 0], &fPositionIndex[vcnt + 1],
-                        &fPositionIndex[vcnt + 2]
-                    );
-                    vcnt += 3;
-                    break;
-                case 'n': // Vertex normal.
-                    sscanf(
-                        line, "vn %f %f %f", &fNormalIndex[vncnt + 0], &fNormalIndex[vncnt + 1],
-                        &fNormalIndex[vncnt + 2]
-                    );
-                    vncnt += 3;
-                    break;
-                case 't': // Texture coord.
-                    sscanf(line, "vt %f %f", &fTexCoordIndex[vtcnt + 0], &fTexCoordIndex[vtcnt + 1]);
-                    vtcnt += 2;
-                    break;
-                }
+        switch (param[0]) {
+        case 'v':
+            switch (param[1]) {
+            case ' ':
+                sscanf(
+                    line, "v %f %f %f", &fPositionIndex[vcnt + 0], &fPositionIndex[vcnt + 1], &fPositionIndex[vcnt + 2]
+                );
+                vcnt += 3;
                 break;
-            case 'f':
-                if (bNoNormals) {
-                    sscanf(
-                        line, "f %d//%d %d//%d %d//%d", &uFaceList[fcnt + 0], &uFaceList[fcnt + 3],
-                        &uFaceList[fcnt + 4], &uFaceList[fcnt + 7],
-
-                        &uFaceList[fcnt + 8], &uFaceList[fcnt + 11]
-                    );
-                    uFaceList[fcnt + 1] = 0; // Default normal and colors.
-                    uFaceList[fcnt + 2] = 0;
-                    uFaceList[fcnt + 5] = 0;
-                    uFaceList[fcnt + 6] = 0;
-                    uFaceList[fcnt + 9] = 0;
-                    uFaceList[fcnt + 10] = 0;
-                } else {
-                    sscanf(
-                        line, "f %d/%d/%d %d/%d/%d %d/%d/%d", &uFaceList[fcnt + 0], &uFaceList[fcnt + 3],
-                        &uFaceList[fcnt + 1], &uFaceList[fcnt + 4], &uFaceList[fcnt + 7], &uFaceList[fcnt + 5],
-                        &uFaceList[fcnt + 8], &uFaceList[fcnt + 11], &uFaceList[fcnt + 9]
-                    );
-
-                    uFaceList[fcnt + 2] = 0; // Default colors.
-                    uFaceList[fcnt + 6] = 0;
-                    uFaceList[fcnt + 10] = 0;
-
-                    uFaceList[fcnt + 1]--; // Decrement normals.
-                    uFaceList[fcnt + 5]--;
-                    uFaceList[fcnt + 9]--;
-                }
-
-                uFaceList[fcnt + 0]--; // Decrement these.
-                uFaceList[fcnt + 3]--;
-                uFaceList[fcnt + 4]--;
-                uFaceList[fcnt + 7]--;
-                uFaceList[fcnt + 8]--;
-                uFaceList[fcnt + 11]--;
-
-                fcnt += 12;
+            case 'n':
+                sscanf(
+                    line, "vn %f %f %f", &fNormalIndex[vncnt + 0], &fNormalIndex[vncnt + 1], &fNormalIndex[vncnt + 2]
+                );
+                vncnt += 3;
+                break;
+            case 't':
+                sscanf(line, "vt %f %f", &fTexCoordIndex[vtcnt + 0], &fTexCoordIndex[vtcnt + 1]);
+                vtcnt += 2;
                 break;
             }
-        } else {
+            break;
+        case 'f':
+            if (bNoNormals) {
+                sscanf(
+                    line, "f %d//%d %d//%d %d//%d", &uFaceList[fcnt + 0], &uFaceList[fcnt + 3], &uFaceList[fcnt + 4],
+                    &uFaceList[fcnt + 7], &uFaceList[fcnt + 8], &uFaceList[fcnt + 11]
+                );
+                uFaceList[fcnt + 1] = 0;
+                uFaceList[fcnt + 2] = 0;
+                uFaceList[fcnt + 5] = 0;
+                uFaceList[fcnt + 6] = 0;
+                uFaceList[fcnt + 9] = 0;
+                uFaceList[fcnt + 10] = 0;
+            } else {
+                sscanf(
+                    line, "f %d/%d/%d %d/%d/%d %d/%d/%d", &uFaceList[fcnt + 0], &uFaceList[fcnt + 3],
+                    &uFaceList[fcnt + 1], &uFaceList[fcnt + 4], &uFaceList[fcnt + 7], &uFaceList[fcnt + 5],
+                    &uFaceList[fcnt + 8], &uFaceList[fcnt + 11], &uFaceList[fcnt + 9]
+                );
+                uFaceList[fcnt + 2] = 0;
+                uFaceList[fcnt + 6] = 0;
+                uFaceList[fcnt + 10] = 0;
+
+                uFaceList[fcnt + 1]--;
+                uFaceList[fcnt + 5]--;
+                uFaceList[fcnt + 9]--;
+            }
+
+            uFaceList[fcnt + 0]--;
+            uFaceList[fcnt + 3]--;
+            uFaceList[fcnt + 4]--;
+            uFaceList[fcnt + 7]--;
+            uFaceList[fcnt + 8]--;
+            uFaceList[fcnt + 11]--;
+
+            fcnt += 12;
             break;
         }
     }
 
-    // All went well, so load the things into the mesh object!
     meshObj->face_count = uFaceCount;
     meshObj->face_list = uFaceList;
     meshObj->positions = fPositionIndex;
     meshObj->normals = fNormalIndex;
     meshObj->colors = fColorIndex;
     meshObj->tex_coords = fTexCoordIndex;
-    meshObj->tex_coord_count = uTexCoordCount;
+    meshObj->tex_coord_count = alloc_tex_coords;
     meshObj->position_count = uPositionCount;
-    if (bNoNormals) {
-        meshObj->normal_count = 1;
-    } else {
-        meshObj->normal_count = uNormalCount;
-    }
+    meshObj->normal_count = bNoNormals ? 1 : uNormalCount;
     meshObj->color_count = 1;
 
-    if (objfile != NULL) fclose(objfile);
-
+    fclose(objfile);
     return OBJ_NO_ERROR;
 }
 
-__inline int SeekToObject(FILE* objfile, const char* objectname)
+void clean_mesh(MeshObject* mesh)
+{
+    if (mesh == NULL) {
+        return;
+    }
+    free(mesh->face_list);
+    free(mesh->positions);
+    free(mesh->normals);
+    free(mesh->colors);
+    free(mesh->tex_coords);
+    memset(mesh, 0, sizeof(*mesh));
+}
+
+static int seek_to_object(FILE* objfile, const char* objectname)
 {
     char line[MAX_LINE] = {0};
-    char name[MAX_LINE] = {0}; // Buffer to hold the object name (for comparison)
+    char name[MAX_LINE] = {0};
     char param = 0;
 
-    while (1) {
-        if (fgets(line, MAX_LINE, objfile) != NULL) {
-            // Skip this line if it isn't a name.
-            sscanf(line, "%c", &param);
-            if (param != 'o') {
-                continue;
-            }
-            sscanf(line, "o %s", name);
-            if (strcmp(objectname, name) != 0)
-            // Wrong name; continue to the next line.
-            {
-                continue;
-            }
-            break;
-        } else {
-            return 1;
+    while (fgets(line, MAX_LINE, objfile) != NULL) {
+        param = 0;
+        sscanf(line, "%c", &param);
+        if (param != 'o') {
+            continue;
+        }
+        name[0] = '\0';
+        sscanf(line, "o %254s", name);
+        if (strcmp(objectname, name) == 0) {
+            return 0;
         }
     }
-    return 0;
+    return 1;
 }

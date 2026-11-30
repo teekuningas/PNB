@@ -143,4 +143,10 @@ int test_text_layout_wrap_paragraphs_and_utf8_breaks(void);
 int test_i18n_completeness_and_glyph_coverage(void);
 int test_ui_layout_bounds_finnish_and_english(void);
 
+// 3D/2D matrix math and aspect-ratio viewport (core/mat4.c)
+int test_mat4_trs_and_multiplication_order(void);
+int test_mat4_projections_and_look_at(void);
+int test_mat4_normal_matrix_handles_non_uniform_scale(void);
+int test_render_compute_viewport_aspect_ratios(void);
+
 #endif /* ALL_UNIT_H */

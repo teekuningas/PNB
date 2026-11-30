@@ -1,0 +1,70 @@
+#ifndef APP_H
+#define APP_H
+
+// Platform-independent application lifecycle and fixed-timestep frame stepper.
+// No GLFW or OpenGL headers cross this module: desktop (main.c) and future browser/WASM
+// hosts are thin wrappers that supply windowing, timing, and input polling into AppContext.
+
+#include "ai/ai_memory.h"
+#include "client_input.h"
+#include "field.h"
+#include "fixtures.h"
+#include "game_screen.h"
+#include "key_states.h"
+#include "menu_types.h"
+#include "player_view.h"
+#include "render.h"
+#include "resource_manager.h"
+#include "rules_state.h"
+#include "session.h"
+#include "tick_outputs.h"
+
+#define APP_MAX_FRAME_TIME_MS 250u
+
+typedef struct {
+    int fullscreen;
+    int sound_enabled;
+    const char* debug_state_path;
+    FixtureRequest fixture;
+} AppConfig;
+
+typedef struct {
+    MenuData menu_data;
+    StateInfo state_info;
+    MatchSession match;
+    ClientInputState client_input;
+    AIControllerState ai_controller;
+    HudState hud;
+    CameraView camera;
+    PlayerView players;
+    GameRulesState rules;
+    GameConclusion game_conclusion;
+    MenuInfo menu_info;
+    KeyStates key_states;
+    FieldPositions field_positions;
+    RenderState render_state;
+    ResourceManager* resource_manager;
+
+    unsigned int rng_seed;
+    unsigned int current_time_ms;
+    unsigned int accumulator_ms;
+    int time_initialized;
+} AppContext;
+
+typedef void (*AppInputPollFn)(StateInfo* state_info, void* user_data);
+
+void app_parse_args(int argc, char* argv[], AppConfig* config);
+int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb_height);
+void app_draw_loading(AppContext* app);
+int app_init_game(AppContext* app, const AppConfig* config);
+
+void app_on_resize(AppContext* app, int fb_width, int fb_height);
+void app_on_focus_lost(AppContext* app);
+
+// Advance simulation at fixed 50 Hz (clamping frame-time spikes) and render once.
+// Sets *out_rendered = 1 if a frame was drawn. Returns 1 to continue running, 0 to quit.
+int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered);
+
+int app_shutdown(AppContext* app);
+
+#endif /* APP_H */

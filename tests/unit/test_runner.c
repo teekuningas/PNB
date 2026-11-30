@@ -206,6 +206,12 @@ int main(int argc, char* argv[])
     RUN_TEST(test_i18n_completeness_and_glyph_coverage);
     RUN_TEST(test_ui_layout_bounds_finnish_and_english);
 
+    printf("\n--- Matrix math & aspect-ratio viewport (core/mat4.c) ---\n");
+    RUN_TEST(test_mat4_trs_and_multiplication_order);
+    RUN_TEST(test_mat4_projections_and_look_at);
+    RUN_TEST(test_mat4_normal_matrix_handles_non_uniform_scale);
+    RUN_TEST(test_render_compute_viewport_aspect_ratios);
+
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);
     printf("Tests failed: %d\n", tests_failed);

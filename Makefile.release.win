@@ -2,7 +2,7 @@ IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure 
 PREFIX ?= $(if $(MSYSTEM_PREFIX),$(MSYSTEM_PREFIX),/ucrt64)
 CC = gcc
 CFLAGS = $(IDIR) -I$(PREFIX)/include -O2 -Wall
-LDFLAGS = -L$(PREFIX)/lib -lglfw3 -lglew32 -lmxml -lopengl32 -lglu32 -lm
+LDFLAGS = -L$(PREFIX)/lib -lglfw3 -lglew32 -lmxml -lopengl32 -lm
 ODIR = obj
 
 include objects.mk

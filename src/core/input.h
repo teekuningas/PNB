@@ -3,11 +3,12 @@
 
 #include "key_states.h"
 #include "session.h"
-#include <GL/glew.h> // before GLFW, which pulls in gl.h
-#include <GLFW/glfw3.h>
+
+struct GLFWwindow;
 
 int init_input(StateInfo* stateInfo);
-void update_input(StateInfo* stateInfo, GLFWwindow* window);
+void update_input(StateInfo* stateInfo, struct GLFWwindow* window);
+void reset_input_state(KeyStates* keyStates);
 void clear_released_keys(KeyStates* keyStates);
 
 // True if any human pad released `key` this frame. Input source is independent

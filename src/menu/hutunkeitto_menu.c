@@ -189,61 +189,75 @@ void draw_hutunkeitto_menu(
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
-    glClear(GL_DEPTH_BUFFER_BIT);
+    render_clear_depth();
     begin_3d_render(rs);
-    gluLookAt(0.0f, 2.3f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -1.0f);
+    render_set_3d_camera((Vector3D){0.0f, 2.3f, 0.0f}, (Vector3D){0.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, -1.0f});
+    render_set_3d_light((Vector3D){LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z});
 
-    float light_pos[4] = {LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z, 1.0f};
-    glLightfv(GL_LIGHT0, GL_POSITION, light_pos);
-
-    GLuint bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
-    GLuint hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
+    RenderMesh bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
+    RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
 
     char team1_texture_path[64];
     snprintf(team1_texture_path, sizeof(team1_texture_path), "data/textures/team%d.tga", team1_idx + 1);
     char team2_texture_path[64];
     snprintf(team2_texture_path, sizeof(team2_texture_path), "data/textures/team%d.tga", team2_idx + 1);
 
+    RenderTexture team1_tex = resource_manager_get_texture(rm, team1_texture_path);
+    RenderTexture team2_tex = resource_manager_get_texture(rm, team2_texture_path);
+    RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/team2.tga");
+
+    const Mat4 rx_neg = mat4_rotate_x(-90.0f);
+    const Mat4 rz_pos = mat4_rotate_z(90.0f);
+    const Mat4 rz_neg = mat4_rotate_z(-90.0f);
+    const Mat4 hand_offset = mat4_translate(0.0f, 0.0f, -0.35f);
+
     // Bat
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, team1_texture_path));
-    glPushMatrix();
-    glTranslatef(state->bat_position, state->hands_z, state->bat_height);
-    glScalef(0.6f, 0.5f, 0.45f);
-    glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
-    glCallList(bat_model);
-    glPopMatrix();
+    Mat4 bat_mat = mat4_mul(
+        mat4_mul(mat4_translate(state->bat_position, state->hands_z, state->bat_height), mat4_scale(0.6f, 0.5f, 0.45f)),
+        rx_neg
+    );
+    render_draw_mesh(bat_model, team1_tex, bat_mat, RENDER_SHADING_LIT);
 
     // Right hand (team 2)
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, team2_texture_path));
-    glPushMatrix();
-    glTranslatef(state->right_hand_position, state->hands_z, state->right_hand_height);
-    glScalef(0.5f, 0.5f, 0.5f * (1.0f + (float)state->right_scale_count * SCALE_FACTOR));
-    glTranslatef(0.0f, 0.0f, -0.35f);
-    glRotatef(-90.0f, 0.0f, 0.0f, 1.0f);
-    glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
-    glCallList(hand_model);
-    glPopMatrix();
+    Mat4 right_mat = mat4_mul(
+        mat4_mul(
+            mat4_mul(
+                mat4_mul(
+                    mat4_translate(state->right_hand_position, state->hands_z, state->right_hand_height),
+                    mat4_scale(0.5f, 0.5f, 0.5f * (1.0f + (float)state->right_scale_count * SCALE_FACTOR))
+                ),
+                hand_offset
+            ),
+            rz_neg
+        ),
+        rx_neg
+    );
+    render_draw_mesh(hand_model, team2_tex, right_mat, RENDER_SHADING_LIT);
 
     // Left hand (team 1)
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, team1_texture_path));
-    glPushMatrix();
-    glTranslatef(state->left_hand_position, state->hands_z, state->left_hand_height);
-    glScalef(0.5f, 0.5f, 0.5f * (1.0f + (float)state->left_scale_count * SCALE_FACTOR));
-    glTranslatef(0.0f, 0.0f, -0.35f);
-    glRotatef(90.0f, 0.0f, 0.0f, 1.0f);
-    glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
-    glCallList(hand_model);
-    glPopMatrix();
+    Mat4 left_mat = mat4_mul(
+        mat4_mul(
+            mat4_mul(
+                mat4_mul(
+                    mat4_translate(state->left_hand_position, state->hands_z, state->left_hand_height),
+                    mat4_scale(0.5f, 0.5f, 0.5f * (1.0f + (float)state->left_scale_count * SCALE_FACTOR))
+                ),
+                hand_offset
+            ),
+            rz_pos
+        ),
+        rx_neg
+    );
+    render_draw_mesh(hand_model, team1_tex, left_mat, RENDER_SHADING_LIT);
 
     // Referee hand
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/team2.tga"));
-    glPushMatrix();
-    glTranslatef(0.0f, 1.0f, state->referee_hand_height);
-    glScalef(0.5f, 0.5f, 0.5f);
-    glRotatef(90.0f, 0.0f, 0.0f, 1.0f);
-    glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
-    glCallList(hand_model);
-    glPopMatrix();
+    Mat4 ref_mat = mat4_mul(
+        mat4_mul(
+            mat4_mul(mat4_translate(0.0f, 1.0f, state->referee_hand_height), mat4_scale(0.5f, 0.5f, 0.5f)), rz_pos
+        ),
+        rx_neg
+    );
+    render_draw_mesh(hand_model, ref_tex, ref_mat, RENDER_SHADING_LIT);
 
     // 2D UI
     begin_2d_render(rs);

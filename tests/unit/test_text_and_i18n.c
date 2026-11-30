@@ -424,7 +424,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
             "game over matchup line fits screen width"
         );
 
-        // 7. Period summary titles and situation lines fit within VIRTUAL_WIDTH - 120 without shrinking
+        // 7. Period summary titles fit within VIRTUAL_WIDTH - 120 without shrinking
         const StringId summary_titles[] = {
             STR_PERIOD_SUMMARY_P1_TITLE, STR_PERIOD_SUMMARY_SUPER_TITLE, STR_PERIOD_SUMMARY_CONTEST_TITLE,
             STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE
@@ -434,22 +434,6 @@ int test_ui_layout_bounds_finnish_and_english(void)
             ASSERT(
                 font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 60.0f) < VIRTUAL_WIDTH - 120.0f,
                 "period summary title fits screen width"
-            );
-        }
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PERIOD_SUMMARY_LEADS_FMT), widest_team);
-        ASSERT(
-            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 42.0f) < VIRTUAL_WIDTH - 120.0f,
-            "period summary leader line fits screen width for widest team"
-        );
-        const StringId summary_situations[] = {
-            STR_PERIOD_SUMMARY_P1_TIED, STR_PERIOD_SUMMARY_SUPER_SITUATION, STR_PERIOD_SUMMARY_CONTEST_SITUATION,
-            STR_PERIOD_SUMMARY_CONTEST_EXTRA_SITUATION
-        };
-        for (size_t i = 0; i < sizeof(summary_situations) / sizeof(summary_situations[0]); i++) {
-            const char* s = i18n_get_for(L, summary_situations[i]);
-            ASSERT(
-                font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 42.0f) < VIRTUAL_WIDTH - 120.0f,
-                "period summary situation line fits screen width"
             );
         }
     }

@@ -49,5 +49,6 @@ typedef struct _MeshObject {
 } MeshObject;
 
 int load_obj(const char* filename, const char* objectname, MeshObject* meshObj);
+void clean_mesh(MeshObject* mesh);
 
 #endif /* LOADOBJ_H */

@@ -58,6 +58,8 @@ void scripted_hold(ScriptedGame* g, int pad, int key);
 void scripted_release(ScriptedGame* g, int pad, int key);
 /** Release every key on every pad. */
 void scripted_release_all(ScriptedGame* g);
+/** Simulate window focus loss: clears held keys silently without emitting release edges. */
+void scripted_lose_focus(ScriptedGame* g);
 
 /**
  * @brief Tick exactly one frame: derive KeyStates from the held state, run the real pipeline.

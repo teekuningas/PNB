@@ -1,223 +1,163 @@
 /*
-    here we have everything rendered everything or at least most of that stays still in the game, like fences and
-   ground. also this is the natural place to fill our FieldPositions structure.
+    Static stadium scenery (ground tiles, surrounding grass, fences, pitching plate) and field-geometry
+    initialization. All fence segments and grass tiles are baked into two static VBOs at init time so the
+    entire stadium renders in 15 draw calls instead of ~230.
 */
 
-#include <stdio.h>
-#include "field.h"
-#include "session.h"
 #include "immutable_world.h"
-#include "field_layout.h"
 
-#define GROUND_UNIT_COUNT 30
+#include <stdio.h>
+#include <string.h>
+#include "field.h"
+#include "field_layout.h"
+#include "loadobj.h"
+#include "mat4.h"
+#include "render.h"
+#include "session.h"
+
+#define FIELD_TILE_COUNT 12
+#define GRASS_TILE_COUNT 18
 #define FENCE_HEIGHT 3.0f
 #define FENCE_PIECE_WIDTH 4.0f
-#define RUNNER_BASE_OFFSET 0.8f
+#define MAX_FENCE_PIECES 256
 
-// One tile of the ground: a texture laid at a place on the grid. The field's twelve painted tiles come first,
-// then the grass around them. Render-side and fixed once loaded — it used to sit in the World, a GL handle in
-// the blittable struct, though nothing in the game ever read it.
-typedef struct _GroundUnit {
-    GLuint texture;
-    int x;
-    int y;
-} GroundUnit;
+typedef struct {
+    RenderTexture field_textures[FIELD_TILE_COUNT];
+    Mat4 field_transforms[FIELD_TILE_COUNT];
+    RenderTexture grass_texture;
+    RenderTexture fence_texture;
+    RenderTexture plate_texture;
+    RenderMesh plane_mesh;
+    RenderMesh plate_mesh;
+    RenderMesh grass_batched_mesh;
+    RenderMesh fence_batched_mesh;
+    Mat4 plate_transform;
+} ImmutableWorldRender;
 
-static GroundUnit groundUnit[GROUND_UNIT_COUNT];
+static ImmutableWorldRender world_render;
 
-static int initGround(ResourceManager* rm);
-static void drawGround(ResourceManager* rm);
+static Mat4 ground_tile_transform(int gx, int gy)
+{
+    Mat4 trans = mat4_translate(
+        GROUND_WIDTH * (float)gy - GROUND_WIDTH + GROUND_OFFSET_X, 0.0f, -GROUND_LENGTH * (float)gx + GROUND_OFFSET_Z
+    );
+    Mat4 rot = mat4_rotate_y(90.0f);
+    Mat4 scale = mat4_scale(GROUND_LENGTH / 2.0f, 1.0f, GROUND_WIDTH / 2.0f);
+    return mat4_mul(mat4_mul(trans, rot), scale);
+}
 
-static int initFence(void);
-static void drawFence(ResourceManager* rm);
+static int build_fence_transforms(Mat4* out, int max_count)
+{
+    int count = 0;
+    const Mat4 lift = mat4_translate(0.0f, 1.0f, 0.0f);
+    const Mat4 rx_pos = mat4_rotate_x(90.0f);
+    const Mat4 rx_neg = mat4_rotate_x(-90.0f);
+    const Mat4 ry_pos = mat4_rotate_y(90.0f);
+    const Mat4 ry_neg = mat4_rotate_y(-90.0f);
 
-static int initPlate(void);
-static void drawPlate(ResourceManager* rm);
+    const Mat4 fb_scale = mat4_scale(FENCE_PIECE_WIDTH / 2.0f, FENCE_HEIGHT / 2.0f, 1.0f);
+    const Mat4 lr_scale = mat4_scale(1.0f, FENCE_HEIGHT / 2.0f, FENCE_PIECE_WIDTH / 2.0f);
+    const Mat4 fb_back_local = mat4_mul(mat4_mul(fb_scale, lift), rx_pos);
+    const Mat4 fb_front_rev_local = mat4_mul(mat4_mul(fb_scale, lift), rx_neg);
+    const Mat4 left_local = mat4_mul(mat4_mul(mat4_mul(lr_scale, lift), ry_pos), rx_pos);
+    const Mat4 right_local = mat4_mul(mat4_mul(mat4_mul(lr_scale, lift), ry_neg), rx_pos);
+
+    int fb_count = (int)(5 * GROUND_WIDTH / FENCE_PIECE_WIDTH);
+    for (int i = 0; i < fb_count && count < max_count; i++) {
+        float x = FENCE_PIECE_WIDTH / 2.0f + FIELD_LEFT + (float)i * FENCE_PIECE_WIDTH;
+        out[count++] = mat4_mul(mat4_translate(x, 0.0f, FIELD_BACK), fb_back_local);
+    }
+    for (int i = 0; i < fb_count && count + 1 < max_count; i++) {
+        float x = FENCE_PIECE_WIDTH / 2.0f + FIELD_LEFT + (float)i * FENCE_PIECE_WIDTH;
+        Mat4 t = mat4_translate(x, 0.0f, FIELD_FRONT);
+        // Front fence is double-sided so it stays visible when the camera pulls behind home.
+        out[count++] = mat4_mul(t, fb_back_local);
+        out[count++] = mat4_mul(t, fb_front_rev_local);
+    }
+
+    int lr_count = (int)(6 * GROUND_LENGTH / FENCE_PIECE_WIDTH);
+    for (int i = 0; i < lr_count && count < max_count; i++) {
+        float z = FIELD_BACK + FENCE_PIECE_WIDTH / 2.0f + (float)i * FENCE_PIECE_WIDTH;
+        out[count++] = mat4_mul(mat4_translate(FIELD_LEFT, 0.0f, z), left_local);
+    }
+    for (int i = 0; i < lr_count && count < max_count; i++) {
+        float z = FIELD_BACK + FENCE_PIECE_WIDTH / 2.0f + (float)i * FENCE_PIECE_WIDTH;
+        out[count++] = mat4_mul(mat4_translate(FIELD_RIGHT, 0.0f, z), right_local);
+    }
+    return count;
+}
 
 int init_immutable_world(StateInfo* stateInfo, ResourceManager* rm)
 {
-    int result;
+    memset(&world_render, 0, sizeof(world_render));
 
-    result = initGround(rm);
-    if (result != 0) {
-        printf("Initialization of ground failed.");
-        return result;
+    // Resolve static textures and models once.
+    char path[64];
+    for (int i = 0; i < FIELD_TILE_COUNT; i++) {
+        snprintf(path, sizeof(path), "data/textures/kentta/osa%d.tga", i + 1);
+        world_render.field_textures[i] = resource_manager_get_texture(rm, path);
     }
-    result = initFence();
-    if (result != 0) {
-        printf("Initialization of fence failed.");
-        return result;
-    }
-    result = initPlate();
-    if (result != 0) {
-        printf("Initialization of plate failed.");
-        return result;
-    }
-    field_init_positions(stateInfo->field_positions);
+    world_render.grass_texture = resource_manager_get_texture(rm, "data/textures/grassTexture.tga");
+    world_render.fence_texture = resource_manager_get_texture(rm, "data/textures/fence.tga");
+    world_render.plate_texture = resource_manager_get_texture(rm, "data/textures/plate.tga");
+    world_render.plane_mesh = resource_manager_get_model(rm, "data/models/plane.obj");
+    world_render.plate_mesh = resource_manager_get_model(rm, "data/models/plate.obj");
+    world_render.plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.5f, PLATE_WIDTH / 2.0f);
 
-    return 0;
-}
-
-void draw_immutable_world(ResourceManager* rm)
-{
-    drawGround(rm);
-    drawFence(rm);
-    drawPlate(rm);
-}
-
-static void drawPlate(ResourceManager* rm)
-{
-    // models' width and length are 2, 2, so thats why we divide by 2.
-    // 0.5f is just so that it wouldnt be so high that shoes and ball will disappear in it.
-    glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/plate.tga"));
-    glPushMatrix();
-    glScalef(PLATE_WIDTH / 2, 0.5f, PLATE_WIDTH / 2);
-    glCallList(resource_manager_get_model(rm, "data/models/plate.obj"));
-    glPopMatrix();
-}
-
-// Draw fence and ground
-// optimized the inner loops a bit, took out everything i could from loops.
-static void drawFence(ResourceManager* rm)
-{
-    int i;
-    GLuint fenceTexture = resource_manager_get_texture(rm, "data/textures/fence.tga");
-    GLuint planeModel = resource_manager_get_model(rm, "data/models/plane.obj");
-
-    // BACK FENCE
-    glBindTexture(GL_TEXTURE_2D, fenceTexture);
-    for (i = 0; i < (int)(5 * GROUND_WIDTH / FENCE_PIECE_WIDTH); i++) {
-        glPushMatrix();
-        glTranslatef(FENCE_PIECE_WIDTH / 2 + FIELD_LEFT + i * FENCE_PIECE_WIDTH, 0.0f, FIELD_BACK);
-        glScalef(FENCE_PIECE_WIDTH / 2, FENCE_HEIGHT / 2, 1.0f); // again, width and height of the model is 2
-        glTranslatef(
-            0.0f, 1.0f, 0.0f
-        ); // moves fence up so that its bottom is at the level of origin ( preparing for scale )
-        glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-        glCallList(planeModel);
-        glPopMatrix();
-    }
-    // FRONT FENCE
-    glBindTexture(GL_TEXTURE_2D, fenceTexture);
-    for (i = 0; i < (int)(5 * GROUND_WIDTH / FENCE_PIECE_WIDTH); i++) {
-        glPushMatrix();
-        glTranslatef(FENCE_PIECE_WIDTH / 2 + FIELD_LEFT + i * FENCE_PIECE_WIDTH, 0.0f, FIELD_FRONT);
-        glScalef(FENCE_PIECE_WIDTH / 2, FENCE_HEIGHT / 2, 1.0f); // again, width and height of the model is 2
-        glTranslatef(
-            0.0f, 1.0f, 0.0f
-        ); // moves fence up so that its bottom is at the level of origin ( preparing for scale )
-        glPushMatrix();
-        // as the plane is visible only from the other side, we draw it two times, both rotated differently
-        // so that it can be seen from both sides.
-        glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-        glCallList(planeModel);
-        glPopMatrix();
-        glRotatef(-90.0f, 1.0f, 0.0f, 0.0f);
-        glCallList(planeModel);
-        glPopMatrix();
-    }
-    // LEFT FENCE
-    glBindTexture(GL_TEXTURE_2D, fenceTexture);
-    for (i = 0; i < (int)(6 * GROUND_LENGTH / FENCE_PIECE_WIDTH); i++) {
-        glPushMatrix();
-        glTranslatef(FIELD_LEFT, 0.0f, FIELD_BACK + FENCE_PIECE_WIDTH / 2 + i * FENCE_PIECE_WIDTH);
-        glScalef(1.0f, FENCE_HEIGHT / 2, FENCE_PIECE_WIDTH / 2);
-        glTranslatef(0.0f, 1.0f, 0.0f);
-        glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
-        glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-        glCallList(planeModel);
-        glPopMatrix();
-    }
-    // RIGHT FENCE
-    glBindTexture(GL_TEXTURE_2D, fenceTexture);
-    for (i = 0; i < (int)(6 * GROUND_LENGTH / FENCE_PIECE_WIDTH); i++) {
-        glPushMatrix();
-        glTranslatef(FIELD_RIGHT, 0.0f, FIELD_BACK + FENCE_PIECE_WIDTH / 2 + i * FENCE_PIECE_WIDTH);
-        glScalef(1.0f, FENCE_HEIGHT / 2, FENCE_PIECE_WIDTH / 2);
-        glTranslatef(0.0f, 1.0f, 0.0f);
-        glRotatef(-90.0f, 0.0f, 1.0f, 0.0f);
-        glRotatef(90.0f, 1.0f, 0.0f, 0.0f);
-        glCallList(planeModel);
-        glPopMatrix();
-    }
-}
-
-static void drawGround(ResourceManager* rm)
-{
-    int i;
-    const GroundUnit* gu = groundUnit;
-    GLuint planeModel = resource_manager_get_model(rm, "data/models/plane.obj");
-
-    // here we use groundUnit[12].texture for all grass ground pieces.
-    for (i = 0; i < GROUND_UNIT_COUNT; i++) {
-        if (i < 12) {
-            glBindTexture(GL_TEXTURE_2D, gu[i].texture);
-        } else {
-            glBindTexture(GL_TEXTURE_2D, gu[12].texture);
-        }
-        glPushMatrix();
-        glTranslatef(GROUND_WIDTH * gu[i].y, 0.0f, -GROUND_LENGTH * gu[i].x);
-        glTranslatef(-GROUND_WIDTH + GROUND_OFFSET_X, 0.0f, GROUND_OFFSET_Z);
-        glRotatef(90.0f, 0.0f, 1.0f, 0.0f);
-        glScalef(GROUND_LENGTH / 2, 1.0f, GROUND_WIDTH / 2);
-        glCallList(planeModel);
-        glPopMatrix();
-    }
-}
-// cleaning is good for people.
-int clean_immutable_world(void)
-{
-    return 0;
-}
-
-static int initFence(void)
-{
-    return 0;
-}
-
-static int initPlate(void)
-{
-    return 0;
-}
-
-static int initGround(ResourceManager* rm)
-{
-    int i, j, counter;
-    GroundUnit* gu = groundUnit;
-    // first we create the play area, in order of groundUnit[0] being lowerleft, groundUnit[1] being second in left etc.
-    for (i = 0; i < 3; i++) {
-        for (j = 0; j < 4; j++) {
-            gu[i * 4 + j].x = j;
-            gu[i * 4 + j].y = i;
+    // Precompute the 12 painted field tile transforms.
+    for (int gy = 0; gy < 3; gy++) {
+        for (int gx = 0; gx < 4; gx++) {
+            world_render.field_transforms[gy * 4 + gx] = ground_tile_transform(gx, gy);
         }
     }
-    counter = 12;
-    // and then we continue and add the grass pieces on every side.
-    for (i = -1; i < 5; i++) {
-        for (j = -1; j < 4; j++) {
-            if (i < 4 && i > -1 && j > -1 && j < 3)
-                continue;
-            else {
-                gu[counter].x = i;
-                gu[counter].y = j;
-                counter++;
+
+    // Bake the 18 surrounding grass tiles and all fence pieces into two static VBOs.
+    Mat4 grass_transforms[GRASS_TILE_COUNT];
+    int grass_count = 0;
+    for (int gx = -1; gx < 5; gx++) {
+        for (int gy = -1; gy < 4; gy++) {
+            if (gx >= 0 && gx < 4 && gy >= 0 && gy < 3) continue;
+            if (grass_count < GRASS_TILE_COUNT) {
+                grass_transforms[grass_count++] = ground_tile_transform(gx, gy);
             }
         }
     }
-    // then just load the textures.
-    gu[0].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa1.tga");
-    gu[1].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa2.tga");
-    gu[2].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa3.tga");
-    gu[3].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa4.tga");
-    gu[4].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa5.tga");
-    gu[5].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa6.tga");
-    gu[6].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa7.tga");
-    gu[7].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa8.tga");
-    gu[8].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa9.tga");
-    gu[9].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa10.tga");
-    gu[10].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa11.tga");
-    gu[11].texture = resource_manager_get_texture(rm, "data/textures/kentta/osa12.tga");
-    gu[12].texture = resource_manager_get_texture(rm, "data/textures/grassTexture.tga");
 
+    Mat4 fence_transforms[MAX_FENCE_PIECES];
+    int fence_count = build_fence_transforms(fence_transforms, MAX_FENCE_PIECES);
+
+    MeshObject plane_obj;
+    if (load_obj("data/models/plane.obj", "Plane", &plane_obj) == OBJ_NO_ERROR) {
+        world_render.grass_batched_mesh = render_create_batched_mesh(&plane_obj, grass_transforms, grass_count);
+        world_render.fence_batched_mesh = render_create_batched_mesh(&plane_obj, fence_transforms, fence_count);
+        clean_mesh(&plane_obj);
+    }
+
+    field_init_positions(stateInfo->field_positions);
+    return 0;
+}
+
+void draw_immutable_world(void)
+{
+    for (int i = 0; i < FIELD_TILE_COUNT; i++) {
+        render_draw_mesh(
+            world_render.plane_mesh, world_render.field_textures[i], world_render.field_transforms[i],
+            RENDER_SHADING_LIT
+        );
+    }
+
+    Mat4 id = mat4_identity();
+    render_draw_mesh(world_render.grass_batched_mesh, world_render.grass_texture, id, RENDER_SHADING_LIT);
+    render_draw_mesh(world_render.fence_batched_mesh, world_render.fence_texture, id, RENDER_SHADING_LIT);
+    render_draw_mesh(
+        world_render.plate_mesh, world_render.plate_texture, world_render.plate_transform, RENDER_SHADING_LIT
+    );
+}
+
+int clean_immutable_world(void)
+{
+    render_destroy_mesh(world_render.grass_batched_mesh);
+    render_destroy_mesh(world_render.fence_batched_mesh);
+    memset(&world_render, 0, sizeof(world_render));
     return 0;
 }

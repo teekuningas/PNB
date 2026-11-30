@@ -22,4 +22,7 @@ int platform_ensure_save_dir(void);
 // Returns 0 on success, 1 on failure (e.g., path too long).
 int platform_get_save_path(char* result, size_t max_len, int slot);
 
+// Suspends the current thread for approximately `milliseconds` ms.
+void platform_sleep_ms(unsigned int milliseconds);
+
 #endif // PLATFORM_H

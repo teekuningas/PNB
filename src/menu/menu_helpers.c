@@ -15,7 +15,7 @@
 
 void draw_menu_layout_2d(ResourceManager* rm)
 {
-    GLuint tex = resource_manager_get_texture(rm, "data/textures/empty_background.tga");
+    RenderTexture tex = resource_manager_get_texture(rm, "data/textures/empty_background.tga");
     draw_texture_2d(tex, 0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 }
 

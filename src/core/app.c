@@ -1,0 +1,351 @@
+#include "app.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#include "cup.h"
+#include "fill_player_data.h"
+#include "font.h"
+#include "game_setup.h"
+#include "i18n.h"
+#include "input.h"
+#include "loading_screen_menu.h"
+#include "main_menu.h"
+#include "sound.h"
+#include "state_validator.h"
+
+static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data);
+static void app_draw(AppContext* app, double alpha);
+static void apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed);
+
+void app_parse_args(int argc, char* argv[], AppConfig* config)
+{
+    memset(config, 0, sizeof(*config));
+    config->fullscreen = 1;
+    config->sound_enabled = 1;
+    // State debugging is ON by default: one 5 KB memcpy per pitch and a 0.5 MB history ring.
+    // This default is app-level only — the test tiers set their own.
+    config->debug_state_path = "debug.log";
+
+    fixture_parse_args(argc, argv, &config->fixture);
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--windowed") == 0) {
+            config->fullscreen = 0;
+        } else if (strcmp(argv[i], "--no-sound") == 0) {
+            config->sound_enabled = 0;
+        } else if (strcmp(argv[i], "--no-debug-state") == 0) {
+            config->debug_state_path = NULL;
+        } else if (strcmp(argv[i], "--debug-state") == 0 && i + 1 < argc) {
+            config->debug_state_path = argv[++i];
+        } else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
+            Language parsed_lang;
+            if (i18n_parse_language(argv[i + 1], &parsed_lang)) {
+                i18n_set_language(parsed_lang);
+            } else {
+                printf("Unknown language '%s' (expected 'fi' or 'en').\n", argv[i + 1]);
+            }
+            i++;
+        }
+    }
+}
+
+int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb_height)
+{
+    memset(app, 0, sizeof(*app));
+    app->render_state.framebuffer_width = fb_width;
+    app->render_state.framebuffer_height = fb_height;
+
+    // App-level RNG stream: menus, hutunkeitto, and cup simulation draw from it directly, and
+    // starting a match splits independent children off it for the engine and AI controller.
+    app->rng_seed = (unsigned int)time(NULL);
+
+    state_validator_init(config->debug_state_path);
+    printf("PNB 1.5a3\n");
+
+    app->state_info.match = &app->match;
+    app->state_info.client_input = &app->client_input;
+    app->state_info.ai_controller = &app->ai_controller;
+    app->state_info.rules = &app->rules;
+    app->state_info.game_conclusion = &app->game_conclusion;
+    app->state_info.key_states = &app->key_states;
+    app->state_info.field_positions = &app->field_positions;
+    app->state_info.team_data = NULL;
+    app->state_info.play_sound_effect = 0;
+    app->state_info.announcement = EVENT_NONE;
+    app->state_info.stop_sound_effect = 0;
+    app->state_info.sound_enabled = config->sound_enabled;
+    app->state_info.cup = NULL;
+    app->state_info.currently_played_cup_match_index = -1;
+
+    app->resource_manager = resource_manager_init();
+    if (app->resource_manager == NULL) {
+        printf("Could not init resource manager. Exiting.\n");
+        return -1;
+    }
+
+    if (fill_player_data(&app->state_info, "data/teams.xml") != 0) {
+        printf("Could not init team data. Exiting.\n");
+        return -1;
+    }
+    if (init_main_menu(&app->menu_data, &app->menu_info, app->resource_manager) != 0) {
+        printf("Could not init main menu. Exiting.\n");
+        return -1;
+    }
+    if (init_input(&app->state_info) != 0) {
+        printf("Could not init input. Exiting.\n");
+        return -1;
+    }
+    if (init_sound(&app->state_info) != 0) {
+        printf("Could not init sound system. Exiting.\n");
+        return -1;
+    }
+    if (init_font() != 0) {
+        printf("Could not init font. Exiting.\n");
+        return -1;
+    }
+
+    app->state_info.screen = SCREEN_LOADING;
+    return 0;
+}
+
+void app_draw_loading(AppContext* app)
+{
+    render_begin_frame(&app->render_state);
+    draw_loading_screen(app->resource_manager, &app->render_state);
+    render_end_frame();
+}
+
+int app_init_game(AppContext* app, const AppConfig* config)
+{
+    if (init_game_screen(&app->state_info, &app->hud, &app->camera, &app->players, app->resource_manager) != 0) {
+        printf("Could not init game screen. Exiting.\n");
+        return -1;
+    }
+
+    app->state_info.screen = SCREEN_MAIN_MENU;
+    app->state_info.change_screen = 1;
+    app->state_info.updated = 0;
+
+    if (config->fixture.enabled) {
+        apply_fixture(&config->fixture, &app->state_info, &app->rng_seed);
+    }
+    return 0;
+}
+
+void app_on_resize(AppContext* app, int fb_width, int fb_height)
+{
+    if (fb_width > 0 && fb_height > 0) {
+        app->render_state.framebuffer_width = fb_width;
+        app->render_state.framebuffer_height = fb_height;
+    }
+}
+
+void app_on_focus_lost(AppContext* app)
+{
+    reset_input_state(&app->key_states);
+}
+
+int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)
+{
+    if (out_rendered != NULL) {
+        *out_rendered = 0;
+    }
+
+    if (!app->time_initialized) {
+        app->current_time_ms = now_ms;
+        app->time_initialized = 1;
+        // Run one initial tick on the very first frame so menus/screens initialize immediately.
+        app->accumulator_ms = UPDATE_INTERVAL;
+    } else {
+        unsigned int frame_time = (now_ms >= app->current_time_ms) ? (now_ms - app->current_time_ms) : 0u;
+        if (frame_time > APP_MAX_FRAME_TIME_MS) {
+            frame_time = APP_MAX_FRAME_TIME_MS;
+        }
+        app->current_time_ms = now_ms;
+        app->accumulator_ms += frame_time;
+    }
+
+    int running = 1;
+    while (app->accumulator_ms >= UPDATE_INTERVAL) {
+        if (app_update_tick(app, poll_input, user_data) != 0) {
+            running = 0;
+            break;
+        }
+        app->accumulator_ms -= UPDATE_INTERVAL;
+    }
+
+    if (running && app->state_info.updated == 1) {
+        double alpha = (double)app->accumulator_ms / (double)UPDATE_INTERVAL;
+        app_draw(app, alpha);
+        if (out_rendered != NULL) {
+            *out_rendered = 1;
+        }
+    }
+
+    return running;
+}
+
+int app_shutdown(AppContext* app)
+{
+    int retvalue = 0;
+    if (clean_player_data(&app->state_info) != 0) {
+        printf("Could not clean player data completely\n");
+        retvalue = -1;
+    }
+    if (clean_game_screen() != 0) {
+        printf("Could not clean game screen completely\n");
+        retvalue = -1;
+    }
+    if (clean_main_menu() != 0) {
+        printf("Could not clean main menu completely\n");
+        retvalue = -1;
+    }
+    clean_font();
+    if (clean_sound(&app->state_info) != 0) {
+        printf("Could not clean sound completely\n");
+        retvalue = -1;
+    }
+    resource_manager_shutdown(app->resource_manager);
+    app->resource_manager = NULL;
+    return retvalue;
+}
+
+static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
+{
+    if (poll_input != NULL) {
+        poll_input(&app->state_info, user_data);
+    }
+    update_sound(&app->state_info);
+
+    switch (app->state_info.screen) {
+    case SCREEN_GAME:
+        update_game_screen(&app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info);
+        break;
+    case SCREEN_MAIN_MENU:
+        update_main_menu(&app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->rng_seed);
+        break;
+    default:
+        return 1;
+    }
+    return 0;
+}
+
+static void app_draw(AppContext* app, double alpha)
+{
+    render_begin_frame(&app->render_state);
+
+    switch (app->state_info.screen) {
+    case SCREEN_GAME: {
+        const SceneView scene = {
+            .match = app->state_info.match,
+            .rules = app->state_info.rules,
+            .field = app->state_info.field_positions,
+            .teams = app->state_info.team_data,
+            .input = app->state_info.client_input,
+            .players = &app->players,
+            .paused = app->state_info.paused,
+        };
+        draw_game_screen(&scene, &app->hud, &app->camera, alpha, &app->render_state);
+        break;
+    }
+    case SCREEN_MAIN_MENU:
+        draw_main_menu(
+            &app->menu_data, app->state_info.team_data, app->state_info.num_teams, app->state_info.cup,
+            app->state_info.game_conclusion, app->resource_manager, &app->render_state
+        );
+        break;
+    case SCREEN_LOADING:
+        break;
+    }
+
+    render_end_frame();
+}
+
+static void apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed)
+{
+    printf("Applying fixture: %s\n", request->name);
+    GameSetup game_setup;
+
+    if (strcmp(request->name, "super-inning") == 0) {
+        fixture_create_super_inning(
+            &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
+        );
+        initialize_game_from_menu(state_info, &game_setup, rng_seed);
+
+        state_info->rules->scoreboard.is_cup_game = 0;
+        state_info->rules->scoreboard.period = 2;
+        state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;
+        state_info->rules->scoreboard.teams[0].period0_runs = 0;
+        state_info->rules->scoreboard.teams[1].period0_runs = 0;
+        state_info->rules->scoreboard.teams[0].period1_runs = 0;
+        state_info->rules->scoreboard.teams[1].period1_runs = 0;
+        state_info->rules->scoreboard.teams[0].period2_runs = 0;
+        state_info->rules->scoreboard.teams[1].period2_runs = 0;
+        state_info->rules->scoreboard.teams[0].runs = 0;
+        state_info->rules->scoreboard.teams[1].runs = 0;
+    } else if (strcmp(request->name, "homerun-contest") == 0) {
+        fixture_create_homerun_contest(
+            &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
+        );
+        initialize_game_from_menu(state_info, &game_setup, rng_seed);
+
+        state_info->rules->scoreboard.is_cup_game = 0;
+        state_info->rules->scoreboard.period = 4;
+        state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2 + 2;
+        state_info->rules->scoreboard.teams[0].period0_runs = 0;
+        state_info->rules->scoreboard.teams[1].period0_runs = 0;
+        state_info->rules->scoreboard.teams[0].period1_runs = 0;
+        state_info->rules->scoreboard.teams[1].period1_runs = 0;
+        state_info->rules->scoreboard.teams[0].period2_runs = 0;
+        state_info->rules->scoreboard.teams[1].period2_runs = 0;
+        state_info->rules->scoreboard.teams[0].period3_runs = 0;
+        state_info->rules->scoreboard.teams[1].period3_runs = 0;
+        state_info->rules->scoreboard.teams[0].runs = 0;
+        state_info->rules->scoreboard.teams[1].runs = 0;
+    } else if (strcmp(request->name, "cup-final-super-inning") == 0) {
+        fixture_create_cup_final_super_inning(
+            &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
+        );
+        initialize_game_from_menu(state_info, &game_setup, rng_seed);
+
+        state_info->rules->scoreboard.is_cup_game = 1;
+        TeamID initial_teams[] = {0, 2, 4, 6, 1, 3, 5, 7};
+        if (state_info->cup != NULL) {
+            cup_destroy(state_info->cup);
+        }
+        state_info->cup = cup_create(8, 1, request->team1, 4, initial_teams);
+        if (state_info->cup == NULL) {
+            fprintf(stderr, "Error: Failed to create cup for fixture.\n");
+            return;
+        }
+
+        cup_update_match_result(state_info->cup, 3, 0);
+        cup_update_match_result(state_info->cup, 4, 4);
+        cup_update_match_result(state_info->cup, 5, 1);
+        cup_update_match_result(state_info->cup, 6, 5);
+        cup_update_match_result(state_info->cup, 1, 0);
+        cup_update_match_result(state_info->cup, 2, 1);
+        state_info->currently_played_cup_match_index = 0;
+
+        state_info->rules->scoreboard.period = 2;
+        state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;
+        state_info->rules->scoreboard.teams[0].period0_runs = 0;
+        state_info->rules->scoreboard.teams[1].period0_runs = 0;
+        state_info->rules->scoreboard.teams[0].period1_runs = 0;
+        state_info->rules->scoreboard.teams[1].period1_runs = 0;
+        state_info->rules->scoreboard.teams[0].period2_runs = 0;
+        state_info->rules->scoreboard.teams[1].period2_runs = 0;
+        state_info->rules->scoreboard.teams[0].runs = 0;
+        state_info->rules->scoreboard.teams[1].runs = 0;
+    } else {
+        printf("Unknown fixture: %s\n", request->name);
+        printf("Available fixtures: super-inning, homerun-contest, cup-final-super-inning\n");
+        exit(-1);
+    }
+
+    state_info->screen = SCREEN_GAME;
+    state_info->change_screen = 1;
+}

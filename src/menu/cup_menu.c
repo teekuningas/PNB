@@ -452,7 +452,7 @@ static void draw_screen_view_tree(
     const float slot_width = VIRTUAL_WIDTH * 0.22f;
     const float slot_height = VIRTUAL_HEIGHT * 0.12f;
     const float slot_name_max_width = slot_width * 0.65f;
-    const GLuint slot_texture = resource_manager_get_texture(rm, "data/textures/cup_tree_slot.tga");
+    const RenderTexture slot_texture = resource_manager_get_texture(rm, "data/textures/cup_tree_slot.tga");
 
     if (cup == NULL) {
         draw_text_2d(i18n_get(STR_CUP_NO_CUP), VIRTUAL_WIDTH / 2.0f, VIRTUAL_HEIGHT / 2.0f, 40.0f, TEXT_ALIGN_CENTER);

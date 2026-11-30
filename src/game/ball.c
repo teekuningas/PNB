@@ -1,29 +1,29 @@
-#include "field.h"
-#include "world.h"
 #include "ball.h"
 #ifndef NO_RENDER
 #include "../renderer/ball_renderer.h"
 #endif
 
-#define BALL_SCALE BALL_SIZE
-#define SHADOW_CONSTANT 0.2f
-
-// initializes ball as an entity in the empty space. ball has to be located to the field in a different place
 int init_ball(ResourceManager* rm)
 {
 #ifndef NO_RENDER
     if (init_ball_renderer(rm) != 0) return -1;
+#else
+    (void)rm;
 #endif
     return 0;
 }
-void draw_ball(const BallInfo* ballInfo, double alpha, ResourceManager* rm)
+
+void draw_ball(const BallInfo* ballInfo, double alpha)
 {
-    // well ball renderer handles the ball drawing
 #ifndef NO_RENDER
-    draw_ball_renderer(ballInfo, alpha, rm);
+    draw_ball_renderer(ballInfo, alpha);
+#else
+    (void)ballInfo;
+    (void)alpha;
 #endif
 }
-int clean_ball()
+
+int clean_ball(void)
 {
 #ifndef NO_RENDER
     return clean_ball_renderer();

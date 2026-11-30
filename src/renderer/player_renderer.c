@@ -1,235 +1,271 @@
 #include "player_renderer.h"
+
+#include <math.h>
 #include <stdio.h>
-#include "display.h"
-#include "rules_state.h"
-#include "world.h"
+#include <string.h>
 #include "actions/throwing_system.h" // THROW_WINDUP_MAX_FRAMES (throw gather arc)
 #include "actions_pure/pitching_physics.h" // the pitch windup's physical segments
-#include <GL/glew.h>
-#include <GL/gl.h>
-#include <stdlib.h> // For malloc
-#include <math.h> // For atan2
+#include "display.h"
+#include "mat4.h"
+#include "render.h"
+#include "rules_state.h"
+#include "world.h"
 
 #define PLAYER_SCALE 0.24f
 #define SELECTION_BALL_SCALE 0.2f
 
-// Forward declarations for static helper functions
-static void textureSelection(const Scoreboard* scoreboard, int team, int joker, int type, ResourceManager* rm);
-static void modelSelection(const MatchSession* match, const PlayerAnimation* animation, ResourceManager* rm);
+#define TEAM_TEXTURE_COUNT 8
+#define CONTROL_MARKER_COUNT 3
+#define WALK_FRAMES 16
+#define RUN_FRAMES 20
+#define THROW_RELEASE_FRAMES 21
+#define BAT_SWING_FRAMES 34
 
-int init_player_renderer(ResourceManager* rm)
+typedef struct {
+    RenderTexture team_regular[TEAM_TEXTURE_COUNT];
+    RenderTexture team_joker[TEAM_TEXTURE_COUNT];
+    RenderTexture selection_ball[CONTROL_MARKER_COUNT];
+
+    RenderMesh shadow_mesh;
+    RenderMesh ball_mesh;
+
+    RenderMesh stand_no_ball;
+    RenderMesh stand_with_ball;
+    RenderMesh stand_bare;
+
+    RenderMesh walk_no_ball[WALK_FRAMES];
+    RenderMesh walk_with_ball[WALK_FRAMES];
+    RenderMesh walk_bare[WALK_FRAMES];
+
+    RenderMesh run_no_ball[RUN_FRAMES];
+    RenderMesh run_with_ball[RUN_FRAMES];
+    RenderMesh run_bare[RUN_FRAMES];
+
+    RenderMesh pitch_down[PITCH_DOWN_MAX];
+    RenderMesh pitch_up[PITCH_UP_MAX];
+    RenderMesh throw_load[THROW_LOAD_FRAMES];
+    RenderMesh throw_release[THROW_RELEASE_FRAMES];
+
+    RenderMesh bat_swing[BAT_SWING_FRAMES];
+    RenderMesh bat_bunt[BAT_SWING_FRAMES];
+    RenderMesh bat_stop[BAT_SWING_FRAMES];
+} PlayerRenderAssets;
+
+static PlayerRenderAssets player_assets;
+
+static int clamp_frame(int idx, int count)
 {
-    return 0;
+    if (idx < 0) return 0;
+    if (idx >= count) return count - 1;
+    return idx;
 }
 
-void draw_player_renderer(
-    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha,
-    ResourceManager* rm
-)
+static void resolve_sequence(ResourceManager* rm, const char* fmt, RenderMesh* out, int count)
 {
-    const PlayerInfo* playerInfo = match->players;
-    int i;
-    int j = 0;
-    double angle;
-    // so we draw every players
-    for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM; i++) {
-        j++;
-        // calculate the angle in which player is facing
-        angle = atan2(-playerInfo[i].body.orientation.z, playerInfo[i].body.orientation.x) * 180.0f / PI;
-        // for every player we also move and rotate the players to right places
-        glPushMatrix();
-        glTranslatef(
-            (float)(alpha * playerInfo[i].body.location.x + (1 - alpha) * playerInfo[i].body.previous_location.x),
-            (float)playerInfo[i].body.location.y,
-            (float)(alpha * playerInfo[i].body.location.z + (1 - alpha) * playerInfo[i].body.previous_location.z)
-        );
-        glScalef(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE);
-        glRotatef((float)(angle + 90), 0.0f, 1.0f, 0.0f);
-
-        // and we render. first texture is selected, as there are different teams and within teams there are jokers
-        // and nonjokers. and then the model is selected and it also calls the display list.
-        textureSelection(scoreboard, playerInfo[i].side, playerInfo[i].batting.joker, 0, rm);
-        modelSelection(match, &players->players[i], rm);
-        // and then there is the shadow.
-        // we add 0.001f*j to SHADOW_HEIGHT so that there will be no visual problems of meshes being exactly at the same
-        // height.
-        glPopMatrix();
-        glEnable(GL_BLEND);
-        glDisable(GL_LIGHTING);
-        glPushMatrix();
-        glTranslatef(
-            (float)(alpha * playerInfo[i].body.location.x + (1 - alpha) * playerInfo[i].body.previous_location.x -
-                    0.2f),
-            SHADOW_HEIGHT + 0.001f * j,
-            (float)(alpha * playerInfo[i].body.location.z + (1 - alpha) * playerInfo[i].body.previous_location.z)
-        );
-        glScalef(1.0f, 1.0f, 0.6f);
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glCallList(resource_manager_get_model(rm, "data/models/shadow.obj"));
-        glPopMatrix();
-        glDisable(GL_BLEND);
-        glEnable(GL_LIGHTING);
-        // and then there is the marker at the top of player who is controlled
-        if (i == match->catching.controlled_fielder) {
-            textureSelection(scoreboard, playerInfo[i].side, 0, 1, rm);
-            glPushMatrix();
-            glTranslatef(
-                (float)(alpha * playerInfo[i].body.location.x + (1 - alpha) * playerInfo[i].body.previous_location.x),
-                (float)playerInfo[i].body.location.y + 2.0f,
-                (float)(alpha * playerInfo[i].body.location.z + (1 - alpha) * playerInfo[i].body.previous_location.z)
-            );
-            glScalef(SELECTION_BALL_SCALE, SELECTION_BALL_SCALE, SELECTION_BALL_SCALE);
-            glCallList(resource_manager_get_model(rm, "data/models/pallo.obj"));
-            glPopMatrix();
-        }
-    }
-}
-
-static void textureSelection(const Scoreboard* scoreboard, int team, int joker, int type, ResourceManager* rm)
-{
-    // Calculate who is currently batting to map "team" (role) to actual team index
-    // team 0 = batting team, team 1 = catching team
-    int battingTeamIndex = (scoreboard->inning + scoreboard->plays_first + scoreboard->period) % 2;
-    int actualTeamIndex = (team + battingTeamIndex) % 2;
-
-    // theres two types of texture selections, texture selection for player and texture selection for marker.
-    if (type == 0) {
-        char path[128];
-        int team_val = scoreboard->teams[actualTeamIndex].value;
-        if (joker == 0) {
-            sprintf(path, "data/textures/team%d.tga", team_val);
-        } else {
-            sprintf(path, "data/textures/team%d_joker.tga", team_val);
-        }
-        glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, path));
-    }
-    // and here, should we use green, blue or red ball on top of a player.
-    // depends on who controls.
-    else if (type == 1) {
-        int control = scoreboard->teams[actualTeamIndex].control;
-        if (control == 0) {
-            glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/selectionBall1.tga"));
-        } else if (control == 1) {
-            glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/selectionBall2.tga"));
-        } else if (control == 2) {
-            glBindTexture(GL_TEXTURE_2D, resource_manager_get_texture(rm, "data/textures/selectionBall3.tga"));
-        }
-    }
-}
-
-static void modelSelection(const MatchSession* match, const PlayerAnimation* animation, ResourceManager* rm)
-{
-    int animIndex = animation->frame_tick / animation->ticks_per_frame;
     char path[128];
+    for (int i = 0; i < count; i++) {
+        snprintf(path, sizeof(path), fmt, i + 1);
+        out[i] = resource_manager_get_model(rm, path);
+    }
+}
+
+static RenderTexture select_player_texture(const Scoreboard* scoreboard, int side, int joker)
+{
+    int batting_team = (scoreboard->inning + scoreboard->plays_first + scoreboard->period) % 2;
+    int actual_team = (side + batting_team) % 2;
+    int team_idx = scoreboard->teams[actual_team].value - 1;
+    if (team_idx < 0 || team_idx >= TEAM_TEXTURE_COUNT) {
+        return RENDER_INVALID_TEXTURE;
+    }
+    return (joker == 0) ? player_assets.team_regular[team_idx] : player_assets.team_joker[team_idx];
+}
+
+static RenderTexture select_marker_texture(const Scoreboard* scoreboard, int side)
+{
+    int batting_team = (scoreboard->inning + scoreboard->plays_first + scoreboard->period) % 2;
+    int actual_team = (side + batting_team) % 2;
+    int control = scoreboard->teams[actual_team].control;
+    if (control < 0 || control >= CONTROL_MARKER_COUNT) {
+        return RENDER_INVALID_TEXTURE;
+    }
+    return player_assets.selection_ball[control];
+}
+
+static RenderMesh select_player_mesh(const MatchSession* match, const PlayerAnimation* animation)
+{
+    int anim_index = (animation->ticks_per_frame > 0) ? (animation->frame_tick / animation->ticks_per_frame) : 0;
     switch (animation->model) {
     case PLAYER_ANIM_STAND_NO_BALL:
-        glCallList(resource_manager_get_model(rm, "data/models/player_glove_without_ball_standing.obj"));
-        break;
+        return player_assets.stand_no_ball;
     case PLAYER_ANIM_STAND_WITH_BALL:
-        glCallList(resource_manager_get_model(rm, "data/models/player_glove_with_ball_standing.obj"));
-        break;
+        return player_assets.stand_with_ball;
     case PLAYER_ANIM_WALK_NO_BALL:
-        sprintf(
-            path, "data/models/player_glove_without_ball_walking/player_glove_without_ball_walking_%06d.obj",
-            animIndex + 1
-        );
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.walk_no_ball[clamp_frame(anim_index, WALK_FRAMES)];
     case PLAYER_ANIM_WALK_WITH_BALL:
-        sprintf(
-            path, "data/models/player_glove_with_ball_walking/player_glove_with_ball_walking_%06d.obj", animIndex + 1
-        );
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.walk_with_ball[clamp_frame(anim_index, WALK_FRAMES)];
     case PLAYER_ANIM_RUN_NO_BALL:
-        sprintf(
-            path, "data/models/player_glove_without_ball_running/player_glove_without_ball_running_%06d.obj",
-            animIndex + 1
-        );
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.run_no_ball[clamp_frame(anim_index, RUN_FRAMES)];
     case PLAYER_ANIM_RUN_WITH_BALL:
-        sprintf(
-            path, "data/models/player_glove_with_ball_running/player_glove_with_ball_running_%06d.obj", animIndex + 1
-        );
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.run_with_ball[clamp_frame(anim_index, RUN_FRAMES)];
     case PLAYER_ANIM_PITCH_WINDUP: {
-        // Windup arc driven by the engine windup CLOCK (timing dictates animation, never the reverse), in
-        // three segments matching pitch_windup_total_frames: a fixed crouch DOWN, a power-scaled crouch
-        // HOLD (a higher toss stays crouched longer), then a fixed rise UP that completes exactly as the
-        // ball leaves. The clip clock is ignored here — the timer is the master. Works identically for AI
-        // and human (the AI declares power directly; the windup + arc are the same engine path).
+        // Windup arc driven by the engine windup clock (timing dictates animation, never the reverse), in
+        // three segments matching pitch_windup_total_frames: crouch down, power-scaled hold, then rise up.
         const CatchingAction* action = &match->catching_action;
         int timer = action->timer;
         int crouch = pitch_windup_crouch_frames(action->as.pitch.power);
         if (timer < PITCH_WINDUP_DOWN_FRAMES) {
-            int f = timer * PITCH_DOWN_MAX / PITCH_WINDUP_DOWN_FRAMES; // crouch descent 0..DOWN_MAX-1
-            if (f >= PITCH_DOWN_MAX) f = PITCH_DOWN_MAX - 1;
-            sprintf(path, "data/models/pitch/pitch_down_%06d.obj", f + 1);
-        } else if (timer < crouch) {
-            sprintf(path, "data/models/pitch/pitch_down_%06d.obj", PITCH_DOWN_MAX); // hold the deepest crouch
-        } else {
-            int up = (timer - crouch) * PITCH_UP_MAX / PITCH_WINDUP_UP_FRAMES;
-            if (up >= PITCH_UP_MAX) up = PITCH_UP_MAX - 1;
-            sprintf(path, "data/models/pitch/pitch_up_%06d.obj", up + 1);
+            int f = clamp_frame(timer * PITCH_DOWN_MAX / PITCH_WINDUP_DOWN_FRAMES, PITCH_DOWN_MAX);
+            return player_assets.pitch_down[f];
         }
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        if (timer < crouch) {
+            return player_assets.pitch_down[PITCH_DOWN_MAX - 1];
+        }
+        int up = clamp_frame((timer - crouch) * PITCH_UP_MAX / PITCH_WINDUP_UP_FRAMES, PITCH_UP_MAX);
+        return player_assets.pitch_up[up];
     }
     case PLAYER_ANIM_PITCH_THROW:
-        sprintf(path, "data/models/pitch/pitch_up_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.pitch_up[clamp_frame(anim_index, PITCH_UP_MAX)];
     case PLAYER_ANIM_THROW_WINDUP: {
-        // Gather arc driven by the engine windup CLOCK (timing dictates animation, never the reverse): the
-        // throw_load frames span the windup, so the gather deepens as the hold runs and completes at a full
-        // hold. Mapped to the full-power windup length; the clip clock is ignored (the timer is master).
-        // Works identically for AI and human — the same engine clock.
-        int timer = match->catching_action.timer;
-        int f = timer * THROW_LOAD_FRAMES / THROW_WINDUP_MAX_FRAMES;
-        if (f >= THROW_LOAD_FRAMES) f = THROW_LOAD_FRAMES - 1;
-        if (f < 0) f = 0;
-        sprintf(path, "data/models/throw/throw_load_%06d.obj", f + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        // Gather arc driven by the engine windup clock so both AI and human share one arc.
+        int f =
+            clamp_frame(match->catching_action.timer * THROW_LOAD_FRAMES / THROW_WINDUP_MAX_FRAMES, THROW_LOAD_FRAMES);
+        return player_assets.throw_load[f];
     }
     case PLAYER_ANIM_THROW_RELEASE:
-        sprintf(path, "data/models/throw/throw_release_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.throw_release[clamp_frame(anim_index, THROW_RELEASE_FRAMES)];
     case PLAYER_ANIM_STAND_BARE:
-        glCallList(resource_manager_get_model(rm, "data/models/player_bare_hands_standing.obj"));
-        break;
+        return player_assets.stand_bare;
     case PLAYER_ANIM_WALK_BARE:
-        sprintf(path, "data/models/player_bare_hands_walking/player_bare_hands_walking_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.walk_bare[clamp_frame(anim_index, WALK_FRAMES)];
     case PLAYER_ANIM_RUN_BARE:
-        sprintf(path, "data/models/player_bare_hands_running/player_bare_hands_running_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.run_bare[clamp_frame(anim_index, RUN_FRAMES)];
     case PLAYER_ANIM_BATTER_READY:
-        glCallList(resource_manager_get_model(rm, "data/models/batting/swing_000001.obj"));
-        break;
+        return player_assets.bat_swing[0];
     case PLAYER_ANIM_BAT_SWING_1:
-        sprintf(path, "data/models/batting/swing_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.bat_swing[clamp_frame(anim_index, BAT_SWING_FRAMES)];
     case PLAYER_ANIM_BAT_SWING_2:
-        sprintf(path, "data/models/batting/bunt_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.bat_bunt[clamp_frame(anim_index, BAT_SWING_FRAMES)];
     case PLAYER_ANIM_BAT_SWING_3:
-        sprintf(path, "data/models/batting/batting_stop_%06d.obj", animIndex + 1);
-        glCallList(resource_manager_get_model(rm, path));
-        break;
+        return player_assets.bat_stop[clamp_frame(anim_index, BAT_SWING_FRAMES)];
     default:
-        break;
+        return RENDER_INVALID_MESH;
     }
+}
+
+int init_player_renderer(ResourceManager* rm)
+{
+    memset(&player_assets, 0, sizeof(player_assets));
+
+    char path[64];
+    for (int i = 0; i < TEAM_TEXTURE_COUNT; i++) {
+        snprintf(path, sizeof(path), "data/textures/team%d.tga", i + 1);
+        player_assets.team_regular[i] = resource_manager_get_texture(rm, path);
+        snprintf(path, sizeof(path), "data/textures/team%d_joker.tga", i + 1);
+        player_assets.team_joker[i] = resource_manager_get_texture(rm, path);
+    }
+    for (int i = 0; i < CONTROL_MARKER_COUNT; i++) {
+        snprintf(path, sizeof(path), "data/textures/selectionBall%d.tga", i + 1);
+        player_assets.selection_ball[i] = resource_manager_get_texture(rm, path);
+    }
+
+    player_assets.shadow_mesh = resource_manager_get_model(rm, "data/models/shadow.obj");
+    player_assets.ball_mesh = resource_manager_get_model(rm, "data/models/pallo.obj");
+
+    player_assets.stand_no_ball = resource_manager_get_model(rm, "data/models/player_glove_without_ball_standing.obj");
+    player_assets.stand_with_ball = resource_manager_get_model(rm, "data/models/player_glove_with_ball_standing.obj");
+    player_assets.stand_bare = resource_manager_get_model(rm, "data/models/player_bare_hands_standing.obj");
+
+    resolve_sequence(
+        rm, "data/models/player_glove_without_ball_walking/player_glove_without_ball_walking_%06d.obj",
+        player_assets.walk_no_ball, WALK_FRAMES
+    );
+    resolve_sequence(
+        rm, "data/models/player_glove_with_ball_walking/player_glove_with_ball_walking_%06d.obj",
+        player_assets.walk_with_ball, WALK_FRAMES
+    );
+    resolve_sequence(
+        rm, "data/models/player_bare_hands_walking/player_bare_hands_walking_%06d.obj", player_assets.walk_bare,
+        WALK_FRAMES
+    );
+    resolve_sequence(
+        rm, "data/models/player_glove_without_ball_running/player_glove_without_ball_running_%06d.obj",
+        player_assets.run_no_ball, RUN_FRAMES
+    );
+    resolve_sequence(
+        rm, "data/models/player_glove_with_ball_running/player_glove_with_ball_running_%06d.obj",
+        player_assets.run_with_ball, RUN_FRAMES
+    );
+    resolve_sequence(
+        rm, "data/models/player_bare_hands_running/player_bare_hands_running_%06d.obj", player_assets.run_bare,
+        RUN_FRAMES
+    );
+    resolve_sequence(rm, "data/models/pitch/pitch_down_%06d.obj", player_assets.pitch_down, PITCH_DOWN_MAX);
+    resolve_sequence(rm, "data/models/pitch/pitch_up_%06d.obj", player_assets.pitch_up, PITCH_UP_MAX);
+    resolve_sequence(rm, "data/models/throw/throw_load_%06d.obj", player_assets.throw_load, THROW_LOAD_FRAMES);
+    resolve_sequence(rm, "data/models/throw/throw_release_%06d.obj", player_assets.throw_release, THROW_RELEASE_FRAMES);
+    resolve_sequence(rm, "data/models/batting/swing_%06d.obj", player_assets.bat_swing, BAT_SWING_FRAMES);
+    resolve_sequence(rm, "data/models/batting/bunt_%06d.obj", player_assets.bat_bunt, BAT_SWING_FRAMES);
+    resolve_sequence(rm, "data/models/batting/batting_stop_%06d.obj", player_assets.bat_stop, BAT_SWING_FRAMES);
+
+    return 0;
+}
+
+void draw_player_renderer(
+    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha
+)
+{
+    const int player_count = PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM;
+    const PlayerInfo* player_info = match->players;
+    const Mat4 player_scale = mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE);
+    const Mat4 shadow_scale = mat4_scale(1.0f, 1.0f, 0.6f);
+    const Mat4 marker_scale = mat4_scale(SELECTION_BALL_SCALE, SELECTION_BALL_SCALE, SELECTION_BALL_SCALE);
+
+    // Pass 1: all lit player bodies (keeps lit shading and depth-write state steady).
+    for (int i = 0; i < player_count; i++) {
+        float x =
+            (float)(alpha * player_info[i].body.location.x + (1.0 - alpha) * player_info[i].body.previous_location.x);
+        float y = (float)player_info[i].body.location.y;
+        float z =
+            (float)(alpha * player_info[i].body.location.z + (1.0 - alpha) * player_info[i].body.previous_location.z);
+        float angle =
+            (float)(atan2(-player_info[i].body.orientation.z, player_info[i].body.orientation.x) * 180.0 / PI);
+
+        Mat4 model = mat4_mul(mat4_mul(mat4_translate(x, y, z), player_scale), mat4_rotate_y(angle + 90.0f));
+        RenderTexture tex = select_player_texture(scoreboard, player_info[i].side, player_info[i].batting.joker);
+        RenderMesh mesh = select_player_mesh(match, &players->players[i]);
+        render_draw_mesh(mesh, tex, model, RENDER_SHADING_LIT);
+    }
+
+    // Controlled-fielder selection marker (still lit).
+    int controlled = match->catching.controlled_fielder;
+    if (controlled >= 0 && controlled < player_count) {
+        float x = (float)(alpha * player_info[controlled].body.location.x +
+                          (1.0 - alpha) * player_info[controlled].body.previous_location.x);
+        float y = (float)player_info[controlled].body.location.y + 2.0f;
+        float z = (float)(alpha * player_info[controlled].body.location.z +
+                          (1.0 - alpha) * player_info[controlled].body.previous_location.z);
+        Mat4 model = mat4_mul(mat4_translate(x, y, z), marker_scale);
+        RenderTexture tex = select_marker_texture(scoreboard, player_info[controlled].side);
+        render_draw_mesh(player_assets.ball_mesh, tex, model, RENDER_SHADING_LIT);
+    }
+
+    // Pass 2: all player shadows together (one shadow VBO bind and one blend toggle for all 21 players).
+    render_set_depth_write(0);
+    for (int i = 0; i < player_count; i++) {
+        float x =
+            (float)(alpha * player_info[i].body.location.x + (1.0 - alpha) * player_info[i].body.previous_location.x) -
+            0.2f;
+        float y = SHADOW_HEIGHT + 0.001f * (float)(i + 1);
+        float z =
+            (float)(alpha * player_info[i].body.location.z + (1.0 - alpha) * player_info[i].body.previous_location.z);
+        Mat4 model = mat4_mul(mat4_translate(x, y, z), shadow_scale);
+        render_draw_mesh(player_assets.shadow_mesh, RENDER_INVALID_TEXTURE, model, RENDER_SHADING_SHADOW);
+    }
+    render_set_depth_write(1);
 }
 
 int clean_player_renderer(void)
 {
+    memset(&player_assets, 0, sizeof(player_assets));
     return 0;
 }
