@@ -41,10 +41,10 @@
 16	proxy		the ball is in a fielder's possession	ball.holder, set by proximity capture rather than by the rulebook's "in his hand"
 17	partial	batter vs runner			PLAYER_STATE_AT_BAT vs the runner states; the transition is implicit in state writes, not a predicate
 18	partial		batter becomes PERMANENTLY a runner	QUOTED BY §12, §24, §40 AND THE CONTEST. Clause (1) — three correct pitches — is now batter_has_become_runner_permanently in rules_pure/, joined onto the pitch permission and applied in every mode: that was bug #8's cure. Clauses (2)-(6) are still improvised at their own sites, so the definition is written down but not whole. CONFIRMED WRONG AT ONE SITE 2026-08-27 (bug #9): §12 read the phrase as "nobody holds home right now", which is transient, and offered a regular batter when only a joker could bat. The improvised readings are not merely untidy — one of them was a live defect
-19	partial	a runner arrives legally		PlayerPathState.waypoint covers the turning marker; pesärikko (§34) not modelled
-20	partial	base safety and its three losses	referee.batting_players[i].current_safety_base + update_safety_status; correct, but referee-internal rather than a quotable predicate
+19	partial	a runner arrives legally		PlayerPathState.waypoint covers the turning marker; foul-arrival safety blocked (§35); base skipping 🔒 unreachable (§34), home-return pesärikko partial
+20	partial	base safety and its three losses	referee.batting_players[i].current_safety_base + update_safety_status; referee-internal rather than a quotable predicate; no next-pitch regain after loss (2)/(3)
 21	predicate	a player has reached FINAL RESOLUTION	player_has_reached_final_resolution in rules_pure/rules_resolution.c — all four §21 clauses (scored, wounded, burnt, advance voided), called by the home-run contest pair-end rule
-23	partial	a pitch is correct / wrong / void	determine_pitch_result is pure and tests plate position; the ≥1 m height floor (matala) is 🔒 substrate-enforced by PITCH_BASE_SPEED = 0.106f; mitätön (void) is not modelled at all
-29	partial	a hit is legal or illegal		only the out-of-bounds subtype exists; §29's other five subtypes are absent
+23	partial	a pitch is correct / wrong / void	determine_pitch_result is pure and tests plate position; the ≥1 m height floor (matala) is 🔒 substrate-enforced by PITCH_BASE_SPEED = 0.106f; mitätön (1, 3, 4) 🔒 prevented at gate, (5) fielder out of bounds unmodelled
+29	partial	a hit is legal or illegal		out-of-bounds foul implemented, subtypes (3)-(7) 🔒 substrate-unreachable; no etukaari arc (1), ball hitting inside player (2) or evaded lukkari (8) unmodelled
 30	partial	a catch, vs a deliberate tactical drop	both behaviours exist; the DEFINITION that separates them (immediacy of the drop) is implicit in timing
 41	predicate	a run					is_regular_run — the reference implementation for every row above

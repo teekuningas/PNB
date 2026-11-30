@@ -145,6 +145,18 @@ int test_wound_pending_finalizes_after_multi_base_advance(void);
 int test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward(void);
 int test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly(void);
 
+// §8 Home-run contest wrong-pitch rules (2 wrong -> optional free walk; 3 wrong -> immediate 2 runs)
+int test_contest_first_wrong_pitch_never_offers_free_walk(void);
+int test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair(void);
+int test_contest_second_wrong_pitch_decline_preserves_balls_and_pair(void);
+int test_contest_third_wrong_pitch_awards_two_runs_directly_no_offer(void);
+int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void);
+
+// §33/§36, §12/§35, and §42/§8 audit bugfix contracts
+int test_wounded_runner_not_overwritten_by_same_frame_force_out(void);
+int test_foul_grace_blocks_safety_and_last_batter_inning_end(void);
+int test_run_of_honor_requires_batted_hit_and_retires_in_contest(void);
+
 // Client/App: menu state-machine transitions & state-validator liveness
 int test_period_summary_menu_transitions(void);
 int test_front_menu_navigation_and_language_toggle(void);

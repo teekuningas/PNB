@@ -71,6 +71,7 @@ int test_is_wrong_pitch(void);
 int test_should_advance_on_loose_ball(void);
 int test_calculate_ai_batting_angle(void);
 int test_decide_swing_profiles(void);
+int test_should_accept_free_walk_contest_last_pair_trailing_by_two(void);
 
 // Catching AI strategy (ai_pure/catching_ai_strategy.c)
 int test_chase_point_outside_the_dead_zone_is_the_prediction(void);
@@ -106,6 +107,7 @@ int test_is_displaced_run_of_honor_batter(void);
 // Rules: strikes & §18(1) permanent runner (rules_pure/rules_strikes.c)
 int test_determine_pitch_result_strike_and_ball_boundaries(void);
 int test_batter_has_become_runner_permanently_threshold(void);
+int test_contest_wrong_pitch_outcome_thresholds(void);
 
 // Pure physics & geometry utilities (physics/ball_physics.c, core/field_layout.c, core/vector_math.c)
 int test_physics_apply_gravity_and_velocity(void);

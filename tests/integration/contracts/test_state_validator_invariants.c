@@ -163,5 +163,17 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ASSERT_EQ(0, contest_revoked, "revoked pitch_rights in homerun contest (§8) must be rejected");
     }
 
+    // 9. Invariant 4c: §8 contest free walk may only belong to the 3rd-base runner.
+    {
+        ScenarioContext* ctx = make_valid_resting_scenario();
+        ctx->state->rules->scoreboard.period = 4;
+        ctx->state->match->offers.free_walk = 1;
+        ctx->state->match->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_HOME};
+        int rejected = state_validator_check(ctx->state);
+        state_validator_set_active(0);
+        cleanup_scenario(ctx);
+        ASSERT_EQ(0, rejected, "contest free-walk offer from BASE_HOME (§8) must be rejected");
+    }
+
     return TEST_PASSED;
 }

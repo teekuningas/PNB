@@ -158,7 +158,7 @@ fi
 
 audited=$(printf '%s\n' "$ledger_rows" | cut -f1 | grep -c '^audited$')
 unaudited=$(($(printf '%s\n' "$ledger_rows" | wc -l) - audited))
-ratchet "files awaiting the function-quality audit" "$unaudited" 17 # VBO/shader renderer, mat4, app, loadobj, resource_manager, main, and scene renderers audited
+ratchet "files awaiting the function-quality audit" "$unaudited" 16 # state_validator audited alongside §8 contest wrong-pitch rules
 
 # ---------------------------------------------------------------------------
 # The rules-vocabulary ledger. A handful of rulebook sections define no consequence —

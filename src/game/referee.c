@@ -397,6 +397,9 @@ static void update_wounding_logic(
 
 static void update_safety_status(const MatchSession* game, RefereeState* referee)
 {
+    // §19(1) / §35: an illegal hit (laiton lyönti) grants no safety at any target base.
+    if (referee->foul_state != FOUL_STATE_NONE) return;
+
     // §20: Collect ONLY newly arrived players (settled on a base where they do not yet hold safety)
     // BEFORE mutating any safety state. Evaluating arrivals against the pre-update snapshot prevents
     // an existing occupant from re-acquiring safety in the same frame after being displaced by an
@@ -555,9 +558,15 @@ static void update_force_outs(
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             const PlayerInfo* player = &game->players[i];
 
-            // Only check active players not already retired (§41/§42)
+            // Only check active players not already retired (§41/§42) or resolved (§33/§36).
+            // Skipping WOUNDED/OUT prevents a same-frame overwrite when update_wounding_logic
+            // confirms a wound (clearing safety while base_id is still B) and the ball is at B+1.
             if (player->batting.presence.base_id == BASE_NONE) continue;
             if (referee->batting_players[i].has_scored) continue;
+            if (referee->batting_players[i].status == PLAYER_STATUS_OUT ||
+                referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) {
+                continue;
+            }
             if (referee->batting_players[i].has_pending_run_of_honor &&
                 referee->batting_players[i].current_safety_base == BASE_NONE) {
                 continue;
@@ -759,7 +768,8 @@ static void update_runs(
 
                     int runOfHonor = is_run_of_honor(
                         game->players[i].batting.presence.base_id, referee->batting_players[i].base_at_pitch_start,
-                        isWounded, referee->batting_players[i].run_of_honor_scored
+                        isWounded, referee->batting_players[i].run_of_honor_scored,
+                        betweenPitchState->bat_outcome == BAT_OUTCOME_HIT
                     );
 
                     if (regularRun) {
@@ -789,7 +799,8 @@ static void update_runs(
 
                     int runOfHonor = is_run_of_honor(
                         game->players[i].batting.presence.base_id, referee->batting_players[i].base_at_pitch_start,
-                        isWounded, referee->batting_players[i].run_of_honor_scored
+                        isWounded, referee->batting_players[i].run_of_honor_scored,
+                        betweenPitchState->bat_outcome == BAT_OUTCOME_HIT
                     );
 
                     if (regularRun) {
@@ -800,7 +811,13 @@ static void update_runs(
                         award_run(scoreboard, halfInningState, announcement);
 
                         referee->batting_players[i].run_of_honor_scored = 1;
-                        // Do NOT set has_scored=1, as that removes the player. Run of Honor players stay at 3rd
+                        if (scoreboard->period >= 4) {
+                            // §8 (Kotiutuskilpailu): no tuplajuoksu opportunity — the run-of-honor
+                            // batter leaves 3rd immediately and walks home via enforce_legal_state.
+                            referee->batting_players[i].has_scored = 1;
+                            referee->batting_players[i].current_safety_base = BASE_NONE;
+                        }
+                        // Normal play: do NOT set has_scored=1, as Run of Honor players stay at 3rd
                         // unless an overtaken runner later displaces them off 3rd (§42 in update_safety_status).
                     }
                 }
@@ -848,34 +865,81 @@ static void update_pitch_resolution(
     }
 }
 
-static void update_free_walk_resolution(
+// §8 (Kotiutuskilpailu): on the 3rd wrong pitch to a pair, the batting team immediately receives
+// 2 runs (runner and batter) with no free-walk offer, and the pair ends.
+static int update_contest_three_wrong_pitches(
+    const MatchSession* game, RefereeState* referee, HalfInningState* halfInningState,
+    const BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, const GameEvents* events,
+    GameEventType* announcement
+)
+{
+    if (scoreboard->period < 4 || play_has_ended(referee)) return 0;
+    if (!events->ball_hit_ground || !game->ball.pitch_in_flight) return 0;
+    if (betweenPitchState->pitch_result != PITCH_RESULT_BALL) return 0;
+    if (contest_wrong_pitch_outcome(halfInningState->balls) != CONTEST_WRONG_PITCH_TWO_RUNS) return 0;
+
+    int runnerIndex = -1;
+    int batterIndex = -1;
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        if (referee->batting_players[i].base_at_pitch_start == BASE_THIRD) {
+            runnerIndex = i;
+        }
+        if (referee->batting_players[i].base_at_pitch_start == BASE_HOME) {
+            batterIndex = i;
+        }
+    }
+
+    if (runnerIndex == -1) return 0;
+    if (referee->batting_players[runnerIndex].status != PLAYER_STATUS_ACTIVE &&
+        !referee->batting_players[runnerIndex].has_scored) {
+        return 0;
+    }
+
+    if (!referee->batting_players[runnerIndex].has_scored) {
+        referee->batting_players[runnerIndex].base_at_pitch_start = BASE_HOME_SCORED;
+        referee->batting_players[runnerIndex].current_safety_base = BASE_HOME_SCORED;
+        referee->batting_players[runnerIndex].has_scored = 1;
+        award_run(scoreboard, halfInningState, announcement);
+    }
+
+    if (batterIndex != -1 && !referee->batting_players[batterIndex].has_scored &&
+        referee->batting_players[batterIndex].status == PLAYER_STATUS_ACTIVE) {
+        referee->batting_players[batterIndex].base_at_pitch_start = BASE_HOME_SCORED;
+        referee->batting_players[batterIndex].current_safety_base = BASE_HOME_SCORED;
+        referee->batting_players[batterIndex].has_scored = 1;
+        award_run(scoreboard, halfInningState, announcement);
+    }
+
+    *announcement = EVENT_TWO_RUNS_SCORED;
+    end_period_if_decided(halfInningState, scoreboard);
+    halfInningState->balls = 0;
+    return 1;
+}
+
+static int update_free_walk_resolution(
     RefereeState* referee, HalfInningState* halfInningState, Scoreboard* scoreboard,
     const FreeWalkEntitlement* freeWalk, const GameEvents* events, GameEventType* announcement
 )
 {
     // No free walk processing once end-of-inning or contest pair end has been decided
-    if (play_has_ended(referee)) return;
+    if (play_has_ended(referee)) return 0;
 
     // 6. Free Walk Resolution
     if (events->free_walk_accepted && freeWalk->runner != -1) {
         int i = freeWalk->runner;
         BaseID sourceBase = freeWalk->from;
+        int contest_pair_resolved = 0;
 
         if (scoreboard->period >= 4) {
-            // Homerun Contest / Super Inning Logic
+            // §8 (Kotiutuskilpailu): accepting the 2-wrong free walk scores the 3rd-base runner
+            // and ends the pair immediately (3 wrong pitches is resolved directly on pitch landing).
             referee->batting_players[i].base_at_pitch_start = BASE_HOME_SCORED;
             referee->batting_players[i].current_safety_base = BASE_HOME_SCORED;
             referee->batting_players[i].has_scored = 1;
 
-            // Add run — a free walk on 3+ balls is worth two here
             award_run(scoreboard, halfInningState, announcement);
-
-            if (halfInningState->balls >= 3) {
-                award_run(scoreboard, halfInningState, announcement);
-                *announcement = EVENT_TWO_RUNS_SCORED;
-            }
-
             end_period_if_decided(halfInningState, scoreboard);
+            contest_pair_resolved = 1;
 
         } else {
             // Normal Game Logic
@@ -899,7 +963,10 @@ static void update_free_walk_resolution(
 
         // Reset balls so free walk is not re-offered on the next BALL pitch
         halfInningState->balls = 0;
+        return contest_pair_resolved;
     }
+
+    return 0;
 }
 
 static void resolve_pending_runs(
@@ -934,10 +1001,14 @@ static void resolve_pending_runs(
 
                     referee->batting_players[i].run_of_honor_scored = 1;
                     referee->batting_players[i].has_pending_run_of_honor = 0;
-                    // §42: if an overtaken runner already displaced this batter off 3rd while the
+                    // §8 (Kotiutuskilpailu): no tuplajuoksu — batter leaves 3rd immediately.
+                    // §42 (normal play): if an overtaken runner already displaced this batter off 3rd while the
                     // ball was still in flight, retire them cleanly to the home side now that the
                     // run of honor is confirmed.
-                    if (referee->batting_players[i].current_safety_base != BASE_THIRD) {
+                    if (scoreboard->period >= 4) {
+                        referee->batting_players[i].has_scored = 1;
+                        referee->batting_players[i].current_safety_base = BASE_NONE;
+                    } else if (referee->batting_players[i].current_safety_base != BASE_THIRD) {
                         referee->batting_players[i].has_scored = 1;
                     }
                 }
@@ -988,17 +1059,21 @@ static void resolve_pending_runs(
 // single source of truth for exactly that question (it is what `seat_batter` consults before seating
 // anyone, so the referee and the seating path cannot disagree about whose turn it is).
 //
-// A foul looks like it needs guarding too — during one, a batter who had reached first has lost home,
-// so the turn reads as concluded until the reset puts them back. It does not, and the rule says why:
-// §12 also requires the ball to be in a home fielder's hands, and a ball that has just been judged out
-// of bounds is by definition not. The two conjuncts exclude each other, so no guard is added here — an
-// unreachable defence is a claim, not a fact.
+// §19(1) / §35: while a foul reset is pending (FOUL_STATE_DETECTED), the hit is illegal — an
+// arrival on it never concludes the batting turn, even if a short foul ball is returned home
+// during the 2-second grace window. A 3rd-strike foul that creates the 3rd out still ends the
+// half-inning immediately via outs >= 3; a <3-out 3rd-strike foul concludes once foul reset runs.
 static void update_side_change_readiness(
     const MatchSession* game, const RefereeState* referee, HalfInningState* halfInningState,
     const Scoreboard* scoreboard
 )
 {
     if (scoreboard->period >= 4) return; // the homerun contest ends on its pair counter (§8)
+
+    if (referee->foul_state != FOUL_STATE_NONE) {
+        halfInningState->last_batter.turn_exhausted = 0;
+        return;
+    }
 
     const int turn_concluded = get_base_controller(game, referee, BASE_HOME) == -1;
 
@@ -1320,6 +1395,7 @@ void update_referee(
 
     // If foul play reset is triggered, the physical world is out of sync with legal state.
     // We skip gameplay logic this frame, but we still run Flow Control (Gather-Decide-Act)
+    int contest_walk_ended_pair = 0;
     if (refereeState->foul_state != FOUL_STATE_RESETTING) {
         // Mark that ball hit ground (after foul play check, so it can detect first bounce)
         if (game->events.ball_hit_ground) {
@@ -1337,12 +1413,19 @@ void update_referee(
         // 3.5 Resolve Pending Runs (Milestone 17)
         resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, announcement);
 
-        // 4. Strikes
+        // 4. Strikes & wrong-pitch resolutions (§8, §23, §26, §28)
         update_strikes(halfInningState, &game->events);
         update_pitch_resolution(game, halfInningState, betweenPitchState, &game->events, announcement);
-        update_free_walk_resolution(
-            refereeState, halfInningState, scoreboard, &game->free_walk, &game->events, announcement
-        );
+        if (update_contest_three_wrong_pitches(
+                game, refereeState, halfInningState, betweenPitchState, scoreboard, &game->events, announcement
+            )) {
+            contest_walk_ended_pair = 1;
+        }
+        if (update_free_walk_resolution(
+                refereeState, halfInningState, scoreboard, &game->free_walk, &game->events, announcement
+            )) {
+            contest_walk_ended_pair = 1;
+        }
 
         // 5. Game State Flags
         update_game_state_flags(&game->events, betweenPitchState);
@@ -1361,7 +1444,9 @@ void update_referee(
 
     if (scoreboard->period >= 4) {
         if (refereeState->next_pair_state == HR_PAIR_STATE_NONE) {
-            if (refereeState->foul_state != FOUL_STATE_NONE) {
+            if (contest_walk_ended_pair) {
+                wants_pair_end = 1;
+            } else if (refereeState->foul_state != FOUL_STATE_NONE) {
                 // §29: a 3rd-strike foul burns the batter and ends the contest pair immediately;
                 // a 1st- or 2nd-strike foul resets the same pair for its next strike, never ends it.
                 if (refereeState->foul_state == FOUL_STATE_DETECTED && refereeState->strikes_at_pitch_start == 2) {

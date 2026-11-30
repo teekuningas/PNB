@@ -146,6 +146,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_should_advance_on_loose_ball);
     RUN_TEST(test_calculate_ai_batting_angle);
     RUN_TEST(test_decide_swing_profiles);
+    RUN_TEST(test_should_accept_free_walk_contest_last_pair_trailing_by_two);
 
     // Catching AI Strategy tests
     RUN_TEST(test_chase_point_outside_the_dead_zone_is_the_prediction);
@@ -180,6 +181,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_is_displaced_run_of_honor_batter);
     RUN_TEST(test_determine_pitch_result_strike_and_ball_boundaries);
     RUN_TEST(test_batter_has_become_runner_permanently_threshold);
+    RUN_TEST(test_contest_wrong_pitch_outcome_thresholds);
     RUN_TEST(test_designate_last_batter);
     RUN_TEST(test_is_last_batter_turn_reached);
     RUN_TEST(test_player_has_reached_final_resolution);

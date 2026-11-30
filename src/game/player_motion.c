@@ -110,7 +110,7 @@ void move_scored_player_home(
 {
     Vector3D target;
     playerInfo[index].motion.running = 0;
-    if (scored_from == BASE_HOME_SCORED) {
+    if (scored_from == BASE_HOME_SCORED || scored_from == BASE_HOME) {
         playerInfo[index].path.waypoint = 2;
         target.x = playerInfo[index].body.home_location.x;
         target.z = playerInfo[index].body.home_location.z;

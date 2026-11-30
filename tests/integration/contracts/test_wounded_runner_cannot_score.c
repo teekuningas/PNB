@@ -82,3 +82,50 @@ int test_wounded_runner_cannot_score_run(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+/*
+ * CONTRACT (§33 / §36): A runner whose koppi wound is confirmed (WOUND_MARKED -> PLAYER_STATUS_WOUNDED)
+ * on base B must NOT be overwritten to PLAYER_STATUS_OUT by update_force_outs on that same tick
+ * when the ball is held at B+1 (before consolidation has moved the wounded player off base B).
+ */
+int test_wounded_runner_not_overwritten_by_same_frame_force_out(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+
+    // Batter (player 0) arrived at 1st base after a fly catch; 2nd baseman holds the ball at 2nd.
+    place_runner_at_base(ctx, 0, BASE_FIRST, 0.0f);
+    setup_batter_at_home(ctx, 1);
+    move_pitcher_away(ctx);
+    initialize_referee_from_physical_state(ctx);
+
+    r->referee.batting_players[0].base_at_pitch_start = BASE_HOME;
+    r->referee.batting_players[0].current_safety_base = BASE_FIRST;
+    r->referee.batting_players[0].status = PLAYER_STATUS_WOUND_MARKED;
+
+    // Wounding timer is on its final tick (50 = 1.0 s threshold): this frame confirms WOUND_MARKED -> WOUNDED.
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    r->between_pitch.catch_has_been_made = 1;
+    r->between_pitch.has_ball_hit_ground = 0;
+    r->referee.wounding_evaluation_active = 1;
+    r->referee.wounding_evaluation_timer = 50;
+
+    // Fielder 15 holds the ball at 2nd base (threatens runners leaving 1st base in update_force_outs).
+    const int fielder = 15;
+    m->ball.holder = fielder;
+    m->ball.location = ctx->state->field_positions->second_base;
+    m->players[fielder].body.location = ctx->state->field_positions->second_base;
+
+    const int outs_before = r->half_inning.outs;
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(
+        PLAYER_STATUS_WOUNDED, (int)r->referee.batting_players[0].status,
+        "confirmed wound on base B must stay WOUNDED even when ball is held at B+1 on the same tick"
+    );
+    ASSERT_EQ(outs_before, r->half_inning.outs, "same-frame wound confirmation must not charge a spurious out");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

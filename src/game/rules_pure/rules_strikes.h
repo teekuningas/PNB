@@ -16,4 +16,20 @@ PitchResult determine_pitch_result(float ball_x, float plate_width);
  */
 int batter_has_become_runner_permanently(int correct_pitches_received);
 
+// §8 (Kotiutuskilpailu): wrong-pitch outcomes for the current contest pair.
+#define CONTEST_FREE_WALK_WRONG_PITCHES 2
+#define CONTEST_TWO_RUNS_WRONG_PITCHES 3
+
+typedef enum {
+    CONTEST_WRONG_PITCH_NONE = 0, // < 2 wrong pitches: no free walk, no runs
+    CONTEST_WRONG_PITCH_FREE_WALK = 1, // 2 wrong pitches: 3rd-base runner gets free-walk right
+    CONTEST_WRONG_PITCH_TWO_RUNS = 2 // 3+ wrong pitches: batting team immediately scores 2 runs
+} ContestWrongPitchOutcome;
+
+/**
+ * §8 (Kotiutuskilpailu): legal consequence of `wrong_pitches_received` wrong pitches to the pair.
+ * 0-1 -> NONE; 2 -> FREE_WALK (optional right for the 3rd-base runner); 3+ -> TWO_RUNS (immediate).
+ */
+ContestWrongPitchOutcome contest_wrong_pitch_outcome(int wrong_pitches_received);
+
 #endif // RULES_STRIKES_H

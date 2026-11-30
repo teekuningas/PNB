@@ -245,10 +245,17 @@ void update_batting_ai(
 {
     const int airborne = match->ball.pitch_in_flight;
 
-    // Take the walk, restated for as long as it is offered: an answer that means the same thing every
-    // time it arrives needs no edge and no memory.
+    // Answer an open free-walk offer, restated for as long as it is offered: an answer that means the
+    // same thing every time it arrives needs no edge and no memory.
     if (match->offers.free_walk == 1) {
-        intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
+        const Scoreboard* sb = &rules->scoreboard;
+        const int batting_team = get_batting_team_index(sb);
+        const int catching_team = (batting_team + 1) % 2;
+        const int accept = should_accept_free_walk(
+            sb->period, sb->inning, rules->homerun_contest.pair_index, sb->pair_count, sb->teams[batting_team].runs,
+            sb->teams[catching_team].runs
+        );
+        intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = accept}});
     }
 
     // The batter is chosen only once the ball is home, so that in the normal situation the strategy has

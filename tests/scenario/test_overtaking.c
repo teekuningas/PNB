@@ -149,9 +149,10 @@ int test_run_of_honor_overtaking_retires_batter_cleanly(void)
     snapshot_pitch_start_state(ctx);
     state_validator_set_active(1);
 
-    // Drop ball fair in the outfield so it lands well before B reaches 3rd.
+    // Drop batted ball fair in the outfield so it lands well before B reaches 3rd.
     Vector3D dropSpot = {0.0f, 0.0f, -65.0f};
     place_ball_over_location(ctx, dropSpot);
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
 
     trigger_player_run_to_next_base(ctx, 0, BASE_HOME);
 
@@ -261,6 +262,7 @@ int test_run_of_honor_overtaking_pending_retires_on_fair_landing(void)
     // Very high fair fly ball (1000 frames in air) landing safely in deep center field (no fielder nearby).
     Vector3D landingSpot = {0.0f, 0.0f, -65.0f};
     hit_fly_ball_to_location_with_time(ctx, ctx->state->field_positions->pitch_plate, landingSpot, 1000.0f);
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
 
     trigger_player_run_to_next_base(ctx, 0, BASE_HOME);
 

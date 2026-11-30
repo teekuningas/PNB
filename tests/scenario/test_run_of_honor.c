@@ -25,8 +25,13 @@ int test_run_of_honor(void)
     // 1. Setup PHYSICAL state: batter at home
     setup_batter_at_home(ctx, batterIndex);
 
-    // CRITICAL: Move pitcher/catcher away BEFORE initialization
+    // CRITICAL: Move pitcher/fielders away BEFORE initialization so the batter can circle to 3rd
     move_pitcher_away(ctx);
+    Vector3D farAway = {120.0f, 0.0f, -120.0f};
+    for (int f = 12; f < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; f++) {
+        ctx->state->match->players[f].body.location = farAway;
+        ctx->state->match->players[f].body.home_location = farAway;
+    }
 
     // 2. Initialize referee from physical state
     initialize_referee_from_physical_state(ctx);
@@ -36,9 +41,10 @@ int test_run_of_honor(void)
 
     printf("Setup: Batter %d at HOME\n", batterIndex);
 
-    // 4. Drop ball in outfield so it hits ground naturally
-    Vector3D ballLocation = {30.0f, 0.0f, 40.0f};
+    // 4. Drop fair batted ball in deep center outfield (§42 requires BAT_OUTCOME_HIT)
+    Vector3D ballLocation = {0.0f, 0.0f, -65.0f};
     place_ball_over_location(ctx, ballLocation);
+    ctx->state->rules->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
 
     printf("Ball dropped towards (%.1f, %.1f, %.1f)\n", ballLocation.x, ballLocation.y, ballLocation.z);
 

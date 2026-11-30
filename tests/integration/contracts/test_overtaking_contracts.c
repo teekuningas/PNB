@@ -403,3 +403,110 @@ int test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly(void)
 
     return TEST_PASSED;
 }
+
+/*
+ * CONTRACT (§42 + §8):
+ *   1. Reaching 3rd from home without hitting the ball (bat_outcome != BAT_OUTCOME_HIT) never
+ *      awards a run of honor (§42 "omalla osutulla lyönnillään").
+ *   2. In the home-run contest (period >= 4), a confirmed run of honor retires the batter off 3rd
+ *      immediately (has_scored = 1, current_safety_base = BASE_NONE) so no tuplajuoksu is possible
+ *      (§8 "Tuplajuoksumahdollisuutta kunniajuoksun tehneellä pelaajalla ei ole, vaan hän poistuu
+ *      kolmospesältä") — both on direct fair-ground arrival and on pending-fly fair landing.
+ */
+int test_run_of_honor_requires_batted_hit_and_retires_in_contest(void)
+{
+    // Subcase A: batter reaches 3rd on a taken pitch (BAT_OUTCOME_NONE) -> NO run of honor.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+
+        place_runner_at_base(ctx, 0, BASE_THIRD, 0.0f);
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        r->referee.batting_players[0].base_at_pitch_start = BASE_HOME;
+        r->referee.batting_players[0].current_safety_base = BASE_THIRD;
+        r->between_pitch.bat_outcome = BAT_OUTCOME_NONE;
+        r->between_pitch.has_ball_hit_ground = 1;
+        m->events.player_arrived_at_base = 1;
+
+        adjudicate_one_frame(ctx);
+
+        ASSERT_EQ(0, r->referee.batting_players[0].run_of_honor_scored, "non-hit must not award run of honor");
+        ASSERT_EQ(0, r->half_inning.runs_in_inning, "zero runs scored without a batted hit");
+        cleanup_scenario(ctx);
+    }
+
+    // Subcase B: home-run contest direct arrival at 3rd on a fair hit -> 1 run + batter retires off 3rd immediately.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        r->scoreboard.period = 4;
+        r->scoreboard.pair_count = 5;
+
+        place_runner_at_base(ctx, 1, BASE_THIRD, 0.0f);
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        r->referee.batting_players[1].base_at_pitch_start = BASE_HOME;
+        r->referee.batting_players[1].current_safety_base = BASE_THIRD;
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        r->between_pitch.has_ball_hit_ground = 1;
+        m->events.player_arrived_at_base = 1;
+
+        adjudicate_one_frame(ctx);
+
+        ASSERT_EQ(1, r->referee.batting_players[1].run_of_honor_scored, "contest batted hit awards run of honor");
+        ASSERT_EQ(1, r->half_inning.runs_in_inning, "1 run scored on contest run of honor");
+        ASSERT_EQ(
+            1, r->referee.batting_players[1].has_scored,
+            "§8: contest run-of-honor batter retires immediately (no tuplajuoksu)"
+        );
+        ASSERT_EQ(
+            BASE_NONE, (int)r->referee.batting_players[1].current_safety_base,
+            "§8: contest run-of-honor batter leaves 3rd base"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Subcase C: home-run contest pending run of honor cashed when fair fly lands -> retires off 3rd immediately.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        r->scoreboard.period = 4;
+        r->scoreboard.pair_count = 5;
+
+        place_runner_at_base(ctx, 1, BASE_THIRD, 0.0f);
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        r->referee.batting_players[1].base_at_pitch_start = BASE_HOME;
+        r->referee.batting_players[1].current_safety_base = BASE_THIRD;
+        r->referee.batting_players[1].has_pending_run_of_honor = 1;
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        r->between_pitch.has_ball_hit_ground = 0;
+        m->ball.location = (Vector3D){0.0f, 0.0f, -60.0f};
+        m->events.ball_hit_ground = 1;
+
+        adjudicate_one_frame(ctx);
+
+        ASSERT_EQ(
+            1, r->referee.batting_players[1].run_of_honor_scored, "pending contest run of honor cashes on landing"
+        );
+        ASSERT_EQ(1, r->half_inning.runs_in_inning, "1 run scored on fair landing");
+        ASSERT_EQ(
+            1, r->referee.batting_players[1].has_scored,
+            "§8: pending contest run-of-honor batter retires immediately on fair landing"
+        );
+        ASSERT_EQ(
+            BASE_NONE, (int)r->referee.batting_players[1].current_safety_base,
+            "§8: pending contest run-of-honor batter leaves 3rd on fair landing"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}

@@ -45,5 +45,8 @@ int test_run_of_honor_overtaking_pending_retires_on_fair_landing(
     void
 ); // §42 — displaced pending run-of-honor retires on fair landing
 int test_earlier_pitch_run_of_honor_runner_displaced_normally(void); // §42/§20 — earlier-pitch runner on 3rd runs home
+int test_contest_two_wrong_pitches_accept_scores_one_and_advances_pair(void); // §8 — 2 wrong -> accept 1 run, pair ends
+int test_contest_decline_second_wrong_then_third_wrong_awards_two_runs(void); // §8 — decline 2nd, 3rd -> auto 2 runs
+int test_contest_third_wrong_pitch_walkoff_credits_both_runs_and_ends_match(void); // §8 — walk-off 3rd wrong -> 2 runs
 
 #endif // ALL_SCENARIOS_H

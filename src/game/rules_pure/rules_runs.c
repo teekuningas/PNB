@@ -11,19 +11,20 @@ int is_regular_run(BaseID player_base, int player_is_wounded)
 }
 
 int is_run_of_honor(
-    BaseID player_base, BaseID player_original_base, int player_is_wounded, int has_made_run_on_third_base
+    BaseID player_base, BaseID player_original_base, int player_is_wounded, int has_made_run_on_third_base,
+    int ball_was_hit
 )
 {
-    // §42 Kunniajuoksu (Run of Honor): Batter arrives at 3rd base with their own hit
+    // §42 Kunniajuoksu (Run of Honor): "Jos lyöjä omalla osutulla lyönnillään saapuu
+    // säännönmukaisesti kolmospesälle..."
     // Conditions:
     // 1. Arriving at 3rd base
     // 2. Started at home (was the batter)
     // 3. Not wounded
     // 4. Haven't already scored run of honor
-    // Note: No need to check "going forward" - if same pitch, run_of_honor_scored prevents double scoring.
-    //       If new pitch, base_at_pitch_start would no longer be HOME.
+    // 5. Own batted hit (ball_was_hit != 0; advancing on a wild throw without hitting never qualifies)
     if (player_base == BASE_THIRD && player_original_base == BASE_HOME && !player_is_wounded &&
-        !has_made_run_on_third_base) {
+        !has_made_run_on_third_base && ball_was_hit) {
         return 1;
     }
     return 0;

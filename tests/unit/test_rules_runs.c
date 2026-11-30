@@ -7,7 +7,7 @@
 
 // Parameters for is_run_of_honor:
 // int is_run_of_honor(BaseID player_base, BaseID player_original_base, int player_is_wounded, int
-// has_made_run_on_third_base);
+// has_made_run_on_third_base, int ball_was_hit);
 
 int test_is_regular_run(void)
 {
@@ -26,27 +26,34 @@ int test_is_regular_run(void)
 
 int test_is_run_of_honor(void)
 {
-    // Run of Honor: Batter (base_at_pitch_start BASE_HOME) arrives at 3rd base (BASE_THIRD)
-    ASSERT_EQ(1, is_run_of_honor(BASE_THIRD, BASE_HOME, 0, 0), "Should score run of honor");
+    // Run of Honor: Batter (base_at_pitch_start BASE_HOME) arrives at 3rd base on own batted hit
+    ASSERT_EQ(1, is_run_of_honor(BASE_THIRD, BASE_HOME, 0, 0, 1), "Should score run of honor");
+
+    // §42: Requires own batted hit ("omalla osutulla lyönnillään")
+    ASSERT_EQ(
+        0, is_run_of_honor(BASE_THIRD, BASE_HOME, 0, 0, 0),
+        "Advancing to 3rd without hitting the ball is not a run of honor"
+    );
 
     // Wounded
-    ASSERT_EQ(0, is_run_of_honor(BASE_THIRD, BASE_HOME, 1, 0), "Wounded player should not score run of honor");
+    ASSERT_EQ(0, is_run_of_honor(BASE_THIRD, BASE_HOME, 1, 0, 1), "Wounded player should not score run of honor");
 
     // Not original batter (started at 1st or 2nd)
     ASSERT_EQ(
-        0, is_run_of_honor(BASE_THIRD, BASE_FIRST, 0, 0), "Player starting from 1st base cannot score run of honor"
+        0, is_run_of_honor(BASE_THIRD, BASE_FIRST, 0, 0, 1), "Player starting from 1st base cannot score run of honor"
     );
     ASSERT_EQ(
-        0, is_run_of_honor(BASE_THIRD, BASE_SECOND, 0, 0), "Player starting from 2nd base cannot score run of honor"
+        0, is_run_of_honor(BASE_THIRD, BASE_SECOND, 0, 0, 1), "Player starting from 2nd base cannot score run of honor"
     );
 
     // Already made run of honor
     ASSERT_EQ(
-        0, is_run_of_honor(BASE_THIRD, BASE_HOME, 0, 1), "Cannot score run of honor if already made on this base visit"
+        0, is_run_of_honor(BASE_THIRD, BASE_HOME, 0, 1, 1),
+        "Cannot score run of honor if already made on this base visit"
     );
 
     // Not at 3rd base
-    ASSERT_EQ(0, is_run_of_honor(BASE_SECOND, BASE_HOME, 0, 0), "Cannot score run of honor at 2nd base");
+    ASSERT_EQ(0, is_run_of_honor(BASE_SECOND, BASE_HOME, 0, 0, 1), "Cannot score run of honor at 2nd base");
 
     return TEST_PASSED;
 }

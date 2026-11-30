@@ -114,8 +114,9 @@ static const char* state_to_string(PlayerUnitState s)
     }
 }
 
-static void
-print_game_json(FILE* f, MatchSession* game, GameRulesState* rules, const FieldPositions* fieldPositions, int indent)
+static void print_game_json(
+    FILE* f, const MatchSession* game, const GameRulesState* rules, const FieldPositions* fieldPositions, int indent
+)
 {
     // Helper for indentation
     char sp[16];
@@ -205,8 +206,12 @@ print_game_json(FILE* f, MatchSession* game, GameRulesState* rules, const FieldP
     fprintf(f, "%s  \"holder\": %d,\n", sp, game->ball.holder);
     fprintf(f, "%s  \"controlled_fielder\": %d,\n", sp, game->catching.controlled_fielder);
     fprintf(f, "%s  \"home_baseman\": %d,\n", sp, game->fielding_posts.baseman[0]);
+    const int home_baseman = game->fielding_posts.baseman[0];
     fprintf(
-        f, "%s  \"isNearHome_pitcher\": %d\n", sp, game->players[game->fielding_posts.baseman[0]].fielding.near_home
+        f, "%s  \"isNearHome_pitcher\": %d\n", sp,
+        (home_baseman >= 0 && home_baseman < 2 * PLAYERS_IN_TEAM + JOKER_COUNT)
+            ? game->players[home_baseman].fielding.near_home
+            : -1
     );
     fprintf(f, "%s},\n", sp);
 
@@ -260,7 +265,7 @@ print_game_json(FILE* f, MatchSession* game, GameRulesState* rules, const FieldP
     fprintf(f, "%s\"players\": [\n", sp);
     int totalPlayers = 2 * PLAYERS_IN_TEAM + JOKER_COUNT; // 21
     for (int i = 0; i < totalPlayers; i++) {
-        PlayerInfo* p = &game->players[i];
+        const PlayerInfo* p = &game->players[i];
 
         fprintf(f, "%s  {\n", sp);
         fprintf(f, "%s    \"id\": %d,\n", sp, i);
@@ -519,6 +524,16 @@ int state_validator_check(StateInfo* state)
     // batting side a question it had already answered, in the middle of the pitch.
     if (game->offers.free_walk == 1 && game->catching_action.kind == CATCHING_ACTION_PITCHING) {
         printf("\n[STATE ERROR] FATAL: a free walk is on offer while a pitch is being wound up\n");
+        return 0;
+    }
+
+    // Invariant 4c: §8 — a home-run contest free walk may only belong to the 3rd-base runner.
+    if (rules && rules->scoreboard.period >= 4 && game->offers.free_walk == 1 && game->free_walk.from != BASE_THIRD) {
+        printf(
+            "\n[STATE ERROR] FATAL: §8 — a home-run contest free walk may only belong to the 3rd-base runner "
+            "(got from=%d)\n",
+            game->free_walk.from
+        );
         return 0;
     }
 

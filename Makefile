@@ -38,7 +38,8 @@ _OBJ_SCENARIOS = tests/scenario/test_runner_scores_from_third.o \
                  tests/scenario/test_contest_foul_handling.o \
                  tests/scenario/test_kotipesakoppi.o \
                  tests/scenario/test_pitch_rights.o \
-                 tests/scenario/test_overtaking.o
+                 tests/scenario/test_overtaking.o \
+                 tests/scenario/test_contest_wrong_pitch.o
 
 # Contract test objects (1-frame pipeline tests, live in tests/integration/contracts/)
 _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
@@ -67,6 +68,7 @@ _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
                  tests/integration/contracts/test_pitch_in_progress.o \
                  tests/integration/contracts/test_contest_side_change.o \
                  tests/integration/contracts/test_contest_foul_contracts.o \
+                 tests/integration/contracts/test_contest_wrong_pitch_contracts.o \
                  tests/integration/contracts/test_koppi_catch_guard.o \
                  tests/integration/contracts/test_pitch_rights_contract.o \
                  tests/integration/contracts/test_overtaking_contracts.o \

@@ -19,9 +19,10 @@
 
 static FreeWalkEntitlement
 determine_free_walk_entitlement(const MatchSession* match, const RefereeState* referee, int balls);
+static FreeWalkEntitlement determine_contest_free_walk_entitlement(const MatchSession* match, int balls);
 static int enforce_legal_state(
     MatchSession* match, const FieldPositions* field_positions, const RefereeState* referee,
-    const BetweenPitchState* bps
+    const BetweenPitchState* bps, const Scoreboard* scoreboard
 );
 static int handle_foul_play_reset(
     MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules, ConsolidationOutput* output
@@ -35,7 +36,8 @@ static void apply_batter_becomes_runner(
     MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his, const RefereeState* referee
 );
 static void handle_free_walk_offers(
-    MatchSession* match, const HalfInningState* his, const RefereeState* referee, int ball_pitch_resolved
+    MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
+    int ball_pitch_resolved
 );
 static int check_end_of_inning(
     MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data,
@@ -86,7 +88,7 @@ void consolidation_update(
     // 1. State Enforcement (The Enforcer)
     // Reconcile physical entities and pitch flight with this tick's referee verdicts FIRST, so
     // downstream flow decisions inspect an already-consistent world on the same tick.
-    int ball_pitch_resolved = enforce_legal_state(match, field_positions, referee, bps);
+    int ball_pitch_resolved = enforce_legal_state(match, field_positions, referee, bps, &rules->scoreboard);
 
     // 2. Game Flow Analysis (The Game Master)
     // Opens/closes batting offers and forces §18(1) runs against the reconciled world.
@@ -100,7 +102,7 @@ void consolidation_update(
 
 static int enforce_legal_state(
     MatchSession* match, const FieldPositions* field_positions, const RefereeState* referee,
-    const BetweenPitchState* bps
+    const BetweenPitchState* bps, const Scoreboard* scoreboard
 )
 {
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -118,6 +120,9 @@ static int enforce_legal_state(
 
         // 2. React to SCORE
         if (referee->batting_players[i].has_scored && match->players[i].batting.presence.state != PLAYER_STATE_SCORED) {
+            if (match->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
+                match->at_bat.cycle = BATTING_CYCLE_CLOSED;
+            }
             BaseID scored_from = match->players[i].batting.presence.base_id;
             match->players[i].batting.presence.state = PLAYER_STATE_SCORED;
             match->players[i].batting.presence.base_id = BASE_NONE;
@@ -165,11 +170,19 @@ static int enforce_legal_state(
     int ball_pitch_resolved = 0;
     if (bps->pitch_result != PITCH_RESULT_NONE && match->ball.pitch_in_flight) {
         match->ball.pitch_in_flight = 0;
-        // A BALL asks §26's question afresh in update_game_flow on this same tick.
+        // A BALL asks §26 / §8's free-walk question afresh in update_game_flow on this same tick.
         if (bps->pitch_result == PITCH_RESULT_BALL) {
             ball_pitch_resolved = 1;
         }
     }
+
+    // §8: once a contest pair or contest half-inning has ended, the batter leaves the turn and no
+    // further pitch may begin during the grace window before reset.
+    if (scoreboard->period >= 4 &&
+        (referee->next_pair_state != HR_PAIR_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE)) {
+        match->at_bat.cycle = BATTING_CYCLE_CLOSED;
+    }
+
     return ball_pitch_resolved;
 }
 
@@ -211,12 +224,9 @@ static void update_game_flow(
     // pitched a fourth time to a batter who had none left.
     apply_batter_becomes_runner(match, field_positions, &rules->half_inning, &rules->referee);
 
-    // §26's free walks are normal play only. The contest answers wrong pitches its own way (§8: two wrong
-    // gives the runner the free-walk right, three wrong gives the team two runs) and neither is built yet,
-    // so offering the normal-play walk here would be the wrong rule rather than a missing one.
-    if (rules->scoreboard.period < 4) {
-        handle_free_walk_offers(match, &rules->half_inning, &rules->referee, ball_pitch_resolved);
-    }
+    // §26 (normal play) and §8 (home-run contest: 2nd wrong pitch offers a free walk to the 3rd-base
+    // runner; 3rd wrong pitch awards 2 runs directly in the referee with no offer).
+    handle_free_walk_offers(match, &rules->half_inning, &rules->referee, &rules->scoreboard, ball_pitch_resolved);
 }
 
 static void check_next_batter_decision(MatchSession* match, const GameRulesState* rules)
@@ -302,20 +312,32 @@ static void apply_batter_becomes_runner(
 }
 
 static void handle_free_walk_offers(
-    MatchSession* match, const HalfInningState* his, const RefereeState* referee, int ball_pitch_resolved
+    MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
+    int ball_pitch_resolved
 )
 {
-    // §26 entitlement is evaluated once on the exact tick a BALL resolves, against the physical world
-    // enforce_legal_state has already reconciled with this tick's verdicts. If the entitled player
-    // later advances on their own, the recorded base stays what the walk entitled them from.
+    const int contest_play_ended =
+        (scoreboard->period >= 4 &&
+         (referee->next_pair_state != HR_PAIR_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE));
+
+    // §26 / §8 entitlement is evaluated once on the exact tick a BALL resolves, against the physical
+    // world enforce_legal_state has already reconciled with this tick's verdicts. If the entitled
+    // player later advances on their own, the recorded base stays what the walk entitled them from.
     if (ball_pitch_resolved) {
-        match->free_walk = determine_free_walk_entitlement(match, referee, his->balls);
+        if (scoreboard->period >= 4) {
+            match->free_walk = contest_play_ended ? (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE}
+                                                  : determine_contest_free_walk_entitlement(match, his->balls);
+        } else {
+            match->free_walk = determine_free_walk_entitlement(match, referee, his->balls);
+        }
         match->offers.free_walk = (match->free_walk.runner != -1);
     } else if (match->offers.free_walk == 1) {
         // Withdraw the open offer if the entitled runner leaves play (out, wounded, or scored) before
-        // answering. No -1 guard: an open offer always names a real player, asserted by state_validator.
+        // answering, or if a contest pair/half-inning has ended. No -1 guard: an open offer always
+        // names a real player, asserted by state_validator.
         const PlayerUnitState state = match->players[match->free_walk.runner].batting.presence.state;
-        if (state == PLAYER_STATE_WOUNDED || state == PLAYER_STATE_OUT || state == PLAYER_STATE_SCORED) {
+        if (state == PLAYER_STATE_WOUNDED || state == PLAYER_STATE_OUT || state == PLAYER_STATE_SCORED ||
+            contest_play_ended) {
             match->offers.free_walk = 0;
         }
     }
@@ -451,4 +473,26 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
         return (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE};
     }
     return best;
+}
+
+// §8 (Kotiutuskilpailu) — on exactly 2 wrong pitches, the active 3rd-base runner receives a
+// free-walk right. The batter at home is never offered a free walk in the contest, and 3 wrong
+// pitches is resolved directly by the referee (2 runs, no offer).
+static FreeWalkEntitlement determine_contest_free_walk_entitlement(const MatchSession* match, int balls)
+{
+    FreeWalkEntitlement none = {.runner = -1, .from = BASE_NONE};
+    if (contest_wrong_pitch_outcome(balls) != CONTEST_WRONG_PITCH_FREE_WALK) {
+        return none;
+    }
+
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        const BattingPresence presence = match->players[i].batting.presence;
+        if (presence.base_id != BASE_THIRD) continue;
+        if (presence.state == PLAYER_STATE_WOUNDED || presence.state == PLAYER_STATE_OUT ||
+            presence.state == PLAYER_STATE_SCORED || presence.state == PLAYER_STATE_IDLE) {
+            continue;
+        }
+        return (FreeWalkEntitlement){.runner = i, .from = BASE_THIRD};
+    }
+    return none;
 }

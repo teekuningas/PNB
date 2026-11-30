@@ -30,3 +30,20 @@ int test_batter_has_become_runner_permanently_threshold(void)
 
     return TEST_PASSED;
 }
+
+int test_contest_wrong_pitch_outcome_thresholds(void)
+{
+    ASSERT_EQ(CONTEST_WRONG_PITCH_NONE, contest_wrong_pitch_outcome(0), "0 wrong pitches: no consequence");
+    ASSERT_EQ(CONTEST_WRONG_PITCH_NONE, contest_wrong_pitch_outcome(1), "1 wrong pitch: no consequence");
+    ASSERT_EQ(
+        CONTEST_WRONG_PITCH_FREE_WALK, contest_wrong_pitch_outcome(CONTEST_FREE_WALK_WRONG_PITCHES),
+        "2 wrong pitches (§8): 3rd-base runner gets free-walk right"
+    );
+    ASSERT_EQ(
+        CONTEST_WRONG_PITCH_TWO_RUNS, contest_wrong_pitch_outcome(CONTEST_TWO_RUNS_WRONG_PITCHES),
+        "3 wrong pitches (§8): batting team immediately scores 2 runs"
+    );
+    ASSERT_EQ(CONTEST_WRONG_PITCH_TWO_RUNS, contest_wrong_pitch_outcome(4), "above 3 stays 2 runs");
+
+    return TEST_PASSED;
+}

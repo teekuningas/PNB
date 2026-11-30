@@ -48,6 +48,9 @@ static void run_scenario_tests(void)
     RUN_TEST(test_run_of_honor_overtaking_retires_batter_cleanly);
     RUN_TEST(test_run_of_honor_overtaking_pending_retires_on_fair_landing);
     RUN_TEST(test_earlier_pitch_run_of_honor_runner_displaced_normally);
+    RUN_TEST(test_contest_two_wrong_pitches_accept_scores_one_and_advances_pair);
+    RUN_TEST(test_contest_decline_second_wrong_then_third_wrong_awards_two_runs);
+    RUN_TEST(test_contest_third_wrong_pitch_walkoff_credits_both_runs_and_ends_match);
 }
 
 int main(int argc, char* argv[])

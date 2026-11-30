@@ -19,3 +19,20 @@ int batter_has_become_runner_permanently(int correct_pitches_received)
 {
     return correct_pitches_received >= CORRECT_PITCHES_PER_BATTING_TURN;
 }
+
+// §8 (Kotiutuskilpailu) — "Lukkarin syöttäessä kotiutuskilpailussa kolme väärää syöttöä saa
+// sisällä oleva joukkue kaksi juoksua, etenijän ja lyöjän tuomana. Kahdella väärällä etenijä
+// saa vapaataivaloikeuden."
+// On 2 wrong pitches the batting side may accept (1 run, pair ends) or decline (keep batting,
+// e.g. when trailing by 2 on the last pair); on 3 wrong pitches both runner and batter score
+// directly with no offer.
+ContestWrongPitchOutcome contest_wrong_pitch_outcome(int wrong_pitches_received)
+{
+    if (wrong_pitches_received >= CONTEST_TWO_RUNS_WRONG_PITCHES) {
+        return CONTEST_WRONG_PITCH_TWO_RUNS;
+    }
+    if (wrong_pitches_received == CONTEST_FREE_WALK_WRONG_PITCHES) {
+        return CONTEST_WRONG_PITCH_FREE_WALK;
+    }
+    return CONTEST_WRONG_PITCH_NONE;
+}

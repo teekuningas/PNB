@@ -42,7 +42,7 @@ audited	src/core/render.c	sole OpenGL translation unit (GLSL 1.20 / ES 1.00 shad
 audited	src/core/resource_manager.c	GL-free asset loader delegating GPU textures and VBOs to render.h, freeing temporary CPU MeshObjects right after VBO upload; open-coding finding resolved via add_animation_sequence and load_obj+render_create_mesh+clean_mesh
 open	src/core/rng.c	
 open	src/core/sound.c	
-open	src/core/state_validator.c	
+audited	src/core/state_validator.c	resting-state invariant checker and JSON history dumper; print_game_json takes const MatchSession*/GameRulesState* and guards baseman[0] bounds; liveness of every invariant (incl. §8 contest free-walk source base) proved in test_state_validator_invariants.c
 audited	src/core/text_layout.c	pure GL-free UTF-8 decoder, stb_truetype atlas baker, proportional metric/fit calculator, chunked quad emitter, and UTF-8-safe word wrapper; unit-tested directly against data/fonts/LiberationSerif-Regular.ttf
 open	src/core/vector_math.c	
 open	src/cup/cup.c	
@@ -58,7 +58,7 @@ audited	src/game/actualize.c	ACTUALIZE, split from execute_actions.c at the stag
 audited	src/game/ai/ai_controller.c	audited on arrival: the AI half of the CONTROL stage — one dispatcher that hands each AI team only its own channel, and the controller's one init. The World arrives const, so what a controller may touch is the signature
 audited	src/game/ai/batting_ai.c	audited at the controller-eviction slice, which rewrote it: one function per beat of the dance (batter choice, pre-pitch arming, recall, the flight, the power commit, the loose-hit advance) where there was one ~225-line function; the strategy is derived from the const World each time it is asked rather than remembered; the per-pitch plan is one struct with one clear. Two RNG draws that were arguments to one call (unspecified order in C) are now two statements, in the order gcc had been using. runner_commitments.armed read-back removed (actualize.c guards on armed[base] == 0 for home/3rd and LEADING stops 1st/2nd), held at 0 by guardrails.sh.
 audited	src/game/ai/catching_ai.c	audited at the controller-eviction slice: three dead includes and an unused macro removed, throw_ball_to_base made file-local, the World taken const. update_catching_ai is long but one concept — the fielding controller's two situations (nobody has the ball / somebody does) — and the drop-or-throw branch reads as one decision, so it is left whole. Throw-too-close finding resolved: throw_ball_to_base now guards on throw_may_begin(match, fieldPositions, base).allowed (0 refusals across 120 sweep seeds), and §24 pitch-rights acquisition tosses to 1st when NEED_FIELD_BASE.
-audited	src/game/ai_pure/batting_ai_strategy.c	purity verified — explicit AIBattingStyle/AIFieldOccupancy policy, swing profiles, koppi-safe loose-ball advance, and exact ballistic ground-impact is_wrong_pitch; all caller-supplied RNG draws, zero hidden state.
+audited	src/game/ai_pure/batting_ai_strategy.c	purity verified — explicit AIBattingStyle/AIFieldOccupancy policy, swing profiles, koppi-safe loose-ball advance, exact ballistic ground-impact is_wrong_pitch, and §8/§26 should_accept_free_walk policy; all caller-supplied RNG draws, zero hidden state.
 audited	src/game/ai_pure/catching_ai_strategy.c	purity verified — chase/carry geometry, blind-heartbeat move cadence, throw readiness, tactical drop, and determine_throw_target_base (retreating-runner finding resolved: targets runner.base when going_forward == 0 and prioritizes scoring plays at home).
 audited	src/game/ai_pure/pitching_ai_strategy.c	purity verified — single deterministic decide_pitch_aim taking caller-supplied RNG draws; explicit situational 5-band low/medium/tolppa height tables, strike jitter stays within ±PLATE_WIDTH/2 across the full legal height range.
 audited	src/game/ball.c	thin NO_RENDER adapter delegating to ball_renderer.c; dropped unused ResourceManager* from draw_ball
@@ -90,7 +90,7 @@ audited	src/game/rules_pure/rules_pitch_rights.c	written to the audit standard o
 audited	src/game/rules_pure/rules_resolution.c	written to the audit standard on arrival; includes nothing — §21's four-clause final-resolution predicate, called by the home-run contest's pair-end evaluation
 audited	src/game/rules_pure/rules_runs.c	purity verified
 audited	src/game/rules_pure/rules_side_change.c	written to the audit standard by the last-batter slice; includes nothing — the first proof-of-concept for the planned foundation.h split
-audited	src/game/rules_pure/rules_strikes.c	purity verified
+audited	src/game/rules_pure/rules_strikes.c	purity verified — determine_pitch_result (§23/§26), batter_has_become_runner_permanently (§18(1)), and contest_wrong_pitch_outcome (§8)
 audited	src/game/rules_pure/scoring_helpers.c	purity verified
 audited	src/game/runner_paths.c	split from common_logic.c (2026-11-05): pure movement mechanics along bases (run_to_next_base, run_to_previous_base, lead_from_base). Audited after §32 permission moved to the INGEST gate (ingest.c) and HalfInningState.batter_may_leave_home (referee.c).
 audited	src/game/simulate.c	SIMULATE, the order of the physical step (2026-11-05). Detection is not a stage of its own because it is not after the motion: the catch is asked against the fielders where the previous tick left them.
