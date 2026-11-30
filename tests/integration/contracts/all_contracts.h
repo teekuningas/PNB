@@ -130,6 +130,7 @@ int test_controlled_fielder_holds_during_a_later_windup(void);
 int test_batted_ball_clears_released_by_and_arms_catch_delay(void);
 int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch(void);
 int test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight(void);
+int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_second_does(void);
 
 // §24 pitch rights & AI throw-permission guard
 int test_pitch_rights_gate_refuses_without_rights(void);
@@ -146,6 +147,7 @@ int test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward(
 int test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly(void);
 
 // §8 Home-run contest wrong-pitch rules (2 wrong -> optional free walk; 3 wrong -> immediate 2 runs)
+int test_contest_extra_rounds_batting_parity(void);
 int test_contest_first_wrong_pitch_never_offers_free_walk(void);
 int test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair(void);
 int test_contest_second_wrong_pitch_decline_preserves_balls_and_pair(void);
@@ -156,6 +158,11 @@ int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void);
 int test_wounded_runner_not_overwritten_by_same_frame_force_out(void);
 int test_foul_grace_blocks_safety_and_last_batter_inning_end(void);
 int test_run_of_honor_requires_batted_hit_and_retires_in_contest(void);
+int test_strike_three_strips_home_safety_blocks_retreat_and_allows_first_base_burn(void);
+int test_wound_pending_retreating_batter_is_redirected_forward(void);
+int test_regular_order_advances_on_turn_conclusion_not_entry(void);
+int test_third_out_preserves_unresolved_regular_but_advances_on_simultaneous_conclusion(void);
+int test_early_foul_reset_restores_batter_order_index_after_premature_first_arrival(void);
 
 // Client/App: menu state-machine transitions & state-validator liveness
 int test_period_summary_menu_transitions(void);

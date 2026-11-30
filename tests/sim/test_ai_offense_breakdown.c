@@ -490,10 +490,11 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"mean frames from prompt to seating", T_at_bats ? (double)T_answer_frames / (double)T_at_bats : 0.0, 170,
-               290, "239.0",
-               "the batting side taking longer to answer, or retrying blindly (re-cut 194.3 -> 239.0 as "
-               "Slice 1B's fair deep outfield drives take longer to return home before the next batter is seated)"}
+        (Band){"mean frames from prompt to seating", T_at_bats ? (double)T_answer_frames / (double)T_at_bats : 0.0, 90,
+               200, "144.9",
+               "the batting side taking longer to answer, or retrying blindly (re-cut 239.0 -> 144.9 after "
+               "§27 check_next_batter_decision stopped opening offers.batter_seat while the departing batter "
+               "still holds BASE_HOME safety)"}
     );
     // §7: "Jokeripelaaja ei vie kenenkään lyöntivuoroa", so §12(2)'s "vuoron aloittanut pelaaja"
     // is the regular whose turn it is, never the joker that happened to swing first. When the

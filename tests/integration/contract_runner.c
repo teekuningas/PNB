@@ -132,6 +132,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_batted_ball_clears_released_by_and_arms_catch_delay);
     RUN_TEST(test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch);
     RUN_TEST(test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight);
+    RUN_TEST(test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_second_does);
 
     printf("\n--- §24 pitch rights & AI throw-permission guard ---\n");
     RUN_TEST(test_pitch_rights_gate_refuses_without_rights);
@@ -146,6 +147,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_wound_pending_finalizes_after_multi_base_advance);
     RUN_TEST(test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward);
     RUN_TEST(test_displaced_pending_run_of_honor_foul_and_koppi_void_cleanly);
+    RUN_TEST(test_contest_extra_rounds_batting_parity);
     RUN_TEST(test_contest_first_wrong_pitch_never_offers_free_walk);
     RUN_TEST(test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair);
     RUN_TEST(test_contest_second_wrong_pitch_decline_preserves_balls_and_pair);
@@ -154,6 +156,11 @@ static void run_contract_tests(void)
     RUN_TEST(test_wounded_runner_not_overwritten_by_same_frame_force_out);
     RUN_TEST(test_foul_grace_blocks_safety_and_last_batter_inning_end);
     RUN_TEST(test_run_of_honor_requires_batted_hit_and_retires_in_contest);
+    RUN_TEST(test_strike_three_strips_home_safety_blocks_retreat_and_allows_first_base_burn);
+    RUN_TEST(test_wound_pending_retreating_batter_is_redirected_forward);
+    RUN_TEST(test_regular_order_advances_on_turn_conclusion_not_entry);
+    RUN_TEST(test_third_out_preserves_unresolved_regular_but_advances_on_simultaneous_conclusion);
+    RUN_TEST(test_early_foul_reset_restores_batter_order_index_after_premature_first_arrival);
 
     printf("\n--- 4. State Validator Liveness & Menu State Machines ---\n");
     RUN_TEST(test_state_validator_rejects_every_resting_invariant_violation);

@@ -19,6 +19,9 @@ int test_free_walk_skips_player_out_or_scored_on_ball_frame(void); // ENFORCE or
 int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(
     void
 ); // 3rd-base free walk walk-off emits EVENT_DECISIVE_RUN and walks homeward
+int test_free_walk_preserves_balls_for_consecutive_wrong_pitches(
+    void
+); // §26 — accepting 2-wrong walk keeps balls so 3rd wrong pitch walks again
 int test_run_of_honor(void); // §42 Kunniajuoksu (Run of Honor)
 int test_run_arrival_before_ball_lands(void); // Regression test for "Lost Run" bug
 int test_run_arrival_before_catch(void); // Pending run voided by catch
@@ -30,12 +33,14 @@ int test_scoreless_lap_of_the_order_ends_half_inning(void); // §12(2) — one l
 int test_joker_opening_does_not_take_the_turn(void); // §7/§12(2) — a joker opener is not the turn's opener
 int test_batter_retreats_to_home_on_koppi(void); // Safe home retreat on koppi restores AT_BAT and readiness
 int test_batter_retreat_closes_stale_seat_offer(void); // Safe home retreat closes an already-open seat offer
+int test_strike_three_batter_cannot_retreat_to_at_bat(void); // §18(1)/§34 — strike-3 batter cannot retreat to AT_BAT
 int test_contest_first_strike_foul_resumes_same_pair(void); // 1st-strike foul in contest restores same pair
 int test_contest_third_strike_foul_advances_pair_cleanly(
     void
 ); // 3rd-strike foul advances pair without teleporting batter
 int test_kotipesakoppi_wounds_off_base_runner(void); // §30/§36 — lukkari catches home pop-up and wounds off-base runner
 int test_close_infield_koppi_within_15_units_of_lukkari(void); // §30/§36 — fielder <15u from lukkari catches fly ball
+int test_koppi_followed_by_bounced_throw_still_wounds_runner(void); // §30/§36 — bounced throw never cancels koppi
 int test_pitch_rights_requires_home_base_home_round_trip(void); // §24 — strict Home -> Field Base -> Home round-trip
 int test_pitch_rights_earned_during_bunt_putout_survives_next_batter(void); // §24 — Home -> 1st -> Home before Batter 2
 int test_pitch_rights_preserved_on_early_foul_and_revoked_on_third_strike_foul(void); // §24 — foul resets

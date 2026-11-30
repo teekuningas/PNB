@@ -29,6 +29,8 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
         RULE_VALUE(p->has_pending_run_of_honor);
     }
     RULE_VALUE(r->referee.strikes_at_pitch_start);
+    RULE_VALUE(r->referee.batter_order_index_at_pitch_start);
+    RULE_VALUE(r->referee.batter_turn_at_pitch_start);
     RULE_VALUE(r->referee.wounding_evaluation_active);
     RULE_VALUE(r->referee.wounding_evaluation_finished);
     RULE_VALUE(r->referee.wounding_evaluation_timer);
@@ -46,7 +48,7 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->half_inning.strikes);
     RULE_VALUE(r->half_inning.batter_may_leave_home);
     RULE_VALUE(r->half_inning.pitch_rights);
-    RULE_VALUE(r->half_inning.batter_in_turn);
+    RULE_VALUE(r->half_inning.batter_turn);
     RULE_VALUE(r->half_inning.runs_in_inning);
     RULE_VALUE(r->half_inning.end_period);
     RULE_VALUE(r->half_inning.jokers_left);
@@ -160,8 +162,9 @@ static void project(const StateInfo* st, const HomeRunView* home_run, const Play
     V(1, b->location);
     V(1, b->previous_location);
     V(1, b->velocity);
-    put(1, "%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
-        b->hit_ground_to_unwound, b->needs_move_update, b->sync_previous_location, b->catch_delay_ticks);
+    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
+        b->hit_ground_to_unwound, b->dropped_in_flight, b->needs_move_update, b->sync_previous_location,
+        b->catch_delay_ticks);
 
     for (int i = 0; i < 4; i++) put(2, "%d,%d;", m->fielding_posts.baseman[i], m->fielding_posts.cover[i]);
     for (int i = 0; i < RANKED_FIELDERS_COUNT; i++) put(2, "%d,", m->catching.chase_ranking[i]);

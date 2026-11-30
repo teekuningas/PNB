@@ -85,12 +85,15 @@ int test_fly_ball_out_and_wound(void)
     // 7. Simulation loop
     int catchFrame = -1;
     int outFrame = -1;
+    int woundAnnouncedFrame = -1;
     int woundFrame = -1;
     int batterArrivalFrame = -1;
     int runnerArrivalFrame = -1;
     int throwStartFrame = -1;
     int ballAtSecondFrame = -1;
     int throwTriggered = 0;
+    int batterLostBase = 0;
+    int runnerLostBase = 0;
 
     for (int frame = 0; frame < 1200; frame++) {
         // Trigger throw to 2nd base after catch
@@ -114,21 +117,32 @@ int test_fly_ball_out_and_wound(void)
             printf("Frame %d: OUT event (Runner A)\n", frame);
         }
 
-        if (ctx->state->announcement == EVENT_WOUNDED) {
-            if (match->players[1].batting.presence.state == PLAYER_STATE_WOUNDED && woundFrame == -1) {
-                woundFrame = frame;
-                printf("Frame %d: BATTER WOUNDED\n", frame);
-            }
+        if (ctx->state->announcement == EVENT_WOUNDED && woundAnnouncedFrame == -1) {
+            woundAnnouncedFrame = frame;
+            printf("Frame %d: EVENT_WOUNDED announced (koppi confirmed)\n", frame);
         }
 
-        // Track arrivals
-        if (match->players[1].batting.presence.base_id == BASE_FIRST && batterArrivalFrame == -1) {
-            batterArrivalFrame = frame;
-            int safetyBase = rules->referee.batting_players[1].current_safety_base;
-            printf(
-                "Frame %d: Batter arrived at 1st (state=%d, safety=%d)\n", frame,
-                match->players[1].batting.presence.state, safetyBase
-            );
+        if (match->players[1].batting.presence.state == PLAYER_STATE_WOUNDED && woundFrame == -1) {
+            woundFrame = frame;
+            printf("Frame %d: BATTER WOUNDED\n", frame);
+        }
+
+        // Track arrivals. When koppi already confirmed before Batter B arrives, WOUND_PENDING
+        // finalizes to PLAYER_STATE_WOUNDED (clearing base_id to BASE_NONE) on the arrival tick
+        // itself — detect arrival either via base_id == BASE_FIRST or via wounding at 1st base.
+        if (batterArrivalFrame == -1) {
+            float dx = match->players[1].body.location.x - ctx->state->field_positions->first_base.x;
+            float dz = match->players[1].body.location.z - ctx->state->field_positions->first_base.z;
+            int arrivedAndWounded =
+                (match->players[1].batting.presence.state == PLAYER_STATE_WOUNDED && (dx * dx + dz * dz) < 2.25f);
+            if (match->players[1].batting.presence.base_id == BASE_FIRST || arrivedAndWounded) {
+                batterArrivalFrame = frame;
+                int safetyBase = rules->referee.batting_players[1].current_safety_base;
+                printf(
+                    "Frame %d: Batter arrived at 1st (state=%d, safety=%d)\n", frame,
+                    match->players[1].batting.presence.state, safetyBase
+                );
+            }
         }
 
         if (match->players[0].batting.presence.base_id == BASE_SECOND && runnerArrivalFrame == -1) {
@@ -137,8 +151,6 @@ int test_fly_ball_out_and_wound(void)
         }
 
         // Track when players lose their base (BASE_NONE)
-        static int batterLostBase = 0;
-        static int runnerLostBase = 0;
         if (!batterLostBase && match->players[1].batting.presence.base_id == BASE_NONE) {
             batterLostBase = 1;
             int safetyBase = rules->referee.batting_players[1].current_safety_base;
@@ -216,6 +228,7 @@ int test_fly_ball_out_and_wound(void)
     printf("=====================\n\n");
 
     ASSERT_NE(-1, catchFrame, "Ball should have been caught");
+    ASSERT_NE(-1, woundAnnouncedFrame, "Koppi wounding should have been announced");
     ASSERT_NE(-1, outFrame, "Runner A should have been forced OUT");
     ASSERT_NE(-1, batterArrivalFrame, "Batter B should have arrived at 1st");
 

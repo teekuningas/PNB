@@ -24,7 +24,13 @@ int get_active_batter_index(const MatchSession* game)
 
 int get_batting_team_index(const Scoreboard* sb)
 {
-    return (sb->inning + sb->plays_first + sb->period) % 2;
+    // §8: Period 0 starts with plays_first; Period 1 flips; Super Inning (period 2) and
+    // Home-Run Contest Round 1 (period 4) start with plays_first; Round 2 (period 5) lets
+    // Round 1's bottom-half (tasoittava) team continue batting, and Round 3+ (period 6+)
+    // switches sides normally at every half-inning end — keeping every extra round (period >= 5)
+    // at odd period parity (1).
+    int period_parity = (sb->period >= 5) ? 1 : (sb->period % 2);
+    return (sb->inning + sb->plays_first + period_parity) % 2;
 }
 
 void batting_team_jokers(const Scoreboard* sb, int out[JOKER_COUNT])

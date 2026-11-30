@@ -8,6 +8,7 @@
 #include "display.h"
 #include "mat4.h"
 #include "render.h"
+#include "rules_pure/player_utils.h"
 #include "rules_state.h"
 #include "world.h"
 
@@ -71,7 +72,7 @@ static void resolve_sequence(ResourceManager* rm, const char* fmt, RenderMesh* o
 
 static RenderTexture select_player_texture(const Scoreboard* scoreboard, int side, int joker)
 {
-    int batting_team = (scoreboard->inning + scoreboard->plays_first + scoreboard->period) % 2;
+    int batting_team = get_batting_team_index(scoreboard);
     int actual_team = (side + batting_team) % 2;
     int team_idx = scoreboard->teams[actual_team].value - 1;
     if (team_idx < 0 || team_idx >= TEAM_TEXTURE_COUNT) {
@@ -82,7 +83,7 @@ static RenderTexture select_player_texture(const Scoreboard* scoreboard, int sid
 
 static RenderTexture select_marker_texture(const Scoreboard* scoreboard, int side)
 {
-    int batting_team = (scoreboard->inning + scoreboard->plays_first + scoreboard->period) % 2;
+    int batting_team = get_batting_team_index(scoreboard);
     int actual_team = (side + batting_team) % 2;
     int control = scoreboard->teams[actual_team].control;
     if (control < 0 || control >= CONTROL_MARKER_COUNT) {

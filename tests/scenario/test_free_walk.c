@@ -5,6 +5,7 @@
 #include "session.h"
 #include "test_helpers.h"
 #include "all_scenarios.h"
+#include "actions/pitching_system.h"
 #include <stdio.h>
 #include "intent_channel.h"
 
@@ -374,6 +375,112 @@ int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(void
         m->players[runner].body.location.z > fp->third_base_run.z + 10.0f,
         "3rd-base free-walk scorer must make clear progress homeward during the grace period"
     );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+/**
+ * §26 — accepting a 2-wrong free walk in normal play does NOT reset `balls` to 0:
+ *   "Kahdesta saman lyöjän saamasta väärästä syötöstä ja jokaisesta niiden jälkeen annetusta
+ *    väärästä syötöstä saa kärkietenijä vapaataivaloikeuden."
+ *
+ * Verifies:
+ *   1. Runner on 1st + batter at home: 2 wrong pitches → offer free walk → accept → runner
+ *      advances freely to 2nd while `balls` remains 2 (same batter still at bat).
+ *   2. A subsequent strike pitch does NOT raise a free-walk offer.
+ *   3. A 3rd wrong pitch to the same batter increments `balls` to 3 and offers another free walk
+ *      to the lead runner (now on 2nd → 3rd).
+ */
+static int deliver_pitch_in_free_walk_test(ScenarioContext* ctx, float direction)
+{
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    GameRulesState* r = st->rules;
+
+    for (int w = 0; w < 200; w++) {
+        if (pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
+        simulate_frames(ctx, 1);
+    }
+    if (!pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
+        give_ball_to_pitcher(ctx);
+        m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
+        simulate_frames(ctx, 1);
+    }
+
+    intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.4f}});
+    intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {direction}});
+
+    int released = 0;
+    for (int f = 0; f < 160; f++) {
+        simulate_frames(ctx, 1);
+        if (m->ball.pitch_in_flight) {
+            released = 1;
+            break;
+        }
+    }
+    if (!released) return 0;
+    for (int f = 0; f < 240 && m->ball.pitch_in_flight; f++) {
+        simulate_frames(ctx, 1);
+    }
+    return !m->ball.pitch_in_flight;
+}
+
+int test_free_walk_preserves_balls_for_consecutive_wrong_pitches(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    GameRulesState* r = st->rules;
+
+    const int runner = 0;
+    const int batter = 1;
+    place_runner_at_base(ctx, runner, BASE_FIRST, 0.0f);
+    setup_batter_at_home(ctx, batter);
+    setup_pitcher_ready(ctx);
+    initialize_referee_from_physical_state(ctx);
+    simulate_frames(ctx, 2);
+
+    // Deliver two off-plate wrong pitches and wait until each resolves.
+    for (int wrong = 1; wrong <= 2; wrong++) {
+        ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: wrong pitch must release and resolve");
+        ASSERT_EQ(wrong, r->half_inning.balls, "wrong pitch increments balls");
+    }
+
+    ASSERT_EQ(1, m->offers.free_walk, "2nd wrong pitch offers free walk to lead runner on 1st");
+    ASSERT_EQ(runner, m->free_walk.runner, "offer names runner on 1st");
+    ASSERT_EQ(BASE_FIRST, m->free_walk.from, "offer is from BASE_FIRST");
+
+    // Accept the 2-wrong free walk: runner advances 1st -> 2nd, balls must STAY 2.
+    intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(0, m->offers.free_walk, "accepting closes the offer");
+    ASSERT_EQ(2, r->half_inning.balls, "§26: accepting a normal-play free walk must NOT reset balls to 0");
+
+    // Wait for runner to arrive safely at 2nd base.
+    int arrived2nd = 0;
+    for (int f = 0; f < 600; f++) {
+        simulate_frames(ctx, 1);
+        if (m->players[runner].batting.presence.base_id == BASE_SECOND &&
+            m->players[runner].batting.presence.state == PLAYER_STATE_ON_BASE) {
+            arrived2nd = 1;
+            break;
+        }
+    }
+    ASSERT_EQ(1, arrived2nd, "runner must arrive safely on 2nd base");
+
+    // Deliver a STRIKE pitch: balls stays 2 and NO free-walk offer is raised on a strike.
+    ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.0f), "setup: strike pitch must release and resolve");
+    ASSERT_EQ(PITCH_RESULT_STRIKE, r->between_pitch.pitch_result, "centered pitch is a strike");
+    ASSERT_EQ(0, m->offers.free_walk, "strike pitch must not re-offer a free walk");
+    ASSERT_EQ(2, r->half_inning.balls, "balls remains 2 after a strike");
+
+    // Deliver a 3rd wrong pitch to the same batter: balls -> 3, free walk offered to runner on 2nd!
+    ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: 3rd wrong pitch must release and resolve");
+    ASSERT_EQ(3, r->half_inning.balls, "§26: 3rd wrong pitch increments balls to 3");
+    ASSERT_EQ(1, m->offers.free_walk, "§26: 3rd consecutive wrong pitch to same batter offers another free walk");
+    ASSERT_EQ(runner, m->free_walk.runner, "offer names lead runner on 2nd");
+    ASSERT_EQ(BASE_SECOND, m->free_walk.from, "offer advances runner from BASE_SECOND");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

@@ -213,9 +213,9 @@ class GoldenToolsTest(unittest.TestCase):
                 "has_scored", "run_of_honor_scored", "has_pending_run", "has_pending_run_of_honor",
                 "wounding_evaluation_active", "wounding_evaluation_finished",
                 "homerun_pair_has_pitch", "has_batted_again", "regular_order_spent", "turn_exhausted",
-                "end_period", "batter_may_leave_home", "batter_in_turn", "catch_has_been_made", "has_ball_hit_ground", "is_cup_game",
+                "end_period", "batter_may_leave_home", "catch_has_been_made", "has_ball_hit_ground", "is_cup_game",
             ),
-            "world.h": ("moving", "on_ground", "pitch_in_flight", "power_active", "vertical_active"),
+            "world.h": ("moving", "on_ground", "pitch_in_flight", "dropped_in_flight", "power_active", "vertical_active"),
         }
         results = {}
         for profile, storage in (("wide", "int"), ("narrow", "bool")):

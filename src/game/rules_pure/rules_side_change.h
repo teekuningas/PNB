@@ -50,11 +50,13 @@ int designate_last_batter(int last_regular_batter_index, int current_designation
  * @param designated_index The current *viimeinen lyöjä*; -1 before the half-inning's first batter.
  * @param has_batted_again 1 once the designated player has taken the bat since being designated.
  * @param runs_in_the_inning Runs scored by the batting team this half-inning (runs of honour count).
- * @param next_in_order_index The player the batting order offers next.
+ * @param next_in_order_index The player the batting order currently names (batter_order[batter_order_index]).
+ * @param regular_in_turn 1 while a regular batter currently holds an active turn at home (so the
+ *        opening batter's first at-bat is not mistaken for their second turn under §12(2)).
  * @return 1 if the batting order has run its course, 0 otherwise.
  */
 int is_last_batter_turn_reached(
-    int designated_index, int has_batted_again, int runs_in_the_inning, int next_in_order_index
+    int designated_index, int has_batted_again, int runs_in_the_inning, int next_in_order_index, int regular_in_turn
 );
 
 #endif /* RULES_SIDE_CHANGE_H */

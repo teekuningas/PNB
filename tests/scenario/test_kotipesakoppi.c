@@ -1,5 +1,8 @@
+#include "actions/throwing_system.h"
 #include "all_scenarios.h"
 #include "ball_catch.h"
+#include "intents.h"
+#include "intent_channel.h"
 #include "rules_pure/base_control.h"
 #include "scenario_builder.h"
 #include "state_validator.h"
@@ -116,6 +119,82 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void)
     ASSERT_EQ(
         PLAYER_STATE_WOUNDED, m->players[0].batting.presence.state,
         "off-base runner must be wounded on close-infield koppi"
+    );
+
+    state_validator_set_active(0);
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// §30 / §36: a fielder catches a clean fly ball (koppi) in the outfield and immediately makes a
+// low/weak throw to 2nd that bounces on the ground before reaching the baseman. The bounced throw
+// must NEVER cancel the koppi — the off-base runner still resolves as WOUNDED (or OUT).
+int test_koppi_followed_by_bounced_throw_still_wounds_runner(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+
+    place_runner_at_base(ctx, 0, BASE_FIRST, 0.25f);
+    setup_batter_at_home(ctx, 1);
+    move_pitcher_away(ctx);
+
+    int outfielder = 16;
+    Vector3D catchSpot = {0.0f, BALL_HEIGHT_WITH_PLAYER, -70.0f};
+    for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        if (i == outfielder) continue;
+        m->players[i].body.location = (Vector3D){45.0f, BALL_HEIGHT_WITH_PLAYER, -85.0f};
+        m->players[i].body.home_location = m->players[i].body.location;
+        m->players[i].fielding.near_home = 1;
+    }
+    m->players[outfielder].body.location = catchSpot;
+    m->players[outfielder].body.home_location = catchSpot;
+    m->players[outfielder].fielding.near_home = 1;
+
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+
+    trigger_player_run_to_next_base(ctx, 0, BASE_FIRST);
+    hit_fly_ball_to_location_with_time(ctx, ctx->state->field_positions->pitch_plate, catchSpot, 70.0f);
+
+    state_validator_set_active(1);
+    int caught = 0;
+    int throwDeclared = 0;
+    int throwBounced = 0;
+    int runnerResolved = 0;
+    for (int f = 0; f < 600; f++) {
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state must remain valid through koppi + bounced throw");
+        if (!caught && r->between_pitch.catch_has_been_made == 1 && m->ball.holder == outfielder) {
+            caught = 1;
+        }
+        if (caught && !throwDeclared) {
+            // Throw at minimum power toward home (long distance -> bounces well inside 0.5 s).
+            intent_push(
+                &ctx->state->channels.catching,
+                (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = BASE_HOME}}
+            );
+            intent_push(
+                &ctx->state->channels.catching,
+                (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = THROW_POWER_MIN}}
+            );
+            throwDeclared = 1;
+        }
+        if (throwDeclared && m->ball.holder == -1 && m->ball.flight_has_hit_ground == 1) {
+            throwBounced = 1;
+            ASSERT_EQ(0, m->ball.hit_ground_to_unwound, "§30: bounced throw must never set hit_ground_to_unwound");
+        }
+        if (m->players[0].batting.presence.state == PLAYER_STATE_WOUNDED ||
+            m->players[0].batting.presence.state == PLAYER_STATE_OUT) {
+            runnerResolved = 1;
+            break;
+        }
+    }
+
+    ASSERT_EQ(1, caught, "setup: outfielder must catch fly ball on the fly");
+    ASSERT_EQ(1, throwBounced, "setup: weak throw must bounce on the ground");
+    ASSERT_EQ(
+        1, runnerResolved, "§30/§36: bounced throw must NOT cancel koppi — runner must still resolve WOUNDED/OUT"
     );
 
     state_validator_set_active(0);

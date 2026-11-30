@@ -163,7 +163,7 @@ static void print_game_json(
         fprintf(f, "%s  \"balls\": %d,\n", sp, rules->half_inning.balls);
         fprintf(f, "%s  \"batter_may_leave_home\": %d,\n", sp, rules->half_inning.batter_may_leave_home);
         fprintf(f, "%s  \"pitch_rights\": %d,\n", sp, (int)rules->half_inning.pitch_rights);
-        fprintf(f, "%s  \"batter_in_turn\": %d\n", sp, rules->half_inning.batter_in_turn);
+        fprintf(f, "%s  \"batter_turn\": %d\n", sp, (int)rules->half_inning.batter_turn);
         fprintf(f, "%s},\n", sp);
 
         fprintf(f, "%s\"last_batter\": {\n", sp);

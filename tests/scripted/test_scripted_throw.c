@@ -197,3 +197,45 @@ int test_scripted_throw_focus_loss_finishes_charge(void)
     ASSERT(released, "focus loss during throw charge must release the throw instead of stalling");
     return TEST_PASSED;
 }
+
+// §30: a human-controlled lukkari (baseman[0]) holding the ball during an active koppi evaluation
+// must be able to tap KEY_2 alone to tactically drop the ball (matching AI lukkari parity), while
+// outside koppi evaluation KEY_2 still routes to pitching instead of dropping.
+int test_scripted_lukkari_drops_ball_during_koppi_evaluation(void)
+{
+    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x2C0FFEE4u);
+    ASSERT_NOT_NULL(g, "scripted_create returned NULL");
+    ASSERT(tick_until_ball_holder_ready(g, 8000), "never reached human lukkari ready state");
+
+    MatchSession* m = scripted_match(g);
+    GameRulesState* r = scripted_state(g)->rules;
+    int lukkari = m->fielding_posts.baseman[BASE_HOME];
+    ASSERT_EQ(lukkari, m->ball.holder, "setup: human lukkari holds the ball");
+    ASSERT_EQ(lukkari, m->catching.controlled_fielder, "setup: human controls the lukkari");
+
+    // 1. Outside wounding_evaluation_active: tapping KEY_2 alone must NOT drop the ball.
+    ASSERT_EQ(0, r->referee.wounding_evaluation_active, "setup: no koppi evaluation active");
+    scripted_tap(g, HUMAN_PAD, KEY_2);
+    ASSERT_EQ(lukkari, m->ball.holder, "normal KEY_2 tap on lukkari must not drop the ball");
+    ASSERT_EQ(0, m->ball.dropped_in_flight, "normal tap does not launch a drop");
+
+    // Retire any pitch meter widget before testing the koppi drop.
+    scripted_state(g)->client_input->pitch_widget.meter = (InputWidget){0};
+
+    // 2. During wounding_evaluation_active (e.g. kotipesäkoppi): tapping KEY_2 alone drops the ball!
+    r->referee.wounding_evaluation_active = 1;
+    r->referee.wounding_evaluation_timer = 5;
+    scripted_tap(g, HUMAN_PAD, KEY_2);
+
+    int dropped_holder = m->ball.holder;
+    int dropped_flag = m->ball.dropped_in_flight;
+    int failed = scripted_failed(g);
+    char reason[SIM_FAIL_REASON_LEN];
+    snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
+    scripted_destroy(g);
+
+    ASSERT(!failed, reason);
+    ASSERT_EQ(-1, dropped_holder, "§30: human lukkari tapping KEY_2 during koppi evaluation must drop the ball");
+    ASSERT_EQ(1, dropped_flag, "dropped ball must have dropped_in_flight == 1");
+    return TEST_PASSED;
+}

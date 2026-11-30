@@ -54,8 +54,11 @@ void update_ball_status(MatchSession* match)
                         // every change.
                         match->ball.flight_has_hit_ground = 1;
                         match->events.ball_hit_ground = 1;
-                        // this is used to track if ball has been dropped after a catch to avoid wounding
-                        match->ball.hit_ground_to_unwound = 1;
+                        // §30: only a deliberately dropped ball (tactical drop) may cancel an active
+                        // koppi wounding evaluation on ground contact — never a bounced throw.
+                        if (match->ball.dropped_in_flight == 1) {
+                            match->ball.hit_ground_to_unwound = 1;
+                        }
                     }
                     // Strike/Ball counting logic moved to Referee_Update (referee.c)
                     // Pitch state reset moved to consolidation (game_consolidation.c)
@@ -141,6 +144,7 @@ void launch_pitched_ball(BallInfo* ball, Vector3D velocity, int pitcher)
     ball->hit_ground_to_unwound = 0;
     ball->pitch_in_flight = 1;
     ball->thrown_to = BASE_NONE;
+    ball->dropped_in_flight = 0;
     ball->released_by = pitcher;
     ball->catch_delay_ticks = 0;
 }
@@ -151,6 +155,7 @@ void launch_batted_ball(BallInfo* ball, Vector3D velocity, int catch_delay_ticks
     ball->hit_ground_to_unwound = 0;
     ball->pitch_in_flight = 0;
     ball->thrown_to = BASE_NONE;
+    ball->dropped_in_flight = 0;
     ball->released_by = -1;
     ball->catch_delay_ticks = catch_delay_ticks;
 }
@@ -160,6 +165,7 @@ void launch_thrown_ball(BallInfo* ball, Vector3D velocity, int thrower, BaseID t
     set_ball_in_motion(ball, velocity);
     ball->pitch_in_flight = 0;
     ball->thrown_to = target;
+    ball->dropped_in_flight = 0;
     ball->released_by = thrower;
     ball->catch_delay_ticks = 0;
 }
@@ -169,6 +175,7 @@ void launch_dropped_ball(BallInfo* ball, Vector3D velocity, int dropper)
     set_ball_in_motion(ball, velocity);
     ball->pitch_in_flight = 0;
     ball->thrown_to = BASE_NONE;
+    ball->dropped_in_flight = 1;
     ball->released_by = dropper;
     ball->catch_delay_ticks = 0;
 }

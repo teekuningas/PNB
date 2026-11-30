@@ -24,23 +24,33 @@ int test_designate_last_batter(void)
 int test_is_last_batter_turn_reached(void)
 {
     // Before the half-inning's first batter there is no designation, so no clause can fire.
-    ASSERT_EQ(0, is_last_batter_turn_reached(-1, 0, 0, 4), "no designation ⇒ the turn cannot be spent");
-    ASSERT_EQ(0, is_last_batter_turn_reached(-1, 1, 5, 4), "…whatever the runs and the order say");
+    ASSERT_EQ(0, is_last_batter_turn_reached(-1, 0, 0, 4, 0), "no designation ⇒ the turn cannot be spent");
+    ASSERT_EQ(0, is_last_batter_turn_reached(-1, 1, 5, 4, 0), "…whatever the runs and the order say");
 
-    // §12(2), fewer than two runs: the subject is the opening batter and the moment is their coming
-    // to bat again — i.e. the order now offers them.
-    ASSERT_EQ(1, is_last_batter_turn_reached(4, 0, 0, 4), "scoreless: the order coming round spends the turn");
-    ASSERT_EQ(1, is_last_batter_turn_reached(4, 0, 1, 4), "one run is still 'fewer than two'");
-    ASSERT_EQ(0, is_last_batter_turn_reached(4, 0, 1, 5), "…but not until the order actually reaches them");
+    // §12(2), fewer than two runs: while the opening regular is STILL taking their first turn
+    // (regular_in_turn == 1), batter_order_index still names them — must NOT treat Turn 1 as Turn 2.
+    ASSERT_EQ(
+        0, is_last_batter_turn_reached(4, 0, 0, 4, 1),
+        "scoreless: opening regular's first turn does not spend the order"
+    );
+
+    // §12(2), once the regular order wraps back to the opener after they concluded (regular_in_turn == 0,
+    // including while a joker bats): the order is spent.
+    ASSERT_EQ(1, is_last_batter_turn_reached(4, 0, 0, 4, 0), "scoreless: the order coming round spends the turn");
+    ASSERT_EQ(1, is_last_batter_turn_reached(4, 0, 1, 4, 0), "one run is still 'fewer than two'");
+    ASSERT_EQ(0, is_last_batter_turn_reached(4, 0, 1, 5, 0), "…but not until the order actually reaches them");
     // Under (2) the designated player's own past at-bats are irrelevant — the clause fires BEFORE
     // they bat, not after. This is the one at-bat by which (2) and (3) differ.
-    ASSERT_EQ(0, is_last_batter_turn_reached(4, 1, 1, 5), "having batted before does not spend the turn under (2)");
+    ASSERT_EQ(0, is_last_batter_turn_reached(4, 1, 1, 5, 0), "having batted before does not spend the turn under (2)");
 
     // §12(3), two runs or more: the subject is the designated last batter and the moment is the end
     // of their next at-bat — so what matters is that they have taken the bat since being designated.
-    ASSERT_EQ(1, is_last_batter_turn_reached(4, 1, 2, 7), "after two runs: the last batter has batted again");
-    ASSERT_EQ(0, is_last_batter_turn_reached(4, 0, 2, 4), "being merely due to bat is not enough under (3)");
-    ASSERT_EQ(1, is_last_batter_turn_reached(4, 1, 9, 0), "each further pair re-designates; the shape is the same");
+    ASSERT_EQ(1, is_last_batter_turn_reached(4, 1, 2, 7, 0), "after two runs: the last batter has batted again");
+    ASSERT_EQ(
+        1, is_last_batter_turn_reached(4, 1, 2, 4, 1), "while last batter bats again, no further regular may enter"
+    );
+    ASSERT_EQ(0, is_last_batter_turn_reached(4, 0, 2, 4, 0), "being merely due to bat is not enough under (3)");
+    ASSERT_EQ(1, is_last_batter_turn_reached(4, 1, 9, 0, 0), "each further pair re-designates; the shape is the same");
 
     return TEST_PASSED;
 }

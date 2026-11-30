@@ -96,6 +96,7 @@ void check_if_ball_can_be_caught(MatchSession* match, int* play_sound_effect)
                         // make sound
                         *play_sound_effect = SOUND_CATCH;
                         match->ball.thrown_to = BASE_NONE;
+                        match->ball.dropped_in_flight = 0;
                         match->ball.catch_delay_ticks = 0;
                         match->catching.controlled_fielder = i;
                         match->ball.holder = i;

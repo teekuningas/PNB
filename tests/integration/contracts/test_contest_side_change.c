@@ -1,5 +1,6 @@
 #include "scenario_builder.h"
 #include "rules_state.h"
+#include "rules_pure/player_utils.h"
 #include "world.h"
 #include "test_helpers.h"
 #include "all_contracts.h"
@@ -27,7 +28,9 @@ int test_contest_side_change_starts_from_the_first_pair(void)
     ctx->state->rules->homerun_contest.pair_index = 5;
 
     // The other side's first pair: player 3 bats, player 4 runs from third.
-    const int nextBattingTeam = (sb->inning + 1 + sb->plays_first + sb->period) % 2;
+    Scoreboard nextSb = *sb;
+    nextSb.inning += 1;
+    const int nextBattingTeam = get_batting_team_index(&nextSb);
     for (int i = 0; i < MAX_HOMERUN_PAIRS; i++) {
         sb->teams[nextBattingTeam].batter_runner_indices[0][i] = -1;
         sb->teams[nextBattingTeam].batter_runner_indices[1][i] = -1;
@@ -68,6 +71,59 @@ int test_contest_side_change_starts_from_the_first_pair(void)
         nextBattingTeam, ctx->state->game_conclusion->winner, "early walk-off populates GameConclusion with the winner"
     );
     ASSERT_EQ(0, ctx->state->rules->homerun_contest.pair_index, "pair_index resets to 0 on early contest end too");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// CONTRACT (§8): Extra home-run contest rounds preserve exact PPL batting-order parity.
+//   - Round 1 (period 4): Team A (plays_first) bats top, Team B bats bottom (tasoittava).
+//   - Tied after Round 1 → Round 2 (period 5): Team B (tasoittava) CONTINUES batting first (B → A).
+//   - Tied after Round 2 → Round 3 (period 6): normal side switch after A finishes R2 → Team B bats first (B → A).
+int test_contest_extra_rounds_batting_parity(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    Scoreboard* sb = &ctx->state->rules->scoreboard;
+    RefereeState* referee = &ctx->state->rules->referee;
+
+    sb->plays_first = 0;
+    sb->half_innings_in_period = 4;
+    sb->period = 4;
+    sb->inning = sb->half_innings_in_period * 2 + 3; // bottom half of Round 1 (team 1 batting)
+    sb->pair_count = 5;
+    sb->teams[0].runs = 2;
+    sb->teams[1].runs = 2;
+    sb->teams[0].period3_runs = 0;
+    sb->teams[1].period3_runs = 0;
+    ctx->state->rules->homerun_contest.pair_index = 5;
+
+    ASSERT_EQ(1, get_batting_team_index(sb), "setup: team 1 has tasoittava in Round 1");
+
+    // End Round 1 tied 2-2 → advance to Round 2 (period 5).
+    referee->end_of_inning_state = END_INNING_STATE_DETECTED;
+    referee->end_of_inning_timer = 200;
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(5, sb->period, "§8: tied Round 1 advances period 4 -> 5");
+    ASSERT_EQ(1, get_batting_team_index(sb), "§8: Round 1 tasoittava team (team 1) continues batting to open Round 2");
+
+    // Simulate Round 2 bottom half (team 0 batting), tied 1-1 in Round 2 (3-3 overall).
+    sb->inning += 1;
+    ASSERT_EQ(0, get_batting_team_index(sb), "§8: team 0 bats bottom half of Round 2");
+    sb->pair_count = 3;
+    sb->teams[0].runs = 1;
+    sb->teams[1].runs = 1;
+    ctx->state->rules->homerun_contest.pair_index = 3;
+    ctx->state->screen = SCREEN_GAME;
+    referee->end_of_inning_state = END_INNING_STATE_DETECTED;
+    referee->end_of_inning_timer = 200;
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(6, sb->period, "§8: tied Round 2 advances period 5 -> 6");
+    ASSERT_EQ(
+        1, get_batting_team_index(sb),
+        "§8: Round 3 switches sides normally after team 0 ended Round 2 (so team 1 bats first)"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

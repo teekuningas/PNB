@@ -102,7 +102,7 @@ int test_referee_pitch_rights_lifecycle(void)
     m->events.batter_entered = 1;
     adjudicate_one_frame(ctx);
     ASSERT_EQ(PITCH_RIGHTS_GRANTED, (int)r->half_inning.pitch_rights, "Batter 1 entering keeps GRANTED");
-    ASSERT_EQ(1, r->half_inning.batter_in_turn, "Batter 1 activates batter_in_turn");
+    ASSERT_EQ(BATTER_TURN_REGULAR, (int)r->half_inning.batter_turn, "Batter 1 activates BATTER_TURN_REGULAR");
 
     // Strike 1 and strike 2 keep pitch_rights GRANTED.
     m->events.ball_missed_by_bat = 1;
@@ -126,7 +126,7 @@ int test_referee_pitch_rights_lifecycle(void)
     adjudicate_one_frame(ctx);
     ASSERT_EQ(3, r->half_inning.strikes, "3rd strike recorded");
     ASSERT_EQ(PITCH_RIGHTS_NEED_HOME, (int)r->half_inning.pitch_rights, "§18(1): 3rd strike revokes to NEED_HOME");
-    ASSERT_EQ(0, r->half_inning.batter_in_turn, "batter_in_turn cleared on §18");
+    ASSERT_EQ(BATTER_TURN_NONE, (int)r->half_inning.batter_turn, "batter_turn cleared on §18");
 
     // Strict Home -> Base -> Home: ball at 1st BEFORE Home does NOT advance NEED_HOME!
     place_ball_held_at(ctx, 13, fp->first_base);

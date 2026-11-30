@@ -32,9 +32,8 @@ static void update_game_flow(
 );
 
 static void check_next_batter_decision(MatchSession* match, const GameRulesState* rules);
-static void apply_batter_becomes_runner(
-    MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his, const RefereeState* referee
-);
+static void
+apply_batter_becomes_runner(MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his);
 static void handle_free_walk_offers(
     MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
     int ball_pitch_resolved
@@ -142,16 +141,18 @@ static int enforce_legal_state(
         }
 
         // 4. React to displacement (Panic Run)
-        // Redirect any player physically on, leading off, or retreating toward a safe haven where
-        // they no longer hold safety — except wounded players or a §42-displaced run-of-honor batter
-        // waiting on a pending fly/ground verdict.
-        int isRetreatingActive =
+        // Redirect any non-terminal player physically on, leading off, or retreating toward a safe
+        // haven where they no longer hold safety — including strike-3 batters (§18(1)) and
+        // WOUND_PENDING runners/batters (§36), while preserving WOUND_PENDING_DOUBLE (which keeps
+        // source safety) and §42-displaced pending run-of-honor batters.
+        int isRetreating =
             (match->players[i].batting.presence.state == PLAYER_STATE_RUNNING &&
              match->players[i].path.going_forward == 0 &&
              base_is_safe_haven(match->players[i].batting.presence.base_id) &&
-             referee->batting_players[i].status == PLAYER_STATUS_ACTIVE);
+             referee->batting_players[i].status != PLAYER_STATUS_WOUNDED &&
+             referee->batting_players[i].status != PLAYER_STATUS_OUT);
         if (match->players[i].batting.presence.state == PLAYER_STATE_ON_BASE ||
-            match->players[i].batting.presence.state == PLAYER_STATE_LEADING || isRetreatingActive) {
+            match->players[i].batting.presence.state == PLAYER_STATE_LEADING || isRetreating) {
             BaseID physBase = match->players[i].batting.presence.base_id;
             if (referee->batting_players[i].current_safety_base != physBase) {
                 int isWounded = (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED);
@@ -222,7 +223,7 @@ static void update_game_flow(
     // runner, whatever else is being played. The homerun contest used to be exempt from this along with
     // the free walks, and that exemption was bug #8 — nothing closed the batting turn, so the lukkari
     // pitched a fourth time to a batter who had none left.
-    apply_batter_becomes_runner(match, field_positions, &rules->half_inning, &rules->referee);
+    apply_batter_becomes_runner(match, field_positions, &rules->half_inning);
 
     // §26 (normal play) and §8 (home-run contest: 2nd wrong pitch offers a free walk to the 3rd-base
     // runner; 3rd wrong pitch awards 2 runs directly in the referee with no offer).
@@ -235,10 +236,11 @@ static void check_next_batter_decision(MatchSession* match, const GameRulesState
     const BetweenPitchState* bps = &rules->between_pitch;
     const Scoreboard* scoreboard = &rules->scoreboard;
 
-    // Cancel pending batter request if inning is ending or a batter is at the plate
-    // (e.g. a batter who ran off home and retreated safely back to BASE_HOME after
-    // offers.batter_seat had already opened).
-    if (referee->end_of_inning_state != END_INNING_STATE_NONE || get_active_batter_index(match) != -1) {
+    // Cancel pending batter request if inning is ending, a batter is at the plate, or the previous
+    // batter still holds BASE_HOME safety (§27: next batter enters only once the previous batter
+    // has permanently become a runner).
+    if (referee->end_of_inning_state != END_INNING_STATE_NONE || get_active_batter_index(match) != -1 ||
+        get_base_controller(match, referee, BASE_HOME) != -1) {
         match->offers.batter_seat = 0;
         return;
     }
@@ -247,7 +249,8 @@ static void check_next_batter_decision(MatchSession* match, const GameRulesState
     // so this will be called only once when possible.
     const HalfInningState* his = &rules->half_inning;
 
-    if (scoreboard->period < 4 && get_active_batter_index(match) == -1 && match->offers.batter_seat == 0 &&
+    if (scoreboard->period < 4 && get_active_batter_index(match) == -1 &&
+        get_base_controller(match, referee, BASE_HOME) == -1 && match->offers.batter_seat == 0 &&
         referee->end_of_inning_state == END_INNING_STATE_NONE) {
         // §12: the batting order is a cycle, so there is always a next regular batter — until the
         // order comes round to the designated last batter, after which only an unused joker can
@@ -293,19 +296,14 @@ static void check_next_batter_decision(MatchSession* match, const GameRulesState
 // §18(1): the batter who has spent his three correct pitches has permanently become a runner. He is no
 // longer in the batting turn and no longer safe at home, so he sets off for first — where the outside
 // team may burn him at once, exactly as the rule's own note says.
-static void apply_batter_becomes_runner(
-    MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his, const RefereeState* referee
-)
+static void
+apply_batter_becomes_runner(MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his)
 {
     if (batter_has_become_runner_permanently(his->strikes)) {
-        // We restore automatic force running to resolve control ambiguity.
-        // The batter is now "forced" to run by the rules.
-        int index = get_base_controller(match, referee, BASE_HOME);
-
-        // Only force run if player is still there and NOT already running.
-        // This prevents re-triggering every frame while preserving the 3 strikes state
-        // until the next batter resets it.
-        if (index != -1 && match->players[index].batting.presence.state != PLAYER_STATE_RUNNING) {
+        // Referee has already stripped BASE_HOME safety (so get_base_controller(BASE_HOME) == -1);
+        // locate the physical AT_BAT player and send them toward first base.
+        int index = get_active_batter_index(match);
+        if (index != -1) {
             run_to_next_base(match, field_positions, index, BASE_HOME);
         }
     }

@@ -17,7 +17,10 @@
 
 // Referee-specific timing thresholds (in frames)
 // BASE_RADIUS, HOME_RADIUS, HOME_LINE_Z come from field.h
-#define WOUNDING_CATCH_THRESHOLD (1.0f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
+// §30: 0.5 s (25 ticks) after a fly catch to initiate a tactical drop; if a drop is in flight
+// (dropped_in_flight == 1), allow up to 1.0 s (50 ticks) for the ~36-tick drop fall to hit ground.
+#define WOUNDING_CATCH_THRESHOLD (0.5f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
+#define WOUNDING_DROP_FALL_MARGIN (1.0f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
 #define OUT_OF_BOUNDS_THRESHOLD (2.0f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
 
 // Has the current half-inning or home-run-contest pair already ended?
@@ -45,15 +48,27 @@ static void clear_between_pitch_state(BetweenPitchState* bps)
 // Referee Update Pipeline (Milestone 15)
 // ============================================================================
 
+static ActiveBatterTurn
+active_batter_turn_now(const MatchSession* game, const RefereeState* referee, const HalfInningState* halfInningState)
+{
+    if (batter_has_become_runner_permanently(halfInningState->strikes)) {
+        return BATTER_TURN_NONE;
+    }
+    int homeController = get_base_controller(game, referee, BASE_HOME);
+    if (homeController == -1) {
+        return BATTER_TURN_NONE;
+    }
+    return (game->players[homeController].batting.joker == JOKER_REGULAR) ? BATTER_TURN_REGULAR : BATTER_TURN_JOKER;
+}
+
 static void update_initialization_events(
     const MatchSession* game, RefereeState* referee, const GameEvents* events, BetweenPitchState* betweenPitchState,
-    HalfInningState* halfInningState, Scoreboard* scoreboard
+    HalfInningState* halfInningState, const Scoreboard* scoreboard
 )
 {
 
     // Batter Entered: Initialize safety for the new batter and reset count
     if (events->batter_entered) {
-        int battingTeamIndex = get_batting_team_index(scoreboard);
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             if (game->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
                 referee->batting_players[i].current_safety_base = BASE_HOME;
@@ -92,14 +107,15 @@ static void update_initialization_events(
                 }
 
                 if (isRegular) {
-                    // Regular batter: the order advances and wraps. §27: it is a cycle, and it is
-                    // followed for the whole match — nothing is consumed by batting.
-                    scoreboard->teams[battingTeamIndex].batter_order_index =
-                        (scoreboard->teams[battingTeamIndex].batter_order_index + 1) % PLAYERS_IN_TEAM;
+                    // §27: batter_order_index does NOT advance on entry — it advances when this
+                    // regular batter permanently becomes a runner (§18), so a base-runner 3rd out
+                    // while they still hold home keeps them lyöntivuoroinen next inning.
+                    halfInningState->batter_turn = BATTER_TURN_REGULAR;
                     halfInningState->last_batter.last_regular_index = i;
                 } else {
                     // §7: a joker is spent, and takes nobody's batting turn ("Jokeripelaaja ei vie
                     // kenenkään lyöntivuoroa") — so the order index deliberately does not move.
+                    halfInningState->batter_turn = BATTER_TURN_JOKER;
                     halfInningState->jokers_left--;
                 }
             }
@@ -128,8 +144,10 @@ static void update_initialization_events(
             referee->homerun_pair_has_pitch = 1;
         }
 
-        // 3. Snapshot Strike Count
+        // 3. Snapshot Strike Count & Batting Order Position (for foul resets)
         referee->strikes_at_pitch_start = halfInningState->strikes;
+        referee->batter_order_index_at_pitch_start =
+            scoreboard->teams[get_batting_team_index(scoreboard)].batter_order_index;
 
         // 4. Reset pending run flags
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -185,13 +203,18 @@ static void update_initialization_events(
                 referee->batting_players[index].base_at_pitch_start = BASE_NONE;
             }
         }
+
+        if (scoreboard->period < 4 && halfInningState->batter_turn == BATTER_TURN_NONE) {
+            halfInningState->batter_turn = active_batter_turn_now(game, referee, halfInningState);
+        }
+        referee->batter_turn_at_pitch_start = halfInningState->batter_turn;
     }
 }
 
 static void update_foul_play_logic(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* referee,
-    HalfInningState* halfInningState, const GameEvents* events, BetweenPitchState* betweenPitchState,
-    GameEventType* announcement
+    HalfInningState* halfInningState, Scoreboard* scoreboard, const GameEvents* events,
+    BetweenPitchState* betweenPitchState, GameEventType* announcement
 )
 {
 
@@ -226,10 +249,20 @@ static void update_foul_play_logic(
                 referee->batting_players[i].has_pending_run_of_honor = 0;
             }
 
-            // §24: 1st/2nd-strike foul restores the same batter with pitch rights intact;
-            // 3rd-strike foul burned the batter (§18(6)), so the next batter needs a fresh round-trip.
+            // §24 / §27: 1st/2nd-strike foul restores the same batter with pitch rights and batting
+            // order intact (undoing any premature advancement if they reached 1st before the foul hit
+            // ground); 3rd-strike foul burned the batter (§18(6)), so the next batter needs a fresh
+            // pitch-rights round-trip.
             halfInningState->pitch_rights = pitch_rights_after_foul_reset(referee->strikes_at_pitch_start);
-            halfInningState->batter_in_turn = (referee->strikes_at_pitch_start < 2) ? 1 : 0;
+            if (scoreboard->period < 4) {
+                if (referee->strikes_at_pitch_start < 2) {
+                    const int battingTeamIndex = get_batting_team_index(scoreboard);
+                    scoreboard->teams[battingTeamIndex].batter_order_index = referee->batter_order_index_at_pitch_start;
+                    halfInningState->batter_turn = referee->batter_turn_at_pitch_start;
+                } else {
+                    halfInningState->batter_turn = BATTER_TURN_NONE;
+                }
+            }
         }
         return;
     }
@@ -245,6 +278,14 @@ static void update_foul_play_logic(
                 if (referee->strikes_at_pitch_start == 2) {
                     halfInningState->outs += 1;
                     halfInningState->batter_may_leave_home = 0;
+                    // §18(6)/§27: 3rd-strike foul burns the batter immediately; advance regular order
+                    // if the hit frame had not already concluded the turn (e.g. same-tick bounce).
+                    if (scoreboard->period < 4 && halfInningState->batter_turn == BATTER_TURN_REGULAR) {
+                        const int battingTeamIndex = get_batting_team_index(scoreboard);
+                        scoreboard->teams[battingTeamIndex].batter_order_index =
+                            (scoreboard->teams[battingTeamIndex].batter_order_index + 1) % PLAYERS_IN_TEAM;
+                    }
+                    halfInningState->batter_turn = BATTER_TURN_NONE;
 
                     // Mark batter as OUT immediately
                     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -313,12 +354,12 @@ static void update_wounding_logic(
     if (referee->wounding_evaluation_active) {
         referee->wounding_evaluation_timer++;
 
-        // Calculate threshold (extend if ball was thrown)
-        int threshold;
-        if (game->ball.holder == -1) {
-            threshold = (int)(2 * WOUNDING_CATCH_THRESHOLD);
-        } else {
-            threshold = (int)WOUNDING_CATCH_THRESHOLD;
+        // §30: confirm koppi after 0.5 s (WOUNDING_CATCH_THRESHOLD). Only a ball actually dropped
+        // within that window (dropped_in_flight == 1) extends the timer while it falls to ground;
+        // throwing the ball never extends the window and never cancels a clean koppi on bounce.
+        int threshold = (int)WOUNDING_CATCH_THRESHOLD;
+        if (game->ball.dropped_in_flight == 1) {
+            threshold += (int)WOUNDING_DROP_FALL_MARGIN;
         }
 
         // Check for UN-WOUNDING: Ball hit ground before timer expired
@@ -410,7 +451,11 @@ static void update_safety_status(const MatchSession* game, RefereeState* referee
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         const PlayerInfo* player = &game->players[i];
         BaseID physicalBase = player->batting.presence.base_id;
-        if (physicalBase != BASE_NONE && referee->batting_players[i].status != PLAYER_STATUS_OUT &&
+        // §18/§34: BASE_HOME safety is granted only on seating/init/foul-restore, never by arrival —
+        // a player who lost home safety (strike 3, ball-at-home, or wound) cannot re-acquire it by
+        // standing at or returning to BASE_HOME.
+        if (physicalBase != BASE_NONE && physicalBase != BASE_HOME &&
+            referee->batting_players[i].status != PLAYER_STATUS_OUT &&
             !(referee->batting_players[i].has_pending_run_of_honor &&
               referee->batting_players[i].current_safety_base == BASE_NONE) &&
             (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
@@ -837,6 +882,20 @@ static void update_strikes(HalfInningState* halfInningState, const GameEvents* e
     }
 }
 
+// §18(1): once the batter has received 3 correct pitches, they have permanently become a runner
+// and no longer hold safety at home — they cannot retreat to AT_BAT and can be burned at 1st.
+static void strip_home_safety_on_strike_three(RefereeState* referee, const HalfInningState* halfInningState)
+{
+    if (referee->foul_state != FOUL_STATE_NONE) return;
+    if (!batter_has_become_runner_permanently(halfInningState->strikes)) return;
+
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        if (referee->batting_players[i].current_safety_base == BASE_HOME) {
+            referee->batting_players[i].current_safety_base = BASE_NONE;
+        }
+    }
+}
+
 static void update_pitch_resolution(
     const MatchSession* game, HalfInningState* halfInningState, BetweenPitchState* betweenPitchState,
     const GameEvents* events, GameEventType* announcement
@@ -940,9 +999,11 @@ static int update_free_walk_resolution(
             award_run(scoreboard, halfInningState, announcement);
             end_period_if_decided(halfInningState, scoreboard);
             contest_pair_resolved = 1;
+            halfInningState->balls = 0;
 
         } else {
-            // Normal Game Logic
+            // Normal Game Logic (§26: do NOT reset balls — every subsequent wrong pitch to the
+            // same batter grants another free walk; balls resets on batter_entered / inning end).
             if (sourceBase != BASE_THIRD) {
                 // Advance to next base
                 BaseID targetBase = base_get_next(sourceBase);
@@ -961,8 +1022,6 @@ static int update_free_walk_resolution(
             }
         }
 
-        // Reset balls so free walk is not re-offered on the next BALL pitch
-        halfInningState->balls = 0;
         return contest_pair_resolved;
     }
 
@@ -1085,7 +1144,7 @@ static void update_side_change_readiness(
     // batter is chosen.
     halfInningState->last_batter.regular_order_spent = is_last_batter_turn_reached(
         halfInningState->last_batter.designated_index, halfInningState->last_batter.has_batted_again,
-        halfInningState->runs_in_inning, nextInOrder
+        halfInningState->runs_in_inning, nextInOrder, halfInningState->batter_turn == BATTER_TURN_REGULAR
     );
 
     // The side-change readiness: the same clause plus §12(3)'s "muuttuu lopullisesti etenijäksi".
@@ -1094,19 +1153,13 @@ static void update_side_change_readiness(
     halfInningState->last_batter.turn_exhausted = turn_concluded && halfInningState->last_batter.regular_order_spent;
 }
 
-static int
-has_active_batter_turn(const MatchSession* game, const RefereeState* referee, const HalfInningState* halfInningState)
-{
-    return get_base_controller(game, referee, BASE_HOME) != -1 &&
-           !batter_has_become_runner_permanently(halfInningState->strikes);
-}
-
-// §24 Syöttöoikeus: once the active batter permanently becomes a runner (§18), revoke pitch rights
-// and require a strict Home → Field Base → Home round-trip in fielders' possession. Exempt in the
-// home-run contest (§8) and paused during a dead foul grace window (resolved on FOUL_STATE_RESETTING).
-static void update_pitch_rights(
-    const MatchSession* game, const RefereeState* referee, HalfInningState* halfInningState,
-    const Scoreboard* scoreboard, int ballAtBase
+// §24 Syöttöoikeus & §27 Lyöntijärjestys: once the active batter permanently becomes a runner (§18),
+// revoke pitch rights (Home → Field Base → Home round-trip) and — if they were the in-turn regular —
+// advance batter_order_index to the next regular in the cycle. Frozen once play_has_ended so a
+// post-inning jog during the 200-tick grace window never steals the next inning's opener (§27).
+static void update_batting_turn_and_pitch_rights(
+    const MatchSession* game, const RefereeState* referee, HalfInningState* halfInningState, Scoreboard* scoreboard,
+    int ballAtBase
 )
 {
     if (scoreboard->period >= 4) {
@@ -1114,16 +1167,21 @@ static void update_pitch_rights(
         return;
     }
 
-    if (referee->foul_state != FOUL_STATE_NONE) {
+    if (referee->foul_state != FOUL_STATE_NONE || play_has_ended(referee)) {
         return;
     }
 
-    const int active_turn_now = has_active_batter_turn(game, referee, halfInningState);
-    if (halfInningState->batter_in_turn && !active_turn_now) {
-        halfInningState->batter_in_turn = 0;
+    const ActiveBatterTurn active_turn_now = active_batter_turn_now(game, referee, halfInningState);
+    if (halfInningState->batter_turn != BATTER_TURN_NONE && active_turn_now == BATTER_TURN_NONE) {
+        if (halfInningState->batter_turn == BATTER_TURN_REGULAR) {
+            const int battingTeamIndex = get_batting_team_index(scoreboard);
+            scoreboard->teams[battingTeamIndex].batter_order_index =
+                (scoreboard->teams[battingTeamIndex].batter_order_index + 1) % PLAYERS_IN_TEAM;
+        }
+        halfInningState->batter_turn = BATTER_TURN_NONE;
         halfInningState->pitch_rights = PITCH_RIGHTS_NEED_HOME;
-    } else if (active_turn_now) {
-        halfInningState->batter_in_turn = 1;
+    } else if (active_turn_now != BATTER_TURN_NONE) {
+        halfInningState->batter_turn = active_turn_now;
     }
 
     halfInningState->pitch_rights = advance_pitch_rights(halfInningState->pitch_rights, ballAtBase);
@@ -1160,9 +1218,11 @@ static void clear_referee_for_pair_end(
     halfInningState->balls = 0;
     halfInningState->batter_may_leave_home = 0;
     halfInningState->pitch_rights = PITCH_RIGHTS_GRANTED;
-    halfInningState->batter_in_turn = 0;
+    halfInningState->batter_turn = BATTER_TURN_NONE;
     clear_between_pitch_state(betweenPitchState);
     refereeState->strikes_at_pitch_start = 0;
+    refereeState->batter_order_index_at_pitch_start = 0;
+    refereeState->batter_turn_at_pitch_start = BATTER_TURN_NONE;
     refereeState->wounding_evaluation_active = 0;
     refereeState->wounding_evaluation_finished = 0;
     refereeState->wounding_evaluation_timer = -1;
@@ -1194,7 +1254,7 @@ static void clear_referee_for_inning_end(
     halfInningState->balls = 0;
     halfInningState->batter_may_leave_home = 0;
     halfInningState->pitch_rights = PITCH_RIGHTS_GRANTED;
-    halfInningState->batter_in_turn = 0;
+    halfInningState->batter_turn = BATTER_TURN_NONE;
     halfInningState->runs_in_inning = 0;
     halfInningState->end_period = 0;
     halfInningState->jokers_left = JOKER_COUNT;
@@ -1216,6 +1276,8 @@ static void clear_referee_for_inning_end(
 
     // Referee internal state
     refereeState->strikes_at_pitch_start = 0;
+    refereeState->batter_order_index_at_pitch_start = 0;
+    refereeState->batter_turn_at_pitch_start = BATTER_TURN_NONE;
     refereeState->wounding_evaluation_active = 0;
     refereeState->wounding_evaluation_finished = 0;
     refereeState->wounding_evaluation_timer = -1;
@@ -1239,7 +1301,7 @@ void referee_reset_for_new_inning(RefereeState* ref, HalfInningState* his, Betwe
     his->strikes = 0;
     his->batter_may_leave_home = 0;
     his->pitch_rights = PITCH_RIGHTS_GRANTED;
-    his->batter_in_turn = 0;
+    his->batter_turn = BATTER_TURN_NONE;
     his->runs_in_inning = 0;
     his->end_period = 0;
     his->jokers_left = JOKER_COUNT;
@@ -1348,8 +1410,10 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
             refereeState->period_transition = PERIOD_TRANSITION_GAME_OVER;
             refereeState->period_transition_winner = 1;
         } else {
-            // Next homerun contest round (period += 2 for battingTeamIndex calculation)
-            scoreboard->period += 2;
+            // §8: Next homerun contest round (4 -> 5 -> 6 ...; get_batting_team_index gives
+            // extra rounds odd period parity so Round 1's tasoittava team continues in Round 2
+            // and normal side switches hold from Round 3 onward).
+            scoreboard->period += 1;
             refereeState->period_transition = PERIOD_TRANSITION_HOMERUN_CONTEST;
         }
 
@@ -1379,10 +1443,10 @@ void update_referee(
     update_initialization_events(game, refereeState, &game->events, betweenPitchState, halfInningState, scoreboard);
 
     // Latch whether a batter holds an active turn at the top of adjudication, so a same-tick §18
-    // transition revokes §24 pitch rights even without a prior warm-up frame.
+    // transition revokes §24 pitch rights and advances §27 regular order even without a warm-up frame.
     if (scoreboard->period < 4 && refereeState->foul_state == FOUL_STATE_NONE &&
-        has_active_batter_turn(game, refereeState, halfInningState)) {
-        halfInningState->batter_in_turn = 1;
+        halfInningState->batter_turn == BATTER_TURN_NONE) {
+        halfInningState->batter_turn = active_batter_turn_now(game, refereeState, halfInningState);
     }
 
     // 1. Where is the ball?
@@ -1390,7 +1454,7 @@ void update_referee(
 
     // 2. Foul Play & Wounding Logic (Milestone 17)
     update_foul_play_logic(
-        game, fieldPositions, refereeState, halfInningState, &game->events, betweenPitchState, announcement
+        game, fieldPositions, refereeState, halfInningState, scoreboard, &game->events, betweenPitchState, announcement
     );
 
     // If foul play reset is triggered, the physical world is out of sync with legal state.
@@ -1413,9 +1477,10 @@ void update_referee(
         // 3.5 Resolve Pending Runs (Milestone 17)
         resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, announcement);
 
-        // 4. Strikes & wrong-pitch resolutions (§8, §23, §26, §28)
+        // 4. Strikes & wrong-pitch resolutions (§8, §18(1), §23, §26, §28)
         update_strikes(halfInningState, &game->events);
         update_pitch_resolution(game, halfInningState, betweenPitchState, &game->events, announcement);
+        strip_home_safety_on_strike_three(refereeState, halfInningState);
         if (update_contest_three_wrong_pitches(
                 game, refereeState, halfInningState, betweenPitchState, scoreboard, &game->events, announcement
             )) {
@@ -1430,11 +1495,12 @@ void update_referee(
         // 5. Game State Flags
         update_game_state_flags(&game->events, betweenPitchState);
 
-        // 6. §12 — is the batting turn spent? Last, so it reads this frame's settled runs and outs.
-        update_side_change_readiness(game, refereeState, halfInningState, scoreboard);
+        // 6. §24 / §27 — turn conclusion advances regular batter_order_index and revokes pitch rights.
+        // Runs BEFORE §12 side-change readiness so §12(2) sees the newly advanced order on the same tick.
+        update_batting_turn_and_pitch_rights(game, refereeState, halfInningState, scoreboard, ballAtBase);
 
-        // 7. §24 — pitch rights (Home → Field Base → Home after the previous batter becomes a runner).
-        update_pitch_rights(game, refereeState, halfInningState, scoreboard, ballAtBase);
+        // 7. §12 — is the batting turn spent? Last, so it reads this frame's settled runs, outs, and order.
+        update_side_change_readiness(game, refereeState, halfInningState, scoreboard);
     }
 
     // ========================================================================
@@ -1752,6 +1818,8 @@ static void initialize_referee_state(RefereeState* referee)
         referee->batting_players[i].has_pending_run_of_honor = 0;
     }
     referee->strikes_at_pitch_start = 0;
+    referee->batter_order_index_at_pitch_start = 0;
+    referee->batter_turn_at_pitch_start = BATTER_TURN_NONE;
     referee->wounding_evaluation_active = 0;
     referee->wounding_evaluation_finished = 0;
     referee->wounding_evaluation_timer = -1;

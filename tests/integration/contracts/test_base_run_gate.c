@@ -8,6 +8,7 @@
 #include "ingest.h"
 #include "actualize.h"
 #include "referee.h"
+#include "rules_pure/base_control.h"
 #include "game_reset.h"
 #include "actions_pure/pitching_physics.h"
 #include <string.h>
@@ -272,6 +273,122 @@ int test_batter_leave_home_lifecycle_through_referee(void)
     r->half_inning.batter_may_leave_home = 1;
     referee_reset_for_new_inning(&r->referee, &r->half_inning, &r->between_pitch);
     ASSERT_EQ(0, r->half_inning.batter_may_leave_home, "referee_reset_for_new_inning clears batter_may_leave_home");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// §18(1) / §34: receiving a 3rd strike strips BASE_HOME safety immediately, so:
+//   (a) the batter is forced toward 1st base,
+//   (b) INTENT_BASE_RUN { BASE_HOME, RUN_BACK } is refused at the INGEST gate, and
+//   (c) a ball held at 1st base burns the batter under §33 even while still physically AT_BAT.
+int test_strike_three_strips_home_safety_blocks_retreat_and_allows_first_base_burn(void)
+{
+    // Part A + B: 3rd strike strips BASE_HOME safety, starts run to 1st, and gate refuses RUN_BACK.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        setup_batter_at_home(ctx, 0);
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+        r->half_inning.strikes = 2;
+
+        // 3rd strike via bat contact while ball is away from any base.
+        m->ball.holder = -1;
+        m->ball.location = (Vector3D){0.0f, 3.0f, -20.0f};
+        m->events.ball_hit_by_bat = 1;
+        simulate_frames(ctx, 1);
+
+        ASSERT_EQ(3, r->half_inning.strikes, "setup: 3rd strike recorded");
+        ASSERT_EQ(
+            BASE_NONE, (int)r->referee.batting_players[0].current_safety_base,
+            "§18(1): 3rd strike must strip BASE_HOME safety immediately"
+        );
+        ASSERT_EQ(
+            -1, get_base_controller(m, &r->referee, BASE_HOME),
+            "§18(1): stripped strike-3 batter no longer controls BASE_HOME"
+        );
+        ASSERT_EQ(
+            PLAYER_STATE_RUNNING, (int)m->players[0].batting.presence.state,
+            "ENFORCE sends strike-3 batter running toward 1st"
+        );
+        ASSERT_EQ(1, m->players[0].path.going_forward, "strike-3 batter runs forward toward 1st");
+
+        // Attempting RUN_BACK to BASE_HOME must be refused at the INGEST gate.
+        run_command(ctx, BASE_HOME, RUN_BACK);
+        IngestedCommands ingested = ingest_intents(m, r, ctx->state->field_positions, &ctx->state->channels);
+        ASSERT_EQ(RUN_NONE, (int)ingested.base_run[BASE_HOME], "§18(1)/§34: gate refuses RUN_BACK on strike-3 batter");
+        actualize(m, r, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect);
+        ASSERT_EQ(1, m->players[0].path.going_forward, "batter continues forward after refused RUN_BACK");
+
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: §18(1) note — a ball held at 1st base burns the strike-3 batter even while still AT_BAT.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        setup_batter_at_home(ctx, 0);
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+
+        // Place ball in 1st baseman's hand at 1st base; batter has just lost BASE_HOME safety on strike 3
+        // while still physically AT_BAT.
+        const int firstBaseman = m->fielding_posts.baseman[BASE_FIRST];
+        m->players[firstBaseman].body.location = ctx->state->field_positions->first_base;
+        m->ball.holder = firstBaseman;
+        m->ball.location = ctx->state->field_positions->first_base;
+        r->half_inning.strikes = 3;
+        r->referee.batting_players[0].current_safety_base = BASE_NONE;
+
+        simulate_frames(ctx, 1);
+
+        ASSERT_EQ(
+            PLAYER_STATUS_OUT, (int)r->referee.batting_players[0].status,
+            "§18(1)/§33: ball at 1st burns strike-3 batter even while still AT_BAT"
+        );
+        ASSERT_EQ(1, r->half_inning.outs, "burn increments outs");
+
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// §34 / §36: a WOUND_PENDING batter who was retreating toward BASE_HOME has lost BASE_HOME safety
+// and must be redirected forward toward 1st by ENFORCE rather than returning to AT_BAT.
+int test_wound_pending_retreating_batter_is_redirected_forward(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    setup_batter_at_home(ctx, 0);
+    move_pitcher_away(ctx);
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+
+    // Batter ran partway toward 1st, turned around (going_forward == 0), and was just confirmed
+    // WOUND_PENDING (safety stripped to BASE_NONE) by a koppi.
+    m->players[0].batting.presence.base_id = BASE_HOME;
+    m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+    m->players[0].path.going_forward = 0;
+    m->players[0].body.location = (Vector3D){-5.0f, BALL_HEIGHT_WITH_PLAYER, -5.0f};
+    r->referee.batting_players[0].status = PLAYER_STATUS_WOUND_PENDING;
+    r->referee.batting_players[0].current_safety_base = BASE_NONE;
+
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(
+        1, m->players[0].path.going_forward,
+        "ENFORCE must redirect a WOUND_PENDING batter retreating toward home forward to 1st"
+    );
+    ASSERT_NE(
+        PLAYER_STATE_AT_BAT, (int)m->players[0].batting.presence.state,
+        "WOUND_PENDING batter must never re-enter PLAYER_STATE_AT_BAT"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

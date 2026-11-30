@@ -332,7 +332,7 @@ void checksum_observer_hook(const SimGame* g, void* ctx)
     FOLD_INTEGER(h, r->half_inning.last_batter.has_batted_again);
     FOLD_INTEGER(h, r->half_inning.last_batter.turn_exhausted);
     FOLD_INTEGER(h, r->half_inning.pitch_rights);
-    FOLD_INTEGER(h, r->half_inning.batter_in_turn);
+    FOLD_INTEGER(h, r->half_inning.batter_turn);
 
     o->hash = h;
 }

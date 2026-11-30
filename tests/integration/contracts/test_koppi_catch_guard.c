@@ -230,3 +230,155 @@ int test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// 4. §30 / §36: a bounced throw NEVER sets hit_ground_to_unwound or cancels a clean koppi;
+//    a deliberate tactical drop initiated within 0.5 s (25 ticks) DOES cancel wounding even though
+//    the dropped ball takes ~36 ticks to fall to the ground; waiting past 0.5 s confirms the koppi.
+int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_second_does(void)
+{
+    // Part A: Catch koppi -> throw ball immediately -> throw bounces before 0.5 s -> koppi STILL confirms!
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+
+        place_runner_at_base(ctx, 0, BASE_FIRST, 0.4f);
+        m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+        setup_batter_at_home(ctx, 1);
+        move_pitcher_away(ctx);
+
+        int fielder = 16;
+        Vector3D outfield = {0.0f, BALL_HEIGHT_WITH_PLAYER, -55.0f};
+        m->players[fielder].body.location = outfield;
+        m->players[fielder].body.home_location = outfield;
+
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+
+        // Start koppi evaluation on catch.
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        m->ball.holder = fielder;
+        m->ball.location = outfield;
+        m->events.catch_made = 1;
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(1, r->referee.wounding_evaluation_active, "setup: koppi evaluation started");
+        ASSERT_EQ(PLAYER_STATUS_WOUND_MARKED, (int)r->referee.batting_players[0].status, "runner WOUND_MARKED");
+
+        // Fielder launches a low throw that bounces on the ground quickly (within ~15 ticks).
+        m->ball.location = outfield;
+        launch_thrown_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.1f}, fielder, BASE_SECOND);
+        ASSERT_EQ(0, m->ball.dropped_in_flight, "thrown ball must have dropped_in_flight == 0");
+
+        int bounced = 0;
+        for (int f = 0; f < 30; f++) {
+            simulate_frames(ctx, 1);
+            if (m->ball.flight_has_hit_ground == 1) {
+                bounced = 1;
+                ASSERT_EQ(0, m->ball.hit_ground_to_unwound, "§30: bounced throw must NOT set hit_ground_to_unwound");
+            }
+        }
+        ASSERT_EQ(1, bounced, "setup: low throw must bounce on the ground during evaluation");
+        ASSERT_EQ(
+            1, r->referee.wounding_evaluation_finished, "§30: clean koppi confirms at 0.5 s despite bounced throw"
+        );
+        ASSERT(
+            r->referee.batting_players[0].status >= PLAYER_STATUS_WOUND_PENDING,
+            "runner remains wounded (never un-wounded by a bounced throw)"
+        );
+
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: Catch koppi -> drop at tick 20 (inside 0.5 s) -> dropped ball falls ~36 ticks -> cancels koppi!
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+
+        place_runner_at_base(ctx, 0, BASE_FIRST, 0.4f);
+        m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+        setup_batter_at_home(ctx, 1);
+        move_pitcher_away(ctx);
+
+        int fielder = 16;
+        Vector3D outfield = {0.0f, BALL_HEIGHT_WITH_PLAYER, -55.0f};
+        m->players[fielder].body.location = outfield;
+        m->players[fielder].body.home_location = outfield;
+
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        m->ball.holder = fielder;
+        m->ball.location = outfield;
+        m->catching.controlled_fielder = fielder;
+        m->events.catch_made = 1;
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(1, r->referee.wounding_evaluation_active, "setup: evaluation active");
+
+        // Wait 19 frames (tick 20 < 25 = 0.5 s window), then declare INTENT_DROP_BALL.
+        simulate_frames(ctx, 19);
+        ASSERT_EQ(1, r->referee.wounding_evaluation_active, "evaluation still open at tick 20 (< 0.5 s)");
+        intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_DROP_BALL});
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(-1, m->ball.holder, "drop released the ball");
+        ASSERT_EQ(1, m->ball.dropped_in_flight, "dropped ball sets dropped_in_flight == 1");
+
+        // Let the dropped ball fall ~36 ticks to the ground; drop fall margin keeps evaluation alive until impact.
+        int unwound = 0;
+        for (int f = 0; f < 50; f++) {
+            simulate_frames(ctx, 1);
+            if (r->referee.wounding_evaluation_active == 0 && r->referee.wounding_evaluation_finished == 0) {
+                unwound = 1;
+                break;
+            }
+        }
+        ASSERT_EQ(1, unwound, "§30: tactical drop initiated within 0.5 s must cancel koppi when it hits ground");
+        ASSERT_EQ(
+            PLAYER_STATUS_ACTIVE, (int)r->referee.batting_players[0].status,
+            "runner returns to ACTIVE after legal tactical drop"
+        );
+
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: Holding past 0.5 s (26 ticks) confirms the koppi — too late to tactically drop.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+
+        place_runner_at_base(ctx, 0, BASE_FIRST, 0.4f);
+        m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+        setup_batter_at_home(ctx, 1);
+        move_pitcher_away(ctx);
+
+        int fielder = 16;
+        Vector3D outfield = {0.0f, BALL_HEIGHT_WITH_PLAYER, -55.0f};
+        m->players[fielder].body.location = outfield;
+        m->players[fielder].body.home_location = outfield;
+
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        m->ball.holder = fielder;
+        m->ball.location = outfield;
+        m->catching.controlled_fielder = fielder;
+        m->events.catch_made = 1;
+        simulate_frames(ctx, 1);
+
+        // Hold for 25 more ticks (total 26 > 25 = 0.5 s): koppi must already be confirmed!
+        simulate_frames(ctx, 25);
+        ASSERT_EQ(0, r->referee.wounding_evaluation_active, "§30: 0.5 s window closed");
+        ASSERT_EQ(1, r->referee.wounding_evaluation_finished, "§30: koppi confirmed at 0.5 s");
+        ASSERT(
+            r->referee.batting_players[0].status >= PLAYER_STATUS_WOUND_PENDING,
+            "runner is already wounded/pending after 0.5 s"
+        );
+
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}

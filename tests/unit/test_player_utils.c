@@ -57,19 +57,49 @@ int test_get_batting_team_index(void)
     sb.period = 1;
     ASSERT_EQ(1, get_batting_team_index(&sb), "Period 1 flips batting team");
 
-    // HR contest: period 4, inning 0 → (0+0+4) % 2 = 0
-    sb.period = 4;
+    // Super inning: period 2, inning 0 → same opener as Period 0 (team 0)
+    sb.period = 2;
     sb.inning = 0;
-    ASSERT_EQ(0, get_batting_team_index(&sb), "HR contest period 4, inning 0 → team 0");
-
-    // HR contest: period 4, inning 1 → (1+0+4) % 2 = 1
+    ASSERT_EQ(0, get_batting_team_index(&sb), "Super inning period 2, inning 0 → team 0");
     sb.inning = 1;
-    ASSERT_EQ(1, get_batting_team_index(&sb), "HR contest period 4, inning 1 → team 1");
+    ASSERT_EQ(1, get_batting_team_index(&sb), "Super inning period 2, inning 1 → team 1");
 
-    // HR contest round 2: period 6, inning 0 → (0+0+6) % 2 = 0
+    // §8 HR contest Round 1: period 4 → starts with super inning's opener (team 0, then team 1 tasoittava)
+    sb.period = 4;
+    sb.inning = 10;
+    ASSERT_EQ(0, get_batting_team_index(&sb), "HR contest R1 (period 4, even inning) → team 0");
+    sb.inning = 11;
+    ASSERT_EQ(1, get_batting_team_index(&sb), "HR contest R1 (period 4, odd inning / tasoittava) → team 1");
+
+    // §8 HR contest Round 2: period 5 → Round 1's tasoittava team (team 1) continues batting (1 → 0)
+    sb.period = 5;
+    sb.inning = 12;
+    ASSERT_EQ(1, get_batting_team_index(&sb), "HR contest R2 (period 5, even inning) → team 1 continues");
+    sb.inning = 13;
+    ASSERT_EQ(0, get_batting_team_index(&sb), "HR contest R2 (period 5, odd inning) → team 0");
+
+    // §8 HR contest Round 3+: normal inside/outside switch after R2 ends with team 0 → team 1 opens R3 and R4
     sb.period = 6;
-    sb.inning = 0;
-    ASSERT_EQ(0, get_batting_team_index(&sb), "HR contest period 6 → team 0");
+    sb.inning = 14;
+    ASSERT_EQ(1, get_batting_team_index(&sb), "HR contest R3 (period 6, even inning) → normal switch to team 1");
+    sb.inning = 15;
+    ASSERT_EQ(0, get_batting_team_index(&sb), "HR contest R3 (period 6, odd inning) → team 0");
+
+    sb.period = 7;
+    sb.inning = 16;
+    ASSERT_EQ(1, get_batting_team_index(&sb), "HR contest R4 (period 7, even inning) → normal switch to team 1");
+
+    // Verify symmetric parity when plays_first == 1 (team 1 opens R1, team 0 continues in R2 and opens R3)
+    sb.plays_first = 1;
+    sb.period = 4;
+    sb.inning = 10;
+    ASSERT_EQ(1, get_batting_team_index(&sb), "plays_first=1: HR contest R1 top → team 1");
+    sb.period = 5;
+    sb.inning = 12;
+    ASSERT_EQ(0, get_batting_team_index(&sb), "plays_first=1: HR contest R2 top → team 0 continues");
+    sb.period = 6;
+    sb.inning = 14;
+    ASSERT_EQ(0, get_batting_team_index(&sb), "plays_first=1: HR contest R3 top → normal switch to team 0");
 
     return TEST_PASSED;
 }

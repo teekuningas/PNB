@@ -152,7 +152,8 @@ void action_invocations(
     if (!throw_engaged) {
         if (match->ball.holder == -1) {
             checkChangePlayer(match, key_states, KEY_2, catchingControl, &channels->catching);
-        } else if (match->catching.controlled_fielder != match->fielding_posts.baseman[0]) {
+        } else if (match->catching.controlled_fielder != match->fielding_posts.baseman[0] ||
+                   referee->wounding_evaluation_active == 1) {
             checkDrop(match, key_states, KEY_2, catchingControl, &channels->catching);
         } else {
             checkPitch(

@@ -476,3 +476,224 @@ int test_seat_naming_a_non_player_is_malformed(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+/* ---- §27 batting-order advancement contracts ------------------------------------------------ */
+
+// 12. §27: batter_order_index stays on the in-turn regular while they hold BASE_HOME safety and
+//     advances only when they permanently become a runner (§18).
+int test_regular_order_advances_on_turn_conclusion_not_entry(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    Scoreboard* sb = &r->scoreboard;
+    const int battingTeam = get_batting_team_index(sb);
+
+    initialize_referee_from_physical_state(ctx);
+    m->offers.batter_seat = 1;
+    const int batter0 = sb->teams[battingTeam].batter_order[0];
+
+    declare_seat(ctx, batter0);
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(batter0, get_active_batter_index(m), "setup: regular 0 seated");
+    ASSERT_EQ(BATTER_TURN_REGULAR, (int)r->half_inning.batter_turn, "regular entry activates BATTER_TURN_REGULAR");
+    ASSERT_EQ(
+        0, sb->teams[battingTeam].batter_order_index, "§27: batter_order_index must NOT advance on batter_entered"
+    );
+
+    // Batter 0 concludes their turn by reaching 1st base (§18(2)).
+    m->players[batter0].batting.presence.base_id = BASE_FIRST;
+    m->players[batter0].batting.presence.state = PLAYER_STATE_ON_BASE;
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(
+        1, sb->teams[battingTeam].batter_order_index,
+        "§27: batter_order_index advances 0 -> 1 once regular 0 becomes permanently a runner"
+    );
+    ASSERT_EQ(BATTER_TURN_NONE, (int)r->half_inning.batter_turn, "batter_turn clears to NONE on §18 conclusion");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// 13. §27 / §36: a 3rd out on a base runner preserves an unresolved regular batter's place for the
+//     next inning (including across the 200-tick end-of-inning pause); a simultaneous 3rd out + §18
+//     conclusion at home advances to the next regular; a joker at bat leaves the next regular due.
+int test_third_out_preserves_unresolved_regular_but_advances_on_simultaneous_conclusion(void)
+{
+    // Subcase A: Base-runner 3rd out at 3rd base while regular #2 still holds BASE_HOME safety.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        Scoreboard* sb = &r->scoreboard;
+        const int battingTeam = get_batting_team_index(sb);
+        const int batter2 = sb->teams[battingTeam].batter_order[2];
+        const int runner = sb->teams[battingTeam].batter_order[0];
+
+        sb->teams[battingTeam].batter_order_index = 2;
+        setup_batter_at_home(ctx, batter2);
+        place_runner_at_base(ctx, runner, BASE_SECOND, 0.5f);
+        m->players[runner].batting.presence.state = PLAYER_STATE_RUNNING;
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+        r->half_inning.outs = 2;
+        r->half_inning.strikes = 1;
+        r->half_inning.batter_turn = BATTER_TURN_REGULAR;
+
+        // 3rd baseman catches the ball on 3rd base -> 3rd out on runner while batter2 is still AT_BAT.
+        const int thirdBaseman = m->fielding_posts.baseman[BASE_THIRD];
+        m->players[thirdBaseman].body.location = ctx->state->field_positions->third_base;
+        m->ball.holder = thirdBaseman;
+        m->ball.location = ctx->state->field_positions->third_base;
+
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(3, r->half_inning.outs, "setup: runner burned for 3rd out");
+        ASSERT_EQ(
+            END_INNING_STATE_DETECTED, (int)r->referee.end_of_inning_state,
+            "3rd out transitions to END_INNING_STATE_DETECTED"
+        );
+        ASSERT_EQ(
+            2, sb->teams[battingTeam].batter_order_index,
+            "§27: unresolved regular #2 stays lyöntivuoroinen when a base runner makes the 3rd out"
+        );
+
+        // Even if batter2 jogs to 1st during the 200-tick end-of-inning pause, play_has_ended keeps
+        // batter_order_index frozen at 2.
+        m->players[batter2].batting.presence.base_id = BASE_FIRST;
+        m->players[batter2].batting.presence.state = PLAYER_STATE_ON_BASE;
+        simulate_frames(ctx, 5);
+        ASSERT_EQ(
+            2, sb->teams[battingTeam].batter_order_index,
+            "§27: post-inning movement during grace pause must not advance batter_order_index"
+        );
+
+        cleanup_scenario(ctx);
+    }
+
+    // Subcase B: Simultaneous 3rd out at home while regular #2 is off home (§18(5) + §27 example).
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        Scoreboard* sb = &r->scoreboard;
+        const int battingTeam = get_batting_team_index(sb);
+        const int batter2 = sb->teams[battingTeam].batter_order[2];
+        const int runner = sb->teams[battingTeam].batter_order[0];
+
+        sb->teams[battingTeam].batter_order_index = 2;
+        setup_batter_at_home(ctx, batter2);
+        place_runner_at_base(ctx, runner, BASE_THIRD, 0.5f);
+        m->players[runner].batting.presence.state = PLAYER_STATE_RUNNING;
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+        r->half_inning.outs = 2;
+        r->half_inning.strikes = 1;
+        r->half_inning.batter_turn = BATTER_TURN_REGULAR;
+
+        // Batter 2 is off home (RUNNING) when ball arrives at home, simultaneously burning runner
+        // from 3rd (3rd out) and stripping batter2's BASE_HOME safety (§18(5)).
+        m->players[batter2].batting.presence.state = PLAYER_STATE_RUNNING;
+        give_ball_to_pitcher(ctx);
+
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(3, r->half_inning.outs, "setup: 3rd out recorded at home");
+        ASSERT_EQ(
+            3, sb->teams[battingTeam].batter_order_index,
+            "§27: simultaneous 3rd out at home + batter off home advances order to #3"
+        );
+
+        cleanup_scenario(ctx);
+    }
+
+    // Subcase C: 3rd out while a joker is at bat leaves batter_order_index on the next regular (#2).
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        Scoreboard* sb = &r->scoreboard;
+        const int battingTeam = get_batting_team_index(sb);
+        const int joker = scenario_joker(ctx, 0);
+        const int runner = sb->teams[battingTeam].batter_order[0];
+
+        sb->teams[battingTeam].batter_order_index = 2;
+        m->players[joker].batting.joker = JOKER_USED;
+        setup_batter_at_home(ctx, joker);
+        place_runner_at_base(ctx, runner, BASE_SECOND, 0.5f);
+        m->players[runner].batting.presence.state = PLAYER_STATE_RUNNING;
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+        snapshot_pitch_start_state(ctx);
+        r->half_inning.outs = 2;
+        r->half_inning.batter_turn = BATTER_TURN_JOKER;
+
+        const int thirdBaseman = m->fielding_posts.baseman[BASE_THIRD];
+        m->players[thirdBaseman].body.location = ctx->state->field_positions->third_base;
+        m->ball.holder = thirdBaseman;
+        m->ball.location = ctx->state->field_positions->third_base;
+
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(3, r->half_inning.outs, "setup: 3rd out while joker bats");
+        ASSERT_EQ(
+            2, sb->teams[battingTeam].batter_order_index,
+            "§27: 3rd out while joker bats leaves the regular following the joker (#2) next up"
+        );
+
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// 14. §27 / §35: if a regular batter reaches 1st while a 1st-strike foul fly is still in the air
+//     (advancing batter_order_index transiently), the foul reset restores batter_order_index and
+//     batter_turn so the batter is not skipped or double-advanced on their real conclusion.
+int test_early_foul_reset_restores_batter_order_index_after_premature_first_arrival(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    Scoreboard* sb = &r->scoreboard;
+    const int battingTeam = get_batting_team_index(sb);
+    const int batter0 = sb->teams[battingTeam].batter_order[0];
+
+    setup_batter_at_home(ctx, batter0);
+    move_pitcher_away(ctx);
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+    ASSERT_EQ(0, sb->teams[battingTeam].batter_order_index, "setup: order at 0");
+    ASSERT_EQ(BATTER_TURN_REGULAR, (int)r->half_inning.batter_turn, "setup: BATTER_TURN_REGULAR");
+
+    // 1st-strike hit: batter physically reaches 1st while ball is still airborne (before foul bounce).
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    r->half_inning.strikes = 1;
+    m->players[batter0].batting.presence.base_id = BASE_FIRST;
+    m->players[batter0].batting.presence.state = PLAYER_STATE_ON_BASE;
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(1, sb->teams[battingTeam].batter_order_index, "arrival before foul bounce transiently advanced order");
+
+    // Ball bounces out of bounds -> FOUL_STATE_DETECTED -> expire timer -> FOUL_STATE_RESETTING.
+    m->ball.location = (Vector3D){200.0f, 0.0f, 200.0f};
+    m->events.ball_hit_ground = 1;
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(FOUL_STATE_DETECTED, (int)r->referee.foul_state, "setup: foul detected");
+
+    r->referee.foul_timer = 1000;
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(FOUL_STATE_NONE, (int)r->referee.foul_state, "foul reset completed");
+    ASSERT_EQ(
+        0, sb->teams[battingTeam].batter_order_index,
+        "§27/§35: 1st-strike foul reset must restore batter_order_index back to 0"
+    );
+    ASSERT_EQ(
+        BATTER_TURN_REGULAR, (int)r->half_inning.batter_turn,
+        "§27/§35: 1st-strike foul reset must restore BATTER_TURN_REGULAR"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

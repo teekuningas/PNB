@@ -48,6 +48,10 @@ typedef struct _BallInfo {
     // The base a thrown ball was thrown toward, BASE_NONE for any other flight: set at the release and
     // cleared by the catch that ends it. Basemen read it so the one being thrown to stays on his base.
     BaseID thrown_to;
+    // 1 while a ball deliberately dropped via launch_dropped_ball (§30 tactical drop) is loose;
+    // cleared by every other launch (pitch, hit, throw) and on catch. Only a dropped flight may
+    // set hit_ground_to_unwound on ground contact or extend the tactical-drop fall margin.
+    int dropped_in_flight;
 
     // Who has the ball: the player holding it, -1 while it is loose. And who let go of it last — set by
     // every release from a fielder's hand (a pitch, a throw, a drop) so a fielder cannot catch what he

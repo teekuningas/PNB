@@ -338,6 +338,7 @@ static void initialize_ball_info(MatchSession* match)
     match->ball.sync_previous_location = 0;
     match->ball.pitch_in_flight = 0;
     match->ball.thrown_to = BASE_NONE;
+    match->ball.dropped_in_flight = 0;
     match->ball.holder = -1;
     match->ball.released_by = -1;
     match->ball.catch_delay_ticks = 0;

@@ -20,6 +20,11 @@ typedef enum {
     PITCH_RIGHTS_NEED_RETURN_HOME // ball visited a field base after home: waiting for return to home
 } PitchRightsState;
 
+// §24 / §27: whether a batter currently holds an active turn at home (< 3 strikes), and whether
+// that batter is the in-turn regular (whose §18 conclusion advances batter_order_index) or a
+// joker (who never advances the batting order, §7).
+typedef enum { BATTER_TURN_NONE = 0, BATTER_TURN_REGULAR = 1, BATTER_TURN_JOKER = 2 } ActiveBatterTurn;
+
 typedef enum {
     GAME_MODE_NORMAL = 0,
     GAME_MODE_SUPER_INNING = 1, // Potential mapping for period 2/3 if distinct
@@ -86,6 +91,8 @@ typedef struct _RefereeState {
 
     // Global events
     int strikes_at_pitch_start; // Snapshot of strikes when pitch started
+    int batter_order_index_at_pitch_start; // Snapshot of batting team's batter_order_index when pitch started
+    ActiveBatterTurn batter_turn_at_pitch_start; // Snapshot of half_inning.batter_turn when pitch started
 
     // Wounding evaluation state (Referee monitors and decides)
     int wounding_evaluation_active; // Referee is evaluating a potential wounding catch
@@ -163,10 +170,9 @@ typedef struct _HalfInningState {
     // batter permanently becomes a runner (§18), advances Home → Field Base → Home, preserved across
     // 1st/2nd-strike foul resets, reset to NEED_HOME on 3rd-strike foul burn, exempt in contest (§8).
     PitchRightsState pitch_rights;
-    // Whether a batter currently holds an active batting turn at home (< 3 strikes), so §24 revokes
-    // pitch rights on the single edge when that batter becomes permanently a runner (§18) and never
-    // re-revokes while waiting for the next batter to enter.
-    int batter_in_turn;
+    // §24 / §27: tracks whether a regular or joker batter holds an active turn at home (< 3 strikes),
+    // so the single §18 transition revokes pitch rights and (for a regular) advances batter_order_index.
+    ActiveBatterTurn batter_turn;
     int runs_in_inning;
     int end_period; // Rule state: period should end
     // §7: "Joukkue voi käyttää jokaisessa sisävuorossa kolmea eri jokeripelaajaa, kerran kutakin."

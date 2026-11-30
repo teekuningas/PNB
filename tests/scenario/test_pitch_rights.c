@@ -60,7 +60,6 @@ int test_pitch_rights_requires_home_base_home_round_trip(void)
 
     setup_batter_at_home(ctx, 0);
     initialize_referee_from_physical_state(ctx);
-    r->scoreboard.teams[get_batting_team_index(&r->scoreboard)].batter_order_index = 1;
     snapshot_pitch_start_state(ctx);
 
     state_validator_set_active(1);
@@ -180,7 +179,6 @@ int test_pitch_rights_earned_during_bunt_putout_survives_next_batter(void)
 
     setup_batter_at_home(ctx, 0);
     initialize_referee_from_physical_state(ctx);
-    r->scoreboard.teams[get_batting_team_index(&r->scoreboard)].batter_order_index = 1;
     snapshot_pitch_start_state(ctx);
 
     state_validator_set_active(1);

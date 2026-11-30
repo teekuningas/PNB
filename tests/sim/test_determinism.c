@@ -212,7 +212,24 @@ static unsigned long long run_once(unsigned int seed)
 // (pitches 832, contact 90.6%, 1st 288, 3rd 58, runs 22, outs 216, fouls 4.9%, koppi 12.6%),
 // 120/120 half-inning and 120/120 homerun-contest sweep seeds clean (0 stalls, 0 invariant failures,
 // 432 completed Home -> Field Base -> Home acquisitions, 0 refused throws/pitches).
-#define SIM_BEHAVIOUR_BASELINE_HASH 0xa4175175dd5d03e1ULL
+// Re-recorded 2026-11-30, deliberately, by Road-to-1.5 Slice 1 (rules defect closure pass):
+//   1. §8 extra contest-round parity: period += 1 (was += 2), get_batting_team_index uses odd parity
+//      for period >= 5 so Round 2+ opens with Round 1's tasoittava team; player_renderer calls it too.
+//   2. §18(1)/§34 strike-3 home safety & wounded retreats: strike 3 strips BASE_HOME safety immediately,
+//      update_safety_status never restores BASE_HOME safety on arrival, and enforce_legal_state redirects
+//      both strike-3 and WOUND_PENDING retreating batters forward.
+//   3. §26 normal-play accepted free walks preserve HalfInningState.balls (only contest resets it).
+//   4. §27 batter_order_index advances when the regular's turn concludes (§18) rather than on entry
+//      (HalfInningState.batter_turn enum + pitch-start snapshot restored on 1st/2nd-strike fouls;
+//      frozen once play_has_ended); check_next_batter_decision waits for BASE_HOME to clear before
+//      opening offers.batter_seat (mean prompt-to-seating 239.0 -> 144.9 frames).
+//   5. §30/§36 koppi evaluation: BallInfo.dropped_in_flight ensures bounced throws never unwound a
+//      clean koppi; WOUNDING_CATCH_THRESHOLD tightened 1.0 s -> 0.5 s (+1.0 s fall margin only while
+//      dropped_in_flight == 1); human lukkari KEY_2 routes to checkDrop during wounding evaluation.
+// Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 bands hold cleanly
+// (contact 90.05%, 1st 277, 3rd 49, runs 17, outs 216, fouls 4.47%, koppi 13.16%, prompt->seating
+// 144.89), 18 whole matches (916,810 frames, 7 homerun contests) and world-only replays pass cleanly.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x7416cd1616bb9ccfULL
 
 int test_ai_vs_ai_determinism(void)
 {
