@@ -153,6 +153,7 @@ int test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair(void);
 int test_contest_second_wrong_pitch_decline_preserves_balls_and_pair(void);
 int test_contest_third_wrong_pitch_awards_two_runs_directly_no_offer(void);
 int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void);
+int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(void);
 
 // §33/§36, §12/§35, and §42/§8 audit bugfix contracts
 int test_wounded_runner_not_overwritten_by_same_frame_force_out(void);

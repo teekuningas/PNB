@@ -153,6 +153,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_contest_second_wrong_pitch_decline_preserves_balls_and_pair);
     RUN_TEST(test_contest_third_wrong_pitch_awards_two_runs_directly_no_offer);
     RUN_TEST(test_contest_wrong_pitch_walkoff_and_last_pair_upgrades);
+    RUN_TEST(test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch);
     RUN_TEST(test_wounded_runner_not_overwritten_by_same_frame_force_out);
     RUN_TEST(test_foul_grace_blocks_safety_and_last_batter_inning_end);
     RUN_TEST(test_run_of_honor_requires_batted_hit_and_retires_in_contest);

@@ -177,10 +177,13 @@ static int enforce_legal_state(
         }
     }
 
-    // §8: once a contest pair or contest half-inning has ended, the batter leaves the turn and no
-    // further pitch may begin during the grace window before reset.
+    // §8: once a contest pair or contest half-inning has ended, no further pitch may begin during
+    // the grace window before reset. Close any ready/awaiting cycle immediately, while letting an
+    // in-progress swing (FACING_PITCH) finish its follow-through and walk back to ready stance
+    // rather than freezing mid-swing (batter_stands_ready is already false during FACING_PITCH).
     if (scoreboard->period >= 4 &&
-        (referee->next_pair_state != HR_PAIR_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE)) {
+        (referee->next_pair_state != HR_PAIR_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE) &&
+        match->at_bat.cycle != BATTING_CYCLE_FACING_PITCH) {
         match->at_bat.cycle = BATTING_CYCLE_CLOSED;
     }
 

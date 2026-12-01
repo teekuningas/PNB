@@ -4,6 +4,7 @@
 #include "intent_channel.h"
 #include "world.h"
 #include "actions/pitching_system.h"
+#include "player_view.h"
 #include "rules_pure/player_utils.h"
 #include "test_helpers.h"
 #include "all_contracts.h"
@@ -285,5 +286,72 @@ int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void)
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(void)
+{
+    ScenarioContext* ctx = contest_wrong_pitch_ctx(0, 0, 5, 1);
+    MatchSession* m = ctx->state->match;
+    PlayerView view;
+    player_view_init(&view, m);
+
+    // Batter is mid-follow-through (BATTING_CYCLE_FACING_PITCH, bat held up in BAT_SWING_3)
+    // right as the 2nd wrong pitch lands and the batting side accepts the free walk.
+    m->at_bat.cycle = BATTING_CYCLE_FACING_PITCH;
+    m->at_bat.flight_clock_running = 1;
+    m->at_bat.flight_frame = 85;
+    m->at_bat.swing.contact_frame = 80;
+    m->at_bat.swing_started = 1;
+    m->at_bat.swing_stopped = 1;
+    view.players[1] =
+        (PlayerAnimation){.model = PLAYER_ANIM_BAT_SWING_3, .frame_tick = 65, .frame_count = 34, .ticks_per_frame = 3};
+
+    resolve_wrong_pitch_on_next_tick(ctx);
+    simulate_frames(ctx, 1);
+    player_view_after_tick(&view, &ctx->state->tick_facts);
+    ASSERT_EQ(1, m->offers.free_walk, "setup: 2nd wrong pitch raises free-walk offer");
+
+    // Accept the free walk -> enters HR_PAIR_STATE_DETECTED while batter is still in follow-through.
+    intent_push(
+        &ctx->state->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}}
+    );
+    simulate_frames(ctx, 1);
+    player_view_after_tick(&view, &ctx->state->tick_facts);
+    ASSERT_EQ(HR_PAIR_STATE_DETECTED, (int)ctx->state->rules->referee.next_pair_state, "pair ends on accepted walk");
+
+    // Pitch must still be refused throughout the follow-through and grace window.
+    int pitcher = m->fielding_posts.baseman[BASE_HOME];
+    m->ball.holder = pitcher;
+    m->players[pitcher].fielding.near_home = 1;
+    Permission during_follow =
+        pitch_may_begin(m, ctx->state->rules->half_inning.strikes, ctx->state->rules->half_inning.pitch_rights);
+    ASSERT_EQ(0, during_follow.allowed, "no zombie pitch may begin during follow-through of ended contest pair");
+
+    // Step through the remaining follow-through and walk-back (~45 ticks): the batter must NOT
+    // freeze in PLAYER_ANIM_BAT_SWING_3 — they must finish cleanly back to PLAYER_ANIM_BATTER_READY,
+    // and at_bat.cycle must then close so no pitch can begin for the rest of the grace window.
+    int reached_ready = 0;
+    for (int f = 0; f < 120; f++) {
+        simulate_frames(ctx, 1);
+        player_view_after_tick(&view, &ctx->state->tick_facts);
+        Permission p =
+            pitch_may_begin(m, ctx->state->rules->half_inning.strikes, ctx->state->rules->half_inning.pitch_rights);
+        ASSERT_EQ(0, p.allowed, "pitch must stay blocked on every tick of the ended contest pair grace window");
+        if (view.players[1].model == PLAYER_ANIM_BATTER_READY) {
+            reached_ready = 1;
+            break;
+        }
+    }
+
+    ASSERT_EQ(
+        1, reached_ready, "contest pair end must let the in-progress batting animation finish instead of freezing"
+    );
+    ASSERT_EQ(
+        BATTING_CYCLE_CLOSED, (int)m->at_bat.cycle,
+        "after follow-through settles back to ready pose, at_bat.cycle closes for the grace window"
+    );
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }
