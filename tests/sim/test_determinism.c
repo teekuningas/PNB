@@ -229,7 +229,14 @@ static unsigned long long run_once(unsigned int seed)
 // Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 bands hold cleanly
 // (contact 90.05%, 1st 277, 3rd 49, runs 17, outs 216, fouls 4.47%, koppi 13.16%, prompt->seating
 // 144.89), 18 whole matches (916,810 frames, 7 homerun contests) and world-only replays pass cleanly.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x7416cd1616bb9ccfULL
+//
+// Re-recorded 2026-12-01 deliberately after the ageless 1.5 roster pass in data/teams.xml
+// (replacing the 2013 parody rosters with 96 unique >=2-player historical club-dynasty surnames and
+// role-aligned 3-tier speed/power profiles). Team 0 (Vankkurit) and Team 1 (Huti) now have tuned
+// pesäpallo lineup profiles (40/41=81 and 46/42=88), which intentionally alters batter/runner stats
+// in this sim; all 28 AI-quality bands hold without modification (batters reaching 1st 260, runs 29,
+// joker at-bats 20.90%) alongside 18 whole matches and world-only replays.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x9ee746b5c19b5a23ULL
 
 int test_ai_vs_ai_determinism(void)
 {

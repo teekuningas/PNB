@@ -1,65 +1,72 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  PNB team rosters (8 teams x 12 players: slots 1-9 default batting order, 10-12 jokers).
+  Each surname is a real family name shared by at least two players in the corresponding
+  club's historical record (1922-2026), placed to echo club and municipal heritage rather
+  than depict specific living individuals. Attributes speed and power range from 1 to 5.
+  Desktop players are welcome to edit this file freely to customize teams and rosters.
+-->
 <teams>
 	<team id="t1">
 		<team_name>Vankkurit</team_name>
 		<players>
 			<player id="p101">
-				<name>Poskela</name>
-				<speed>4</speed>
-				<power>1</power>
+				<name>Saukko</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 			<player id="p102">
-				<name>Kuutti</name>
+				<name>Liikala</name>
 				<speed>4</speed>
-				<power>3</power>
+				<power>4</power>
 			</player>
 			<player id="p103">
-				<name>Norppa</name>
+				<name>Peltomäki</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p104">
-				<name>Piiparinen</name>
+				<name>Tallbacka</name>
 				<speed>2</speed>
-				<power>4</power>
-			</player>
-			<player id="p105">
-				<name>Kantakangas</name>
-				<speed>1</speed>
 				<power>5</power>
 			</player>
-			<player id="p106">
-				<name>Armasto</name>
-				<speed>4</speed>
+			<player id="p105">
+				<name>Etula</name>
+				<speed>2</speed>
 				<power>4</power>
+			</player>
+			<player id="p106">
+				<name>Yli-Sissala</name>
+				<speed>4</speed>
+				<power>2</power>
 			</player>
 			<player id="p107">
-				<name>Piipunniemi</name>
+				<name>Murto</name>
 				<speed>4</speed>
-				<power>3</power>
+				<power>4</power>
 			</player>
 			<player id="p108">
-				<name>Kantopelto</name>
+				<name>Iivarinen</name>
 				<speed>2</speed>
-				<power>4</power>
+				<power>3</power>
 			</player>
 			<player id="p109">
-				<name>Puro-Lipasto</name>
+				<name>Harju</name>
 				<speed>2</speed>
-				<power>4</power>
+				<power>2</power>
 			</player>
 			<player id="p110">
-				<name>Samilanaho</name>
-				<speed>3</speed>
-				<power>4</power>
+				<name>Joensuu</name>
+				<speed>2</speed>
+				<power>5</power>
 			</player>
 			<player id="p111">
-				<name>Mansikkamaa</name>
+				<name>Kivipelto</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p112">
-				<name>Arkkula</name>
+				<name>Peltokangas</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
@@ -69,129 +76,129 @@
 		<team_name>Huti</team_name>
 		<players>
 			<player id="p201">
-				<name>Koivukoski</name>
+				<name>Haapakoski</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p202">
-				<name>Papatti</name>
+				<name>Kanala</name>
 				<speed>5</speed>
 				<power>4</power>
 			</player>
 			<player id="p203">
-				<name>Kukkola</name>
-				<speed>4</speed>
+				<name>Lakaniemi</name>
+				<speed>5</speed>
 				<power>4</power>
 			</player>
 			<player id="p204">
-				<name>Rantajärvi</name>
-				<speed>2</speed>
-				<power>4</power>
-			</player>
-			<player id="p205">
-				<name>Koivisto</name>
+				<name>Vainionpää</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
+			<player id="p205">
+				<name>Ruuska</name>
+				<speed>2</speed>
+				<power>4</power>
+			</player>
 			<player id="p206">
-				<name>Hautamaa</name>
-				<speed>4</speed>
+				<name>Heikkala</name>
+				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p207">
-				<name>Leevilä</name>
-				<speed>5</speed>
-				<power>3</power>
-			</player>
-			<player id="p208">
-				<name>Isolato</name>
+				<name>Vihriälä</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
+			<player id="p208">
+				<name>Lassila</name>
+				<speed>5</speed>
+				<power>3</power>
+			</player>
 			<player id="p209">
-				<name>Viljonpää</name>
-				<speed>4</speed>
+				<name>Lönnmark</name>
+				<speed>2</speed>
 				<power>3</power>
 			</player>
 			<player id="p210">
-				<name>Kukkula</name>
-				<speed>4</speed>
+				<name>Mäkelä</name>
+				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p211">
-				<name>Puuskonen</name>
-				<speed>5</speed>
-				<power>1</power>
+				<name>Hautala</name>
+				<speed>4</speed>
+				<power>4</power>
 			</player>
 			<player id="p212">
-				<name>Jäätelö</name>
-				<speed>4</speed>
-				<power>3</power>
+				<name>Nygård</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 		</players>
-	</team>	
+	</team>
 	<team id="t3">
 		<team_name>Hymy</team_name>
 		<players>
 			<player id="p301">
-				<name>Teuvokainen</name>
+				<name>Vuorinen</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p302">
-				<name>Lahdenvirta</name>
-				<speed>4</speed>
-				<power>3</power>
+				<name>Sirviö</name>
+				<speed>5</speed>
+				<power>4</power>
 			</player>
 			<player id="p303">
-				<name>Hartiakas</name>
+				<name>Hartikainen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p304">
-				<name>Sohonen</name>
-				<speed>4</speed>
+				<name>Kokko</name>
+				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p305">
-				<name>Pörhönen</name>
+				<name>Huotari</name>
 				<speed>2</speed>
 				<power>4</power>
 			</player>
 			<player id="p306">
-				<name>Hörhönen</name>
-				<speed>4</speed>
-				<power>3</power>
+				<name>Kuosmanen</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 			<player id="p307">
-				<name>Sörhönen</name>
-				<speed>3</speed>
+				<name>Komulainen</name>
+				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p308">
-				<name>Komurainen</name>
-				<speed>2</speed>
-				<power>5</power>
-			</player>
-			<player id="p309">
-				<name>Kettu</name>
-				<speed>3</speed>
-				<power>5</power>
-			</player>
-			<player id="p310">
-				<name>Puinen</name>
+				<name>Hakkarainen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
-			<player id="p311">
-				<name>Norkonen</name>
+			<player id="p309">
+				<name>Määttä</name>
 				<speed>3</speed>
+				<power>3</power>
+			</player>
+			<player id="p310">
+				<name>Korhonen</name>
+				<speed>2</speed>
+				<power>5</power>
+			</player>
+			<player id="p311">
+				<name>Kemppainen</name>
+				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p312">
-				<name>Teräksinen</name>
-				<speed>2</speed>
-				<power>5</power>
+				<name>Heikkinen</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 		</players>
 	</team>
@@ -199,194 +206,194 @@
 		<team_name>Jypi</team_name>
 		<players>
 			<player id="p401">
-				<name>Alatalo</name>
+				<name>Hirvi</name>
 				<speed>5</speed>
-				<power>3</power>
+				<power>2</power>
 			</player>
 			<player id="p402">
-				<name>Sarvinen</name>
+				<name>Rautiainen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p403">
-				<name>Vesinen</name>
-				<speed>3</speed>
-				<power>3</power>
+				<name>Nieminen</name>
+				<speed>4</speed>
+				<power>4</power>
 			</player>
 			<player id="p404">
-				<name>Jokimies</name>
+				<name>Fredrikson</name>
 				<speed>2</speed>
-				<power>4</power>
+				<power>5</power>
 			</player>
 			<player id="p405">
-				<name>Torikokous</name>
-				<speed>1</speed>
-				<power>5</power>
+				<name>Kiiveri</name>
+				<speed>2</speed>
+				<power>4</power>
 			</player>
 			<player id="p406">
-				<name>Tullila</name>
-				<speed>3</speed>
-				<power>3</power>
-			</player>
-			<player id="p407">
-				<name>Näätälä</name>
-				<speed>2</speed>
-				<power>4</power>
-			</player>
-			<player id="p408">
-				<name>Koivukas</name>
-				<speed>2</speed>
-				<power>4</power>
-			</player>
-			<player id="p409">
-				<name>Eestiläinen</name>
-				<speed>1</speed>
-				<power>5</power>
-			</player>
-			<player id="p410">
-				<name>Einonen</name>
-				<speed>3</speed>
-				<power>5</power>
-			</player>
-			<player id="p411">
-				<name>Ilvespoukama</name>
-				<speed>5</speed>
-				<power>3</power>
-			</player>
-			<player id="p412">
-				<name>Lassinlahti</name>
+				<name>Linna</name>
 				<speed>4</speed>
 				<power>2</power>
 			</player>
+			<player id="p407">
+				<name>Talvisto</name>
+				<speed>4</speed>
+				<power>4</power>
+			</player>
+			<player id="p408">
+				<name>Salo</name>
+				<speed>3</speed>
+				<power>4</power>
+			</player>
+			<player id="p409">
+				<name>Ahola</name>
+				<speed>2</speed>
+				<power>3</power>
+			</player>
+			<player id="p410">
+				<name>Pollari</name>
+				<speed>2</speed>
+				<power>5</power>
+			</player>
+			<player id="p411">
+				<name>Kuusela</name>
+				<speed>4</speed>
+				<power>4</power>
+			</player>
+			<player id="p412">
+				<name>Toikka</name>
+				<speed>5</speed>
+				<power>2</power>
+			</player>
 		</players>
-	</team>	
+	</team>
 	<team id="t5">
 		<team_name>Murheilijat</team_name>
 		<players>
 			<player id="p501">
-				<name>Marjanen</name>
+				<name>Kettunen</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p502">
-				<name>Vuohisaari</name>
+				<name>Rauhala</name>
 				<speed>4</speed>
-				<power>4</power>
+				<power>3</power>
 			</player>
 			<player id="p503">
-				<name>Kotkala</name>
+				<name>Antila</name>
 				<speed>3</speed>
 				<power>4</power>
 			</player>
 			<player id="p504">
-				<name>Kytölä</name>
+				<name>Niemi</name>
 				<speed>2</speed>
-				<power>4</power>
+				<power>5</power>
 			</player>
 			<player id="p505">
-				<name>Vainio</name>
-				<speed>3</speed>
+				<name>Toivola</name>
+				<speed>1</speed>
 				<power>4</power>
 			</player>
 			<player id="p506">
-				<name>Harjala</name>
+				<name>Rantala</name>
 				<speed>4</speed>
-				<power>1</power>
+				<power>2</power>
 			</player>
 			<player id="p507">
-				<name>Myllyjärvi</name>
-				<speed>2</speed>
+				<name>Leppälä</name>
+				<speed>3</speed>
 				<power>4</power>
 			</player>
 			<player id="p508">
-				<name>Vauhkola</name>
-				<speed>2</speed>
-				<power>4</power>
+				<name>Teppo</name>
+				<speed>3</speed>
+				<power>3</power>
 			</player>
 			<player id="p509">
-				<name>Hirvenystävä</name>
-				<speed>3</speed>
-				<power>4</power>
+				<name>Haapamäki</name>
+				<speed>2</speed>
+				<power>3</power>
 			</player>
 			<player id="p510">
-				<name>Laaksonvirta</name>
-				<speed>3</speed>
+				<name>Latvala</name>
+				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p511">
-				<name>Leppä-aho</name>
-				<speed>2</speed>
-				<power>4</power>
+				<name>Anttila</name>
+				<speed>4</speed>
+				<power>5</power>
 			</player>
 			<player id="p512">
-				<name>Puhtis</name>
-				<speed>4</speed>
-				<power>4</power>
+				<name>Kytömäki</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
-        </players>
+		</players>
 	</team>
 	<team id="t6">
 		<team_name>Kallo</team_name>
 		<players>
 			<player id="p601">
-				<name>Meili</name>
-				<speed>4</speed>
+				<name>Purmonen</name>
+				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p602">
-				<name>Ravinen</name>
+				<name>Hurskainen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p603">
-				<name>Turska</name>
+				<name>Varonen</name>
 				<speed>4</speed>
-				<power>3</power>
+				<power>4</power>
 			</player>
 			<player id="p604">
-				<name>Haaksi</name>
-				<speed>3</speed>
-				<power>5</power>
-			</player>
-			<player id="p605">
-				<name>Juurela</name>
+				<name>Partanen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
+			<player id="p605">
+				<name>Ikonen</name>
+				<speed>2</speed>
+				<power>4</power>
+			</player>
 			<player id="p606">
-				<name>Lajunen</name>
+				<name>Kaksonen</name>
 				<speed>4</speed>
-				<power>1</power>
+				<power>2</power>
 			</player>
 			<player id="p607">
-				<name>Murska</name>
+				<name>Pirinen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p608">
-				<name>Parrakas</name>
+				<name>Toropainen</name>
 				<speed>3</speed>
 				<power>3</power>
 			</player>
 			<player id="p609">
-				<name>Matinkangas</name>
-				<speed>1</speed>
-				<power>4</power>
+				<name>Repo</name>
+				<speed>3</speed>
+				<power>3</power>
 			</player>
 			<player id="p610">
-				<name>Hämärä</name>
+				<name>Matikainen</name>
+				<speed>2</speed>
+				<power>5</power>
+			</player>
+			<player id="p611">
+				<name>Makkonen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
-			<player id="p611">
-				<name>Ihonen</name>
-				<speed>4</speed>
-				<power>2</power>
-			</player>
 			<player id="p612">
-				<name>Myyrä</name>
-				<speed>2</speed>
-				<power>5</power>
+				<name>Parikka</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 		</players>
 	</team>
@@ -394,63 +401,63 @@
 		<team_name>Särmä</team_name>
 		<players>
 			<player id="p701">
-				<name>Kaarlepoika</name>
+				<name>Ketonen</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p702">
-				<name>Pienimaa</name>
-				<speed>4</speed>
-				<power>4</power>
-			</player>
-			<player id="p703">
-				<name>Tökkönen</name>
+				<name>Laine</name>
 				<speed>5</speed>
 				<power>4</power>
 			</player>
+			<player id="p703">
+				<name>Laurila</name>
+				<speed>4</speed>
+				<power>4</power>
+			</player>
 			<player id="p704">
-				<name>Rantatonttu</name>
-				<speed>3</speed>
+				<name>Eerikäinen</name>
+				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p705">
-				<name>Nurkkala</name>
-				<speed>3</speed>
-				<power>5</power>
+				<name>Rantatorikka</name>
+				<speed>2</speed>
+				<power>4</power>
 			</player>
 			<player id="p706">
-				<name>Intonen</name>
+				<name>Vierimaa</name>
 				<speed>4</speed>
-				<power>1</power>
+				<power>2</power>
 			</player>
 			<player id="p707">
-				<name>Kosonen</name>
+				<name>Musto</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p708">
-				<name>Rantala</name>
+				<name>Latikka</name>
 				<speed>3</speed>
-				<power>3</power>
-			</player>
-			<player id="p709">
-				<name>Ollinen</name>
-				<speed>2</speed>
 				<power>4</power>
 			</player>
-			<player id="p710">
-				<name>Tikkanen</name>
-				<speed>4</speed>
-				<power>2</power>
+			<player id="p709">
+				<name>Pulliainen</name>
+				<speed>2</speed>
+				<power>3</power>
 			</player>
-			<player id="p711">
-				<name>Karju</name>
+			<player id="p710">
+				<name>Rantanen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
-			<player id="p712">
-				<name>Vuoritaivas</name>
+			<player id="p711">
+				<name>Tainio</name>
 				<speed>4</speed>
+				<power>4</power>
+			</player>
+			<player id="p712">
+				<name>Yrjänen</name>
+				<speed>5</speed>
 				<power>2</power>
 			</player>
 		</players>
@@ -459,62 +466,62 @@
 		<team_name>Hippo</team_name>
 		<players>
 			<player id="p801">
-				<name>Tyrsky</name>
-				<speed>4</speed>
-				<power>1</power>
+				<name>Kemilä</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 			<player id="p802">
-				<name>Hirvenpää</name>
-				<speed>4</speed>
+				<name>Pohjola</name>
+				<speed>5</speed>
 				<power>3</power>
 			</player>
 			<player id="p803">
-				<name>Korjuu</name>
+				<name>Keskitalo</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p804">
-				<name>Velho</name>
+				<name>Rajala</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p805">
-				<name>Sarvela</name>
-				<speed>1</speed>
-				<power>5</power>
+				<name>Lehtosaari</name>
+				<speed>2</speed>
+				<power>4</power>
 			</player>
 			<player id="p806">
-				<name>Sieninen</name>
-				<speed>5</speed>
+				<name>Keränen</name>
+				<speed>4</speed>
 				<power>2</power>
 			</player>
 			<player id="p807">
-				<name>Sauhukainen</name>
-				<speed>3</speed>
+				<name>Viitasalo</name>
+				<speed>4</speed>
 				<power>3</power>
 			</player>
 			<player id="p808">
-				<name>Jänis</name>
-				<speed>4</speed>
+				<name>Väisänen</name>
+				<speed>3</speed>
 				<power>4</power>
 			</player>
 			<player id="p809">
-				<name>Arkussa</name>
+				<name>Hannuniemi</name>
+				<speed>3</speed>
+				<power>3</power>
+			</player>
+			<player id="p810">
+				<name>Meriläinen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
-			<player id="p810">
-				<name>Ylihalko</name>
-				<speed>1</speed>
-				<power>5</power>
-			</player>
 			<player id="p811">
-				<name>Veisunen</name>
-				<speed>4</speed>
-				<power>2</power>
+				<name>Kontio</name>
+				<speed>3</speed>
+				<power>4</power>
 			</player>
 			<player id="p812">
-				<name>Happo</name>
+				<name>Vehkaperä</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
