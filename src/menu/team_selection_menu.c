@@ -1,5 +1,7 @@
 #include "team_selection_menu.h"
+#include <stdio.h>
 #include <string.h>
+#include "cup.h"
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
@@ -177,6 +179,45 @@ static float max_controller_label_width(float text_size)
     return max_w;
 }
 
+static void
+draw_stat_bar_row(const char* label, float avg_value, float left_x, float y, float bar_width, float r, float g, float b)
+{
+    const float label_size = 28.0f;
+    char val_buf[16];
+    snprintf(val_buf, sizeof(val_buf), "%.1f / 5", avg_value);
+    float val_w = get_text_width_2d(val_buf, (unsigned int)strlen(val_buf), label_size);
+
+    draw_text_2d(label, left_x, y, label_size, TEXT_ALIGN_LEFT);
+    draw_text_2d(val_buf, left_x + bar_width - val_w, y, label_size, TEXT_ALIGN_LEFT);
+
+    float frac = avg_value / 5.0f;
+    if (frac < 0.0f) frac = 0.0f;
+    if (frac > 1.0f) frac = 1.0f;
+
+    const float bar_y = y + 38.0f;
+    const float bar_h = 14.0f;
+    render_draw_rect_2d(left_x - 1.5f, bar_y - 1.5f, bar_width + 3.0f, bar_h + 3.0f, 0.0f, 0.0f, 0.0f, 0.35f);
+    render_draw_rect_2d(left_x, bar_y, bar_width, bar_h, 0.0f, 0.0f, 0.0f, 0.10f);
+    render_draw_rect_2d(left_x, bar_y, bar_width * frac, bar_h, r, g, b, 0.90f);
+}
+
+static void draw_team_rating_card(const TeamData* team, float center_x, float top_y)
+{
+    if (!team) return;
+
+    float avg_speed = 0.0f;
+    float avg_power = 0.0f;
+    cup_team_stat_averages(team, &avg_speed, &avg_power);
+
+    const float block_w = 360.0f;
+    const float left_x = center_x - block_w * 0.5f;
+
+    draw_text_2d_fit(team->name, center_x, top_y + 12.0f, block_w, 42.0f, TEXT_ALIGN_CENTER);
+    render_draw_rect_2d(left_x, top_y + 68.0f, block_w, 2.0f, 0.0f, 0.0f, 0.0f, 0.25f);
+    draw_stat_bar_row(i18n_get(STR_COL_SPEED), avg_speed, left_x, top_y + 92.0f, block_w, 0.18f, 0.50f, 0.22f);
+    draw_stat_bar_row(i18n_get(STR_COL_POWER), avg_power, left_x, top_y + 172.0f, block_w, 0.74f, 0.34f, 0.14f);
+}
+
 void draw_team_selection_menu(
     const TeamSelectionState* state, const TeamData* teamData, const RenderState* rs, ResourceManager* rm
 )
@@ -214,6 +255,9 @@ void draw_team_selection_menu(
         }
         arrow_col_x = column_1_x;
         arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
+        if (state->pointer >= 0 && state->pointer < state->num_teams) {
+            draw_team_rating_card(&teamData[state->pointer], column_2_x, options_start_y + 110.0f);
+        }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
         draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
@@ -234,6 +278,9 @@ void draw_team_selection_menu(
         }
         arrow_col_x = column_2_x;
         arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
+        if (state->pointer >= 0 && state->pointer < state->num_teams) {
+            draw_team_rating_card(&teamData[state->pointer], column_1_x, options_start_y + 110.0f);
+        }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_2:
         draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
@@ -259,5 +306,5 @@ void draw_team_selection_menu(
     float arrow_y = options_start_y + (float)state->pointer * option_spacing - (arrow_size - text_size) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
-    draw_text_2d(i18n_get(STR_MENU_KEY_HINT), center_x, VIRTUAL_HEIGHT * 0.93f, 24.0f, TEXT_ALIGN_CENTER);
+    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }

@@ -4,6 +4,7 @@
 #include "render.h"
 #include "display.h"
 #include "i18n.h"
+#include "key_config.h"
 #include "key_states.h"
 #include "session.h"
 #include "menu_types.h"
@@ -167,5 +168,15 @@ void draw_batting_order_menu(
         draw_menu_arrow_2d(rm, marked_arrow_x, marked_arrow_y, arrow_size);
     }
 
-    draw_text_2d(i18n_get(STR_BATTING_ORDER_HINT), center_x, VIRTUAL_HEIGHT * 0.94f, 24.0f, TEXT_ALIGN_CENTER);
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    const int pad_idx = (state->player_control == CONTROL_PLAYER_2) ? 1 : 0;
+    char dir_buf[64];
+    char hint[192];
+    key_config_format_directions(&bindings->pads[pad_idx], lang, 1, dir_buf, sizeof(dir_buf));
+    snprintf(
+        hint, sizeof(hint), i18n_get(STR_BATTING_ORDER_HINT_FMT), dir_buf,
+        key_config_key_label(bindings->pads[pad_idx].action, lang)
+    );
+    draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.94f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
 }

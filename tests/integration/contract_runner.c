@@ -170,6 +170,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_team_selection_menu_flow_and_pad_conflict_guard);
     RUN_TEST(test_batting_order_menu_swap_and_routing);
     RUN_TEST(test_homerun_contest_game_over_and_help_menus);
+    RUN_TEST(test_pause_overlay_navigation_and_safe_escape);
+    RUN_TEST(test_game_over_headline_normal_and_mirror);
 }
 
 int main(int argc, char* argv[])

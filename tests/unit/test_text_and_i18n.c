@@ -1,9 +1,11 @@
 #include "test_helpers.h"
 #include "text_layout.h"
 #include "i18n.h"
+#include "key_config.h"
 #include "display.h"
 #include "fill_player_data.h"
 #include "session.h"
+#include "version.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -303,13 +305,31 @@ int test_ui_layout_bounds_finnish_and_english(void)
         ASSERT(front_left >= 624.0f, "front menu text must clear left batter artwork");
         ASSERT(front_arrow_right <= 1324.8f, "front menu arrow must clear right catcher artwork");
 
-        const char* hint = i18n_get_for(L, STR_MENU_KEY_HINT);
+        KeyBindings defaults;
+        key_config_set_defaults(&defaults);
+        char dir_buf[64];
+        char hint_buf[192];
+        key_config_format_directions(&defaults.pads[0], L, 1, dir_buf, sizeof(dir_buf));
+        snprintf(
+            hint_buf, sizeof(hint_buf), i18n_get_for(L, STR_MENU_KEY_HINT_FMT), dir_buf,
+            key_config_key_label(defaults.pads[0].action, L), key_config_key_label(defaults.pads[0].second_action, L)
+        );
+        float hint_w = font_atlas_measure_width(&atlas, hint_buf, (unsigned int)strlen(hint_buf), 24.0f);
+        const char* ver_label = "v" PNB_VERSION;
+        float ver_w = font_atlas_measure_width(&atlas, ver_label, (unsigned int)strlen(ver_label), 24.0f);
         ASSERT(
-            font_atlas_measure_width(&atlas, hint, (unsigned int)strlen(hint), 24.0f) < VIRTUAL_WIDTH - 80.0f,
-            "front menu key hint fits screen width"
+            center_x + hint_w * 0.5f + 40.0f <= VIRTUAL_WIDTH - 40.0f - ver_w,
+            "front menu key hint clears bottom-right version badge"
         );
 
-        // 2. Help menu: all 4 prose pages must wrap cleanly inside block_width and end above footer (y < 970)
+        // 2. Help menu: controls page (page 0) and all 4 prose pages fit above footer (y < 970)
+        float ctrl_y = VIRTUAL_HEIGHT * 0.08f + 48.0f + 55.0f;
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            ctrl_y += 36.0f + 14.0f + 5.0f * 40.0f + 36.0f;
+        }
+        ctrl_y += 40.0f; // shared pause row
+        ASSERT(ctrl_y <= VIRTUAL_HEIGHT * 0.90f, "help controls page fits above footer");
+
         const StringId help_bodies[4] = {
             STR_HELP_BATTING_BODY, STR_HELP_RUNNING_BODY, STR_HELP_PITCHING_BODY, STR_HELP_FIELDING_BODY
         };
@@ -353,13 +373,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
             ASSERT(w <= info_max_w, "every HUD announcement and prompt must fit info zone without shrinking");
         }
 
-        const char* paused_cue = i18n_get_for(L, STR_HUD_PAUSED);
-        ASSERT(
-            font_atlas_measure_width(&atlas, paused_cue, (unsigned int)strlen(paused_cue), 28.0f) <= info_max_w,
-            "HUD pause cue fits info zone cleanly"
-        );
-
-        char buf[128];
+        char buf[192];
         snprintf(buf, sizeof(buf), "9. %s", widest_player);
         float pname_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), info_font);
         ASSERT(pname_w <= batter_name_max_w, "widest numbered roster player name clears batter stats column");
@@ -436,6 +450,52 @@ int test_ui_layout_bounds_finnish_and_english(void)
                 "period summary title fits screen width"
             );
         }
+
+        // 8. Pause overlay, Game Over headlines, and Cup champion banners fit cleanly without overflow
+        const float pause_col_w = 1340.0f * 0.45f;
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            key_config_format_directions(&defaults.pads[pad], L, 1, dir_buf, sizeof(dir_buf));
+            snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PAUSE_CTRL_MOVE_FMT), dir_buf);
+            ASSERT(
+                font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f) <= pause_col_w,
+                "pause overlay move reminder fits 2-pad column"
+            );
+            snprintf(
+                buf, sizeof(buf), i18n_get_for(L, STR_PAUSE_CTRL_ACTIONS_FMT),
+                key_config_key_label(defaults.pads[pad].action, L),
+                key_config_key_label(defaults.pads[pad].second_action, L)
+            );
+            ASSERT(
+                font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f) <= pause_col_w,
+                "pause overlay actions reminder fits 2-pad column"
+            );
+            snprintf(
+                buf, sizeof(buf), i18n_get_for(L, STR_PAUSE_CTRL_STRAFE_FMT),
+                key_config_key_label(defaults.pads[pad].strafe_left, L),
+                key_config_key_label(defaults.pads[pad].strafe_right, L)
+            );
+            ASSERT(
+                font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f) <= pause_col_w,
+                "pause overlay strafe reminder fits 2-pad column"
+            );
+        }
+
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_MIRROR_WINS_FMT), widest_team, 2);
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 64.0f) < VIRTUAL_WIDTH - 120.0f,
+            "game over mirror headline fits screen width"
+        );
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_CUP_CHAMPION_BANNER_FMT), widest_team);
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 40.0f) <= 520.0f,
+            "cup bracket champion banner fits inside banner width"
+        );
+        // Verify champion banner (y=847.8..935.8, x=680..1240) clears lower SF slots (bottom 826.8) and QF slots
+        // (553..1367)
+        float sf_bottom_with_frame = (1.0f - (-0.4f)) / 2.0f * VIRTUAL_HEIGHT + (VIRTUAL_HEIGHT * 0.12f) * 0.5f + 6.0f;
+        float banner_top_with_frame = VIRTUAL_HEIGHT * 0.785f - 3.0f;
+        ASSERT(banner_top_with_frame > sf_bottom_with_frame, "cup champion banner clears semi-final slots vertically");
+        ASSERT(VIRTUAL_HEIGHT * 0.785f + 88.0f + 3.0f < VIRTUAL_HEIGHT * 0.93f, "cup champion banner clears footer");
     }
 
     clean_player_data(&state);

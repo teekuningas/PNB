@@ -1,10 +1,13 @@
 #include "menu_helpers.h"
+#include <stdio.h>
 #include <string.h>
 #include "display.h"
 #include "session.h"
 #include "resource_manager.h"
 #include "render.h"
 #include "font.h"
+#include "i18n.h"
+#include "key_config.h"
 #include "text_layout.h"
 #include "front_menu.h"
 #include "game_setup.h"
@@ -137,4 +140,33 @@ float menu_arrow_x_for_centered(float center_x, const char* text, float text_siz
     if (!text) return center_x + gap;
     float w = get_text_width_2d(text, (unsigned int)strlen(text), text_size);
     return center_x + w * 0.5f + gap;
+}
+
+void draw_menu_key_hint_2d(float y)
+{
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    char dir_buf[64];
+    char hint[192];
+
+    key_config_format_directions(&bindings->pads[0], lang, 1, dir_buf, sizeof(dir_buf));
+    snprintf(
+        hint, sizeof(hint), i18n_get(STR_MENU_KEY_HINT_FMT), dir_buf,
+        key_config_key_label(bindings->pads[0].action, lang),
+        key_config_key_label(bindings->pads[0].second_action, lang)
+    );
+    draw_text_2d_fit(hint, VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 160.0f, 24.0f, TEXT_ALIGN_CENTER);
+}
+
+void draw_continue_key_hint_2d(float y)
+{
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    char hint[128];
+
+    snprintf(
+        hint, sizeof(hint), i18n_get(STR_GAME_OVER_CONTINUE_HINT_FMT),
+        key_config_key_label(bindings->pads[0].action, lang)
+    );
+    draw_text_2d_fit(hint, VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 120.0f, 26.0f, TEXT_ALIGN_CENTER);
 }

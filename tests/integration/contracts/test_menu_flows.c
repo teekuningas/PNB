@@ -2,6 +2,7 @@
 #include "batting_order_menu.h"
 #include "front_menu.h"
 #include "game_over_menu.h"
+#include "game_screen.h"
 #include "help_menu.h"
 #include "homerun_contest_menu.h"
 #include "i18n.h"
@@ -265,5 +266,116 @@ int test_homerun_contest_game_over_and_help_menus(void)
     ASSERT_EQ(MENU_STAGE_FRONT, (int)update_help_menu(&help, &ks), "KEY_1 exits help immediately to front");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_pause_overlay_navigation_and_safe_escape(void)
+{
+    // 1. Direct pause state-machine proof
+    int pointer = 0;
+    KeyStates ks = release_key(0, KEY_DOWN);
+    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&pointer, &ks), "DOWN stays on pause overlay");
+    ASSERT_EQ(1, pointer, "DOWN moves cursor from Resume (0) to Main menu (1)");
+
+    // Pressing Esc (KEY_HOME) must ALWAYS resume safely, never exit even when Main menu is highlighted!
+    ks = release_key(0, KEY_HOME);
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks), "Esc always resumes safely");
+
+    // Pressing Back (KEY_1) also resumes safely from either pad.
+    ks = release_key(1, KEY_1);
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks), "KEY_1 resumes safely");
+
+    // Pad 1 UP wraps cursor back to Resume (0); KEY_2 confirms Resume.
+    ks = release_key(1, KEY_UP);
+    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&pointer, &ks), "UP stays on pause overlay");
+    ASSERT_EQ(0, pointer, "UP moves cursor back to Resume (0)");
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks), "KEY_2 on Resume returns RESUME");
+
+    // Moving to Main menu (1) and pressing KEY_2 exits to main menu.
+    ks = release_key(0, KEY_DOWN);
+    update_pause_menu(&pointer, &ks);
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&pointer, &ks), "KEY_2 on Main menu returns MAIN_MENU");
+
+    // 2. End-to-end game-screen pause flow: Esc pauses -> Esc resumes (never quits) -> Main menu exits cleanly
+    ScenarioContext* ctx = create_scenario();
+    HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1, .pause_pointer = 1};
+    CameraView camera = {.home_run = {.hold_ticks = -1}};
+    PlayerView players;
+    player_view_init(&players, ctx->state->match);
+    MenuInfo menu_info = {.mode = MENU_ENTRY_INTER_PERIOD};
+
+    ctx->state->screen = SCREEN_GAME;
+    ctx->state->change_screen = 0;
+    ctx->state->updated = 1;
+    ctx->state->paused = 0;
+
+    // First Esc pauses and resets pause_pointer to 0 (Resume).
+    *ctx->state->key_states = release_key(0, KEY_HOME);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    ASSERT_EQ(1, ctx->state->paused, "first Esc pauses the match");
+    ASSERT_EQ(0, hud.pause_pointer, "opening pause always focuses Resume");
+    ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "pausing keeps screen on SCREEN_GAME");
+
+    // Second Esc resumes instead of accidentally exiting the match.
+    *ctx->state->key_states = release_key(0, KEY_HOME);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    ASSERT_EQ(0, ctx->state->paused, "second Esc resumes the match");
+    ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "second Esc never exits to main menu");
+
+    // Pause again, move to Main menu, confirm -> returns to main menu cleanly with paused cleared.
+    *ctx->state->key_states = release_key(0, KEY_HOME);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    *ctx->state->key_states = release_key(0, KEY_DOWN);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    ASSERT_EQ(1, hud.pause_pointer, "DOWN selects Main menu in pause overlay");
+    *ctx->state->key_states = release_key(0, KEY_2);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    ASSERT_EQ(0, ctx->state->paused, "exiting pause clears paused flag");
+    ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "selecting Main menu transitions to SCREEN_MAIN_MENU");
+    ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "returning to main menu sets MENU_ENTRY_NORMAL");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_game_over_headline_normal_and_mirror(void)
+{
+    TeamData teams[2] = {
+        {.id = "t1", .name = "Vankkurit", .num_players = 0, .players = NULL},
+        {.id = "t2", .name = "Huti", .num_players = 0, .players = NULL},
+    };
+    GameConclusion conclusion;
+    memset(&conclusion, 0, sizeof(conclusion));
+    char buf[128];
+
+    // Normal match: leads with winning team's name, no team number.
+    conclusion.team_ids[0] = 0;
+    conclusion.team_ids[1] = 1;
+    conclusion.winner = 1;
+    game_over_format_headline(&conclusion, teams, 2, LANG_FI, buf, sizeof(buf));
+    ASSERT_STR_EQ("Huti voitti!", buf, "FI normal match leads with team name only");
+    game_over_format_headline(&conclusion, teams, 2, LANG_EN, buf, sizeof(buf));
+    ASSERT_STR_EQ("Huti wins!", buf, "EN normal match leads with team name only");
+
+    // Mirror match: appends team number to disambiguate.
+    conclusion.team_ids[0] = 1;
+    conclusion.team_ids[1] = 1;
+    conclusion.winner = 1;
+    game_over_format_headline(&conclusion, teams, 2, LANG_FI, buf, sizeof(buf));
+    ASSERT_STR_EQ("Huti (Joukkue 2) voitti!", buf, "FI mirror match includes team number");
+    game_over_format_headline(&conclusion, teams, 2, LANG_EN, buf, sizeof(buf));
+    ASSERT_STR_EQ("Huti (Team 2) wins!", buf, "EN mirror match includes team number");
+
+    // Out-of-range fallback.
+    conclusion.team_ids[0] = -1;
+    conclusion.team_ids[1] = -1;
+    conclusion.winner = 0;
+    game_over_format_headline(&conclusion, teams, 2, LANG_FI, buf, sizeof(buf));
+    ASSERT_STR_EQ("Joukkue 1 voitti!", buf, "FI out-of-range falls back to team number");
+    game_over_format_headline(&conclusion, teams, 2, LANG_EN, buf, sizeof(buf));
+    ASSERT_STR_EQ("Team 1 wins!", buf, "EN out-of-range falls back to team number");
+
     return TEST_PASSED;
 }

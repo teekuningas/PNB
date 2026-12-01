@@ -88,5 +88,5 @@ void draw_period_summary_menu(
         }
     }
 
-    draw_text_2d(i18n_get(STR_GAME_OVER_CONTINUE_HINT), center_x, VIRTUAL_HEIGHT * 0.90f, 26.0f, TEXT_ALIGN_CENTER);
+    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.90f);
 }

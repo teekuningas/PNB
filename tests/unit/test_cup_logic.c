@@ -1,8 +1,12 @@
 #include "test_helpers.h"
 #include "cup.h"
+#include "fill_player_data.h"
+#include "session.h"
 #include <assert.h>
+#include <math.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <string.h>
 
 // Helper to check if a value is a power of two
 static int is_power_of_two(int n)
@@ -326,5 +330,57 @@ int test_cup_day_progression_best_of_three(void)
     ASSERT_EQ(2, cup->matches[0].team_b_id, "Team 2 should be in final");
 
     cup_destroy(cup);
+    return TEST_PASSED;
+}
+
+int test_cup_team_ratings_and_weighted_simulation(void)
+{
+    StateInfo state;
+    memset(&state, 0, sizeof(state));
+    ASSERT_EQ(0, fill_player_data(&state, "data/teams.xml"), "teams.xml loads for cup rating test");
+    ASSERT_EQ(8, state.num_teams, "eight clubs loaded");
+
+    // Verify team stat averages on real rosters (Huti = index 1, Murheilijat = index 4).
+    float huti_spd = 0.0f, huti_pow = 0.0f;
+    float murh_spd = 0.0f, murh_pow = 0.0f;
+    cup_team_stat_averages(&state.team_data[1], &huti_spd, &huti_pow);
+    cup_team_stat_averages(&state.team_data[4], &murh_spd, &murh_pow);
+    ASSERT(huti_spd > murh_spd, "Tier I Huti has higher average speed than Tier III Murheilijat");
+    ASSERT(huti_spd + huti_pow > murh_spd + murh_pow, "Tier I Huti has higher combined rating");
+
+    // Equal teams -> 0.50; NULL -> 0.50; symmetry holds.
+    float p_equal = cup_team_win_probability(&state.team_data[1], &state.team_data[1]);
+    ASSERT(fabsf(p_equal - 0.5f) < 1e-5f, "identical teams have 0.50 win probability");
+    ASSERT(fabsf(cup_team_win_probability(NULL, &state.team_data[1]) - 0.5f) < 1e-5f, "NULL team yields 0.50");
+
+    float p_huti = cup_team_win_probability(&state.team_data[1], &state.team_data[4]);
+    float p_murh = cup_team_win_probability(&state.team_data[4], &state.team_data[1]);
+    ASSERT(p_huti > 0.65f && p_huti < 0.85f, "Tier I vs Tier III favorite win probability stays in realistic band");
+    ASSERT(fabsf((p_huti + p_murh) - 1.0f) < 1e-5f, "win probability is symmetric");
+
+    // Extreme mismatch clamps cleanly to [0.05, 0.95] so upsets stay possible.
+    PlayerData min_p[12], max_p[12];
+    for (int i = 0; i < 12; i++) {
+        min_p[i] = (PlayerData){.id = "a", .name = "A", .speed = 1, .power = 1};
+        max_p[i] = (PlayerData){.id = "b", .name = "B", .speed = 5, .power = 5};
+    }
+    TeamData weak = {.id = "w", .name = "Weak", .num_players = 12, .players = min_p};
+    TeamData strong = {.id = "s", .name = "Strong", .num_players = 12, .players = max_p};
+    ASSERT(fabsf(cup_team_win_probability(&strong, &weak) - 0.95f) < 1e-5f, "upper win probability clamps to 0.95");
+    ASSERT(fabsf(cup_team_win_probability(&weak, &strong) - 0.05f) < 1e-5f, "lower win probability clamps to 0.05");
+
+    // Monte Carlo check over 2,000 simulated games: stronger club wins clearly more often, underdog still wins some.
+    unsigned int rng = 0xC0FFEE42u;
+    int huti_wins = 0;
+    const int trials = 2000;
+    for (int i = 0; i < trials; i++) {
+        TeamID winner = cup_simulate_ai_match(1, 4, state.team_data, state.num_teams, &rng);
+        ASSERT(winner == 1 || winner == 4, "simulated winner must be one of the two teams");
+        if (winner == 1) huti_wins++;
+    }
+    ASSERT(huti_wins > 1350 && huti_wins < 1700, "favorite wins ~77% of 2000 weighted AI Cup games");
+    ASSERT(huti_wins < trials, "underdog still pulls off upsets");
+
+    clean_player_data(&state);
     return TEST_PASSED;
 }

@@ -44,6 +44,7 @@ int test_cup_best_of_three(void);
 int test_cup_save_load(void);
 int test_cup_day_progression(void);
 int test_cup_day_progression_best_of_three(void);
+int test_cup_team_ratings_and_weighted_simulation(void);
 
 // Batting physics (actions_pure/batting_physics.c)
 int test_pitch_frame_time(void);
@@ -150,5 +151,10 @@ int test_mat4_trs_and_multiplication_order(void);
 int test_mat4_projections_and_look_at(void);
 int test_mat4_normal_matrix_handles_non_uniform_scale(void);
 int test_render_compute_viewport_aspect_ratios(void);
+
+// Keybinding configuration & labels (core/key_config.c)
+int test_key_config_defaults_and_file_match(void);
+int test_key_config_parse_overrides_and_fallbacks(void);
+int test_key_config_labels_and_directions_format(void);
 
 #endif /* ALL_UNIT_H */

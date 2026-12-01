@@ -102,8 +102,6 @@ void cup_destroy(Cup* cup)
     free(cup);
 }
 
-#include <mxml.h>
-
 int cup_save(const Cup* cup, const char* filename)
 {
     if (cup == NULL || filename == NULL) {
@@ -413,4 +411,57 @@ void cup_advance_to_next_match_day(Cup* cup)
         }
         cup->current_day++;
     }
+}
+
+void cup_team_stat_averages(const TeamData* team, float* out_avg_speed, float* out_avg_power)
+{
+    float avg_speed = 0.0f;
+    float avg_power = 0.0f;
+    if (team != NULL && team->players != NULL && team->num_players > 0) {
+        int speed_sum = 0;
+        int power_sum = 0;
+        for (int i = 0; i < team->num_players; i++) {
+            speed_sum += team->players[i].speed;
+            power_sum += team->players[i].power;
+        }
+        avg_speed = (float)speed_sum / (float)team->num_players;
+        avg_power = (float)power_sum / (float)team->num_players;
+    }
+    if (out_avg_speed != NULL) *out_avg_speed = avg_speed;
+    if (out_avg_power != NULL) *out_avg_power = avg_power;
+}
+
+float cup_team_win_probability(const TeamData* team_a, const TeamData* team_b)
+{
+    if (team_a == NULL || team_b == NULL || team_a->players == NULL || team_b->players == NULL ||
+        team_a->num_players <= 0 || team_b->num_players <= 0) {
+        return 0.5f;
+    }
+
+    float speed_a = 0.0f, power_a = 0.0f;
+    float speed_b = 0.0f, power_b = 0.0f;
+    cup_team_stat_averages(team_a, &speed_a, &power_a);
+    cup_team_stat_averages(team_b, &speed_b, &power_b);
+
+    // Scale average per-player combined rating to a 12-player roster so a 4-point tier gap
+    // yields ~65% win probability and an 8-point gap yields ~77%, keeping upsets alive.
+    double diff = (double)((speed_a + power_a) - (speed_b + power_b)) * 12.0;
+    double prob = 1.0 / (1.0 + exp(-0.15 * diff));
+    if (prob < 0.05) prob = 0.05;
+    if (prob > 0.95) prob = 0.95;
+    return (float)prob;
+}
+
+TeamID cup_simulate_ai_match(
+    TeamID team_a_id, TeamID team_b_id, const TeamData* team_data, int num_teams, unsigned int* rng_seed
+)
+{
+    const TeamData* team_a =
+        (team_data != NULL && team_a_id >= 0 && team_a_id < num_teams) ? &team_data[team_a_id] : NULL;
+    const TeamData* team_b =
+        (team_data != NULL && team_b_id >= 0 && team_b_id < num_teams) ? &team_data[team_b_id] : NULL;
+    float prob_a = cup_team_win_probability(team_a, team_b);
+    int threshold = (int)(prob_a * 10000.0f + 0.5f);
+    int roll = seeded_rand(rng_seed, 10000);
+    return (roll < threshold) ? team_a_id : team_b_id;
 }

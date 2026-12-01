@@ -27,4 +27,8 @@ void draw_text_block_2d(const char* text, float x, float y, float width, float s
 // the right edge of a centered label.
 float menu_arrow_x_for_centered(float center_x, const char* text, float text_size, float gap);
 
+// Draws standard localized footer key hints formatted dynamically from active keybindings.
+void draw_menu_key_hint_2d(float y);
+void draw_continue_key_hint_2d(float y);
+
 #endif /* MENU_HELPERS_H */

@@ -19,6 +19,8 @@
 #include "render.h"
 #include "font.h"
 #include "i18n.h"
+#include "input.h"
+#include "key_config.h"
 #include "text_layout.h"
 #include "game_screen.h"
 #include "state_validator.h"
@@ -39,12 +41,14 @@ typedef struct {
     RenderTexture catching_marker;
     RenderTexture bases_texture;
     RenderTexture base_marker;
+    RenderTexture pause_arrow;
 } GameScreenAssets;
 
 static GameScreenAssets screen_assets;
 
 static void draw_skybox(void);
 static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha);
+static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud);
 static void init_camera(CameraView* camera);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
@@ -68,6 +72,7 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     screen_assets.catching_marker = resource_manager_get_texture(rm, "data/textures/selectionBall3.tga");
     screen_assets.bases_texture = resource_manager_get_texture(rm, "data/textures/bases.tga");
     screen_assets.base_marker = resource_manager_get_texture(rm, "data/textures/basesMarker.tga");
+    screen_assets.pause_arrow = resource_manager_get_texture(rm, "data/textures/arrow.tga");
 
     init_camera(camera);
 
@@ -75,6 +80,7 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     hud->last_swing_meter_x = -1.0f; // nothing drawn yet — see the marker block
     hud->info_event = EVENT_NONE;
     hud->info_event_timer = -1;
+    hud->pause_pointer = 0;
 
     result = init_immutable_world(stateInfo, rm);
     if (result != 0) {
@@ -92,6 +98,25 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     return 0;
 }
 
+PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates)
+{
+    if (!pointer || !keyStates) return PAUSE_ACTION_NONE;
+
+    if (any_human_released(keyStates, KEY_HOME) || any_human_released(keyStates, KEY_1)) {
+        return PAUSE_ACTION_RESUME;
+    }
+
+    if (any_human_released(keyStates, KEY_UP) || any_human_released(keyStates, KEY_DOWN)) {
+        *pointer = (*pointer == 0) ? 1 : 0;
+    }
+
+    if (any_human_released(keyStates, KEY_2)) {
+        return (*pointer == 0) ? PAUSE_ACTION_RESUME : PAUSE_ACTION_MAIN_MENU;
+    }
+
+    return PAUSE_ACTION_NONE;
+}
+
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo
 )
@@ -104,22 +129,35 @@ void update_game_screen(
         load_game_screen_settings(stateInfo, hud, camera);
         player_view_init(players, stateInfo->match);
     }
-    // with home-key, one can return to main menu.
-    if (((stateInfo->key_states)->released[0][KEY_HOME] || (stateInfo->key_states)->released[1][KEY_HOME])) {
-        if (stateInfo->paused == 0) {
+
+    if (stateInfo->paused == 0) {
+        if (any_human_released(stateInfo->key_states, KEY_HOME)) {
             stateInfo->paused = 1;
+            hud->pause_pointer = 0;
             state_validator_dump(stateInfo, "Manual Pause");
-        } else if (stateInfo->paused == 1) {
+            clear_released_keys(stateInfo->key_states);
+            return;
+        }
+    } else {
+        PauseAction action = update_pause_menu(&hud->pause_pointer, stateInfo->key_states);
+        if (action == PAUSE_ACTION_RESUME) {
+            stateInfo->paused = 0;
+            hud->pause_pointer = 0;
+            clear_released_keys(stateInfo->key_states);
+            return;
+        }
+        if (action == PAUSE_ACTION_MAIN_MENU) {
+            stateInfo->paused = 0;
+            hud->pause_pointer = 0;
             stateInfo->change_screen = 1;
             stateInfo->updated = 0;
             stateInfo->screen = SCREEN_MAIN_MENU;
             menuInfo->mode = MENU_ENTRY_NORMAL;
+            clear_released_keys(stateInfo->key_states);
+            return;
         }
-    }
-    if (stateInfo->paused == 1) {
-        if (((stateInfo->key_states)->released[0][KEY_2] || (stateInfo->key_states)->released[1][KEY_2])) {
-            stateInfo->paused = 0;
-        }
+        clear_released_keys(stateInfo->key_states);
+        return;
     }
     // update camera
     camera->last_target = camera->target;
@@ -183,16 +221,20 @@ void draw_game_screen(
     const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
 )
 {
+    // While paused, freeze interpolation at the latest simulated tick so the field stays rock-solid
+    // behind the dimmed pause overlay.
+    const double effective_alpha = scene->paused ? 1.0 : alpha;
+
     // Ensure the 3D rendering state is correctly set up before drawing the game screen.
     begin_3d_render(rs);
     Vector3D look, cam, skyBoxLook;
 
-    look.x = (float)(alpha * camera->target.x + (1 - alpha) * camera->last_target.x);
-    look.y = (float)(alpha * camera->target.y + (1 - alpha) * camera->last_target.y);
-    look.z = (float)(alpha * camera->target.z + (1 - alpha) * camera->last_target.z);
-    cam.y = (float)(alpha * camera->eye.y + (1 - alpha) * camera->last_eye.y);
-    cam.z = (float)(alpha * camera->eye.z + (1 - alpha) * camera->last_eye.z);
-    cam.x = (float)(alpha * camera->eye.x + (1 - alpha) * camera->last_eye.x);
+    look.x = (float)(effective_alpha * camera->target.x + (1.0 - effective_alpha) * camera->last_target.x);
+    look.y = (float)(effective_alpha * camera->target.y + (1.0 - effective_alpha) * camera->last_target.y);
+    look.z = (float)(effective_alpha * camera->target.z + (1.0 - effective_alpha) * camera->last_target.z);
+    cam.y = (float)(effective_alpha * camera->eye.y + (1.0 - effective_alpha) * camera->last_eye.y);
+    cam.z = (float)(effective_alpha * camera->eye.z + (1.0 - effective_alpha) * camera->last_eye.z);
+    cam.x = (float)(effective_alpha * camera->eye.x + (1.0 - effective_alpha) * camera->last_eye.x);
     // with skybox we move to origin
     skyBoxLook.x = look.x - cam.x;
     skyBoxLook.y = look.y - cam.y;
@@ -209,11 +251,14 @@ void draw_game_screen(
     render_set_3d_light(LIGHT_POSITION);
 
     draw_immutable_world();
-    draw_game_frame(scene->match, &scene->rules->scoreboard, scene->players, scene->paused, alpha);
+    draw_game_frame(scene->match, &scene->rules->scoreboard, scene->players, effective_alpha);
 
     // statistics - Switch to 2D
     begin_2d_render(rs);
-    draw_statistics_2d(scene, hud, alpha);
+    draw_statistics_2d(scene, hud, effective_alpha);
+    if (scene->paused) {
+        draw_pause_overlay_2d(scene, hud);
+    }
 }
 
 static void draw_skybox(void)
@@ -300,12 +345,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     }
 
     // INFO AREA (Left-Center)
-    if (scene->paused) {
-        const float PAUSE_FONT_SIZE = 28.0f;
-        draw_hud_text_fit(
-            i18n_get(STR_HUD_PAUSED), INFO_X, HUD_CENTER_Y - PAUSE_FONT_SIZE * 0.5f, INFO_MAX_WIDTH, PAUSE_FONT_SIZE
-        );
-    } else if (hud->info_event_timer != -1) {
+    if (hud->info_event_timer != -1) {
         const char* msg = "";
         switch (hud->info_event) {
         case EVENT_OUT:
@@ -550,10 +590,115 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     }
 }
 
+static void draw_centered_text_fit(const char* text, float center_x, float y, float max_width, float size)
+{
+    unsigned int len = (unsigned int)strlen(text);
+    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, 18.0f);
+    float w = get_text_width_2d(text, len, fitted);
+    float draw_y = y + (size - fitted) * 0.5f;
+    print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
+}
+
+static void draw_pause_pad_controls(
+    const PadBindings* pad, const char* header, Language lang, float center_x, float start_y, float max_width
+)
+{
+    char dir_buf[64];
+    char line[128];
+
+    draw_centered_text_fit(header, center_x, start_y, max_width, 30.0f);
+
+    key_config_format_directions(pad, lang, 1, dir_buf, sizeof(dir_buf));
+    snprintf(line, sizeof(line), i18n_get(STR_PAUSE_CTRL_MOVE_FMT), dir_buf);
+    draw_centered_text_fit(line, center_x, start_y + 42.0f, max_width, 25.0f);
+
+    snprintf(
+        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_ACTIONS_FMT), key_config_key_label(pad->action, lang),
+        key_config_key_label(pad->second_action, lang)
+    );
+    draw_centered_text_fit(line, center_x, start_y + 78.0f, max_width, 25.0f);
+
+    snprintf(
+        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_STRAFE_FMT), key_config_key_label(pad->strafe_left, lang),
+        key_config_key_label(pad->strafe_right, lang)
+    );
+    draw_centered_text_fit(line, center_x, start_y + 114.0f, max_width, 25.0f);
+}
+
+static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
+{
+    const Scoreboard* sb = &scene->rules->scoreboard;
+    const int show_two_pads = (sb->teams[0].control == CONTROL_PLAYER_2 || sb->teams[1].control == CONTROL_PLAYER_2);
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+
+    // Calm full-screen dim over the frozen field and HUD.
+    render_draw_rect_2d(0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, 0.0f, 0.0f, 0.50f);
+
+    const float card_w = show_two_pads ? 1340.0f : 840.0f;
+    const float card_h = 590.0f;
+    const float card_x = ((float)VIRTUAL_WIDTH - card_w) * 0.5f;
+    const float card_y = ((float)VIRTUAL_HEIGHT - card_h) * 0.5f - 20.0f;
+    const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
+
+    // Soft drop shadow + crisp black ink frame + native PNB meadow-lime card (matches the HUD strip
+    // and menus so black serif ink has sharp contrast and arrow.tga blends seamlessly).
+    render_draw_rect_2d(card_x + 8.0f, card_y + 8.0f, card_w, card_h, 0.0f, 0.0f, 0.0f, 0.35f);
+    render_draw_rect_2d(card_x - 3.0f, card_y - 3.0f, card_w + 6.0f, card_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
+    draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);
+
+    draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 60.0f);
+
+    const char* items[2] = {i18n_get(STR_PAUSE_RESUME), i18n_get(STR_PAUSE_MAIN_MENU)};
+    const float item_start_y = card_y + 148.0f;
+    const float item_spacing = 68.0f;
+    const float item_size = 44.0f;
+    float max_item_w = 0.0f;
+    for (int i = 0; i < 2; i++) {
+        float w = get_text_width_2d(items[i], (unsigned int)strlen(items[i]), item_size);
+        if (w > max_item_w) max_item_w = w;
+        print_text_2d(
+            items[i], (unsigned int)strlen(items[i]), center_x - w * 0.5f, item_start_y + (float)i * item_spacing,
+            item_size
+        );
+    }
+
+    const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
+    const float arrow_size = 56.0f;
+    const float arrow_x = center_x + max_item_w * 0.5f + 28.0f;
+    const float arrow_y = item_start_y + (float)ptr * item_spacing - (arrow_size - item_size) * 0.5f;
+    draw_texture_2d(screen_assets.pause_arrow, arrow_x, arrow_y, arrow_size, arrow_size);
+
+    // Subtle black ink divider between menu actions and controls reminder.
+    render_draw_rect_2d(card_x + 60.0f, card_y + 296.0f, card_w - 120.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.22f);
+
+    const float controls_y = card_y + 324.0f;
+    if (show_two_pads) {
+        const float col_offset = card_w * 0.25f;
+        const float col_max_w = card_w * 0.45f;
+        draw_pause_pad_controls(
+            &bindings->pads[0], i18n_get(STR_PAD_1), lang, center_x - col_offset, controls_y, col_max_w
+        );
+        draw_pause_pad_controls(
+            &bindings->pads[1], i18n_get(STR_PAD_2), lang, center_x + col_offset, controls_y, col_max_w
+        );
+    } else {
+        draw_pause_pad_controls(&bindings->pads[0], i18n_get(STR_PAD_1), lang, center_x, controls_y, card_w - 100.0f);
+    }
+
+    char hint[128];
+    snprintf(
+        hint, sizeof(hint), i18n_get(STR_PAUSE_HINT_FMT), key_config_key_label(bindings->pause, lang),
+        key_config_key_label(bindings->pads[0].action, lang)
+    );
+    draw_centered_text_fit(hint, center_x, card_y + card_h - 54.0f, card_w - 80.0f, 24.0f);
+}
+
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera)
 {
     stateInfo->paused = 0;
     hud->info_event_timer = -1;
+    hud->pause_pointer = 0;
     // initialize cam
     init_camera(camera);
     // Physical world + flow + team setup

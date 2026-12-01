@@ -5,7 +5,6 @@
 #include "rules_state.h"
 #include "session.h"
 #include "render.h"
-#include "rng.h"
 
 #include "main_menu.h"
 #include "menu_types.h"
@@ -192,8 +191,9 @@ void update_main_menu(
                         const CupMatch* match = &stateInfo->cup->matches[match_indices[i]];
                         if (match->team_a_id != stateInfo->cup->user_team_id &&
                             match->team_b_id != stateInfo->cup->user_team_id) {
-                            int team_a_wins = seeded_rand(rng_seed, 2);
-                            TeamID winner = team_a_wins ? match->team_a_id : match->team_b_id;
+                            TeamID winner = cup_simulate_ai_match(
+                                match->team_a_id, match->team_b_id, stateInfo->team_data, stateInfo->num_teams, rng_seed
+                            );
                             cup_update_match_result(stateInfo->cup, match_indices[i], winner);
                         }
                     }

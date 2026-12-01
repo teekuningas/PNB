@@ -8,6 +8,7 @@
 #include "menu_types.h"
 #include "resource_manager.h"
 #include "menu_helpers.h"
+#include "version.h"
 
 enum {
     FRONT_ITEM_PLAY = 0,
@@ -104,5 +105,9 @@ void draw_front_menu(const FrontMenuState* state, const RenderState* rs, Resourc
     float arrow_y = menu_start_y + ((float)state->pointer * menu_spacing) - (arrow_size - menu_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
-    draw_text_2d(i18n_get(STR_MENU_KEY_HINT), center_x, VIRTUAL_HEIGHT * 0.93f, hint_fontsize, TEXT_ALIGN_CENTER);
+    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
+
+    const char* version_label = "v" PNB_VERSION;
+    float ver_w = get_text_width_2d(version_label, (unsigned int)strlen(version_label), hint_fontsize);
+    draw_text_2d(version_label, VIRTUAL_WIDTH - 40.0f - ver_w, VIRTUAL_HEIGHT * 0.93f, hint_fontsize, TEXT_ALIGN_LEFT);
 }

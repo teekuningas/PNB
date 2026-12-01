@@ -33,7 +33,8 @@ open	src/core/fill_player_data.c
 open	src/core/fixtures.c	
 audited	src/core/font.c	GL-free TrueType atlas uploader and batched 2D text drawer delegating texture lifecycle and FontQuad batches to render.h; UTF-8 width delegates to text_layout.c
 audited	src/core/i18n.c	client-side Finnish (default) / English localization table; pure lookup i18n_get_for + CLI code parser; 100% glyph-coverage and UTF-8 verified by unit test
-open	src/core/input.c	
+audited	src/core/input.c	thin GLFW keyboard poller translating active KeyBindings into KeyStates edges/levels; zero hardcoded physical keys, safe GLFW_KEY_UNKNOWN guard, audited alongside key_config.c
+audited	src/core/key_config.c	pure platform-independent keybinding INI parser (data/controls.cfg), universal European/laptop defaults, and localized FI/EN key-label & direction formatter; zero GLFW includes, unit-tested
 audited	src/core/loadobj.c	OBJ parser paired with clean_mesh; fixed FILE* and allocation leaks on early errors, safe default tex-coord allocation when vt is absent
 audited	src/core/main.c	thin desktop GLFW host wrapper; zero GL calls, 4x->0x MSAA fallback, HiDPI framebuffer resize and focus-loss callbacks, vsync (glfwSwapInterval(1)) with non-intrusive fallback frame cap
 audited	src/core/mat4.c	pure GL-free column-major 4x4/3x3 matrix math (TRS, perspective, ortho, look_at, inverse-transpose normal matrix) and aspect-locked letterbox/pillarbox viewport helper; unit-tested

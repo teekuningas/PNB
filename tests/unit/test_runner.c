@@ -116,6 +116,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_cup_save_load);
     RUN_TEST(test_cup_day_progression);
     RUN_TEST(test_cup_day_progression_best_of_three);
+    RUN_TEST(test_cup_team_ratings_and_weighted_simulation);
 
     // Batting Physics tests
     RUN_TEST(test_pitch_frame_time);
@@ -213,6 +214,11 @@ int main(int argc, char* argv[])
     RUN_TEST(test_mat4_projections_and_look_at);
     RUN_TEST(test_mat4_normal_matrix_handles_non_uniform_scale);
     RUN_TEST(test_render_compute_viewport_aspect_ratios);
+
+    printf("\n--- Keybinding configuration & labels (core/key_config.c) ---\n");
+    RUN_TEST(test_key_config_defaults_and_file_match);
+    RUN_TEST(test_key_config_parse_overrides_and_fallbacks);
+    RUN_TEST(test_key_config_labels_and_directions_format);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

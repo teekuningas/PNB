@@ -14,10 +14,16 @@
 #include "home_run_view.h"
 #include "player_view.h"
 
-// The HUD's own memory: where its markers were drawn last, for the render interpolator, and the info
-// line's current message and how long it has been up. Client-local render memory, owned by whoever runs
-// the screen — never in the World, never on the wire, never reached by the engine. The screen's entry
-// points take it explicitly so that "the draw code writes this, and only this" is in their signatures.
+typedef enum {
+    PAUSE_ACTION_NONE = 0,
+    PAUSE_ACTION_RESUME = 1,
+    PAUSE_ACTION_MAIN_MENU = 2,
+} PauseAction;
+
+// The HUD's own memory: where its markers were drawn last, for the render interpolator, the info
+// line's current message and how long it has been up, and the pause-overlay menu cursor. Client-local
+// render memory, owned by whoever runs the screen — never in the World, never on the wire, never
+// reached by the engine.
 typedef struct _HudState {
     float last_meter_x; // the catching marker's previous position
     // The batting marker's previous position. NEGATIVE means it was not drawn last frame — the batter's
@@ -27,6 +33,7 @@ typedef struct _HudState {
     float last_swing_meter_x;
     GameEventType info_event; // the message on the info line
     int info_event_timer; // frames it has been up; -1 when the line is empty
+    int pause_pointer; // 0 = Resume, 1 = Main menu
 } HudState;
 
 // The screen's camera: where it looks from and where it looks at, this tick and last, so the draw can
@@ -62,6 +69,9 @@ void update_game_screen(
 void draw_game_screen(
     const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
 );
+// Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
+PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates);
+
 // The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
 // is shown and consumed.
 void hud_after_tick(HudState* hud, GameEventType* announcement);

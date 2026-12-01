@@ -14,6 +14,7 @@
 #include "input.h"
 #include "platform.h"
 #include "render.h"
+#include "version.h"
 
 static AppContext app_context;
 
@@ -55,7 +56,7 @@ static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refr
 
     int width = fullscreen ? mon_w : (int)(mon_w * 0.75);
     int height = fullscreen ? mon_h : (int)(mon_h * 0.75);
-    GLFWwindow* window = glfwCreateWindow(width, height, "PNB", fullscreen ? monitor : NULL, NULL);
+    GLFWwindow* window = glfwCreateWindow(width, height, PNB_WINDOW_TITLE, fullscreen ? monitor : NULL, NULL);
     return window;
 }
 

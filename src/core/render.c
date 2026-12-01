@@ -104,6 +104,18 @@ void draw_texture_2d(RenderTexture texture, float x, float y, float width, float
     (void)height;
 }
 
+void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a)
+{
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
+    (void)r;
+    (void)g;
+    (void)b;
+    (void)a;
+}
+
 void render_draw_font_quads_2d(
     RenderTexture font_texture, const FontQuad* quads, int count, float r, float g, float b, float a
 )
@@ -900,6 +912,12 @@ void draw_texture_2d(RenderTexture texture, float x, float y, float width, float
     if (!rb.initialized) return;
     // Textures are loaded vertically flipped (stbi_set_flip_vertically_on_load(1)), so v=1 is top.
     push_2d_quad((GLuint)texture, 0, 1.0f, 1.0f, 1.0f, 1.0f, x, y, x + width, y + height, 0.0f, 1.0f, 1.0f, 0.0f);
+}
+
+void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a)
+{
+    if (!rb.initialized) return;
+    push_2d_quad(rb.white_texture, 1, r, g, b, a, x, y, x + width, y + height, 0.0f, 0.0f, 1.0f, 1.0f);
 }
 
 void render_draw_font_quads_2d(

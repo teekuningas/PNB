@@ -143,22 +143,18 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
 
     return 1;
 }
-void draw_game_frame(
-    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, int paused, double alpha
-)
+void draw_game_frame(const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha)
 {
     // players and ball are the building blocks of all the action on the screen.
-    if (!paused) {
 #ifndef NO_RENDER
-        draw_player_renderer(match, scoreboard, players, alpha);
-        draw_ball(&(match->ball), alpha);
+    draw_player_renderer(match, scoreboard, players, alpha);
+    draw_ball(&(match->ball), alpha);
 #else
-        (void)match;
-        (void)scoreboard;
-        (void)players;
-        (void)alpha;
+    (void)match;
+    (void)scoreboard;
+    (void)players;
+    (void)alpha;
 #endif
-    }
 }
 int clean_game_frame(void)
 {

@@ -1,6 +1,8 @@
 #ifndef CUP_H
 #define CUP_H
 
+#include "team_data.h"
+
 typedef int TeamID;
 
 #define CUP_MATCH_NO_WINNER ((TeamID) - 1)
@@ -39,5 +41,12 @@ int cup_get_user_match_index(const Cup* cup);
 // Day/schedule helpers
 void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, int* out_count);
 void cup_advance_to_next_match_day(Cup* cup);
+
+// Team rating and rating-weighted AI Cup match simulation helpers (pure).
+void cup_team_stat_averages(const TeamData* team, float* out_avg_speed, float* out_avg_power);
+float cup_team_win_probability(const TeamData* team_a, const TeamData* team_b);
+TeamID cup_simulate_ai_match(
+    TeamID team_a_id, TeamID team_b_id, const TeamData* team_data, int num_teams, unsigned int* rng_seed
+);
 
 #endif /* CUP_H */

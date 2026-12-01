@@ -12,9 +12,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm);
 // One tick of the game, unless it is paused. Returns 1 if it ticked — the screen's clocks advance with the
 // game and not with the screen, and only the tick knows whether it ran.
 int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo);
-void draw_game_frame(
-    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, int paused, double alpha
-);
+void draw_game_frame(const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha);
 int clean_game_frame(void);
 
 #endif /* GAME_FRAME_H */

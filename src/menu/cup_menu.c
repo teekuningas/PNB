@@ -11,7 +11,6 @@
 #include "menu_helpers.h"
 #include "cup.h"
 #include "platform.h"
-#include "rng.h"
 
 static void save_cup(StateInfo* stateInfo, int slot);
 static void load_cup(StateInfo* stateInfo, int slot);
@@ -139,8 +138,9 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
         } else {
             for (int i = 0; i < match_count; i++) {
                 const CupMatch* match = &stateInfo->cup->matches[match_indices[i]];
-                int team_a_wins = seeded_rand(rng_seed, 2);
-                TeamID winner = team_a_wins ? match->team_a_id : match->team_b_id;
+                TeamID winner = cup_simulate_ai_match(
+                    match->team_a_id, match->team_b_id, stateInfo->team_data, stateInfo->num_teams, rng_seed
+                );
                 cup_update_match_result(stateInfo->cup, match_indices[i], winner);
             }
             cup_advance_to_next_match_day(stateInfo->cup);
@@ -358,6 +358,7 @@ static void draw_screen_initial(const CupInitialState* initialState, const Cup* 
     float arrow_x = center_x + max_w * 0.5f + 35.0f;
     float arrow_y = menu_start_y + (float)initialState->pointer * menu_spacing - (arrow_size - menu_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
 static void
@@ -400,6 +401,7 @@ draw_screen_ongoing(const CupOngoingState* ongoingState, const Cup* cup, const T
     float arrow_x = center_x + max_w * 0.5f + 35.0f;
     float arrow_y = menu_start_y + (float)ongoingState->pointer * menu_spacing - (arrow_size - menu_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
 static void
@@ -423,6 +425,16 @@ draw_screen_new_cup(const CupNewState* newCupState, const TeamData* team_data, i
             float w = get_text_width_2d(name, (unsigned int)strlen(name), menu_fontsize);
             if (w > max_w) max_w = w;
         }
+        if (newCupState->pointer >= 0 && newCupState->pointer < num_teams) {
+            float avg_speed = 0.0f;
+            float avg_power = 0.0f;
+            cup_team_stat_averages(&team_data[newCupState->pointer], &avg_speed, &avg_power);
+            char rating_buf[96];
+            snprintf(rating_buf, sizeof(rating_buf), i18n_get(STR_TEAM_RATING_FMT), avg_speed, avg_power);
+            draw_text_2d_fit(
+                rating_buf, center_x, VIRTUAL_HEIGHT * 0.84f, VIRTUAL_WIDTH - 160.0f, 32.0f, TEXT_ALIGN_CENTER
+            );
+        }
     } else if (newCupState->new_cup_stage == NEW_CUP_STAGE_WINS_TO_ADVANCE) {
         draw_text_2d(i18n_get(STR_CUP_WINS_TO_ADVANCE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
         const char* opts[3] = {i18n_get(STR_NUM_ONE), i18n_get(STR_NUM_TWO), i18n_get(STR_NUM_THREE)};
@@ -442,51 +454,84 @@ draw_screen_new_cup(const CupNewState* newCupState, const TeamData* team_data, i
     float arrow_x = center_x + max_w * 0.5f + 35.0f;
     float arrow_y = menu_start_y + (float)newCupState->pointer * menu_spacing - (arrow_size - menu_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
+}
+
+static int cup_match_slot_indices(int match_index, int* out_slot_a, int* out_slot_b)
+{
+    if (match_index == 0) {
+        *out_slot_a = 12;
+        *out_slot_b = 13;
+        return 1;
+    }
+    if (match_index >= 1 && match_index <= 2) {
+        *out_slot_a = 8 + (match_index - 1) * 2;
+        *out_slot_b = 9 + (match_index - 1) * 2;
+        return 1;
+    }
+    if (match_index >= 3 && match_index <= 6) {
+        *out_slot_a = (match_index - 3) * 2;
+        *out_slot_b = (match_index - 3) * 2 + 1;
+        return 1;
+    }
+    return 0;
 }
 
 static void draw_screen_view_tree(
-    const CupViewTreeState* viewTreeState, const Cup* cup, const TeamData* team_data, ResourceManager* rm
+    const CupViewTreeState* viewTreeState, const Cup* cup, const TeamData* team_data, int num_teams, ResourceManager* rm
 )
 {
+    const float center_x = VIRTUAL_WIDTH * 0.5f;
     const float text_size = 24.0f;
     const float slot_width = VIRTUAL_WIDTH * 0.22f;
     const float slot_height = VIRTUAL_HEIGHT * 0.12f;
     const float slot_name_max_width = slot_width * 0.65f;
     const RenderTexture slot_texture = resource_manager_get_texture(rm, "data/textures/cup_tree_slot.tga");
 
+    draw_text_2d(i18n_get(STR_CUP_TREE_TITLE), center_x, VIRTUAL_HEIGHT * 0.035f, 52.0f, TEXT_ALIGN_CENTER);
+
     if (cup == NULL) {
-        draw_text_2d(i18n_get(STR_CUP_NO_CUP), VIRTUAL_WIDTH / 2.0f, VIRTUAL_HEIGHT / 2.0f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_CUP_NO_CUP), center_x, VIRTUAL_HEIGHT * 0.5f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
         return;
     }
 
     // 8-team tournament bracket: 14 slots (0-7 QF, 8-11 SF, 12-13 Final)
     // Match indices follow binary heap ordering (0 Final, 1-2 SF, 3-6 QF).
     int num_slots_to_draw = cup->num_matches * 2;
+    if (num_slots_to_draw > SLOT_COUNT) num_slots_to_draw = SLOT_COUNT;
+
+    int slot_is_user[SLOT_COUNT] = {0};
+    for (int i = 0; i < cup->num_matches; i++) {
+        int slot_a_idx = -1, slot_b_idx = -1;
+        if (!cup_match_slot_indices(i, &slot_a_idx, &slot_b_idx)) continue;
+        if (cup->matches[i].team_a_id == cup->user_team_id && cup->user_team_id >= 0) {
+            slot_is_user[slot_a_idx] = 1;
+        }
+        if (cup->matches[i].team_b_id == cup->user_team_id && cup->user_team_id >= 0) {
+            slot_is_user[slot_b_idx] = 1;
+        }
+    }
 
     for (int i = 0; i < num_slots_to_draw; i++) {
         float x = (viewTreeState->tree_coordinates[i].x + 1.0f) / 2.0f * VIRTUAL_WIDTH - (slot_width / 2.0f);
         float y = (1.0f - viewTreeState->tree_coordinates[i].y) / 2.0f * VIRTUAL_HEIGHT - (slot_height / 2.0f);
         draw_texture_2d(slot_texture, x, y, slot_width, slot_height);
+        if (slot_is_user[i]) {
+            // Warm sunlit tint tucked cleanly inside the rounded black pill of cup_tree_slot.tga.
+            render_draw_rect_2d(
+                x + slot_width * 0.045f, y + slot_height * 0.33f, slot_width * 0.91f, slot_height * 0.34f, 1.0f, 0.94f,
+                0.45f, 0.72f
+            );
+        }
     }
 
     for (int i = 0; i < cup->num_matches; i++) {
         const CupMatch* match = &cup->matches[i];
+        int slot_a_idx = -1, slot_b_idx = -1;
+        if (!cup_match_slot_indices(i, &slot_a_idx, &slot_b_idx)) continue;
 
-        int slot_a_idx, slot_b_idx;
-        if (i == 0) {
-            slot_a_idx = 12;
-            slot_b_idx = 13;
-        } else if (i >= 1 && i <= 2) {
-            slot_a_idx = 8 + (i - 1) * 2;
-            slot_b_idx = 9 + (i - 1) * 2;
-        } else if (i >= 3 && i <= 6) {
-            slot_a_idx = (i - 3) * 2;
-            slot_b_idx = (i - 3) * 2 + 1;
-        } else {
-            continue;
-        }
-
-        if (match->team_a_id != -1) {
+        if (match->team_a_id >= 0 && match->team_a_id < num_teams) {
             float text_center_x = (viewTreeState->tree_coordinates[slot_a_idx].x + 1.0f) / 2.0f * VIRTUAL_WIDTH;
             float text_center_y = (1.0f - viewTreeState->tree_coordinates[slot_a_idx].y) / 2.0f * VIRTUAL_HEIGHT;
             float team_name_x = text_center_x - slot_width * 0.12f;
@@ -499,7 +544,7 @@ static void draw_screen_view_tree(
             float wins_x = text_center_x + slot_width * 0.35f;
             draw_text_2d(wins_str, wins_x, text_y, text_size, TEXT_ALIGN_LEFT);
         }
-        if (match->team_b_id != -1) {
+        if (match->team_b_id >= 0 && match->team_b_id < num_teams) {
             float text_center_x = (viewTreeState->tree_coordinates[slot_b_idx].x + 1.0f) / 2.0f * VIRTUAL_WIDTH;
             float text_center_y = (1.0f - viewTreeState->tree_coordinates[slot_b_idx].y) / 2.0f * VIRTUAL_HEIGHT;
             float team_name_x = text_center_x - slot_width * 0.12f;
@@ -513,6 +558,34 @@ static void draw_screen_view_tree(
             draw_text_2d(wins_str, wins_x, text_y, text_size, TEXT_ALIGN_LEFT);
         }
     }
+
+    // Champion banner in the open lower-center area below the semi-final slots once the final is decided.
+    TeamID champ_id = cup->matches[0].winner_id;
+    if (champ_id >= 0 && champ_id < num_teams) {
+        const float banner_w = 560.0f;
+        const float banner_h = 84.0f;
+        const float banner_x = center_x - banner_w * 0.5f;
+        const float banner_y = VIRTUAL_HEIGHT * 0.785f;
+        render_draw_rect_2d(
+            banner_x - 3.0f, banner_y - 3.0f, banner_w + 6.0f, banner_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f
+        );
+        render_draw_rect_2d(banner_x, banner_y, banner_w, banner_h, 0.96f, 0.94f, 0.56f, 0.95f);
+
+        char champ_buf[128];
+        snprintf(champ_buf, sizeof(champ_buf), i18n_get(STR_CUP_CHAMPION_BANNER_FMT), team_data[champ_id].name);
+        draw_text_2d_fit(champ_buf, center_x, banner_y + 20.0f, banner_w - 40.0f, 40.0f, TEXT_ALIGN_CENTER);
+    }
+
+    // Subtle legend swatch matching the highlighted pill interior.
+    if (cup->user_team_id >= 0 && cup->user_team_id < num_teams) {
+        const float swatch_x = 56.0f;
+        const float swatch_y = VIRTUAL_HEIGHT * 0.93f + 4.0f;
+        render_draw_rect_2d(swatch_x - 2.0f, swatch_y - 2.0f, 26.0f, 22.0f, 0.0f, 0.0f, 0.0f, 0.85f);
+        render_draw_rect_2d(swatch_x, swatch_y, 22.0f, 18.0f, 0.92f, 0.94f, 0.42f, 1.0f);
+        draw_text_2d(i18n_get(STR_CUP_YOUR_TEAM_TAG), swatch_x + 34.0f, VIRTUAL_HEIGHT * 0.93f, 24.0f, TEXT_ALIGN_LEFT);
+    }
+
+    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
 static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data)
@@ -555,6 +628,7 @@ static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data)
     char day_text[48];
     snprintf(day_text, sizeof(day_text), i18n_get(STR_CUP_DAY_FMT), cup->current_day + 1);
     draw_text_2d(day_text, center_x, title_y + 100.0f, 32.0f, TEXT_ALIGN_CENTER);
+    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
 static void draw_screen_load_or_save_cup(
@@ -615,26 +689,38 @@ static void draw_screen_load_or_save_cup(
     }
     float arrow_y = menu_start_y + (float)loadSaveState->pointer * menu_spacing - (arrow_size - main_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
-static void draw_screen_end_credits(const CreditsMenuState* creditsState, ResourceManager* rm)
+static void draw_screen_end_credits(
+    const CreditsMenuState* creditsState, const Cup* cup, const TeamData* team_data, int num_teams, ResourceManager* rm
+)
 {
     const float center_x = VIRTUAL_WIDTH / 2.0f;
-    const float title_y = VIRTUAL_HEIGHT * 0.1f;
+    const float title_y = VIRTUAL_HEIGHT * 0.08f;
     const float title_fontsize = 60.0f;
     const float text_fontsize = 30.0f;
 
-    const float trophy_size = VIRTUAL_WIDTH * 0.3f;
+    const float trophy_size = VIRTUAL_HEIGHT * 0.40f;
     const float trophy_x = center_x - trophy_size / 2.0f;
-    const float trophy_y = VIRTUAL_HEIGHT * 0.20f;
+    const float trophy_y = VIRTUAL_HEIGHT * 0.18f;
     draw_texture_2d(
         resource_manager_get_texture(rm, "data/textures/menu_trophy.tga"), trophy_x, trophy_y, trophy_size, trophy_size
     );
 
     draw_text_2d(i18n_get(STR_CUP_CHAMPION_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
+
+    if (cup != NULL && team_data != NULL && cup->matches[0].winner_id >= 0 && cup->matches[0].winner_id < num_teams) {
+        char champ_buf[128];
+        snprintf(champ_buf, sizeof(champ_buf), i18n_get(STR_CUP_WON_FMT), team_data[cup->matches[0].winner_id].name);
+        draw_text_2d_fit(champ_buf, center_x, VIRTUAL_HEIGHT * 0.63f, VIRTUAL_WIDTH - 160.0f, 52.0f, TEXT_ALIGN_CENTER);
+    }
+
     draw_text_2d(
-        i18n_get(STR_CUP_CREDITS), creditsState->credits_scroll_x, VIRTUAL_HEIGHT * 0.8f, text_fontsize, TEXT_ALIGN_LEFT
+        i18n_get(STR_CUP_CREDITS), creditsState->credits_scroll_x, VIRTUAL_HEIGHT * 0.80f, text_fontsize,
+        TEXT_ALIGN_LEFT
     );
+    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.92f);
 }
 
 // =============================================================================
@@ -797,7 +883,7 @@ void draw_cup_menu(
         draw_screen_new_cup(&cupMenuState->new_cup, team_data, num_teams, rm);
         break;
     case CUP_MENU_SCREEN_VIEW_TREE:
-        draw_screen_view_tree(&cupMenuState->view_tree, cup, team_data, rm);
+        draw_screen_view_tree(&cupMenuState->view_tree, cup, team_data, num_teams, rm);
         break;
     case CUP_MENU_SCREEN_VIEW_SCHEDULE:
         draw_screen_view_schedule(cup, team_data);
@@ -807,7 +893,7 @@ void draw_cup_menu(
         draw_screen_load_or_save_cup(&cupMenuState->load_save, cupMenuState->screen, cupMenuState, team_data, rm);
         break;
     case CUP_MENU_SCREEN_END_CREDITS:
-        draw_screen_end_credits(&cupMenuState->credits_menu, rm);
+        draw_screen_end_credits(&cupMenuState->credits_menu, cup, team_data, num_teams, rm);
         break;
     }
 }

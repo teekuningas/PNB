@@ -11,10 +11,12 @@
 #include "game_setup.h"
 #include "i18n.h"
 #include "input.h"
+#include "key_config.h"
 #include "loading_screen_menu.h"
 #include "main_menu.h"
 #include "sound.h"
 #include "state_validator.h"
+#include "version.h"
 
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data);
 static void app_draw(AppContext* app, double alpha);
@@ -63,7 +65,8 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     app->rng_seed = (unsigned int)time(NULL);
 
     state_validator_init(config->debug_state_path);
-    printf("PNB 1.5a3\n");
+    printf("PNB %s\n", PNB_VERSION);
+    key_config_load_active("data/controls.cfg");
 
     app->state_info.match = &app->match;
     app->state_info.client_input = &app->client_input;
