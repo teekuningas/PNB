@@ -149,18 +149,65 @@ int platform_get_save_path(char* result, size_t max_len, int slot)
     return 0;
 }
 
+int platform_get_debug_log_path(char* result, size_t max_len)
+{
+    if (result == NULL || max_len == 0) {
+        return 1;
+    }
+
+#ifdef __EMSCRIPTEN__
+    (void)result;
+    (void)max_len;
+    return 1;
+#elif defined(_WIN32)
+    char* homedir = getenv("USERPROFILE");
+    if (homedir == NULL) {
+        return 1;
+    }
+    int n = snprintf(
+        result, max_len, "%s%sAppData%sLocal%sPNB%sdebug.log", homedir, SEPARATOR, SEPARATOR, SEPARATOR, SEPARATOR
+    );
+    if (n < 0 || (size_t)n >= max_len) {
+        return 1;
+    }
+    return 0;
+#else
+    char* homedir = getenv("HOME");
+    if (homedir == NULL) {
+        return 1;
+    }
+    int n = snprintf(result, max_len, "%s%s.pnb%sdebug.log", homedir, SEPARATOR, SEPARATOR);
+    if (n < 0 || (size_t)n >= max_len) {
+        return 1;
+    }
+    return 0;
+#endif
+}
+
 void platform_sync_saves(void)
 {
 #ifdef __EMSCRIPTEN__
     /* clang-format off */
     EM_ASM({
-        if (typeof FS !== "undefined" && Module._pnb_idbfs_ready) {
+        if (typeof FS === "undefined" || !Module._pnb_idbfs_ready) return;
+        if (Module._pnb_sync_in_flight) {
+            Module._pnb_sync_pending = true;
+            return;
+        }
+        var flush = function() {
+            Module._pnb_sync_in_flight = true;
+            Module._pnb_sync_pending = false;
             FS.syncfs(false, function(err) {
+                Module._pnb_sync_in_flight = false;
                 if (err) {
                     console.warn("PNB: failed to persist saves to IndexedDB:", err);
                 }
+                if (Module._pnb_sync_pending) {
+                    flush();
+                }
             });
-        }
+        };
+        flush();
     });
     /* clang-format on */
 #endif

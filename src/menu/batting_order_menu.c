@@ -24,6 +24,27 @@ static int is_valid_batting_order(const int* order)
     return 1;
 }
 
+static void copy_utf8_safe(char* dst, size_t dst_size, const char* src)
+{
+    if (dst == NULL || dst_size == 0) return;
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t len = strlen(src);
+    if (len < dst_size) {
+        memcpy(dst, src, len + 1);
+        return;
+    }
+    size_t cut = dst_size - 1;
+    // Step back past any incomplete multi-byte UTF-8 sequence at the truncation boundary.
+    while (cut > 0 && ((unsigned char)src[cut] & 0xC0u) == 0x80u) {
+        cut--;
+    }
+    memcpy(dst, src, cut);
+    dst[cut] = '\0';
+}
+
 void init_batting_order_state(
     BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo, const int* initial_order
 )
@@ -36,10 +57,9 @@ void init_batting_order_state(
     int use_custom = is_valid_batting_order(initial_order);
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         state->batting_order[i] = use_custom ? initial_order[i] : i;
-        strncpy(
-            state->players[i].name, stateInfo->team_data[team_index].players[i].name, sizeof(state->players[i].name) - 1
+        copy_utf8_safe(
+            state->players[i].name, sizeof(state->players[i].name), stateInfo->team_data[team_index].players[i].name
         );
-        state->players[i].name[sizeof(state->players[i].name) - 1] = '\0';
         state->players[i].speed = stateInfo->team_data[team_index].players[i].speed;
         state->players[i].power = stateInfo->team_data[team_index].players[i].power;
     }
@@ -101,12 +121,12 @@ void draw_batting_order_menu(
     ResourceManager* rm
 )
 {
-    if (state->player_control == 2) { // AI, so nothing is drawn
-        return;
-    }
-
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
+
+    if (state->player_control == 2) { // AI auto-advances on the next tick; keep backdrop instead of flashing black
+        return;
+    }
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.05f;
@@ -134,7 +154,7 @@ void draw_batting_order_menu(
     } else {
         snprintf(subtitle, sizeof(subtitle), "%s", slot_label);
     }
-    draw_text_2d(subtitle, center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 120.0f, subtitle_size, TEXT_ALIGN_CENTER);
 
     draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT);
     draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);

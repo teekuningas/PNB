@@ -9,6 +9,7 @@
 #include "intents.h"
 #include "scenario_builder.h"
 #include "simulate.h"
+#include "state_validator.h"
 #include "test_helpers.h"
 #include "world.h"
 
@@ -380,5 +381,89 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+// §20 / §30: Leading runner A on 1st + arriving batter B both WOUND_MARKED during catch evaluation,
+// followed by a legal tactical drop, must cleanly unwind shared safety and displace A per §20(1)
+// without triggering a state_validator Invariant 1b failure.
+int test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+
+    // Runner 0 starts safe ON_BASE at 1st (holding BASE_FIRST safety); Batter 1 starts at home.
+    place_runner_at_base(ctx, 0, BASE_FIRST, 0.0f);
+    setup_batter_at_home(ctx, 1);
+    move_pitcher_away(ctx);
+
+    int fielder = 16;
+    Vector3D outfield = {0.0f, BALL_HEIGHT_WITH_PLAYER, -55.0f};
+    m->players[fielder].body.location = outfield;
+    m->players[fielder].body.home_location = outfield;
+    m->players[fielder].fielding.near_home = 0;
+
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+    ASSERT_EQ(BASE_FIRST, (int)r->referee.batting_players[0].current_safety_base, "runner 0 starts safe on 1st");
+
+    // Runner 0 leads off 1st (keeping BASE_FIRST safety) while Batter 1 runs toward 1st on a fly ball.
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    m->players[0].batting.presence.state = PLAYER_STATE_LEADING;
+    m->players[1].batting.presence.base_id = BASE_FIRST;
+    m->players[1].batting.presence.state = PLAYER_STATE_RUNNING;
+    m->ball.holder = fielder;
+    m->ball.location = outfield;
+    m->catching.controlled_fielder = fielder;
+    m->events.catch_made = 1;
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(1, r->referee.wounding_evaluation_active, "koppi evaluation active");
+    ASSERT_EQ(PLAYER_STATUS_WOUND_MARKED, (int)r->referee.batting_players[0].status, "leading runner 0 WOUND_MARKED");
+    ASSERT_EQ(PLAYER_STATUS_WOUND_MARKED, (int)r->referee.batting_players[1].status, "running batter 1 WOUND_MARKED");
+    ASSERT_EQ(BASE_FIRST, (int)r->referee.batting_players[0].current_safety_base, "runner 0 still holds BASE_FIRST");
+
+    // Batter 1 arrives ON_BASE at BASE_FIRST during the evaluation window while Runner 0 stays LEADING.
+    m->players[1].batting.presence.state = PLAYER_STATE_ON_BASE;
+    m->players[1].body.location = ctx->state->field_positions->first_base_run;
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(
+        BASE_FIRST, (int)r->referee.batting_players[0].current_safety_base,
+        "runner 0 still holds BASE_FIRST while catch is under evaluation"
+    );
+    ASSERT_EQ(
+        BASE_FIRST, (int)r->referee.batting_players[1].current_safety_base,
+        "arriving batter 1 temporarily shares BASE_FIRST during wounding evaluation"
+    );
+
+    // Fielder drops the ball within the 0.5 s window -> hits ground -> unwounds both runners cleanly.
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_DROP_BALL});
+    state_validator_set_active(1);
+    int unwound = 0;
+    for (int f = 0; f < 60; f++) {
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(
+            1, state_validator_check(ctx->state), "state_validator must stay green through tactical drop unwound"
+        );
+        if (r->referee.wounding_evaluation_active == 0) {
+            unwound = 1;
+            break;
+        }
+    }
+    state_validator_set_active(0);
+    ASSERT_EQ(1, unwound, "tactical drop unwound evaluation");
+    ASSERT_EQ(PLAYER_STATUS_ACTIVE, (int)r->referee.batting_players[0].status, "runner 0 returns to ACTIVE");
+    ASSERT_EQ(PLAYER_STATUS_ACTIVE, (int)r->referee.batting_players[1].status, "batter 1 returns to ACTIVE");
+    ASSERT_EQ(
+        BASE_FIRST, (int)r->referee.batting_players[1].current_safety_base,
+        "§20(1): arriving batter 1 holds BASE_FIRST safety"
+    );
+    ASSERT(
+        r->referee.batting_players[0].current_safety_base != BASE_FIRST,
+        "§20(1): prior occupant runner 0 is cleanly displaced from BASE_FIRST"
+    );
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

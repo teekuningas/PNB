@@ -58,6 +58,10 @@ void update_main_menu(
         if (menuInfo->mode != MENU_ENTRY_GAME_OVER) {
             stateInfo->play_sound_effect = SOUND_MENU;
         }
+        // Swallow any key edge from the tick that triggered the screen transition so Period Summary
+        // and Game Over are never dismissed before rendering a single frame.
+        clear_released_keys(keyStates);
+        return;
     }
     switch (menuData->stage) {
     case MENU_STAGE_FRONT: {
@@ -128,6 +132,7 @@ void update_main_menu(
                     menuData->pending_game_setup.launch_type = GAME_LAUNCH_NEW;
                     launch_game_from_menu(stateInfo, &menuData->pending_game_setup, rng_seed);
                 }
+                menuInfo->mode = MENU_ENTRY_NORMAL;
             }
         }
         menuData->stage = next_stage;
@@ -188,6 +193,7 @@ void update_main_menu(
         next_stage = update_game_over_menu(stateInfo->game_conclusion, keyStates);
         if (next_stage != menuData->stage) {
             stateInfo->play_sound_effect = SOUND_MENU;
+            menuInfo->mode = MENU_ENTRY_NORMAL;
             if (next_stage == MENU_STAGE_CUP) {
                 if (stateInfo->game_conclusion->is_cup_game && stateInfo->cup != NULL) {
                     int winner_index = stateInfo->game_conclusion->winner;
@@ -214,17 +220,9 @@ void update_main_menu(
                     cup_advance_to_next_match_day(stateInfo->cup);
                 }
 
-                init_cup_menu(&menuData->cup_menu, stateInfo);
+                reset_menu_for_new_game(menuData, stateInfo);
 
                 if (stateInfo->cup != NULL) {
-                    menuData->cup_menu.screen = CUP_MENU_SCREEN_ONGOING;
-                    menuData->cup_menu.ongoing.pointer = 0;
-                    if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
-                        menuData->cup_menu.ongoing.rem = 3;
-                    } else {
-                        menuData->cup_menu.ongoing.rem = 5;
-                    }
-
                     int local_winner_index = stateInfo->game_conclusion->winner;
                     int winner_control = stateInfo->rules->scoreboard.teams[local_winner_index].control;
 
@@ -257,6 +255,7 @@ void update_main_menu(
             if (next_stage == MENU_STAGE_GO_TO_GAME) {
                 menuData->pending_game_setup.launch_type = GAME_LAUNCH_RETURN_HOMERUN_CONTEST;
                 launch_game_from_menu(stateInfo, &menuData->pending_game_setup, rng_seed);
+                menuInfo->mode = MENU_ENTRY_NORMAL;
             }
             menuData->stage = next_stage;
         }

@@ -367,29 +367,32 @@ static void update_wounding_logic(
             // Clear evaluation - players are safe!
             referee->wounding_evaluation_active = 0;
             referee->wounding_evaluation_timer = -1;
+            // Pass 1: §30 / §20(1) — before clearing wound statuses, find any arriving WOUND_MARKED
+            // runner sharing a base with another occupant (WOUND_MARKED_DOUBLE or a leading occupant
+            // also WOUND_MARKED) and clear the arriving runner's safety so update_safety_status
+            // (immediately below) re-processes them as a clean arrival and runs §20(1)/§42
+            // displacement on the occupant. Separate pass so slot order (i < j vs i > j) never matters.
             for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
                 if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED) {
-                    // §30 / §20(1): if this arriving runner was sharing a base with a
-                    // WOUND_MARKED_DOUBLE occupant while the catch was under evaluation, clear
-                    // their safety so update_safety_status (immediately below) re-processes them
-                    // as a clean arrival and runs standard §20(1)/§42 displacement on the occupant.
                     BaseID sharedBase = referee->batting_players[i].current_safety_base;
                     if (base_is_safe_haven(sharedBase) && game->players[i].batting.presence.base_id == sharedBase &&
                         (game->players[i].batting.presence.state == PLAYER_STATE_ON_BASE ||
                          game->players[i].batting.presence.state == PLAYER_STATE_AT_BAT)) {
                         for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
                             if (j != i && referee->batting_players[j].current_safety_base == sharedBase &&
-                                referee->batting_players[j].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
+                                (referee->batting_players[j].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE ||
+                                 referee->batting_players[j].status == PLAYER_STATUS_WOUND_MARKED)) {
                                 referee->batting_players[i].current_safety_base = BASE_NONE;
                                 break;
                             }
                         }
                     }
-                    referee->batting_players[i].status = PLAYER_STATUS_ACTIVE;
                 }
             }
+            // Pass 2: restore all marked players to ACTIVE.
             for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
+                if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED ||
+                    referee->batting_players[i].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
                     referee->batting_players[i].status = PLAYER_STATUS_ACTIVE;
                 }
             }
@@ -880,8 +883,9 @@ static void update_runs(
     }
 }
 
-static void update_strikes(HalfInningState* halfInningState, const GameEvents* events)
+static void update_strikes(const RefereeState* referee, HalfInningState* halfInningState, const GameEvents* events)
 {
+    if (play_has_ended(referee)) return;
     // 5. Strike Management
     // The referee is the sole authority on counting strikes based on physical events.
     if (events->ball_hit_by_bat || events->ball_missed_by_bat) {
@@ -904,8 +908,8 @@ static void strip_home_safety_on_strike_three(RefereeState* referee, const HalfI
 }
 
 static void update_pitch_resolution(
-    const MatchSession* game, HalfInningState* halfInningState, BetweenPitchState* betweenPitchState,
-    const GameEvents* events, GameEventType* announcement
+    const MatchSession* game, const RefereeState* referee, HalfInningState* halfInningState,
+    BetweenPitchState* betweenPitchState, const GameEvents* events, GameEventType* announcement
 )
 {
     // Check if a pitch has physically concluded (hit ground) while still logically active
@@ -915,12 +919,14 @@ static void update_pitch_resolution(
             // No swing: resolve by ball position (strike zone check)
             PitchResult result = determine_pitch_result(game->ball.location.x, PLATE_WIDTH);
 
-            if (result == PITCH_RESULT_STRIKE) {
-                halfInningState->strikes += 1;
-                *announcement = EVENT_STRIKE;
-            } else if (result == PITCH_RESULT_BALL) {
-                halfInningState->balls += 1;
-                *announcement = EVENT_BALL;
+            if (!play_has_ended(referee)) {
+                if (result == PITCH_RESULT_STRIKE) {
+                    halfInningState->strikes += 1;
+                    *announcement = EVENT_STRIKE;
+                } else if (result == PITCH_RESULT_BALL) {
+                    halfInningState->balls += 1;
+                    *announcement = EVENT_BALL;
+                }
             }
 
             betweenPitchState->pitch_result = result;
@@ -1499,8 +1505,8 @@ void update_referee(
         resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, announcement);
 
         // 4. Strikes & wrong-pitch resolutions (§8, §18(1), §23, §26, §28)
-        update_strikes(halfInningState, &game->events);
-        update_pitch_resolution(game, halfInningState, betweenPitchState, &game->events, announcement);
+        update_strikes(refereeState, halfInningState, &game->events);
+        update_pitch_resolution(game, refereeState, halfInningState, betweenPitchState, &game->events, announcement);
         strip_home_safety_on_strike_three(refereeState, halfInningState);
         if (update_contest_three_wrong_pitches(
                 game, refereeState, halfInningState, betweenPitchState, scoreboard, &game->events, announcement

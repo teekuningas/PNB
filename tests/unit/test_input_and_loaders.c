@@ -80,6 +80,12 @@ int test_platform_save_path_bounds(void)
 
     ASSERT_EQ(0, platform_get_save_path(buf, sizeof(buf), 2), "normal buffer succeeds");
     ASSERT(strstr(buf, "cup_2.xml") != NULL, "save path names slot file");
+
+    ASSERT_EQ(1, platform_get_debug_log_path(NULL, sizeof(buf)), "NULL debug log buffer rejected");
+    ASSERT_EQ(1, platform_get_debug_log_path(buf, 0), "zero-length debug log buffer rejected");
+    ASSERT_EQ(1, platform_get_debug_log_path(buf, 4), "undersized debug log buffer rejected");
+    ASSERT_EQ(0, platform_get_debug_log_path(buf, sizeof(buf)), "debug log path succeeds");
+    ASSERT(strstr(buf, "debug.log") != NULL, "debug log path names debug.log in user dir");
     return TEST_PASSED;
 }
 

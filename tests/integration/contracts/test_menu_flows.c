@@ -7,8 +7,10 @@
 #include "game_screen.h"
 #include "help_menu.h"
 #include "homerun_contest_menu.h"
+#include "hutunkeitto_menu.h"
 #include "i18n.h"
 #include "main_menu.h"
+#include "menu_helpers.h"
 #include "menu_types.h"
 #include "rules_state.h"
 #include "scenario_builder.h"
@@ -555,14 +557,23 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
 
     unsigned int rng = 42u;
     KeyStates ks = release_key(0, KEY_2);
-    // Tick 1: enters PERIOD_SUMMARY and immediately dismisses it -> BATTING_ORDER_1
+    // Tick 1: enters PERIOD_SUMMARY and swallows the stale release edge so it renders at least once
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(
+        MENU_STAGE_PERIOD_SUMMARY, (int)menu_data.stage,
+        "stale KEY_2 release on transition tick must not dismiss period summary unseen"
+    );
+    ASSERT_EQ(0, ks.released[0][KEY_2], "transition tick clears released keys");
+
+    // Tick 2: deliberate KEY_2 release dismisses PERIOD_SUMMARY -> BATTING_ORDER_1
+    ks = release_key(0, KEY_2);
     update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menu_data.stage, "period summary advances to BATTING_ORDER_1");
     for (int i = 0; i < 12; i++) {
         ASSERT_EQ(custom_t1[i], menu_data.batting_order.batting_order[i], "Team 1 custom Period 1 order preserved");
     }
 
-    // Tick 2: Pad 0 presses Continue (pointer == 0) -> BATTING_ORDER_2
+    // Tick 3: Pad 0 presses Continue (pointer == 0) -> BATTING_ORDER_2
     ks = release_key(0, KEY_2);
     update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)menu_data.stage, "Team 1 Continue advances to BATTING_ORDER_2");
@@ -571,5 +582,131 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
     }
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MenuData menu_data;
+    MenuInfo menu_info;
+    unsigned int rng = 1234u;
+
+    // 1. Quick Match GAME_OVER exit resets menuInfo.mode to MENU_ENTRY_NORMAL so Match #2 runs Hutunkeitto.
+    memset(&menu_data, 0, sizeof(menu_data));
+    menu_info.mode = MENU_ENTRY_GAME_OVER;
+    ctx->state->change_screen = 1;
+    ctx->state->game_conclusion->is_cup_game = 0;
+    ctx->state->game_conclusion->winner = 0;
+
+    KeyStates ks = release_key(0, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "frame 0 of GAME_OVER must not dismiss unseen");
+
+    ks = release_key(0, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_FRONT, (int)menu_data.stage, "GAME_OVER exits to Front menu");
+    ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Quick Match GAME_OVER resets menuInfo.mode");
+
+    // Verify a 2nd match's Batting Order 2 routes to HUTUNKEITTO, never straight to GO_TO_GAME.
+    BattingOrderState bo2;
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    init_batting_order_state(&bo2, 1, CONTROL_PLAYER_1, ctx->state, NULL);
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(
+        MENU_STAGE_HUTUNKEITTO,
+        (int)update_batting_order_menu(&bo2, &ks, MENU_STAGE_BATTING_ORDER_2, menu_info.mode, &setup),
+        "Match #2 must enter HUTUNKEITTO after GAME_OVER reset"
+    );
+
+    // 2. Cup Match GAME_OVER exit resets menuInfo.mode, clears stale plays_first, and initializes bracket coords.
+    TeamID team_ids[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+    ctx->state->cup = cup_create(8, 2, 0, 2, team_ids);
+    ASSERT_NOT_NULL(ctx->state->cup, "cup created");
+    ctx->state->rules->scoreboard.is_cup_game = 1;
+    ctx->state->rules->scoreboard.teams[0].value = 1;
+    ctx->state->rules->scoreboard.teams[1].value = 2;
+    ctx->state->rules->scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    ctx->state->rules->scoreboard.teams[1].control = CONTROL_AI;
+    ctx->state->currently_played_cup_match_index = cup_get_user_match_index(ctx->state->cup);
+    ctx->state->game_conclusion->is_cup_game = 1;
+    ctx->state->game_conclusion->winner = 0;
+
+    memset(&menu_data, 0, sizeof(menu_data));
+    menu_data.pending_game_setup.plays_first = 1;
+    menu_info.mode = MENU_ENTRY_GAME_OVER;
+    ctx->state->change_screen = 1;
+
+    ks = (KeyStates){0};
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "Cup GAME_OVER entered");
+
+    ks = release_key(0, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_CUP, (int)menu_data.stage, "Cup GAME_OVER exits to Cup menu");
+    ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Cup GAME_OVER resets menuInfo.mode");
+    ASSERT_EQ(0, menu_data.pending_game_setup.plays_first, "stale plays_first cleared on Cup GAME_OVER exit");
+    ASSERT(
+        menu_data.cup_menu.view_tree.tree_coordinates[0].x != 0.0f,
+        "reset_menu_for_new_game initializes Cup bracket coordinates"
+    );
+
+    cup_destroy(ctx->state->cup);
+    ctx->state->cup = NULL;
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
+{
+    HutunkeittoState st;
+    GameSetup setup;
+    unsigned int rng = 777u;
+
+    // 2P Hutunkeitto: advance to grip adjustment (state 3)
+    memset(&setup, 0, sizeof(setup));
+    init_hutunkeitto_state(&st);
+    KeyStates empty = {0};
+    for (int f = 0; f < 100 && st.state < 3; f++) {
+        update_hutunkeitto_menu(&st, &empty, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    }
+    ASSERT_EQ(3, st.state, "hutunkeitto reaches grip state 3");
+
+    // Pad 0 adjusts grip up, then locks ready; subsequent Up presses must not move a locked grip.
+    KeyStates hold_up = {0};
+    hold_up.down[0][KEY_UP] = 1;
+    update_hutunkeitto_menu(&st, &hold_up, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    int locked_scale = st.left_scale_count;
+    ASSERT(locked_scale > 0, "Pad 0 adjusts grip before Ready");
+
+    KeyStates p1_ready = release_key(0, KEY_2);
+    update_hutunkeitto_menu(&st, &p1_ready, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    ASSERT_EQ(1, st.left_ready, "Pad 0 Ready locks left_ready");
+    ASSERT_EQ(3, st.state, "still waiting for Pad 1 in 2P mode");
+
+    update_hutunkeitto_menu(&st, &hold_up, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    ASSERT_EQ(locked_scale, st.left_scale_count, "locked grip must not change while waiting for other player");
+
+    // Pad 1 confirms ready -> advances into bat climb (state 4) -> winner choice (state 6)
+    KeyStates p2_ready = release_key(1, KEY_2);
+    update_hutunkeitto_menu(&st, &p2_ready, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    ASSERT_EQ(4, st.state, "both players ready starts bat climb");
+
+    for (int f = 0; f < 2000 && st.state < 6; f++) {
+        update_hutunkeitto_menu(&st, &empty, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    }
+    ASSERT_EQ(6, st.state, "bat climb completes and opens winner side choice");
+
+    int winner_pad = (st.turn_count % 2 == 0) ? CONTROL_PLAYER_1 : CONTROL_PLAYER_2;
+    KeyStates choose_right = release_key(winner_pad, KEY_RIGHT);
+    update_hutunkeitto_menu(&st, &choose_right, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    ASSERT_EQ(1, st.pointer, "winner can toggle side choice with Right");
+
+    KeyStates confirm = release_key(winner_pad, KEY_2);
+    MenuStage next = update_hutunkeitto_menu(&st, &confirm, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    ASSERT_EQ(MENU_STAGE_GO_TO_GAME, (int)next, "confirming winner choice launches match");
+    ASSERT_EQ(1, setup.plays_first, "confirmed team choice written to setup.plays_first");
+
     return TEST_PASSED;
 }

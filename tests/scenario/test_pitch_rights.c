@@ -120,7 +120,7 @@ int test_pitch_rights_requires_home_base_home_round_trip(void)
     // Attempt to pitch WITHOUT Home -> Field Base -> Home: MUST be refused with RULE_PITCH_NEEDS_PITCH_RIGHTS!
     ASSERT_EQ(
         RULE_PITCH_NEEDS_PITCH_RIGHTS,
-        (int)pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).denied_by,
+        (int)pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).denied_by,
         "pitch_may_begin refuses with RULE_PITCH_NEEDS_PITCH_RIGHTS"
     );
     push_pitch(ctx, 0.5f, 0.0f);
@@ -226,7 +226,7 @@ int test_pitch_rights_earned_during_bunt_putout_survives_next_batter(void)
         "seating Batter 1 after completed Home -> 1st -> Home must keep GRANTED"
     );
     ASSERT_EQ(
-        1, pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed,
+        1, pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed,
         "pitching to Batter 1 is immediately allowed"
     );
 

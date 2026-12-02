@@ -223,6 +223,7 @@ typedef enum {
     RULE_PITCHER_OFF_THE_PLATE, // the pitcher has to be at the pitching plate
     RULE_PITCH_NOT_DURING_FREE_WALK_OFFER, // §26: the batting side has a free walk to answer first
     RULE_PITCH_BATTER_IS_A_RUNNER, // §18(1): three correct pitches spent — nobody is in the batting turn
+    RULE_PITCH_PLAY_STOPPED, // foul reset, half-inning end, or contest pair end is pending
     RULE_PITCH_AIM_NEEDS_A_WINDUP, // there is no pitch being wound up to aim
     RULE_THROW_NEEDS_BALL_IN_HAND, // you cannot throw what you are not holding
     RULE_THROW_TARGET_TOO_CLOSE, // the thrower is already standing on that base

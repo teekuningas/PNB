@@ -52,7 +52,7 @@ typedef enum {
     PERIOD_TRANSITION_NONE = 0, // Normal next-inning (no menu, just physical reset)
     PERIOD_TRANSITION_INTER_PERIOD, // Period 0→1 transition
     PERIOD_TRANSITION_SUPER_INNING, // Period 1→2 transition (super inning)
-    PERIOD_TRANSITION_HOMERUN_CONTEST, // Period 2→4 or round→round+2
+    PERIOD_TRANSITION_HOMERUN_CONTEST, // Period 2→4 or extra contest round (period += 1)
     PERIOD_TRANSITION_GAME_OVER // Game ended (winner stored separately)
 } PeriodTransitionType;
 

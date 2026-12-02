@@ -182,6 +182,7 @@ typedef struct {
 typedef struct {
     int pointer;
     int rem;
+    int save_failed;
 } CupLoadSaveState;
 
 typedef struct {

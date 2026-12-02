@@ -49,6 +49,23 @@
         #mobile-overlay {
             z-index: 20;
         }
+        #error-overlay {
+            z-index: 30;
+        }
+        #error-text {
+            white-space: pre-line;
+        }
+        .source-link {
+            position: fixed;
+            bottom: 14px;
+            font-size: 13px;
+            color: #8a8a8a;
+            text-decoration: none;
+        }
+        .source-link:hover {
+            color: #c8c8c8;
+            text-decoration: underline;
+        }
         .overlay.hidden {
             display: none;
         }
@@ -104,6 +121,7 @@
             <div id="progress-fill" class="progress-fill"></div>
         </div>
         <p id="status-text">Ladataan... / Loading...</p>
+        <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
     <div id="mobile-overlay" class="overlay hidden">
@@ -111,17 +129,21 @@
         <p>PNB vaatii näppäimistön. Avaa peli tietokoneella.</p>
         <p>PNB requires a keyboard. Please open the game on a desktop computer.</p>
         <button id="mobile-continue" class="btn" type="button">Jatka silti / Continue anyway</button>
+        <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
     <div id="quit-overlay" class="overlay hidden">
         <h1>P N B</h1>
         <p>Kiitos pelaamisesta! / Thanks for playing!</p>
         <button id="reload-btn" class="btn" type="button">Pelaa uudelleen / Play again</button>
+        <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
     <div id="error-overlay" class="overlay hidden">
         <h1>P N B</h1>
         <p id="error-text"></p>
+        <button id="error-reload-btn" class="btn" type="button">Lataa uudelleen / Reload</button>
+        <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
     <script>
@@ -163,6 +185,10 @@
                 window.location.reload();
             });
 
+            document.getElementById('error-reload-btn').addEventListener('click', function () {
+                window.location.reload();
+            });
+
             window.pnbOnCanvasVisible = function () {
                 loadingOverlay.classList.add('hidden');
                 if (mobileOverlay.classList.contains('hidden')) {
@@ -185,9 +211,11 @@
             };
 
             window.pnbOnError = function (msg) {
+                canvas.blur();
                 loadingOverlay.classList.add('hidden');
                 errorText.textContent = msg;
                 errorOverlay.classList.remove('hidden');
+                document.getElementById('error-reload-btn').focus();
             };
 
             window.Module = {

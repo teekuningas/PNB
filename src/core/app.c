@@ -14,6 +14,7 @@
 #include "key_config.h"
 #include "loading_screen_menu.h"
 #include "main_menu.h"
+#include "platform.h"
 #include "sound.h"
 #include "state_validator.h"
 #include "version.h"
@@ -27,14 +28,12 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
     memset(config, 0, sizeof(*config));
     config->fullscreen = 1;
     config->sound_enabled = 1;
-    // State debugging is ON by default on desktop: one 5 KB memcpy per pitch and a 0.5 MB history
-    // ring. Disabled by default on WebAssembly to avoid writing debug.log into browser memory.
-    // This default is app-level only — the test tiers set their own.
-#ifdef __EMSCRIPTEN__
+    // Invariant checking is ON by default on every platform (microseconds per tick, one 5 KB
+    // snapshot per pitch). Default desktop dumps go to the user-writable profile dir (~/.pnb or
+    // %USERPROFILE%\AppData\Local\PNB), never the game install directory; WebAssembly checks
+    // invariants and logs to console without writing a dump file.
+    config->debug_state_enabled = 1;
     config->debug_state_path = NULL;
-#else
-    config->debug_state_path = "debug.log";
-#endif
 
     fixture_parse_args(argc, argv, &config->fixture);
 
@@ -44,8 +43,10 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
         } else if (strcmp(argv[i], "--no-sound") == 0) {
             config->sound_enabled = 0;
         } else if (strcmp(argv[i], "--no-debug-state") == 0) {
+            config->debug_state_enabled = 0;
             config->debug_state_path = NULL;
         } else if (strcmp(argv[i], "--debug-state") == 0 && i + 1 < argc) {
+            config->debug_state_enabled = 1;
             config->debug_state_path = argv[++i];
         } else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
             Language parsed_lang;
@@ -69,7 +70,21 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     // starting a match splits independent children off it for the engine and AI controller.
     app->rng_seed = (unsigned int)time(NULL);
 
-    state_validator_init(config->debug_state_path);
+    if (!config->debug_state_enabled) {
+        state_validator_init(NULL);
+    } else if (config->debug_state_path != NULL) {
+        state_validator_init(config->debug_state_path);
+    } else {
+        char default_debug_path[PATH_MAX];
+        if (platform_ensure_save_dir() == 0 &&
+            platform_get_debug_log_path(default_debug_path, sizeof(default_debug_path)) == 0) {
+            state_validator_init(default_debug_path);
+        } else {
+            // Unwritable user dir or WebAssembly: keep invariant checks active with console diagnostics only.
+            state_validator_init(NULL);
+            state_validator_set_active(1);
+        }
+    }
     printf("PNB %s\n", PNB_VERSION);
     key_config_load_active("data/controls.cfg");
 

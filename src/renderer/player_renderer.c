@@ -75,10 +75,11 @@ static RenderTexture select_player_texture(const Scoreboard* scoreboard, int sid
     int batting_team = get_batting_team_index(scoreboard);
     int actual_team = (side + batting_team) % 2;
     int team_idx = scoreboard->teams[actual_team].value - 1;
-    if (team_idx < 0 || team_idx >= TEAM_TEXTURE_COUNT) {
+    if (team_idx < 0) {
         return RENDER_INVALID_TEXTURE;
     }
-    return (joker == 0) ? player_assets.team_regular[team_idx] : player_assets.team_joker[team_idx];
+    int tex_slot = team_idx % TEAM_TEXTURE_COUNT;
+    return (joker == 0) ? player_assets.team_regular[tex_slot] : player_assets.team_joker[tex_slot];
 }
 
 static RenderTexture select_marker_texture(const Scoreboard* scoreboard, int side)

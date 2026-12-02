@@ -38,10 +38,23 @@ jobs:
           rm -rf PNB "PNB-${TAG}.zip"
           mkdir -p PNB
           cp ./PNB.exe PNB/
-          cp ./LICENSE PNB/
+          cp ./LICENSE ./COPYING ./README.md PNB/
           cp -r ./data PNB/
-          ldd ./PNB.exe | awk -v prefix="$(printf '%s' "${MSYSTEM_PREFIX}/bin/" | tr '[:upper:]' '[:lower:]')" 'index(tolower($3), prefix) == 1 {print $3}' | xargs -r cp -t PNB/
+          if ldd ./PNB.exe | grep -qi "not found"; then
+            echo "ERROR: Unresolved DLL dependency in PNB.exe:" >&2
+            ldd ./PNB.exe >&2
+            exit 1
+          fi
+          DLLS=$(ldd ./PNB.exe | awk -v prefix="$(printf '%s' "${MSYSTEM_PREFIX}/bin/" | tr '[:upper:]' '[:lower:]')" 'index(tolower($3), prefix) == 1 {print $3}')
+          if [ -z "$DLLS" ]; then
+            echo "ERROR: No MSYS2 runtime DLLs detected by ldd for PNB.exe" >&2
+            ldd ./PNB.exe >&2
+            exit 1
+          fi
+          printf '%s\n' "$DLLS" | xargs -r cp -t PNB/
           test -s PNB/PNB.exe
+          test -s PNB/COPYING
+          test -s PNB/README.md
           test -s PNB/data/teams.xml
           ls -la PNB/
           zip -r "PNB-${TAG}.zip" PNB
@@ -56,7 +69,7 @@ jobs:
             gh release upload $tag "PNB-$tag.zip" --clobber
           } else {
             $args = @("release", "create", $tag, "PNB-$tag.zip", "--title", "Release $tag", "--generate-notes")
-            if ($tag -match '[a-zA-Z]') {
+            if ($tag -notmatch '^v?[0-9]+(\.[0-9]+)*$') {
               $args += "--prerelease"
             }
             gh @args

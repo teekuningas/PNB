@@ -13,7 +13,7 @@
 #include "platform.h"
 #include "rng.h"
 
-static void save_cup(StateInfo* stateInfo, int slot);
+static int save_cup(StateInfo* stateInfo, int slot);
 static int load_cup(StateInfo* stateInfo, int slot);
 static void scan_save_slots(CupMenuState* cupMenuState, int num_teams);
 
@@ -172,6 +172,7 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
         cupMenuState->screen = CUP_MENU_SCREEN_SAVE_CUP;
         cupMenuState->load_save.pointer = 0;
         cupMenuState->load_save.rem = 5;
+        cupMenuState->load_save.save_failed = 0;
         scan_save_slots(cupMenuState, stateInfo->num_teams);
     } else if (cupMenuState->ongoing.pointer == 4) {
         return MENU_STAGE_FRONT;
@@ -301,14 +302,17 @@ static MenuStage update_screen_save_cup(CupMenuState* cupMenuState, StateInfo* s
         cupMenuState->ongoing.pointer = 3;
         cupMenuState->ongoing.rem =
             (stateInfo->cup != NULL && stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
+        cupMenuState->load_save.save_failed = 0;
     } else if (keyStates->released[0][KEY_2]) {
-        save_cup(stateInfo, cupMenuState->load_save.pointer);
+        cupMenuState->load_save.save_failed = !save_cup(stateInfo, cupMenuState->load_save.pointer);
         scan_save_slots(cupMenuState, stateInfo->num_teams);
     } else if (keyStates->released[0][KEY_DOWN]) {
         cupMenuState->load_save.pointer = (cupMenuState->load_save.pointer + 1) % cupMenuState->load_save.rem;
+        cupMenuState->load_save.save_failed = 0;
     } else if (keyStates->released[0][KEY_UP]) {
         cupMenuState->load_save.pointer =
             (cupMenuState->load_save.pointer - 1 + cupMenuState->load_save.rem) % cupMenuState->load_save.rem;
+        cupMenuState->load_save.save_failed = 0;
     }
     return MENU_STAGE_CUP;
 }
@@ -450,8 +454,12 @@ draw_screen_new_cup(const CupNewState* newCupState, const TeamData* team_data, i
         draw_text_2d(i18n_get(STR_CUP_SELECT_TEAM), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
         for (int i = 0; i < num_teams; i++) {
             const char* name = team_data[i].name;
-            draw_text_2d(name, center_x, menu_start_y + (float)i * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);
+            draw_text_2d_fit(
+                name, center_x, menu_start_y + (float)i * menu_spacing, VIRTUAL_WIDTH * 0.6f, menu_fontsize,
+                TEXT_ALIGN_CENTER
+            );
             float w = get_text_width_2d(name, (unsigned int)strlen(name), menu_fontsize);
+            if (w > VIRTUAL_WIDTH * 0.6f) w = VIRTUAL_WIDTH * 0.6f;
             if (w > max_w) max_w = w;
         }
         if (newCupState->pointer >= 0 && newCupState->pointer < num_teams) {
@@ -635,6 +643,12 @@ static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data,
         return;
     }
 
+    if (cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
+        draw_text_2d(i18n_get(STR_CUP_FINISHED), center_x, VIRTUAL_HEIGHT / 2.0f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
+        return;
+    }
+
     int match_indices[CUP_MAX_DAY_MATCHES];
     int count = 0;
     cup_get_matches_for_day(cup, cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &count);
@@ -644,14 +658,14 @@ static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data,
         if (team_data != NULL && match->team_a_id >= 0 && match->team_a_id < num_teams && match->team_b_id >= 0 &&
             match->team_b_id < num_teams) {
             float current_y = list_start_y + (float)i * list_spacing;
-            draw_text_2d(
-                team_data[match->team_a_id].name, center_x - team_name_offset, current_y, text_fontsize,
-                TEXT_ALIGN_CENTER
+            draw_text_2d_fit(
+                team_data[match->team_a_id].name, center_x - team_name_offset, current_y, VIRTUAL_WIDTH * 0.34f,
+                text_fontsize, TEXT_ALIGN_CENTER
             );
             draw_text_2d("-", center_x, current_y, text_fontsize, TEXT_ALIGN_CENTER);
-            draw_text_2d(
-                team_data[match->team_b_id].name, center_x + team_name_offset, current_y, text_fontsize,
-                TEXT_ALIGN_CENTER
+            draw_text_2d_fit(
+                team_data[match->team_b_id].name, center_x + team_name_offset, current_y, VIRTUAL_WIDTH * 0.34f,
+                text_fontsize, TEXT_ALIGN_CENTER
             );
         }
     }
@@ -689,8 +703,9 @@ static void draw_screen_load_or_save_cup(
         if (slot_info->exists && team_data != NULL && slot_info->user_team_id >= 0 &&
             slot_info->user_team_id < num_teams) {
             const char* team_name = team_data[slot_info->user_team_id].name;
-            draw_text_2d(team_name, center_x, current_y, main_fontsize, TEXT_ALIGN_CENTER);
+            draw_text_2d_fit(team_name, center_x, current_y, VIRTUAL_WIDTH * 0.65f, main_fontsize, TEXT_ALIGN_CENTER);
             float w = get_text_width_2d(team_name, (unsigned int)strlen(team_name), main_fontsize);
+            if (w > VIRTUAL_WIDTH * 0.65f) w = VIRTUAL_WIDTH * 0.65f;
             if (w > max_slot_w) max_slot_w = w;
 
             char details[128];
@@ -704,8 +719,12 @@ static void draw_screen_load_or_save_cup(
             } else {
                 snprintf(details, sizeof(details), i18n_get(STR_CUP_SLOT_IN_PROGRESS_FMT), slot_info->current_day + 1);
             }
-            draw_text_2d(details, center_x, current_y + main_fontsize * 1.2f, detail_fontsize, TEXT_ALIGN_CENTER);
+            draw_text_2d_fit(
+                details, center_x, current_y + main_fontsize * 1.2f, VIRTUAL_WIDTH * 0.72f, detail_fontsize,
+                TEXT_ALIGN_CENTER
+            );
             float dw = get_text_width_2d(details, (unsigned int)strlen(details), detail_fontsize);
+            if (dw > VIRTUAL_WIDTH * 0.72f) dw = VIRTUAL_WIDTH * 0.72f;
             if (dw > max_slot_w) max_slot_w = dw;
         } else {
             const char* empty_label = i18n_get(STR_CUP_EMPTY_SLOT);
@@ -721,6 +740,12 @@ static void draw_screen_load_or_save_cup(
     }
     float arrow_y = menu_start_y + (float)loadSaveState->pointer * menu_spacing - (arrow_size - main_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+    if (screen == CUP_MENU_SCREEN_SAVE_CUP && loadSaveState->save_failed) {
+        draw_text_2d_fit(
+            i18n_get(STR_CUP_SAVE_FAILED), center_x, VIRTUAL_HEIGHT * 0.875f, VIRTUAL_WIDTH - 120.0f, 28.0f,
+            TEXT_ALIGN_CENTER
+        );
+    }
     draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
@@ -797,29 +822,31 @@ static void scan_save_slots(CupMenuState* cupMenuState, int num_teams)
     }
 }
 
-static void save_cup(StateInfo* stateInfo, int slot)
+static int save_cup(StateInfo* stateInfo, int slot)
 {
     if (stateInfo->cup == NULL) {
         printf("No cup in progress to save.\n");
-        return;
+        return 0;
     }
 
     if (platform_ensure_save_dir() != 0) {
         fprintf(stderr, "Error: Could not create save directory.\n");
-        return;
+        return 0;
     }
 
     char filename[PATH_MAX];
     if (platform_get_save_path(filename, sizeof(filename), slot) != 0) {
         fprintf(stderr, "Error: Could not get save path.\n");
-        return;
+        return 0;
     }
 
     if (cup_save(stateInfo->cup, filename) == 0) {
         platform_sync_saves();
         printf("Cup saved to slot %d (%s).\n", slot, filename);
+        return 1;
     } else {
         printf("Failed to save cup to slot %d.\n", slot);
+        return 0;
     }
 }
 

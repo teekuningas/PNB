@@ -19,17 +19,21 @@
 #define AI_PITCH_DELAY 150
 
 static void update_ai_pitching(
-    const MatchSession* match, const HalfInningState* halfInningState, AIControllerState* aiController,
-    IntentChannel* channel
+    const MatchSession* match, const RefereeState* referee, const HalfInningState* halfInningState,
+    AIControllerState* aiController, IntentChannel* channel
 )
 {
     int pitcherIndex = match->fielding_posts.baseman[0];
+    const int playStopped =
+        (referee->foul_state != FOUL_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE ||
+         referee->next_pair_state != HR_PAIR_STATE_NONE);
 
-    // Try to pitch when: the pitcher holds the ball at home, §24 pitch rights are granted, no
-    // catching action is in progress, no pitch is already going, the batter has had a moment to
-    // settle, and the fielders are home. The AI then DECLARES the pitch's two values directly — no
-    // meter to puppeteer, no lock machine to mirror. The engine owns the windup + release.
-    if (pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
+    // Try to pitch when: the pitcher holds the ball at home, play is not stopped for a pending
+    // reset, §24 pitch rights are granted, no catching action is in progress, no pitch is already
+    // going, the batter has had a moment to settle, and the fielders are home. The AI then DECLARES
+    // the pitch's two values directly — no meter to puppeteer, no lock machine to mirror. The engine
+    // owns the windup + release.
+    if (!playStopped && pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
         match->players[pitcherIndex].fielding.near_home == 1 && halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED &&
         match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
         aiController->batter_ready_timer > AI_PITCH_DELAY) {
@@ -61,7 +65,7 @@ static void update_ai_pitching(
     // batter_ready_timer: the AI's pre-pitch pause clock (counts up while the pitcher holds the ball
     // with pitch rights granted and a ready batter; reset otherwise — including during a pickoff
     // throw — so a batter never gets quick-pitched on the frame the return throw lands).
-    const int canSettle = pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
+    const int canSettle = !playStopped && pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
                           batter_stands_ready(&match->at_bat) && halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED;
     if (canSettle && aiController->batter_ready_timer == -1) {
         aiController->batter_ready_timer = 0;
@@ -155,7 +159,7 @@ void update_catching_ai(
 )
 {
     // Update AI pitching
-    update_ai_pitching(match, &rules->half_inning, aiController, channel);
+    update_ai_pitching(match, &rules->referee, &rules->half_inning, aiController, channel);
 
     // (The throw no longer needs an AI-side "finish throwing" step: the engine owns the windup and
     // releases the ball when it completes. throwStage / AI_THROW_LOCK / the meter-watch / the

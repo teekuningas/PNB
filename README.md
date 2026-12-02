@@ -4,7 +4,10 @@ Suomalaista pesäpalloa tietokoneella vuodesta 2013. Pelissä voi pelata yksitt�
 
 ## Pelaaminen
 
-Lataa uusin julkaisu tämän GitHub-sivun **Releases**-osiosta. Pura paketti ja käynnistä `PNB.exe`. Pelin päävalikon **Ohjeet**-osiosta löydät ohjeet lyömiseen, etenemiseen, syöttämiseen ja ulkopeliin.
+- **Windows:** Lataa uusin julkaisu tämän GitHub-sivun **Releases**-osiosta, pura paketti ja käynnistä `PNB.exe`.
+- **Linux / NixOS (Nix flakes):** Aja suoraan komennolla `nix run github:teekuningas/PNB` tai asenna pysyvästi komennolla `nix profile install github:teekuningas/PNB` (käynnistyy komennolla `pnb`).
+
+Pelin päävalikon **Ohjeet**-osiosta löydät ohjeet lyömiseen, etenemiseen, syöttämiseen ja ulkopeliin.
 
 ### Oletusnäppäimet
 
@@ -30,7 +33,10 @@ PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game, in development sin
 
 ### Playing
 
-Download the latest build from the **Releases** section on this GitHub page, unzip it, and run `PNB.exe`. Full instructions for batting, running, pitching, and fielding are built into the **Help** menu.
+- **Windows:** Download the latest build from the **Releases** section on GitHub (`https://github.com/teekuningas/PNB`), unzip it, and run `PNB.exe`.
+- **Linux / NixOS (Nix flakes):** Run directly with `nix run github:teekuningas/PNB`, or install into your profile with `nix profile install github:teekuningas/PNB` (then run `pnb`).
+
+Full instructions for batting, running, pitching, and fielding are built into the **Help** menu.
 
 ### Default controls
 
@@ -61,4 +67,4 @@ nix develop --command make check                                   # build, run 
 nix develop .#wasm --command make -f Makefile.release.wasm         # build WebAssembly browser bundle (dist/web/)
 ```
 
-See [LICENSE](LICENSE) for licensing details (source code GPL-3.0-or-later, game assets CC-BY-NC-SA-4.0).
+See [LICENSE](LICENSE) and [COPYING](COPYING) for licensing details (source code GPL-3.0-or-later, game assets CC-BY-NC-SA-4.0). Source code is available at <https://github.com/teekuningas/PNB>.

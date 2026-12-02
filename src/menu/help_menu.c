@@ -135,7 +135,7 @@ void draw_help_menu(const HelpMenuState* state, const RenderState* rs, ResourceM
     char footer[192];
     snprintf(
         footer, sizeof(footer), i18n_get(STR_HELP_PAGE_HINT_FMT), state->page + 1, HELP_PAGE_COUNT,
-        key_config_key_label(bindings->pads[0].action, lang),
+        key_config_key_label(bindings->pads[0].left, lang), key_config_key_label(bindings->pads[0].right, lang),
         key_config_key_label(bindings->pads[0].second_action, lang)
     );
     draw_text_2d_fit(

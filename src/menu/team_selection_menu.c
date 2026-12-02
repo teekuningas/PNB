@@ -25,15 +25,18 @@ static int control_conflicts(int candidate, int other_controller)
 
 void init_team_selection_state(TeamSelectionState* state, int numTeams)
 {
+    int safe_teams = (numTeams > 0) ? numTeams : 1;
+    int default_team1 = (DEFAULT_TEAM_1 < safe_teams) ? DEFAULT_TEAM_1 : 0;
+    int default_team2 = (DEFAULT_TEAM_2 < safe_teams) ? DEFAULT_TEAM_2 : 0;
     state->state = TEAM_SELECTION_STAGE_TEAM_1;
-    state->pointer = DEFAULT_TEAM_1;
-    state->team1 = DEFAULT_TEAM_1;
-    state->team2 = DEFAULT_TEAM_2;
+    state->pointer = default_team1;
+    state->team1 = default_team1;
+    state->team2 = default_team2;
     state->team1_controller = DEFAULT_CONTROLLED_1;
     state->team2_controller = DEFAULT_CONTROLLED_2;
     state->innings = 2; // Default innings
-    state->rem = numTeams;
-    state->num_teams = numTeams;
+    state->rem = safe_teams;
+    state->num_teams = safe_teams;
 }
 
 MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates* keyStates, GameSetup* gameSetup)
@@ -61,7 +64,7 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
         } else if (keyStates->released[0][KEY_2]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_2;
             state->team1_controller = state->pointer;
-            state->pointer = DEFAULT_TEAM_2;
+            state->pointer = (DEFAULT_TEAM_2 < state->num_teams) ? DEFAULT_TEAM_2 : 0;
             state->rem = state->num_teams;
         } else if (keyStates->released[0][KEY_DOWN]) {
             state->pointer = (state->pointer + 1) % state->rem;
@@ -234,12 +237,14 @@ void draw_team_selection_menu(
     case TEAM_SELECTION_STAGE_TEAM_1:
         draw_text_2d(i18n_get(STR_TEAM_1), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
         for (int i = 0; i < state->num_teams; i++) {
-            draw_text_2d(
-                teamData[i].name, column_1_x, options_start_y + (float)i * option_spacing, text_size, TEXT_ALIGN_CENTER
+            draw_text_2d_fit(
+                teamData[i].name, column_1_x, options_start_y + (float)i * option_spacing, VIRTUAL_WIDTH * 0.36f,
+                text_size, TEXT_ALIGN_CENTER
             );
         }
         arrow_col_x = column_1_x;
         arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
+        if (arrow_col_width > VIRTUAL_WIDTH * 0.36f) arrow_col_width = VIRTUAL_WIDTH * 0.36f;
         if (state->pointer >= 0 && state->pointer < state->num_teams) {
             draw_team_rating_card(&teamData[state->pointer], column_2_x, options_start_y + 110.0f);
         }
@@ -257,12 +262,14 @@ void draw_team_selection_menu(
     case TEAM_SELECTION_STAGE_TEAM_2:
         draw_text_2d(i18n_get(STR_TEAM_2), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
         for (int i = 0; i < state->num_teams; i++) {
-            draw_text_2d(
-                teamData[i].name, column_2_x, options_start_y + (float)i * option_spacing, text_size, TEXT_ALIGN_CENTER
+            draw_text_2d_fit(
+                teamData[i].name, column_2_x, options_start_y + (float)i * option_spacing, VIRTUAL_WIDTH * 0.36f,
+                text_size, TEXT_ALIGN_CENTER
             );
         }
         arrow_col_x = column_2_x;
         arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
+        if (arrow_col_width > VIRTUAL_WIDTH * 0.36f) arrow_col_width = VIRTUAL_WIDTH * 0.36f;
         if (state->pointer >= 0 && state->pointer < state->num_teams) {
             draw_team_rating_card(&teamData[state->pointer], column_1_x, options_start_y + 110.0f);
         }

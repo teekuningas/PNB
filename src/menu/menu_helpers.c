@@ -10,6 +10,7 @@
 #include "key_config.h"
 #include "text_layout.h"
 #include "front_menu.h"
+#include "cup_menu.h"
 #include "game_setup.h"
 #include "cup.h"
 
@@ -90,6 +91,7 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;
     } else {
+        init_cup_menu(&menuData->cup_menu, stateInfo);
         menuData->stage = MENU_STAGE_CUP;
         menuData->cup_menu.screen = CUP_MENU_SCREEN_ONGOING;
         menuData->cup_menu.ongoing.pointer = 0;

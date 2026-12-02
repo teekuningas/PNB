@@ -25,6 +25,11 @@ int platform_ensure_save_dir(void);
 // Returns 0 on success, 1 on failure (e.g., path too long).
 int platform_get_save_path(char* result, size_t max_len, int slot);
 
+// Constructs the default user-writable debug log path (~/.pnb/debug.log on Linux,
+// %USERPROFILE%\AppData\Local\PNB\debug.log on Windows). Returns 0 on success, 1 when
+// unavailable (including WebAssembly, which logs to console instead of writing files).
+int platform_get_debug_log_path(char* result, size_t max_len);
+
 // Persists save files to durable storage on platforms with async virtual filesystems
 // (Emscripten IDBFS). No-op on desktop platforms.
 void platform_sync_saves(void);

@@ -179,6 +179,8 @@ int test_tuplahaava_third_base_runner_out_when_ball_at_home(void);
 int test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots(void);
 int test_foul_reset_syncs_restored_runner_previous_location(void);
 int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void);
+int test_pitch_refused_during_foul_and_end_of_inning_grace_windows(void);
+int test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly(void);
 
 // Client/App: menu state-machine transitions & state-validator liveness
 int test_period_summary_menu_transitions(void);
@@ -191,6 +193,8 @@ int test_game_over_headline_normal_and_mirror(void);
 int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void);
 int test_cup_menu_state_machines_and_safety(void);
 int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods(void);
+int test_game_over_resets_menu_mode_for_second_match_and_cup(void);
+int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

@@ -73,10 +73,10 @@ int test_period_summary_menu_transitions(void)
     update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menuData.stage, "KEY_2 advances SUPER_INNING to batting order 1");
 
-    // 3. HOMERUN_CONTEST (period 4: 10 picks; period 6: 6 picks) -> MENU_STAGE_HOMERUN_CONTEST_1
-    const int contest_periods[2] = {4, 6};
-    const int expected_picks[2] = {10, 6};
-    for (int c = 0; c < 2; c++) {
+    // 3. HOMERUN_CONTEST (period 4: 10 picks; extra rounds period 5 & 6: 6 picks) -> MENU_STAGE_HOMERUN_CONTEST_1
+    const int contest_periods[3] = {4, 5, 6};
+    const int expected_picks[3] = {10, 6, 6};
+    for (int c = 0; c < 3; c++) {
         memset(&menuData, 0, sizeof(menuData));
         memset(&keys, 0, sizeof(keys));
         sb->period = contest_periods[c];

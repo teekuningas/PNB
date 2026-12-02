@@ -81,6 +81,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_NUM_TWO] = "Kaksi",
             [STR_NUM_THREE] = "Kolme",
             [STR_CUP_NO_CUP] = "Ei käynnissä olevaa cupia.",
+            [STR_CUP_FINISHED] = "Cup on päättynyt.",
+            [STR_CUP_SAVE_FAILED] = "Tallennus epäonnistui.",
             [STR_CUP_DAY_FMT] = "Päivä %d",
             [STR_CUP_LOAD_TITLE] = "Lataa cup",
             [STR_CUP_SAVE_TITLE] = "Tallenna cup",
@@ -92,7 +94,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_CUP_CREDITS] = "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
                                 "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN JA MUUT...",
 
-            [STR_HELP_PAGE_HINT_FMT] = "Sivu %d / %d  ·  %s: seuraava  ·  %s: takaisin",
+            [STR_HELP_PAGE_HINT_FMT] = "Sivu %d / %d  ·  %s / %s: vaihda sivua  ·  %s: valikko",
             [STR_HELP_CONTROLS_TITLE] = "Näppäimet",
             [STR_HELP_CTRL_DIR_FMT] = "Suuntanäppäimet: %s",
             [STR_HELP_CTRL_ACT1_FMT] = "1. toimintanäppäin: %s",
@@ -151,7 +153,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
                 "Suomalaista pesäpalloa tietokoneella vuodesta 2013.\n\n"
                 "Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat "
                 "kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.\n\n"
-                "Näppäimiä voi muokata tiedostossa data/controls.cfg ja joukkueita tiedostossa "
+                "Työpöytäversiossa näppäimiä voi muokata tiedostossa data/controls.cfg ja joukkueita tiedostossa "
                 "data/teams.xml.",
 
             [STR_PAUSE_TITLE] = "TAUKO",
@@ -255,6 +257,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_NUM_TWO] = "Two",
         [STR_NUM_THREE] = "Three",
         [STR_CUP_NO_CUP] = "No cup in progress.",
+        [STR_CUP_FINISHED] = "Cup finished.",
+        [STR_CUP_SAVE_FAILED] = "Could not save cup.",
         [STR_CUP_DAY_FMT] = "Day %d",
         [STR_CUP_LOAD_TITLE] = "Load Cup",
         [STR_CUP_SAVE_TITLE] = "Save Cup",
@@ -266,7 +270,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_CUP_CREDITS] = "SPECIAL THANKS TO JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
                             "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN AND OTHERS...",
 
-        [STR_HELP_PAGE_HINT_FMT] = "Page %d / %d  ·  %s: next  ·  %s: back",
+        [STR_HELP_PAGE_HINT_FMT] = "Page %d / %d  ·  %s / %s: change page  ·  %s: menu",
         [STR_HELP_CONTROLS_TITLE] = "Controls",
         [STR_HELP_CTRL_DIR_FMT] = "Direction keys: %s",
         [STR_HELP_CTRL_ACT1_FMT] = "Action key: %s",
@@ -329,7 +333,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_HELP_ABOUT_BODY] = "PNB is a pesäpallo game, in development since 2013.\n\n"
                                 "Player surnames do not depict specific real people; they honor "
                                 "the shared heritage and spirit of each municipality and club.\n\n"
-                                "You can customize controls in data/controls.cfg and teams in "
+                                "On desktop, you can customize controls in data/controls.cfg and teams in "
                                 "data/teams.xml.",
 
         [STR_PAUSE_TITLE] = "PAUSED",

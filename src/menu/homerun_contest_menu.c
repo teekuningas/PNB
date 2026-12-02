@@ -140,10 +140,10 @@ void draw_homerun_contest_menu(
     const HomerunContestState* state, const RenderState* rs, ResourceManager* rm, const TeamData* teams
 )
 {
-    if (state->player_control == 2) return;
-
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
+
+    if (state->player_control == 2) return;
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.05f;
@@ -166,7 +166,9 @@ void draw_homerun_contest_menu(
     const float name_max_width = (col_speed_center_x - 80.0f) - col_name_x;
 
     draw_text_2d(i18n_get(STR_HOMERUN_CONTEST_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
-    draw_text_2d(teams[state->team_index].name, center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(
+        teams[state->team_index].name, center_x, subtitle_y, VIRTUAL_WIDTH - 120.0f, subtitle_size, TEXT_ALIGN_CENTER
+    );
 
     draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT);
     draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);
@@ -208,7 +210,8 @@ void draw_homerun_contest_menu(
     }
 
     const char* continue_label = i18n_get(STR_CONTINUE);
-    draw_text_2d(continue_label, center_x, continue_y, subtitle_size, TEXT_ALIGN_CENTER);
+    const float continue_alpha = (state->choice_counter >= state->choice_count) ? 1.0f : 0.35f;
+    draw_text_2d_alpha(continue_label, center_x, continue_y, subtitle_size, TEXT_ALIGN_CENTER, continue_alpha);
 
     float arrow_y;
     float arrow_x;

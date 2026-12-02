@@ -25,7 +25,8 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 GNU General Public License for more details.
 
 You should have received a copy of the GNU General Public License
-along with this program.  If not, see <https://www.gnu.org/licenses/>.
+along with this program (see the file COPYING). If not, see
+<https://www.gnu.org/licenses/>.
 
 ------------------------------------------------------------------------
 2. Game Assets and Data (CC-BY-NC-SA-4.0)
@@ -42,10 +43,11 @@ NonCommercial-ShareAlike 4.0 International License. To view a copy of
 this license, visit <https://creativecommons.org/licenses/by-nc-sa/4.0/>.
 
 ------------------------------------------------------------------------
-3. Third-Party Libraries (external/)
+3. Third-Party Libraries and Assets
 ------------------------------------------------------------------------
 
-Third-party headers vendored under external/ retain their own licenses:
+Third-party headers vendored under external/ and fonts under data/fonts/
+retain their own licenses:
 
 - external/miniaudio.h (v0.11.26, David Reid):
   Dual-licensed under Public Domain (The Unlicense) or MIT No Attribution

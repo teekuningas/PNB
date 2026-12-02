@@ -10,6 +10,17 @@
 #include "team_data.h"
 #include "tiny_xml.h"
 
+#define REQUIRED_TEAM_COUNT 8
+#define PLAYER_STAT_MIN 1
+#define PLAYER_STAT_MAX 5
+
+static int clamp_stat(int value)
+{
+    if (value < PLAYER_STAT_MIN) return PLAYER_STAT_MIN;
+    if (value > PLAYER_STAT_MAX) return PLAYER_STAT_MAX;
+    return value;
+}
+
 static char* dup_string(const char* src)
 {
     if (src == NULL) return NULL;
@@ -81,8 +92,8 @@ int fill_player_data(StateInfo* stateInfo, const char* filename)
     }
 
     int num_teams = xml_count_children(root, "team");
-    if (num_teams <= 0) {
-        printf("No teams found in XML file: %s\n", filename);
+    if (num_teams != REQUIRED_TEAM_COUNT) {
+        printf("PNB requires exactly %d teams in %s (found %d)\n", REQUIRED_TEAM_COUNT, filename, num_teams);
         xml_free(root);
         return -1;
     }
@@ -160,8 +171,8 @@ int fill_player_data(StateInfo* stateInfo, const char* filename)
                 clean_player_data(stateInfo);
                 return -1;
             }
-            team->players[player_index].speed = speed;
-            team->players[player_index].power = power;
+            team->players[player_index].speed = clamp_stat(speed);
+            team->players[player_index].power = clamp_stat(power);
             player_index++;
         }
 

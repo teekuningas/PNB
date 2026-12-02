@@ -73,37 +73,41 @@ MenuStage update_hutunkeitto_menu(
 
     } else if (state->state == 3) {
         if (!team_is_ai(team1_control)) {
-            if (keyStates->down[team1_control][KEY_UP]) {
-                if (state->left_scale_count < SCALE_LIMIT) {
-                    state->left_scale_count += 1;
+            if (!state->left_ready) {
+                if (keyStates->down[team1_control][KEY_UP]) {
+                    if (state->left_scale_count < SCALE_LIMIT) {
+                        state->left_scale_count += 1;
+                    }
+                } else if (keyStates->down[team1_control][KEY_DOWN]) {
+                    if (state->left_scale_count > -SCALE_LIMIT) {
+                        state->left_scale_count -= 1;
+                    }
                 }
-            } else if (keyStates->down[team1_control][KEY_DOWN]) {
-                if (state->left_scale_count > -SCALE_LIMIT) {
-                    state->left_scale_count -= 1;
+                if (keyStates->released[team1_control][KEY_2]) {
+                    state->left_ready = 1;
                 }
-            }
-            if (keyStates->released[team1_control][KEY_2]) {
-                state->left_ready = 1;
             }
         } else {
             state->left_ready = 1;
         }
         if (!team_is_ai(team2_control)) {
-            if (keyStates->down[team2_control][KEY_UP]) {
-                if (state->right_scale_count < SCALE_LIMIT) {
-                    state->right_scale_count += 1;
-                    state->left_hand_height =
-                        LEFT_HAND_DEFAULT_HEIGHT - (float)state->right_scale_count * POSITION_SCALE_ADDITION;
+            if (!state->right_ready) {
+                if (keyStates->down[team2_control][KEY_UP]) {
+                    if (state->right_scale_count < SCALE_LIMIT) {
+                        state->right_scale_count += 1;
+                        state->left_hand_height =
+                            LEFT_HAND_DEFAULT_HEIGHT - (float)state->right_scale_count * POSITION_SCALE_ADDITION;
+                    }
+                } else if (keyStates->down[team2_control][KEY_DOWN]) {
+                    if (state->right_scale_count > -SCALE_LIMIT) {
+                        state->right_scale_count -= 1;
+                        state->left_hand_height =
+                            LEFT_HAND_DEFAULT_HEIGHT - (float)state->right_scale_count * POSITION_SCALE_ADDITION;
+                    }
                 }
-            } else if (keyStates->down[team2_control][KEY_DOWN]) {
-                if (state->right_scale_count > -SCALE_LIMIT) {
-                    state->right_scale_count -= 1;
-                    state->left_hand_height =
-                        LEFT_HAND_DEFAULT_HEIGHT - (float)state->right_scale_count * POSITION_SCALE_ADDITION;
+                if (keyStates->released[team2_control][KEY_2]) {
+                    state->right_ready = 1;
                 }
-            }
-            if (keyStates->released[team2_control][KEY_2]) {
-                state->right_ready = 1;
             }
         } else {
             state->right_ready = 1;
@@ -196,10 +200,12 @@ void draw_hutunkeitto_menu(
     RenderMesh bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
     RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
 
+    int tex1_slot = (team1_idx >= 0) ? (team1_idx % 8) + 1 : 1;
+    int tex2_slot = (team2_idx >= 0) ? (team2_idx % 8) + 1 : 2;
     char team1_texture_path[64];
-    snprintf(team1_texture_path, sizeof(team1_texture_path), "data/textures/team%d.png", team1_idx + 1);
+    snprintf(team1_texture_path, sizeof(team1_texture_path), "data/textures/team%d.png", tex1_slot);
     char team2_texture_path[64];
-    snprintf(team2_texture_path, sizeof(team2_texture_path), "data/textures/team%d.png", team2_idx + 1);
+    snprintf(team2_texture_path, sizeof(team2_texture_path), "data/textures/team%d.png", tex2_slot);
 
     RenderTexture team1_tex = resource_manager_get_texture(rm, team1_texture_path);
     RenderTexture team2_tex = resource_manager_get_texture(rm, team2_texture_path);
@@ -269,6 +275,15 @@ void draw_hutunkeitto_menu(
         int human1 = !team_is_ai(team1_control);
         int human2 = !team_is_ai(team2_control);
         char hint[256];
+        if (human1 || human2) {
+            // Match the lime menu backdrop behind the bottom hint strip so black text never
+            // collides with the lower end of the black 3D bat barrel.
+            const float strip_y = (human1 && human2) ? (VIRTUAL_HEIGHT * 0.865f) : (VIRTUAL_HEIGHT * 0.905f);
+            draw_texture_2d(
+                resource_manager_get_texture(rm, "data/textures/empty_background.png"), 0.0f, strip_y, VIRTUAL_WIDTH,
+                VIRTUAL_HEIGHT - strip_y
+            );
+        }
         if (human1 && human2) {
             int pad1 = (team1_control == CONTROL_PLAYER_2) ? 1 : 0;
             int pad2 = (team2_control == CONTROL_PLAYER_2) ? 1 : 0;
@@ -319,9 +334,12 @@ void draw_hutunkeitto_menu(
         const char* team1_label = team_data ? team_data[team1_idx].name : i18n_get(STR_TEAM_1);
         const char* team2_label = team_data ? team_data[team2_idx].name : i18n_get(STR_TEAM_2);
 
-        draw_text_2d(i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
-        draw_text_2d(team1_label, team1_x, team_y, team_size, TEXT_ALIGN_CENTER);
-        draw_text_2d(team2_label, team2_x, team_y, team_size, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(
+            i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f, title_size,
+            TEXT_ALIGN_CENTER
+        );
+        draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
 
         float arrow_x = (state->pointer == 0) ? menu_arrow_x_for_centered(team1_x, team1_label, team_size, 24.0f)
                                               : menu_arrow_x_for_centered(team2_x, team2_label, team_size, 24.0f);

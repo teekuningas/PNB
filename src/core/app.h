@@ -24,6 +24,7 @@
 typedef struct {
     int fullscreen;
     int sound_enabled;
+    int debug_state_enabled;
     const char* debug_state_path;
     FixtureRequest fixture;
 } AppConfig;

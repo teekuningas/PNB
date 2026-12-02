@@ -135,9 +135,90 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
         fp
     );
     fclose(fp);
-    ASSERT_EQ(-1, fill_player_data(&state, path), "team with < 12 players rejected cleanly");
+    ASSERT_EQ(-1, fill_player_data(&state, path), "team with < 12 players / != 8 teams rejected cleanly");
     ASSERT_EQ(0, state.num_teams, "rejected short roster leaves num_teams == 0");
     ASSERT(state.team_data == NULL, "rejected short roster leaves team_data == NULL");
+
+    // Non-8 team count (e.g. 6 full 12-player teams) must be rejected at startup in 1.5 LTS.
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp 6-team XML opened");
+    fputs("<teams>", fp);
+    for (int t = 0; t < 6; t++) {
+        fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name><players>", t, t);
+        for (int p = 0; p < 12; p++) {
+            fprintf(fp, "<player id=\"p%d\"><name>P%d</name><speed>3</speed><power>3</power></player>", p, p);
+        }
+        fputs("</players></team>", fp);
+    }
+    fputs("</teams>", fp);
+    fclose(fp);
+    ASSERT_EQ(-1, fill_player_data(&state, path), "6-team XML rejected cleanly");
+    ASSERT_EQ(0, state.num_teams, "rejected 6-team XML leaves num_teams == 0");
+
+    // Valid 8-team XML with extreme stats must clamp every player's speed/power into [1, 5].
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp 8-team clamping XML opened");
+    fputs("<teams>", fp);
+    for (int t = 0; t < 8; t++) {
+        fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name><players>", t, t);
+        for (int p = 0; p < 12; p++) {
+            int raw_spd = (p == 0) ? -10 : ((p == 1) ? 999 : 3);
+            int raw_pwr = (p == 0) ? 0 : ((p == 1) ? 1000000 : 4);
+            fprintf(
+                fp, "<player id=\"p%d\"><name>P%d</name><speed>%d</speed><power>%d</power></player>", p, p, raw_spd,
+                raw_pwr
+            );
+        }
+        fputs("</players></team>", fp);
+    }
+    fputs("</teams>", fp);
+    fclose(fp);
+    ASSERT_EQ(0, fill_player_data(&state, path), "valid 8-team XML loads cleanly");
+    ASSERT_EQ(8, state.num_teams, "8 teams loaded");
+    ASSERT_EQ(1, state.team_data[0].players[0].speed, "negative speed clamped to 1");
+    ASSERT_EQ(1, state.team_data[0].players[0].power, "zero power clamped to 1");
+    ASSERT_EQ(5, state.team_data[0].players[1].speed, "excessive speed clamped to 5");
+    ASSERT_EQ(5, state.team_data[0].players[1].power, "excessive power clamped to 5");
+    clean_player_data(&state);
+
+    // Truncated Cup save missing <match> entries must be rejected (prevents Next-day soft-lock).
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp truncated-matches Cup XML opened");
+    fputs(
+        "<tournament num_teams=\"4\" wins_to_advance=\"2\" user_team_id=\"0\" innings_per_period=\"2\" "
+        "current_day=\"0\"><matches>"
+        "<match index=\"0\" team_a_id=\"-1\" team_b_id=\"-1\" wins_a=\"0\" wins_b=\"0\" winner_id=\"-1\"/>"
+        "</matches></tournament>",
+        fp
+    );
+    fclose(fp);
+    ASSERT(cup_load(path) == NULL, "Cup XML missing matches rejected cleanly");
+
+    // Cup save with current_day == max_days (off-by-one) must be rejected.
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp bad-day Cup XML opened");
+    fputs(
+        "<tournament num_teams=\"2\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"2\" "
+        "current_day=\"1\"><matches>"
+        "<match index=\"0\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"0\" wins_b=\"0\" winner_id=\"-1\"/>"
+        "</matches></tournament>",
+        fp
+    );
+    fclose(fp);
+    ASSERT(cup_load(path) == NULL, "Cup XML with current_day == max_days rejected cleanly");
+
+    // Cup save with winning score but winner_id == -1 must be rejected.
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp inconsistent-winner Cup XML opened");
+    fputs(
+        "<tournament num_teams=\"2\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"2\" "
+        "current_day=\"0\"><matches>"
+        "<match index=\"0\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"1\" wins_b=\"0\" winner_id=\"-1\"/>"
+        "</matches></tournament>",
+        fp
+    );
+    fclose(fp);
+    ASSERT(cup_load(path) == NULL, "Cup XML with winning score and no winner_id rejected cleanly");
 
     remove(path);
     return TEST_PASSED;

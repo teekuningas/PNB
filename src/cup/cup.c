@@ -197,7 +197,7 @@ Cup* cup_load(const char* filename)
     }
 
     int max_days = cup->num_rounds * ((cup->wins_to_advance * 2) - 1);
-    if (current_day > max_days) {
+    if (current_day >= max_days) {
         fprintf(stderr, "Error: Invalid current_day %d in %s\n", current_day, filename);
         cup_destroy(cup);
         xml_free(root);
@@ -234,10 +234,13 @@ Cup* cup_load(const char* filename)
         int team_a_valid = (team_a_id == -1) || (team_a_id >= 0 && team_a_id < num_teams);
         int team_b_valid = (team_b_id == -1) || (team_b_id >= 0 && team_b_id < num_teams);
         int distinct_teams = (team_a_id == -1 || team_a_id != team_b_id);
-        int wins_valid = (wins_a >= 0 && wins_a <= wins_to_advance) && (wins_b >= 0 && wins_b <= wins_to_advance);
-        int winner_valid = (winner_id == CUP_MATCH_NO_WINNER) ||
-                           (winner_id == team_a_id && team_a_id >= 0 && wins_a >= wins_to_advance) ||
-                           (winner_id == team_b_id && team_b_id >= 0 && wins_b >= wins_to_advance);
+        int wins_valid = (wins_a >= 0 && wins_a <= wins_to_advance) && (wins_b >= 0 && wins_b <= wins_to_advance) &&
+                         !(wins_a == wins_to_advance && wins_b == wins_to_advance) &&
+                         (team_a_id != -1 || wins_a == 0) && (team_b_id != -1 || wins_b == 0);
+        int has_winning_score = (wins_a == wins_to_advance) || (wins_b == wins_to_advance);
+        int winner_valid = (winner_id == CUP_MATCH_NO_WINNER && !has_winning_score) ||
+                           (winner_id == team_a_id && team_a_id >= 0 && wins_a == wins_to_advance) ||
+                           (winner_id == team_b_id && team_b_id >= 0 && wins_b == wins_to_advance);
 
         if (!team_a_valid || !team_b_valid || !distinct_teams || !wins_valid || !winner_valid) {
             fprintf(stderr, "Error: Invalid match %d attributes in %s\n", index, filename);
@@ -252,6 +255,15 @@ Cup* cup_load(const char* filename)
         match->wins_a = wins_a;
         match->wins_b = wins_b;
         match->winner_id = winner_id;
+    }
+
+    for (int i = 0; i < cup->num_matches; i++) {
+        if (!seen[i]) {
+            fprintf(stderr, "Error: Missing match %d in %s\n", i, filename);
+            cup_destroy(cup);
+            xml_free(root);
+            return NULL;
+        }
     }
 
     xml_free(root);

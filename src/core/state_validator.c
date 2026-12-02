@@ -35,6 +35,7 @@ void state_validator_init(const char* jsonPath)
         g_isActive = 1;
         printf("[StateValidator] Debug logging enabled. Dump path: %s\n", g_dumpPath);
     } else {
+        g_dumpPath[0] = '\0';
         g_isActive = 0;
     }
     g_historyHead = 0;

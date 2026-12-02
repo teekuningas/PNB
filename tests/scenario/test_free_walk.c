@@ -399,10 +399,10 @@ static int deliver_pitch_in_free_walk_test(ScenarioContext* ctx, float direction
     GameRulesState* r = st->rules;
 
     for (int w = 0; w < 200; w++) {
-        if (pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
+        if (pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
         simulate_frames(ctx, 1);
     }
-    if (!pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
+    if (!pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
         give_ball_to_pitcher(ctx);
         m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
         simulate_frames(ctx, 1);

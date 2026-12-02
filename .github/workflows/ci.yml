@@ -26,6 +26,9 @@ jobs:
       - name: Run full headless check suite
         run: nix develop --command make check
 
+      - name: Verify installable Nix package builds cleanly
+        run: nix build .#default --no-link
+
   wasm:
     runs-on: ubuntu-latest
     steps:

@@ -177,6 +177,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots);
     RUN_TEST(test_foul_reset_syncs_restored_runner_previous_location);
     RUN_TEST(test_game_screen_entry_resets_client_input_hud_and_snaps_camera);
+    RUN_TEST(test_pitch_refused_during_foul_and_end_of_inning_grace_windows);
+    RUN_TEST(test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly);
 
     printf("\n--- 4. State Validator Liveness & Menu State Machines ---\n");
     RUN_TEST(test_state_validator_rejects_every_resting_invariant_violation);
@@ -190,6 +192,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_team_selection_simultaneous_keys_never_corrupt_control_mode);
     RUN_TEST(test_cup_menu_state_machines_and_safety);
     RUN_TEST(test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods);
+    RUN_TEST(test_game_over_resets_menu_mode_for_second_match_and_cup);
+    RUN_TEST(test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice);
 }
 
 int main(int argc, char* argv[])

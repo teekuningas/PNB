@@ -110,76 +110,99 @@ int test_pitch_permission_names_each_rule(void)
     ScenarioContext* ctx = create_scenario();
     setup_pitcher_ready(ctx);
     MatchSession* m = ctx->state->match;
+    RefereeState* ref = &ctx->state->rules->referee;
     World ready;
     capture(ctx, &ready);
 
     ASSERT_EQ(
-        1, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).allowed,
+        1, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).allowed,
         "control: a ready pitcher with a ready batter and pitch rights may pitch"
     );
 
     m->catching_action.kind = CATCHING_ACTION_THROWING;
     ASSERT_EQ(
-        RULE_CATCHING_ACTION_IN_PROGRESS, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_CATCHING_ACTION_IN_PROGRESS, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "not while a throw gathers"
     );
     restore(ctx, &ready);
     m->catching_action.kind = CATCHING_ACTION_PITCHING;
     ASSERT_EQ(
-        RULE_CATCHING_ACTION_IN_PROGRESS, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_CATCHING_ACTION_IN_PROGRESS, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "not while a pitch winds up"
     );
     restore(ctx, &ready);
 
+    ref->foul_state = FOUL_STATE_DETECTED;
     ASSERT_EQ(
-        RULE_PITCH_BATTER_IS_A_RUNNER, pitch_may_begin(m, 3, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_PITCH_PLAY_STOPPED, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        "not while a foul reset is pending"
+    );
+    restore(ctx, &ready);
+
+    ref->end_of_inning_state = END_INNING_STATE_DETECTED;
+    ASSERT_EQ(
+        RULE_PITCH_PLAY_STOPPED, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        "not while a half-inning end is pending"
+    );
+    restore(ctx, &ready);
+
+    ref->next_pair_state = HR_PAIR_STATE_DETECTED;
+    ASSERT_EQ(
+        RULE_PITCH_PLAY_STOPPED, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        "not while a contest pair end is pending"
+    );
+    restore(ctx, &ready);
+
+    ASSERT_EQ(
+        RULE_PITCH_BATTER_IS_A_RUNNER, pitch_may_begin(m, ref, 3, PITCH_RIGHTS_GRANTED).denied_by,
         "§18(1): three correct pitches spent"
     );
 
     m->ball.holder = FIELDER;
     ASSERT_EQ(
-        RULE_PITCH_NEEDS_BALL_AT_HOME, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_PITCH_NEEDS_BALL_AT_HOME, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "the pitcher must hold the ball"
     );
     restore(ctx, &ready);
 
     m->ball.pitch_in_flight = 1;
     ASSERT_EQ(
-        RULE_PITCH_PREVIOUS_UNRESOLVED, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_PITCH_PREVIOUS_UNRESOLVED, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "not before the last pitch is judged"
     );
     restore(ctx, &ready);
 
     m->at_bat.cycle = BATTING_CYCLE_CLOSED;
     ASSERT_EQ(
-        RULE_PITCH_NEEDS_A_READY_BATTER, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by, "nobody to pitch to"
+        RULE_PITCH_NEEDS_A_READY_BATTER, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        "nobody to pitch to"
     );
     restore(ctx, &ready);
 
     m->offers.free_walk = 1;
     ASSERT_EQ(
-        RULE_PITCH_NOT_DURING_FREE_WALK_OFFER, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_PITCH_NOT_DURING_FREE_WALK_OFFER, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "§26: answer the walk first"
     );
     restore(ctx, &ready);
 
     m->players[12].fielding.near_home = 0;
     ASSERT_EQ(
-        RULE_PITCHER_OFF_THE_PLATE, pitch_may_begin(m, 0, PITCH_RIGHTS_GRANTED).denied_by,
+        RULE_PITCHER_OFF_THE_PLATE, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "the pitcher must be at the plate"
     );
     restore(ctx, &ready);
 
     ASSERT_EQ(
-        RULE_PITCH_NEEDS_PITCH_RIGHTS, pitch_may_begin(m, 0, PITCH_RIGHTS_NEED_HOME).denied_by,
+        RULE_PITCH_NEEDS_PITCH_RIGHTS, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_NEED_HOME).denied_by,
         "§24: pitch rights missing (NEED_HOME)"
     );
     ASSERT_EQ(
-        RULE_PITCH_NEEDS_PITCH_RIGHTS, pitch_may_begin(m, 0, PITCH_RIGHTS_NEED_FIELD_BASE).denied_by,
+        RULE_PITCH_NEEDS_PITCH_RIGHTS, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_NEED_FIELD_BASE).denied_by,
         "§24: pitch rights missing (NEED_FIELD_BASE)"
     );
     ASSERT_EQ(
-        RULE_PITCH_NEEDS_PITCH_RIGHTS, pitch_may_begin(m, 0, PITCH_RIGHTS_NEED_RETURN_HOME).denied_by,
+        RULE_PITCH_NEEDS_PITCH_RIGHTS, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_NEED_RETURN_HOME).denied_by,
         "§24: pitch rights missing (NEED_RETURN_HOME)"
     );
 
@@ -517,6 +540,46 @@ int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void)
     for (int i = 0; i < ch.count; i++) {
         ASSERT(ch.message[i].kind != INTENT_PITCH_POWER, "no quick-pitch on the frame a return throw lands");
     }
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_pitch_refused_during_foul_and_end_of_inning_grace_windows(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    setup_pitcher_ready(ctx);
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+
+    // 1. During FOUL_STATE_DETECTED, pushing a pitch must be refused and must NOT cancel foul_state.
+    r->referee.foul_state = FOUL_STATE_DETECTED;
+    r->referee.foul_timer = 10;
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}});
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {0.0f}});
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(CATCHING_ACTION_NONE, (int)m->catching_action.kind, "gate refuses pitch during FOUL_STATE_DETECTED");
+    ASSERT_EQ(FOUL_STATE_DETECTED, (int)r->referee.foul_state, "refused pitch never cancels active foul reset");
+
+    // 2. During END_INNING_STATE_DETECTED (normal period 0), consolidation closes at_bat.cycle and
+    // pushing a pitch must not begin a windup or mutate strikes/balls.
+    r->referee.foul_state = FOUL_STATE_NONE;
+    r->referee.foul_timer = -1;
+    r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
+    r->referee.end_of_inning_timer = 10;
+    int strikes_before = r->half_inning.strikes;
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}});
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {0.0f}});
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(
+        CATCHING_ACTION_NONE, (int)m->catching_action.kind, "gate refuses pitch during END_INNING_STATE_DETECTED"
+    );
+    ASSERT_EQ(
+        BATTING_CYCLE_CLOSED, (int)m->at_bat.cycle,
+        "consolidation closes at_bat.cycle during END_INNING_STATE_DETECTED in normal innings"
+    );
+    ASSERT_EQ(strikes_before, r->half_inning.strikes, "no ghost strike during END_INNING_STATE_DETECTED");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

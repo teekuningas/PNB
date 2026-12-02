@@ -105,7 +105,8 @@ int test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair(void)
     give_ball_to_pitcher(ctx);
     ctx->state->match->at_bat.cycle = BATTING_CYCLE_AWAITING_PITCH;
     Permission p = pitch_may_begin(
-        ctx->state->match, ctx->state->rules->half_inning.strikes, ctx->state->rules->half_inning.pitch_rights
+        ctx->state->match, &ctx->state->rules->referee, ctx->state->rules->half_inning.strikes,
+        ctx->state->rules->half_inning.pitch_rights
     );
     ASSERT_EQ(0, p.allowed, "lukkari cannot pitch while contest free-walk offer is open");
     ASSERT_EQ(RULE_PITCH_NOT_DURING_FREE_WALK_OFFER, (int)p.denied_by, "refusal names free-walk offer rule");
@@ -136,7 +137,8 @@ int test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair(void)
     );
 
     Permission after = pitch_may_begin(
-        ctx->state->match, ctx->state->rules->half_inning.strikes, ctx->state->rules->half_inning.pitch_rights
+        ctx->state->match, &ctx->state->rules->referee, ctx->state->rules->half_inning.strikes,
+        ctx->state->rules->half_inning.pitch_rights
     );
     ASSERT_EQ(0, after.allowed, "lukkari cannot pitch during HR_PAIR_STATE_DETECTED grace window");
 
@@ -324,8 +326,10 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     int pitcher = m->fielding_posts.baseman[BASE_HOME];
     m->ball.holder = pitcher;
     m->players[pitcher].fielding.near_home = 1;
-    Permission during_follow =
-        pitch_may_begin(m, ctx->state->rules->half_inning.strikes, ctx->state->rules->half_inning.pitch_rights);
+    Permission during_follow = pitch_may_begin(
+        m, &ctx->state->rules->referee, ctx->state->rules->half_inning.strikes,
+        ctx->state->rules->half_inning.pitch_rights
+    );
     ASSERT_EQ(0, during_follow.allowed, "no zombie pitch may begin during follow-through of ended contest pair");
 
     // Step through the remaining follow-through and walk-back (~45 ticks): the batter must NOT
@@ -335,8 +339,10 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     for (int f = 0; f < 120; f++) {
         simulate_frames(ctx, 1);
         player_view_after_tick(&view, &ctx->state->tick_facts);
-        Permission p =
-            pitch_may_begin(m, ctx->state->rules->half_inning.strikes, ctx->state->rules->half_inning.pitch_rights);
+        Permission p = pitch_may_begin(
+            m, &ctx->state->rules->referee, ctx->state->rules->half_inning.strikes,
+            ctx->state->rules->half_inning.pitch_rights
+        );
         ASSERT_EQ(0, p.allowed, "pitch must stay blocked on every tick of the ended contest pair grace window");
         if (view.players[1].model == PLAYER_ANIM_BATTER_READY) {
             reached_ready = 1;

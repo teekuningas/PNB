@@ -60,10 +60,10 @@ static int throw_real_wrong_pitch(ScenarioContext* ctx, int* saw_offer_during_fl
 
     // Wait for pitcher to hold ball at home (or return it quickly if it rolled a step away).
     for (int w = 0; w < 200; w++) {
-        if (pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
+        if (pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
         simulate_frames(ctx, 1);
     }
-    if (!pitch_may_begin(m, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
+    if (!pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
         give_ball_to_pitcher(ctx);
         simulate_frames(ctx, 1);
     }

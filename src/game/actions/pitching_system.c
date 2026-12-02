@@ -1,4 +1,5 @@
 #include "actions/pitching_system.h"
+#include <stddef.h>
 #include "actions_pure/pitching_physics.h"
 #include "field.h"
 #include "rules_state.h"
@@ -23,11 +24,18 @@
 //   - the pitcher is at the pitching plate
 //   - §24: the lukkari holds pitch rights (Home → Field Base → Home since the previous batter
 //     permanently became a runner; always granted at inning start and in the home-run contest)
-Permission pitch_may_begin(const MatchSession* match, int correct_pitches_received, PitchRightsState pitch_rights)
+Permission pitch_may_begin(
+    const MatchSession* match, const RefereeState* referee, int correct_pitches_received, PitchRightsState pitch_rights
+)
 {
     const int pitcher = match->fielding_posts.baseman[0];
     if (match->catching_action.kind != CATCHING_ACTION_NONE) {
         return (Permission){0, RULE_CATCHING_ACTION_IN_PROGRESS};
+    }
+    if (referee != NULL &&
+        (referee->foul_state != FOUL_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE ||
+         referee->next_pair_state != HR_PAIR_STATE_NONE)) {
+        return (Permission){0, RULE_PITCH_PLAY_STOPPED};
     }
     if (batter_has_become_runner_permanently(correct_pitches_received)) {
         return (Permission){0, RULE_PITCH_BATTER_IS_A_RUNNER};

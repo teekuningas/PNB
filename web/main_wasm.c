@@ -18,6 +18,7 @@
 #include "input.h"
 #include "key_config.h"
 #include "render.h"
+#include "sound.h"
 
 typedef enum {
     WASM_PHASE_LOAD_GAME = 0,
@@ -30,7 +31,6 @@ static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
 static int last_fb_width = 0;
 static int last_fb_height = 0;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
-static int audio_unlocked = 0;
 
 void pnb_wasm_start(void);
 
@@ -96,35 +96,45 @@ static int is_bound_game_key(PhysicalKey key)
     return 0;
 }
 
-// Resume miniaudio's WebAudio AudioContext on the first user gesture (keyboard, click, or touch).
-// miniaudio's built-in unlocker only listens to pointer/touch events, so keyboard-only players
-// need an explicit resume on keydown.
+// Resume miniaudio's WebAudio AudioContext on user gestures (keyboard, click, or touch).
+// Checked on every gesture (cheap when already running) so audio recovers even if the browser
+// or OS re-suspends the AudioContext after backgrounding or an audio-device change.
 static void unlock_web_audio(void)
 {
-    if (audio_unlocked) return;
     /* clang-format off */
-    int resumed = EM_ASM_INT({
+    EM_ASM({
         if (typeof window === "undefined" || !window.miniaudio || !window.miniaudio.devices) {
-            return 0;
+            return;
         }
-        var any_running = 0;
         for (var i = 0; i < window.miniaudio.devices.length; i++) {
             var dev = window.miniaudio.devices[i];
-            if (dev && dev.webaudio) {
-                if (dev.webaudio.state === "suspended") {
-                    dev.webaudio.resume();
-                }
-                if (dev.webaudio.state === "running") {
-                    any_running = 1;
+            if (dev && dev.webaudio && dev.webaudio.state === "suspended") {
+                try {
+                    var p = dev.webaudio.resume();
+                    if (p && typeof p.catch === "function") {
+                        p.catch(function() {});
+                    }
+                } catch (e) {
                 }
             }
         }
-        return any_running;
     });
     /* clang-format on */
-    if (resumed) {
-        audio_unlocked = 1;
-    }
+}
+
+static int is_dom_overlay_blocking_input(void)
+{
+    /* clang-format off */
+    return EM_ASM_INT({
+        var mobile = document.getElementById("mobile-overlay");
+        if (mobile && !mobile.classList.contains("hidden")) return 1;
+        var err = document.getElementById("error-overlay");
+        if (err && !err.classList.contains("hidden")) return 1;
+        var quit = document.getElementById("quit-overlay");
+        if (quit && !quit.classList.contains("hidden")) return 1;
+        return 0;
+    });
+    /* clang-format on */
 }
 
 static int is_browser_shortcut(const EmscriptenKeyboardEvent* e)
@@ -146,6 +156,7 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
 {
     (void)event_type;
     (void)user_data;
+    if (is_dom_overlay_blocking_input()) return EM_FALSE;
     unlock_web_audio();
 
     PhysicalKey key = dom_code_to_physical_key(e->code);
@@ -163,6 +174,7 @@ static EM_BOOL on_key_up(int event_type, const EmscriptenKeyboardEvent* e, void*
 {
     (void)event_type;
     (void)user_data;
+    if (is_dom_overlay_blocking_input()) return EM_FALSE;
 
     PhysicalKey key = dom_code_to_physical_key(e->code);
     if (key == PHYS_KEY_NONE) return EM_FALSE;
@@ -263,9 +275,15 @@ static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void*
     fprintf(stderr, "PNB: WebGL context lost\n");
     emscripten_cancel_main_loop();
     unregister_browser_callbacks();
+    clean_sound();
     /* clang-format off */
     EM_ASM({
-        if (window.pnbOnError) window.pnbOnError("WebGL graphics context was lost. Please reload the page.");
+        if (window.pnbOnError) {
+            window.pnbOnError(
+                "WebGL-grafiikkayhteys katkesi. Lataa sivu uudelleen.\n"
+                + "WebGL graphics context was lost. Please reload the page."
+            );
+        }
     });
     /* clang-format on */
     return EM_FALSE;
@@ -291,7 +309,11 @@ static void wasm_frame(void)
             render_shutdown();
             /* clang-format off */
             EM_ASM({
-                if (window.pnbOnError) window.pnbOnError("Failed to initialize game assets.");
+                if (window.pnbOnError) {
+                    window.pnbOnError(
+                        "Pelin resurssien alustus epäonnistui.\nFailed to initialize game assets."
+                    );
+                }
             });
             /* clang-format on */
             return;
@@ -367,7 +389,11 @@ void pnb_wasm_start(void)
         fprintf(stderr, "PNB: failed to create WebGL context (%d)\n", (int)ctx);
         /* clang-format off */
         EM_ASM({
-            if (window.pnbOnError) window.pnbOnError("WebGL is not available in this browser.");
+            if (window.pnbOnError) {
+                window.pnbOnError(
+                    "WebGL ei ole käytettävissä tässä selaimessa.\nWebGL is not available in this browser."
+                );
+            }
         });
         /* clang-format on */
         return;
@@ -379,7 +405,11 @@ void pnb_wasm_start(void)
         fprintf(stderr, "PNB: failed to initialize render backend\n");
         /* clang-format off */
         EM_ASM({
-            if (window.pnbOnError) window.pnbOnError("Failed to initialize WebGL shaders.");
+            if (window.pnbOnError) {
+                window.pnbOnError(
+                    "WebGL-varjostimien alustus epäonnistui.\nFailed to initialize WebGL shaders."
+                );
+            }
         });
         /* clang-format on */
         return;
@@ -391,7 +421,11 @@ void pnb_wasm_start(void)
         render_shutdown();
         /* clang-format off */
         EM_ASM({
-            if (window.pnbOnError) window.pnbOnError("Failed to load core game data.");
+            if (window.pnbOnError) {
+                window.pnbOnError(
+                    "Pelin perustietojen lataus epäonnistui.\nFailed to load core game data."
+                );
+            }
         });
         /* clang-format on */
         return;
@@ -438,7 +472,12 @@ int main(int argc, char* argv[])
             }
             if (typeof IDBFS !== "undefined") {
                 FS.mount(IDBFS, {}, "/saves");
+                var fallbackTimer = setTimeout(function() {
+                    console.warn("PNB: IndexedDB save sync timed out, continuing with session memory.");
+                    boot();
+                }, 4000);
                 FS.syncfs(true, function(err) {
+                    clearTimeout(fallbackTimer);
                     if (err) {
                         console.warn("PNB: IndexedDB save sync unavailable, using session memory:", err);
                     } else {
