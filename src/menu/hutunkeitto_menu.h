@@ -16,7 +16,7 @@ MenuStage update_hutunkeitto_menu(
 
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const RenderState* rs, ResourceManager* rm, const TeamData* team_data, int team1_idx,
-    int team2_idx
+    int team2_idx, TeamControlMode team1_control, TeamControlMode team2_control
 );
 
 #endif /* HUTUNKEITTO_MENU_H */

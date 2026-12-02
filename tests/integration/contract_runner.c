@@ -187,6 +187,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_homerun_contest_game_over_and_help_menus);
     RUN_TEST(test_pause_overlay_navigation_and_safe_escape);
     RUN_TEST(test_game_over_headline_normal_and_mirror);
+    RUN_TEST(test_team_selection_simultaneous_keys_never_corrupt_control_mode);
+    RUN_TEST(test_cup_menu_state_machines_and_safety);
+    RUN_TEST(test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods);
 }
 
 int main(int argc, char* argv[])

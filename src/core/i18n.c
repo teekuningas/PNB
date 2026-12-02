@@ -19,6 +19,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_MENU_LANGUAGE] = "Kieli: Suomi",
             [STR_MENU_QUIT] = "Lopeta",
             [STR_MENU_KEY_HINT_FMT] = "%s: liiku  ·  %s: valitse  ·  %s: takaisin",
+            [STR_FRONT_MENU_KEY_HINT_FMT] = "%s: liiku  ·  %s: valitse",
 
             [STR_SETUP_TITLE] = "Ottelun asetukset",
             [STR_TEAM_1] = "Joukkue 1",
@@ -44,6 +45,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_JOKER_SHORT] = "J",
 
             [STR_HUTUNKEITTO_WHO_BATS_FIRST] = "Kumpi aloittaa sisällä?",
+            [STR_HUTUNKEITTO_GRIP_HINT_FMT] = "%s / %s: säädä otetta  ·  %s: valmis",
+            [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: valitse joukkue  ·  %s: vahvista",
 
             [STR_GAME_OVER_TEAM_WINS_FMT] = "%s voitti!",
             [STR_GAME_OVER_MIRROR_WINS_FMT] = "%s (Joukkue %d) voitti!",
@@ -190,6 +193,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_MENU_LANGUAGE] = "Language: English",
         [STR_MENU_QUIT] = "Quit",
         [STR_MENU_KEY_HINT_FMT] = "%s: move  ·  %s: select  ·  %s: back",
+        [STR_FRONT_MENU_KEY_HINT_FMT] = "%s: move  ·  %s: select",
 
         [STR_SETUP_TITLE] = "Game Setup",
         [STR_TEAM_1] = "Team 1",
@@ -215,6 +219,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_JOKER_SHORT] = "J",
 
         [STR_HUTUNKEITTO_WHO_BATS_FIRST] = "Who bats first?",
+        [STR_HUTUNKEITTO_GRIP_HINT_FMT] = "%s / %s: adjust grip  ·  %s: ready",
+        [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: choose team  ·  %s: confirm",
 
         [STR_GAME_OVER_TEAM_WINS_FMT] = "%s wins!",
         [STR_GAME_OVER_MIRROR_WINS_FMT] = "%s (Team %d) wins!",

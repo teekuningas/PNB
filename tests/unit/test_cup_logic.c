@@ -118,7 +118,7 @@ int test_cup_best_of_three(void)
 // Test save and load functionality with round-trip verification
 int test_cup_save_load(void)
 {
-    const char* test_filename = "test_cup_save.xml";
+    const char* test_filename = "/tmp/pnb_test_cup_save.xml";
 
     // Create a cup with some progress
     int initial_teams[] = {0, 1, 2, 3, 4, 5, 6, 7};
@@ -215,9 +215,9 @@ int test_cup_day_progression(void)
     ASSERT_EQ(0, cup->current_day, "Should start at day 0");
 
     // Day 0: Semi-finals (matches 1 and 2)
-    int match_indices[8];
+    int match_indices[CUP_MAX_DAY_MATCHES];
     int match_count = 0;
-    cup_get_matches_for_day(cup, 0, match_indices, &match_count);
+    cup_get_matches_for_day(cup, 0, match_indices, CUP_MAX_DAY_MATCHES, &match_count);
     ASSERT_EQ(2, match_count, "Day 0 should have 2 matches (both semis)");
 
     // User plays their match (match 1: team 0 vs 1)
@@ -247,9 +247,8 @@ int test_cup_day_progression(void)
     // Advance to next match day
     cup_advance_to_next_match_day(cup);
 
-    // Should now be on day 2 (final day) - day 1 is skipped because it's empty
-    // In best-of-1, semis on day 0 are decided immediately, so day 1 has no matches
-    ASSERT_EQ(2, cup->current_day, "Should advance to day 2 (skipping empty day 1)");
+    // Consecutive round days: in best-of-1, semis run on day 0 and the final runs on day 1
+    ASSERT_EQ(1, cup->current_day, "Should advance consecutively to day 1 (final day)");
 
     // Both semi-finals should be decided
     ASSERT_TRUE(cup->matches[1].winner_id != -1, "Semi 1 should be decided");
@@ -259,9 +258,9 @@ int test_cup_day_progression(void)
     ASSERT_EQ(user_team_id, cup->matches[0].team_a_id, "User should advance to final");
     ASSERT_EQ(2, cup->matches[0].team_b_id, "Team 2 should advance to final");
 
-    // Check that final is scheduled for day 2 (not day 1, which was empty)
-    cup_get_matches_for_day(cup, 2, match_indices, &match_count);
-    ASSERT_EQ(1, match_count, "Day 2 should have 1 match (final)");
+    // Check that final is scheduled for day 1
+    cup_get_matches_for_day(cup, 1, match_indices, CUP_MAX_DAY_MATCHES, &match_count);
+    ASSERT_EQ(1, match_count, "Day 1 should have 1 match (final)");
     ASSERT_EQ(0, match_indices[0], "The match should be the final");
 
     cup_destroy(cup);
@@ -275,17 +274,16 @@ int test_cup_day_progression_best_of_three(void)
     int initial_teams[] = {0, 1, 2, 3};
     int num_teams = 4;
     int user_team_id = 0;
-    // Best of 3 means 2 wins to advance, which means up to 3 days per match
-    // days_per_match = (2 * 2) - 1 = 3
-    // Semis: days 0-2, Final: days 6-8 (days 3-5 are empty between rounds)
+    // Best of 3 means 2 wins to advance, which means up to 3 days per round:
+    // Semis: days 0-2, Final: days 3-5 (consecutive round windows)
     Cup* cup = cup_create(num_teams, 2, user_team_id, 4, initial_teams);
 
     ASSERT_EQ(0, cup->current_day, "Should start at day 0");
 
     // Day 0: First game of semi-finals
-    int match_indices[8];
+    int match_indices[CUP_MAX_DAY_MATCHES];
     int match_count = 0;
-    cup_get_matches_for_day(cup, 0, match_indices, &match_count);
+    cup_get_matches_for_day(cup, 0, match_indices, CUP_MAX_DAY_MATCHES, &match_count);
     ASSERT_EQ(2, match_count, "Day 0 should have 2 matches");
 
     // User wins first game (1-0)
@@ -303,7 +301,7 @@ int test_cup_day_progression_best_of_three(void)
     ASSERT_EQ(1, cup->matches[1].wins_a, "User should have 1 win");
 
     // Day 1: Second game of semi-finals
-    cup_get_matches_for_day(cup, 1, match_indices, &match_count);
+    cup_get_matches_for_day(cup, 1, match_indices, CUP_MAX_DAY_MATCHES, &match_count);
     ASSERT_EQ(2, match_count, "Day 1 should have 2 matches (game 2 of each semi)");
 
     // User wins second game (2-0, advances)
@@ -314,8 +312,8 @@ int test_cup_day_progression_best_of_three(void)
 
     cup_advance_to_next_match_day(cup);
 
-    // Both matches decided, should skip empty days 2-5 and land on day 6 (final start)
-    ASSERT_EQ(6, cup->current_day, "Should skip to day 6 (final start)");
+    // Both semis ended in 2 games (days 0-1), so day 2 is skipped and final starts on day 3
+    ASSERT_EQ(3, cup->current_day, "Should skip unused day 2 and land on day 3 (final start)");
 
     // User's match should be decided now
     ASSERT_EQ(user_team_id, cup->matches[1].winner_id, "User should win the match");
@@ -382,5 +380,100 @@ int test_cup_team_ratings_and_weighted_simulation(void)
     ASSERT(huti_wins < trials, "underdog still pulls off upsets");
 
     clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+static int write_temp_xml(const char* path, const char* content)
+{
+    FILE* fp = fopen(path, "wb");
+    if (!fp) return -1;
+    fwrite(content, 1, strlen(content), fp);
+    fclose(fp);
+    return 0;
+}
+
+int test_cup_hardening_and_unbiased_roll(void)
+{
+    // 1. cup_create rejects num_teams above CUP_MAX_TEAMS and invalid attributes
+    ASSERT(cup_create(32, 1, 0, 4, NULL) == NULL, "cup_create rejects num_teams > CUP_MAX_TEAMS");
+    ASSERT(cup_create(4, 0, 0, 4, NULL) == NULL, "cup_create rejects wins_to_advance == 0");
+    ASSERT(cup_create(4, 1, 9, 4, NULL) == NULL, "cup_create rejects out-of-range user_team_id");
+
+    // 2. cup_load rejects malformed/out-of-range save XML files
+    const char* bad_path = "/tmp/pnb_test_cup_bad.xml";
+    const char* bad_xmls[] = {
+        // Oversized num_teams
+        "<tournament num_teams=\"64\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"4\" "
+        "current_day=\"0\"><matches/></tournament>",
+        // Out-of-range team_a_id
+        "<tournament num_teams=\"4\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"4\" "
+        "current_day=\"0\"><matches><match index=\"1\" team_a_id=\"99\" team_b_id=\"1\" wins_a=\"0\" wins_b=\"0\" "
+        "winner_id=\"-1\"/></matches></tournament>",
+        // Excessive wins_a
+        "<tournament num_teams=\"4\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"4\" "
+        "current_day=\"0\"><matches><match index=\"1\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"5\" wins_b=\"0\" "
+        "winner_id=\"-1\"/></matches></tournament>",
+        // Invalid winner_id that doesn't match either team
+        "<tournament num_teams=\"4\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"4\" "
+        "current_day=\"0\"><matches><match index=\"1\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"1\" wins_b=\"0\" "
+        "winner_id=\"3\"/></matches></tournament>",
+        // Duplicate match index
+        "<tournament num_teams=\"4\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"4\" "
+        "current_day=\"0\"><matches><match index=\"1\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"0\" wins_b=\"0\" "
+        "winner_id=\"-1\"/><match index=\"1\" team_a_id=\"2\" team_b_id=\"3\" wins_a=\"0\" wins_b=\"0\" "
+        "winner_id=\"-1\"/></matches></tournament>",
+        // Excessive current_day
+        "<tournament num_teams=\"4\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"4\" "
+        "current_day=\"99\"><matches/></tournament>",
+    };
+    for (size_t i = 0; i < sizeof(bad_xmls) / sizeof(bad_xmls[0]); i++) {
+        ASSERT_EQ(0, write_temp_xml(bad_path, bad_xmls[i]), "temp bad cup XML written");
+        ASSERT(cup_load(bad_path) == NULL, "cup_load must reject invalid/corrupt tournament XML");
+    }
+    remove(bad_path);
+
+    // 3. cup_get_matches_for_day strictly obeys max_out capacity
+    int initial_teams[] = {0, 1, 2, 3, 4, 5, 6, 7};
+    Cup* cup = cup_create(8, 1, 0, 4, initial_teams);
+    ASSERT_NOT_NULL(cup, "8-team cup created");
+    int tiny_buf[2] = {-1, -1};
+    int count = 0;
+    cup_get_matches_for_day(cup, 0, tiny_buf, 1, &count);
+    ASSERT_EQ(1, count, "cup_get_matches_for_day caps output at max_out");
+    ASSERT_EQ(-1, tiny_buf[1], "buffer past max_out must remain untouched");
+
+    // 4. cup_advance_to_next_match_day is bounded on stalled bracket and stops when final is decided
+    Cup* stalled = cup_create(4, 1, 0, 4, NULL);
+    ASSERT_NOT_NULL(stalled, "empty bracket created");
+    cup_advance_to_next_match_day(stalled);
+    ASSERT_EQ(0, stalled->current_day, "stalled bracket with no future matches terminates without drifting");
+    cup_destroy(stalled);
+
+    // Finish the 8-team cup on day 2 (QF day 0, SF day 1, Final day 2) and verify day stays at 2
+    cup_update_match_result(cup, 3, 0);
+    cup_update_match_result(cup, 4, 2);
+    cup_update_match_result(cup, 5, 4);
+    cup_update_match_result(cup, 6, 6);
+    cup_advance_to_next_match_day(cup);
+    ASSERT_EQ(1, cup->current_day, "8-team Bo1 advances QF day 0 -> SF day 1");
+    cup_update_match_result(cup, 1, 0);
+    cup_update_match_result(cup, 2, 4);
+    cup_advance_to_next_match_day(cup);
+    ASSERT_EQ(2, cup->current_day, "8-team Bo1 advances SF day 1 -> Final day 2");
+    cup_update_match_result(cup, 0, 0);
+    cup_advance_to_next_match_day(cup);
+    ASSERT_EQ(2, cup->current_day, "decided final does not increment current_day past championship day");
+    cup_destroy(cup);
+
+    // 5. Equal-team AI simulation is unbiased (power-of-two roll)
+    unsigned int rng = 0x1234567u;
+    int wins_a = 0;
+    const int trials = 4000;
+    for (int i = 0; i < trials; i++) {
+        TeamID w = cup_simulate_ai_match(0, 1, NULL, 0, &rng);
+        if (w == 0) wins_a++;
+    }
+    ASSERT(wins_a > 1880 && wins_a < 2120, "50/50 AI simulation must stay centered around 50% without modulo bias");
+
     return TEST_PASSED;
 }

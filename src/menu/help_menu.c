@@ -18,13 +18,11 @@ MenuStage update_help_menu(HelpMenuState* state, const KeyStates* keyStates)
 {
     if (keyStates->released[0][KEY_1]) {
         return MENU_STAGE_FRONT;
-    }
-
-    if (keyStates->released[0][KEY_LEFT] && state->page > 0) {
-        state->page--;
-    }
-
-    if (keyStates->released[0][KEY_2] || keyStates->released[0][KEY_RIGHT]) {
+    } else if (keyStates->released[0][KEY_LEFT]) {
+        if (state->page > 0) {
+            state->page--;
+        }
+    } else if (keyStates->released[0][KEY_2] || keyStates->released[0][KEY_RIGHT]) {
         state->page++;
         if (state->page >= HELP_PAGE_COUNT) {
             return MENU_STAGE_FRONT;

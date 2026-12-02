@@ -45,6 +45,7 @@ int test_cup_save_load(void);
 int test_cup_day_progression(void);
 int test_cup_day_progression_best_of_three(void);
 int test_cup_team_ratings_and_weighted_simulation(void);
+int test_cup_hardening_and_unbiased_roll(void);
 
 // Batting physics (actions_pure/batting_physics.c)
 int test_pitch_frame_time(void);

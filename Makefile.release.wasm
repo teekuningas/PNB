@@ -42,7 +42,9 @@ $(ODIR)/%.o: src/%.c
 	@mkdir -p $(@D)
 	$(EMCC) -c -o $@ $< $(CFLAGS) $(DEPFLAGS)
 
-$(DISTDIR)/index.html: $(OBJ_WASM) web/shell.html
+DATA_FILES := $(shell find data -type f)
+
+$(DISTDIR)/index.html: $(OBJ_WASM) web/shell.html $(DATA_FILES)
 	@mkdir -p $(DISTDIR)
 	$(EMCC) $(OBJ_WASM) -o $(DISTDIR)/index.html $(EM_LDFLAGS)
 

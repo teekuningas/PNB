@@ -64,15 +64,6 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                 &match->players[i].body.location, match->players[i].body.velocity.x, match->players[i].body.velocity.z
             );
 
-            // DEBUG for Wounded Players
-            if (match->players[i].batting.presence.state == PLAYER_STATE_WOUNDED) {
-                // printf("[DEBUG] Player %d WOUNDED Moving. Pos: (%.2f, %.2f) Vel: (%.2f, %.2f) Target: (%.2f,
-                // %.2f)\n", i, match->players[i].body.location.x,
-                // match->players[i].body.location.z, match->players[i].body.velocity.x,
-                // match->players[i].body.velocity.z, match->players[i].body.target_location.x,
-                // match->players[i].body.target_location.z);
-            }
-
             // a lot of movement in the game is handled by these se called targets. we set target location and
             // following_target flag for a player and he will move to that direction with constant velocity until he
             // reaches the target. reaching is decided here. but first step to optimize this process is to have this
@@ -144,7 +135,6 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                     if (match->players[i].batting.presence.state != PLAYER_STATE_WOUNDED &&
                                         match->players[i].batting.presence.state != PLAYER_STATE_OUT) {
                                         match->players[i].batting.presence.state = PLAYER_STATE_ON_BASE;
-                                    } else {
                                     }
                                     // also these are needed to do continued calculations only when needed.
                                     match->events.player_arrived_at_base = 1;
@@ -228,46 +218,15 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
 
 void base_runner_movements_on_base_arrivals(MatchSession* match)
 {
-    // so everything starts with some player arriving base, this flag is set on target checking function.
-    if (match->events.player_arrived_at_base == 1) {
-        int i;
-        // we check every player who is a baserunner ( or batter )
-        for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            int index = i;
-            // check if this particular player was one who arrived. there can be many though so we cant break out after
-            // this.
-            if (match->players[index].batting.presence.base_id != BASE_NONE &&
-                match->players[index].path.arrived_at_base == 1) {
+    if (match->events.player_arrived_at_base != 1) return;
 
-                // no need to check on this player anymore when next runner arrives and this one has stayed where he
-                // was.
-                match->players[index].path.arrived_at_base = 0;
-                // if out has been made, player is removed immediately from the game so we wouldnt be here.
-                // if wound has been made, player still tries to get to next base, so we have to handle that here.
-                if (match->players[index].batting.presence.state != PLAYER_STATE_OUT) {
-                    int j;
-                    // so after we have a valid player, we are going to check to which base he arrived
-                    // and after that do the actions corresponding to base and direction.
-                    // we dont have the code handling batter arriving homebase here as
-                    // it didn't need much of a work, so its handled in target checking function.
-                    // homeruns are checked here though, in that case base==4? so its out of this loop.
-                    for (j = 1; j < BASE_COUNT; j++) {
-                        if (base_to_int_index(match->players[index].batting.presence.base_id) == j) {
-                            // arrived to base
-                            // if we were taking a free walk, we stop it now, BUT only if we aren't wounded/out
-                            if (match->players[index].batting.presence.state == PLAYER_STATE_ADVANCING_FREELY &&
-                                match->players[index].batting.presence.state != PLAYER_STATE_WOUNDED &&
-                                match->players[index].batting.presence.state != PLAYER_STATE_OUT) {
-                                match->players[index].batting.presence.state =
-                                    PLAYER_STATE_ON_BASE; // Transition out of ADVANCING_FREELY
-                            }
-                        }
-                    }
-                    // BASE_HOME_SCORED is adjudicated by the referee via is_regular_run and enforced later.
-                }
-            }
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        if (match->players[i].batting.presence.base_id != BASE_NONE && match->players[i].path.arrived_at_base == 1) {
+            // Consume each per-player arrival latch within SIMULATE; the aggregate frame event
+            // remains raised for ADJUDICATE and is cleared by clear_frame_events.
+            // (PLAYER_STATE_ADVANCING_FREELY -> PLAYER_STATE_ON_BASE already happened on arrival
+            // inside player_location_orientation_and_targets.)
+            match->players[i].path.arrived_at_base = 0;
         }
-        // set the flag off as now everything has been handled.
-        // match->events.player_arrived_at_base = 0; // Handled by clear_frame_events
     }
 }

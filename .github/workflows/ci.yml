@@ -47,3 +47,26 @@ jobs:
             test -s "$f"
           done
           ls -lh dist/web/
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup MSYS2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-glew mingw-w64-ucrt-x86_64-glfw
+
+      - name: Build Windows binary
+        run: |
+          set -euo pipefail
+          mingw32-make -f Makefile.release.win -j$(nproc)
+          test -s PNB.exe
+          ls -lh PNB.exe

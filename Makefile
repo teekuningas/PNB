@@ -1,6 +1,7 @@
-IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -I./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer -I./tests/unit -I./tests/integration -I./tests/sim -I./tests/scripted
+IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -isystem ./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer -I./tests/unit -I./tests/integration -I./tests/sim -I./tests/scripted
 CC=gcc
 CFLAGS=$(IDIR) -O2 -Wall
+SRC_WARNFLAGS = -Wextra -Wmissing-prototypes
 # Header-dependency tracking: -MMD emits a .d file next to each .o listing the
 # headers it #included; -MP adds phony targets so deleting a header doesn't break
 # the build. Kept OUT of CFLAGS on purpose: CFLAGS is reused on compile-and-link
@@ -119,7 +120,7 @@ TEST_OBJ = $(patsubst %,$(ODIR)/unit/%,$(_TEST_OBJ))
 # Generic rules for each build type
 $(ODIR)/main/%.o: src/%.c
 	@mkdir -p $(@D)
-	$(CC) -c -o $@ $< $(CFLAGS) $(DEPFLAGS)
+	$(CC) -c -o $@ $< $(CFLAGS) $(SRC_WARNFLAGS) $(DEPFLAGS)
 
 $(ODIR)/int/%.o: src/%.c
 	@mkdir -p $(@D)
@@ -143,7 +144,7 @@ $(ODIR)/int/tests/scripted/%.o: tests/scripted/%.c
 
 $(ODIR)/unit/%.o: src/%.c
 	@mkdir -p $(@D)
-	$(CC) -c -o $@ $< $(CFLAGS) $(DEPFLAGS)
+	$(CC) -c -o $@ $< $(CFLAGS) $(SRC_WARNFLAGS) $(DEPFLAGS)
 
 $(ODIR)/unit/tests/unit/%.o: tests/unit/%.c
 	@mkdir -p $(@D)

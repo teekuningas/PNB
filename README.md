@@ -55,9 +55,10 @@ Player surnames do not depict specific real people; they honor the shared herita
 The build and test toolchain is provided by Nix (`flake.nix`):
 
 ```bash
-nix develop --command make main    # build the game
-./main --windowed                  # run windowed (--lang fi|en, --no-sound)
-nix develop --command make check   # build, run all test suites, and check guardrails
+nix develop --command make main                                    # build desktop binary
+./main --windowed                                                  # run windowed (--lang fi|en, --no-sound)
+nix develop --command make check                                   # build, run all test suites, and check guardrails
+nix develop .#wasm --command make -f Makefile.release.wasm         # build WebAssembly browser bundle (dist/web/)
 ```
 
 See [LICENSE](LICENSE) for licensing details (source code GPL-3.0-or-later, game assets CC-BY-NC-SA-4.0).

@@ -1,15 +1,20 @@
 #include "all_contracts.h"
 #include "batting_order_menu.h"
+#include "cup.h"
+#include "cup_menu.h"
 #include "front_menu.h"
 #include "game_over_menu.h"
 #include "game_screen.h"
 #include "help_menu.h"
 #include "homerun_contest_menu.h"
 #include "i18n.h"
+#include "main_menu.h"
 #include "menu_types.h"
+#include "rules_state.h"
 #include "scenario_builder.h"
 #include "team_selection_menu.h"
 #include "test_helpers.h"
+#include <stdlib.h>
 #include <string.h>
 
 static KeyStates release_key(int pad, int key)
@@ -145,7 +150,7 @@ int test_batting_order_menu_swap_and_routing(void)
     memset(&setup, 0, sizeof(setup));
 
     // Human swap of slot 0 and slot 1, then Continue -> BATTING_ORDER_2
-    init_batting_order_state(&bo, 0, CONTROL_PLAYER_1, ctx->state);
+    init_batting_order_state(&bo, 0, CONTROL_PLAYER_1, ctx->state, NULL);
     KeyStates ks = release_key(0, KEY_DOWN); // pointer = 1 (slot 0)
     update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
     ks = release_key(0, KEY_2); // mark slot 0
@@ -173,7 +178,7 @@ int test_batting_order_menu_swap_and_routing(void)
     // AI auto-advances without keys: NORMAL/SUPER_INNING -> HUTUNKEITTO, INTER_PERIOD -> GO_TO_GAME
     KeyStates empty;
     memset(&empty, 0, sizeof(empty));
-    init_batting_order_state(&bo, 1, CONTROL_AI, ctx->state);
+    init_batting_order_state(&bo, 1, CONTROL_AI, ctx->state, NULL);
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
         (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, &setup),
@@ -377,5 +382,194 @@ int test_game_over_headline_normal_and_mirror(void)
     game_over_format_headline(&conclusion, teams, 2, LANG_EN, buf, sizeof(buf));
     ASSERT_STR_EQ("Team 1 wins!", buf, "EN out-of-range falls back to team number");
 
+    return TEST_PASSED;
+}
+
+int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void)
+{
+    TeamSelectionState st;
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    init_team_selection_state(&st, 8);
+
+    // Move to team1 = 5, enter CONTROL_1
+    st.team1 = 5;
+    st.state = TEAM_SELECTION_STAGE_CONTROL_1;
+    st.pointer = CONTROL_PLAYER_1;
+    st.rem = 3;
+
+    // Simultaneous KEY_1 (back) + KEY_2 (confirm) must be exclusive, never copying team1 (5) into team1_controller
+    KeyStates both;
+    memset(&both, 0, sizeof(both));
+    both.released[0][KEY_1] = 1;
+    both.released[0][KEY_2] = 1;
+    update_team_selection_menu(&st, &both, &setup);
+
+    ASSERT_EQ(TEAM_SELECTION_STAGE_TEAM_1, (int)st.state, "KEY_1 takes exclusive precedence over KEY_2");
+    ASSERT(st.team1_controller >= 0 && st.team1_controller <= 2, "team1_controller stays in valid TeamControlMode");
+
+    // Same check on CONTROL_2
+    st.team2 = 7;
+    st.state = TEAM_SELECTION_STAGE_CONTROL_2;
+    st.pointer = CONTROL_AI;
+    st.rem = 3;
+    update_team_selection_menu(&st, &both, &setup);
+
+    ASSERT_EQ(TEAM_SELECTION_STAGE_TEAM_2, (int)st.state, "KEY_1 takes exclusive precedence on CONTROL_2");
+    ASSERT(st.team2_controller >= 0 && st.team2_controller <= 2, "team2_controller stays in valid TeamControlMode");
+
+    return TEST_PASSED;
+}
+
+int test_cup_menu_state_machines_and_safety(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    CupMenuState cm;
+    CupMenuOutput out;
+    memset(&out, 0, sizeof(out));
+    unsigned int seed = 0x123456u;
+
+    // 1. CUP_MENU_SCREEN_ONGOING with cup == NULL falls back safely to INITIAL
+    ctx->state->cup = NULL;
+    init_cup_menu(&cm, ctx->state);
+    cm.screen = CUP_MENU_SCREEN_ONGOING;
+    cm.ongoing.rem = 5;
+    KeyStates empty;
+    memset(&empty, 0, sizeof(empty));
+    update_cup_menu(&cm, ctx->state, &empty, &out, &seed);
+    ASSERT_EQ(CUP_MENU_SCREEN_INITIAL, (int)cm.screen, "ongoing cup with NULL cup falls back to INITIAL");
+
+    // 2. AI final simulation updates ongoing.rem from 5 to 3 and resets pointer to 0
+    int teams4[] = {0, 1, 2, 3};
+    Cup* cup = cup_create(4, 1, 0, 4, teams4);
+    ASSERT_NOT_NULL(cup, "4-team cup created");
+    // Eliminate user (team 0) in SF1 (team 1 advances), team 2 wins SF2; advance to day 1 (Final: 1 vs 2)
+    cup_update_match_result(cup, 1, 1);
+    cup_update_match_result(cup, 2, 2);
+    cup_advance_to_next_match_day(cup);
+    ASSERT_EQ(1, cup->current_day, "final is on day 1");
+    ctx->state->cup = cup;
+    init_cup_menu(&cm, ctx->state);
+    cm.screen = CUP_MENU_SCREEN_ONGOING;
+    cm.ongoing.pointer = 0; // Next day
+    cm.ongoing.rem = 5;
+
+    KeyStates confirm = release_key(0, KEY_2);
+    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    ASSERT_NE(CUP_MATCH_NO_WINNER, cup->matches[0].winner_id, "AI final was simulated");
+    ASSERT_EQ(3, cm.ongoing.rem, "finished AI final updates ongoing.rem from 5 to 3");
+    ASSERT_EQ(0, cm.ongoing.pointer, "finished AI final resets ongoing.pointer to 0");
+
+    // 3. KEY_1 on CUP_MENU_SCREEN_ONGOING returns cleanly to CUP_MENU_SCREEN_INITIAL
+    KeyStates back = release_key(0, KEY_1);
+    update_cup_menu(&cm, ctx->state, &back, &out, &seed);
+    ASSERT_EQ(CUP_MENU_SCREEN_INITIAL, (int)cm.screen, "KEY_1 on ongoing cup returns to cup initial screen");
+    ASSERT_EQ(3, cm.initial.rem, "cup initial screen shows Resume/New/Load when cup exists");
+
+    // 4. Failed load (empty slot) must NOT jump to ONGOING even when an existing cup is active
+    cm.screen = CUP_MENU_SCREEN_LOAD_CUP;
+    cm.load_save.rem = 5;
+    cm.load_save.pointer = 4; // empty slot in test HOME
+    const char* prev_home = getenv("HOME");
+    setenv("HOME", "/tmp/pnb_empty_save_home_test", 1);
+    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    if (prev_home) setenv("HOME", prev_home, 1);
+    ASSERT_EQ(CUP_MENU_SCREEN_LOAD_CUP, (int)cm.screen, "failed load_cup stays on LOAD_CUP screen");
+    ASSERT(ctx->state->cup == cup, "failed load_cup preserves existing active cup");
+
+    // 5. New Cup creates before destroying old cup AND advances rng_seed on shuffle
+    int orig_num_teams = ctx->state->num_teams;
+    ctx->state->num_teams = 3; // invalid non-power-of-two -> cup_create fails
+    cm.screen = CUP_MENU_SCREEN_NEW_CUP;
+    cm.new_cup.new_cup_stage = NEW_CUP_STAGE_INNINGS;
+    cm.new_cup.wins_to_advance = 1;
+    cm.new_cup.team_selection = 0;
+    cm.new_cup.pointer = 0;
+    cm.new_cup.rem = 3;
+    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    ASSERT(ctx->state->cup == cup, "failed cup_create in New Cup must not destroy existing cup");
+
+    // Now with valid power-of-two team count, creating two cups advances rng_seed each time
+    ctx->state->num_teams = 4;
+    unsigned int seed_before = seed;
+    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    ASSERT(ctx->state->cup != NULL && ctx->state->cup != cup, "valid New Cup replaces old cup");
+    ASSERT_NE((int)seed_before, (int)seed, "New Cup advances rng_seed for fresh bracket shuffle");
+    ASSERT_EQ(CUP_MENU_SCREEN_ONGOING, (int)cm.screen, "successful New Cup enters ongoing screen");
+
+    cup_destroy(ctx->state->cup);
+    ctx->state->cup = NULL;
+    ctx->state->num_teams = orig_num_teams;
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods(void)
+{
+    ScenarioContext* ctx = create_scenario();
+
+    // 1. Extra-round homerun contest (3 pairs) on a roster whose players all have low stats (power=1, speed=0)
+    for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT; p++) {
+        ctx->state->team_data[0].players[p].power = 1;
+        ctx->state->team_data[0].players[p].speed = 0;
+    }
+    HomerunContestState hr;
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    KeyStates empty;
+    memset(&empty, 0, sizeof(empty));
+    init_homerun_contest_state(&hr, 0, CONTROL_AI, 6); // 3 pairs (extra contest round)
+    ASSERT_EQ(
+        MENU_STAGE_HOMERUN_CONTEST_2,
+        (int)update_homerun_contest_menu(&hr, &empty, MENU_STAGE_HOMERUN_CONTEST_1, &setup, ctx->state->team_data),
+        "AI advances cleanly on low-stat extra contest round"
+    );
+    ASSERT_EQ(3, setup.homerun_choice_count, "pair count is 3");
+    for (int i = 0; i < 3; i++) {
+        ASSERT(setup.homerun_choices1[0][i] >= 0, "all 3 AI batters populated even with power=1");
+        ASSERT(setup.homerun_choices1[1][i] >= 0, "all 3 AI runners populated even with speed=0");
+        for (int j = 0; j < 3; j++) {
+            ASSERT_NE(
+                setup.homerun_choices1[0][i], setup.homerun_choices1[1][j],
+                "low-stat AI batter and runner pools stay disjoint"
+            );
+        }
+    }
+
+    // 2. Inter-period & super-inning return preserves Period 1 custom batting order for both teams
+    MenuData menu_data;
+    MenuInfo menu_info;
+    memset(&menu_data, 0, sizeof(menu_data));
+    menu_info.mode = MENU_ENTRY_INTER_PERIOD;
+    ctx->state->change_screen = 1;
+    ctx->state->rules->scoreboard.period = 1;
+    ctx->state->rules->scoreboard.teams[0].value = 1;
+    ctx->state->rules->scoreboard.teams[1].value = 2;
+    ctx->state->rules->scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    ctx->state->rules->scoreboard.teams[1].control = CONTROL_PLAYER_2;
+
+    const int custom_t1[12] = {3, 1, 2, 0, 4, 5, 6, 7, 8, 9, 10, 11};
+    const int custom_t2[12] = {8, 7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9};
+    memcpy(ctx->state->rules->scoreboard.teams[0].batter_order, custom_t1, sizeof(custom_t1));
+    memcpy(ctx->state->rules->scoreboard.teams[1].batter_order, custom_t2, sizeof(custom_t2));
+
+    unsigned int rng = 42u;
+    KeyStates ks = release_key(0, KEY_2);
+    // Tick 1: enters PERIOD_SUMMARY and immediately dismisses it -> BATTING_ORDER_1
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menu_data.stage, "period summary advances to BATTING_ORDER_1");
+    for (int i = 0; i < 12; i++) {
+        ASSERT_EQ(custom_t1[i], menu_data.batting_order.batting_order[i], "Team 1 custom Period 1 order preserved");
+    }
+
+    // Tick 2: Pad 0 presses Continue (pointer == 0) -> BATTING_ORDER_2
+    ks = release_key(0, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)menu_data.stage, "Team 1 Continue advances to BATTING_ORDER_2");
+    for (int i = 0; i < 12; i++) {
+        ASSERT_EQ(custom_t2[i], menu_data.batting_order.batting_order[i], "Team 2 custom Period 1 order preserved");
+    }
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

@@ -188,6 +188,9 @@ int test_batting_order_menu_swap_and_routing(void);
 int test_homerun_contest_game_over_and_help_menus(void);
 int test_pause_overlay_navigation_and_safe_escape(void);
 int test_game_over_headline_normal_and_mirror(void);
+int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void);
+int test_cup_menu_state_machines_and_safety(void);
+int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

@@ -11,10 +11,24 @@
 #include "menu_helpers.h"
 #include "cup.h"
 #include "platform.h"
+#include "rng.h"
 
 static void save_cup(StateInfo* stateInfo, int slot);
-static void load_cup(StateInfo* stateInfo, int slot);
-static void scan_save_slots(CupMenuState* cupMenuState);
+static int load_cup(StateInfo* stateInfo, int slot);
+static void scan_save_slots(CupMenuState* cupMenuState, int num_teams);
+
+static int cup_team_ids_in_range(const Cup* cup, int num_teams)
+{
+    if (cup == NULL || num_teams <= 0) return 0;
+    if (cup->user_team_id < 0 || cup->user_team_id >= num_teams) return 0;
+    for (int i = 0; i < cup->num_matches; i++) {
+        const CupMatch* m = &cup->matches[i];
+        if (m->team_a_id != -1 && (m->team_a_id < 0 || m->team_a_id >= num_teams)) return 0;
+        if (m->team_b_id != -1 && (m->team_b_id < 0 || m->team_b_id >= num_teams)) return 0;
+        if (m->winner_id != CUP_MATCH_NO_WINNER && (m->winner_id < 0 || m->winner_id >= num_teams)) return 0;
+    }
+    return 1;
+}
 
 static void init_cup_view_tree_state(CupViewTreeState* view_tree_state)
 {
@@ -54,14 +68,9 @@ static void init_cup_view_tree_state(CupViewTreeState* view_tree_state)
 
 static MenuStage update_screen_initial(CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates)
 {
-    if (keyStates->released[0][KEY_DOWN]) {
-        cupMenuState->initial.pointer = (cupMenuState->initial.pointer + 1) % cupMenuState->initial.rem;
-    }
-    if (keyStates->released[0][KEY_UP]) {
-        cupMenuState->initial.pointer =
-            (cupMenuState->initial.pointer - 1 + cupMenuState->initial.rem) % cupMenuState->initial.rem;
-    }
-    if (keyStates->released[0][KEY_2]) {
+    if (keyStates->released[0][KEY_1]) {
+        return MENU_STAGE_FRONT;
+    } else if (keyStates->released[0][KEY_2]) {
         int menu_offset = (stateInfo->cup != NULL) ? 1 : 0;
 
         if (cupMenuState->initial.pointer == 0 && stateInfo->cup != NULL) {
@@ -77,11 +86,13 @@ static MenuStage update_screen_initial(CupMenuState* cupMenuState, StateInfo* st
             cupMenuState->screen = CUP_MENU_SCREEN_LOAD_CUP;
             cupMenuState->load_save.rem = 5;
             cupMenuState->load_save.pointer = 0;
-            scan_save_slots(cupMenuState);
+            scan_save_slots(cupMenuState, stateInfo->num_teams);
         }
-    }
-    if (keyStates->released[0][KEY_1]) {
-        return MENU_STAGE_FRONT;
+    } else if (keyStates->released[0][KEY_DOWN]) {
+        cupMenuState->initial.pointer = (cupMenuState->initial.pointer + 1) % cupMenuState->initial.rem;
+    } else if (keyStates->released[0][KEY_UP]) {
+        cupMenuState->initial.pointer =
+            (cupMenuState->initial.pointer - 1 + cupMenuState->initial.rem) % cupMenuState->initial.rem;
     }
     return MENU_STAGE_CUP;
 }
@@ -91,6 +102,8 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
 {
     if (stateInfo->cup == NULL) {
         cupMenuState->screen = CUP_MENU_SCREEN_INITIAL;
+        cupMenuState->initial.pointer = 0;
+        cupMenuState->initial.rem = 2;
         return MENU_STAGE_CUP;
     }
 
@@ -106,9 +119,11 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
     }
 
     if (cupMenuState->ongoing.pointer == 0) { // Next day
-        int match_indices[8];
+        int match_indices[CUP_MAX_DAY_MATCHES];
         int match_count = 0;
-        cup_get_matches_for_day(stateInfo->cup, stateInfo->cup->current_day, match_indices, &match_count);
+        cup_get_matches_for_day(
+            stateInfo->cup, stateInfo->cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &match_count
+        );
 
         int user_match_index = -1;
         for (int i = 0; i < match_count; i++) {
@@ -144,6 +159,10 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
                 cup_update_match_result(stateInfo->cup, match_indices[i], winner);
             }
             cup_advance_to_next_match_day(stateInfo->cup);
+            if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
+                cupMenuState->ongoing.rem = 3;
+                cupMenuState->ongoing.pointer = 0;
+            }
         }
     } else if (cupMenuState->ongoing.pointer == 1) {
         cupMenuState->screen = CUP_MENU_SCREEN_VIEW_SCHEDULE;
@@ -153,7 +172,7 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
         cupMenuState->screen = CUP_MENU_SCREEN_SAVE_CUP;
         cupMenuState->load_save.pointer = 0;
         cupMenuState->load_save.rem = 5;
-        scan_save_slots(cupMenuState);
+        scan_save_slots(cupMenuState, stateInfo->num_teams);
     } else if (cupMenuState->ongoing.pointer == 4) {
         return MENU_STAGE_FRONT;
     }
@@ -165,46 +184,46 @@ static MenuStage update_screen_new_cup(
 )
 {
     if (cupMenuState->new_cup.new_cup_stage == NEW_CUP_STAGE_TEAM_SELECTION) {
-        if (keyStates->released[0][KEY_DOWN])
-            cupMenuState->new_cup.pointer = (cupMenuState->new_cup.pointer + 1) % cupMenuState->new_cup.rem;
-        if (keyStates->released[0][KEY_UP])
-            cupMenuState->new_cup.pointer =
-                (cupMenuState->new_cup.pointer - 1 + cupMenuState->new_cup.rem) % cupMenuState->new_cup.rem;
-        if (keyStates->released[0][KEY_2]) {
-            cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_WINS_TO_ADVANCE;
-            cupMenuState->new_cup.team_selection = cupMenuState->new_cup.pointer;
-            cupMenuState->new_cup.pointer = 0;
-            cupMenuState->new_cup.rem = 3;
-        }
         if (keyStates->released[0][KEY_1]) {
             cupMenuState->screen = CUP_MENU_SCREEN_INITIAL;
             cupMenuState->initial.pointer = 0;
             cupMenuState->initial.rem = (stateInfo->cup != NULL) ? 3 : 2;
-        }
-    } else if (cupMenuState->new_cup.new_cup_stage == NEW_CUP_STAGE_WINS_TO_ADVANCE) {
-        if (keyStates->released[0][KEY_DOWN])
+        } else if (keyStates->released[0][KEY_2]) {
+            cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_WINS_TO_ADVANCE;
+            cupMenuState->new_cup.team_selection = cupMenuState->new_cup.pointer;
+            cupMenuState->new_cup.pointer = 0;
+            cupMenuState->new_cup.rem = 3;
+        } else if (keyStates->released[0][KEY_DOWN]) {
             cupMenuState->new_cup.pointer = (cupMenuState->new_cup.pointer + 1) % cupMenuState->new_cup.rem;
-        if (keyStates->released[0][KEY_UP])
+        } else if (keyStates->released[0][KEY_UP]) {
             cupMenuState->new_cup.pointer =
                 (cupMenuState->new_cup.pointer - 1 + cupMenuState->new_cup.rem) % cupMenuState->new_cup.rem;
-        if (keyStates->released[0][KEY_2]) {
+        }
+    } else if (cupMenuState->new_cup.new_cup_stage == NEW_CUP_STAGE_WINS_TO_ADVANCE) {
+        if (keyStates->released[0][KEY_1]) {
+            cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_TEAM_SELECTION;
+            cupMenuState->new_cup.pointer = cupMenuState->new_cup.team_selection;
+            cupMenuState->new_cup.rem = stateInfo->num_teams;
+        } else if (keyStates->released[0][KEY_2]) {
             cupMenuState->new_cup.wins_to_advance = cupMenuState->new_cup.pointer + 1;
             cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_INNINGS;
             cupMenuState->new_cup.pointer = 0;
             cupMenuState->new_cup.rem = 3;
-        }
-        if (keyStates->released[0][KEY_1]) {
-            cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_TEAM_SELECTION;
-            cupMenuState->new_cup.pointer = 0;
-            cupMenuState->new_cup.rem = stateInfo->num_teams;
-        }
-    } else if (cupMenuState->new_cup.new_cup_stage == NEW_CUP_STAGE_INNINGS) {
-        if (keyStates->released[0][KEY_DOWN])
+        } else if (keyStates->released[0][KEY_DOWN]) {
             cupMenuState->new_cup.pointer = (cupMenuState->new_cup.pointer + 1) % cupMenuState->new_cup.rem;
-        if (keyStates->released[0][KEY_UP])
+        } else if (keyStates->released[0][KEY_UP]) {
             cupMenuState->new_cup.pointer =
                 (cupMenuState->new_cup.pointer - 1 + cupMenuState->new_cup.rem) % cupMenuState->new_cup.rem;
-        if (keyStates->released[0][KEY_2]) {
+        }
+    } else if (cupMenuState->new_cup.new_cup_stage == NEW_CUP_STAGE_INNINGS) {
+        if (keyStates->released[0][KEY_1]) {
+            cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_WINS_TO_ADVANCE;
+            cupMenuState->new_cup.pointer =
+                (cupMenuState->new_cup.wins_to_advance >= 1 && cupMenuState->new_cup.wins_to_advance <= 3)
+                    ? (cupMenuState->new_cup.wins_to_advance - 1)
+                    : 0;
+            cupMenuState->new_cup.rem = 3;
+        } else if (keyStates->released[0][KEY_2]) {
             int innings_per_period;
             if (cupMenuState->new_cup.pointer == 0)
                 innings_per_period = 2;
@@ -222,31 +241,33 @@ static MenuStage update_screen_new_cup(
                 initial_team_ids[i] = i;
             }
 
-            cup_shuffle_teams(initial_team_ids, stateInfo->num_teams, *rng_seed);
+            cup_shuffle_teams(initial_team_ids, stateInfo->num_teams, rng_split(rng_seed));
 
-            if (stateInfo->cup != NULL) {
-                cup_destroy(stateInfo->cup);
-            }
-            stateInfo->cup = cup_create(
+            Cup* new_cup = cup_create(
                 stateInfo->num_teams, cupMenuState->new_cup.wins_to_advance, cupMenuState->new_cup.team_selection,
                 innings_per_period, initial_team_ids
             );
 
             free(initial_team_ids);
 
-            if (stateInfo->cup == NULL) {
+            if (new_cup == NULL) {
                 fprintf(stderr, "Error: Failed to create new cup.\n");
                 return MENU_STAGE_CUP;
             }
 
+            if (stateInfo->cup != NULL) {
+                cup_destroy(stateInfo->cup);
+            }
+            stateInfo->cup = new_cup;
+
             cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
             cupMenuState->ongoing.pointer = 0;
             cupMenuState->ongoing.rem = 5;
-        }
-        if (keyStates->released[0][KEY_1]) {
-            cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_WINS_TO_ADVANCE;
-            cupMenuState->new_cup.pointer = 0;
-            cupMenuState->new_cup.rem = 3;
+        } else if (keyStates->released[0][KEY_DOWN]) {
+            cupMenuState->new_cup.pointer = (cupMenuState->new_cup.pointer + 1) % cupMenuState->new_cup.rem;
+        } else if (keyStates->released[0][KEY_UP]) {
+            cupMenuState->new_cup.pointer =
+                (cupMenuState->new_cup.pointer - 1 + cupMenuState->new_cup.rem) % cupMenuState->new_cup.rem;
         }
     }
     return MENU_STAGE_CUP;
@@ -254,42 +275,40 @@ static MenuStage update_screen_new_cup(
 
 static MenuStage update_screen_load_cup(CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates)
 {
-    if (keyStates->released[0][KEY_DOWN])
-        cupMenuState->load_save.pointer = (cupMenuState->load_save.pointer + 1) % cupMenuState->load_save.rem;
-    if (keyStates->released[0][KEY_UP])
-        cupMenuState->load_save.pointer =
-            (cupMenuState->load_save.pointer - 1 + cupMenuState->load_save.rem) % cupMenuState->load_save.rem;
     if (keyStates->released[0][KEY_1]) {
         cupMenuState->screen = CUP_MENU_SCREEN_INITIAL;
         cupMenuState->initial.rem = (stateInfo->cup != NULL) ? 3 : 2;
         cupMenuState->initial.pointer = (stateInfo->cup != NULL) ? 2 : 1;
-    }
-    if (keyStates->released[0][KEY_2]) {
-        load_cup(stateInfo, cupMenuState->load_save.pointer);
-        if (stateInfo->cup != NULL) {
+    } else if (keyStates->released[0][KEY_2]) {
+        if (load_cup(stateInfo, cupMenuState->load_save.pointer)) {
             cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
             cupMenuState->ongoing.pointer = 0;
             cupMenuState->ongoing.rem = (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
         }
+    } else if (keyStates->released[0][KEY_DOWN]) {
+        cupMenuState->load_save.pointer = (cupMenuState->load_save.pointer + 1) % cupMenuState->load_save.rem;
+    } else if (keyStates->released[0][KEY_UP]) {
+        cupMenuState->load_save.pointer =
+            (cupMenuState->load_save.pointer - 1 + cupMenuState->load_save.rem) % cupMenuState->load_save.rem;
     }
     return MENU_STAGE_CUP;
 }
 
 static MenuStage update_screen_save_cup(CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates)
 {
-    if (keyStates->released[0][KEY_DOWN])
-        cupMenuState->load_save.pointer = (cupMenuState->load_save.pointer + 1) % cupMenuState->load_save.rem;
-    if (keyStates->released[0][KEY_UP])
-        cupMenuState->load_save.pointer =
-            (cupMenuState->load_save.pointer - 1 + cupMenuState->load_save.rem) % cupMenuState->load_save.rem;
     if (keyStates->released[0][KEY_1]) {
         cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
         cupMenuState->ongoing.pointer = 3;
-        cupMenuState->ongoing.rem = 5;
-    }
-    if (keyStates->released[0][KEY_2]) {
+        cupMenuState->ongoing.rem =
+            (stateInfo->cup != NULL && stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
+    } else if (keyStates->released[0][KEY_2]) {
         save_cup(stateInfo, cupMenuState->load_save.pointer);
-        scan_save_slots(cupMenuState);
+        scan_save_slots(cupMenuState, stateInfo->num_teams);
+    } else if (keyStates->released[0][KEY_DOWN]) {
+        cupMenuState->load_save.pointer = (cupMenuState->load_save.pointer + 1) % cupMenuState->load_save.rem;
+    } else if (keyStates->released[0][KEY_UP]) {
+        cupMenuState->load_save.pointer =
+            (cupMenuState->load_save.pointer - 1 + cupMenuState->load_save.rem) % cupMenuState->load_save.rem;
     }
     return MENU_STAGE_CUP;
 }
@@ -361,8 +380,9 @@ static void draw_screen_initial(const CupInitialState* initialState, const Cup* 
     draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
-static void
-draw_screen_ongoing(const CupOngoingState* ongoingState, const Cup* cup, const TeamData* team_data, ResourceManager* rm)
+static void draw_screen_ongoing(
+    const CupOngoingState* ongoingState, const Cup* cup, const TeamData* team_data, int num_teams, ResourceManager* rm
+)
 {
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
@@ -374,17 +394,26 @@ draw_screen_ongoing(const CupOngoingState* ongoingState, const Cup* cup, const T
 
     draw_text_2d(i18n_get(STR_CUP_MENU_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
 
+    if (cup == NULL) {
+        draw_text_2d(i18n_get(STR_CUP_NO_CUP), center_x, VIRTUAL_HEIGHT * 0.5f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
+        return;
+    }
+
     const char* items[5];
     int item_count = 0;
 
-    if (cup != NULL && cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
+    if (cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
         items[item_count++] = i18n_get(STR_CUP_SCHEDULE);
         items[item_count++] = i18n_get(STR_CUP_TREE);
         items[item_count++] = i18n_get(STR_MAIN_MENU);
 
-        char buffer[128];
-        snprintf(buffer, sizeof(buffer), i18n_get(STR_CUP_WON_FMT), team_data[cup->matches[0].winner_id].name);
-        draw_text_2d(buffer, center_x, menu_start_y + 4.0f * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);
+        TeamID champ_id = cup->matches[0].winner_id;
+        if (team_data != NULL && champ_id >= 0 && champ_id < num_teams) {
+            char buffer[128];
+            snprintf(buffer, sizeof(buffer), i18n_get(STR_CUP_WON_FMT), team_data[champ_id].name);
+            draw_text_2d(buffer, center_x, menu_start_y + 4.0f * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);
+        }
     } else {
         items[item_count++] = i18n_get(STR_CUP_NEXT_DAY);
         items[item_count++] = i18n_get(STR_CUP_SCHEDULE);
@@ -588,7 +617,7 @@ static void draw_screen_view_tree(
     draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }
 
-static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data)
+static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data, int num_teams)
 {
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
@@ -602,16 +631,18 @@ static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data)
 
     if (cup == NULL) {
         draw_text_2d(i18n_get(STR_CUP_NO_CUP), center_x, VIRTUAL_HEIGHT / 2.0f, 40.0f, TEXT_ALIGN_CENTER);
+        draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
         return;
     }
 
-    int match_indices[8];
+    int match_indices[CUP_MAX_DAY_MATCHES];
     int count = 0;
-    cup_get_matches_for_day(cup, cup->current_day, match_indices, &count);
+    cup_get_matches_for_day(cup, cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &count);
 
     for (int i = 0; i < count; i++) {
         const CupMatch* match = &cup->matches[match_indices[i]];
-        if (match->team_a_id != -1 && match->team_b_id != -1) {
+        if (team_data != NULL && match->team_a_id >= 0 && match->team_a_id < num_teams && match->team_b_id >= 0 &&
+            match->team_b_id < num_teams) {
             float current_y = list_start_y + (float)i * list_spacing;
             draw_text_2d(
                 team_data[match->team_a_id].name, center_x - team_name_offset, current_y, text_fontsize,
@@ -633,7 +664,7 @@ static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data)
 
 static void draw_screen_load_or_save_cup(
     const CupLoadSaveState* loadSaveState, CupMenuScreen screen, const CupMenuState* cupMenuState,
-    const TeamData* team_data, ResourceManager* rm
+    const TeamData* team_data, int num_teams, ResourceManager* rm
 )
 {
     const float center_x = VIRTUAL_WIDTH / 2.0f;
@@ -655,7 +686,8 @@ static void draw_screen_load_or_save_cup(
         float current_y = menu_start_y + (float)i * menu_spacing;
         const SaveSlotInfo* slot_info = &cupMenuState->save_slots[i];
 
-        if (slot_info->exists) {
+        if (slot_info->exists && team_data != NULL && slot_info->user_team_id >= 0 &&
+            slot_info->user_team_id < num_teams) {
             const char* team_name = team_data[slot_info->user_team_id].name;
             draw_text_2d(team_name, center_x, current_y, main_fontsize, TEXT_ALIGN_CENTER);
             float w = get_text_width_2d(team_name, (unsigned int)strlen(team_name), main_fontsize);
@@ -664,7 +696,7 @@ static void draw_screen_load_or_save_cup(
             char details[128];
             if (slot_info->is_finished) {
                 snprintf(details, sizeof(details), i18n_get(STR_CUP_SLOT_FINISHED_FMT), slot_info->current_day + 1);
-            } else if (slot_info->opponent_team_id != -1) {
+            } else if (slot_info->opponent_team_id >= 0 && slot_info->opponent_team_id < num_teams) {
                 snprintf(
                     details, sizeof(details), i18n_get(STR_CUP_SLOT_NEXT_FMT), slot_info->current_day + 1,
                     team_data[slot_info->opponent_team_id].name
@@ -727,7 +759,7 @@ static void draw_screen_end_credits(
 // Main Public Functions
 // =============================================================================
 
-static void scan_save_slots(CupMenuState* cupMenuState)
+static void scan_save_slots(CupMenuState* cupMenuState, int num_teams)
 {
     for (int i = 0; i < 5; i++) {
         cupMenuState->save_slots[i].exists = 0;
@@ -742,7 +774,7 @@ static void scan_save_slots(CupMenuState* cupMenuState)
         }
 
         Cup* saved_cup = cup_load(filename);
-        if (saved_cup != NULL) {
+        if (saved_cup != NULL && cup_team_ids_in_range(saved_cup, num_teams)) {
             cupMenuState->save_slots[i].exists = 1;
             cupMenuState->save_slots[i].user_team_id = saved_cup->user_team_id;
             cupMenuState->save_slots[i].current_day = saved_cup->current_day;
@@ -758,7 +790,8 @@ static void scan_save_slots(CupMenuState* cupMenuState)
                     cupMenuState->save_slots[i].opponent_team_id = opponent_id;
                 }
             }
-
+        }
+        if (saved_cup != NULL) {
             cup_destroy(saved_cup);
         }
     }
@@ -790,24 +823,29 @@ static void save_cup(StateInfo* stateInfo, int slot)
     }
 }
 
-static void load_cup(StateInfo* stateInfo, int slot)
+static int load_cup(StateInfo* stateInfo, int slot)
 {
     char filename[PATH_MAX];
     if (platform_get_save_path(filename, sizeof(filename), slot) != 0) {
         fprintf(stderr, "Error: Could not get save path.\n");
-        return;
+        return 0;
     }
 
     Cup* loaded_cup = cup_load(filename);
-    if (loaded_cup != NULL) {
+    if (loaded_cup != NULL && cup_team_ids_in_range(loaded_cup, stateInfo->num_teams)) {
         if (stateInfo->cup != NULL) {
             cup_destroy(stateInfo->cup);
         }
         stateInfo->cup = loaded_cup;
         printf("Cup loaded from slot %d (%s).\n", slot, filename);
-    } else {
-        printf("Failed to load cup from slot %d, or slot is empty.\n", slot);
+        return 1;
     }
+
+    if (loaded_cup != NULL) {
+        cup_destroy(loaded_cup);
+    }
+    printf("Failed to load cup from slot %d, or slot is empty.\n", slot);
+    return 0;
 }
 
 void init_cup_menu(CupMenuState* cupMenuState, const StateInfo* stateInfo)
@@ -834,12 +872,25 @@ MenuStage update_cup_menu(
     case CUP_MENU_SCREEN_INITIAL:
         return update_screen_initial(cupMenuState, stateInfo, keyStates);
     case CUP_MENU_SCREEN_ONGOING: {
-        if (keyStates->released[0][KEY_DOWN])
+        if (stateInfo->cup == NULL) {
+            cupMenuState->screen = CUP_MENU_SCREEN_INITIAL;
+            cupMenuState->initial.pointer = 0;
+            cupMenuState->initial.rem = 2;
+            return MENU_STAGE_CUP;
+        }
+        if (keyStates->released[0][KEY_1]) {
+            cupMenuState->screen = CUP_MENU_SCREEN_INITIAL;
+            cupMenuState->initial.pointer = 0;
+            cupMenuState->initial.rem = 3;
+            return MENU_STAGE_CUP;
+        } else if (keyStates->released[0][KEY_2]) {
+            return update_screen_ongoing(cupMenuState, stateInfo, output, rng_seed);
+        } else if (keyStates->released[0][KEY_DOWN]) {
             cupMenuState->ongoing.pointer = (cupMenuState->ongoing.pointer + 1) % cupMenuState->ongoing.rem;
-        if (keyStates->released[0][KEY_UP])
+        } else if (keyStates->released[0][KEY_UP]) {
             cupMenuState->ongoing.pointer =
                 (cupMenuState->ongoing.pointer - 1 + cupMenuState->ongoing.rem) % cupMenuState->ongoing.rem;
-        if (keyStates->released[0][KEY_2]) return update_screen_ongoing(cupMenuState, stateInfo, output, rng_seed);
+        }
         return MENU_STAGE_CUP;
     }
     case CUP_MENU_SCREEN_NEW_CUP:
@@ -878,7 +929,7 @@ void draw_cup_menu(
         draw_screen_initial(&cupMenuState->initial, cup, rm);
         break;
     case CUP_MENU_SCREEN_ONGOING:
-        draw_screen_ongoing(&cupMenuState->ongoing, cup, team_data, rm);
+        draw_screen_ongoing(&cupMenuState->ongoing, cup, team_data, num_teams, rm);
         break;
     case CUP_MENU_SCREEN_NEW_CUP:
         draw_screen_new_cup(&cupMenuState->new_cup, team_data, num_teams, rm);
@@ -887,11 +938,13 @@ void draw_cup_menu(
         draw_screen_view_tree(&cupMenuState->view_tree, cup, team_data, num_teams, rm);
         break;
     case CUP_MENU_SCREEN_VIEW_SCHEDULE:
-        draw_screen_view_schedule(cup, team_data);
+        draw_screen_view_schedule(cup, team_data, num_teams);
         break;
     case CUP_MENU_SCREEN_LOAD_CUP:
     case CUP_MENU_SCREEN_SAVE_CUP:
-        draw_screen_load_or_save_cup(&cupMenuState->load_save, cupMenuState->screen, cupMenuState, team_data, rm);
+        draw_screen_load_or_save_cup(
+            &cupMenuState->load_save, cupMenuState->screen, cupMenuState, team_data, num_teams, rm
+        );
         break;
     case CUP_MENU_SCREEN_END_CREDITS:
         draw_screen_end_credits(&cupMenuState->credits_menu, cup, team_data, num_teams, rm);

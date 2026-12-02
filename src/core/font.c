@@ -30,7 +30,9 @@ int init_font(void)
     return (font_texture != RENDER_INVALID_TEXTURE) ? 0 : -1;
 }
 
-void print_text_2d(const char* str, unsigned int len, float x, float y, float size)
+void print_text_2d_rgba(
+    const char* str, unsigned int len, float x, float y, float size, float r, float g, float b, float a
+)
 {
     if (!str || len == 0 || !font_atlas.loaded || font_texture == RENDER_INVALID_TEXTURE) {
         return;
@@ -44,9 +46,14 @@ void print_text_2d(const char* str, unsigned int len, float x, float y, float si
         int count =
             font_atlas_layout_chunk(&font_atlas, str, len, y, size, &byte_pos, &cursor_x, quads, FONT_QUAD_BATCH_SIZE);
         if (count > 0) {
-            render_draw_font_quads_2d(font_texture, quads, count, 0.0f, 0.0f, 0.0f, 1.0f);
+            render_draw_font_quads_2d(font_texture, quads, count, r, g, b, a);
         }
     }
+}
+
+void print_text_2d(const char* str, unsigned int len, float x, float y, float size)
+{
+    print_text_2d_rgba(str, len, x, y, size, 0.0f, 0.0f, 0.0f, 1.0f);
 }
 
 float get_text_width_2d(const char* str, unsigned int len, float size)

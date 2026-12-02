@@ -27,16 +27,22 @@ jobs:
 
       - name: Build project
         run: |
-          mingw32-make -f Makefile.release.win
+          set -euo pipefail
+          mingw32-make -f Makefile.release.win -j$(nproc)
+          test -s ./PNB.exe
 
       - name: Package release archive
         run: |
+          set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
+          rm -rf PNB "PNB-${TAG}.zip"
           mkdir -p PNB
           cp ./PNB.exe PNB/
           cp ./LICENSE PNB/
           cp -r ./data PNB/
-          ldd ./PNB.exe | awk -v prefix="${MSYSTEM_PREFIX}/bin/" 'index($3, prefix) == 1 {print $3}' | xargs -r cp -t PNB/
+          ldd ./PNB.exe | awk -v prefix="$(printf '%s' "${MSYSTEM_PREFIX}/bin/" | tr '[:upper:]' '[:lower:]')" 'index(tolower($3), prefix) == 1 {print $3}' | xargs -r cp -t PNB/
+          test -s PNB/PNB.exe
+          test -s PNB/data/teams.xml
           ls -la PNB/
           zip -r "PNB-${TAG}.zip" PNB
 
@@ -46,8 +52,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $tag = $env:GITHUB_REF_NAME
-          $args = @("release", "create", $tag, "PNB-$tag.zip", "--title", "Release $tag", "--generate-notes")
-          if ($tag -match '[a-zA-Z]') {
-            $args += "--prerelease"
+          if (gh release view $tag 2>$null) {
+            gh release upload $tag "PNB-$tag.zip" --clobber
+          } else {
+            $args = @("release", "create", $tag, "PNB-$tag.zip", "--title", "Release $tag", "--generate-notes")
+            if ($tag -match '[a-zA-Z]') {
+              $args += "--prerelease"
+            }
+            gh @args
           }
-          gh @args

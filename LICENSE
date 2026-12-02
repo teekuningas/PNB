@@ -10,7 +10,7 @@ Different parts of this repository are licensed separately as follows.
 ------------------------------------------------------------------------
 
 Applies to all original source code, tests, scripts, and build files
-(src/, tests/, tools/, Makefile*, objects.mk, flake.nix, .github/).
+(src/, web/, tests/, tools/, Makefile*, objects.mk, flake.nix, .github/).
 
 SPDX-License-Identifier: GPL-3.0-or-later
 

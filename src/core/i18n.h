@@ -21,6 +21,7 @@ typedef enum {
     STR_MENU_LANGUAGE,
     STR_MENU_QUIT,
     STR_MENU_KEY_HINT_FMT,
+    STR_FRONT_MENU_KEY_HINT_FMT,
 
     // Game setup (team selection)
     STR_SETUP_TITLE,
@@ -49,6 +50,8 @@ typedef enum {
 
     // Hutunkeitto
     STR_HUTUNKEITTO_WHO_BATS_FIRST,
+    STR_HUTUNKEITTO_GRIP_HINT_FMT,
+    STR_HUTUNKEITTO_CHOOSE_HINT_FMT,
 
     // Game over
     STR_GAME_OVER_TEAM_WINS_FMT,

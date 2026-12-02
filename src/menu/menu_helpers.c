@@ -86,18 +86,18 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
         menuData->pending_game_setup.team2_batting_order[i] = i;
     }
 
-    if (stateInfo->rules->scoreboard.is_cup_game != 1) {
+    if (stateInfo->rules->scoreboard.is_cup_game != 1 || stateInfo->cup == NULL) {
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;
     } else {
         menuData->stage = MENU_STAGE_CUP;
         menuData->cup_menu.screen = CUP_MENU_SCREEN_ONGOING;
         menuData->cup_menu.ongoing.pointer = 0;
-        menuData->cup_menu.ongoing.rem = 5;
+        menuData->cup_menu.ongoing.rem = (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
     }
 }
 
-void draw_text_2d(const char* text, float x, float y, float size, TextAlign align)
+void draw_text_2d_alpha(const char* text, float x, float y, float size, TextAlign align, float alpha)
 {
     if (!text) return;
 
@@ -109,17 +109,29 @@ void draw_text_2d(const char* text, float x, float y, float size, TextAlign alig
         final_x = x - (text_width * 0.5f);
     }
 
-    print_text_2d(text, len, final_x, y, size);
+    print_text_2d_rgba(text, len, final_x, y, size, 0.0f, 0.0f, 0.0f, alpha);
 }
 
-void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align)
+void draw_text_2d(const char* text, float x, float y, float size, TextAlign align)
+{
+    draw_text_2d_alpha(text, x, y, size, align, 1.0f);
+}
+
+void draw_text_2d_fit_alpha(
+    const char* text, float x, float y, float max_width, float size, TextAlign align, float alpha
+)
 {
     if (!text) return;
 
     unsigned int len = (unsigned int)strlen(text);
     float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, TEXT_FIT_MIN_SIZE);
     float final_y = y + (size - fitted) * 0.5f;
-    draw_text_2d(text, x, final_y, fitted, align);
+    draw_text_2d_alpha(text, x, final_y, fitted, align, alpha);
+}
+
+void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align)
+{
+    draw_text_2d_fit_alpha(text, x, y, max_width, size, align, 1.0f);
 }
 
 void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing)

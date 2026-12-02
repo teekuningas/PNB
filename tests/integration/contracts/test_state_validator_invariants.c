@@ -175,5 +175,81 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ASSERT_EQ(0, rejected, "contest free-walk offer from BASE_HOME (§8) must be rejected");
     }
 
+    // 10. NULL guards on state_validator_check / capture_snapshot / dump.
+    {
+        state_validator_init(NULL);
+        state_validator_set_active(1);
+        ASSERT_EQ(0, state_validator_check(NULL), "NULL StateInfo must be rejected");
+        StateInfo empty;
+        memset(&empty, 0, sizeof(empty));
+        ASSERT_EQ(0, state_validator_check(&empty), "StateInfo with NULL match/rules must be rejected");
+        state_validator_capture_snapshot(NULL, NULL);
+        state_validator_dump(NULL, NULL);
+        state_validator_set_active(0);
+    }
+
+    // 11. Invariant 8: ball holder & controlled fielder bounds, and held ball cannot be in flight.
+    {
+        ScenarioContext* ctx = make_valid_resting_scenario();
+        ctx->state->match->ball.holder = 2; // batting-team index, not a fielder
+        int bad_holder = state_validator_check(ctx->state);
+        ctx->state->match->ball.holder = 12;
+
+        ctx->state->match->catching.controlled_fielder = 99;
+        int bad_ctrl = state_validator_check(ctx->state);
+        ctx->state->match->catching.controlled_fielder = 12;
+
+        ctx->state->match->ball.pitch_in_flight = 1;
+        int held_pitch = state_validator_check(ctx->state);
+        ctx->state->match->ball.pitch_in_flight = 0;
+
+        ctx->state->match->ball.thrown_to = BASE_FIRST;
+        int held_throw = state_validator_check(ctx->state);
+
+        state_validator_set_active(0);
+        cleanup_scenario(ctx);
+        ASSERT_EQ(0, bad_holder, "batting-side ball.holder must be rejected");
+        ASSERT_EQ(0, bad_ctrl, "out-of-range controlled_fielder must be rejected");
+        ASSERT_EQ(0, held_pitch, "held ball with pitch_in_flight must be rejected");
+        ASSERT_EQ(0, held_throw, "held ball with thrown_to != BASE_NONE must be rejected");
+    }
+
+    // 12. Invariant 9: catching_action.kind range and possession requirement.
+    {
+        ScenarioContext* ctx = make_valid_resting_scenario();
+        ctx->state->match->catching_action.kind = (CatchingActionKind)99;
+        int bad_kind = state_validator_check(ctx->state);
+
+        ctx->state->match->catching_action.kind = CATCHING_ACTION_THROWING;
+        ctx->state->match->ball.holder = -1;
+        int action_no_ball = state_validator_check(ctx->state);
+
+        state_validator_set_active(0);
+        cleanup_scenario(ctx);
+        ASSERT_EQ(0, bad_kind, "out-of-range catching_action.kind must be rejected");
+        ASSERT_EQ(0, action_no_ball, "active catching_action without ball holder must be rejected");
+    }
+
+    // 13. Invariant 10: half-inning outs/strikes/balls legal bounds.
+    {
+        ScenarioContext* ctx = make_valid_resting_scenario();
+        ctx->state->rules->half_inning.outs = 4;
+        int bad_outs = state_validator_check(ctx->state);
+        ctx->state->rules->half_inning.outs = 0;
+
+        ctx->state->rules->half_inning.strikes = 4;
+        int bad_strikes = state_validator_check(ctx->state);
+        ctx->state->rules->half_inning.strikes = 0;
+
+        ctx->state->rules->half_inning.balls = -1;
+        int bad_balls = state_validator_check(ctx->state);
+
+        state_validator_set_active(0);
+        cleanup_scenario(ctx);
+        ASSERT_EQ(0, bad_outs, "outs > 3 in normal play must be rejected");
+        ASSERT_EQ(0, bad_strikes, "strikes > 3 must be rejected");
+        ASSERT_EQ(0, bad_balls, "negative balls must be rejected");
+    }
+
     return TEST_PASSED;
 }

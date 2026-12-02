@@ -120,6 +120,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_cup_day_progression);
     RUN_TEST(test_cup_day_progression_best_of_three);
     RUN_TEST(test_cup_team_ratings_and_weighted_simulation);
+    RUN_TEST(test_cup_hardening_and_unbiased_roll);
 
     // Batting Physics tests
     RUN_TEST(test_pitch_frame_time);

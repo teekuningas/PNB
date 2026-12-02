@@ -10,15 +10,32 @@
 #include "menu_types.h"
 #include "menu_helpers.h"
 
-void init_batting_order_state(BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo)
+static int is_valid_batting_order(const int* order)
+{
+    if (order == NULL) return 0;
+    const int n = PLAYERS_IN_TEAM + JOKER_COUNT;
+    int seen[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
+    for (int i = 0; i < n; i++) {
+        if (order[i] < 0 || order[i] >= n || seen[order[i]]) {
+            return 0;
+        }
+        seen[order[i]] = 1;
+    }
+    return 1;
+}
+
+void init_batting_order_state(
+    BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo, const int* initial_order
+)
 {
     state->pointer = 0;
     state->rem = 13; // 12 players + "Continue"
     state->mark = 0;
     state->team_index = team_index;
     state->player_control = player_control;
+    int use_custom = is_valid_batting_order(initial_order);
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        state->batting_order[i] = i;
+        state->batting_order[i] = use_custom ? initial_order[i] : i;
         strncpy(
             state->players[i].name, stateInfo->team_data[team_index].players[i].name, sizeof(state->players[i].name) - 1
         );
@@ -70,12 +87,9 @@ MenuStage update_batting_order_menu(
                 state->mark = 0;
             }
         }
-    }
-
-    if (keyStates->released[state->player_control][KEY_DOWN]) {
+    } else if (keyStates->released[state->player_control][KEY_DOWN]) {
         state->pointer = (state->pointer + 1) % state->rem;
-    }
-    if (keyStates->released[state->player_control][KEY_UP]) {
+    } else if (keyStates->released[state->player_control][KEY_UP]) {
         state->pointer = (state->pointer + state->rem - 1) % state->rem;
     }
 

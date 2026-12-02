@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <string.h>
 #include "display.h"
 #include "key_states.h"
 #include "tick_outputs.h"
@@ -80,7 +81,7 @@ void update_main_menu(
             if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
                 init_batting_order_state(
                     &menuData->batting_order, menuData->pending_game_setup.team1,
-                    menuData->pending_game_setup.team1_control, stateInfo
+                    menuData->pending_game_setup.team1_control, stateInfo, NULL
                 );
             } else if (next_stage == MENU_STAGE_FRONT) {
                 init_front_menu_state(&menuData->front_menu);
@@ -95,9 +96,13 @@ void update_main_menu(
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_2) {
+                const int* saved_order =
+                    (menuInfo->mode == MENU_ENTRY_INTER_PERIOD || menuInfo->mode == MENU_ENTRY_SUPER_INNING)
+                        ? stateInfo->rules->scoreboard.teams[1].batter_order
+                        : NULL;
                 init_batting_order_state(
                     &menuData->batting_order, menuData->pending_game_setup.team2,
-                    menuData->pending_game_setup.team2_control, stateInfo
+                    menuData->pending_game_setup.team2_control, stateInfo, saved_order
                 );
             } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
                 init_hutunkeitto_state(&menuData->hutunkeitto);
@@ -159,11 +164,17 @@ void update_main_menu(
             menuData->pending_game_setup.team1_control = sb->teams[0].control;
             menuData->pending_game_setup.team2_control = sb->teams[1].control;
             if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
-                init_batting_order_state(&menuData->batting_order, team1_index, sb->teams[0].control, stateInfo);
-                for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                    menuData->pending_game_setup.team1_batting_order[i] = i;
-                    menuData->pending_game_setup.team2_batting_order[i] = i;
-                }
+                memcpy(
+                    menuData->pending_game_setup.team1_batting_order, sb->teams[0].batter_order,
+                    sizeof(menuData->pending_game_setup.team1_batting_order)
+                );
+                memcpy(
+                    menuData->pending_game_setup.team2_batting_order, sb->teams[1].batter_order,
+                    sizeof(menuData->pending_game_setup.team2_batting_order)
+                );
+                init_batting_order_state(
+                    &menuData->batting_order, team1_index, sb->teams[0].control, stateInfo, sb->teams[0].batter_order
+                );
             } else if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
                 int total_picks = (sb->period == 4) ? 10 : 6;
                 init_homerun_contest_state(&menuData->homerun1, team1_index, sb->teams[0].control, total_picks);
@@ -183,9 +194,11 @@ void update_main_menu(
                     TeamID winner_id = stateInfo->rules->scoreboard.teams[winner_index].value - 1;
                     cup_update_match_result(stateInfo->cup, stateInfo->currently_played_cup_match_index, winner_id);
 
-                    int match_indices[8];
+                    int match_indices[CUP_MAX_DAY_MATCHES];
                     int match_count = 0;
-                    cup_get_matches_for_day(stateInfo->cup, stateInfo->cup->current_day, match_indices, &match_count);
+                    cup_get_matches_for_day(
+                        stateInfo->cup, stateInfo->cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &match_count
+                    );
 
                     for (int i = 0; i < match_count; i++) {
                         const CupMatch* match = &stateInfo->cup->matches[match_indices[i]];
@@ -203,21 +216,22 @@ void update_main_menu(
 
                 init_cup_menu(&menuData->cup_menu, stateInfo);
 
-                menuData->cup_menu.screen = CUP_MENU_SCREEN_ONGOING;
-                menuData->cup_menu.ongoing.pointer = 0;
-                if (stateInfo->cup != NULL && stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
-                    menuData->cup_menu.ongoing.rem = 3;
-                } else {
-                    menuData->cup_menu.ongoing.rem = 5;
-                }
+                if (stateInfo->cup != NULL) {
+                    menuData->cup_menu.screen = CUP_MENU_SCREEN_ONGOING;
+                    menuData->cup_menu.ongoing.pointer = 0;
+                    if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
+                        menuData->cup_menu.ongoing.rem = 3;
+                    } else {
+                        menuData->cup_menu.ongoing.rem = 5;
+                    }
 
-                int local_winner_index = stateInfo->game_conclusion->winner;
-                int winner_control = stateInfo->rules->scoreboard.teams[local_winner_index].control;
+                    int local_winner_index = stateInfo->game_conclusion->winner;
+                    int winner_control = stateInfo->rules->scoreboard.teams[local_winner_index].control;
 
-                if (stateInfo->cup != NULL && stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER &&
-                    winner_control != 2) {
-                    menuData->cup_menu.screen = CUP_MENU_SCREEN_END_CREDITS;
-                    menuData->cup_menu.credits_menu.credits_scroll_x = VIRTUAL_WIDTH;
+                    if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER && winner_control != 2) {
+                        menuData->cup_menu.screen = CUP_MENU_SCREEN_END_CREDITS;
+                        menuData->cup_menu.credits_menu.credits_scroll_x = VIRTUAL_WIDTH;
+                    }
                 }
             } else {
                 reset_menu_for_new_game(menuData, stateInfo);
@@ -260,7 +274,7 @@ void update_main_menu(
             stateInfo->rules->scoreboard.is_cup_game = 1;
             init_batting_order_state(
                 &menuData->batting_order, menuData->pending_game_setup.team1,
-                menuData->pending_game_setup.team1_control, stateInfo
+                menuData->pending_game_setup.team1_control, stateInfo, NULL
             );
         } else if (next_stage == MENU_STAGE_FRONT) {
             stateInfo->rules->scoreboard.is_cup_game = 0;
@@ -308,7 +322,8 @@ void draw_main_menu(
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
             &menuData->hutunkeitto, rs, rm, team_data, menuData->pending_game_setup.team1,
-            menuData->pending_game_setup.team2
+            menuData->pending_game_setup.team2, menuData->pending_game_setup.team1_control,
+            menuData->pending_game_setup.team2_control
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:

@@ -6,6 +6,10 @@
 typedef int TeamID;
 
 #define CUP_MATCH_NO_WINNER ((TeamID) - 1)
+#define CUP_MAX_TEAMS 16
+#define CUP_MAX_DAY_MATCHES (CUP_MAX_TEAMS / 2)
+#define CUP_MAX_WINS_TO_ADVANCE 16
+#define CUP_MAX_INNINGS_PER_PERIOD 100
 
 typedef struct _CupMatch {
     TeamID team_a_id;
@@ -39,7 +43,7 @@ void cup_update_match_result(Cup* cup, int match_index, TeamID winner_team_id);
 int cup_get_user_match_index(const Cup* cup);
 
 // Day/schedule helpers
-void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, int* out_count);
+void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, int max_out, int* out_count);
 void cup_advance_to_next_match_day(Cup* cup);
 
 // Team rating and rating-weighted AI Cup match simulation helpers (pure).

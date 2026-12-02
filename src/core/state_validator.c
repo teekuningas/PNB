@@ -49,11 +49,11 @@ void state_validator_set_active(int active)
 
 void state_validator_capture_snapshot(StateInfo* state, const char* label)
 {
-    if (!g_isActive) return;
+    if (!g_isActive || state == NULL || state->match == NULL) return;
 
     // Copy current state to history buffer
     int idx = g_historyHead;
-    snprintf(g_history[idx].label, SNAPSHOT_LABEL_LEN, "%s", label);
+    snprintf(g_history[idx].label, SNAPSHOT_LABEL_LEN, "%s", label ? label : "");
     g_history[idx].frame_count = g_sequenceId++;
 
     // Deep copy the local game info
@@ -304,7 +304,7 @@ static void print_game_json(
 
 void state_validator_dump(StateInfo* state, const char* reason)
 {
-    if (!g_dumpPath[0]) return;
+    if (!g_dumpPath[0] || state == NULL || state->match == NULL) return;
 
     FILE* f = fopen(g_dumpPath, "w");
     if (!f) {
@@ -316,7 +316,7 @@ void state_validator_dump(StateInfo* state, const char* reason)
     GameRulesState* rules = state->rules;
 
     fprintf(f, "{\n");
-    fprintf(f, "  \"failure_reason\": \"%s\",\n", reason);
+    fprintf(f, "  \"failure_reason\": \"%s\",\n", reason ? reason : "");
     fprintf(f, "  \"timestamp\": %d,\n", g_sequenceId);
 
     // Current State
@@ -348,6 +348,10 @@ void state_validator_dump(StateInfo* state, const char* reason)
 int state_validator_check(StateInfo* state)
 {
     if (!g_isActive) return 1;
+    if (state == NULL || state->match == NULL || state->rules == NULL) {
+        printf("\n[STATE ERROR] FATAL: state_validator_check called with NULL state/match/rules\n");
+        return 0;
+    }
 
     MatchSession* game = state->match;
     GameRulesState* rules = state->rules;
@@ -585,6 +589,61 @@ int state_validator_check(StateInfo* state)
             );
             return 0;
         }
+    }
+
+    // Invariant 8: ball possession and controlled fielder index bounds, and a held ball cannot
+    // simultaneously be in pitch or throw flight.
+    const int fielder_min = PLAYERS_IN_TEAM + JOKER_COUNT;
+    const int fielder_max = 2 * PLAYERS_IN_TEAM + JOKER_COUNT;
+    if (game->ball.holder != -1 && (game->ball.holder < fielder_min || game->ball.holder >= fielder_max)) {
+        printf("\n[STATE ERROR] FATAL: ball.holder out of catching-fielder range (%d)\n", game->ball.holder);
+        return 0;
+    }
+    if (game->catching.controlled_fielder != -1 &&
+        (game->catching.controlled_fielder < fielder_min || game->catching.controlled_fielder >= fielder_max)) {
+        printf(
+            "\n[STATE ERROR] FATAL: catching.controlled_fielder out of catching-fielder range (%d)\n",
+            game->catching.controlled_fielder
+        );
+        return 0;
+    }
+    if (game->ball.holder != -1 && (game->ball.pitch_in_flight || game->ball.thrown_to != BASE_NONE)) {
+        printf(
+            "\n[STATE ERROR] FATAL: ball is held by fielder %d while still in flight (pitch=%d, thrown_to=%d)\n",
+            game->ball.holder, game->ball.pitch_in_flight, (int)game->ball.thrown_to
+        );
+        return 0;
+    }
+
+    // Invariant 9: catching_action.kind is a valid enum value and any active pitch windup or
+    // throw gather requires a fielder to be holding the ball.
+    if (game->catching_action.kind != CATCHING_ACTION_NONE && game->catching_action.kind != CATCHING_ACTION_THROWING &&
+        game->catching_action.kind != CATCHING_ACTION_PITCHING) {
+        printf("\n[STATE ERROR] FATAL: catching_action.kind out of range (%d)\n", (int)game->catching_action.kind);
+        return 0;
+    }
+    if (game->catching_action.kind != CATCHING_ACTION_NONE && game->ball.holder == -1) {
+        printf(
+            "\n[STATE ERROR] FATAL: active catching_action (%d) with no ball holder\n", (int)game->catching_action.kind
+        );
+        return 0;
+    }
+
+    // Invariant 10: half-inning outs, strikes, and balls stay within legal bounds.
+    if (rules->half_inning.outs < 0 || (rules->scoreboard.period < 4 && rules->half_inning.outs > 3)) {
+        printf(
+            "\n[STATE ERROR] FATAL: half_inning.outs out of range (%d, period=%d)\n", rules->half_inning.outs,
+            rules->scoreboard.period
+        );
+        return 0;
+    }
+    if (rules->half_inning.strikes < 0 || rules->half_inning.strikes > 3) {
+        printf("\n[STATE ERROR] FATAL: half_inning.strikes out of range (%d)\n", rules->half_inning.strikes);
+        return 0;
+    }
+    if (rules->half_inning.balls < 0) {
+        printf("\n[STATE ERROR] FATAL: half_inning.balls is negative (%d)\n", rules->half_inning.balls);
+        return 0;
     }
 
     return 1; // Valid

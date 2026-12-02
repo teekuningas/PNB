@@ -158,7 +158,7 @@ fi
 
 audited=$(printf '%s\n' "$ledger_rows" | cut -f1 | grep -c '^audited$')
 unaudited=$(($(printf '%s\n' "$ledger_rows" | wc -l) - audited))
-ratchet "files awaiting the function-quality audit" "$unaudited" 11 # sound.c audited in Pre-1.5 Session 1 (host/WASM/cross-platform hardening)
+ratchet "files awaiting the function-quality audit" "$unaudited" 0 # 85 of 85 audited (100% coverage)
 
 # ---------------------------------------------------------------------------
 # The rules-vocabulary ledger. A handful of rulebook sections define no consequence —

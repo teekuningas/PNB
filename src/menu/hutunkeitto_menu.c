@@ -3,6 +3,7 @@
 #include "render.h"
 #include "display.h"
 #include "i18n.h"
+#include "key_config.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "menu_helpers.h"
@@ -164,11 +165,9 @@ MenuStage update_hutunkeitto_menu(
                 state->plays_first = (state->pointer == 0) ? 0 : 1;
                 gameSetup->plays_first = state->plays_first;
                 return MENU_STAGE_GO_TO_GAME;
-            }
-            if (keyStates->released[control][KEY_RIGHT]) {
+            } else if (keyStates->released[control][KEY_RIGHT]) {
                 state->pointer = (state->pointer + 1) % state->rem;
-            }
-            if (keyStates->released[control][KEY_LEFT]) {
+            } else if (keyStates->released[control][KEY_LEFT]) {
                 state->pointer = (state->pointer - 1 + state->rem) % state->rem;
             }
         } else {
@@ -183,7 +182,7 @@ MenuStage update_hutunkeitto_menu(
 
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const RenderState* rs, ResourceManager* rm, const TeamData* team_data, int team1_idx,
-    int team2_idx
+    int team2_idx, TeamControlMode team1_control, TeamControlMode team2_control
 )
 {
     begin_2d_render(rs);
@@ -262,8 +261,53 @@ void draw_hutunkeitto_menu(
     // 2D UI
     begin_2d_render(rs);
 
-    if (state->state == 6) {
-        const float center_x = VIRTUAL_WIDTH / 2.0f;
+    const float center_x = VIRTUAL_WIDTH / 2.0f;
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+
+    if (state->state == 3) {
+        int human1 = !team_is_ai(team1_control);
+        int human2 = !team_is_ai(team2_control);
+        char hint[256];
+        if (human1 && human2) {
+            int pad1 = (team1_control == CONTROL_PLAYER_2) ? 1 : 0;
+            int pad2 = (team2_control == CONTROL_PLAYER_2) ? 1 : 0;
+            char sub[192];
+            snprintf(
+                sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
+                key_config_key_label(bindings->pads[pad1].up, lang),
+                key_config_key_label(bindings->pads[pad1].down, lang),
+                key_config_key_label(bindings->pads[pad1].action, lang)
+            );
+            snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pad1 == 0 ? STR_PAD_1 : STR_PAD_2), sub);
+            draw_text_2d_fit_alpha(
+                hint, center_x, VIRTUAL_HEIGHT * 0.885f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER,
+                state->left_ready ? 0.35f : 1.0f
+            );
+
+            snprintf(
+                sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
+                key_config_key_label(bindings->pads[pad2].up, lang),
+                key_config_key_label(bindings->pads[pad2].down, lang),
+                key_config_key_label(bindings->pads[pad2].action, lang)
+            );
+            snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pad2 == 0 ? STR_PAD_1 : STR_PAD_2), sub);
+            draw_text_2d_fit_alpha(
+                hint, center_x, VIRTUAL_HEIGHT * 0.935f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER,
+                state->right_ready ? 0.35f : 1.0f
+            );
+        } else if (human1 || human2) {
+            int ctrl = human1 ? team1_control : team2_control;
+            int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
+            snprintf(
+                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
+                key_config_key_label(bindings->pads[pad_idx].up, lang),
+                key_config_key_label(bindings->pads[pad_idx].down, lang),
+                key_config_key_label(bindings->pads[pad_idx].action, lang)
+            );
+            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
+        }
+    } else if (state->state == 6) {
         const float title_y = VIRTUAL_HEIGHT * 0.18f;
         const float team_y = VIRTUAL_HEIGHT * 0.30f;
         const float team1_x = VIRTUAL_WIDTH * 0.25f;
@@ -283,5 +327,18 @@ void draw_hutunkeitto_menu(
                                               : menu_arrow_x_for_centered(team2_x, team2_label, team_size, 24.0f);
         float arrow_y = team_y - (arrow_size - team_size) * 0.5f;
         draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+
+        int control = (state->turn_count % 2 == 0) ? team1_control : team2_control;
+        if (!team_is_ai(control)) {
+            int pad_idx = (control == CONTROL_PLAYER_2) ? 1 : 0;
+            char hint[192];
+            snprintf(
+                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_CHOOSE_HINT_FMT),
+                key_config_key_label(bindings->pads[pad_idx].left, lang),
+                key_config_key_label(bindings->pads[pad_idx].right, lang),
+                key_config_key_label(bindings->pads[pad_idx].action, lang)
+            );
+            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
+        }
     }
 }

@@ -1,7 +1,8 @@
-IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -I./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer
+IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -isystem ./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer
 PREFIX ?= $(if $(MSYSTEM_PREFIX),$(MSYSTEM_PREFIX),/ucrt64)
 CC = gcc
-CFLAGS = $(IDIR) -I$(PREFIX)/include -O2 -Wall
+CFLAGS = $(IDIR) -I$(PREFIX)/include -O2 -Wall -Wextra -Wmissing-prototypes
+DEPFLAGS = -MMD -MP
 LDFLAGS = -L$(PREFIX)/lib -lglfw3 -lglew32 -lopengl32 -lm
 ODIR = obj
 
@@ -15,10 +16,12 @@ all: PNB.exe
 
 $(ODIR)/%.o: src/%.c
 	mkdir -p $(@D)
-	$(CC) -c -o $@ $< $(CFLAGS)
+	$(CC) -c -o $@ $< $(CFLAGS) $(DEPFLAGS)
 
 PNB.exe: $(OBJ)
 	$(CC) $^ -o $@ $(LDFLAGS)
 
 clean:
 	rm -rf $(ODIR) PNB.exe
+
+-include $(OBJ:.o=.d)

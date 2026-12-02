@@ -16,8 +16,20 @@ Cup* cup_create(
     int num_teams, int wins_to_advance, TeamID user_team_id, int innings_per_period, const TeamID* initial_team_ids
 )
 {
-    if (!is_power_of_two(num_teams) || num_teams < 2) {
-        fprintf(stderr, "Error: num_teams must be a power of two and at least 2.\n");
+    if (!is_power_of_two(num_teams) || num_teams < 2 || num_teams > CUP_MAX_TEAMS) {
+        fprintf(stderr, "Error: num_teams must be a power of two in [2, %d].\n", CUP_MAX_TEAMS);
+        return NULL;
+    }
+    if (wins_to_advance < 1 || wins_to_advance > CUP_MAX_WINS_TO_ADVANCE) {
+        fprintf(stderr, "Error: wins_to_advance must be in [1, %d].\n", CUP_MAX_WINS_TO_ADVANCE);
+        return NULL;
+    }
+    if (innings_per_period < 1 || innings_per_period > CUP_MAX_INNINGS_PER_PERIOD) {
+        fprintf(stderr, "Error: innings_per_period must be in [1, %d].\n", CUP_MAX_INNINGS_PER_PERIOD);
+        return NULL;
+    }
+    if (user_team_id < -1 || user_team_id >= num_teams) {
+        fprintf(stderr, "Error: user_team_id %d out of range for %d teams.\n", user_team_id, num_teams);
         return NULL;
     }
 
@@ -27,15 +39,20 @@ Cup* cup_create(
         return NULL;
     }
 
+    int rounds = 0;
+    for (int n = num_teams; n > 1; n >>= 1) {
+        rounds++;
+    }
+
     cup->num_teams = num_teams;
     cup->wins_to_advance = wins_to_advance;
     cup->user_team_id = user_team_id;
     cup->innings_per_period = innings_per_period;
-    cup->num_rounds = (int)log2(num_teams);
+    cup->num_rounds = rounds;
     cup->num_matches = num_teams - 1;
     cup->current_day = 0;
 
-    cup->matches = (CupMatch*)malloc(sizeof(CupMatch) * cup->num_matches);
+    cup->matches = (CupMatch*)malloc(sizeof(CupMatch) * (size_t)cup->num_matches);
     if (cup->matches == NULL) {
         perror("Failed to allocate CupMatches");
         free(cup);
@@ -165,7 +182,9 @@ Cup* cup_load(const char* filename)
     int innings_per_period = xml_attr_int(root, "innings_per_period", 4);
     int current_day = xml_attr_int(root, "current_day", 0);
 
-    if (num_teams < 2 || wins_to_advance <= 0 || innings_per_period <= 0 || current_day < 0) {
+    if (!is_power_of_two(num_teams) || num_teams < 2 || num_teams > CUP_MAX_TEAMS || wins_to_advance < 1 ||
+        wins_to_advance > CUP_MAX_WINS_TO_ADVANCE || user_team_id < 0 || user_team_id >= num_teams ||
+        innings_per_period < 1 || innings_per_period > CUP_MAX_INNINGS_PER_PERIOD || current_day < 0) {
         fprintf(stderr, "Error: Invalid tournament attributes in %s\n", filename);
         xml_free(root);
         return NULL;
@@ -177,6 +196,13 @@ Cup* cup_load(const char* filename)
         return NULL;
     }
 
+    int max_days = cup->num_rounds * ((cup->wins_to_advance * 2) - 1);
+    if (current_day > max_days) {
+        fprintf(stderr, "Error: Invalid current_day %d in %s\n", current_day, filename);
+        cup_destroy(cup);
+        xml_free(root);
+        return NULL;
+    }
     cup->current_day = current_day;
 
     const XmlNode* matches_node = xml_find_child(root, "matches");
@@ -187,17 +213,45 @@ Cup* cup_load(const char* filename)
         return NULL;
     }
 
+    int seen[CUP_MAX_TEAMS - 1] = {0};
     for (const XmlNode* match_node = xml_find_child(matches_node, "match"); match_node != NULL;
          match_node = xml_next_sibling(match_node, "match")) {
         int index = xml_attr_int(match_node, "index", -1);
-        if (index >= 0 && index < cup->num_matches) {
-            CupMatch* match = &cup->matches[index];
-            match->team_a_id = xml_attr_int(match_node, "team_a_id", -1);
-            match->team_b_id = xml_attr_int(match_node, "team_b_id", -1);
-            match->wins_a = xml_attr_int(match_node, "wins_a", 0);
-            match->wins_b = xml_attr_int(match_node, "wins_b", 0);
-            match->winner_id = xml_attr_int(match_node, "winner_id", CUP_MATCH_NO_WINNER);
+        if (index < 0 || index >= cup->num_matches || seen[index]) {
+            fprintf(stderr, "Error: Invalid or duplicate match index %d in %s\n", index, filename);
+            cup_destroy(cup);
+            xml_free(root);
+            return NULL;
         }
+        seen[index] = 1;
+
+        int team_a_id = xml_attr_int(match_node, "team_a_id", -1);
+        int team_b_id = xml_attr_int(match_node, "team_b_id", -1);
+        int wins_a = xml_attr_int(match_node, "wins_a", -1);
+        int wins_b = xml_attr_int(match_node, "wins_b", -1);
+        int winner_id = xml_attr_int(match_node, "winner_id", CUP_MATCH_NO_WINNER);
+
+        int team_a_valid = (team_a_id == -1) || (team_a_id >= 0 && team_a_id < num_teams);
+        int team_b_valid = (team_b_id == -1) || (team_b_id >= 0 && team_b_id < num_teams);
+        int distinct_teams = (team_a_id == -1 || team_a_id != team_b_id);
+        int wins_valid = (wins_a >= 0 && wins_a <= wins_to_advance) && (wins_b >= 0 && wins_b <= wins_to_advance);
+        int winner_valid = (winner_id == CUP_MATCH_NO_WINNER) ||
+                           (winner_id == team_a_id && team_a_id >= 0 && wins_a >= wins_to_advance) ||
+                           (winner_id == team_b_id && team_b_id >= 0 && wins_b >= wins_to_advance);
+
+        if (!team_a_valid || !team_b_valid || !distinct_teams || !wins_valid || !winner_valid) {
+            fprintf(stderr, "Error: Invalid match %d attributes in %s\n", index, filename);
+            cup_destroy(cup);
+            xml_free(root);
+            return NULL;
+        }
+
+        CupMatch* match = &cup->matches[index];
+        match->team_a_id = team_a_id;
+        match->team_b_id = team_b_id;
+        match->wins_a = wins_a;
+        match->wins_b = wins_b;
+        match->winner_id = winner_id;
     }
 
     xml_free(root);
@@ -308,40 +362,33 @@ static int get_match_round(const Cup* cup, int match_index)
     return -1;
 }
 
-// Calculate the day range for a match based on its round and slot
-// Returns start_day for the match
+// Calculate the day range for a match based on its round.
+// All matches in a round run in parallel, so each round occupies one
+// consecutive block of days_per_match = (2 * wins_to_advance - 1) days.
 static int get_match_start_day(const Cup* cup, int match_index)
 {
     int round = get_match_round(cup, match_index);
     if (round < 0) return -1;
 
-    // Calculate days per match (best-of-N needs 2*N-1 days)
     int days_per_match = (cup->wins_to_advance * 2) - 1;
-
-    // Each round starts after the previous round finishes
-    // Round R starts at: sum of (matches_in_previous_rounds * days_per_match)
-    int round_start_day = 0;
-    for (int r = cup->num_rounds - 1; r > round; r--) {
-        int matches_in_round = (1 << r); // 2^r matches in round r
-        round_start_day += matches_in_round * days_per_match;
-    }
-
-    // All matches in a round happen simultaneously (same days)
-    return round_start_day;
+    int rounds_before = (cup->num_rounds - 1) - round;
+    return rounds_before * days_per_match;
 }
 
-void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, int* out_count)
+void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, int max_out, int* out_count)
 {
-    if (cup == NULL) {
-        *out_count = 0;
+    if (out_count == NULL) return;
+    *out_count = 0;
+    if (cup == NULL || out_match_indices == NULL || max_out <= 0) {
         return;
     }
 
-    *out_count = 0;
     int days_per_match = (cup->wins_to_advance * 2) - 1;
 
     // Check each match to see if it's scheduled for this day
     for (int i = 0; i < cup->num_matches; i++) {
+        if (*out_count >= max_out) break;
+
         CupMatch* match = &cup->matches[i];
 
         // Skip if match doesn't have both teams yet
@@ -374,21 +421,21 @@ void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, in
 
 void cup_advance_to_next_match_day(Cup* cup)
 {
-    if (cup == NULL) return;
+    if (cup == NULL || cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) return;
 
-    // Advance to next day
-    cup->current_day++;
+    int days_per_match = (cup->wins_to_advance * 2) - 1;
+    int max_day = cup->num_rounds * days_per_match;
 
-    // Skip empty days until we find a day with scheduled matches or cup is finished
-    int match_indices[8];
+    // Skip empty days until we find a day with scheduled matches, bounded by max_day
+    int match_indices[CUP_MAX_DAY_MATCHES];
     int match_count = 0;
 
-    while (cup->matches[0].winner_id == CUP_MATCH_NO_WINNER) {
-        cup_get_matches_for_day(cup, cup->current_day, match_indices, &match_count);
+    for (int next_day = cup->current_day + 1; next_day < max_day; next_day++) {
+        cup_get_matches_for_day(cup, next_day, match_indices, CUP_MAX_DAY_MATCHES, &match_count);
         if (match_count > 0) {
-            break; // Found a day with matches
+            cup->current_day = next_day;
+            return;
         }
-        cup->current_day++;
     }
 }
 
@@ -440,7 +487,10 @@ TeamID cup_simulate_ai_match(
     const TeamData* team_b =
         (team_data != NULL && team_b_id >= 0 && team_b_id < num_teams) ? &team_data[team_b_id] : NULL;
     float prob_a = cup_team_win_probability(team_a, team_b);
-    int threshold = (int)(prob_a * 10000.0f + 0.5f);
-    int roll = seeded_rand(rng_seed, 10000);
+    // seeded_rand produces a uniform 15-bit value in [0, 32767] (2^15). Using a power-of-two
+    // range avoids modulo bias so equal-rating matchups are exact 50/50.
+    const int roll_scale = 32768;
+    int threshold = (int)(prob_a * (float)roll_scale + 0.5f);
+    int roll = seeded_rand(rng_seed, roll_scale);
     return (roll < threshold) ? team_a_id : team_b_id;
 }

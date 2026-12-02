@@ -20,7 +20,11 @@ void draw_menu_arrow_2d(ResourceManager* rm, float x, float y, float size);
 typedef enum { TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER } TextAlign;
 
 void draw_text_2d(const char* text, float x, float y, float size, TextAlign align);
+void draw_text_2d_alpha(const char* text, float x, float y, float size, TextAlign align, float alpha);
 void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align);
+void draw_text_2d_fit_alpha(
+    const char* text, float x, float y, float max_width, float size, TextAlign align, float alpha
+);
 void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing);
 
 // Computes an X coordinate for a right-side selection arrow positioned `gap` pixels past

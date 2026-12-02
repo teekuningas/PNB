@@ -31,7 +31,7 @@
 #include "engine_tick.h"
 
 #include "game_frame.h"
-#include "../renderer/player_renderer.h" // Include player_renderer.h
+#include "player_renderer.h"
 #include "state_validator.h"
 
 // The menu a period's end opens, from why it ended. The session's routing, not the engine's: ENFORCE only says

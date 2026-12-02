@@ -8,7 +8,9 @@
 #include "resource_manager.h"
 #include "render.h"
 
-void init_batting_order_state(BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo);
+void init_batting_order_state(
+    BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo, const int* initial_order
+);
 MenuStage update_batting_order_menu(
     BattingOrderState* state, const KeyStates* keyStates, MenuStage currentStage, MenuMode menuMode,
     GameSetup* gameSetup

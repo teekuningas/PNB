@@ -47,52 +47,52 @@ MenuStage update_homerun_contest_menu(
 )
 {
     int pair_count = state->choice_count / 2;
+    if (pair_count > MAX_HOMERUN_PAIRS) pair_count = MAX_HOMERUN_PAIRS;
 
     // AI auto-selection
     if (team_is_ai(state->player_control)) {
-        int counter = 0, current_index = 0;
+        const int total_players = PLAYERS_IN_TEAM + JOKER_COUNT;
+        int used[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
+
         for (int i = 0; i < 2; i++)
-            for (int j = 0; j < pair_count; j++)
+            for (int j = 0; j < MAX_HOMERUN_PAIRS; j++)
                 state->choices[i][j] = -1;
 
-        // Batters by descending power
-        while (counter < pair_count) {
-            for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT; p++) {
-                if (current_index == pair_count) break;
-                if (teamData[state->team_index].players[p].power == 5 - counter) {
-                    state->choices[0][current_index++] = p;
+        // Batters by descending power across full stat range (ties broken by roster order)
+        for (int slot = 0; slot < pair_count; slot++) {
+            int best = -1;
+            for (int p = 0; p < total_players; p++) {
+                if (used[p]) continue;
+                if (best == -1 ||
+                    teamData[state->team_index].players[p].power > teamData[state->team_index].players[best].power) {
+                    best = p;
                 }
             }
-            if (current_index == pair_count) break;
-            counter++;
+            if (best == -1) break;
+            state->choices[0][slot] = best;
+            used[best] = 1;
         }
 
-        // Runners by descending speed
-        counter = 0;
-        current_index = 0;
-        while (counter < pair_count) {
-            for (int p = 0; p < PLAYERS_IN_TEAM + JOKER_COUNT; p++) {
-                if (current_index == pair_count) break;
-                if (teamData[state->team_index].players[p].speed == 5 - counter) {
-                    int valid = 1;
-                    for (int k = 0; k < pair_count; k++) {
-                        if (state->choices[0][k] == p) {
-                            valid = 0;
-                            break;
-                        }
-                    }
-                    if (valid) state->choices[1][current_index++] = p;
+        // Disjoint runners by descending speed across full stat range (ties broken by roster order)
+        for (int slot = 0; slot < pair_count; slot++) {
+            int best = -1;
+            for (int p = 0; p < total_players; p++) {
+                if (used[p]) continue;
+                if (best == -1 ||
+                    teamData[state->team_index].players[p].speed > teamData[state->team_index].players[best].speed) {
+                    best = p;
                 }
             }
-            if (current_index == pair_count) break;
-            counter++;
+            if (best == -1) break;
+            state->choices[1][slot] = best;
+            used[best] = 1;
         }
 
         finish_homerun_selection(state, currentStage, gameSetup, pair_count);
         return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2 : MENU_STAGE_GO_TO_GAME;
     }
 
-    // Human selection: undo last pick
+    // Human selection: undo last pick, select/continue, or move cursor (mutually exclusive)
     if (keyStates->released[state->player_control][KEY_1]) {
         if (state->choice_counter > 0) {
             int idx = state->choice_counter - 1;
@@ -101,10 +101,7 @@ MenuStage update_homerun_contest_menu(
             state->choices[row][col] = -1;
             state->choice_counter--;
         }
-    }
-
-    // Select or continue
-    if (keyStates->released[state->player_control][KEY_2]) {
+    } else if (keyStates->released[state->player_control][KEY_2]) {
         if (state->pointer == 0) {
             if (state->choice_counter >= state->choice_count) {
                 finish_homerun_selection(state, currentStage, gameSetup, pair_count);
@@ -130,12 +127,9 @@ MenuStage update_homerun_contest_menu(
                 state->choice_counter++;
             }
         }
-    }
-
-    if (keyStates->released[state->player_control][KEY_DOWN]) {
+    } else if (keyStates->released[state->player_control][KEY_DOWN]) {
         state->pointer = (state->pointer + 1) % state->rem;
-    }
-    if (keyStates->released[state->player_control][KEY_UP]) {
+    } else if (keyStates->released[state->player_control][KEY_UP]) {
         state->pointer = (state->pointer + state->rem - 1) % state->rem;
     }
 

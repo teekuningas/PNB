@@ -1,9 +1,11 @@
 #include "front_menu.h"
+#include <stdio.h>
 #include <string.h>
 #include "render.h"
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
+#include "key_config.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "resource_manager.h"
@@ -27,16 +29,6 @@ void init_front_menu_state(FrontMenuState* state)
 
 MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates)
 {
-    if (keyStates->released[0][KEY_DOWN]) {
-        state->pointer = (state->pointer + 1) % state->rem;
-    }
-    if (keyStates->released[0][KEY_UP]) {
-        state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-    }
-    if (state->pointer == FRONT_ITEM_LANGUAGE &&
-        (keyStates->released[0][KEY_LEFT] || keyStates->released[0][KEY_RIGHT])) {
-        i18n_toggle_language();
-    }
     if (keyStates->released[0][KEY_2]) {
         switch (state->pointer) {
         case FRONT_ITEM_PLAY:
@@ -53,6 +45,13 @@ MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates)
         default:
             break;
         }
+    } else if (state->pointer == FRONT_ITEM_LANGUAGE &&
+               (keyStates->released[0][KEY_LEFT] || keyStates->released[0][KEY_RIGHT])) {
+        i18n_toggle_language();
+    } else if (keyStates->released[0][KEY_DOWN]) {
+        state->pointer = (state->pointer + 1) % state->rem;
+    } else if (keyStates->released[0][KEY_UP]) {
+        state->pointer = (state->pointer - 1 + state->rem) % state->rem;
     }
     return MENU_STAGE_FRONT;
 }
@@ -105,7 +104,16 @@ void draw_front_menu(const FrontMenuState* state, const RenderState* rs, Resourc
     float arrow_y = menu_start_y + ((float)state->pointer * menu_spacing) - (arrow_size - menu_fontsize) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
-    draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    char dir_buf[64];
+    char hint[160];
+    key_config_format_directions(&bindings->pads[0], lang, 1, dir_buf, sizeof(dir_buf));
+    snprintf(
+        hint, sizeof(hint), i18n_get(STR_FRONT_MENU_KEY_HINT_FMT), dir_buf,
+        key_config_key_label(bindings->pads[0].action, lang)
+    );
+    draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 160.0f, hint_fontsize, TEXT_ALIGN_CENTER);
 
     const char* version_label = "v" PNB_VERSION;
     float ver_w = get_text_width_2d(version_label, (unsigned int)strlen(version_label), hint_fontsize);
