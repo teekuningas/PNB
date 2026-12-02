@@ -22,3 +22,5 @@ result
 
 debug.log
 obj_asan/
+obj_wasm/
+dist/

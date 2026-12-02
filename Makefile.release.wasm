@@ -1,0 +1,55 @@
+# WebAssembly (Emscripten) release build for PNB.
+# Uses the shared object list in objects.mk with web/main_wasm.c as the thin browser host.
+# Build inside the Nix wasm shell:
+#   nix develop .#wasm --command make -f Makefile.release.wasm
+
+EMCC ?= emcc
+EM_CACHE ?= /tmp/pnb-emscripten-cache
+export EM_CACHE
+
+IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -isystem ./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer
+CFLAGS = $(IDIR) -O2 -Wall -Wextra -Wmissing-prototypes
+DEPFLAGS = -MMD -MP
+
+ODIR = obj_wasm
+DISTDIR = dist/web
+
+include objects.mk
+OBJ_COMMON = $(patsubst %,$(ODIR)/%,$(_OBJ_COMMON))
+OBJ_WASM = $(ODIR)/web/main_wasm.o $(OBJ_COMMON)
+
+# Preload runtime data and link IndexedDB filesystem for Cup saves.
+EM_LDFLAGS = -O2 \
+	-sINITIAL_MEMORY=134217728 \
+	-sALLOW_MEMORY_GROWTH=1 \
+	-sSTACK_SIZE=2097152 \
+	-sMIN_WEBGL_VERSION=1 \
+	-sMAX_WEBGL_VERSION=1 \
+	-sFORCE_FILESYSTEM=1 \
+	-lidbfs.js \
+	--preload-file data \
+	--shell-file web/shell.html
+
+.PHONY: all clean serve
+
+all: $(DISTDIR)/index.html
+
+$(ODIR)/web/%.o: web/%.c
+	@mkdir -p $(@D)
+	$(EMCC) -c -o $@ $< $(CFLAGS) $(DEPFLAGS)
+
+$(ODIR)/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(EMCC) -c -o $@ $< $(CFLAGS) $(DEPFLAGS)
+
+$(DISTDIR)/index.html: $(OBJ_WASM) web/shell.html
+	@mkdir -p $(DISTDIR)
+	$(EMCC) $(OBJ_WASM) -o $(DISTDIR)/index.html $(EM_LDFLAGS)
+
+serve: all
+	python3 -m http.server 8080 --directory $(DISTDIR)
+
+clean:
+	rm -rf $(ODIR) $(DISTDIR)
+
+-include $(OBJ_WASM:.o=.d)

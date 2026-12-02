@@ -32,7 +32,8 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ------------------------------------------------------------------------
 
 Applies to all original art, 3D models, textures, audio, and game data
-under data/ (data/models/, data/textures/, data/sounds/, data/teams.xml).
+under data/ (data/models/, data/textures/, data/sounds/, data/teams.xml,
+data/controls.cfg).
 
 SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
@@ -46,7 +47,7 @@ this license, visit <https://creativecommons.org/licenses/by-nc-sa/4.0/>.
 
 Third-party headers vendored under external/ retain their own licenses:
 
-- external/miniaudio.h (v0.11.17, David Reid):
+- external/miniaudio.h (v0.11.26, David Reid):
   Dual-licensed under Public Domain (The Unlicense) or MIT No Attribution
   (MIT-0). See the full license text at the end of external/miniaudio.h.
 

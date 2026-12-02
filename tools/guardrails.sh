@@ -158,7 +158,7 @@ fi
 
 audited=$(printf '%s\n' "$ledger_rows" | cut -f1 | grep -c '^audited$')
 unaudited=$(($(printf '%s\n' "$ledger_rows" | wc -l) - audited))
-ratchet "files awaiting the function-quality audit" "$unaudited" 15 # input.c and key_config.c audited alongside config-driven controls
+ratchet "files awaiting the function-quality audit" "$unaudited" 12 # tiny_xml.c, fill_player_data.c, platform.c, and cup.c audited alongside portable WASM core seams
 
 # ---------------------------------------------------------------------------
 # The rules-vocabulary ledger. A handful of rulebook sections define no consequence —
@@ -244,7 +244,7 @@ ratchet "player sub-struct abbreviation words" "$player_abbreviations" 0
 # ---------------------------------------------------------------------------
 doc_backrefs=$(
     grep -rEn '[A-Za-z0-9_]+\.md|§[0-9]+\.[0-9]+' \
-        src tests tools Makefile --include='*.c' --include='*.h' --include='*.sh' --include='*.tsv' 2>/dev/null |
+        src tests web tools Makefile --include='*.c' --include='*.h' --include='*.sh' --include='*.tsv' 2>/dev/null |
         grep -v 'RULES_OFFICIAL\.md' | wc -l
 )
 ratchet "references from code into the docs" "$doc_backrefs" 0
@@ -253,7 +253,7 @@ ratchet "references from code into the docs" "$doc_backrefs" 0
 # Formatting is not a ratchet — it is settled, and `make format` restores it.
 # ---------------------------------------------------------------------------
 format_deviations=$(
-    find src tests \( -name '*.c' -o -name '*.h' \) ! -name 'miniaudio.h' ! -name 'stb_image.h' |
+    find src tests web \( -name '*.c' -o -name '*.h' \) ! -name 'miniaudio.h' ! -name 'stb_image.h' |
         xargs clang-format --output-replacements-xml | grep -c '<replacement '
 )
 ratchet "clang-format deviations" "$format_deviations" 0

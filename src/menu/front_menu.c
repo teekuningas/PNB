@@ -76,13 +76,13 @@ void draw_front_menu(const FrontMenuState* state, const RenderState* rs, Resourc
     float batter_img_width = img_height * 0.5f;
     float batter_x = VIRTUAL_WIDTH * 0.1f;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/batter.tga"), batter_x, y_pos, batter_img_width, img_height
+        resource_manager_get_texture(rm, "data/textures/batter.png"), batter_x, y_pos, batter_img_width, img_height
     );
 
     float catcher_img_width = img_height * 0.8f;
     float catcher_x = VIRTUAL_WIDTH * 1.05f - catcher_img_width;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/catcher.tga"), catcher_x, y_pos, catcher_img_width, img_height
+        resource_manager_get_texture(rm, "data/textures/catcher.png"), catcher_x, y_pos, catcher_img_width, img_height
     );
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;

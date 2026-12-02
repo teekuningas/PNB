@@ -18,13 +18,13 @@
 
 void draw_menu_layout_2d(ResourceManager* rm)
 {
-    RenderTexture tex = resource_manager_get_texture(rm, "data/textures/empty_background.tga");
+    RenderTexture tex = resource_manager_get_texture(rm, "data/textures/empty_background.png");
     draw_texture_2d(tex, 0, 0, VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 }
 
 void draw_menu_arrow_2d(ResourceManager* rm, float x, float y, float size)
 {
-    draw_texture_2d(resource_manager_get_texture(rm, "data/textures/arrow.tga"), x, y, size, size);
+    draw_texture_2d(resource_manager_get_texture(rm, "data/textures/arrow.png"), x, y, size, size);
 }
 
 // Apply the batting orders chosen in the menu without touching the scoreboard's

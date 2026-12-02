@@ -331,13 +331,13 @@ static void draw_screen_initial(const CupInitialState* initialState, const Cup* 
     float batter_img_width = img_height * 0.5f;
     float batter_x = VIRTUAL_WIDTH * 0.1f;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/batter.tga"), batter_x, y_pos, batter_img_width, img_height
+        resource_manager_get_texture(rm, "data/textures/batter.png"), batter_x, y_pos, batter_img_width, img_height
     );
 
     float catcher_img_width = img_height * 0.8f;
     float catcher_x = VIRTUAL_WIDTH * 1.05f - catcher_img_width;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/catcher.tga"), catcher_x, y_pos, catcher_img_width, img_height
+        resource_manager_get_texture(rm, "data/textures/catcher.png"), catcher_x, y_pos, catcher_img_width, img_height
     );
 
     draw_text_2d(i18n_get(STR_GAME_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
@@ -486,7 +486,7 @@ static void draw_screen_view_tree(
     const float slot_width = VIRTUAL_WIDTH * 0.22f;
     const float slot_height = VIRTUAL_HEIGHT * 0.12f;
     const float slot_name_max_width = slot_width * 0.65f;
-    const RenderTexture slot_texture = resource_manager_get_texture(rm, "data/textures/cup_tree_slot.tga");
+    const RenderTexture slot_texture = resource_manager_get_texture(rm, "data/textures/cup_tree_slot.png");
 
     draw_text_2d(i18n_get(STR_CUP_TREE_TITLE), center_x, VIRTUAL_HEIGHT * 0.035f, 52.0f, TEXT_ALIGN_CENTER);
 
@@ -518,7 +518,7 @@ static void draw_screen_view_tree(
         float y = (1.0f - viewTreeState->tree_coordinates[i].y) / 2.0f * VIRTUAL_HEIGHT - (slot_height / 2.0f);
         draw_texture_2d(slot_texture, x, y, slot_width, slot_height);
         if (slot_is_user[i]) {
-            // Warm sunlit tint tucked cleanly inside the rounded black pill of cup_tree_slot.tga.
+            // Warm sunlit tint tucked cleanly inside the rounded black pill of cup_tree_slot.png.
             render_draw_rect_2d(
                 x + slot_width * 0.045f, y + slot_height * 0.33f, slot_width * 0.91f, slot_height * 0.34f, 1.0f, 0.94f,
                 0.45f, 0.72f
@@ -705,7 +705,7 @@ static void draw_screen_end_credits(
     const float trophy_x = center_x - trophy_size / 2.0f;
     const float trophy_y = VIRTUAL_HEIGHT * 0.18f;
     draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/menu_trophy.tga"), trophy_x, trophy_y, trophy_size, trophy_size
+        resource_manager_get_texture(rm, "data/textures/menu_trophy.png"), trophy_x, trophy_y, trophy_size, trophy_size
     );
 
     draw_text_2d(i18n_get(STR_CUP_CHAMPION_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
@@ -783,6 +783,7 @@ static void save_cup(StateInfo* stateInfo, int slot)
     }
 
     if (cup_save(stateInfo->cup, filename) == 0) {
+        platform_sync_saves();
         printf("Cup saved to slot %d (%s).\n", slot, filename);
     } else {
         printf("Failed to save cup to slot %d.\n", slot);

@@ -220,6 +220,11 @@ int main(int argc, char* argv[])
     RUN_TEST(test_key_config_parse_overrides_and_fallbacks);
     RUN_TEST(test_key_config_labels_and_directions_format);
 
+    printf("\n--- Minimal XML parser & persistence hardening (core/tiny_xml.c) ---\n");
+    RUN_TEST(test_tiny_xml_parses_elements_attrs_entities_and_comments);
+    RUN_TEST(test_tiny_xml_rejects_malformed_and_corrupt_inputs);
+    RUN_TEST(test_cup_save_load_roundtrip_and_corrupt_xml_hardening);
+
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);
     printf("Tests failed: %d\n", tests_failed);

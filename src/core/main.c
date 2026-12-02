@@ -12,11 +12,91 @@
 
 #include "app.h"
 #include "input.h"
+#include "key_config.h"
 #include "platform.h"
 #include "render.h"
 #include "version.h"
 
 static AppContext app_context;
+
+static int physical_key_to_glfw(PhysicalKey key)
+{
+    if (key >= PHYS_KEY_A && key <= PHYS_KEY_Z) {
+        return GLFW_KEY_A + (int)(key - PHYS_KEY_A);
+    }
+    if (key >= PHYS_KEY_0 && key <= PHYS_KEY_9) {
+        return GLFW_KEY_0 + (int)(key - PHYS_KEY_0);
+    }
+    if (key >= PHYS_KEY_F1 && key <= PHYS_KEY_F12) {
+        return GLFW_KEY_F1 + (int)(key - PHYS_KEY_F1);
+    }
+
+    switch (key) {
+    case PHYS_KEY_UP:
+        return GLFW_KEY_UP;
+    case PHYS_KEY_DOWN:
+        return GLFW_KEY_DOWN;
+    case PHYS_KEY_LEFT:
+        return GLFW_KEY_LEFT;
+    case PHYS_KEY_RIGHT:
+        return GLFW_KEY_RIGHT;
+    case PHYS_KEY_ENTER:
+        return GLFW_KEY_ENTER;
+    case PHYS_KEY_SPACE:
+        return GLFW_KEY_SPACE;
+    case PHYS_KEY_TAB:
+        return GLFW_KEY_TAB;
+    case PHYS_KEY_BACKSPACE:
+        return GLFW_KEY_BACKSPACE;
+    case PHYS_KEY_ESCAPE:
+        return GLFW_KEY_ESCAPE;
+    case PHYS_KEY_LEFT_SHIFT:
+        return GLFW_KEY_LEFT_SHIFT;
+    case PHYS_KEY_RIGHT_SHIFT:
+        return GLFW_KEY_RIGHT_SHIFT;
+    case PHYS_KEY_LEFT_CTRL:
+        return GLFW_KEY_LEFT_CONTROL;
+    case PHYS_KEY_RIGHT_CTRL:
+        return GLFW_KEY_RIGHT_CONTROL;
+    case PHYS_KEY_LEFT_ALT:
+        return GLFW_KEY_LEFT_ALT;
+    case PHYS_KEY_RIGHT_ALT:
+        return GLFW_KEY_RIGHT_ALT;
+    case PHYS_KEY_COMMA:
+        return GLFW_KEY_COMMA;
+    case PHYS_KEY_PERIOD:
+        return GLFW_KEY_PERIOD;
+    case PHYS_KEY_SLASH:
+        return GLFW_KEY_SLASH;
+    case PHYS_KEY_SEMICOLON:
+        return GLFW_KEY_SEMICOLON;
+    case PHYS_KEY_APOSTROPHE:
+        return GLFW_KEY_APOSTROPHE;
+    case PHYS_KEY_MINUS:
+        return GLFW_KEY_MINUS;
+    case PHYS_KEY_EQUAL:
+        return GLFW_KEY_EQUAL;
+    case PHYS_KEY_LEFT_BRACKET:
+        return GLFW_KEY_LEFT_BRACKET;
+    case PHYS_KEY_RIGHT_BRACKET:
+        return GLFW_KEY_RIGHT_BRACKET;
+    case PHYS_KEY_BACKSLASH:
+        return GLFW_KEY_BACKSLASH;
+    case PHYS_KEY_GRAVE:
+        return GLFW_KEY_GRAVE_ACCENT;
+    default:
+        return GLFW_KEY_UNKNOWN;
+    }
+}
+
+static void sample_glfw_key(GLFWwindow* window, PhysicalKey key, unsigned char phys_down[PHYS_KEY_COUNT])
+{
+    if (key <= PHYS_KEY_NONE || key >= PHYS_KEY_COUNT) return;
+    int glfw_key = physical_key_to_glfw(key);
+    if (glfw_key != GLFW_KEY_UNKNOWN && glfwGetKey(window, glfw_key) == GLFW_PRESS) {
+        phys_down[key] = 1;
+    }
+}
 
 static void on_framebuffer_size(GLFWwindow* window, int width, int height)
 {
@@ -35,7 +115,23 @@ static void on_window_focus(GLFWwindow* window, int focused)
 static void poll_glfw_input(StateInfo* state_info, void* user_data)
 {
     GLFWwindow* window = user_data;
-    update_input(state_info, window);
+    const KeyBindings* bindings = key_config_get_active();
+    unsigned char phys_down[PHYS_KEY_COUNT] = {0};
+
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        const PadBindings* b = &bindings->pads[pad];
+        sample_glfw_key(window, b->up, phys_down);
+        sample_glfw_key(window, b->down, phys_down);
+        sample_glfw_key(window, b->left, phys_down);
+        sample_glfw_key(window, b->right, phys_down);
+        sample_glfw_key(window, b->action, phys_down);
+        sample_glfw_key(window, b->second_action, phys_down);
+        sample_glfw_key(window, b->strafe_left, phys_down);
+        sample_glfw_key(window, b->strafe_right, phys_down);
+    }
+    sample_glfw_key(window, bindings->pause, phys_down);
+
+    update_input(state_info, phys_down);
 }
 
 static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refresh_rate)

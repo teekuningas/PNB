@@ -1,20 +1,10 @@
 #include "cup.h"
-#include <stdio.h>
-#include "rng.h"
-#include <stdlib.h>
 #include <math.h> // For log2
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h> // For memset
-#include <mxml.h>
-
-// Helper to get an integer attribute from an mxml node
-static int mxmlElementGetAttrAsInteger(mxml_node_t* node, const char* name, int default_value)
-{
-    const char* value = mxmlElementGetAttr(node, name);
-    if (value == NULL) {
-        return default_value;
-    }
-    return atoi(value);
-}
+#include "rng.h"
+#include "tiny_xml.h"
 
 // Helper to check if a value is a power of two
 static int is_power_of_two(int n)
@@ -114,114 +104,103 @@ int cup_save(const Cup* cup, const char* filename)
         return -1;
     }
 
-    mxml_node_t* xml = mxmlNewXML("1.0");
-    mxml_node_t* tournament_node = mxmlNewElement(xml, "tournament");
-
-    char str_buffer[32];
-    sprintf(str_buffer, "%d", cup->num_teams);
-    mxmlElementSetAttr(tournament_node, "num_teams", str_buffer);
-    sprintf(str_buffer, "%d", cup->wins_to_advance);
-    mxmlElementSetAttr(tournament_node, "wins_to_advance", str_buffer);
-    sprintf(str_buffer, "%d", cup->user_team_id);
-    mxmlElementSetAttr(tournament_node, "user_team_id", str_buffer);
-    sprintf(str_buffer, "%d", cup->innings_per_period);
-    mxmlElementSetAttr(tournament_node, "innings_per_period", str_buffer);
-    sprintf(str_buffer, "%d", cup->current_day);
-    mxmlElementSetAttr(tournament_node, "current_day", str_buffer);
-
-    mxml_node_t* matches_node = mxmlNewElement(tournament_node, "matches");
+    fprintf(fp, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n");
+    fprintf(
+        fp,
+        "<tournament num_teams=\"%d\" wins_to_advance=\"%d\" user_team_id=\"%d\" "
+        "innings_per_period=\"%d\" current_day=\"%d\">\n",
+        cup->num_teams, cup->wins_to_advance, cup->user_team_id, cup->innings_per_period, cup->current_day
+    );
+    fprintf(fp, "  <matches>\n");
 
     for (int i = 0; i < cup->num_matches; ++i) {
-        mxml_node_t* match_node = mxmlNewElement(matches_node, "match");
         const CupMatch* match = &cup->matches[i];
-
-        sprintf(str_buffer, "%d", i);
-        mxmlElementSetAttr(match_node, "index", str_buffer);
-        sprintf(str_buffer, "%d", match->team_a_id);
-        mxmlElementSetAttr(match_node, "team_a_id", str_buffer);
-        sprintf(str_buffer, "%d", match->team_b_id);
-        mxmlElementSetAttr(match_node, "team_b_id", str_buffer);
-        sprintf(str_buffer, "%d", match->wins_a);
-        mxmlElementSetAttr(match_node, "wins_a", str_buffer);
-        sprintf(str_buffer, "%d", match->wins_b);
-        mxmlElementSetAttr(match_node, "wins_b", str_buffer);
-        sprintf(str_buffer, "%d", match->winner_id);
-        mxmlElementSetAttr(match_node, "winner_id", str_buffer);
+        fprintf(
+            fp,
+            "    <match index=\"%d\" team_a_id=\"%d\" team_b_id=\"%d\" wins_a=\"%d\" "
+            "wins_b=\"%d\" winner_id=\"%d\" />\n",
+            i, match->team_a_id, match->team_b_id, match->wins_a, match->wins_b, match->winner_id
+        );
     }
 
-    mxmlSaveFile(xml, fp, MXML_NO_CALLBACK);
-    fclose(fp);
-    mxmlDelete(xml);
+    fprintf(fp, "  </matches>\n");
+    fprintf(fp, "</tournament>\n");
+
+    int had_error = ferror(fp);
+    if (fclose(fp) != 0 || had_error) {
+        return -1;
+    }
 
     return 0;
 }
 
 Cup* cup_load(const char* filename)
 {
-    FILE* fp = fopen(filename, "r");
-    if (fp == NULL) {
-        // This is not an error, it just means the save file doesn't exist yet.
+    if (filename == NULL) {
         return NULL;
     }
 
-    mxml_node_t* xml = mxmlLoadFile(NULL, fp, MXML_OPAQUE_CALLBACK);
-    fclose(fp);
+    FILE* probe = fopen(filename, "rb");
+    if (probe == NULL) {
+        // Missing save slot is normal (empty slot).
+        return NULL;
+    }
+    fclose(probe);
 
-    if (xml == NULL) {
+    XmlNode* root = xml_parse_file(filename);
+    if (root == NULL) {
         fprintf(stderr, "Error: Failed to load XML from %s\n", filename);
         return NULL;
     }
 
-    mxml_node_t* tournament_node = mxmlFindElement(xml, xml, "tournament", NULL, NULL, MXML_DESCEND);
-    if (tournament_node == NULL) {
+    if (strcmp(root->tag, "tournament") != 0) {
         fprintf(stderr, "Error: Could not find <tournament> node in %s\n", filename);
-        mxmlDelete(xml);
+        xml_free(root);
         return NULL;
     }
 
-    int num_teams = mxmlElementGetAttrAsInteger(tournament_node, "num_teams", 0);
-    int wins_to_advance = mxmlElementGetAttrAsInteger(tournament_node, "wins_to_advance", 0);
-    int user_team_id = mxmlElementGetAttrAsInteger(tournament_node, "user_team_id", -1);
-    int innings_per_period = mxmlElementGetAttrAsInteger(tournament_node, "innings_per_period", 4);
-    int current_day = mxmlElementGetAttrAsInteger(tournament_node, "current_day", 0);
+    int num_teams = xml_attr_int(root, "num_teams", 0);
+    int wins_to_advance = xml_attr_int(root, "wins_to_advance", 0);
+    int user_team_id = xml_attr_int(root, "user_team_id", -1);
+    int innings_per_period = xml_attr_int(root, "innings_per_period", 4);
+    int current_day = xml_attr_int(root, "current_day", 0);
 
-    if (num_teams == 0 || wins_to_advance == 0) {
+    if (num_teams < 2 || wins_to_advance <= 0 || innings_per_period <= 0 || current_day < 0) {
         fprintf(stderr, "Error: Invalid tournament attributes in %s\n", filename);
-        mxmlDelete(xml);
+        xml_free(root);
         return NULL;
     }
 
     Cup* cup = cup_create(num_teams, wins_to_advance, user_team_id, innings_per_period, NULL);
     if (cup == NULL) {
-        mxmlDelete(xml);
+        xml_free(root);
         return NULL;
     }
 
     cup->current_day = current_day;
 
-    mxml_node_t* matches_node = mxmlFindElement(tournament_node, tournament_node, "matches", NULL, NULL, MXML_DESCEND);
+    const XmlNode* matches_node = xml_find_child(root, "matches");
     if (matches_node == NULL) {
         fprintf(stderr, "Error: Could not find <matches> node in %s\n", filename);
         cup_destroy(cup);
-        mxmlDelete(xml);
+        xml_free(root);
         return NULL;
     }
 
-    for (mxml_node_t* match_node = mxmlFindElement(matches_node, matches_node, "match", NULL, NULL, MXML_DESCEND);
-         match_node != NULL;
-         match_node = mxmlFindElement(match_node, matches_node, "match", NULL, NULL, MXML_NO_DESCEND)) {
-        int index = mxmlElementGetAttrAsInteger(match_node, "index", -1);
+    for (const XmlNode* match_node = xml_find_child(matches_node, "match"); match_node != NULL;
+         match_node = xml_next_sibling(match_node, "match")) {
+        int index = xml_attr_int(match_node, "index", -1);
         if (index >= 0 && index < cup->num_matches) {
             CupMatch* match = &cup->matches[index];
-            match->team_a_id = mxmlElementGetAttrAsInteger(match_node, "team_a_id", -1);
-            match->team_b_id = mxmlElementGetAttrAsInteger(match_node, "team_b_id", -1);
-            match->wins_a = mxmlElementGetAttrAsInteger(match_node, "wins_a", 0);
-            match->wins_b = mxmlElementGetAttrAsInteger(match_node, "wins_b", 0);
-            match->winner_id = mxmlElementGetAttrAsInteger(match_node, "winner_id", CUP_MATCH_NO_WINNER);
+            match->team_a_id = xml_attr_int(match_node, "team_a_id", -1);
+            match->team_b_id = xml_attr_int(match_node, "team_b_id", -1);
+            match->wins_a = xml_attr_int(match_node, "wins_a", 0);
+            match->wins_b = xml_attr_int(match_node, "wins_b", 0);
+            match->winner_id = xml_attr_int(match_node, "winner_id", CUP_MATCH_NO_WINNER);
         }
     }
 
-    mxmlDelete(xml);
+    xml_free(root);
     return cup;
 }
 

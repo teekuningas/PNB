@@ -44,7 +44,7 @@ int init_sound(StateInfo* stateInfo)
         return -4;
     }
 
-    result = ma_sound_init_from_file(&engine, "data/sounds/menu.wav", 0, NULL, NULL, &menu);
+    result = ma_sound_init_from_file(&engine, "data/sounds/menu.flac", 0, NULL, NULL, &menu);
     if (result != MA_SUCCESS) {
         ma_engine_uninit(&engine);
         return -4;

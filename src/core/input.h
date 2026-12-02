@@ -1,13 +1,12 @@
 #ifndef INPUT_H
 #define INPUT_H
 
+#include "key_config.h"
 #include "key_states.h"
 #include "session.h"
 
-struct GLFWwindow;
-
 int init_input(StateInfo* stateInfo);
-void update_input(StateInfo* stateInfo, struct GLFWwindow* window);
+void update_input(StateInfo* stateInfo, const unsigned char phys_down[PHYS_KEY_COUNT]);
 void reset_input_state(KeyStates* keyStates);
 void clear_released_keys(KeyStates* keyStates);
 

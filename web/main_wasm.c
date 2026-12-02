@@ -1,0 +1,407 @@
+/*
+    Browser WebAssembly (Emscripten) host entry point.
+    Owns WebGL 1 context creation, HiDPI canvas resize & focus/visibility callbacks,
+    DOM KeyboardEvent.code -> PhysicalKey mapping, WebAudio user-gesture unlock,
+    IndexedDB (IDBFS) save-slot persistence, and the browser requestAnimationFrame loop.
+    All game/app logic lives in src/core/app.c and all OpenGL/WebGL calls live in src/core/render.c.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <emscripten.h>
+#include <emscripten/html5.h>
+
+#include "app.h"
+#include "i18n.h"
+#include "input.h"
+#include "key_config.h"
+#include "render.h"
+
+typedef enum {
+    WASM_PHASE_LOAD_GAME = 0,
+    WASM_PHASE_RUNNING = 1,
+} WasmBootPhase;
+
+static AppContext app_context;
+static AppConfig app_config;
+static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
+static int last_fb_width = 0;
+static int last_fb_height = 0;
+static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
+static int audio_unlocked = 0;
+
+void pnb_wasm_start(void);
+
+static PhysicalKey dom_code_to_physical_key(const char* code)
+{
+    if (code == NULL || code[0] == '\0') return PHYS_KEY_NONE;
+
+    if (strncmp(code, "Key", 3) == 0 && code[3] >= 'A' && code[3] <= 'Z' && code[4] == '\0') {
+        return (PhysicalKey)(PHYS_KEY_A + (code[3] - 'A'));
+    }
+    if (strncmp(code, "Digit", 5) == 0 && code[5] >= '0' && code[5] <= '9' && code[6] == '\0') {
+        return (PhysicalKey)(PHYS_KEY_0 + (code[5] - '0'));
+    }
+    if (code[0] == 'F' && code[1] >= '1' && code[1] <= '9') {
+        int fn = atoi(code + 1);
+        if (fn >= 1 && fn <= 12) {
+            return (PhysicalKey)(PHYS_KEY_F1 + (fn - 1));
+        }
+    }
+
+    if (strcmp(code, "ArrowUp") == 0) return PHYS_KEY_UP;
+    if (strcmp(code, "ArrowDown") == 0) return PHYS_KEY_DOWN;
+    if (strcmp(code, "ArrowLeft") == 0) return PHYS_KEY_LEFT;
+    if (strcmp(code, "ArrowRight") == 0) return PHYS_KEY_RIGHT;
+    if (strcmp(code, "Enter") == 0 || strcmp(code, "NumpadEnter") == 0) return PHYS_KEY_ENTER;
+    if (strcmp(code, "Space") == 0) return PHYS_KEY_SPACE;
+    if (strcmp(code, "Tab") == 0) return PHYS_KEY_TAB;
+    if (strcmp(code, "Backspace") == 0) return PHYS_KEY_BACKSPACE;
+    if (strcmp(code, "Escape") == 0) return PHYS_KEY_ESCAPE;
+    if (strcmp(code, "ShiftLeft") == 0) return PHYS_KEY_LEFT_SHIFT;
+    if (strcmp(code, "ShiftRight") == 0) return PHYS_KEY_RIGHT_SHIFT;
+    if (strcmp(code, "ControlLeft") == 0) return PHYS_KEY_LEFT_CTRL;
+    if (strcmp(code, "ControlRight") == 0) return PHYS_KEY_RIGHT_CTRL;
+    if (strcmp(code, "AltLeft") == 0) return PHYS_KEY_LEFT_ALT;
+    if (strcmp(code, "AltRight") == 0) return PHYS_KEY_RIGHT_ALT;
+    if (strcmp(code, "Comma") == 0) return PHYS_KEY_COMMA;
+    if (strcmp(code, "Period") == 0) return PHYS_KEY_PERIOD;
+    if (strcmp(code, "Slash") == 0) return PHYS_KEY_SLASH;
+    if (strcmp(code, "Semicolon") == 0) return PHYS_KEY_SEMICOLON;
+    if (strcmp(code, "Quote") == 0) return PHYS_KEY_APOSTROPHE;
+    if (strcmp(code, "Minus") == 0) return PHYS_KEY_MINUS;
+    if (strcmp(code, "Equal") == 0) return PHYS_KEY_EQUAL;
+    if (strcmp(code, "BracketLeft") == 0) return PHYS_KEY_LEFT_BRACKET;
+    if (strcmp(code, "BracketRight") == 0) return PHYS_KEY_RIGHT_BRACKET;
+    if (strcmp(code, "Backslash") == 0) return PHYS_KEY_BACKSLASH;
+    if (strcmp(code, "Backquote") == 0) return PHYS_KEY_GRAVE;
+
+    return PHYS_KEY_NONE;
+}
+
+static int is_bound_game_key(PhysicalKey key)
+{
+    if (key == PHYS_KEY_NONE) return 0;
+    const KeyBindings* bindings = key_config_get_active();
+    if (bindings->pause == key) return 1;
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        const PadBindings* b = &bindings->pads[pad];
+        if (b->up == key || b->down == key || b->left == key || b->right == key || b->action == key ||
+            b->second_action == key || b->strafe_left == key || b->strafe_right == key) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Resume miniaudio's WebAudio AudioContext on the first user gesture (keyboard, click, or touch).
+// miniaudio's built-in unlocker only listens to pointer/touch events, so keyboard-only players
+// need an explicit resume on keydown.
+static void unlock_web_audio(void)
+{
+    if (audio_unlocked) return;
+    /* clang-format off */
+    int resumed = EM_ASM_INT({
+        if (typeof window === "undefined" || !window.miniaudio || !window.miniaudio.devices) {
+            return 0;
+        }
+        var any_running = 0;
+        for (var i = 0; i < window.miniaudio.devices.length; i++) {
+            var dev = window.miniaudio.devices[i];
+            if (dev && dev.webaudio) {
+                if (dev.webaudio.state === "suspended") {
+                    dev.webaudio.resume();
+                }
+                if (dev.webaudio.state === "running") {
+                    any_running = 1;
+                }
+            }
+        }
+        return any_running;
+    });
+    /* clang-format on */
+    if (resumed) {
+        audio_unlocked = 1;
+    }
+}
+
+static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)user_data;
+    unlock_web_audio();
+
+    PhysicalKey key = dom_code_to_physical_key(e->code);
+    if (key == PHYS_KEY_NONE) return EM_FALSE;
+
+    // Preserve browser shortcuts (Ctrl+R, Cmd+L, Alt+Left, etc.) unless the modifier itself is bound.
+    if ((e->ctrlKey || e->metaKey || e->altKey) && !is_bound_game_key(key)) {
+        return EM_FALSE;
+    }
+
+    wasm_phys_down[key] = 1;
+    return is_bound_game_key(key) ? EM_TRUE : EM_FALSE;
+}
+
+static EM_BOOL on_key_up(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)user_data;
+
+    PhysicalKey key = dom_code_to_physical_key(e->code);
+    if (key == PHYS_KEY_NONE) return EM_FALSE;
+
+    wasm_phys_down[key] = 0;
+    return is_bound_game_key(key) ? EM_TRUE : EM_FALSE;
+}
+
+static EM_BOOL on_pointer_gesture(int event_type, const EmscriptenMouseEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)e;
+    (void)user_data;
+    unlock_web_audio();
+    return EM_FALSE;
+}
+
+static void clear_focus_state(void)
+{
+    memset(wasm_phys_down, 0, sizeof(wasm_phys_down));
+    app_on_focus_lost(&app_context);
+}
+
+static EM_BOOL on_window_blur(int event_type, const EmscriptenFocusEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)e;
+    (void)user_data;
+    clear_focus_state();
+    return EM_FALSE;
+}
+
+static EM_BOOL on_visibility_change(int event_type, const EmscriptenVisibilityChangeEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)user_data;
+    if (e->hidden) {
+        clear_focus_state();
+    }
+    return EM_FALSE;
+}
+
+static void sync_canvas_size(int notify_app)
+{
+    double css_w = 0.0;
+    double css_h = 0.0;
+    if (emscripten_get_element_css_size("#canvas", &css_w, &css_h) != EMSCRIPTEN_RESULT_SUCCESS || css_w <= 0.0 ||
+        css_h <= 0.0) {
+        css_w = 1280.0;
+        css_h = 720.0;
+    }
+
+    double dpr = emscripten_get_device_pixel_ratio();
+    if (dpr < 1.0) dpr = 1.0;
+    if (dpr > 2.0) dpr = 2.0;
+
+    int fb_w = (int)(css_w * dpr + 0.5);
+    int fb_h = (int)(css_h * dpr + 0.5);
+    if (fb_w < 1) fb_w = 1;
+    if (fb_h < 1) fb_h = 1;
+
+    if (fb_w != last_fb_width || fb_h != last_fb_height) {
+        emscripten_set_canvas_element_size("#canvas", fb_w, fb_h);
+        last_fb_width = fb_w;
+        last_fb_height = fb_h;
+        if (notify_app) {
+            app_on_resize(&app_context, fb_w, fb_h);
+        }
+    }
+}
+
+static EM_BOOL on_window_resize(int event_type, const EmscriptenUiEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)e;
+    (void)user_data;
+    sync_canvas_size(1);
+    return EM_FALSE;
+}
+
+static void poll_wasm_input(StateInfo* state_info, void* user_data)
+{
+    (void)user_data;
+    update_input(state_info, wasm_phys_down);
+}
+
+static void wasm_frame(void)
+{
+    sync_canvas_size(1);
+
+    if (wasm_phase == WASM_PHASE_LOAD_GAME) {
+        double t0 = emscripten_get_now();
+        if (app_init_game(&app_context, &app_config) != 0) {
+            fprintf(stderr, "PNB: failed to initialize game assets\n");
+            emscripten_cancel_main_loop();
+            return;
+        }
+        double elapsed_ms = emscripten_get_now() - t0;
+        printf("PNB: loaded game assets in %.0f ms\n", elapsed_ms);
+        wasm_phase = WASM_PHASE_RUNNING;
+        EM_ASM({
+            if (window.pnbOnReady) window.pnbOnReady();
+        });
+        return;
+    }
+
+    unsigned int now_ms = (unsigned int)emscripten_get_now();
+    int rendered = 0;
+    int running = app_step_frame(&app_context, now_ms, poll_wasm_input, NULL, &rendered);
+    if (!running) {
+        emscripten_cancel_main_loop();
+        app_shutdown(&app_context);
+        render_shutdown();
+        EM_ASM({
+            if (window.pnbOnQuit) window.pnbOnQuit();
+        });
+    }
+}
+
+static void apply_url_language_param(void)
+{
+    /* clang-format off */
+    int lang_choice = EM_ASM_INT({
+        try {
+            var params = new URLSearchParams(window.location.search);
+            var lang = (params.get("lang") || "").toLowerCase();
+            if (lang === "en") return 2;
+            if (lang === "fi") return 1;
+        } catch (e) {
+        }
+        return 0;
+    });
+    /* clang-format on */
+    if (lang_choice == 1) {
+        i18n_set_language(LANG_FI);
+    } else if (lang_choice == 2) {
+        i18n_set_language(LANG_EN);
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_start(void)
+{
+    sync_canvas_size(0);
+
+    EmscriptenWebGLContextAttributes attrs;
+    emscripten_webgl_init_context_attributes(&attrs);
+    attrs.alpha = EM_FALSE;
+    attrs.depth = EM_TRUE;
+    attrs.stencil = EM_FALSE;
+    attrs.antialias = EM_TRUE;
+    attrs.premultipliedAlpha = EM_FALSE;
+    attrs.preserveDrawingBuffer = EM_FALSE;
+    attrs.majorVersion = 1;
+    attrs.minorVersion = 0;
+    attrs.enableExtensionsByDefault = EM_FALSE;
+
+    EMSCRIPTEN_WEBGL_CONTEXT_HANDLE ctx = emscripten_webgl_create_context("#canvas", &attrs);
+    if (ctx <= 0) {
+        // Retry without MSAA on constrained GPUs / software renderers.
+        attrs.antialias = EM_FALSE;
+        ctx = emscripten_webgl_create_context("#canvas", &attrs);
+    }
+    if (ctx <= 0) {
+        fprintf(stderr, "PNB: failed to create WebGL context (%d)\n", (int)ctx);
+        /* clang-format off */
+        EM_ASM({
+            if (window.pnbOnError) window.pnbOnError("WebGL is not available in this browser.");
+        });
+        /* clang-format on */
+        return;
+    }
+
+    emscripten_webgl_make_context_current(ctx);
+
+    if (render_init() != 0) {
+        fprintf(stderr, "PNB: failed to initialize render backend\n");
+        /* clang-format off */
+        EM_ASM({
+            if (window.pnbOnError) window.pnbOnError("Failed to initialize WebGL shaders.");
+        });
+        /* clang-format on */
+        return;
+    }
+
+    if (app_init_core(&app_context, &app_config, last_fb_width, last_fb_height) != 0) {
+        fprintf(stderr, "PNB: failed to initialize app core\n");
+        app_shutdown(&app_context);
+        render_shutdown();
+        /* clang-format off */
+        EM_ASM({
+            if (window.pnbOnError) window.pnbOnError("Failed to load core game data.");
+        });
+        /* clang-format on */
+        return;
+    }
+
+    // Paint the native loading screen immediately while the next animation frame uploads 3D meshes.
+    app_draw_loading(&app_context);
+    EM_ASM({
+        if (window.pnbOnCanvasVisible) window.pnbOnCanvasVisible();
+    });
+
+    emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_key_down);
+    emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_key_up);
+    emscripten_set_mousedown_callback("#canvas", NULL, EM_FALSE, on_pointer_gesture);
+    emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_window_blur);
+    emscripten_set_visibilitychange_callback(NULL, EM_FALSE, on_visibility_change);
+    emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_window_resize);
+
+    wasm_phase = WASM_PHASE_LOAD_GAME;
+    emscripten_set_main_loop(wasm_frame, 0, 0);
+}
+
+int main(int argc, char* argv[])
+{
+    app_parse_args(argc, argv, &app_config);
+    apply_url_language_param();
+
+    // Mount IndexedDB-backed /saves for persistent Cup progress, falling back smoothly to MEMFS
+    // if IndexedDB is blocked (e.g. strict private browsing).
+    /* clang-format off */
+    EM_ASM({
+        Module._pnb_idbfs_ready = false;
+        var started = false;
+        var boot = function() {
+            if (started) return;
+            started = true;
+            _pnb_wasm_start();
+        };
+        try {
+            try {
+                FS.mkdir("/saves");
+            } catch (e) {
+            }
+            if (typeof IDBFS !== "undefined") {
+                FS.mount(IDBFS, {}, "/saves");
+                FS.syncfs(true, function(err) {
+                    if (err) {
+                        console.warn("PNB: IndexedDB save sync unavailable, using session memory:", err);
+                    } else {
+                        Module._pnb_idbfs_ready = true;
+                    }
+                    boot();
+                });
+                return;
+            }
+        } catch (e) {
+            console.warn("PNB: IDBFS mount unavailable, using session memory:", e);
+        }
+        boot();
+    });
+    /* clang-format on */
+
+    return 0;
+}

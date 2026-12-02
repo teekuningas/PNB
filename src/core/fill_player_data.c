@@ -1,146 +1,168 @@
-#include <mxml.h>
+#include "fill_player_data.h"
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "team_data.h"
+
 #include "session.h"
-#include "fill_player_data.h"
+#include "team_data.h"
+#include "tiny_xml.h"
 
-static int freeTeam(TeamData* teamData);
-static int readTeamsFromFile(StateInfo* stateInfo, const char* filename);
-static int mxmlCountNodes(mxml_node_t* tree, const char* elementName);
-
-int fill_player_data(StateInfo* stateInfo, const char* filename)
+static char* dup_string(const char* src)
 {
-    stateInfo->num_teams = 0;
-    stateInfo->team_data = NULL;
-    return readTeamsFromFile(stateInfo, filename);
+    if (src == NULL) return NULL;
+    size_t len = strlen(src);
+    char* copy = (char*)malloc(len + 1);
+    if (copy == NULL) return NULL;
+    memcpy(copy, src, len + 1);
+    return copy;
+}
+
+static int parse_stat_value(const char* raw, int* out_val)
+{
+    if (raw == NULL || raw[0] == '\0') return 0;
+    char* end = NULL;
+    long v = strtol(raw, &end, 10);
+    if (end == raw || *end != '\0' || v < INT_MIN || v > INT_MAX) return 0;
+    *out_val = (int)v;
+    return 1;
+}
+
+static void free_team(TeamData* team_data)
+{
+    if (team_data == NULL) return;
+    for (int i = 0; i < team_data->num_players; i++) {
+        free(team_data->players[i].id);
+        free(team_data->players[i].name);
+    }
+    free(team_data->players);
+    free(team_data->id);
+    free(team_data->name);
+    memset(team_data, 0, sizeof(*team_data));
 }
 
 int clean_player_data(StateInfo* stateInfo)
 {
+    if (stateInfo == NULL) return 0;
     for (int i = 0; i < stateInfo->num_teams; i++) {
-        freeTeam(&(stateInfo->team_data[i]));
+        free_team(&stateInfo->team_data[i]);
     }
     free(stateInfo->team_data);
+    stateInfo->team_data = NULL;
+    stateInfo->num_teams = 0;
     return 0;
 }
 
-static int freeTeam(TeamData* teamData)
+int fill_player_data(StateInfo* stateInfo, const char* filename)
 {
-    for (int i = 0; i < teamData->num_players; i++) {
-        free(teamData->players[i].id);
-        free(teamData->players[i].name);
-    }
-    free(teamData->players);
-    free(teamData->id);
-    free(teamData->name);
-    return 0;
-}
-
-static int readTeamsFromFile(StateInfo* stateInfo, const char* filename)
-{
-    FILE* file = fopen(filename, "r");
-    if (file == NULL) {
-        printf("Failed to open file: %s\n", filename);
+    if (stateInfo == NULL || filename == NULL) {
         return -1;
     }
 
-    mxml_node_t* tree = mxmlLoadFile(NULL, file, MXML_OPAQUE_CALLBACK);
-    fclose(file);
-    if (tree == NULL) {
-        printf("Failed to parse XML file: %s\n", filename);
-        return -1;
-    }
+    stateInfo->num_teams = 0;
+    stateInfo->team_data = NULL;
 
-    mxml_node_t* root = mxmlFindElement(tree, tree, "teams", NULL, NULL, MXML_DESCEND);
+    XmlNode* root = xml_parse_file(filename);
     if (root == NULL) {
-        printf("No 'teams' element found in XML file: %s\n", filename);
-        mxmlDelete(tree);
+        printf("Failed to load XML file: %s\n", filename);
         return -1;
     }
 
-    // Count number of teams and allocate memory for team_data array
-    stateInfo->num_teams = mxmlCountNodes(root, "team");
-    stateInfo->team_data = calloc(stateInfo->num_teams, sizeof(TeamData));
+    if (strcmp(root->tag, "teams") != 0) {
+        printf("No 'teams' root element found in XML file: %s\n", filename);
+        xml_free(root);
+        return -1;
+    }
+
+    int num_teams = xml_count_children(root, "team");
+    if (num_teams <= 0) {
+        printf("No teams found in XML file: %s\n", filename);
+        xml_free(root);
+        return -1;
+    }
+
+    stateInfo->team_data = (TeamData*)calloc((size_t)num_teams, sizeof(TeamData));
     if (stateInfo->team_data == NULL) {
         printf("Failed to allocate memory for teams\n");
-        mxmlDelete(tree);
+        xml_free(root);
         return -1;
     }
+    stateInfo->num_teams = num_teams;
 
-    // Populate team_data array
-    int teamIndex = 0;
-    mxml_node_t* teamNode = mxmlFindElement(root, root, "team", NULL, NULL, MXML_DESCEND_FIRST);
-    while (teamNode != NULL) {
-
-        // Get team id and name, and allocate memory for them
-        const char* teamId = mxmlElementGetAttr(teamNode, "id");
-        mxml_node_t* teamNameNode = mxmlFindElement(teamNode, tree, "team_name", NULL, NULL, MXML_DESCEND);
-        if (teamId == NULL || teamNameNode == NULL) {
-            printf("Failed to read team id or name\n");
-            mxmlDelete(tree);
-            return -1;
-        }
-        stateInfo->team_data[teamIndex].id = strdup(teamId);
-        stateInfo->team_data[teamIndex].name = strdup(mxmlGetOpaque(teamNameNode));
-
-        // Read players and fill the players array in the same way...
-        mxml_node_t* playersNode = mxmlFindElement(teamNode, tree, "players", NULL, NULL, MXML_DESCEND);
-        if (playersNode == NULL) {
-            printf("No 'players' element found in team: %s\n", stateInfo->team_data[teamIndex].id);
-            mxmlDelete(tree);
+    int team_index = 0;
+    for (const XmlNode* team_node = xml_find_child(root, "team"); team_node != NULL;
+         team_node = xml_next_sibling(team_node, "team")) {
+        const char* team_id = xml_attr(team_node, "id");
+        const char* team_name = xml_child_text(team_node, "team_name");
+        const XmlNode* players_node = xml_find_child(team_node, "players");
+        if (team_id == NULL || team_id[0] == '\0' || team_name == NULL || team_name[0] == '\0' ||
+            players_node == NULL) {
+            printf("Failed to read team metadata in %s\n", filename);
+            xml_free(root);
+            clean_player_data(stateInfo);
             return -1;
         }
 
-        // Count number of players and allocate memory for players array
-        stateInfo->team_data[teamIndex].num_players = mxmlCountNodes(playersNode, "player");
-        stateInfo->team_data[teamIndex].players =
-            calloc(stateInfo->team_data[teamIndex].num_players, sizeof(PlayerData));
-        if (stateInfo->team_data[teamIndex].players == NULL) {
-            printf("Failed to allocate memory for players in team: %s\n", stateInfo->team_data[teamIndex].id);
-            mxmlDelete(tree);
+        TeamData* team = &stateInfo->team_data[team_index];
+        team->id = dup_string(team_id);
+        team->name = dup_string(team_name);
+        if (team->id == NULL || team->name == NULL) {
+            xml_free(root);
+            clean_player_data(stateInfo);
             return -1;
         }
 
-        // Populate players array
-        int playerIndex = 0;
-        mxml_node_t* playerNode = mxmlFindElement(playersNode, playersNode, "player", NULL, NULL, MXML_DESCEND_FIRST);
-        while (playerNode != NULL) {
-            // Get player id, name, speed, and power, and allocate memory for id and name
-            const char* playerId = mxmlElementGetAttr(playerNode, "id");
-            mxml_node_t* playerNameNode = mxmlFindElement(playerNode, tree, "name", NULL, NULL, MXML_DESCEND);
-            mxml_node_t* playerSpeedNode = mxmlFindElement(playerNode, tree, "speed", NULL, NULL, MXML_DESCEND);
-            mxml_node_t* playerPowerNode = mxmlFindElement(playerNode, tree, "power", NULL, NULL, MXML_DESCEND);
-            if (playerId == NULL || playerNameNode == NULL || playerSpeedNode == NULL || playerPowerNode == NULL) {
-                printf("Failed to read player data\n");
-                mxmlDelete(tree);
+        int num_players = xml_count_children(players_node, "player");
+        if (num_players <= 0) {
+            printf("No players found in team: %s\n", team->id);
+            xml_free(root);
+            clean_player_data(stateInfo);
+            return -1;
+        }
+
+        team->players = (PlayerData*)calloc((size_t)num_players, sizeof(PlayerData));
+        if (team->players == NULL) {
+            printf("Failed to allocate memory for players in team: %s\n", team->id);
+            xml_free(root);
+            clean_player_data(stateInfo);
+            return -1;
+        }
+        team->num_players = num_players;
+
+        int player_index = 0;
+        for (const XmlNode* player_node = xml_find_child(players_node, "player"); player_node != NULL;
+             player_node = xml_next_sibling(player_node, "player")) {
+            const char* player_id = xml_attr(player_node, "id");
+            const char* player_name = xml_child_text(player_node, "name");
+            const char* speed_str = xml_child_text(player_node, "speed");
+            const char* power_str = xml_child_text(player_node, "power");
+
+            int speed = 0;
+            int power = 0;
+            if (player_id == NULL || player_id[0] == '\0' || player_name == NULL || player_name[0] == '\0' ||
+                !parse_stat_value(speed_str, &speed) || !parse_stat_value(power_str, &power)) {
+                printf("Failed to read player data in team: %s\n", team->id);
+                xml_free(root);
+                clean_player_data(stateInfo);
                 return -1;
             }
-            stateInfo->team_data[teamIndex].players[playerIndex].id = strdup(playerId);
-            stateInfo->team_data[teamIndex].players[playerIndex].name = strdup(mxmlGetOpaque(playerNameNode));
-            stateInfo->team_data[teamIndex].players[playerIndex].speed = atoi(mxmlGetOpaque(playerSpeedNode));
-            stateInfo->team_data[teamIndex].players[playerIndex].power = atoi(mxmlGetOpaque(playerPowerNode));
-            playerNode = mxmlFindElement(playerNode, playersNode, "player", NULL, NULL, MXML_NO_DESCEND);
-            playerIndex++;
+
+            team->players[player_index].id = dup_string(player_id);
+            team->players[player_index].name = dup_string(player_name);
+            if (team->players[player_index].id == NULL || team->players[player_index].name == NULL) {
+                xml_free(root);
+                clean_player_data(stateInfo);
+                return -1;
+            }
+            team->players[player_index].speed = speed;
+            team->players[player_index].power = power;
+            player_index++;
         }
 
-        teamNode = mxmlFindElement(teamNode, tree, "team", NULL, NULL, MXML_NO_DESCEND);
-        teamIndex++;
+        team_index++;
     }
 
-    mxmlDelete(tree);
-
+    xml_free(root);
     return 0;
-}
-
-static int mxmlCountNodes(mxml_node_t* tree, const char* elementName)
-{
-    int count = 0;
-    for (mxml_node_t* node = mxmlFindElement(tree, tree, elementName, NULL, NULL, MXML_DESCEND); node != NULL;
-         node = mxmlFindElement(node, tree, elementName, NULL, NULL, MXML_DESCEND)) {
-        count++;
-    }
-    return count;
 }

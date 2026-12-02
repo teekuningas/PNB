@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PNB 1.5</title>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+            background: #000;
+            color: #eaeaea;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        body {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #canvas {
+            display: block;
+            width: min(100vw, calc(100dvh * 16 / 9));
+            height: min(100dvh, calc(100vw * 9 / 16));
+            aspect-ratio: 16 / 9;
+            background: #000;
+            outline: none;
+        }
+        .overlay {
+            position: fixed;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 14px;
+            padding: 24px;
+            text-align: center;
+            background: #000;
+            z-index: 10;
+        }
+        #mobile-overlay {
+            z-index: 20;
+        }
+        .overlay.hidden {
+            display: none;
+        }
+        .overlay h1 {
+            margin: 0;
+            font-family: Georgia, "Liberation Serif", serif;
+            font-size: clamp(28px, 5vw, 48px);
+            font-weight: 400;
+            letter-spacing: 0.25em;
+        }
+        .overlay p {
+            margin: 0;
+            max-width: 34rem;
+            line-height: 1.5;
+            color: #c8c8c8;
+            font-size: 16px;
+        }
+        .progress-track {
+            width: min(320px, 75vw);
+            height: 8px;
+            border-radius: 4px;
+            background: #222;
+            overflow: hidden;
+        }
+        .progress-fill {
+            width: 0%;
+            height: 100%;
+            background: #8cc63f;
+            transition: width 120ms linear;
+        }
+        .btn {
+            margin-top: 8px;
+            padding: 10px 22px;
+            border: 1px solid #555;
+            border-radius: 4px;
+            background: #1a1a1a;
+            color: #f0f0f0;
+            font-size: 15px;
+            cursor: pointer;
+        }
+        .btn:hover {
+            background: #2b2b2b;
+            border-color: #8cc63f;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+
+    <div id="loading-overlay" class="overlay">
+        <h1>P N B</h1>
+        <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <p id="status-text">Ladataan... / Loading...</p>
+    </div>
+
+    <div id="mobile-overlay" class="overlay hidden">
+        <h1>P N B</h1>
+        <p>PNB vaatii näppäimistön. Avaa peli tietokoneella.</p>
+        <p>PNB requires a keyboard. Please open the game on a desktop computer.</p>
+        <button id="mobile-continue" class="btn" type="button">Jatka silti / Continue anyway</button>
+    </div>
+
+    <div id="quit-overlay" class="overlay hidden">
+        <h1>P N B</h1>
+        <p>Kiitos pelaamisesta! / Thanks for playing!</p>
+        <button id="reload-btn" class="btn" type="button">Pelaa uudelleen / Play again</button>
+    </div>
+
+    <div id="error-overlay" class="overlay hidden">
+        <h1>P N B</h1>
+        <p id="error-text"></p>
+    </div>
+
+    <script>
+        (function () {
+            var canvas = document.getElementById('canvas');
+            var loadingOverlay = document.getElementById('loading-overlay');
+            var mobileOverlay = document.getElementById('mobile-overlay');
+            var quitOverlay = document.getElementById('quit-overlay');
+            var errorOverlay = document.getElementById('error-overlay');
+            var statusText = document.getElementById('status-text');
+            var progressFill = document.getElementById('progress-fill');
+            var errorText = document.getElementById('error-text');
+
+            function isTouchOnlyMobile() {
+                if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+                    return navigator.userAgentData.mobile;
+                }
+                var ua = (navigator.userAgent || '').toLowerCase();
+                if (/android.*mobile|iphone|ipod|windows phone|webos|blackberry|opera mini/.test(ua)) {
+                    return true;
+                }
+                if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches &&
+                    !window.matchMedia('(any-pointer: fine)').matches) {
+                    return true;
+                }
+                return false;
+            }
+
+            if (isTouchOnlyMobile()) {
+                mobileOverlay.classList.remove('hidden');
+            }
+
+            document.getElementById('mobile-continue').addEventListener('click', function () {
+                mobileOverlay.classList.add('hidden');
+                canvas.focus();
+            });
+
+            document.getElementById('reload-btn').addEventListener('click', function () {
+                window.location.reload();
+            });
+
+            window.pnbOnCanvasVisible = function () {
+                loadingOverlay.classList.add('hidden');
+                canvas.focus();
+            };
+
+            window.pnbOnReady = function () {
+                loadingOverlay.classList.add('hidden');
+                canvas.focus();
+                window.__pnbReady = true;
+            };
+
+            window.pnbOnQuit = function () {
+                canvas.blur();
+                quitOverlay.classList.remove('hidden');
+                document.getElementById('reload-btn').focus();
+            };
+
+            window.pnbOnError = function (msg) {
+                loadingOverlay.classList.add('hidden');
+                errorText.textContent = msg;
+                errorOverlay.classList.remove('hidden');
+            };
+
+            window.Module = {
+                canvas: canvas,
+                setStatus: function (text) {
+                    if (!text) return;
+                    var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
+                    if (m) {
+                        var pct = Math.min(100, Math.round((parseFloat(m[2]) / parseFloat(m[4])) * 100));
+                        progressFill.style.width = pct + '%';
+                        statusText.textContent = 'Ladataan... / Loading... ' + pct + '%';
+                    } else {
+                        statusText.textContent = text;
+                    }
+                },
+                monitorRunDependencies: function (left) {
+                    if (left === 0) {
+                        progressFill.style.width = '100%';
+                    }
+                }
+            };
+        })();
+    </script>
+    {{{ SCRIPT }}}
+</body>
+</html>

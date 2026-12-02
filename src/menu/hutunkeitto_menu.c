@@ -198,13 +198,13 @@ void draw_hutunkeitto_menu(
     RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
 
     char team1_texture_path[64];
-    snprintf(team1_texture_path, sizeof(team1_texture_path), "data/textures/team%d.tga", team1_idx + 1);
+    snprintf(team1_texture_path, sizeof(team1_texture_path), "data/textures/team%d.png", team1_idx + 1);
     char team2_texture_path[64];
-    snprintf(team2_texture_path, sizeof(team2_texture_path), "data/textures/team%d.tga", team2_idx + 1);
+    snprintf(team2_texture_path, sizeof(team2_texture_path), "data/textures/team%d.png", team2_idx + 1);
 
     RenderTexture team1_tex = resource_manager_get_texture(rm, team1_texture_path);
     RenderTexture team2_tex = resource_manager_get_texture(rm, team2_texture_path);
-    RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/team2.tga");
+    RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/team2.png");
 
     const Mat4 rx_neg = mat4_rotate_x(-90.0f);
     const Mat4 rz_pos = mat4_rotate_z(90.0f);

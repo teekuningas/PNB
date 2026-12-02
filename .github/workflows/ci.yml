@@ -25,3 +25,25 @@ jobs:
 
       - name: Run full headless check suite
         run: nix develop --command make check
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Setup Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@main
+
+      - name: Build WebAssembly bundle
+        run: nix develop .#wasm --command make -f Makefile.release.wasm -j$(nproc)
+
+      - name: Verify WebAssembly outputs
+        run: |
+          for f in dist/web/index.html dist/web/index.js dist/web/index.wasm dist/web/index.data; do
+            test -s "$f"
+          done
+          ls -lh dist/web/

@@ -27,9 +27,14 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
     memset(config, 0, sizeof(*config));
     config->fullscreen = 1;
     config->sound_enabled = 1;
-    // State debugging is ON by default: one 5 KB memcpy per pitch and a 0.5 MB history ring.
+    // State debugging is ON by default on desktop: one 5 KB memcpy per pitch and a 0.5 MB history
+    // ring. Disabled by default on WebAssembly to avoid writing debug.log into browser memory.
     // This default is app-level only — the test tiers set their own.
+#ifdef __EMSCRIPTEN__
+    config->debug_state_path = NULL;
+#else
     config->debug_state_path = "debug.log";
+#endif
 
     fixture_parse_args(argc, argv, &config->fixture);
 
@@ -102,8 +107,8 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         return -1;
     }
     if (init_sound(&app->state_info) != 0) {
-        printf("Could not init sound system. Exiting.\n");
-        return -1;
+        printf("Warning: sound system unavailable; continuing without audio.\n");
+        app->state_info.sound_enabled = 0;
     }
     if (init_font() != 0) {
         printf("Could not init font. Exiting.\n");

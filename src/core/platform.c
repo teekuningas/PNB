@@ -3,38 +3,38 @@
 #endif
 
 #include "platform.h"
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <errno.h>
 
 #ifdef _WIN32
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "\\"
+#elif defined(__EMSCRIPTEN__)
+#include <emscripten.h>
+#include <sys/stat.h>
+#define PATH_MAX_LENGTH PATH_MAX
 #else
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
-#include <sys/stat.h>
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "/"
 #endif
 
 int platform_ensure_save_dir(void)
 {
-    char* homedir;
-    char pnbPath[PATH_MAX_LENGTH];
-    char savesPath[PATH_MAX_LENGTH];
-    int result;
-
 #ifdef _WIN32
-    homedir = getenv("USERPROFILE");
+    char* homedir = getenv("USERPROFILE");
     if (homedir == NULL) {
         fprintf(stderr, "Error: Could not get user profile directory\n");
         return 1;
     }
 
-    // Build PNB directory path
-    result = snprintf(pnbPath, sizeof(pnbPath), "%s%sAppData%sLocal%sPNB", homedir, SEPARATOR, SEPARATOR, SEPARATOR);
+    char pnbPath[PATH_MAX_LENGTH];
+    int result =
+        snprintf(pnbPath, sizeof(pnbPath), "%s%sAppData%sLocal%sPNB", homedir, SEPARATOR, SEPARATOR, SEPARATOR);
     if (result < 0 || result >= (int)sizeof(pnbPath)) {
         fprintf(stderr, "Error: Path too long for PNB directory\n");
         return 1;
@@ -48,7 +48,7 @@ int platform_ensure_save_dir(void)
         }
     }
 
-    // Build saves directory path
+    char savesPath[PATH_MAX_LENGTH];
     result = snprintf(savesPath, sizeof(savesPath), "%s%ssaves", pnbPath, SEPARATOR);
     if (result < 0 || result >= (int)sizeof(savesPath)) {
         fprintf(stderr, "Error: Path too long for saves directory\n");
@@ -62,15 +62,22 @@ int platform_ensure_save_dir(void)
             return 1;
         }
     }
+#elif defined(__EMSCRIPTEN__)
+    if (mkdir("/saves", S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
+        if (errno != EEXIST) {
+            fprintf(stderr, "Failed to create /saves directory: %s\n", strerror(errno));
+            return 1;
+        }
+    }
 #else
-    homedir = getenv("HOME");
+    char* homedir = getenv("HOME");
     if (homedir == NULL) {
         fprintf(stderr, "Error: Could not get HOME directory\n");
         return 1;
     }
 
-    // Build PNB directory path
-    result = snprintf(pnbPath, sizeof(pnbPath), "%s%s.pnb", homedir, SEPARATOR);
+    char pnbPath[PATH_MAX_LENGTH];
+    int result = snprintf(pnbPath, sizeof(pnbPath), "%s%s.pnb", homedir, SEPARATOR);
     if (result < 0 || result >= (int)sizeof(pnbPath)) {
         fprintf(stderr, "Error: Path too long for .pnb directory\n");
         return 1;
@@ -83,7 +90,7 @@ int platform_ensure_save_dir(void)
         }
     }
 
-    // Build saves directory path
+    char savesPath[PATH_MAX_LENGTH];
     result = snprintf(savesPath, sizeof(savesPath), "%s%ssaves", pnbPath, SEPARATOR);
     if (result < 0 || result >= (int)sizeof(savesPath)) {
         fprintf(stderr, "Error: Path too long for saves directory\n");
@@ -103,29 +110,31 @@ int platform_ensure_save_dir(void)
 
 int platform_get_save_path(char* result, size_t max_len, int slot)
 {
-    char* homedir;
-    int snprintf_result;
+    if (result == NULL || max_len == 0) {
+        return 1;
+    }
 
+    int snprintf_result;
 #ifdef _WIN32
-    homedir = getenv("USERPROFILE");
+    char* homedir = getenv("USERPROFILE");
     if (homedir == NULL) {
         fprintf(stderr, "Error: Could not get user profile directory\n");
         return 1;
     }
 
-    // Build the full path directly to avoid incremental path construction
     snprintf_result = snprintf(
         result, max_len, "%s%sAppData%sLocal%sPNB%ssaves%scup_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR,
         SEPARATOR, SEPARATOR, slot
     );
+#elif defined(__EMSCRIPTEN__)
+    snprintf_result = snprintf(result, max_len, "/saves/cup_%d.xml", slot);
 #else
-    homedir = getenv("HOME");
+    char* homedir = getenv("HOME");
     if (homedir == NULL) {
         fprintf(stderr, "Error: Could not get HOME directory\n");
         return 1;
     }
 
-    // Build the full path directly
     snprintf_result =
         snprintf(result, max_len, "%s%s.pnb%ssaves%scup_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR, slot);
 #endif
@@ -138,6 +147,23 @@ int platform_get_save_path(char* result, size_t max_len, int slot)
     return 0;
 }
 
+void platform_sync_saves(void)
+{
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    EM_ASM({
+        if (typeof FS !== "undefined" && Module._pnb_idbfs_ready) {
+            FS.syncfs(false, function(err) {
+                if (err) {
+                    console.warn("PNB: failed to persist saves to IndexedDB:", err);
+                }
+            });
+        }
+    });
+    /* clang-format on */
+#endif
+}
+
 void platform_sleep_ms(unsigned int milliseconds)
 {
     if (milliseconds == 0) {
@@ -145,6 +171,8 @@ void platform_sleep_ms(unsigned int milliseconds)
     }
 #ifdef _WIN32
     Sleep((DWORD)milliseconds);
+#elif defined(__EMSCRIPTEN__)
+    (void)milliseconds;
 #else
     struct timespec req;
     req.tv_sec = (time_t)(milliseconds / 1000u);

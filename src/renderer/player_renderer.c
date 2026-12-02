@@ -159,13 +159,13 @@ int init_player_renderer(ResourceManager* rm)
 
     char path[64];
     for (int i = 0; i < TEAM_TEXTURE_COUNT; i++) {
-        snprintf(path, sizeof(path), "data/textures/team%d.tga", i + 1);
+        snprintf(path, sizeof(path), "data/textures/team%d.png", i + 1);
         player_assets.team_regular[i] = resource_manager_get_texture(rm, path);
-        snprintf(path, sizeof(path), "data/textures/team%d_joker.tga", i + 1);
+        snprintf(path, sizeof(path), "data/textures/team%d_joker.png", i + 1);
         player_assets.team_joker[i] = resource_manager_get_texture(rm, path);
     }
     for (int i = 0; i < CONTROL_MARKER_COUNT; i++) {
-        snprintf(path, sizeof(path), "data/textures/selectionBall%d.tga", i + 1);
+        snprintf(path, sizeof(path), "data/textures/selectionBall%d.png", i + 1);
         player_assets.selection_ball[i] = resource_manager_get_texture(rm, path);
     }
 

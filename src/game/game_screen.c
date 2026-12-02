@@ -65,14 +65,14 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     resource_manager_load_all_game_assets(rm);
 
     screen_assets.skybox_mesh = resource_manager_get_model(rm, "data/models/skybox.obj");
-    screen_assets.skybox_texture = resource_manager_get_texture(rm, "data/textures/skybox.tga");
-    screen_assets.hud_background = resource_manager_get_texture(rm, "data/textures/empty_background.tga");
-    screen_assets.meter_texture = resource_manager_get_texture(rm, "data/textures/meter.tga");
-    screen_assets.batting_marker = resource_manager_get_texture(rm, "data/textures/selectionBall1.tga");
-    screen_assets.catching_marker = resource_manager_get_texture(rm, "data/textures/selectionBall3.tga");
-    screen_assets.bases_texture = resource_manager_get_texture(rm, "data/textures/bases.tga");
-    screen_assets.base_marker = resource_manager_get_texture(rm, "data/textures/basesMarker.tga");
-    screen_assets.pause_arrow = resource_manager_get_texture(rm, "data/textures/arrow.tga");
+    screen_assets.skybox_texture = resource_manager_get_texture(rm, "data/textures/skybox.png");
+    screen_assets.hud_background = resource_manager_get_texture(rm, "data/textures/empty_background.png");
+    screen_assets.meter_texture = resource_manager_get_texture(rm, "data/textures/meter.png");
+    screen_assets.batting_marker = resource_manager_get_texture(rm, "data/textures/selectionBall1.png");
+    screen_assets.catching_marker = resource_manager_get_texture(rm, "data/textures/selectionBall3.png");
+    screen_assets.bases_texture = resource_manager_get_texture(rm, "data/textures/bases.png");
+    screen_assets.base_marker = resource_manager_get_texture(rm, "data/textures/basesMarker.png");
+    screen_assets.pause_arrow = resource_manager_get_texture(rm, "data/textures/arrow.png");
 
     init_camera(camera);
 
@@ -642,7 +642,7 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
 
     // Soft drop shadow + crisp black ink frame + native PNB meadow-lime card (matches the HUD strip
-    // and menus so black serif ink has sharp contrast and arrow.tga blends seamlessly).
+    // and menus so black serif ink has sharp contrast and arrow.png blends seamlessly).
     render_draw_rect_2d(card_x + 8.0f, card_y + 8.0f, card_w, card_h, 0.0f, 0.0f, 0.0f, 0.35f);
     render_draw_rect_2d(card_x - 3.0f, card_y - 3.0f, card_w + 6.0f, card_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
     draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);

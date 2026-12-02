@@ -77,15 +77,15 @@ RenderMesh resource_manager_get_model(ResourceManager* rm, const char* path)
 
 int resource_manager_load_all_menu_assets(ResourceManager* rm)
 {
-    add_texture_resource(rm, "data/textures/arrow.tga");
-    add_texture_resource(rm, "data/textures/catcher.tga");
-    add_texture_resource(rm, "data/textures/batter.tga");
-    add_texture_resource(rm, "data/textures/cup_tree_slot.tga");
-    add_texture_resource(rm, "data/textures/menu_trophy.tga");
-    add_texture_resource(rm, "data/textures/empty_background.tga");
+    add_texture_resource(rm, "data/textures/arrow.png");
+    add_texture_resource(rm, "data/textures/catcher.png");
+    add_texture_resource(rm, "data/textures/batter.png");
+    add_texture_resource(rm, "data/textures/cup_tree_slot.png");
+    add_texture_resource(rm, "data/textures/menu_trophy.png");
+    add_texture_resource(rm, "data/textures/empty_background.png");
     for (int i = 1; i <= 8; i++) {
         char path[64];
-        snprintf(path, sizeof(path), "data/textures/team%d.tga", i);
+        snprintf(path, sizeof(path), "data/textures/team%d.png", i);
         add_texture_resource(rm, path);
     }
 
@@ -100,31 +100,31 @@ int resource_manager_load_all_menu_assets(ResourceManager* rm)
 int resource_manager_load_all_game_assets(ResourceManager* rm)
 {
     // Game screen and HUD textures
-    add_texture_resource(rm, "data/textures/skybox.tga");
-    add_texture_resource(rm, "data/textures/meter.tga");
-    add_texture_resource(rm, "data/textures/selectionBall1.tga");
-    add_texture_resource(rm, "data/textures/selectionBall2.tga");
-    add_texture_resource(rm, "data/textures/selectionBall3.tga");
-    add_texture_resource(rm, "data/textures/bases.tga");
-    add_texture_resource(rm, "data/textures/basesMarker.tga");
+    add_texture_resource(rm, "data/textures/skybox.png");
+    add_texture_resource(rm, "data/textures/meter.png");
+    add_texture_resource(rm, "data/textures/selectionBall1.png");
+    add_texture_resource(rm, "data/textures/selectionBall2.png");
+    add_texture_resource(rm, "data/textures/selectionBall3.png");
+    add_texture_resource(rm, "data/textures/bases.png");
+    add_texture_resource(rm, "data/textures/basesMarker.png");
 
     // Team and joker jersey textures
     for (int i = 1; i <= 8; i++) {
         char path[64];
-        snprintf(path, sizeof(path), "data/textures/team%d.tga", i);
+        snprintf(path, sizeof(path), "data/textures/team%d.png", i);
         add_texture_resource(rm, path);
-        snprintf(path, sizeof(path), "data/textures/team%d_joker.tga", i);
+        snprintf(path, sizeof(path), "data/textures/team%d_joker.png", i);
         add_texture_resource(rm, path);
     }
 
     // Ball and stadium textures
-    add_texture_resource(rm, "data/textures/pallo.tga");
-    add_texture_resource(rm, "data/textures/fence.tga");
-    add_texture_resource(rm, "data/textures/plate.tga");
-    add_texture_resource(rm, "data/textures/grassTexture.tga");
+    add_texture_resource(rm, "data/textures/pallo.png");
+    add_texture_resource(rm, "data/textures/fence.png");
+    add_texture_resource(rm, "data/textures/plate.png");
+    add_texture_resource(rm, "data/textures/grassTexture.png");
     for (int i = 1; i <= 12; i++) {
         char path[64];
-        snprintf(path, sizeof(path), "data/textures/kentta/osa%d.tga", i);
+        snprintf(path, sizeof(path), "data/textures/kentta/osa%d.png", i);
         add_texture_resource(rm, path);
     }
 

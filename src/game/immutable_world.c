@@ -94,12 +94,12 @@ int init_immutable_world(StateInfo* stateInfo, ResourceManager* rm)
     // Resolve static textures and models once.
     char path[64];
     for (int i = 0; i < FIELD_TILE_COUNT; i++) {
-        snprintf(path, sizeof(path), "data/textures/kentta/osa%d.tga", i + 1);
+        snprintf(path, sizeof(path), "data/textures/kentta/osa%d.png", i + 1);
         world_render.field_textures[i] = resource_manager_get_texture(rm, path);
     }
-    world_render.grass_texture = resource_manager_get_texture(rm, "data/textures/grassTexture.tga");
-    world_render.fence_texture = resource_manager_get_texture(rm, "data/textures/fence.tga");
-    world_render.plate_texture = resource_manager_get_texture(rm, "data/textures/plate.tga");
+    world_render.grass_texture = resource_manager_get_texture(rm, "data/textures/grassTexture.png");
+    world_render.fence_texture = resource_manager_get_texture(rm, "data/textures/fence.png");
+    world_render.plate_texture = resource_manager_get_texture(rm, "data/textures/plate.png");
     world_render.plane_mesh = resource_manager_get_model(rm, "data/models/plane.obj");
     world_render.plate_mesh = resource_manager_get_model(rm, "data/models/plate.obj");
     world_render.plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.5f, PLATE_WIDTH / 2.0f);

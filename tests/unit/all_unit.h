@@ -157,4 +157,9 @@ int test_key_config_defaults_and_file_match(void);
 int test_key_config_parse_overrides_and_fallbacks(void);
 int test_key_config_labels_and_directions_format(void);
 
+// Minimal XML parser & roster/cup persistence hardening (core/tiny_xml.c)
+int test_tiny_xml_parses_elements_attrs_entities_and_comments(void);
+int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void);
+int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void);
+
 #endif /* ALL_UNIT_H */

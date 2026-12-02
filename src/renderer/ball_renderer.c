@@ -18,7 +18,7 @@ static BallRenderAssets ball_assets;
 
 int init_ball_renderer(ResourceManager* rm)
 {
-    ball_assets.ball_texture = resource_manager_get_texture(rm, "data/textures/pallo.tga");
+    ball_assets.ball_texture = resource_manager_get_texture(rm, "data/textures/pallo.png");
     ball_assets.ball_mesh = resource_manager_get_model(rm, "data/models/pallo.obj");
     ball_assets.shadow_mesh = resource_manager_get_model(rm, "data/models/shadow.obj");
     return 0;
