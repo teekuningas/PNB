@@ -1,14 +1,13 @@
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
+#include <limits.h>
 #include <stddef.h>
 
-#ifdef _WIN32
-#include <windows.h>
-#define PATH_MAX MAX_PATH
-#else
-#include <limits.h>
 #ifndef PATH_MAX
+#ifdef _WIN32
+#define PATH_MAX 260
+#else
 #define PATH_MAX 4096
 #endif
 #endif

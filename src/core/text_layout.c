@@ -129,7 +129,8 @@ int font_atlas_load(FontAtlas* atlas, const char* ttf_path, unsigned char** out_
     }
 
     stbtt_fontinfo font_info;
-    if (!stbtt_InitFont(&font_info, ttf_bytes, stbtt_GetFontOffsetForIndex(ttf_bytes, 0))) {
+    int font_offset = stbtt_GetFontOffsetForIndex(ttf_bytes, 0);
+    if (font_offset < 0 || !stbtt_InitFont(&font_info, ttf_bytes, font_offset)) {
         printf("Failed to parse TrueType font: %s\n", ttf_path);
         free(ttf_bytes);
         return -1;
@@ -209,6 +210,12 @@ int font_atlas_load(FontAtlas* atlas, const char* ttf_path, unsigned char** out_
     float cap_mid_offset = (cap_glyph->has_bitmap && (cap_glyph->y1 - cap_glyph->y0) > 1.0f)
                                ? 0.5f * (cap_glyph->y0 + cap_glyph->y1)
                                : -0.5f * fallback_cap;
+    if (cap_height <= 0.0f) {
+        printf("Invalid font metrics in %s\n", ttf_path);
+        free(alpha_pixels);
+        free(ttf_bytes);
+        return -1;
+    }
 
     if (out_rgba) {
         unsigned char* rgba = (unsigned char*)malloc((size_t)w * (size_t)h * 4);

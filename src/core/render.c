@@ -131,6 +131,7 @@ void render_draw_font_quads_2d(
 
 #else /* !NO_RENDER */
 
+#include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -138,10 +139,26 @@ void render_draw_font_quads_2d(
 
 #ifdef __EMSCRIPTEN__
 #include <GLES2/gl2.h>
-#define SHADER_HEADER "precision mediump float;\n"
+// Keep WebGL 1 vertex shaders at GLSL ES 1.00's mandatory highp default (for 2D coords > 1024
+// and 3D depth precision), while matching varying precision to what the fragment stage supports.
+#define VERT_SHADER_HEADER                                                                                             \
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"                                                                              \
+    "#define PNB_VARYING_PREC highp\n"                                                                                 \
+    "#else\n"                                                                                                          \
+    "#define PNB_VARYING_PREC mediump\n"                                                                               \
+    "#endif\n"
+#define FRAG_SHADER_HEADER                                                                                             \
+    "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"                                                                              \
+    "precision highp float;\n"                                                                                         \
+    "#define PNB_VARYING_PREC highp\n"                                                                                 \
+    "#else\n"                                                                                                          \
+    "precision mediump float;\n"                                                                                       \
+    "#define PNB_VARYING_PREC mediump\n"                                                                               \
+    "#endif\n"
 #else
 #include <GL/glew.h>
-#define SHADER_HEADER "#version 120\n"
+#define VERT_SHADER_HEADER "#version 120\n#define PNB_VARYING_PREC\n"
+#define FRAG_SHADER_HEADER "#version 120\n#define PNB_VARYING_PREC\n"
 #endif
 
 #include "display.h"
@@ -232,53 +249,53 @@ typedef struct {
 
 static RenderBackend rb;
 
-static const char* VERT_3D_SRC = SHADER_HEADER "attribute vec3 a_pos;\n"
-                                               "attribute vec2 a_uv;\n"
-                                               "attribute vec3 a_normal;\n"
-                                               "uniform mat4 u_mvp;\n"
-                                               "uniform mat4 u_model;\n"
-                                               "uniform mat3 u_normal_mat;\n"
-                                               "uniform vec3 u_light_pos;\n"
-                                               "uniform float u_lit;\n"
-                                               "varying vec2 v_uv;\n"
-                                               "varying float v_light;\n"
-                                               "void main() {\n"
-                                               "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
-                                               "    v_uv = a_uv;\n"
-                                               "    vec3 world_pos = (u_model * vec4(a_pos, 1.0)).xyz;\n"
-                                               "    vec3 n = u_normal_mat * a_normal;\n"
-                                               "    vec3 l = normalize(u_light_pos - world_pos);\n"
-                                               "    float ndotl = max(dot(n, l), 0.0);\n"
-                                               "    float shade = clamp(0.32 + 0.8 * ndotl, 0.0, 1.0);\n"
-                                               "    v_light = mix(1.0, shade, u_lit);\n"
-                                               "}\n";
+static const char* VERT_3D_SRC = VERT_SHADER_HEADER "attribute vec3 a_pos;\n"
+                                                    "attribute vec2 a_uv;\n"
+                                                    "attribute vec3 a_normal;\n"
+                                                    "uniform mat4 u_mvp;\n"
+                                                    "uniform mat4 u_model;\n"
+                                                    "uniform mat3 u_normal_mat;\n"
+                                                    "uniform vec3 u_light_pos;\n"
+                                                    "uniform float u_lit;\n"
+                                                    "varying PNB_VARYING_PREC vec2 v_uv;\n"
+                                                    "varying PNB_VARYING_PREC float v_light;\n"
+                                                    "void main() {\n"
+                                                    "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
+                                                    "    v_uv = a_uv;\n"
+                                                    "    vec3 world_pos = (u_model * vec4(a_pos, 1.0)).xyz;\n"
+                                                    "    vec3 n = u_normal_mat * a_normal;\n"
+                                                    "    vec3 l = normalize(u_light_pos - world_pos);\n"
+                                                    "    float ndotl = max(dot(n, l), 0.0);\n"
+                                                    "    float shade = clamp(0.32 + 0.8 * ndotl, 0.0, 1.0);\n"
+                                                    "    v_light = mix(1.0, shade, u_lit);\n"
+                                                    "}\n";
 
 static const char* FRAG_3D_SRC =
-    SHADER_HEADER "uniform sampler2D u_tex;\n"
-                  "uniform vec4 u_color;\n"
-                  "uniform float u_use_tex;\n"
-                  "varying vec2 v_uv;\n"
-                  "varying float v_light;\n"
-                  "void main() {\n"
-                  "    vec4 texel = mix(vec4(1.0), texture2D(u_tex, v_uv), u_use_tex);\n"
-                  "    gl_FragColor = vec4(texel.rgb * u_color.rgb * v_light, texel.a * u_color.a);\n"
-                  "}\n";
+    FRAG_SHADER_HEADER "uniform sampler2D u_tex;\n"
+                       "uniform vec4 u_color;\n"
+                       "uniform float u_use_tex;\n"
+                       "varying PNB_VARYING_PREC vec2 v_uv;\n"
+                       "varying PNB_VARYING_PREC float v_light;\n"
+                       "void main() {\n"
+                       "    vec4 texel = mix(vec4(1.0), texture2D(u_tex, v_uv), u_use_tex);\n"
+                       "    gl_FragColor = vec4(texel.rgb * u_color.rgb * v_light, texel.a * u_color.a);\n"
+                       "}\n";
 
-static const char* VERT_2D_SRC = SHADER_HEADER "attribute vec2 a_pos;\n"
-                                               "attribute vec2 a_uv;\n"
-                                               "uniform mat4 u_proj;\n"
-                                               "varying vec2 v_uv;\n"
-                                               "void main() {\n"
-                                               "    gl_Position = u_proj * vec4(a_pos, 0.0, 1.0);\n"
-                                               "    v_uv = a_uv;\n"
-                                               "}\n";
+static const char* VERT_2D_SRC = VERT_SHADER_HEADER "attribute vec2 a_pos;\n"
+                                                    "attribute vec2 a_uv;\n"
+                                                    "uniform mat4 u_proj;\n"
+                                                    "varying PNB_VARYING_PREC vec2 v_uv;\n"
+                                                    "void main() {\n"
+                                                    "    gl_Position = u_proj * vec4(a_pos, 0.0, 1.0);\n"
+                                                    "    v_uv = a_uv;\n"
+                                                    "}\n";
 
-static const char* FRAG_2D_SRC = SHADER_HEADER "uniform sampler2D u_tex;\n"
-                                               "uniform vec4 u_color;\n"
-                                               "varying vec2 v_uv;\n"
-                                               "void main() {\n"
-                                               "    gl_FragColor = texture2D(u_tex, v_uv) * u_color;\n"
-                                               "}\n";
+static const char* FRAG_2D_SRC = FRAG_SHADER_HEADER "uniform sampler2D u_tex;\n"
+                                                    "uniform vec4 u_color;\n"
+                                                    "varying PNB_VARYING_PREC vec2 v_uv;\n"
+                                                    "void main() {\n"
+                                                    "    gl_FragColor = texture2D(u_tex, v_uv) * u_color;\n"
+                                                    "}\n";
 
 static GLuint compile_shader(GLenum type, const char* source, const char* label)
 {
@@ -572,6 +589,11 @@ int render_init(void)
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rb.batch_ibo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof(indices), indices, GL_STATIC_DRAW);
 
+    if (rb.white_texture == 0 || rb.batch_vbo == 0 || rb.batch_ibo == 0) {
+        render_shutdown();
+        return -1;
+    }
+
     // Fixed projection matrices (both depend only on fixed virtual aspect / resolution).
     rb.proj_3d = mat4_perspective(45.0f, PERSPECTIVE_ASPECT_RATIO, 0.1f, 250.0f);
     rb.view_3d = mat4_identity();
@@ -673,6 +695,13 @@ void render_clear_depth(void)
     glClear(GL_DEPTH_BUFFER_BIT);
 }
 
+#ifdef __EMSCRIPTEN__
+static int is_power_of_two(int n)
+{
+    return n > 0 && (n & (n - 1)) == 0;
+}
+#endif
+
 RenderTexture render_create_texture(
     int width, int height, RenderTextureFormat format, const unsigned char* pixels, RenderTextureParams params
 )
@@ -689,6 +718,19 @@ RenderTexture render_create_texture(
 
     GLenum gl_format = (format == RENDER_TEX_FORMAT_RGBA8) ? GL_RGBA : GL_RGB;
     GLint gl_wrap = (params.wrap == RENDER_TEX_WRAP_CLAMP) ? GL_CLAMP_TO_EDGE : GL_REPEAT;
+    int use_mipmaps = params.generate_mipmaps;
+
+#ifdef __EMSCRIPTEN__
+    // WebGL 1 requires CLAMP_TO_EDGE and no mipmaps for non-power-of-two textures.
+    if (!is_power_of_two(width) || !is_power_of_two(height)) {
+        gl_wrap = GL_CLAMP_TO_EDGE;
+        use_mipmaps = 0;
+    }
+#else
+    if (use_mipmaps && glGenerateMipmap == NULL) {
+        use_mipmaps = 0;
+    }
+#endif
 
     glBindTexture(GL_TEXTURE_2D, tex);
     rb.bound_texture = tex;
@@ -698,12 +740,6 @@ RenderTexture render_create_texture(
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexImage2D(GL_TEXTURE_2D, 0, (GLint)gl_format, width, height, 0, gl_format, GL_UNSIGNED_BYTE, pixels);
 
-    int use_mipmaps = params.generate_mipmaps;
-#ifndef __EMSCRIPTEN__
-    if (use_mipmaps && glGenerateMipmap == NULL) {
-        use_mipmaps = 0;
-    }
-#endif
     if (use_mipmaps) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glGenerateMipmap(GL_TEXTURE_2D);
@@ -726,7 +762,7 @@ void render_destroy_texture(RenderTexture texture)
 
 RenderMesh render_create_mesh(const MeshObject* mesh)
 {
-    if (!rb.initialized || mesh == NULL || mesh->face_count == 0) {
+    if (!rb.initialized || mesh == NULL || mesh->face_count == 0 || mesh->face_count > (unsigned int)(INT_MAX / 12)) {
         return RENDER_INVALID_MESH;
     }
 
@@ -744,11 +780,15 @@ RenderMesh render_create_mesh(const MeshObject* mesh)
 
 RenderMesh render_create_batched_mesh(const MeshObject* mesh, const Mat4* transforms, int count)
 {
-    if (!rb.initialized || mesh == NULL || mesh->face_count == 0 || transforms == NULL || count <= 0) {
+    if (!rb.initialized || mesh == NULL || mesh->face_count == 0 || transforms == NULL || count <= 0 ||
+        mesh->face_count > (unsigned int)(INT_MAX / 12)) {
         return RENDER_INVALID_MESH;
     }
 
     unsigned int verts_per_instance = mesh->face_count * 3;
+    if ((size_t)count > (size_t)INT_MAX / (size_t)verts_per_instance) {
+        return RENDER_INVALID_MESH;
+    }
     size_t total_verts = (size_t)verts_per_instance * (size_t)count;
     RenderVertex3D* verts = (RenderVertex3D*)malloc(total_verts * sizeof(RenderVertex3D));
     if (verts == NULL) {

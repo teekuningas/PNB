@@ -27,6 +27,14 @@ int test_tiny_xml_parses_elements_attrs_entities_and_comments(void)
     ASSERT_EQ(42, xml_attr_int(root, "count", 0), "single-quoted integer attribute parses");
     ASSERT_EQ(99, xml_attr_int(root, "missing", 99), "missing integer attribute returns default");
 
+    // Overflowing integers (both > INT_MAX and > LONG_MAX / ERANGE) must fall back to default.
+    XmlNode* ovf = xml_parse_string("<n a=\"99999999999999999999\" b=\"2147483648\" c=\"-2147483649\"/>");
+    ASSERT_NOT_NULL(ovf, "overflow-test XML parses");
+    ASSERT_EQ(-1, xml_attr_int(ovf, "a", -1), "ERANGE overflow returns default");
+    ASSERT_EQ(-1, xml_attr_int(ovf, "b", -1), "INT_MAX+1 overflow returns default");
+    ASSERT_EQ(-1, xml_attr_int(ovf, "c", -1), "INT_MIN-1 underflow returns default");
+    xml_free(ovf);
+
     const XmlNode* item = xml_find_child(root, "item");
     ASSERT_NOT_NULL(item, "child <item> found");
     ASSERT_STR_EQ("A & B <3>", xml_attr(item, "name"), "attribute XML entities decoded");
@@ -116,6 +124,20 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
     ASSERT_EQ(-1, fill_player_data(&state, path), "wrong-schema teams XML rejected cleanly");
     ASSERT_EQ(0, state.num_teams, "failed fill_player_data leaves num_teams == 0");
     ASSERT(state.team_data == NULL, "failed fill_player_data leaves team_data == NULL");
+
+    // User-edited teams.xml with fewer than 12 players must be rejected to prevent match-start OOB reads.
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp short-roster XML opened");
+    fputs(
+        "<teams><team id=\"t1\"><team_name>Short</team_name><players>"
+        "<player id=\"p1\"><name>A</name><speed>3</speed><power>3</power></player>"
+        "</players></team></teams>",
+        fp
+    );
+    fclose(fp);
+    ASSERT_EQ(-1, fill_player_data(&state, path), "team with < 12 players rejected cleanly");
+    ASSERT_EQ(0, state.num_teams, "rejected short roster leaves num_teams == 0");
+    ASSERT(state.team_data == NULL, "rejected short roster leaves team_data == NULL");
 
     remove(path);
     return TEST_PASSED;

@@ -225,6 +225,11 @@ int main(int argc, char* argv[])
     RUN_TEST(test_tiny_xml_rejects_malformed_and_corrupt_inputs);
     RUN_TEST(test_cup_save_load_roundtrip_and_corrupt_xml_hardening);
 
+    printf("\n--- Input edge detection, platform paths, and OBJ loader ---\n");
+    RUN_TEST(test_input_rapid_release_repress_clears_released);
+    RUN_TEST(test_platform_save_path_bounds);
+    RUN_TEST(test_load_obj_formats_and_error_paths);
+
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);
     printf("Tests failed: %d\n", tests_failed);

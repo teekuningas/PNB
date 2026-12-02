@@ -9,6 +9,8 @@
 #include <string.h>
 
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "\\"
 #elif defined(__EMSCRIPTEN__)

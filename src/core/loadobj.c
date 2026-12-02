@@ -1,3 +1,4 @@
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,10 +9,50 @@
 
 static int seek_to_object(FILE* objfile, const char* objectname);
 
+static int parse_face_line(const char* line, int out[12])
+{
+    int p0 = 0, p1 = 0, p2 = 0;
+    int t0 = 1, t1 = 1, t2 = 1;
+    int n0 = 1, n1 = 1, n2 = 1;
+
+    if (sscanf(line, "f %d/%d/%d %d/%d/%d %d/%d/%d", &p0, &t0, &n0, &p1, &t1, &n1, &p2, &t2, &n2) == 9) {
+        // v/vt/vn
+    } else if (sscanf(line, "f %d//%d %d//%d %d//%d", &p0, &n0, &p1, &n1, &p2, &n2) == 6) {
+        // v//vn (default texcoord 0)
+    } else if (sscanf(line, "f %d/%d %d/%d %d/%d", &p0, &t0, &p1, &t1, &p2, &t2) == 6) {
+        // v/vt (default normal 0)
+    } else if (sscanf(line, "f %d %d %d", &p0, &p1, &p2) == 3) {
+        // v only (default normal 0, texcoord 0)
+    } else {
+        return 0;
+    }
+
+    out[0] = p0 - 1;
+    out[1] = n0 - 1;
+    out[2] = 0;
+    out[3] = t0 - 1;
+    out[4] = p1 - 1;
+    out[5] = n1 - 1;
+    out[6] = 0;
+    out[7] = t1 - 1;
+    out[8] = p2 - 1;
+    out[9] = n2 - 1;
+    out[10] = 0;
+    out[11] = t2 - 1;
+    return 1;
+}
+
 int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
 {
+    if (meshObj == NULL) {
+        return OBJ_FILE_OPEN_FAILED;
+    }
+    memset(meshObj, 0, sizeof(*meshObj));
+    if (path == NULL) {
+        return OBJ_FILE_OPEN_FAILED;
+    }
+
     char line[MAX_LINE] = {0};
-    char param[2] = {0, 0};
     int bNoNormals = 0;
     unsigned int uFaceCount = 0;
     unsigned int uPositionCount = 0;
@@ -21,15 +62,12 @@ int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
     int* uFaceList = NULL;
     float* fPositionIndex = NULL;
     float* fNormalIndex = NULL;
-    float* fColorIndex = NULL;
     float* fTexCoordIndex = NULL;
 
     unsigned int vcnt = 0;
     unsigned int vncnt = 0;
     unsigned int vtcnt = 0;
     unsigned int fcnt = 0;
-
-    memset(meshObj, 0, sizeof(*meshObj));
 
     FILE* objfile = fopen(path, "rb");
     if (objfile == NULL) {
@@ -42,29 +80,19 @@ int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
     }
 
     while (fgets(line, MAX_LINE, objfile) != NULL) {
-        param[0] = 0;
-        param[1] = 0;
-        sscanf(line, "%c%c", &param[0], &param[1]);
-        if (objectname != NULL && param[0] == 'o') {
+        if (objectname != NULL && line[0] == 'o' && (line[1] == ' ' || line[1] == '\t')) {
             break;
         }
-        switch (param[0]) {
-        case 'v':
-            switch (param[1]) {
-            case ' ':
+        if (line[0] == 'v') {
+            if (line[1] == ' ') {
                 uPositionCount++;
-                break;
-            case 'n':
+            } else if (line[1] == 'n' && line[2] == ' ') {
                 uNormalCount++;
-                break;
-            case 't':
+            } else if (line[1] == 't' && line[2] == ' ') {
                 uTexCoordCount++;
-                break;
             }
-            break;
-        case 'f':
+        } else if (line[0] == 'f' && line[1] == ' ') {
             uFaceCount++;
-            break;
         }
     }
 
@@ -76,38 +104,32 @@ int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
         fclose(objfile);
         return OBJ_TOO_FEW_VERTICES;
     }
+    if (uFaceCount > (unsigned int)(INT_MAX / 12) || uPositionCount > (unsigned int)(INT_MAX / 3) ||
+        uNormalCount > (unsigned int)(INT_MAX / 3) || uTexCoordCount > (unsigned int)(INT_MAX / 2)) {
+        fclose(objfile);
+        return OBJ_ALLOCATE_FAILED;
+    }
 
-    uFaceList = (int*)malloc(sizeof(int) * 3 * 4 * uFaceCount);
-    fPositionIndex = (float*)malloc(sizeof(float) * 3 * uPositionCount);
+    uFaceList = (int*)calloc((size_t)uFaceCount * 12u, sizeof(int));
+    fPositionIndex = (float*)calloc((size_t)uPositionCount * 3u, sizeof(float));
 
     if (uNormalCount == 0) {
         bNoNormals = 1;
-        fNormalIndex = (float*)malloc(sizeof(float) * 3);
+        fNormalIndex = (float*)calloc(3u, sizeof(float));
         if (fNormalIndex != NULL) {
-            fNormalIndex[0] = 0.0f;
-            fNormalIndex[1] = 0.0f;
             fNormalIndex[2] = 1.0f;
         }
     } else {
-        fNormalIndex = (float*)malloc(sizeof(float) * 3 * uNormalCount);
-    }
-
-    fColorIndex = (float*)malloc(sizeof(float) * 3);
-    if (fColorIndex != NULL) {
-        fColorIndex[0] = 1.0f;
-        fColorIndex[1] = 1.0f;
-        fColorIndex[2] = 1.0f;
+        fNormalIndex = (float*)calloc((size_t)uNormalCount * 3u, sizeof(float));
     }
 
     unsigned int alloc_tex_coords = (uTexCoordCount > 0) ? uTexCoordCount : 1;
-    fTexCoordIndex = (float*)calloc(alloc_tex_coords * 2, sizeof(float));
+    fTexCoordIndex = (float*)calloc((size_t)alloc_tex_coords * 2u, sizeof(float));
 
-    if (uFaceList == NULL || fPositionIndex == NULL || fNormalIndex == NULL || fColorIndex == NULL ||
-        fTexCoordIndex == NULL) {
+    if (uFaceList == NULL || fPositionIndex == NULL || fNormalIndex == NULL || fTexCoordIndex == NULL) {
         free(uFaceList);
         free(fPositionIndex);
         free(fNormalIndex);
-        free(fColorIndex);
         free(fTexCoordIndex);
         fclose(objfile);
         return OBJ_ALLOCATE_FAILED;
@@ -118,94 +140,57 @@ int load_obj(const char* path, const char* objectname, MeshObject* meshObj)
         free(uFaceList);
         free(fPositionIndex);
         free(fNormalIndex);
-        free(fColorIndex);
         free(fTexCoordIndex);
         fclose(objfile);
         return OBJ_NAME_NOT_FOUND;
     }
 
     while (fgets(line, MAX_LINE, objfile) != NULL) {
-        param[0] = 0;
-        param[1] = 0;
-        sscanf(line, "%c%c", &param[0], &param[1]);
-
-        if (objectname != NULL && param[0] == 'o') {
+        if (objectname != NULL && line[0] == 'o' && (line[1] == ' ' || line[1] == '\t')) {
             break;
         }
-        if (param[0] == 's') {
+        if (line[0] == 's') {
             continue;
         }
 
-        switch (param[0]) {
-        case 'v':
-            switch (param[1]) {
-            case ' ':
-                sscanf(
-                    line, "v %f %f %f", &fPositionIndex[vcnt + 0], &fPositionIndex[vcnt + 1], &fPositionIndex[vcnt + 2]
+        if (line[0] == 'v') {
+            if (line[1] == ' ' && vcnt < uPositionCount) {
+                (void)sscanf(
+                    line, "v %f %f %f", &fPositionIndex[vcnt * 3 + 0], &fPositionIndex[vcnt * 3 + 1],
+                    &fPositionIndex[vcnt * 3 + 2]
                 );
-                vcnt += 3;
-                break;
-            case 'n':
-                sscanf(
-                    line, "vn %f %f %f", &fNormalIndex[vncnt + 0], &fNormalIndex[vncnt + 1], &fNormalIndex[vncnt + 2]
+                vcnt++;
+            } else if (line[1] == 'n' && line[2] == ' ' && !bNoNormals && vncnt < uNormalCount) {
+                (void)sscanf(
+                    line, "vn %f %f %f", &fNormalIndex[vncnt * 3 + 0], &fNormalIndex[vncnt * 3 + 1],
+                    &fNormalIndex[vncnt * 3 + 2]
                 );
-                vncnt += 3;
-                break;
-            case 't':
-                sscanf(line, "vt %f %f", &fTexCoordIndex[vtcnt + 0], &fTexCoordIndex[vtcnt + 1]);
-                vtcnt += 2;
-                break;
+                vncnt++;
+            } else if (line[1] == 't' && line[2] == ' ' && vtcnt < uTexCoordCount) {
+                (void)sscanf(line, "vt %f %f", &fTexCoordIndex[vtcnt * 2 + 0], &fTexCoordIndex[vtcnt * 2 + 1]);
+                vtcnt++;
             }
-            break;
-        case 'f':
-            if (bNoNormals) {
-                sscanf(
-                    line, "f %d//%d %d//%d %d//%d", &uFaceList[fcnt + 0], &uFaceList[fcnt + 3], &uFaceList[fcnt + 4],
-                    &uFaceList[fcnt + 7], &uFaceList[fcnt + 8], &uFaceList[fcnt + 11]
-                );
-                uFaceList[fcnt + 1] = 0;
-                uFaceList[fcnt + 2] = 0;
-                uFaceList[fcnt + 5] = 0;
-                uFaceList[fcnt + 6] = 0;
-                uFaceList[fcnt + 9] = 0;
-                uFaceList[fcnt + 10] = 0;
-            } else {
-                sscanf(
-                    line, "f %d/%d/%d %d/%d/%d %d/%d/%d", &uFaceList[fcnt + 0], &uFaceList[fcnt + 3],
-                    &uFaceList[fcnt + 1], &uFaceList[fcnt + 4], &uFaceList[fcnt + 7], &uFaceList[fcnt + 5],
-                    &uFaceList[fcnt + 8], &uFaceList[fcnt + 11], &uFaceList[fcnt + 9]
-                );
-                uFaceList[fcnt + 2] = 0;
-                uFaceList[fcnt + 6] = 0;
-                uFaceList[fcnt + 10] = 0;
-
-                uFaceList[fcnt + 1]--;
-                uFaceList[fcnt + 5]--;
-                uFaceList[fcnt + 9]--;
+        } else if (line[0] == 'f' && line[1] == ' ' && fcnt < uFaceCount) {
+            if (!parse_face_line(line, &uFaceList[fcnt * 12])) {
+                free(uFaceList);
+                free(fPositionIndex);
+                free(fNormalIndex);
+                free(fTexCoordIndex);
+                fclose(objfile);
+                return OBJ_FACE_TYPE_UNSUPPORTED;
             }
-
-            uFaceList[fcnt + 0]--;
-            uFaceList[fcnt + 3]--;
-            uFaceList[fcnt + 4]--;
-            uFaceList[fcnt + 7]--;
-            uFaceList[fcnt + 8]--;
-            uFaceList[fcnt + 11]--;
-
-            fcnt += 12;
-            break;
+            fcnt++;
         }
     }
 
-    meshObj->face_count = uFaceCount;
+    meshObj->face_count = fcnt;
     meshObj->face_list = uFaceList;
     meshObj->positions = fPositionIndex;
     meshObj->normals = fNormalIndex;
-    meshObj->colors = fColorIndex;
     meshObj->tex_coords = fTexCoordIndex;
     meshObj->tex_coord_count = alloc_tex_coords;
     meshObj->position_count = uPositionCount;
     meshObj->normal_count = bNoNormals ? 1 : uNormalCount;
-    meshObj->color_count = 1;
 
     fclose(objfile);
     return OBJ_NO_ERROR;
@@ -219,7 +204,6 @@ void clean_mesh(MeshObject* mesh)
     free(mesh->face_list);
     free(mesh->positions);
     free(mesh->normals);
-    free(mesh->colors);
     free(mesh->tex_coords);
     memset(mesh, 0, sizeof(*mesh));
 }

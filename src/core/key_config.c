@@ -406,7 +406,7 @@ static int parse_line(const char* line, ConfigSection* section, KeyBindings* bin
         val_start++;
     size_t rhs_len = 0;
     while (val_start[rhs_len] != '\0' && rhs_len + 1 < sizeof(rhs_raw)) {
-        if (val_start[rhs_len] == '#') break;
+        if (val_start[rhs_len] == '#' || (val_start[rhs_len] == ';' && rhs_len > 0)) break;
         rhs_raw[rhs_len] = val_start[rhs_len];
         rhs_len++;
     }
@@ -433,13 +433,21 @@ static int parse_line(const char* line, ConfigSection* section, KeyBindings* bin
     return 1;
 }
 
+static const char* skip_utf8_bom(const char* text)
+{
+    if ((unsigned char)text[0] == 0xEF && (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF) {
+        return text + 3;
+    }
+    return text;
+}
+
 int key_config_parse_string(const char* text, KeyBindings* bindings)
 {
     if (!text || !bindings) return 0;
 
     ConfigSection section = SECTION_NONE;
     int bad_lines = 0;
-    const char* cursor = text;
+    const char* cursor = skip_utf8_bom(text);
 
     while (*cursor != '\0') {
         const char* nl = strchr(cursor, '\n');
@@ -477,21 +485,26 @@ int key_config_load_file(const char* path, KeyBindings* bindings)
 
     ConfigSection section = SECTION_NONE;
     int bad_lines = 0;
+    int first_line = 1;
     char line[256];
     while (fgets(line, (int)sizeof(line), fp) != NULL) {
         size_t len = strlen(line);
-        int truncated = (len == sizeof(line) - 1 && line[len - 1] != '\n');
-        if (truncated) {
-            int ch;
-            while ((ch = fgetc(fp)) != EOF && ch != '\n') {
+        if (len == sizeof(line) - 1 && line[len - 1] != '\n') {
+            int ch = fgetc(fp);
+            if (ch != EOF && ch != '\n') {
+                while ((ch = fgetc(fp)) != EOF && ch != '\n') {
+                }
+                bad_lines++;
+                first_line = 0;
+                continue;
             }
-            bad_lines++;
-            continue;
         }
         while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r')) {
             line[--len] = '\0';
         }
-        bad_lines += parse_line(line, &section, bindings);
+        const char* parsed_line = first_line ? skip_utf8_bom(line) : line;
+        first_line = 0;
+        bad_lines += parse_line(parsed_line, &section, bindings);
     }
 
     fclose(fp);

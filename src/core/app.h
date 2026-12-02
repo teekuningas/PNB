@@ -2,8 +2,8 @@
 #define APP_H
 
 // Platform-independent application lifecycle and fixed-timestep frame stepper.
-// No GLFW or OpenGL headers cross this module: desktop (main.c) and future browser/WASM
-// hosts are thin wrappers that supply windowing, timing, and input polling into AppContext.
+// No GLFW or OpenGL headers cross this module: desktop (main.c) and browser/WASM
+// (web/main_wasm.c) hosts are thin wrappers that supply windowing, timing, and input polling.
 
 #include "ai/ai_memory.h"
 #include "client_input.h"
@@ -51,7 +51,7 @@ typedef struct {
     int time_initialized;
 } AppContext;
 
-typedef void (*AppInputPollFn)(StateInfo* state_info, void* user_data);
+typedef void (*AppInputPollFn)(KeyStates* key_states, void* user_data);
 
 void app_parse_args(int argc, char* argv[], AppConfig* config);
 int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb_height);

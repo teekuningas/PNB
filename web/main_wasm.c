@@ -127,6 +127,21 @@ static void unlock_web_audio(void)
     }
 }
 
+static int is_browser_shortcut(const EmscriptenKeyboardEvent* e)
+{
+    // Meta (Cmd/Win) is never a game binding; preserve all OS/browser chords using it.
+    if (e->metaKey) return 1;
+    // Preserve Ctrl+* and Alt+* browser shortcuts (Ctrl+W, Ctrl+R, Alt+Left, etc.) unless
+    // the corresponding modifier key itself is bound as a game control.
+    if (e->ctrlKey && !is_bound_game_key(PHYS_KEY_LEFT_CTRL) && !is_bound_game_key(PHYS_KEY_RIGHT_CTRL)) {
+        return 1;
+    }
+    if (e->altKey && !is_bound_game_key(PHYS_KEY_LEFT_ALT) && !is_bound_game_key(PHYS_KEY_RIGHT_ALT)) {
+        return 1;
+    }
+    return 0;
+}
+
 static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
 {
     (void)event_type;
@@ -136,8 +151,7 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     PhysicalKey key = dom_code_to_physical_key(e->code);
     if (key == PHYS_KEY_NONE) return EM_FALSE;
 
-    // Preserve browser shortcuts (Ctrl+R, Cmd+L, Alt+Left, etc.) unless the modifier itself is bound.
-    if ((e->ctrlKey || e->metaKey || e->altKey) && !is_bound_game_key(key)) {
+    if (is_browser_shortcut(e)) {
         return EM_FALSE;
     }
 
@@ -229,10 +243,38 @@ static EM_BOOL on_window_resize(int event_type, const EmscriptenUiEvent* e, void
     return EM_FALSE;
 }
 
-static void poll_wasm_input(StateInfo* state_info, void* user_data)
+static void unregister_browser_callbacks(void)
+{
+    emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
+    emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
+    emscripten_set_mousedown_callback("#canvas", NULL, EM_FALSE, NULL);
+    emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
+    emscripten_set_visibilitychange_callback(NULL, EM_FALSE, NULL);
+    emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
+    emscripten_set_webglcontextlost_callback("#canvas", NULL, EM_FALSE, NULL);
+    memset(wasm_phys_down, 0, sizeof(wasm_phys_down));
+}
+
+static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void* user_data)
+{
+    (void)event_type;
+    (void)reserved;
+    (void)user_data;
+    fprintf(stderr, "PNB: WebGL context lost\n");
+    emscripten_cancel_main_loop();
+    unregister_browser_callbacks();
+    /* clang-format off */
+    EM_ASM({
+        if (window.pnbOnError) window.pnbOnError("WebGL graphics context was lost. Please reload the page.");
+    });
+    /* clang-format on */
+    return EM_FALSE;
+}
+
+static void poll_wasm_input(KeyStates* key_states, void* user_data)
 {
     (void)user_data;
-    update_input(state_info, wasm_phys_down);
+    update_input(key_states, wasm_phys_down);
 }
 
 static void wasm_frame(void)
@@ -244,6 +286,14 @@ static void wasm_frame(void)
         if (app_init_game(&app_context, &app_config) != 0) {
             fprintf(stderr, "PNB: failed to initialize game assets\n");
             emscripten_cancel_main_loop();
+            unregister_browser_callbacks();
+            app_shutdown(&app_context);
+            render_shutdown();
+            /* clang-format off */
+            EM_ASM({
+                if (window.pnbOnError) window.pnbOnError("Failed to initialize game assets.");
+            });
+            /* clang-format on */
             return;
         }
         double elapsed_ms = emscripten_get_now() - t0;
@@ -260,6 +310,7 @@ static void wasm_frame(void)
     int running = app_step_frame(&app_context, now_ms, poll_wasm_input, NULL, &rendered);
     if (!running) {
         emscripten_cancel_main_loop();
+        unregister_browser_callbacks();
         app_shutdown(&app_context);
         render_shutdown();
         EM_ASM({
@@ -358,6 +409,7 @@ void pnb_wasm_start(void)
     emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_window_blur);
     emscripten_set_visibilitychange_callback(NULL, EM_FALSE, on_visibility_change);
     emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_window_resize);
+    emscripten_set_webglcontextlost_callback("#canvas", NULL, EM_FALSE, on_webgl_context_lost);
 
     wasm_phase = WASM_PHASE_LOAD_GAME;
     emscripten_set_main_loop(wasm_frame, 0, 0);

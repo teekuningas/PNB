@@ -203,14 +203,22 @@ static void add_texture_resource(ResourceManager* rm, const char* path)
     int width = 0;
     int height = 0;
     int nr_channels = 0;
+    if (!stbi_info(path, &width, &height, &nr_channels)) {
+        printf("Couldn't inspect texture: %s\n", path);
+        return;
+    }
+
+    // Request 3 (RGB) or 4 (RGBA) channels explicitly so 1/2-channel grayscale PNGs expand
+    // cleanly instead of letting glTexImage2D over-read a narrower buffer.
+    int req_channels = (nr_channels == 4 || nr_channels == 2) ? 4 : 3;
     stbi_set_flip_vertically_on_load(1);
-    unsigned char* data = stbi_load(path, &width, &height, &nr_channels, 0);
+    unsigned char* data = stbi_load(path, &width, &height, &nr_channels, req_channels);
     if (data == NULL) {
         printf("Couldn't load texture: %s\n", path);
         return;
     }
 
-    RenderTextureFormat fmt = (nr_channels == 4) ? RENDER_TEX_FORMAT_RGBA8 : RENDER_TEX_FORMAT_RGB8;
+    RenderTextureFormat fmt = (req_channels == 4) ? RENDER_TEX_FORMAT_RGBA8 : RENDER_TEX_FORMAT_RGB8;
     RenderTextureParams params = {.generate_mipmaps = 1, .wrap = RENDER_TEX_WRAP_REPEAT};
     RenderTexture tex = render_create_texture(width, height, fmt, data, params);
     stbi_image_free(data);

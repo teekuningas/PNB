@@ -95,6 +95,8 @@ static void sample_glfw_key(GLFWwindow* window, PhysicalKey key, unsigned char p
     int glfw_key = physical_key_to_glfw(key);
     if (glfw_key != GLFW_KEY_UNKNOWN && glfwGetKey(window, glfw_key) == GLFW_PRESS) {
         phys_down[key] = 1;
+    } else if (key == PHYS_KEY_ENTER && glfwGetKey(window, GLFW_KEY_KP_ENTER) == GLFW_PRESS) {
+        phys_down[key] = 1;
     }
 }
 
@@ -112,7 +114,7 @@ static void on_window_focus(GLFWwindow* window, int focused)
     }
 }
 
-static void poll_glfw_input(StateInfo* state_info, void* user_data)
+static void poll_glfw_input(KeyStates* key_states, void* user_data)
 {
     GLFWwindow* window = user_data;
     const KeyBindings* bindings = key_config_get_active();
@@ -131,7 +133,7 @@ static void poll_glfw_input(StateInfo* state_info, void* user_data)
     }
     sample_glfw_key(window, bindings->pause, phys_down);
 
-    update_input(state_info, phys_down);
+    update_input(key_states, phys_down);
 }
 
 static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refresh_rate)
@@ -232,6 +234,11 @@ int main(int argc, char* argv[])
 
     int running = 1;
     while (running && !glfwWindowShouldClose(window)) {
+        glfwPollEvents();
+        if (glfwWindowShouldClose(window)) {
+            break;
+        }
+
         double frame_start = glfwGetTime();
         unsigned int now_ms = (unsigned int)(frame_start * 1000.0);
 
@@ -240,8 +247,6 @@ int main(int argc, char* argv[])
         if (rendered) {
             glfwSwapBuffers(window);
         }
-
-        glfwPollEvents();
 
         double elapsed = glfwGetTime() - frame_start;
         if (elapsed < min_frame_sec) {

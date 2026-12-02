@@ -20,7 +20,7 @@
 
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data);
 static void app_draw(AppContext* app, double alpha);
-static void apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed);
+static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed);
 
 void app_parse_args(int argc, char* argv[], AppConfig* config)
 {
@@ -102,11 +102,11 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         printf("Could not init main menu. Exiting.\n");
         return -1;
     }
-    if (init_input(&app->state_info) != 0) {
+    if (init_input(&app->key_states) != 0) {
         printf("Could not init input. Exiting.\n");
         return -1;
     }
-    if (init_sound(&app->state_info) != 0) {
+    if (init_sound(app->state_info.sound_enabled) != 0) {
         printf("Warning: sound system unavailable; continuing without audio.\n");
         app->state_info.sound_enabled = 0;
     }
@@ -138,7 +138,9 @@ int app_init_game(AppContext* app, const AppConfig* config)
     app->state_info.updated = 0;
 
     if (config->fixture.enabled) {
-        apply_fixture(&config->fixture, &app->state_info, &app->rng_seed);
+        if (apply_fixture(&config->fixture, &app->state_info, &app->rng_seed) != 0) {
+            return -1;
+        }
     }
     return 0;
 }
@@ -199,6 +201,8 @@ int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_inp
 int app_shutdown(AppContext* app)
 {
     int retvalue = 0;
+    cup_destroy(app->state_info.cup);
+    app->state_info.cup = NULL;
     if (clean_player_data(&app->state_info) != 0) {
         printf("Could not clean player data completely\n");
         retvalue = -1;
@@ -212,7 +216,7 @@ int app_shutdown(AppContext* app)
         retvalue = -1;
     }
     clean_font();
-    if (clean_sound(&app->state_info) != 0) {
+    if (clean_sound() != 0) {
         printf("Could not clean sound completely\n");
         retvalue = -1;
     }
@@ -224,9 +228,9 @@ int app_shutdown(AppContext* app)
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
     if (poll_input != NULL) {
-        poll_input(&app->state_info, user_data);
+        poll_input(&app->key_states, user_data);
     }
-    update_sound(&app->state_info);
+    update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
@@ -272,7 +276,7 @@ static void app_draw(AppContext* app, double alpha)
     render_end_frame();
 }
 
-static void apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed)
+static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed)
 {
     printf("Applying fixture: %s\n", request->name);
     GameSetup game_setup;
@@ -327,7 +331,7 @@ static void apply_fixture(const FixtureRequest* request, StateInfo* state_info, 
         state_info->cup = cup_create(8, 1, request->team1, 4, initial_teams);
         if (state_info->cup == NULL) {
             fprintf(stderr, "Error: Failed to create cup for fixture.\n");
-            return;
+            return -1;
         }
 
         cup_update_match_result(state_info->cup, 3, 0);
@@ -351,9 +355,10 @@ static void apply_fixture(const FixtureRequest* request, StateInfo* state_info, 
     } else {
         printf("Unknown fixture: %s\n", request->name);
         printf("Available fixtures: super-inning, homerun-contest, cup-final-super-inning\n");
-        exit(-1);
+        return -1;
     }
 
     state_info->screen = SCREEN_GAME;
     state_info->change_screen = 1;
+    return 0;
 }

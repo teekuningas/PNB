@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 #include "tick_outputs.h"
-#include "session.h"
 #include "sound.h"
 #include "miniaudio.h"
 
@@ -11,17 +10,16 @@ static int working;
 static ma_sound swing;
 static ma_sound catchBall;
 static ma_sound menu;
-static ma_result result;
 static ma_engine engine;
 
-int init_sound(StateInfo* stateInfo)
+int init_sound(int sound_enabled)
 {
-    if (stateInfo->sound_enabled == 0) {
-        working = 0;
+    working = 0;
+    if (sound_enabled == 0) {
         return 0;
     }
 
-    result = ma_engine_init(NULL, &engine);
+    ma_result result = ma_engine_init(NULL, &engine);
     if (result != MA_SUCCESS) {
         return -2;
     }
@@ -40,66 +38,72 @@ int init_sound(StateInfo* stateInfo)
 
     result = ma_sound_init_from_file(&engine, "data/sounds/catch.wav", 0, NULL, NULL, &catchBall);
     if (result != MA_SUCCESS) {
+        ma_sound_uninit(&swing);
         ma_engine_uninit(&engine);
         return -4;
     }
 
     result = ma_sound_init_from_file(&engine, "data/sounds/menu.flac", 0, NULL, NULL, &menu);
     if (result != MA_SUCCESS) {
+        ma_sound_uninit(&catchBall);
+        ma_sound_uninit(&swing);
         ma_engine_uninit(&engine);
         return -4;
     }
 
     ma_sound_set_looping(&menu, MA_TRUE);
 
-    stateInfo->play_sound_effect = 0;
     working = 1;
-
     return 0;
 }
-void update_sound(StateInfo* stateInfo)
+
+void update_sound(int sound_enabled, int* play_sound_effect, int* stop_sound_effect)
 {
-    if (stateInfo->sound_enabled == 0) {
-        stateInfo->play_sound_effect = 0;
-        stateInfo->stop_sound_effect = 0;
+    if (sound_enabled == 0) {
+        *play_sound_effect = 0;
+        *stop_sound_effect = 0;
         return;
     }
 
-    if (stateInfo->play_sound_effect != 0) {
+    if (*play_sound_effect != 0) {
         if (working == 1) {
-            switch (stateInfo->play_sound_effect) {
+            switch (*play_sound_effect) {
             case SOUND_MENU:
                 ma_sound_seek_to_pcm_frame(&menu, 0);
-                result = ma_sound_start(&menu);
+                (void)ma_sound_start(&menu);
                 break;
             case SOUND_SWING:
-                result = ma_sound_start(&swing);
+                (void)ma_sound_start(&swing);
                 break;
             case SOUND_CATCH:
-                result = ma_sound_start(&catchBall);
+                (void)ma_sound_start(&catchBall);
                 break;
             }
         }
-        stateInfo->play_sound_effect = 0;
+        *play_sound_effect = 0;
     }
 
-    if (stateInfo->stop_sound_effect != 0) {
+    if (*stop_sound_effect != 0) {
         if (working == 1) {
-            switch (stateInfo->stop_sound_effect) {
+            switch (*stop_sound_effect) {
             case SOUND_MENU:
                 ma_sound_stop(&menu);
                 break;
             }
         }
-        stateInfo->stop_sound_effect = 0;
+        *stop_sound_effect = 0;
     }
 }
 
-int clean_sound(StateInfo* stateInfo)
+int clean_sound(void)
 {
-    if (stateInfo->sound_enabled == 0) {
+    if (!working) {
         return 0;
     }
+    ma_sound_uninit(&menu);
+    ma_sound_uninit(&catchBall);
+    ma_sound_uninit(&swing);
     ma_engine_uninit(&engine);
+    working = 0;
     return 0;
 }

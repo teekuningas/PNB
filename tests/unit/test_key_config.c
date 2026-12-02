@@ -93,6 +93,27 @@ int test_key_config_parse_overrides_and_fallbacks(void)
     ASSERT_EQ(0, missing_bad, "missing controls.cfg falls back quietly");
     ASSERT_EQ(0, memcmp(&defaults, &missing, sizeof(KeyBindings)), "missing file yields built-in defaults");
 
+    // UTF-8 BOM (Windows Notepad) and inline ';' comments (while still allowing ';' as a key value).
+    KeyBindings bom_cfg;
+    key_config_set_defaults(&bom_cfg);
+    const char* bom_text = "\xEF\xBB\xBF[player1]\n"
+                           "action = Space ; confirm\n"
+                           "second_action = ;\n";
+    ASSERT_EQ(0, key_config_parse_string(bom_text, &bom_cfg), "UTF-8 BOM and inline ';' comment parse cleanly");
+    ASSERT_EQ(PHYS_KEY_SPACE, bom_cfg.pads[0].action, "inline ';' comment stripped after Space");
+    ASSERT_EQ(PHYS_KEY_SEMICOLON, bom_cfg.pads[0].second_action, "literal ';' key value preserved");
+
+    const char* bom_path = "/tmp/pnb_test_bom_controls.cfg";
+    FILE* fp = fopen(bom_path, "wb");
+    ASSERT_NOT_NULL(fp, "temp BOM controls file opened");
+    fwrite(bom_text, 1, strlen(bom_text), fp);
+    fclose(fp);
+    KeyBindings bom_file_cfg;
+    ASSERT_EQ(0, key_config_load_file(bom_path, &bom_file_cfg), "file with UTF-8 BOM parses cleanly");
+    ASSERT_EQ(PHYS_KEY_SPACE, bom_file_cfg.pads[0].action, "BOM file P1 action parsed");
+    ASSERT_EQ(PHYS_KEY_SEMICOLON, bom_file_cfg.pads[0].second_action, "BOM file literal ';' parsed");
+    remove(bom_path);
+
     return TEST_PASSED;
 }
 

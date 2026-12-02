@@ -72,6 +72,17 @@ int test_font_atlas_loads_and_covers_nordic_glyphs(void)
     for (size_t i = 0; i < sizeof(required) / sizeof(required[0]); i++) {
         ASSERT_EQ(1, font_atlas_has_codepoint(&atlas, required[i]), "required glyph must exist in atlas");
     }
+
+    // Corrupt non-TTF file must fail cleanly (font_offset < 0 guard) instead of crashing.
+    const char* bad_font_path = "/tmp/pnb_test_corrupt.ttf";
+    FILE* bad_fp = fopen(bad_font_path, "wb");
+    ASSERT_NOT_NULL(bad_fp, "temp corrupt font file opened");
+    fwrite("NOT_A_TTF_FILE_0123456789", 1, 25, bad_fp);
+    fclose(bad_fp);
+    FontAtlas bad_atlas;
+    ASSERT_EQ(-1, font_atlas_load(&bad_atlas, bad_font_path, NULL), "corrupt TTF rejected cleanly");
+    remove(bad_font_path);
+
     return TEST_PASSED;
 }
 

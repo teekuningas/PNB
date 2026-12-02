@@ -27,25 +27,25 @@
 # gets fixed leaves this file; the commit that fixes it says what it taught.
 #
 # Tab-separated: status <TAB> path <TAB> note.
-audited	src/core/app.c	platform-independent app lifecycle, CLI parsing, focus-loss reset, and fixed-50Hz frame stepper (frameTime clamped to 250 ms); zero GL/GLFW includes so desktop and future WASM hosts stay thin wrappers
+audited	src/core/app.c	platform-independent app lifecycle, CLI parsing, focus-loss reset, cup teardown on shutdown, clean fixture error propagation, and fixed-50Hz frame stepper; zero GL/GLFW includes so desktop and WASM hosts stay thin wrappers
 open	src/core/field_layout.c	OPEN FINDING: players store BALL_HEIGHT_WITH_PLAYER (1.45f) in body.location.y instead of ground level, forcing ball_catch.c to approximate catch height with a magic 2/5 factor (Release 2 metric units)
-audited	src/core/fill_player_data.c	roster XML loader backed by tiny_xml.h; strict validation of team/player metadata and stats with clean error-path teardown, zero external XML library
+audited	src/core/fill_player_data.c	roster XML loader backed by tiny_xml.h; strict validation of team/player metadata, >=12 players per team, and ERANGE-checked stats with clean error-path teardown, zero external XML library
 open	src/core/fixtures.c	
 audited	src/core/font.c	GL-free TrueType atlas uploader and batched 2D text drawer delegating texture lifecycle and FontQuad batches to render.h; UTF-8 width delegates to text_layout.c
 audited	src/core/i18n.c	client-side Finnish (default) / English localization table; pure lookup i18n_get_for + CLI code parser; 100% glyph-coverage and UTF-8 verified by unit test
-audited	src/core/input.c	platform-independent keyboard edge detector translating active KeyBindings and host physical key-down snapshots into KeyStates; zero GLFW includes
-audited	src/core/key_config.c	pure platform-independent keybinding INI parser (data/controls.cfg), universal European/laptop defaults, and localized FI/EN key-label & direction formatter; zero GLFW includes, unit-tested
-audited	src/core/loadobj.c	OBJ parser paired with clean_mesh; fixed FILE* and allocation leaks on early errors, safe default tex-coord allocation when vt is absent
-audited	src/core/main.c	sole GLFW translation unit; desktop window/context host, PhysicalKey->GLFW polling, 4x->0x MSAA fallback, HiDPI framebuffer resize and focus-loss callbacks, vsync + fallback cap
+audited	src/core/input.c	pure platform-independent keyboard edge detector over KeyStates (zero hidden static state, zero GLFW/session includes); unit-tested including rapid release-repress transitions
+audited	src/core/key_config.c	pure platform-independent keybinding INI parser (data/controls.cfg) with UTF-8 BOM and inline #/; comment support, universal European/laptop defaults, and localized FI/EN key-label & direction formatter; zero GLFW includes, unit-tested
+audited	src/core/loadobj.c	OBJ triangle loader paired with clean_mesh; supports v/vt/vn, v//vn, v/vt, and v faces with calloc zero-init, Pass-2 bounds checks, checked sscanf counts, and zero unused color allocations; unit-tested
+audited	src/core/main.c	sole GLFW translation unit; desktop window/context host, PhysicalKey->GLFW polling (incl. KP_ENTER), top-of-loop event polling, 4x->0x MSAA fallback, HiDPI framebuffer resize and focus-loss callbacks, vsync + fallback cap
 audited	src/core/mat4.c	pure GL-free column-major 4x4/3x3 matrix math (TRS, perspective, ortho, look_at, inverse-transpose normal matrix) and aspect-locked letterbox/pillarbox viewport helper; unit-tested
-audited	src/core/platform.c	cross-platform save path, directory creation, async save sync (Emscripten IDBFS / desktop no-op), and sleep helper; standard <limits.h> PATH_MAX fallback
-audited	src/core/render.c	sole OpenGL translation unit (GLSL 1.20 / ES 1.00 shaders, 32-byte interleaved 3D VBOs, static batched VBO builder, dynamic 2D quad batcher with static uint16 IBO and buffer orphaning, GL state cache, aspect-locked viewport)
-audited	src/core/resource_manager.c	GL-free asset loader delegating GPU textures and VBOs to render.h, freeing temporary CPU MeshObjects right after VBO upload; open-coding finding resolved via add_animation_sequence and load_obj+render_create_mesh+clean_mesh
+audited	src/core/platform.c	cross-platform save path, directory creation, async save sync (Emscripten IDBFS / desktop no-op), and sleep helper; <windows.h> isolated in .c with WIN32_LEAN_AND_MEAN, guarded PATH_MAX; unit-tested
+audited	src/core/render.c	sole OpenGL translation unit (GLSL 1.20 / ES 1.00 shaders with highp vertex & matched varying precision, WebGL 1 NPOT fallback, 32-byte interleaved 3D VBOs, static batched VBO builder, dynamic 2D quad batcher with static uint16 IBO and buffer orphaning, GL state cache, aspect-locked viewport)
+audited	src/core/resource_manager.c	GL-free asset loader delegating GPU textures (explicit 3/4-channel stbi_load expansion) and VBOs to render.h, freeing temporary CPU MeshObjects right after VBO upload
 open	src/core/rng.c	
-open	src/core/sound.c	
+audited	src/core/sound.c	miniaudio host wrapper for menu music and swing/catch SFX; minimal non-StateInfo API, guards teardown on working flag, uninits all ma_sound handles cleanly in both error paths and clean_sound
 audited	src/core/state_validator.c	resting-state invariant checker and JSON history dumper; print_game_json takes const MatchSession*/GameRulesState* and guards baseman[0] bounds; liveness of every invariant (incl. §8 contest free-walk source base) proved in test_state_validator_invariants.c
-audited	src/core/text_layout.c	pure GL-free UTF-8 decoder, stb_truetype atlas baker, proportional metric/fit calculator, chunked quad emitter, and UTF-8-safe word wrapper; unit-tested directly against data/fonts/LiberationSerif-Regular.ttf
-audited	src/core/tiny_xml.c	minimal self-contained read-only XML DOM parser with UTF-8 BOM/entity decoding, strict nesting/file-size caps, and leak-free error handling; unit-tested
+audited	src/core/text_layout.c	pure GL-free UTF-8 decoder, stb_truetype atlas baker (with font_offset < 0 and cap_height <= 0 guards), proportional metric/fit calculator, chunked quad emitter, and UTF-8-safe word wrapper; unit-tested
+audited	src/core/tiny_xml.c	minimal self-contained read-only XML DOM parser with UTF-8 BOM/entity decoding, ERANGE-checked xml_attr_int, strict nesting/file-size caps, and leak-free error handling; unit-tested
 open	src/core/vector_math.c	
 audited	src/cup/cup.c	single-elimination Cup tournament logic, XML save/load backed by tiny_xml.h with attribute validation and ferror checks, and logistic rating-weighted AI simulation; unit-tested
 open	src/game/action_invocations.c	channel part 2 landed 2026-10-11; no pending rewrite blocks the audit. Input-delay gesture timing remains netplay work.

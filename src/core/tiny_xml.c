@@ -1,6 +1,7 @@
 #include "tiny_xml.h"
 
 #include <ctype.h>
+#include <errno.h>
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -492,8 +493,9 @@ int xml_attr_int(const XmlNode* node, const char* name, int default_value)
     if (raw == NULL || raw[0] == '\0') return default_value;
 
     char* end = NULL;
+    errno = 0;
     long val = strtol(raw, &end, 10);
-    if (end == raw || *end != '\0' || val < INT_MIN || val > INT_MAX) {
+    if (errno == ERANGE || end == raw || *end != '\0' || val < INT_MIN || val > INT_MAX) {
         return default_value;
     }
     return (int)val;

@@ -8,37 +8,25 @@
 #include "input.h"
 #include "key_config.h"
 #include "key_states.h"
-#include "session.h"
-
-static int buttonsJustReleased[3][KEY_COUNT];
 
 // One key, three readings (see KeyStates). `down` is a level: 1 for as long as the key is held.
-// `pressed` and `released` are one-frame EDGES on either side of that level — pressed on the frame
-// the key goes down, released on the frame after it comes up.
+// `pressed` and `released` are one-frame EDGES on either side of that level — derived directly
+// from the transition between the previous frame's `down` and this frame's `is_down`, so a rapid
+// release-then-repress on consecutive ticks clears `released` cleanly with zero hidden static state.
 static void
 poll_key(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT], PhysicalKey phys_key, int keyCode, int index)
 {
-    int is_down = (phys_key > PHYS_KEY_NONE && phys_key < PHYS_KEY_COUNT && phys_down[phys_key] != 0);
+    int is_down = (phys_key > PHYS_KEY_NONE && phys_key < PHYS_KEY_COUNT && phys_down[phys_key] != 0) ? 1 : 0;
+    int was_down = keys->down[index][keyCode];
 
-    if (is_down) {
-        keys->pressed[index][keyCode] = (keys->down[index][keyCode] == 0) ? 1 : 0;
-        keys->down[index][keyCode] = 1;
-    } else {
-        keys->pressed[index][keyCode] = 0;
-        if (keys->down[index][keyCode] == 1) {
-            keys->released[index][keyCode] = 1;
-            keys->down[index][keyCode] = 0;
-            buttonsJustReleased[index][keyCode] = 1;
-        } else if (buttonsJustReleased[index][keyCode] == 1) {
-            buttonsJustReleased[index][keyCode] = 0;
-            keys->released[index][keyCode] = 0;
-        }
-    }
+    keys->pressed[index][keyCode] = (is_down && !was_down) ? 1 : 0;
+    keys->released[index][keyCode] = (!is_down && was_down) ? 1 : 0;
+    keys->down[index][keyCode] = is_down;
 }
 
-int init_input(StateInfo* stateInfo)
+int init_input(KeyStates* keyStates)
 {
-    reset_input_state(stateInfo->key_states);
+    reset_input_state(keyStates);
     return 0;
 }
 
@@ -49,14 +37,12 @@ void reset_input_state(KeyStates* keyStates)
             keyStates->released[j][i] = 0;
             keyStates->pressed[j][i] = 0;
             keyStates->down[j][i] = 0;
-            buttonsJustReleased[j][i] = 0;
         }
     }
 }
 
-void update_input(StateInfo* stateInfo, const unsigned char phys_down[PHYS_KEY_COUNT])
+void update_input(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT])
 {
-    KeyStates* keys = stateInfo->key_states;
     const KeyBindings* bindings = key_config_get_active();
 
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {

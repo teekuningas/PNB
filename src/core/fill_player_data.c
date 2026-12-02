@@ -1,5 +1,6 @@
 #include "fill_player_data.h"
 
+#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -23,8 +24,9 @@ static int parse_stat_value(const char* raw, int* out_val)
 {
     if (raw == NULL || raw[0] == '\0') return 0;
     char* end = NULL;
+    errno = 0;
     long v = strtol(raw, &end, 10);
-    if (end == raw || *end != '\0' || v < INT_MIN || v > INT_MAX) return 0;
+    if (errno == ERANGE || end == raw || *end != '\0' || v < INT_MIN || v > INT_MAX) return 0;
     *out_val = (int)v;
     return 1;
 }
@@ -60,6 +62,9 @@ int fill_player_data(StateInfo* stateInfo, const char* filename)
         return -1;
     }
 
+    if (stateInfo->team_data != NULL) {
+        clean_player_data(stateInfo);
+    }
     stateInfo->num_teams = 0;
     stateInfo->team_data = NULL;
 
@@ -114,8 +119,8 @@ int fill_player_data(StateInfo* stateInfo, const char* filename)
         }
 
         int num_players = xml_count_children(players_node, "player");
-        if (num_players <= 0) {
-            printf("No players found in team: %s\n", team->id);
+        if (num_players < PLAYERS_IN_TEAM + JOKER_COUNT) {
+            printf("Team %s has %d players (need at least %d)\n", team->id, num_players, PLAYERS_IN_TEAM + JOKER_COUNT);
             xml_free(root);
             clean_player_data(stateInfo);
             return -1;

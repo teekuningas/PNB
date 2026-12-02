@@ -162,4 +162,9 @@ int test_tiny_xml_parses_elements_attrs_entities_and_comments(void);
 int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void);
 int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void);
 
+// Input edge detection, platform paths, and OBJ loader (core/input.c, platform.c, loadobj.c)
+int test_input_rapid_release_repress_clears_released(void);
+int test_platform_save_path_bounds(void);
+int test_load_obj_formats_and_error_paths(void);
+
 #endif /* ALL_UNIT_H */

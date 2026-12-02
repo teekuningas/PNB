@@ -25,6 +25,8 @@
         }
         #canvas {
             display: block;
+            width: min(100vw, calc(100vh * 16 / 9));
+            height: min(100vh, calc(100vw * 9 / 16));
             width: min(100vw, calc(100dvh * 16 / 9));
             height: min(100dvh, calc(100vw * 9 / 16));
             aspect-ratio: 16 / 9;
@@ -163,12 +165,16 @@
 
             window.pnbOnCanvasVisible = function () {
                 loadingOverlay.classList.add('hidden');
-                canvas.focus();
+                if (mobileOverlay.classList.contains('hidden')) {
+                    canvas.focus();
+                }
             };
 
             window.pnbOnReady = function () {
                 loadingOverlay.classList.add('hidden');
-                canvas.focus();
+                if (mobileOverlay.classList.contains('hidden')) {
+                    canvas.focus();
+                }
                 window.__pnbReady = true;
             };
 
