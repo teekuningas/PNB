@@ -380,7 +380,7 @@ draw_screen_ongoing(const CupOngoingState* ongoingState, const Cup* cup, const T
     if (cup != NULL && cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
         items[item_count++] = i18n_get(STR_CUP_SCHEDULE);
         items[item_count++] = i18n_get(STR_CUP_TREE);
-        items[item_count++] = i18n_get(STR_MENU_QUIT);
+        items[item_count++] = i18n_get(STR_MAIN_MENU);
 
         char buffer[128];
         snprintf(buffer, sizeof(buffer), i18n_get(STR_CUP_WON_FMT), team_data[cup->matches[0].winner_id].name);
@@ -390,7 +390,7 @@ draw_screen_ongoing(const CupOngoingState* ongoingState, const Cup* cup, const T
         items[item_count++] = i18n_get(STR_CUP_SCHEDULE);
         items[item_count++] = i18n_get(STR_CUP_TREE);
         items[item_count++] = i18n_get(STR_CUP_SAVE);
-        items[item_count++] = i18n_get(STR_MENU_QUIT);
+        items[item_count++] = i18n_get(STR_MAIN_MENU);
     }
 
     for (int i = 0; i < item_count; i++) {
@@ -443,7 +443,7 @@ draw_screen_new_cup(const CupNewState* newCupState, const TeamData* team_data, i
         }
         max_w = max_label_width(opts, 3, menu_fontsize);
     } else if (newCupState->new_cup_stage == NEW_CUP_STAGE_INNINGS) {
-        draw_text_2d(i18n_get(STR_CUP_INNINGS_IN_PERIOD), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
         const char* opts[3] = {"1", "2", "4"};
         for (int i = 0; i < 3; i++) {
             draw_text_2d(opts[i], center_x, menu_start_y + (float)i * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);

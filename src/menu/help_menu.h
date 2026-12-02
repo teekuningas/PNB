@@ -6,7 +6,7 @@
 #include "key_states.h"
 #include "resource_manager.h"
 
-#define HELP_PAGE_COUNT 5
+#define HELP_PAGE_COUNT 6
 
 void init_help_menu(HelpMenuState* state);
 MenuStage update_help_menu(HelpMenuState* state, const KeyStates* keyStates);

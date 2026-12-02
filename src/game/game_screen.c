@@ -649,7 +649,7 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
 
     draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 60.0f);
 
-    const char* items[2] = {i18n_get(STR_PAUSE_RESUME), i18n_get(STR_PAUSE_MAIN_MENU)};
+    const char* items[2] = {i18n_get(STR_PAUSE_RESUME), i18n_get(STR_MAIN_MENU)};
     const float item_start_y = card_y + 148.0f;
     const float item_spacing = 68.0f;
     const float item_size = 44.0f;

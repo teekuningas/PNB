@@ -1,87 +1,63 @@
-PNB - Not Baseball Since 2013
-===
+# PNB
 
-A pesäpallo game engine in C.
+Suomalaista pesäpalloa tietokoneella vuodesta 2013. Pelissä voi pelata yksittäisiä otteluita tekoälyä tai toista pelaajaa vastaan samalla näppäimistöllä. Pelissä on myös turnausmoodi.
 
-Build & run
------------
+## Pelaaminen
 
-All commands run inside the Nix dev shell (provides the toolchain):
+Lataa uusin julkaisu tämän GitHub-sivun **Releases**-osiosta. Pura paketti ja käynnistä `PNB.exe`. Pelin päävalikon **Ohjeet**-osiosta löydät ohjeet lyömiseen, etenemiseen, syöttämiseen ja ulkopeliin.
 
-```bash
-nix develop --command make main      # build the game
-./main --windowed                    # run it (or: make run)
-./main --windowed --fixture super-inning      # start straight in a tied super inning
-./main --windowed --fixture homerun-contest   # ... or in the home-run contest
-```
+### Oletusnäppäimet
 
-`--fixture cup-final-super-inning` starts a cup final's super inning; `--control1`/`--control2`
-(0 = pad 1, 1 = pad 2, 2 = AI; default pad 1 against the AI) and `--team1`/`--team2` choose who plays.
+| Toiminto | Pelaaja 1 | Pelaaja 2 |
+|---|---|---|
+| Suunnat / pesät | Nuolinäppäimet | `W`, `A`, `S`, `D` |
+| 1. toimintanäppäin | `Enter` | `Välilyönti` |
+| 2. toimintanäppäin | `Oikea Shift` | `Vasen Shift` |
+| Sivuaskel (lyönnin suuntaus) | `,` / `.` | `Q` / `E` |
+| Tauko | `Esc` | `Esc` |
 
-Tests
------
+Näppäimiä voi muokata tiedostossa `data/controls.cfg` ja joukkueita tiedostossa `data/teams.xml`.
 
-**One command before you commit:**
+### Joukkueet ja pelaajat
 
-```bash
-nix develop --command make check    # build + all five test tiers + guardrails + tool tests
-```
+Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.
 
-It stops at the first failure and never rewrites tracked source files. The five tiers are also
-runnable individually:
+---
 
-```bash
-nix develop --command make test              # unit       — pure functions
-nix develop --command make integration_test  # contract   — one-frame pipeline proofs
-nix develop --command make scenario_test     # scenario   — full-game physics (injected intents)
-nix develop --command make sim_test          # simulation — headless AI-vs-AI, real pipeline, seeded
-nix develop --command make scripted_test     # scripted   — scripted keys through the real input path
-```
-The sim tier can also emit per-frame CSV traces of how game state evolves:
+## English
 
-```bash
-nix develop --command bash -c "make sim_runner && SIM_TRACE=1 ./sim_runner"
-# writes sim_trace_half_inning.csv and sim_trace_homerun.csv
-```
+PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game, in development since 2013. Play single matches against the AI or a friend on the same keyboard, or enter an 8-team Cup tournament. The interface is available in Finnish and English.
 
-For behaviour-preserving refactors, record 66 seeded games (AI and fuzzed human keys,
-including the super inning and contest) before and after, then compare:
+### Playing
 
-```bash
-tools/golden/record.sh /tmp/pnb-golden/before HEAD
-tools/golden/record.sh /tmp/pnb-golden/after
-tools/golden/compare.sh /tmp/pnb-golden/before /tmp/pnb-golden/after
-```
+Download the latest build from the **Releases** section on this GitHub page, unzip it, and run `PNB.exe`. Full instructions for batting, running, pitching, and fielding are built into the **Help** menu.
 
-Recording directories must be empty and outside the repository. Failed runs, incomplete
-traces, missing runs on either side, and differences return failure; sameness is not rule
-correctness. `nix develop --command make golden_tool_test` tests the golden tools,
-including real `int`/`bool` layout probes; `nix develop --command make naming_tool_test`
-tests the naming measurements.
+### Default controls
 
-Guardrails
-----------
+| Action | Player 1 | Player 2 |
+|---|---|---|
+| Directions / bases | Arrow keys | `W`, `A`, `S`, `D` |
+| Action | `Enter` | `Space` |
+| Second action | `Right Shift` | `Left Shift` |
+| Strafe (batting aim) | `,` / `.` | `Q` / `E` |
+| Pause | `Esc` | `Esc` |
 
-Some architectural numbers here are only allowed to go down — parameters no function
-reads, engine files whose includes can see past the engine, files still awaiting the
-function-quality audit, mixed-case struct fields, and player abbreviations. `make check`
-runs these alongside the exported-surface and tool tests; `make guardrails`
-runs them alone:
+Controls can be customized in `data/controls.cfg` and teams/rosters in `data/teams.xml`.
+
+### Teams and players
+
+Player surnames do not depict specific real people; they honor the shared heritage and spirit of each municipality and club.
+
+---
+
+## Building from source
+
+The build and test toolchain is provided by Nix (`flake.nix`):
 
 ```bash
-nix develop --command make guardrails
-nix develop --command make format        # the fixer: clang-format, in place
+nix develop --command make main    # build the game
+./main --windowed                  # run windowed (--lang fi|en, --no-sound)
+nix develop --command make check   # build, run all test suites, and check guardrails
 ```
 
-The floors live in `tools/guardrails.sh`, which is also the definition of each
-measurement. Improving a number means lowering its floor in the same commit; the
-script says so when it notices, so a ratchet cannot quietly slacken.
-
-The naming measurement uses compiler-recognized file-scope fields in `src/` (not
-comments, type names, or function locals), and abbreviation words in C sources/headers
-under `src/`, `tests/`, and `tools/`. Names are changed by compiler-reported call sites,
-not by text substitution. Fingerprints fold integers at 32 bits; this protects storage
-refactors, not cross-machine floating-point agreement or a wire format.
-
-`guardrails` only ever *reports* — including the formatting row. `make format` is the
-one target that edits your files, and it is deliberately separate.
+See [LICENSE](LICENSE) for licensing details (source code GPL-3.0-or-later, game assets CC-BY-NC-SA-4.0).

@@ -322,7 +322,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
             "front menu key hint clears bottom-right version badge"
         );
 
-        // 2. Help menu: controls page (page 0) and all 4 prose pages fit above footer (y < 970)
+        // 2. Help menu: controls page (page 0) and all 5 prose pages fit above footer (y < 970)
         float ctrl_y = VIRTUAL_HEIGHT * 0.08f + 48.0f + 55.0f;
         for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
             ctrl_y += 36.0f + 14.0f + 5.0f * 40.0f + 36.0f;
@@ -330,13 +330,14 @@ int test_ui_layout_bounds_finnish_and_english(void)
         ctrl_y += 40.0f; // shared pause row
         ASSERT(ctrl_y <= VIRTUAL_HEIGHT * 0.90f, "help controls page fits above footer");
 
-        const StringId help_bodies[4] = {
-            STR_HELP_BATTING_BODY, STR_HELP_RUNNING_BODY, STR_HELP_PITCHING_BODY, STR_HELP_FIELDING_BODY
+        const StringId help_bodies[5] = {
+            STR_HELP_BATTING_BODY, STR_HELP_RUNNING_BODY, STR_HELP_PITCHING_BODY, STR_HELP_FIELDING_BODY,
+            STR_HELP_ABOUT_BODY
         };
         const float help_block_w = VIRTUAL_WIDTH * 0.84f;
         const float help_start_y = VIRTUAL_HEIGHT * 0.08f + 48.0f + 55.0f;
         const float help_line_spacing = 40.0f;
-        for (int p = 0; p < 4; p++) {
+        for (int p = 0; p < 5; p++) {
             TextLine lines[64];
             int n = text_layout_wrap(&atlas, i18n_get_for(L, help_bodies[p]), help_block_w, 28.0f, lines, 64);
             ASSERT(n > 0 && n < 64, "help page wraps cleanly");

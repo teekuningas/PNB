@@ -30,7 +30,7 @@ typedef enum {
     STR_PAD_1,
     STR_PAD_2,
     STR_AI,
-    STR_INNINGS,
+    STR_INNINGS_PER_PERIOD,
     STR_TEAM_RATING_FMT,
 
     // Batting order & homerun contest setup
@@ -85,7 +85,6 @@ typedef enum {
     STR_NUM_ONE,
     STR_NUM_TWO,
     STR_NUM_THREE,
-    STR_CUP_INNINGS_IN_PERIOD,
     STR_CUP_NO_CUP,
     STR_CUP_DAY_FMT,
     STR_CUP_LOAD_TITLE,
@@ -114,11 +113,13 @@ typedef enum {
     STR_HELP_PITCHING_BODY,
     STR_HELP_FIELDING_TITLE,
     STR_HELP_FIELDING_BODY,
+    STR_HELP_ABOUT_TITLE,
+    STR_HELP_ABOUT_BODY,
 
-    // In-game pause overlay
+    // In-game pause overlay & shared back-to-menu label
     STR_PAUSE_TITLE,
     STR_PAUSE_RESUME,
-    STR_PAUSE_MAIN_MENU,
+    STR_MAIN_MENU,
     STR_PAUSE_HINT_FMT,
     STR_PAUSE_CTRL_MOVE_FMT,
     STR_PAUSE_CTRL_ACTIONS_FMT,

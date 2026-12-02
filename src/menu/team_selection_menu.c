@@ -293,7 +293,7 @@ void draw_team_selection_menu(
         arrow_col_width = max_controller_label_width(text_size);
         break;
     case TEAM_SELECTION_STAGE_INNINGS:
-        draw_text_2d(i18n_get(STR_INNINGS), center_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
         draw_text_2d("1", center_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
         draw_text_2d("2", center_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER);
         draw_text_2d("4", center_x, options_start_y + 2.0f * option_spacing, text_size, TEXT_ALIGN_CENTER);

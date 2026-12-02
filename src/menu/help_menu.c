@@ -120,6 +120,10 @@ void draw_help_menu(const HelpMenuState* state, const RenderState* rs, ResourceM
             title = i18n_get(STR_HELP_FIELDING_TITLE);
             content = i18n_get(STR_HELP_FIELDING_BODY);
             break;
+        case 5:
+            title = i18n_get(STR_HELP_ABOUT_TITLE);
+            content = i18n_get(STR_HELP_ABOUT_BODY);
+            break;
         default:
             break;
         }

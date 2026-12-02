@@ -27,7 +27,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_PAD_1] = "Pelaaja 1",
             [STR_PAD_2] = "Pelaaja 2",
             [STR_AI] = "Tekoäly",
-            [STR_INNINGS] = "Vuoroparit",
+            [STR_INNINGS_PER_PERIOD] = "Vuoropareja jaksossa",
             [STR_TEAM_RATING_FMT] = "Nopeus %.1f  ·  Voima %.1f",
 
             [STR_BATTING_ORDER_TITLE] = "Lyöntijärjestys",
@@ -77,7 +77,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_NUM_ONE] = "Yksi",
             [STR_NUM_TWO] = "Kaksi",
             [STR_NUM_THREE] = "Kolme",
-            [STR_CUP_INNINGS_IN_PERIOD] = "Vuoropareja jaksossa",
             [STR_CUP_NO_CUP] = "Ei käynnissä olevaa cupia.",
             [STR_CUP_DAY_FMT] = "Päivä %d",
             [STR_CUP_LOAD_TITLE] = "Lataa cup",
@@ -91,25 +90,25 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
                                 "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN JA MUUT...",
 
             [STR_HELP_PAGE_HINT_FMT] = "Sivu %d / %d  ·  %s: seuraava  ·  %s: takaisin",
-            [STR_HELP_CONTROLS_TITLE] = "Ohjaimet",
+            [STR_HELP_CONTROLS_TITLE] = "Näppäimet",
             [STR_HELP_CTRL_DIR_FMT] = "Suuntanäppäimet: %s",
-            [STR_HELP_CTRL_ACT1_FMT] = "Toimintanäppäin: %s",
-            [STR_HELP_CTRL_ACT2_FMT] = "Toinen toimintanäppäin: %s",
+            [STR_HELP_CTRL_ACT1_FMT] = "1. toimintanäppäin: %s",
+            [STR_HELP_CTRL_ACT2_FMT] = "2. toimintanäppäin: %s",
             [STR_HELP_CTRL_STRAFE_L_FMT] = "Sivuaskel vasemmalle: %s",
             [STR_HELP_CTRL_STRAFE_R_FMT] = "Sivuaskel oikealle: %s",
             [STR_HELP_CTRL_PAUSE_FMT] = "Tauko: %s",
             [STR_HELP_BATTING_TITLE] = "Lyöminen",
             [STR_HELP_BATTING_BODY] =
-                "Lyöminen tapahtuu toimintanäppäimellä. Voimamittari pyyhkäisee kerran, kun lukkari "
-                "aloittaa syöttöliikkeen. Jos et paina toimintanäppäintä ennen pyyhkäisyn päättymistä, "
+                "Lyöminen tapahtuu 1. toimintanäppäimellä. Voimamittari pyyhkäisee kerran, kun lukkari "
+                "aloittaa syöttöliikkeen. Jos et paina 1. toimintanäppäintä ennen pyyhkäisyn päättymistä, "
                 "lyöjä ei lyö.\n\n"
-                "Paina toimintanäppäintä kerran haluamallasi voimalla. Pieni voima tekee näpyn ja suurempi "
+                "Paina 1. toimintanäppäintä kerran haluamallasi voimalla. Pieni voima tekee näpyn ja suurempi "
                 "voima lyö kovempaa. Kun syöttö on ilmassa, merkki laskeutuu mittarin poikki. Paina "
-                "toimintanäppäintä uudelleen keltaisella alueella määrittääksesi lyönnin korkeuden.\n\n"
-                "Jos lukitsit voiman väärään syöttöön, voit perua lyönnin ennen osumaa painamalla toista "
-                "toimintanäppäintä. Suuntaa lyöntiä sivusuunnassa sivuaskelnäppäimillä.\n\n"
-                "Kun lyöntipaikka on tyhjä, selaa lyöjiä ja jokereita toisella toimintanäppäimellä "
-                "ja valitse lyöjä toimintanäppäimellä.",
+                "1. toimintanäppäintä uudelleen keltaisella alueella määrittääksesi lyönnin korkeuden.\n\n"
+                "Jos lukitsit voiman väärään syöttöön, voit perua lyönnin ennen osumaa painamalla "
+                "2. toimintanäppäintä. Suuntaa lyöntiä sivusuunnassa sivuaskelnäppäimillä.\n\n"
+                "Kun lyöntipaikka on tyhjä, selaa lyöjiä ja jokereita 2. toimintanäppäimellä "
+                "ja valitse lyöjä 1. toimintanäppäimellä.",
             [STR_HELP_RUNNING_TITLE] = "Eteneminen",
             [STR_HELP_RUNNING_BODY] =
                 "Etenemistä ohjataan suuntanäppäimillä. Jokainen suunta vastaa yhtä pesää: "
@@ -122,13 +121,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
                 "lähtöpesän suuntanäppäintä kerran. Etenijä kääntyy takaisin, jos hänellä on yhä "
                 "pesäturva.\n\n"
                 "Kun lukkari syöttää riittävästi vääriä, voit ottaa vapaataipaleen. "
-                "Toimintanäppäin hyväksyy ja toinen toimintanäppäin hylkää.",
+                "1. toimintanäppäin hyväksyy ja 2. toimintanäppäin hylkää.",
             [STR_HELP_PITCHING_TITLE] = "Syöttäminen",
             [STR_HELP_PITCHING_BODY] =
-                "Syöttäminen tehdään kolmella toimintanäppäimen painalluksella. Ensimmäinen painallus "
+                "Syöttäminen tehdään kolmella 1. toimintanäppäimen painalluksella. Ensimmäinen painallus "
                 "käynnistää voimamittarin ja toinen lukitsee syötön korkeuden sekä aloittaa syöttöliikkeen. "
                 "Jos mittari ehtii loppuun, syöttö peruuntuu.\n\n"
-                "Syöttöliikkeen aikana tähtäysmerkki laskeutuu oikealta. Paina toimintanäppäintä "
+                "Syöttöliikkeen aikana tähtäysmerkki laskeutuu oikealta. Paina 1. toimintanäppäintä "
                 "kolmannen kerran keltaisella alueella syöttääksesi lautaselle. Pysäytyskohta määrää "
                 "syötön sivusuunnan.\n\n"
                 "Jos et paina tähtäyksen aikana, lukkari tekee valesyötön ja pitää pallon kädessään.\n\n"
@@ -138,19 +137,26 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_HELP_FIELDING_TITLE] = "Ulkopeli",
             [STR_HELP_FIELDING_BODY] =
                 "Liikuta aktiivista ulkopelaajaa suuntanäppäimillä. Kun pallo ei ole hallussa, "
-                "toimintanäppäin vaihtaa ohjattavaa ulkopelaajaa.\n\n"
-                "Kun pallo on hallussa, pelkkä toimintanäppäimen painallus pudottaa pallon maahan. "
-                "Pidä suuntanäppäintä ja toimintanäppäintä pohjassa ladataksesi heittovoimaa ja "
-                "vapauta toimintanäppäin heittääksesi kohti kyseistä pesää.\n\n"
+                "1. toimintanäppäin vaihtaa ohjattavaa ulkopelaajaa.\n\n"
+                "Kun pallo on hallussa, pelkkä 1. toimintanäppäimen painallus pudottaa pallon maahan. "
+                "Pidä suuntanäppäintä ja 1. toimintanäppäintä pohjassa ladataksesi heittovoimaa ja "
+                "vapauta 1. toimintanäppäin heittääksesi kohti kyseistä pesää.\n\n"
                 "Suuntanäppäimet vastaavat pesiä: alas on kotipesä, vasen ykköspesä, oikea kakkospesä "
                 "ja ylös kolmospesä.",
+            [STR_HELP_ABOUT_TITLE] = "Tietoja",
+            [STR_HELP_ABOUT_BODY] =
+                "Suomalaista pesäpalloa tietokoneella vuodesta 2013.\n\n"
+                "Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat "
+                "kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.\n\n"
+                "Näppäimiä voi muokata tiedostossa data/controls.cfg ja joukkueita tiedostossa "
+                "data/teams.xml.",
 
             [STR_PAUSE_TITLE] = "TAUKO",
             [STR_PAUSE_RESUME] = "Jatka",
-            [STR_PAUSE_MAIN_MENU] = "Päävalikko",
+            [STR_MAIN_MENU] = "Päävalikko",
             [STR_PAUSE_HINT_FMT] = "%s: jatka  ·  %s: valitse",
             [STR_PAUSE_CTRL_MOVE_FMT] = "Liiku / pesät: %s",
-            [STR_PAUSE_CTRL_ACTIONS_FMT] = "Toiminto: %s  ·  Toinen: %s",
+            [STR_PAUSE_CTRL_ACTIONS_FMT] = "1. toiminto: %s  ·  2. toiminto: %s",
             [STR_PAUSE_CTRL_STRAFE_FMT] = "Sivuaskel: %s / %s",
 
             [STR_HUD_OUT] = "PALO",
@@ -192,12 +198,12 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_PAD_1] = "Player 1",
         [STR_PAD_2] = "Player 2",
         [STR_AI] = "AI",
-        [STR_INNINGS] = "Innings",
+        [STR_INNINGS_PER_PERIOD] = "Innings per period",
         [STR_TEAM_RATING_FMT] = "Speed %.1f  ·  Power %.1f",
 
-        [STR_BATTING_ORDER_TITLE] = "Change Batting Order",
+        [STR_BATTING_ORDER_TITLE] = "Batting Order",
         [STR_BATTING_ORDER_HINT_FMT] = "%s: move  ·  %s: swap players or Continue",
-        [STR_HOMERUN_CONTEST_TITLE] = "Homerun Contest Setup",
+        [STR_HOMERUN_CONTEST_TITLE] = "Home-run Contest",
         [STR_HOMERUN_CONTEST_HINT_FMT] = "%s: move  ·  %s: select  ·  %s: undo",
         [STR_COL_NAME] = "Name",
         [STR_COL_SPEED] = "Speed",
@@ -218,12 +224,12 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_PERIOD_1_FMT] = "First period   %d - %d",
         [STR_PERIOD_2_FMT] = "Second period   %d - %d",
         [STR_SUPER_INNING_FMT] = "Super inning   %d - %d",
-        [STR_HOMERUN_CONTEST_FMT] = "Homerun contest   %d - %d",
+        [STR_HOMERUN_CONTEST_FMT] = "Home-run contest   %d - %d",
 
         [STR_PERIOD_SUMMARY_P1_TITLE] = "First period complete",
         [STR_PERIOD_SUMMARY_SUPER_TITLE] = "Super inning!",
-        [STR_PERIOD_SUMMARY_CONTEST_TITLE] = "Homerun contest!",
-        [STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE] = "Homerun contest · extra round!",
+        [STR_PERIOD_SUMMARY_CONTEST_TITLE] = "Home-run contest!",
+        [STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE] = "Home-run contest · extra round!",
 
         [STR_CUP_RESUME] = "Resume",
         [STR_CUP_NEW] = "New",
@@ -231,7 +237,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_CUP_MENU_TITLE] = "Cup Menu",
         [STR_CUP_NEXT_DAY] = "Next day",
         [STR_CUP_SCHEDULE] = "Schedule",
-        [STR_CUP_TREE] = "Cup tree",
+        [STR_CUP_TREE] = "Bracket",
         [STR_CUP_TREE_TITLE] = "Cup Bracket",
         [STR_CUP_SAVE] = "Save",
         [STR_CUP_WON_FMT] = "%s has won the cup!",
@@ -242,7 +248,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_NUM_ONE] = "One",
         [STR_NUM_TWO] = "Two",
         [STR_NUM_THREE] = "Three",
-        [STR_CUP_INNINGS_IN_PERIOD] = "Innings per period",
         [STR_CUP_NO_CUP] = "No cup in progress.",
         [STR_CUP_DAY_FMT] = "Day %d",
         [STR_CUP_LOAD_TITLE] = "Load Cup",
@@ -288,9 +293,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
                                   "To call a runner back to their starting base, press that base's "
                                   "direction key once. The runner turns back if they still have safety "
                                   "on that base.\n\n"
-                                  "If the pitcher throws enough balls (illegal pitches), you will be "
-                                  "prompted to take a free walk. Action key accepts and second action "
-                                  "key rejects.",
+                                  "If the pitcher throws enough balls (wrong pitches), you will be "
+                                  "prompted to take a free walk. The action key accepts and the "
+                                  "second action key declines.",
         [STR_HELP_PITCHING_TITLE] = "Pitching",
         [STR_HELP_PITCHING_BODY] = "Pitching uses three presses of the action key. Press the action key "
                                    "once to start the power meter sweeping, and press it again at the "
@@ -304,7 +309,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
                                    "fake pitch and keeps the ball.\n\n"
                                    "After a batter becomes a runner, earn pitch rights for the next "
                                    "batter by moving the ball from home to any field base and back "
-                                   "to home. In the homerun contest, pitch rights are always granted.",
+                                   "to home. In the home-run contest, pitch rights are always granted.",
         [STR_HELP_FIELDING_TITLE] = "Fielding",
         [STR_HELP_FIELDING_BODY] = "Move the active fielder with the direction keys. When you do not "
                                    "have the ball, the action key switches to another fielder.\n\n"
@@ -314,10 +319,16 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
                                    "base.\n\n"
                                    "The direction keys match the bases: down is home, left is first "
                                    "base, right is second base, and up is third base.",
+        [STR_HELP_ABOUT_TITLE] = "About",
+        [STR_HELP_ABOUT_BODY] = "PNB is a pesäpallo game, in development since 2013.\n\n"
+                                "Player surnames do not depict specific real people; they honor "
+                                "the shared heritage and spirit of each municipality and club.\n\n"
+                                "You can customize controls in data/controls.cfg and teams in "
+                                "data/teams.xml.",
 
         [STR_PAUSE_TITLE] = "PAUSED",
         [STR_PAUSE_RESUME] = "Resume",
-        [STR_PAUSE_MAIN_MENU] = "Main menu",
+        [STR_MAIN_MENU] = "Main menu",
         [STR_PAUSE_HINT_FMT] = "%s: resume  ·  %s: select",
         [STR_PAUSE_CTRL_MOVE_FMT] = "Move / bases: %s",
         [STR_PAUSE_CTRL_ACTIONS_FMT] = "Action: %s  ·  Second: %s",
