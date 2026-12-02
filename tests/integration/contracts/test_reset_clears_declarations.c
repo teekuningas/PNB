@@ -2,7 +2,13 @@
 #include "test_helpers.h"
 #include "all_contracts.h"
 #include "game_reset.h"
+#include "game_setup.h"
+#include "game_screen.h"
+#include "client_input.h"
+#include "field.h"
 #include "world.h"
+#include <math.h>
+#include <string.h>
 
 /**
  * CONTRACT: a reset leaves no declared intent behind.
@@ -44,6 +50,145 @@ int test_reset_clears_declared_intent(void)
 
     ASSERT_EQ(CATCHING_ACTION_NONE, (int)match->catching_action.kind, "no throw survives a reset");
     ASSERT_EQ(0, match->catching_action.as.throw.powered, "no declared throw power survives");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    setup.game_mode = GAME_MODE_HOMERUN_CONTEST;
+    setup.team1 = 0;
+    setup.team2 = 1;
+    setup.team1_control = CONTROL_AI;
+    setup.team2_control = CONTROL_AI;
+    setup.half_innings_in_period = 4;
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        setup.team1_batting_order[i] = i;
+        setup.team2_batting_order[i] = i;
+    }
+
+    // 1. Out-of-range homerun_choice_count must clamp to MAX_HOMERUN_PAIRS without OOB write.
+    setup.homerun_choice_count = 99;
+    ctx->state->rules->scoreboard.period = 4;
+    initialize_game_from_menu(ctx->state, &setup, &ctx->seed);
+    ASSERT_EQ(
+        MAX_HOMERUN_PAIRS, ctx->state->rules->scoreboard.pair_count, "oversized homerun_choice_count clamps to max"
+    );
+
+    // 2. Partial count (e.g. 3 pairs even at period == 4) must clear trailing slots [3..4] to -1.
+    for (int i = 0; i < 2; i++) {
+        for (int j = 0; j < MAX_HOMERUN_PAIRS; j++) {
+            ctx->state->rules->scoreboard.teams[0].batter_runner_indices[i][j] = 7;
+            ctx->state->rules->scoreboard.teams[1].batter_runner_indices[i][j] = 7;
+        }
+    }
+    setup.homerun_choice_count = 3;
+    for (int j = 0; j < 3; j++) {
+        setup.homerun_choices1[0][j] = j;
+        setup.homerun_choices1[1][j] = j + 3;
+        setup.homerun_choices2[0][j] = j;
+        setup.homerun_choices2[1][j] = j + 3;
+    }
+    initialize_game_from_menu(ctx->state, &setup, &ctx->seed);
+    ASSERT_EQ(3, ctx->state->rules->scoreboard.pair_count, "pair_count matches clamped choice count");
+    ASSERT_EQ(-1, ctx->state->rules->scoreboard.teams[0].batter_runner_indices[0][3], "trailing slot 3 cleared");
+    ASSERT_EQ(-1, ctx->state->rules->scoreboard.teams[1].batter_runner_indices[1][4], "trailing slot 4 cleared");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_foul_reset_syncs_restored_runner_previous_location(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    setup_batter_at_home(ctx, 0);
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    place_runner_at_base(ctx, 2, BASE_SECOND, 0.0f);
+    place_runner_at_base(ctx, 3, BASE_THIRD, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+
+    reset_for_foul_play(m, field, r);
+
+    ASSERT_FLOAT_EQ(field->first_base_run.x, m->players[1].body.previous_location.x, 1e-5f, "1st runner prev_x synced");
+    ASSERT_FLOAT_EQ(field->first_base_run.z, m->players[1].body.previous_location.z, 1e-5f, "1st runner prev_z synced");
+    ASSERT_FLOAT_EQ(
+        field->second_base_run.x, m->players[2].body.previous_location.x, 1e-5f, "2nd runner prev_x synced"
+    );
+    ASSERT_FLOAT_EQ(
+        field->second_base_run.z, m->players[2].body.previous_location.z, 1e-5f, "2nd runner prev_z synced"
+    );
+    ASSERT_FLOAT_EQ(field->third_base_run.x, m->players[3].body.previous_location.x, 1e-5f, "3rd runner prev_x synced");
+    ASSERT_FLOAT_EQ(field->third_base_run.z, m->players[3].body.previous_location.z, 1e-5f, "3rd runner prev_z synced");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    st->rules->scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    st->rules->scoreboard.teams[1].control = CONTROL_PLAYER_2;
+
+    // Pollute client input, HUD, and camera before entering the game screen.
+    st->client_input->pitch_widget.meter = (InputWidget){.mode = WIDGET_DESCENT, .counter = 40, .counter_max = 100};
+    st->client_input->pitch_widget.power = 0.7f;
+    st->client_input->swing_widget.beat = SWING_BEAT_LOADED;
+    st->client_input->run_press_window[0] = 5;
+
+    HudState hud = {
+        .prev_catching_meter = 0.9f,
+        .curr_catching_meter = 0.9f,
+        .prev_swing_meter = 0.4f,
+        .curr_swing_meter = 0.4f,
+        .info_event = EVENT_OUT,
+        .info_event_timer = 12,
+        .pause_pointer = 1
+    };
+    CameraView camera = {0};
+    PlayerView players;
+    player_view_init(&players, st->match);
+    MenuInfo menu = {0};
+
+    st->change_screen = 1;
+    update_game_screen(st, &hud, &camera, &players, &menu);
+
+    ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "screen entry resets pitch widget");
+    ASSERT_EQ(SWING_BEAT_POWER, st->client_input->swing_widget.beat, "screen entry resets swing widget");
+    ASSERT_EQ(0, st->client_input->run_press_window[0], "screen entry resets run press windows");
+    ASSERT_EQ(EVENT_NONE, hud.info_event, "screen entry clears stale HUD announcement");
+    ASSERT_EQ(-1, hud.info_event_timer, "screen entry resets HUD announcement timer");
+    ASSERT_EQ(0, hud.pause_pointer, "screen entry resets pause pointer");
+    ASSERT_FLOAT_EQ(0.0f, hud.curr_catching_meter, 1e-5f, "screen entry resets catching meter");
+    ASSERT_FLOAT_EQ(-1.0f, hud.curr_swing_meter, 1e-5f, "screen entry clears swing meter sentinel");
+    // Camera must have snapped on entry rather than interpolating from origin (0,0,0) on Frame 1.
+    ASSERT(fabsf(camera.last_eye.z) > 5.0f, "entry frame snaps camera.last_eye to ball pose, not origin");
+    ASSERT(fabsf(camera.last_eye.y) > 1.0f, "entry frame snaps camera.last_eye.y above ground");
+
+    // Tick-side meter sampling advances prev -> curr once per tick while a real catching widget runs.
+    st->rules->scoreboard.teams[0].control = CONTROL_AI;
+    st->rules->scoreboard.teams[1].control = CONTROL_AI;
+    st->match->catching_action.kind = CATCHING_ACTION_THROWING;
+    st->match->catching_action.as.throw.target = BASE_FIRST;
+    st->client_input->throw_widget.meter = (InputWidget){.mode = WIDGET_CHARGE, .counter = 25, .counter_max = 100};
+    update_game_screen(st, &hud, &camera, &players, &menu);
+    ASSERT_FLOAT_EQ(0.0f, hud.prev_catching_meter, 1e-5f, "prev_catching_meter holds prior tick value");
+    ASSERT_FLOAT_EQ(0.25f, hud.curr_catching_meter, 1e-5f, "curr_catching_meter captures current tick value");
+
+    st->client_input->throw_widget.meter.counter = 50;
+    update_game_screen(st, &hud, &camera, &players, &menu);
+    ASSERT_FLOAT_EQ(0.25f, hud.prev_catching_meter, 1e-5f, "next tick shifts previous curr into prev");
+    ASSERT_FLOAT_EQ(0.50f, hud.curr_catching_meter, 1e-5f, "next tick samples updated curr");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

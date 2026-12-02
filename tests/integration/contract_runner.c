@@ -163,6 +163,21 @@ static void run_contract_tests(void)
     RUN_TEST(test_third_out_preserves_unresolved_regular_but_advances_on_simultaneous_conclusion);
     RUN_TEST(test_early_foul_reset_restores_batter_order_index_after_premature_first_arrival);
 
+    printf("\n--- Engine, Referee, AI, Reset & Screen Hardening ---\n");
+    RUN_TEST(test_ball_catch_stops_after_first_fielder_no_steal);
+    RUN_TEST(test_run_back_preserves_advancing_freely);
+    RUN_TEST(test_invalid_intent_kind_on_catching_channel_is_malformed);
+    RUN_TEST(test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff);
+    RUN_TEST(test_change_player_handles_empty_ranking_slots_and_clears_replacement_base);
+    RUN_TEST(test_normal_play_free_walk_offer_closes_on_end_of_inning);
+    RUN_TEST(test_pending_run_not_double_counted_on_same_tick_other_arrival);
+    RUN_TEST(test_immediate_run_after_non_fly_catch_without_ground_bounce);
+    RUN_TEST(test_free_walk_resolution_guards_status_scoring_and_ahead_safety);
+    RUN_TEST(test_tuplahaava_third_base_runner_out_when_ball_at_home);
+    RUN_TEST(test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots);
+    RUN_TEST(test_foul_reset_syncs_restored_runner_previous_location);
+    RUN_TEST(test_game_screen_entry_resets_client_input_hud_and_snaps_camera);
+
     printf("\n--- 4. State Validator Liveness & Menu State Machines ---\n");
     RUN_TEST(test_state_validator_rejects_every_resting_invariant_violation);
     RUN_TEST(test_period_summary_menu_transitions);

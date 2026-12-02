@@ -112,6 +112,9 @@ static RenderMesh select_player_mesh(const MatchSession* match, const PlayerAnim
         // Windup arc driven by the engine windup clock (timing dictates animation, never the reverse), in
         // three segments matching pitch_windup_total_frames: crouch down, power-scaled hold, then rise up.
         const CatchingAction* action = &match->catching_action;
+        if (action->kind != CATCHING_ACTION_PITCHING) {
+            return player_assets.stand_with_ball;
+        }
         int timer = action->timer;
         int crouch = pitch_windup_crouch_frames(action->as.pitch.power);
         if (timer < PITCH_WINDUP_DOWN_FRAMES) {
@@ -128,8 +131,11 @@ static RenderMesh select_player_mesh(const MatchSession* match, const PlayerAnim
         return player_assets.pitch_up[clamp_frame(anim_index, PITCH_UP_MAX)];
     case PLAYER_ANIM_THROW_WINDUP: {
         // Gather arc driven by the engine windup clock so both AI and human share one arc.
-        int f =
-            clamp_frame(match->catching_action.timer * THROW_LOAD_FRAMES / THROW_WINDUP_MAX_FRAMES, THROW_LOAD_FRAMES);
+        const CatchingAction* action = &match->catching_action;
+        if (action->kind != CATCHING_ACTION_THROWING) {
+            return player_assets.stand_with_ball;
+        }
+        int f = clamp_frame(action->timer * THROW_LOAD_FRAMES / THROW_WINDUP_MAX_FRAMES, THROW_LOAD_FRAMES);
         return player_assets.throw_load[f];
     }
     case PLAYER_ANIM_THROW_RELEASE:

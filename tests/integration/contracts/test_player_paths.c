@@ -266,3 +266,26 @@ int test_batter_retreat_restores_at_bat_and_validator_rejects_on_base_at_home(vo
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+int test_run_back_preserves_advancing_freely(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+    run_to_next_base(m, field, 1, BASE_FIRST);
+    m->players[1].batting.presence.state = PLAYER_STATE_ADVANCING_FREELY;
+
+    run_to_previous_base(m, field, 1, BASE_FIRST);
+
+    ASSERT_EQ(
+        PLAYER_STATE_ADVANCING_FREELY, m->players[1].batting.presence.state,
+        "RUN_BACK must never downgrade ADVANCING_FREELY to vulnerable RUNNING"
+    );
+    ASSERT_EQ(0, m->players[1].path.going_forward, "direction still switches backward");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

@@ -46,10 +46,13 @@ int test_fixture_homerun_contest_setup(void)
 int test_fixture_cup_final_super_inning_setup(void)
 {
     GameSetup setup;
+    memset(&setup, 0xA5, sizeof(setup));
     fixture_create_cup_final_super_inning(&setup, 0, 1, 0, 1);
 
     ASSERT_EQ(GAME_MODE_SUPER_INNING, setup.game_mode, "Should be super inning mode");
     ASSERT_EQ(4, setup.half_innings_in_period, "Should have 4 half-innings per period");
+    ASSERT_EQ(0, setup.homerun_choice_count, "Zero-init must clear homerun_choice_count");
+    ASSERT_EQ(0, setup.homerun_choices1[0][0], "Zero-init must clear homerun_choices1");
 
     return TEST_PASSED;
 }

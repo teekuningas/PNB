@@ -97,6 +97,8 @@ void fixture_create_cup_final_super_inning(
     GameSetup* gameSetup, int team1, int team2, int team1_control, int team2_control
 )
 {
+    memset(gameSetup, 0, sizeof(GameSetup));
+
     gameSetup->game_mode = GAME_MODE_SUPER_INNING;
     gameSetup->launch_type = GAME_LAUNCH_NEW;
     gameSetup->team1 = team1;

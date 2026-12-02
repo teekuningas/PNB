@@ -11,6 +11,8 @@
 #include "actualize.h"
 #include "actions/pitching_system.h"
 #include "actions/throwing_system.h"
+#include "ai/ai_controller.h"
+#include "ai/catching_ai.h"
 #include <string.h>
 
 /**
@@ -446,6 +448,76 @@ int test_a_late_beginning_changes_nothing(void)
     }
     capture(ctx, &late);
     ASSERT(identical(&clean, &late), "a late throw target is refused: no redirect once the body has turned");
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_invalid_intent_kind_on_catching_channel_is_malformed(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    initialize_referee_from_physical_state(ctx);
+
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = (IntentKind)999});
+    ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
+    ASSERT_EQ(
+        1, ctx->state->channels.catching.malformed,
+        "out-of-range IntentKind on catching channel must be flagged malformed"
+    );
+
+    ctx->state->channels.catching.malformed = 0;
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = (IntentKind)-1});
+    ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
+    ASSERT_EQ(
+        1, ctx->state->channels.catching.malformed, "negative IntentKind on catching channel must be flagged malformed"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    AIControllerState ai;
+    init_ai_controller(&ai, 0x12345u);
+
+    // 1. Missing pitcher post (baseman[0] == -1) with loose ball (-1) must not read players[-1].
+    setup_pitcher_ready(ctx);
+    int real_pitcher = m->fielding_posts.baseman[0];
+    m->fielding_posts.baseman[0] = -1;
+    m->ball.holder = -1;
+    IntentChannel ch = {0};
+    update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
+    ASSERT_EQ(-1, ai.batter_ready_timer, "missing pitcher post never starts batter_ready_timer");
+
+    // 2. Restore pitcher with ball: timer counts up, then a pickoff throw (ball leaves hand) resets it
+    // so the return throw cannot quick-pitch on arrival.
+    m->fielding_posts.baseman[0] = real_pitcher;
+    m->ball.holder = real_pitcher;
+    r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+    for (int t = 0; t < 100; t++) {
+        ch = (IntentChannel){0};
+        update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
+    }
+    ASSERT_EQ(100, ai.batter_ready_timer, "settle timer counts up while pitcher holds the ball");
+
+    // Simulate pickoff throw in flight while batter remains ready and pitch rights stay granted.
+    m->ball.holder = -1;
+    ch = (IntentChannel){0};
+    update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
+    ASSERT_EQ(-1, ai.batter_ready_timer, "ball leaving pitcher's hand resets batter_ready_timer");
+
+    // Return throw arrives in pitcher's hand: settle window restarts at 1 (no quick-pitch).
+    m->ball.holder = real_pitcher;
+    ch = (IntentChannel){0};
+    update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
+    ASSERT_EQ(1, ai.batter_ready_timer, "return throw restarts settle window from 1");
+    for (int i = 0; i < ch.count; i++) {
+        ASSERT(ch.message[i].kind != INTENT_PITCH_POWER, "no quick-pitch on the frame a return throw lands");
+    }
+
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

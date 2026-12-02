@@ -112,6 +112,7 @@ void check_if_ball_can_be_caught(MatchSession* match, int* play_sound_effect)
                         // and set ball's location to player's location (X, Z), but use proper held height (Y)
                         vec3_set_from_vector(&(match->ball.location), &(match->players[i].body.location));
                         match->ball.location.y = BALL_HEIGHT_WITH_PLAYER;
+                        break;
                     }
                 }
             }

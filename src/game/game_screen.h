@@ -20,17 +20,18 @@ typedef enum {
     PAUSE_ACTION_MAIN_MENU = 2,
 } PauseAction;
 
-// The HUD's own memory: where its markers were drawn last, for the render interpolator, the info
-// line's current message and how long it has been up, and the pause-overlay menu cursor. Client-local
-// render memory, owned by whoever runs the screen — never in the World, never on the wire, never
-// reached by the engine.
+// The HUD's own memory: tick-sampled meter endpoints for refresh-rate-independent render
+// interpolation, the info line's current message and how long it has been up, and the pause-overlay
+// menu cursor. Client-local render memory, owned by whoever runs the screen — never in the World,
+// never on the wire, never reached by the engine.
 typedef struct _HudState {
-    float last_meter_x; // the catching marker's previous position
-    // The batting marker's previous position. NEGATIVE means it was not drawn last frame — the batter's
-    // bar legitimately has no cursor between his two beats — and a marker that has just appeared has
-    // nothing to interpolate from, so it snaps instead of streaking across the bar from wherever the last
-    // one died.
-    float last_swing_meter_x;
+    float prev_catching_meter; // catching marker [0, 1] at previous tick
+    float curr_catching_meter; // catching marker [0, 1] at current tick
+    // Batting marker [0, 1] at previous/current ticks. NEGATIVE means no live cursor on that tick —
+    // the batter's bar legitimately has no cursor between his two beats — so a marker that has just
+    // appeared snaps instead of streaking across the bar from wherever the last one ended.
+    float prev_swing_meter;
+    float curr_swing_meter;
     GameEventType info_event; // the message on the info line
     int info_event_timer; // frames it has been up; -1 when the line is empty
     int pause_pointer; // 0 = Resume, 1 = Main menu
@@ -67,7 +68,7 @@ void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo
 );
 void draw_game_screen(
-    const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
+    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
 );
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates);

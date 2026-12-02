@@ -47,9 +47,13 @@ typedef struct {
 static GameScreenAssets screen_assets;
 
 static void draw_skybox(void);
-static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha);
+static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha);
 static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud);
+static void init_hud(HudState* hud);
+static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void init_camera(CameraView* camera);
+static void compute_camera_pose(const BallInfo* ballInfo, const HomeRunView* home_run, Vector3D* eye, Vector3D* target);
+static void snap_camera_to_ball(CameraView* camera, const BallInfo* ballInfo);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
 // The view's fixed parts: which way is up, where the skybox is seen from, and the light — a point so far
@@ -75,12 +79,7 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     screen_assets.pause_arrow = resource_manager_get_texture(rm, "data/textures/arrow.png");
 
     init_camera(camera);
-
-    hud->last_meter_x = 0;
-    hud->last_swing_meter_x = -1.0f; // nothing drawn yet — see the marker block
-    hud->info_event = EVENT_NONE;
-    hud->info_event_timer = -1;
-    hud->pause_pointer = 0;
+    init_hud(hud);
 
     result = init_immutable_world(stateInfo, rm);
     if (result != 0) {
@@ -162,33 +161,13 @@ void update_game_screen(
     // update camera
     camera->last_target = camera->target;
     camera->last_eye = camera->eye;
-    // we follow the ball with our camera
-    camera->target.x = ballInfo->location.x;
-    camera->target.y = ballInfo->location.y * 0.5f;
-    camera->target.z = ballInfo->location.z;
+    compute_camera_pose(ballInfo, &camera->home_run, &camera->eye, &camera->target);
 
-    // and our camera also moves a bit with the ball.
-
-    camera->eye.x = 0.1f * camera->target.x;
-    // if we are behind the homebase
-    if (ballInfo->location.z > HOME_RADIUS) {
-        camera->eye.y = camera->target.y - camera->target.z * 0.1f + 3.0f + 5.0f + (float)fabs(camera->target.x) / 3;
-        camera->eye.z = camera->target.z - 0.3f * camera->target.z + 12.0f + 15.0f + (float)fabs(camera->target.x) / 2;
-    }
-    // the normal mode
-    else if (camera->home_run.active == 0) {
-        camera->eye.y = camera->target.y - camera->target.z * 0.1f + 3.0f;
-        camera->eye.z = camera->target.z - 0.3f * camera->target.z + 12.0f;
-    }
-    // and a runner coming home from third base
-    else {
-        camera->eye.y = camera->target.y - camera->target.z * 0.1f + 3.0f + 5.0f;
-        camera->eye.z = camera->target.z - 0.3f * camera->target.z + 12.0f + 8.0f;
-    }
     if (update_game_frame(stateInfo, menuInfo)) {
         home_run_view_after_tick(&camera->home_run, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
+        hud_sample_meters(hud, stateInfo->client_input);
     }
 }
 
@@ -218,7 +197,7 @@ void hud_after_tick(HudState* hud, GameEventType* announcement)
 }
 
 void draw_game_screen(
-    const SceneView* scene, HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
+    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
 )
 {
     // While paused, freeze interpolation at the latest simulated tick so the field stays rock-solid
@@ -290,10 +269,9 @@ static void draw_hud_text_fit(const char* text, float x, float y, float max_widt
     print_text_2d(text, len, x, draw_y, fitted);
 }
 
-static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alpha)
+static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha)
 {
     const char* batter_name;
-    float meterX;
 
     // Layout constants across the 1920x80 bottom HUD strip (symmetric ~30px outer margins):
     //   [32..130]    Outs (X / XX / XXX)
@@ -478,12 +456,12 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
 
     // Meter Markers. The cursor value is in [0,1]; the marker travels the full bar so its edges sit flush
     // with the bar's left/right ends (no gap) — its travel range is (meter_w − marker_w), not meter_w.
+    // Endpoints are sampled once per 50 Hz tick in hud_sample_meters so high-refresh renders interpolate
+    // smoothly across the full tick without mutating HudState during draw.
     float marker_w = 5.0f;
     float marker_travel = meter_w - marker_w;
-    meterX = 0.16f * catching_widget_view(scene->input);
-
-    float field_marker_x = meter_screen_x + (alpha * meterX + (1 - alpha) * hud->last_meter_x) / 0.16f * marker_travel;
-    hud->last_meter_x = meterX;
+    float catching_pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
+    float field_marker_x = meter_screen_x + catching_pos * marker_travel;
 
     draw_texture_2d(screen_assets.catching_marker, field_marker_x, meter_y, marker_w, 40.0f);
 
@@ -495,16 +473,11 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
     // parked a marker at the bar's left edge whenever there was no cursor — including through the
     // whole wait between committing a power and the ball being released, where it sat next to the
     // committed mark meaning nothing.
-    if (swing.cursor_live) {
-        // No previous position means nothing to interpolate FROM: a marker that has just appeared
-        // would otherwise streak across the bar from wherever the last one died. -1 is the "not
-        // drawn last frame" sentinel, and it is why the marker can vanish and return cleanly.
-        float previous = (hud->last_swing_meter_x < 0.0f) ? swing.cursor : hud->last_swing_meter_x;
-        float swing_marker_x = meter_screen_x + (alpha * swing.cursor + (1 - alpha) * previous) * marker_travel;
-        hud->last_swing_meter_x = swing.cursor;
+    if (hud->curr_swing_meter >= 0.0f) {
+        float prev = (hud->prev_swing_meter < 0.0f) ? hud->curr_swing_meter : hud->prev_swing_meter;
+        float swing_pos = (float)(alpha * hud->curr_swing_meter + (1.0 - alpha) * prev);
+        float swing_marker_x = meter_screen_x + swing_pos * marker_travel;
         draw_texture_2d(screen_assets.batting_marker, swing_marker_x, meter_y, marker_w, 40.0f);
-    } else {
-        hud->last_swing_meter_x = -1.0f;
     }
 
     // Pitch dance — a SECOND catching-team marker. While the human aims (power already locked, the aim
@@ -572,7 +545,7 @@ static void draw_statistics_2d(const SceneView* scene, HudState* hud, double alp
                 base = BASE_SECOND;
             } else if (scene->match->players[index].batting.presence.base_id == BASE_THIRD) {
                 distance = HOME_LINE_Z - scene->field->third_base_run.z;
-                phase = (scene->match->players[index].body.location.z - scene->field->third_base.z) / distance;
+                phase = (scene->match->players[index].body.location.z - scene->field->third_base_run.z) / distance;
                 base = BASE_THIRD;
             } else if (scene->match->players[index].batting.presence.base_id == BASE_HOME_SCORED) {
                 phase = 0.0f;
@@ -694,21 +667,78 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
     draw_centered_text_fit(hint, center_x, card_y + card_h - 54.0f, card_w - 80.0f, 24.0f);
 }
 
+static void init_hud(HudState* hud)
+{
+    hud->prev_catching_meter = 0.0f;
+    hud->curr_catching_meter = 0.0f;
+    hud->prev_swing_meter = -1.0f;
+    hud->curr_swing_meter = -1.0f;
+    hud->info_event = EVENT_NONE;
+    hud->info_event_timer = -1;
+    hud->pause_pointer = 0;
+}
+
+static void hud_sample_meters(HudState* hud, const ClientInputState* input)
+{
+    hud->prev_catching_meter = hud->curr_catching_meter;
+    hud->curr_catching_meter = catching_widget_view(input);
+
+    SwingMeterView swing = swing_widget_view(&input->swing_widget);
+    if (swing.cursor_live) {
+        hud->prev_swing_meter = (hud->curr_swing_meter < 0.0f) ? swing.cursor : hud->curr_swing_meter;
+        hud->curr_swing_meter = swing.cursor;
+    } else {
+        hud->prev_swing_meter = -1.0f;
+        hud->curr_swing_meter = -1.0f;
+    }
+}
+
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera)
 {
     stateInfo->paused = 0;
-    hud->info_event_timer = -1;
-    hud->pause_pointer = 0;
-    // initialize cam
-    init_camera(camera);
+    stateInfo->announcement = EVENT_NONE;
+    stateInfo->tick_facts = (TickFacts){0};
+    init_client_input(stateInfo->client_input);
+    init_hud(hud);
     // Physical world + flow + team setup
     reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->team_data, stateInfo->rules);
+    // Snap camera directly to the reset ball pose so the first rendered frame never interpolates from origin
+    snap_camera_to_ball(camera, &stateInfo->match->ball);
     // Referee initialization (from-menu only — no state machine active, full clean slate)
     referee_reset_for_new_inning(
         &stateInfo->rules->referee, &stateInfo->rules->half_inning, &stateInfo->rules->between_pitch
     );
     // Scan physical world to establish initial legal tracking
     initialize_referee(stateInfo->match, &stateInfo->rules->scoreboard, &stateInfo->rules->referee);
+}
+
+static void compute_camera_pose(const BallInfo* ballInfo, const HomeRunView* home_run, Vector3D* eye, Vector3D* target)
+{
+    // Follow the ball with the camera
+    target->x = ballInfo->location.x;
+    target->y = ballInfo->location.y * 0.5f;
+    target->z = ballInfo->location.z;
+
+    // Move the eye with the ball, pulling back behind home or for a homeward run from third
+    eye->x = 0.1f * target->x;
+    if (ballInfo->location.z > HOME_RADIUS) {
+        eye->y = target->y - target->z * 0.1f + 3.0f + 5.0f + (float)fabs(target->x) / 3;
+        eye->z = target->z - 0.3f * target->z + 12.0f + 15.0f + (float)fabs(target->x) / 2;
+    } else if (home_run->active == 0) {
+        eye->y = target->y - target->z * 0.1f + 3.0f;
+        eye->z = target->z - 0.3f * target->z + 12.0f;
+    } else {
+        eye->y = target->y - target->z * 0.1f + 3.0f + 5.0f;
+        eye->z = target->z - 0.3f * target->z + 12.0f + 8.0f;
+    }
+}
+
+static void snap_camera_to_ball(CameraView* camera, const BallInfo* ballInfo)
+{
+    camera->home_run = (HomeRunView){.hold_ticks = -1};
+    compute_camera_pose(ballInfo, &camera->home_run, &camera->eye, &camera->target);
+    camera->last_eye = camera->eye;
+    camera->last_target = camera->target;
 }
 
 static void init_camera(CameraView* camera)

@@ -210,6 +210,13 @@ static int intent_belongs_to_batting_team(IntentKind kind)
            kind == INTENT_SWING_PASS;
 }
 
+static int intent_belongs_to_catching_team(IntentKind kind)
+{
+    return kind == INTENT_CHANGE_PLAYER || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
+           kind == INTENT_PITCH_POWER || kind == INTENT_PITCH_AIM || kind == INTENT_THROW_TARGET ||
+           kind == INTENT_THROW_POWER;
+}
+
 // The values that add to an action rather than begin one. They are asked last, once everything in the
 // channel that could begin an action has been asked, so their answer cannot depend on where they happen
 // to sit in the ring.
@@ -250,12 +257,13 @@ static void settle_catching_claims(IngestedCommands* out)
 
 static int message_is_malformed(const IntentMessage* message, int is_batting_channel)
 {
-    // A kindless message and a message on the wrong team's channel are the same class of thing:
-    // not a rule refusing an action, but a producer that is broken. Neither is "denied" — both
-    // fail the frame through the state validator, because a rule refusing you is ordinary play
-    // and a malformed message never is.
-    int belongs_to_batting = intent_belongs_to_batting_team(message->kind) ? 1 : 0;
-    if (message->kind == INTENT_NONE || belongs_to_batting != is_batting_channel) return 1;
+    // A kindless message, an unknown enum value, and a message on the wrong team's channel are the
+    // same class of thing: not a rule refusing an action, but a producer that is broken. Neither is
+    // "denied" — both fail the frame through the state validator, because a rule refusing you is
+    // ordinary play and a malformed message never is.
+    int belongs_to_channel = is_batting_channel ? intent_belongs_to_batting_team(message->kind)
+                                                : intent_belongs_to_catching_team(message->kind);
+    if (!belongs_to_channel) return 1;
     // A SELECT_BATTER naming somebody who is not on the batting side is the same class again: a
     // rule can refuse a player, but it cannot refuse a number that is not a player. Flagged here
     // rather than quietly denied in permit() — the two look identical from the outside and mean

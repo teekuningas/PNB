@@ -282,8 +282,8 @@ static void move_ranked_to_catch(MatchSession* match)
 
     for (i = 0; i < RANKED_FIELDERS_COUNT; i++) {
         int index = match->catching.chase_ranking[i];
-        // controlled player wont get the chance.
-        if (index != match->catching.controlled_fielder &&
+        // skip empty ranking slots; controlled player wont get the chance.
+        if (index >= 0 && index != match->catching.controlled_fielder &&
             match->players[index].fielding.replacement == REPLACEMENT_IDLE) {
             // if we are throwing ( towards a base ) we dont want the baseman there to start moving
             // as it would be nice that he is at the base when ball is caught if baserunner is going there.
@@ -323,14 +323,16 @@ void change_player(MatchSession* match)
             stop_movement(match->players, match->catching.controlled_fielder);
         }
 
-        if (match->catching.chase_ranking[match->catching.ranking_cursor] !=
-            -1) { // set control to new index from the array
+        if (match->catching.ranking_cursor >= 0 && match->catching.ranking_cursor < RANKED_FIELDERS_COUNT &&
+            match->catching.chase_ranking[match->catching.ranking_cursor] !=
+                -1) { // set control to new index from the array
             match->catching.controlled_fielder = match->catching.chase_ranking[match->catching.ranking_cursor];
             // and set him to run
             match->players[match->catching.controlled_fielder].motion.running = 1;
             // logic about coming back from replacement if controlled
             if (match->players[match->catching.controlled_fielder].fielding.replacement == REPLACEMENT_ACTIVE) {
                 match->players[match->catching.controlled_fielder].fielding.replacement = REPLACEMENT_IDLE;
+                match->players[match->catching.controlled_fielder].fielding.replacement_base = BASE_NONE;
             }
             // same for busy_catching.
             if (match->players[match->catching.controlled_fielder].fielding.busy_catching == 1) {

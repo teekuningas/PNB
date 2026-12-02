@@ -165,6 +165,21 @@ int test_regular_order_advances_on_turn_conclusion_not_entry(void);
 int test_third_out_preserves_unresolved_regular_but_advances_on_simultaneous_conclusion(void);
 int test_early_foul_reset_restores_batter_order_index_after_premature_first_arrival(void);
 
+// Engine, referee, AI, setup, reset & screen hardening contracts
+int test_ball_catch_stops_after_first_fielder_no_steal(void);
+int test_run_back_preserves_advancing_freely(void);
+int test_invalid_intent_kind_on_catching_channel_is_malformed(void);
+int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void);
+int test_change_player_handles_empty_ranking_slots_and_clears_replacement_base(void);
+int test_normal_play_free_walk_offer_closes_on_end_of_inning(void);
+int test_pending_run_not_double_counted_on_same_tick_other_arrival(void);
+int test_immediate_run_after_non_fly_catch_without_ground_bounce(void);
+int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void);
+int test_tuplahaava_third_base_runner_out_when_ball_at_home(void);
+int test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots(void);
+int test_foul_reset_syncs_restored_runner_previous_location(void);
+int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void);
+
 // Client/App: menu state-machine transitions & state-validator liveness
 int test_period_summary_menu_transitions(void);
 int test_front_menu_navigation_and_language_toggle(void);

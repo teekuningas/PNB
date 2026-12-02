@@ -185,3 +185,37 @@ int test_idle_fielder_returns_to_its_home_geometry(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+int test_change_player_handles_empty_ranking_slots_and_clears_replacement_base(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    initialize_referee_from_physical_state(ctx);
+
+    const int cover = m->fielding_posts.cover[BASE_SECOND];
+    m->ball.pitch_in_flight = 0;
+    m->catching.controlled_fielder = -1;
+    m->catching.ranking_cursor = -1;
+    change_player(m);
+    ASSERT_EQ(-1, m->catching.controlled_fielder, "out-of-range ranking_cursor is a safe no-op");
+
+    m->players[cover].fielding.replacement = REPLACEMENT_ACTIVE;
+    m->players[cover].fielding.replacement_base = BASE_SECOND;
+    m->catching.chase_ranking[0] = cover;
+    for (int i = 1; i < RANKED_FIELDERS_COUNT; i++) {
+        m->catching.chase_ranking[i] = -1;
+    }
+    m->catching.ranking_cursor = 0;
+
+    change_player(m);
+
+    ASSERT_EQ(cover, m->catching.controlled_fielder, "change_player selects the ranked cover fielder");
+    ASSERT_EQ(REPLACEMENT_IDLE, m->players[cover].fielding.replacement, "taking control cancels active replacement");
+    ASSERT_EQ(
+        BASE_NONE, m->players[cover].fielding.replacement_base,
+        "taking control clears replacement_base alongside replacement"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

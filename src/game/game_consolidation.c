@@ -317,28 +317,29 @@ static void handle_free_walk_offers(
     int ball_pitch_resolved
 )
 {
-    const int contest_play_ended =
-        (scoreboard->period >= 4 &&
-         (referee->next_pair_state != HR_PAIR_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE));
+    const int play_ended =
+        (referee->end_of_inning_state != END_INNING_STATE_NONE ||
+         (scoreboard->period >= 4 && referee->next_pair_state != HR_PAIR_STATE_NONE));
 
     // §26 / §8 entitlement is evaluated once on the exact tick a BALL resolves, against the physical
     // world enforce_legal_state has already reconciled with this tick's verdicts. If the entitled
     // player later advances on their own, the recorded base stays what the walk entitled them from.
     if (ball_pitch_resolved) {
-        if (scoreboard->period >= 4) {
-            match->free_walk = contest_play_ended ? (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE}
-                                                  : determine_contest_free_walk_entitlement(match, his->balls);
+        if (play_ended) {
+            match->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE};
+        } else if (scoreboard->period >= 4) {
+            match->free_walk = determine_contest_free_walk_entitlement(match, his->balls);
         } else {
             match->free_walk = determine_free_walk_entitlement(match, referee, his->balls);
         }
         match->offers.free_walk = (match->free_walk.runner != -1);
     } else if (match->offers.free_walk == 1) {
-        // Withdraw the open offer if the entitled runner leaves play (out, wounded, or scored) before
-        // answering, or if a contest pair/half-inning has ended. No -1 guard: an open offer always
-        // names a real player, asserted by state_validator.
+        // Withdraw the open offer if the entitled runner leaves play (out, wounded, scored, or idle)
+        // before answering, or if the half-inning / contest pair has ended. No -1 guard: an open
+        // offer always names a real player, asserted by state_validator.
         const PlayerUnitState state = match->players[match->free_walk.runner].batting.presence.state;
         if (state == PLAYER_STATE_WOUNDED || state == PLAYER_STATE_OUT || state == PLAYER_STATE_SCORED ||
-            contest_play_ended) {
+            state == PLAYER_STATE_IDLE || play_ended) {
             match->offers.free_walk = 0;
         }
     }

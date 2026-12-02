@@ -29,9 +29,10 @@ static void update_ai_pitching(
     // catching action is in progress, no pitch is already going, the batter has had a moment to
     // settle, and the fielders are home. The AI then DECLARES the pitch's two values directly — no
     // meter to puppeteer, no lock machine to mirror. The engine owns the windup + release.
-    if (match->ball.holder == pitcherIndex && match->players[pitcherIndex].fielding.near_home == 1 &&
-        halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED && match->catching_action.kind == CATCHING_ACTION_NONE &&
-        !match->ball.pitch_in_flight && aiController->batter_ready_timer > AI_PITCH_DELAY) {
+    if (pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
+        match->players[pitcherIndex].fielding.near_home == 1 && halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED &&
+        match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
+        aiController->batter_ready_timer > AI_PITCH_DELAY) {
 
         int i;
         int fielders_home = 1;
@@ -58,10 +59,11 @@ static void update_ai_pitching(
     }
 
     // batter_ready_timer: the AI's pre-pitch pause clock (counts up while the pitcher holds the ball
-    // with pitch rights granted and a ready batter; reset otherwise so a batter never gets quick-
-    // pitched on the frame the return throw lands).
-    const int canSettle = batter_stands_ready(&match->at_bat) && halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED;
-    if (canSettle && match->fielding_posts.baseman[0] == match->ball.holder && aiController->batter_ready_timer == -1) {
+    // with pitch rights granted and a ready batter; reset otherwise — including during a pickoff
+    // throw — so a batter never gets quick-pitched on the frame the return throw lands).
+    const int canSettle = pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
+                          batter_stands_ready(&match->at_bat) && halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED;
+    if (canSettle && aiController->batter_ready_timer == -1) {
         aiController->batter_ready_timer = 0;
     } else if (!canSettle) {
         aiController->batter_ready_timer = -1;

@@ -80,16 +80,20 @@ void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positi
                     prepare_batter(match);
                 }
 
-                // 6. Restore Physical Locations for field runners
+                // 6. Restore Physical Locations for field runners (sync previous_location so
+                // render interpolation does not streak from the home circle on the first frame)
                 if (match->players[j].batting.presence.base_id == BASE_FIRST) {
                     match->players[j].body.location.x = field_positions->first_base_run.x;
                     match->players[j].body.location.z = field_positions->first_base_run.z;
+                    match->players[j].body.previous_location = match->players[j].body.location;
                 } else if (match->players[j].batting.presence.base_id == BASE_SECOND) {
                     match->players[j].body.location.x = field_positions->second_base_run.x;
                     match->players[j].body.location.z = field_positions->second_base_run.z;
+                    match->players[j].body.previous_location = match->players[j].body.location;
                 } else if (match->players[j].batting.presence.base_id == BASE_THIRD) {
                     match->players[j].body.location.x = field_positions->third_base_run.x;
                     match->players[j].body.location.z = field_positions->third_base_run.z;
+                    match->players[j].body.previous_location = match->players[j].body.location;
                 }
             } else {
                 // Restore OUT/SCORED/WOUNDED so enforcement does not start their exit again.

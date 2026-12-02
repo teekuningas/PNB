@@ -236,7 +236,13 @@ static unsigned long long run_once(unsigned int seed)
 // pesäpallo lineup profiles (40/41=81 and 46/42=88), which intentionally alters batter/runner stats
 // in this sim; all 28 AI-quality bands hold without modification (batters reaching 1st 260, runs 29,
 // joker at-bats 20.90%) alongside 18 whole matches and world-only replays.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x9ee746b5c19b5a23ULL
+//
+// Re-recorded 2026-12-02 deliberately after Pre-1.5 Session 2 fixed catching_ai.c's canSettle guard
+// (requiring ball.holder == pitcherIndex so pickoff throws and ball recoveries reset
+// batter_ready_timer instead of quick-pitching on arrival). All 28 AI-quality bands (contact 91.62%,
+// 1st 242, 3rd 54, runs 26, outs 216, koppi 11.43%), 120 half-inning seeds, 18 whole matches
+// (957,036 frames), and world-only replays pass cleanly.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x441ab09947a60df2ULL
 
 int test_ai_vs_ai_determinism(void)
 {

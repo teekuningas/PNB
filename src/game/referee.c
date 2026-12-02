@@ -666,6 +666,11 @@ static void update_force_outs(
     }
 }
 
+static int ball_is_at_target_base(BaseID target, int ballAtBase)
+{
+    return base_to_int_index(target) == ballAtBase || (target == BASE_HOME_SCORED && ballAtBase == 0);
+}
+
 static void update_tuplahaava_logic(
     const MatchSession* game, const Scoreboard* scoreboard, RefereeState* referee, HalfInningState* halfInningState,
     int ballAtBase, GameEventType* announcement
@@ -692,8 +697,8 @@ static void update_tuplahaava_logic(
                  player->batting.presence.state == PLAYER_STATE_LEADING);
 
             if (is_in_between && ballAtBase != -1) {
-                // Exception 2: Ball at NEXT base -> OUT
-                if (base_to_int_index(next) == ballAtBase) {
+                // Exception 2: Ball at NEXT base (including home for 3rd -> HOME_SCORED) -> OUT
+                if (ball_is_at_target_base(next, ballAtBase)) {
                     referee->batting_players[i].status = PLAYER_STATUS_OUT;
                     record_out_capped(halfInningState, scoreboard, announcement); // §28: never a spurious 4th
                     referee->batting_players[i].current_safety_base = BASE_NONE; // Clear source safety
@@ -726,7 +731,7 @@ static void update_tuplahaava_logic(
 
             if (is_in_between && ballAtBase != -1) {
                 // Ball at NEXT base -> OUT
-                if (base_to_int_index(next) == ballAtBase || (next == BASE_HOME_SCORED && ballAtBase == 0)) {
+                if (ball_is_at_target_base(next, ballAtBase)) {
                     referee->batting_players[i].status = PLAYER_STATUS_OUT;
                     record_out_capped(halfInningState, scoreboard, announcement); // §12(1): never a spurious 4th
                     referee->batting_players[i].current_safety_base = BASE_NONE;
@@ -797,8 +802,7 @@ static void update_runs(
     if (game->events.player_arrived_at_base) {
 
         int isBallInAir = (betweenPitchState->catch_has_been_made == 0 && betweenPitchState->has_ball_hit_ground == 0);
-        int isCatchPending =
-            (betweenPitchState->catch_has_been_made == 1 && referee->wounding_evaluation_finished == 0);
+        int isCatchPending = (referee->wounding_evaluation_active == 1);
 
         // Case A: Pending Run (Ball in Air OR Catch Evaluation Active)
         // Don't mark new pending runs if end-of-inning or contest pair end has been decided
@@ -817,7 +821,7 @@ static void update_runs(
                         betweenPitchState->bat_outcome == BAT_OUTCOME_HIT
                     );
 
-                    if (regularRun) {
+                    if (regularRun && !referee->batting_players[i].has_scored) {
                         referee->batting_players[i].has_pending_run = 1;
                     }
                     if (runOfHonor) {
@@ -848,11 +852,14 @@ static void update_runs(
                         betweenPitchState->bat_outcome == BAT_OUTCOME_HIT
                     );
 
-                    if (regularRun) {
+                    // Skip players whose run is already pending (resolve_pending_runs resolves them
+                    // right after this stage) or already scored, preventing same-tick double-counts.
+                    if (regularRun && !referee->batting_players[i].has_scored &&
+                        !referee->batting_players[i].has_pending_run) {
                         award_run(scoreboard, halfInningState, announcement);
 
                         referee->batting_players[i].has_scored = 1;
-                    } else if (runOfHonor) {
+                    } else if (runOfHonor && !referee->batting_players[i].has_pending_run_of_honor) {
                         award_run(scoreboard, halfInningState, announcement);
 
                         referee->batting_players[i].run_of_honor_scored = 1;
@@ -989,6 +996,12 @@ static int update_free_walk_resolution(
         BaseID sourceBase = freeWalk->from;
         int contest_pair_resolved = 0;
 
+        // Guard against same-tick status/scoring races: if this runner was already called OUT,
+        // WOUNDED, or SCORED earlier in this tick, they cannot claim the walk or double-score.
+        if (referee->batting_players[i].status != PLAYER_STATUS_ACTIVE || referee->batting_players[i].has_scored) {
+            return 0;
+        }
+
         if (scoreboard->period >= 4) {
             // §8 (Kotiutuskilpailu): accepting the 2-wrong free walk scores the 3rd-base runner
             // and ends the pair immediately (3 wrong pitches is resolved directly on pitch landing).
@@ -1005,10 +1018,18 @@ static int update_free_walk_resolution(
             // Normal Game Logic (§26: do NOT reset balls — every subsequent wrong pitch to the
             // same batter grants another free walk; balls resets on batter_entered / inning end).
             if (sourceBase != BASE_THIRD) {
-                // Advance to next base
+                // Advance to next base without downgrading a runner who already holds safety further ahead.
                 BaseID targetBase = base_get_next(sourceBase);
-                referee->batting_players[i].base_at_pitch_start = targetBase;
-                referee->batting_players[i].current_safety_base = targetBase;
+                if (targetBase != BASE_NONE &&
+                    base_cmp(referee->batting_players[i].current_safety_base, targetBase) < 0) {
+                    referee->batting_players[i].base_at_pitch_start = targetBase;
+                    referee->batting_players[i].current_safety_base = targetBase;
+                    for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
+                        if (j != i && referee->batting_players[j].current_safety_base == targetBase) {
+                            referee->batting_players[j].current_safety_base = BASE_NONE;
+                        }
+                    }
+                }
             } else {
                 // Score from 3rd base — no physical run, player is removed by enforceLegalState
                 referee->batting_players[i].base_at_pitch_start = BASE_HOME_SCORED;
@@ -1048,28 +1069,30 @@ static void resolve_pending_runs(
             // SAFE HIT: Cash In all pending runs
             for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
                 if (referee->batting_players[i].has_pending_run) {
-                    // Award Regular Run
-                    award_run(scoreboard, halfInningState, announcement);
-
-                    referee->batting_players[i].has_scored = 1;
+                    if (!referee->batting_players[i].has_scored) {
+                        // Award Regular Run
+                        award_run(scoreboard, halfInningState, announcement);
+                        referee->batting_players[i].has_scored = 1;
+                    }
                     referee->batting_players[i].has_pending_run = 0;
                 }
                 if (referee->batting_players[i].has_pending_run_of_honor) {
-                    // Award Run of Honor
-                    award_run(scoreboard, halfInningState, announcement);
-
-                    referee->batting_players[i].run_of_honor_scored = 1;
-                    referee->batting_players[i].has_pending_run_of_honor = 0;
-                    // §8 (Kotiutuskilpailu): no tuplajuoksu — batter leaves 3rd immediately.
-                    // §42 (normal play): if an overtaken runner already displaced this batter off 3rd while the
-                    // ball was still in flight, retire them cleanly to the home side now that the
-                    // run of honor is confirmed.
-                    if (scoreboard->period >= 4) {
-                        referee->batting_players[i].has_scored = 1;
-                        referee->batting_players[i].current_safety_base = BASE_NONE;
-                    } else if (referee->batting_players[i].current_safety_base != BASE_THIRD) {
-                        referee->batting_players[i].has_scored = 1;
+                    if (!referee->batting_players[i].run_of_honor_scored) {
+                        // Award Run of Honor
+                        award_run(scoreboard, halfInningState, announcement);
+                        referee->batting_players[i].run_of_honor_scored = 1;
+                        // §8 (Kotiutuskilpailu): no tuplajuoksu — batter leaves 3rd immediately.
+                        // §42 (normal play): if an overtaken runner already displaced this batter off 3rd while the
+                        // ball was still in flight, retire them cleanly to the home side now that the
+                        // run of honor is confirmed.
+                        if (scoreboard->period >= 4) {
+                            referee->batting_players[i].has_scored = 1;
+                            referee->batting_players[i].current_safety_base = BASE_NONE;
+                        } else if (referee->batting_players[i].current_safety_base != BASE_THIRD) {
+                            referee->batting_players[i].has_scored = 1;
+                        }
                     }
+                    referee->batting_players[i].has_pending_run_of_honor = 0;
                 }
             }
 
@@ -1084,15 +1107,13 @@ static void resolve_pending_runs(
 
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             if (referee->batting_players[i].has_pending_run) {
-                // Only award run if player was NOT wounded by the catch
-                if (referee->batting_players[i].status < PLAYER_STATUS_WOUND_MARKED) {
+                // Only award run if player was NOT wounded by the catch and has not already scored
+                if (referee->batting_players[i].status < PLAYER_STATUS_WOUND_MARKED &&
+                    !referee->batting_players[i].has_scored) {
                     // Award Regular Run
                     award_run(scoreboard, halfInningState, announcement);
 
                     referee->batting_players[i].has_scored = 1;
-                } else {
-                    // Player was wounded despite arriving (e.g. didn't escape in time logically?)
-                    // Run voided.
                 }
                 referee->batting_players[i].has_pending_run = 0;
             }

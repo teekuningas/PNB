@@ -134,9 +134,11 @@ void run_to_previous_base(MatchSession* match, const FieldPositions* field_posit
         match->runner_commitments.armed[base] = 0;
         // we arent going forward
         match->players[index].path.going_forward = 0;
-        // set state to running, BUT only if we aren't already WOUNDED or OUT
+        // set state to running, BUT only if we aren't already WOUNDED, OUT, or ADVANCING_FREELY
+        // (which are terminal/override states that must not be downgraded)
         if (match->players[index].batting.presence.state != PLAYER_STATE_WOUNDED &&
-            match->players[index].batting.presence.state != PLAYER_STATE_OUT) {
+            match->players[index].batting.presence.state != PLAYER_STATE_OUT &&
+            match->players[index].batting.presence.state != PLAYER_STATE_ADVANCING_FREELY) {
             match->players[index].batting.presence.state = PLAYER_STATE_RUNNING;
         }
         // and run_to_target can handle the rest

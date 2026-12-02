@@ -281,6 +281,23 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
     printf("Applying fixture: %s\n", request->name);
     GameSetup game_setup;
 
+    if (request->team1 < 0 || request->team1 >= state_info->num_teams || request->team2 < 0 ||
+        request->team2 >= state_info->num_teams) {
+        printf(
+            "Invalid fixture team index (team1=%d, team2=%d, available=0..%d)\n", request->team1, request->team2,
+            state_info->num_teams - 1
+        );
+        return -1;
+    }
+    if (request->team1_control < CONTROL_PLAYER_1 || request->team1_control > CONTROL_AI ||
+        request->team2_control < CONTROL_PLAYER_1 || request->team2_control > CONTROL_AI) {
+        printf(
+            "Invalid fixture control mode (control1=%d, control2=%d, expected 0..2)\n", request->team1_control,
+            request->team2_control
+        );
+        return -1;
+    }
+
     if (strcmp(request->name, "super-inning") == 0) {
         fixture_create_super_inning(
             &game_setup, request->team1, request->team2, request->team1_control, request->team2_control

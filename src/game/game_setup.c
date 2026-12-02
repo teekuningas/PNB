@@ -23,9 +23,15 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
         init_ai_controller(stateInfo->ai_controller, rng_split(rng_seed));
     }
 
-    // Set teams and controls for all game modes
-    stateInfo->rules->scoreboard.teams[0].value = gameSetup->team1 + 1;
-    stateInfo->rules->scoreboard.teams[1].value = gameSetup->team2 + 1;
+    // Set teams and controls for all game modes (clamped defensively when roster count is known)
+    int team1 = gameSetup->team1;
+    int team2 = gameSetup->team2;
+    if (stateInfo->num_teams > 0) {
+        if (team1 < 0 || team1 >= stateInfo->num_teams) team1 = 0;
+        if (team2 < 0 || team2 >= stateInfo->num_teams) team2 = (stateInfo->num_teams > 1) ? 1 : 0;
+    }
+    stateInfo->rules->scoreboard.teams[0].value = team1 + 1;
+    stateInfo->rules->scoreboard.teams[1].value = team2 + 1;
     stateInfo->rules->scoreboard.teams[0].control = gameSetup->team1_control;
     stateInfo->rules->scoreboard.teams[1].control = gameSetup->team2_control;
     stateInfo->rules->scoreboard.half_innings_in_period = gameSetup->half_innings_in_period;
@@ -72,16 +78,16 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
 
     if (gameSetup->game_mode == GAME_MODE_HOMERUN_CONTEST) {
         int half = gameSetup->homerun_choice_count;
+        if (half < 0) half = 0;
+        if (half > MAX_HOMERUN_PAIRS) half = MAX_HOMERUN_PAIRS;
         for (int i = 0; i < 2; i++) {
             for (int j = 0; j < half; j++) {
                 stateInfo->rules->scoreboard.teams[0].batter_runner_indices[i][j] = gameSetup->homerun_choices1[i][j];
                 stateInfo->rules->scoreboard.teams[1].batter_runner_indices[i][j] = gameSetup->homerun_choices2[i][j];
             }
-            if (stateInfo->rules->scoreboard.period > 4) {
-                for (int j = half; j < MAX_HOMERUN_PAIRS; j++) {
-                    stateInfo->rules->scoreboard.teams[0].batter_runner_indices[i][j] = -1;
-                    stateInfo->rules->scoreboard.teams[1].batter_runner_indices[i][j] = -1;
-                }
+            for (int j = half; j < MAX_HOMERUN_PAIRS; j++) {
+                stateInfo->rules->scoreboard.teams[0].batter_runner_indices[i][j] = -1;
+                stateInfo->rules->scoreboard.teams[1].batter_runner_indices[i][j] = -1;
             }
         }
         stateInfo->rules->scoreboard.pair_count = half;

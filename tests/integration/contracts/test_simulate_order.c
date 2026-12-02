@@ -142,3 +142,44 @@ int test_a_fielder_walking_into_reach_catches_on_the_next_tick(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+int test_ball_catch_stops_after_first_fielder_no_steal(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    initialize_referee_from_physical_state(ctx);
+
+    Vector3D ball = hang_ball_in_open_field(m);
+    int first = free_fielder(m, -1);
+    int second = free_fielder(m, first);
+    ASSERT_TRUE(first != -1 && second != -1 && first < second, "two distinct ordered free fielders exist");
+
+    // Place both fielders directly on top of the loose batted ball so both are within CATCH_DISTANCE.
+    for (int idx = 0; idx < 2; idx++) {
+        int f = (idx == 0) ? first : second;
+        m->players[f].body.location = (Vector3D){ball.x, BALL_HEIGHT_WITH_PLAYER, ball.z};
+        m->players[f].body.previous_location = m->players[f].body.location;
+        m->players[f].motion.moving = 0;
+        m->players[f].fielding.near_home = 0;
+        m->players[f].events = (PlayerActivityEvents){0};
+    }
+    m->ball.released_by = -1;
+    m->ball.catch_delay_ticks = 0;
+
+    simulate_one_tick(ctx);
+
+    ASSERT_EQ(first, m->ball.holder, "only the first fielder in reach catches; the loop must break without a steal");
+    ASSERT_EQ(first, m->catching.controlled_fielder, "control belongs to the actual catcher");
+    ASSERT_EQ(
+        PLAYER_ACTIVITY_BALL_CAUGHT, m->players[first].events.latest,
+        "first catcher keeps BALL_CAUGHT rather than getting cancelled by a same-tick steal"
+    );
+    ASSERT(
+        m->players[second].events.latest != PLAYER_ACTIVITY_BALL_CAUGHT &&
+            m->players[second].events.started != PLAYER_ACTIVITY_BALL_CAUGHT,
+        "second fielder must not record a duplicate catch on the same tick"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
