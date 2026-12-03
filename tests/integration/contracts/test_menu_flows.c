@@ -666,6 +666,7 @@ int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
 
     // 2P Hutunkeitto: advance to grip adjustment
     memset(&setup, 0, sizeof(setup));
+    setup.hutunkeitto_winner = -1; // no slot: the toss must write its winner
     init_hutunkeitto_state(&st);
     KeyStates empty = {0};
     for (int f = 0; f < 100 && st.phase < HUTUNKEITTO_GRIP; f++) {
@@ -707,6 +708,77 @@ int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
     MenuStage next = update_hutunkeitto_menu(&st, &confirm, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(MENU_STAGE_GO_TO_GAME, (int)next, "confirming winner choice launches match");
     ASSERT_EQ(1, setup.plays_first, "confirmed team choice written to setup.plays_first");
+    ASSERT_EQ(winner_pad == CONTROL_PLAYER_1 ? 0 : 1, setup.hutunkeitto_winner, "the toss's winner is remembered");
 
+    return TEST_PASSED;
+}
+
+// §11: the opening toss's winner chooses the super inning's batting side, with no new toss. The match
+// remembers the winner from its launch; before a super inning the dispatcher opens Hutunkeitto straight
+// at the choice, and only the winner's pad (or the winner's AI) may make it.
+int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    unsigned int rng = 4321u;
+
+    // A new match remembers who won its toss.
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    setup.launch_type = GAME_LAUNCH_NEW;
+    setup.game_mode = GAME_MODE_NORMAL;
+    setup.team2 = 1;
+    setup.half_innings_in_period = 2;
+    setup.hutunkeitto_winner = 1;
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        setup.team1_batting_order[i] = i;
+        setup.team2_batting_order[i] = i;
+    }
+    launch_game_from_menu(ctx->state, &setup, &rng);
+    ASSERT_EQ(1, ctx->state->rules->scoreboard.hutunkeitto_winner, "the match keeps its toss winner");
+    ctx->state->change_screen = 0; // the game screen consumes the launch; the periods are played out
+
+    // Before the super inning, team 2's batting order hands over to Hutunkeitto: no toss, team 2 chooses.
+    MenuData menu_data;
+    memset(&menu_data, 0, sizeof(menu_data));
+    MenuInfo menu_info = {.mode = MENU_ENTRY_SUPER_INNING};
+    menu_data.stage = MENU_STAGE_BATTING_ORDER_2;
+    menu_data.pending_game_setup.team1_control = CONTROL_PLAYER_1;
+    menu_data.pending_game_setup.team2_control = CONTROL_PLAYER_2;
+    init_batting_order_state(&menu_data.batting_order, 1, CONTROL_PLAYER_2, ctx->state, NULL);
+    KeyStates ks = release_key(1, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)menu_data.stage, "the super inning's batting orders lead to the choice");
+    const HutunkeittoState* hk = &menu_data.hutunkeitto;
+    ASSERT_EQ(HUTUNKEITTO_CHOICE, hk->phase, "no new toss: the super inning opens at the choice");
+    ASSERT_EQ(0, hk->toss_held, "no bat is gripped before a super inning");
+    ASSERT_EQ(1, hk->chooser, "the opening toss's winner chooses");
+
+    // The loser's pad cannot choose; the winner's can.
+    ks = release_key(0, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)menu_data.stage, "the toss's loser cannot make the choice");
+    ks = release_key(1, KEY_RIGHT);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(1, menu_data.hutunkeitto.pointer, "the winner moves the choice");
+    ks = release_key(1, KEY_2);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    ASSERT_EQ(1, ctx->state->rules->scoreboard.plays_first, "the winner's choice decides who bats first");
+    ASSERT_EQ(1, ctx->state->rules->scoreboard.hutunkeitto_winner, "the super inning does not change the winner");
+
+    // An AI winner fields first, as it does after a toss.
+    HutunkeittoState ai_choice;
+    GameSetup ai_setup;
+    memset(&ai_setup, 0, sizeof(ai_setup));
+    init_hutunkeitto_winner_choice(&ai_choice, 0);
+    KeyStates empty;
+    memset(&empty, 0, sizeof(empty));
+    ASSERT_EQ(
+        MENU_STAGE_GO_TO_GAME,
+        (int)update_hutunkeitto_menu(&ai_choice, &empty, CONTROL_AI, CONTROL_PLAYER_1, &ai_setup, &rng),
+        "an AI winner decides at once"
+    );
+    ASSERT_EQ(1, ai_setup.plays_first, "an AI winner (team 1) fields first, so team 2 bats first");
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

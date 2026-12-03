@@ -9,6 +9,8 @@
 #include "render.h"
 
 void init_hutunkeitto_state(HutunkeittoState* state);
+// §11: before a super inning the opening toss's winner chooses again, without a new toss.
+void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot);
 
 MenuStage update_hutunkeitto_menu(
     HutunkeittoState* state, const KeyStates* keyStates, TeamControlMode team1_control, TeamControlMode team2_control,

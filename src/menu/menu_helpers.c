@@ -58,8 +58,8 @@ void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, uns
         break;
     case GAME_LAUNCH_RETURN_SUPER_INNING:
         // Resume the game in the super inning the referee already set up (period
-        // and run totals preserved). Only the new batting orders and the
-        // leading-off team (decided fresh by hutunkeitto) are applied.
+        // and run totals preserved). Only the new batting orders and the leading-off
+        // team (chosen by the opening hutunkeitto's winner, §11) are applied.
         apply_batting_orders(stateInfo, gameSetup);
         stateInfo->rules->scoreboard.plays_first = gameSetup->plays_first;
         return_to_game(stateInfo);

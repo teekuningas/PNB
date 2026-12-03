@@ -47,6 +47,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_HUTUNKEITTO_WHO_BATS_FIRST] = "Kumpi aloittaa sisällä?",
             [STR_HUTUNKEITTO_GRIP_HINT_FMT] = "%s / %s: säädä otetta  ·  %s: valmis",
             [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: valitse joukkue  ·  %s: vahvista",
+            [STR_HUTUNKEITTO_WINNER_CHOOSES_FMT] = "%s voitti ottelun alun hutunkeiton ja valitsee.",
 
             [STR_GAME_OVER_TEAM_WINS_FMT] = "%s voitti!",
             [STR_GAME_OVER_MATCHUP_FMT] = "%s  -  %s",
@@ -224,6 +225,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_HUTUNKEITTO_WHO_BATS_FIRST] = "Who bats first?",
         [STR_HUTUNKEITTO_GRIP_HINT_FMT] = "%s / %s: adjust grip  ·  %s: ready",
         [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: choose team  ·  %s: confirm",
+        [STR_HUTUNKEITTO_WINNER_CHOOSES_FMT] = "%s won the opening hutunkeitto and chooses.",
 
         [STR_GAME_OVER_TEAM_WINS_FMT] = "%s wins!",
         [STR_GAME_OVER_MATCHUP_FMT] = "%s  -  %s",

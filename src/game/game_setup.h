@@ -26,6 +26,7 @@ typedef struct GameSetup {
     TeamControlMode team2_control;
     int half_innings_in_period;
     int plays_first;
+    int hutunkeitto_winner; // team slot (0 or 1) whose captain won the opening hutunkeitto
     int team1_batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
     int team2_batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
     int homerun_choices1[2][MAX_HOMERUN_PAIRS];

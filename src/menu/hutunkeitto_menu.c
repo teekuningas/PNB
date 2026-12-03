@@ -43,8 +43,18 @@ void init_hutunkeitto_state(HutunkeittoState* state)
     state->left_scale_count = 0;
     state->right_scale_count = 0;
     state->plays_first = 0;
+    state->chooser = 0;
+    state->toss_held = 1;
     state->pointer = 0;
     state->rem = 2;
+}
+
+void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot)
+{
+    init_hutunkeitto_state(state);
+    state->toss_held = 0;
+    state->chooser = (winner_slot == 1) ? 1 : 0;
+    state->phase = HUTUNKEITTO_CHOICE;
 }
 
 MenuStage update_hutunkeitto_menu(
@@ -152,6 +162,7 @@ MenuStage update_hutunkeitto_menu(
         if (state->bat_timer < 50) {
             state->bat_timer += 1;
         } else {
+            state->chooser = (state->turn_count % 2 == 0) ? 0 : 1;
             state->phase = HUTUNKEITTO_CHOICE;
         }
         if (state->turn_count % 2 == 0) {
@@ -163,7 +174,8 @@ MenuStage update_hutunkeitto_menu(
         }
         state->hands_z = 1.0f - (float)state->bat_timer * MOVING_AWAY_SPEED / 2.0f;
     } else if (state->phase == HUTUNKEITTO_CHOICE) {
-        int control = (state->turn_count % 2 == 0) ? team1_control : team2_control;
+        const TeamControlMode control = (state->chooser == 0) ? team1_control : team2_control;
+        gameSetup->hutunkeitto_winner = state->chooser;
         if (!team_is_ai(control)) {
             if (keyStates->released[control][KEY_2]) {
                 state->plays_first = (state->pointer == 0) ? 0 : 1;
@@ -176,7 +188,7 @@ MenuStage update_hutunkeitto_menu(
             }
         } else {
             // AI always selects to field first
-            state->plays_first = (state->turn_count % 2 == 0) ? 1 : 0;
+            state->plays_first = (state->chooser == 0) ? 1 : 0;
             gameSetup->plays_first = state->plays_first;
             return MENU_STAGE_GO_TO_GAME;
         }
@@ -184,14 +196,11 @@ MenuStage update_hutunkeitto_menu(
     return MENU_STAGE_HUTUNKEITTO;
 }
 
-void draw_hutunkeitto_menu(
-    const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
-    TeamControlMode team2_control, const RenderState* rs, ResourceManager* rm
+// The opening toss in 3D: the bat, the referee's striped hand and both captains' hands.
+static void draw_hutunkeitto_toss_3d(
+    const HutunkeittoState* state, const MatchTeams* teams, const RenderState* rs, ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
-    draw_menu_layout_2d(rm);
-
     render_clear_depth();
     begin_3d_render(rs);
     render_set_3d_camera((Vector3D){0.0f, 2.3f, 0.0f}, (Vector3D){0.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, -1.0f});
@@ -266,6 +275,19 @@ void draw_hutunkeitto_menu(
         rx_neg
     );
     render_draw_mesh(hand_model, ref_tex, ref_mat, RENDER_SHADING_LIT);
+}
+
+void draw_hutunkeitto_menu(
+    const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
+    TeamControlMode team2_control, const RenderState* rs, ResourceManager* rm
+)
+{
+    begin_2d_render(rs);
+    draw_menu_layout_2d(rm);
+
+    if (state->toss_held) {
+        draw_hutunkeitto_toss_3d(state, teams, rs, rm);
+    }
 
     // 2D UI
     begin_2d_render(rs);
@@ -338,13 +360,24 @@ void draw_hutunkeitto_menu(
             i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f, title_size,
             TEXT_ALIGN_CENTER
         );
+        if (!state->toss_held) {
+            // Before a super inning nobody grips the bat: say whose choice it is and why (§11).
+            char chooser_line[160];
+            snprintf(
+                chooser_line, sizeof(chooser_line), i18n_get(STR_HUTUNKEITTO_WINNER_CHOOSES_FMT),
+                state->chooser == 0 ? team1_label : team2_label
+            );
+            draw_text_2d_fit(
+                chooser_line, center_x, VIRTUAL_HEIGHT * 0.46f, VIRTUAL_WIDTH - 120.0f, 30.0f, TEXT_ALIGN_CENTER
+            );
+        }
 
         float arrow_x = (state->pointer == 0) ? menu_arrow_x_for_centered(team1_x, team1_label, team_size, 24.0f)
                                               : menu_arrow_x_for_centered(team2_x, team2_label, team_size, 24.0f);
         float arrow_y = team_y - (arrow_size - team_size) * 0.5f;
         draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
-        TeamControlMode control = (state->turn_count % 2 == 0) ? team1_control : team2_control;
+        TeamControlMode control = (state->chooser == 0) ? team1_control : team2_control;
         if (!team_is_ai(control)) {
             const PadBindings* pad = &bindings->pads[(control == CONTROL_PLAYER_2) ? 1 : 0];
             char hint[192];

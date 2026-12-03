@@ -194,6 +194,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods);
     RUN_TEST(test_game_over_resets_menu_mode_for_second_match_and_cup);
     RUN_TEST(test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice);
+    RUN_TEST(test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner);
 }
 
 int main(int argc, char* argv[])

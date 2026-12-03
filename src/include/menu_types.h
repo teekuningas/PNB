@@ -80,8 +80,9 @@ typedef struct {
     int num_teams;
 } TeamSelectionState;
 
-// Hutunkeitto (§11): the referee tosses the bat, the two captains take it hand over hand, and the one
-// whose hand ends on top chooses who bats first.
+// Hutunkeitto (§11): at the start of the match the referee tosses the bat, the two captains take it hand
+// over hand, and the one whose hand ends on top chooses who bats first. The same captain chooses again
+// before a super inning, without a new toss; the second period needs no choice (the sides swap).
 typedef enum {
     HUTUNKEITTO_TOSS, // the drop length is drawn
     HUTUNKEITTO_BAT_FALLING, // the bat falls from the referee's hand
@@ -112,6 +113,8 @@ typedef struct {
     int left_scale_count;
     int right_scale_count;
     int plays_first;
+    int chooser; // team slot (0 or 1) whose captain chooses the batting side
+    int toss_held; // 1: the opening toss is played out; 0: the super inning's choice, made without a toss
     int pointer;
     int rem;
 } HutunkeittoState;

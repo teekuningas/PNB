@@ -40,6 +40,7 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
         stateInfo->rules->scoreboard.inning = 0;
         stateInfo->rules->scoreboard.period = 0;
         stateInfo->rules->scoreboard.plays_first = gameSetup->plays_first;
+        stateInfo->rules->scoreboard.hutunkeitto_winner = gameSetup->hutunkeitto_winner;
         for (int i = 0; i < 2; i++) {
             stateInfo->rules->scoreboard.teams[i].runs = 0;
             stateInfo->rules->scoreboard.teams[i].period0_runs = 0;
@@ -53,18 +54,13 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
         stateInfo->rules->scoreboard.plays_first = gameSetup->plays_first;
     }
 
-    // Initialize batter_order for ALL game modes.
-    // CRITICAL: batter_order defines the jersey numbers (1-9 for regulars, 0 for jokers)
-    // via initialize_inning_permanent_player_information() in game_reset.c.
+    // Initialize batter_order for ALL game modes. Every period and the super inning start the order
+    // from its first place (§8, §27). batter_order[0..8] are the regulars (JOKER_REGULAR) and
+    // batter_order[9..11] the jokers (JOKER_AVAILABLE), set per half-inning in game_reset.c; the
+    // number the HUD shows for a regular is his place here (game_screen.c, hud_figures).
     //
-    // In GAME_MODE_HOMERUN_CONTEST:
-    //   - batter_order is NOT used to determine who bats (that uses batter_runner_indices)
-    //   - BUT it IS used to assign jersey numbers and joker status
-    //   - Players keep their jersey numbers from the super inning
-    //   - For test fixtures starting directly in homerun contest, we use default [0,1,2,...,11]
-    //
-    // batter_order[0..8]  → players who get jerseys 1-9 (JOKER_REGULAR)
-    // batter_order[9..11] → players who get jersey 0 (JOKER_AVAILABLE)
+    // In GAME_MODE_HOMERUN_CONTEST, who bats comes from batter_runner_indices instead; fixtures that
+    // start directly in the contest use the default order [0,1,2,...,11].
     stateInfo->rules->scoreboard.teams[0].batter_order_index = 0;
     stateInfo->rules->scoreboard.teams[1].batter_order_index = 0;
     memcpy(

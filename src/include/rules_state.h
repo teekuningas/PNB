@@ -209,6 +209,7 @@ typedef struct _Scoreboard {
     GamePeriodMode mode; // NEW field for Milestone 7
     int pair_count;
     int plays_first;
+    int hutunkeitto_winner; // §11: team slot whose captain won the opening toss; chooses the super inning's side
     int is_cup_game;
 } Scoreboard;
 

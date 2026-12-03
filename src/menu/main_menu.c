@@ -23,6 +23,17 @@
 #include "input.h"
 #include "player_utils.h"
 
+// §11: the match opens with a hutunkeitto toss; before a super inning its winner chooses the batting
+// side again, without a new toss.
+static void start_hutunkeitto(HutunkeittoState* hutunkeitto, MenuMode mode, const Scoreboard* scoreboard)
+{
+    if (mode == MENU_ENTRY_SUPER_INNING) {
+        init_hutunkeitto_winner_choice(hutunkeitto, scoreboard->hutunkeitto_winner);
+    } else {
+        init_hutunkeitto_state(hutunkeitto);
+    }
+}
+
 int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 {
     menuInfo->mode = MENU_ENTRY_NORMAL;
@@ -110,7 +121,7 @@ void update_main_menu(
                     menuData->pending_game_setup.team2_control, stateInfo, saved_order
                 );
             } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
-                init_hutunkeitto_state(&menuData->hutunkeitto);
+                start_hutunkeitto(&menuData->hutunkeitto, menuInfo->mode, &stateInfo->rules->scoreboard);
             }
         }
         menuData->stage = next_stage;
@@ -122,7 +133,7 @@ void update_main_menu(
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_HUTUNKEITTO) {
-                init_hutunkeitto_state(&menuData->hutunkeitto);
+                start_hutunkeitto(&menuData->hutunkeitto, menuInfo->mode, &stateInfo->rules->scoreboard);
             }
             if (next_stage == MENU_STAGE_GO_TO_GAME) {
                 if (menuInfo->mode == MENU_ENTRY_INTER_PERIOD || menuInfo->mode == MENU_ENTRY_SUPER_INNING) {

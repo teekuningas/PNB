@@ -84,6 +84,7 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->scoreboard.mode);
     RULE_VALUE(r->scoreboard.pair_count);
     RULE_VALUE(r->scoreboard.plays_first);
+    RULE_VALUE(r->scoreboard.hutunkeitto_winner);
     RULE_VALUE(r->scoreboard.is_cup_game);
 #undef RULE_VALUE
     return h;
