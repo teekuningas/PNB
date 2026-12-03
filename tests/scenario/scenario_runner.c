@@ -14,6 +14,7 @@ static void run_scenario_tests(void)
     RUN_TEST(test_normal_walkoff_run_announces_decisive_run_and_walks_to_home_circle);
     RUN_TEST(test_batter_forced_out_at_first);
     RUN_TEST(test_fly_ball_runner_wounded);
+    RUN_TEST(test_koppi_held_two_bases_ahead_wounds_the_arriving_runner);
     RUN_TEST(test_runner_chain_reaction_no_catch);
     RUN_TEST(test_fly_ball_double_wound);
     RUN_TEST(test_fly_ball_double_wound_late_arrival);

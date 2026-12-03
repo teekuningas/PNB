@@ -5,6 +5,7 @@ int test_runner_scores_from_third(void);
 int test_normal_walkoff_run_announces_decisive_run_and_walks_to_home_circle(void);
 int test_batter_forced_out_at_first(void);
 int test_fly_ball_runner_wounded(void);
+int test_koppi_held_two_bases_ahead_wounds_the_arriving_runner(void); // §36: no burn from a ball two bases ahead
 int test_runner_chain_reaction_no_catch(void);
 int test_fly_ball_double_wound(void);
 int test_fly_ball_double_wound_late_arrival(void);

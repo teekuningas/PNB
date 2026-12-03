@@ -622,6 +622,14 @@ static void update_force_outs(
                 referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) {
                 continue;
             }
+            // §36: a koppi-doomed runner's fate is update_tuplahaava_logic's alone — burnt if the ball
+            // beats him to his next base, wounded when he reaches it. Judged here as well, he was burnt on
+            // the very frame he arrived (no safety is granted to a doomed runner) by a ball held one base
+            // further on, before that logic could wound him.
+            if (referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING ||
+                referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE) {
+                continue;
+            }
             if (referee->batting_players[i].has_pending_run_of_honor &&
                 referee->batting_players[i].current_safety_base == BASE_NONE) {
                 continue;
