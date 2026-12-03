@@ -35,7 +35,8 @@ jobs:
         run: |
           set -euo pipefail
           TAG="${GITHUB_REF_NAME}"
-          rm -rf PNB "PNB-${TAG}.zip"
+          # No `rm -rf PNB` here: under MSYS2, a missing `PNB` resolves to `PNB.exe`
+          # and deletes the binary just built. The runner's checkout is always fresh.
           mkdir -p PNB
           cp ./PNB.exe PNB/
           cp ./LICENSE ./COPYING ./README.md PNB/
