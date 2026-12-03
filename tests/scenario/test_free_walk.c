@@ -485,3 +485,83 @@ int test_free_walk_preserves_balls_for_consecutive_wrong_pitches(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// §26 / §39: every wrong pitch after the second re-entitles the lead runner, and a runner who has
+// accepted a walk counts as already on its end base, though he must still touch it. The walk is
+// re-offered here while the runner is still between 1st and 2nd, and a further pitch is released
+// before he arrives: he must walk on from 2nd to 3rd, touching 2nd, protected all the way, and the
+// pitch-start snapshot must not take back the 3rd base the walk already gave him.
+int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    GameRulesState* r = st->rules;
+
+    const int runner = 0;
+    const int batter = 1;
+    place_runner_at_base(ctx, runner, BASE_FIRST, 0.0f);
+    setup_batter_at_home(ctx, batter);
+    setup_pitcher_ready(ctx);
+    initialize_referee_from_physical_state(ctx);
+    simulate_frames(ctx, 2);
+
+    for (int wrong = 1; wrong <= 2; wrong++) {
+        ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: wrong pitch must release and resolve");
+    }
+    ASSERT_EQ(BASE_FIRST, m->free_walk.from, "2nd wrong pitch offers the walk from 1st");
+    intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
+    simulate_frames(ctx, 1);
+
+    // The 3rd wrong pitch, straight away: the runner is still on his way to 2nd when it resolves.
+    ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: 3rd wrong pitch must release and resolve");
+    ASSERT_EQ(BASE_FIRST, m->players[runner].batting.presence.base_id, "setup: runner has not reached 2nd yet");
+    ASSERT_EQ(1, m->offers.free_walk, "§26: the 3rd wrong pitch re-offers the walk");
+    ASSERT_EQ(runner, m->free_walk.runner, "the walking runner is still the lead runner");
+    ASSERT_EQ(BASE_SECOND, m->free_walk.from, "§39: the walk starts from the base the last walk gave him");
+
+    intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(BASE_THIRD, r->referee.batting_players[runner].current_safety_base, "accepting gives him 3rd");
+
+    // A strike, released before he reaches 2nd: the pitch-start snapshot must keep 3rd. The batter's walk
+    // back to the plate outlasts a runner's leg, so this runner is a slow one, just setting off from 1st.
+    m->players[runner].body.location = st->field_positions->first_base;
+    m->players[runner].attributes.speed = 0;
+    give_ball_to_pitcher(ctx);
+    m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
+    for (int w = 0; w < 400; w++) {
+        if (pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
+        simulate_frames(ctx, 1);
+    }
+    intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.4f}});
+    intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {0.0f}});
+    int released_en_route = 0;
+    for (int f = 0; f < 160 && !m->ball.pitch_in_flight; f++) {
+        simulate_frames(ctx, 1);
+        if (m->ball.pitch_in_flight && m->players[runner].batting.presence.base_id == BASE_FIRST) released_en_route = 1;
+    }
+    ASSERT_EQ(1, released_en_route, "setup: the next pitch leaves the hand before he reaches 2nd");
+    ASSERT_EQ(BASE_THIRD, r->referee.batting_players[runner].current_safety_base, "§39: a pitch start keeps 3rd");
+
+    // He runs on: touches 2nd, walks on to 3rd, and is never out or wounded on the way.
+    int touched_second = 0, settled_on_third = 0;
+    for (int f = 0; f < 900 && !settled_on_third; f++) {
+        simulate_frames(ctx, 1);
+        const BattingPresence p = m->players[runner].batting.presence;
+        ASSERT_TRUE(p.state != PLAYER_STATE_OUT && p.state != PLAYER_STATE_WOUNDED, "a walking runner is protected");
+        if (p.base_id == BASE_SECOND) {
+            touched_second = 1;
+            if (p.state != PLAYER_STATE_ON_BASE) {
+                ASSERT_EQ(PLAYER_STATE_ADVANCING_FREELY, p.state, "the onward leg is still a free walk");
+            }
+        }
+        settled_on_third = (p.base_id == BASE_THIRD && p.state == PLAYER_STATE_ON_BASE);
+    }
+    ASSERT_EQ(1, touched_second, "§39: he touches 2nd on the way");
+    ASSERT_EQ(1, settled_on_third, "he walks on to 3rd");
+    ASSERT_EQ(BASE_THIRD, r->referee.batting_players[runner].current_safety_base, "and is safe there");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

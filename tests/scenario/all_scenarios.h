@@ -22,6 +22,7 @@ int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(
 int test_free_walk_preserves_balls_for_consecutive_wrong_pitches(
     void
 ); // §26 — accepting 2-wrong walk keeps balls so 3rd wrong pitch walks again
+int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void); // §26/§39 — walk re-offered en route
 int test_run_of_honor(void); // §42 Kunniajuoksu (Run of Honor)
 int test_run_arrival_before_ball_lands(void); // Regression test for "Lost Run" bug
 int test_run_arrival_before_catch(void); // Pending run voided by catch

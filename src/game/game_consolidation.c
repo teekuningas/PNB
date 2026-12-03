@@ -162,6 +162,11 @@ static int enforce_legal_state(
                     // Player is physically at (or retreating to) a base where they legally have no safety.
                     // They must run forward.
                     run_to_next_base(match, field_positions, i, physBase);
+                    // Only a §26 walk puts a runner's safety ahead of his body: one accepted while he was
+                    // still on his way. Having touched this base (§39), he walks on, still protected.
+                    if (base_cmp(referee->batting_players[i].current_safety_base, physBase) > 0) {
+                        match->players[i].batting.presence.state = PLAYER_STATE_ADVANCING_FREELY;
+                    }
                 }
             }
         }
@@ -430,7 +435,8 @@ static void populate_game_conclusion(GameConclusion* game_conclusion, const Scor
 // with base_id == BASE_HOME) is a valid candidate — get_active_batter_index only finds AT_BAT, while
 // state_validator separately forbids a settled PLAYER_STATE_ON_BASE at BASE_HOME.
 //
-// Lead runner wins (highest base_id, tie-broken by base_at_pitch_start, then off-plate ahead of
+// A runner advancing on an accepted walk is placed on the walk's end base (§39), not where his body is.
+// Lead runner wins (highest base, tie-broken by base_at_pitch_start, then off-plate ahead of
 // AT_BAT at home). Under §26, an empty field (lead candidate at BASE_HOME) grants a walk on 1 wrong
 // pitch; any field runner (BASE_FIRST..BASE_THIRD) requires 2+.
 static FreeWalkEntitlement
@@ -441,14 +447,19 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
 
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         const BattingPresence presence = match->players[i].batting.presence;
-        if (!base_is_index(presence.base_id)) continue;
+        // §39: a runner who has accepted a walk already stands, legally, on the base it gave him, even
+        // while his body is still on the way there; the next walk starts from that base.
+        const BaseID base = presence.state == PLAYER_STATE_ADVANCING_FREELY
+                                ? referee->batting_players[i].current_safety_base
+                                : presence.base_id;
+        if (!base_is_index(base)) continue;
         if (presence.state == PLAYER_STATE_WOUNDED || presence.state == PLAYER_STATE_OUT ||
             presence.state == PLAYER_STATE_SCORED || presence.state == PLAYER_STATE_IDLE) {
             continue;
         }
 
         const BaseID start_base = referee->batting_players[i].base_at_pitch_start;
-        const int cmp = base_cmp(presence.base_id, best.from);
+        const int cmp = base_cmp(base, best.from);
         int takes_lead = 0;
         if (cmp > 0) {
             takes_lead = 1;
@@ -456,7 +467,7 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
             const int start_cmp = base_cmp(start_base, best_start);
             if (start_cmp > 0) {
                 takes_lead = 1;
-            } else if (start_cmp == 0 && presence.base_id == BASE_HOME && presence.state != PLAYER_STATE_AT_BAT &&
+            } else if (start_cmp == 0 && base == BASE_HOME && presence.state != PLAYER_STATE_AT_BAT &&
                        match->players[best.runner].batting.presence.state == PLAYER_STATE_AT_BAT) {
                 takes_lead = 1;
             }
@@ -464,7 +475,7 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
 
         if (takes_lead) {
             best.runner = i;
-            best.from = presence.base_id;
+            best.from = base;
             best_start = start_base;
         }
     }

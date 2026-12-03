@@ -163,13 +163,17 @@ static void update_initialization_events(
                 int base = base_to_int_index(baseId);
 
                 // Special case: Player is advancing freely.
-                // Their "pitch start" base is effectively the destination they are guaranteed to reach.
+                // Their "pitch start" base is effectively the destination they are guaranteed to reach:
+                // the next base, or further if a walk accepted on the way already gave them more (§39).
                 if (game->players[index].batting.presence.state == PLAYER_STATE_ADVANCING_FREELY) {
                     BaseID destBase;
                     if (baseId == BASE_THIRD)
                         destBase = BASE_HOME_SCORED;
                     else
                         destBase = base_get_next(baseId);
+                    if (base_cmp(referee->batting_players[index].current_safety_base, destBase) > 0) {
+                        destBase = referee->batting_players[index].current_safety_base;
+                    }
 
                     referee->batting_players[index].base_at_pitch_start = destBase;
                     referee->batting_players[index].current_safety_base = destBase;
@@ -510,7 +514,10 @@ static void update_safety_status(const MatchSession* game, RefereeState* referee
              referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING ||
              referee->batting_players[i].status == PLAYER_STATUS_WOUND_PENDING_DOUBLE);
 
-        if (!isWounded) {
+        // A runner whose accepted walk already carried him past this base keeps the walk's base (§39):
+        // only a walk puts safety ahead of the body, and enforce_legal_state sends him on to it.
+        const int walk_carries_further = base_cmp(referee->batting_players[i].current_safety_base, physicalBase) > 0;
+        if (!isWounded && !walk_carries_further) {
             referee->batting_players[i].current_safety_base = physicalBase;
         }
 
