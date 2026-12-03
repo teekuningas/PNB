@@ -96,7 +96,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_CUP_EMPTY_SLOT] = "Tyhjä paikka",
             [STR_CUP_CHAMPION_TITLE] = "MEILLÄ ON MESTARI!",
             [STR_CUP_CREDITS] = "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
-                                "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN JA MUUT...",
+                                "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI JA MUUT...",
 
             [STR_HELP_PAGE_HINT_FMT] = "Sivu %d / %d  ·  %s / %s: vaihda sivua  ·  %s: valikko",
             [STR_HELP_CONTROLS_TITLE] = "Näppäimet",
@@ -274,7 +274,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_CUP_EMPTY_SLOT] = "Empty slot",
         [STR_CUP_CHAMPION_TITLE] = "WE HAVE A CHAMPION!",
         [STR_CUP_CREDITS] = "SPECIAL THANKS TO JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
-                            "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN AND OTHERS...",
+                            "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI AND OTHERS...",
 
         [STR_HELP_PAGE_HINT_FMT] = "Page %d / %d  ·  %s / %s: change page  ·  %s: menu",
         [STR_HELP_CONTROLS_TITLE] = "Controls",
