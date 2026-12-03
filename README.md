@@ -2,9 +2,11 @@
 
 Suomalaista pesäpalloa tietokoneella vuodesta 2013. Pelissä voi pelata yksittäisiä otteluita tekoälyä tai toista pelaajaa vastaan samalla näppäimistöllä. Pelissä on myös turnausmoodi.
 
+**Pelaa selaimessa: <https://teekuningas.github.io/PNB/>**
+
 ## Pelaaminen
 
-- **Windows:** Lataa uusin julkaisu tämän GitHub-sivun **Releases**-osiosta, pura paketti ja käynnistä `PNB.exe`.
+- **Windows:** Lataa [uusin julkaisu](https://github.com/teekuningas/PNB/releases/latest), pura paketti ja käynnistä `PNB.exe`.
 - **Linux / NixOS (Nix flakes):** Aja suoraan komennolla `nix run github:teekuningas/PNB` tai asenna pysyvästi komennolla `nix profile install github:teekuningas/PNB` (käynnistyy komennolla `pnb`).
 
 Pelin päävalikon **Ohjeet**-osiosta löydät ohjeet lyömiseen, etenemiseen, syöttämiseen ja ulkopeliin.
@@ -29,9 +31,11 @@ Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kun
 
 PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game, in development since 2013. Play single matches against the AI or a friend on the same keyboard, or enter an 8-team Cup tournament. The interface is available in Finnish and English.
 
+**Play in your browser: <https://teekuningas.github.io/PNB/>**
+
 ### Playing
 
-- **Windows:** Download the latest build from the **Releases** section on GitHub (`https://github.com/teekuningas/PNB`), unzip it, and run `PNB.exe`.
+- **Windows:** Download the [latest release](https://github.com/teekuningas/PNB/releases/latest), unzip it, and run `PNB.exe`.
 - **Linux / NixOS (Nix flakes):** Run directly with `nix run github:teekuningas/PNB`, or install into your profile with `nix profile install github:teekuningas/PNB` (then run `pnb`).
 
 Full instructions for batting, running, pitching, and fielding are built into the **Help** menu.
