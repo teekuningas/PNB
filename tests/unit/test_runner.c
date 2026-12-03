@@ -121,6 +121,12 @@ int main(int argc, char* argv[])
     RUN_TEST(test_cup_day_progression_best_of_three);
     RUN_TEST(test_cup_team_ratings_and_weighted_simulation);
     RUN_TEST(test_cup_hardening_and_unbiased_roll);
+    RUN_TEST(test_cup_finish_day_simulates_only_other_matches_and_advances);
+
+    // Match phase and on-screen labels
+    RUN_TEST(test_match_phase_decodes_periods_super_inning_and_contest_rounds);
+    RUN_TEST(test_match_phase_names_in_both_languages);
+    RUN_TEST(test_team_label_names_the_club_and_numbers_only_a_mirror_match);
 
     // Batting Physics tests
     RUN_TEST(test_pitch_frame_time);

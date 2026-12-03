@@ -1,4 +1,7 @@
-IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -isystem ./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer -I./tests/unit -I./tests/integration -I./tests/sim -I./tests/scripted
+# Include path and object list shared by all builds
+include objects.mk
+
+IDIR = $(SRC_IDIR) -I./tests/unit -I./tests/integration -I./tests/sim -I./tests/scripted
 CC=gcc
 CFLAGS=$(IDIR) -O2 -Wall
 SRC_WARNFLAGS = -Wextra -Wmissing-prototypes
@@ -8,11 +11,8 @@ SRC_WARNFLAGS = -Wextra -Wmissing-prototypes
 # lines (test, scenario_runner, ...) where -MMD would drop a stray .d in the repo
 # root. Only the per-object -c rules below add DEPFLAGS.
 DEPFLAGS = -MMD -MP
-LFLAGS = -lglfw -lGLEW -lX11 -lGL -lm -lpthread -ldl
+LFLAGS = -lglfw -lGLEW -lGL -lm -lpthread -ldl
 ODIR=obj
-
-# Object list shared by all builds
-include objects.mk
 
 # Shared test infrastructure (used by both scenario and contract tests)
 _OBJ_TEST_INFRA = tests/integration/fixtures.o tests/integration/scenario_builder.o
@@ -114,7 +114,7 @@ OBJ_SIM      = $(patsubst %,$(ODIR)/int/%,$(_OBJ_COMMON) $(_OBJ_TEST_INFRA) $(_O
 OBJ_SCRIPTED = $(patsubst %,$(ODIR)/int/%,$(_OBJ_COMMON) $(_OBJ_TEST_INFRA) $(_OBJ_SCRIPTED))
 
 # Unit test objects (No OpenGL; pure leaf modules only — no referee/state_validator baggage)
-_TEST_OBJ = core/fixtures.o core/rng.o core/vector_math.o core/mat4.o core/field_layout.o core/text_layout.o core/i18n.o core/key_config.o core/input.o core/platform.o core/loadobj.o core/tiny_xml.o core/fill_player_data.o cup/cup.o physics/ball_physics.o physics/collision.o game/actions_pure/batting_physics.o game/actions_pure/pitching_physics.o game/actions_pure/swing_geometry.o game/ai_pure/batting_ai_strategy.o game/ai_pure/catching_ai_strategy.o game/ai_pure/pitching_ai_strategy.o game/rules_pure/rules_outs.o game/rules_pure/rules_runs.o game/rules_pure/rules_strikes.o game/rules_pure/base_logic.o game/rules_pure/base_control.o game/rules_pure/player_utils.o game/rules_pure/scoring_helpers.o game/rules_pure/rules_side_change.o game/rules_pure/rules_batting_order.o game/rules_pure/rules_resolution.o game/rules_pure/rules_pitch_rights.o tests/unit/test_cup_logic.o tests/unit/test_batting_physics.o tests/unit/test_swing_geometry.o tests/unit/test_pitching_physics.o tests/unit/test_ball_physics.o tests/unit/test_field_layout.o tests/unit/test_vector_math.o tests/unit/test_mat4.o tests/unit/test_batting_ai_strategy.o tests/unit/test_catching_ai_strategy.o tests/unit/test_pitching_ai_strategy.o tests/unit/test_rules_outs.o tests/unit/test_rules_runs.o tests/unit/test_rules_strikes.o tests/unit/test_rules_side_change.o tests/unit/test_rules_batting_order.o tests/unit/test_rules_resolution.o tests/unit/test_rules_pitch_rights.o tests/unit/test_base_logic.o tests/unit/test_collision.o tests/unit/test_base_control.o tests/unit/test_player_utils.o tests/unit/test_scoring_helpers.o tests/unit/test_rng.o tests/unit/test_text_and_i18n.o tests/unit/test_key_config.o tests/unit/test_tiny_xml.o tests/unit/test_input_and_loaders.o
+_TEST_OBJ = core/fixtures.o core/rng.o core/vector_math.o core/mat4.o core/field_layout.o core/text_layout.o core/i18n.o core/match_labels.o core/key_config.o core/input.o core/platform.o core/loadobj.o core/tiny_xml.o core/fill_player_data.o cup/cup.o physics/ball_physics.o physics/collision.o game/actions_pure/batting_physics.o game/actions_pure/pitching_physics.o game/actions_pure/swing_geometry.o game/ai_pure/batting_ai_strategy.o game/ai_pure/catching_ai_strategy.o game/ai_pure/pitching_ai_strategy.o game/rules_pure/rules_outs.o game/rules_pure/rules_runs.o game/rules_pure/rules_strikes.o game/rules_pure/base_logic.o game/rules_pure/base_control.o game/rules_pure/player_utils.o game/rules_pure/scoring_helpers.o game/rules_pure/rules_side_change.o game/rules_pure/rules_batting_order.o game/rules_pure/rules_resolution.o game/rules_pure/rules_pitch_rights.o game/rules_pure/match_phase.o tests/unit/test_cup_logic.o tests/unit/test_match_phase_and_labels.o tests/unit/test_batting_physics.o tests/unit/test_swing_geometry.o tests/unit/test_pitching_physics.o tests/unit/test_ball_physics.o tests/unit/test_field_layout.o tests/unit/test_vector_math.o tests/unit/test_mat4.o tests/unit/test_batting_ai_strategy.o tests/unit/test_catching_ai_strategy.o tests/unit/test_pitching_ai_strategy.o tests/unit/test_rules_outs.o tests/unit/test_rules_runs.o tests/unit/test_rules_strikes.o tests/unit/test_rules_side_change.o tests/unit/test_rules_batting_order.o tests/unit/test_rules_resolution.o tests/unit/test_rules_pitch_rights.o tests/unit/test_base_logic.o tests/unit/test_collision.o tests/unit/test_base_control.o tests/unit/test_player_utils.o tests/unit/test_scoring_helpers.o tests/unit/test_rng.o tests/unit/test_text_and_i18n.o tests/unit/test_key_config.o tests/unit/test_tiny_xml.o tests/unit/test_input_and_loaders.o
 TEST_OBJ = $(patsubst %,$(ODIR)/unit/%,$(_TEST_OBJ))
 
 # Generic rules for each build type
@@ -211,7 +211,7 @@ guardrails:
 # this — only the whole link can. The prerequisites are the same object lists the five
 # tiers link, so make itself guarantees the measurement is never taken from a stale
 # obj/; the cost of that is a build, which is why this row rides with `make check`
-# instead of with the six-second sweep.
+# instead of with the quicker compile-only sweep.
 .PHONY: dead_exports
 dead_exports: $(OBJ_MAIN) $(OBJ_SCENARIO) $(OBJ_CONTRACT) $(OBJ_SIM) $(OBJ_SCRIPTED) $(TEST_OBJ)
 	@./tools/dead_exports.sh $^

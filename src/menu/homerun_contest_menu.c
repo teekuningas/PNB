@@ -10,7 +10,9 @@
 #include "menu_helpers.h"
 #include "player_utils.h"
 
-void init_homerun_contest_state(HomerunContestState* state, int team_index, int player_control, int choiceCount)
+void init_homerun_contest_state(
+    HomerunContestState* state, int team_index, TeamControlMode player_control, int choiceCount
+)
 {
     state->team_index = team_index;
     state->player_control = player_control;
@@ -137,13 +139,13 @@ MenuStage update_homerun_contest_menu(
 }
 
 void draw_homerun_contest_menu(
-    const HomerunContestState* state, const RenderState* rs, ResourceManager* rm, const TeamData* teams
+    const HomerunContestState* state, int slot, const MatchTeams* teams, const RenderState* rs, ResourceManager* rm
 )
 {
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
-    if (state->player_control == 2) return;
+    if (team_is_ai(state->player_control)) return;
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.05f;
@@ -166,9 +168,10 @@ void draw_homerun_contest_menu(
     const float name_max_width = (col_speed_center_x - 80.0f) - col_name_x;
 
     draw_text_2d(i18n_get(STR_HOMERUN_CONTEST_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
-    draw_text_2d_fit(
-        teams[state->team_index].name, center_x, subtitle_y, VIRTUAL_WIDTH - 120.0f, subtitle_size, TEXT_ALIGN_CENTER
-    );
+    char team_label[96];
+    format_team_label(teams, slot, i18n_get_language(), team_label, sizeof(team_label));
+    draw_text_2d_fit(team_label, center_x, subtitle_y, VIRTUAL_WIDTH - 120.0f, subtitle_size, TEXT_ALIGN_CENTER);
+    const TeamData* team = &teams->team_data[state->team_index];
 
     draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT);
     draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_center_x, headers_y, text_size, TEXT_ALIGN_CENTER);
@@ -187,14 +190,14 @@ void draw_homerun_contest_menu(
         }
         draw_text_2d(num_str, col_number_x, current_y, text_size, TEXT_ALIGN_LEFT);
 
-        const char* name = teams[state->team_index].players[i].name;
+        const char* name = team->players[i].name;
         draw_text_2d_fit(name, col_name_x, current_y, name_max_width, text_size, TEXT_ALIGN_LEFT);
 
         char stat_str[16];
-        snprintf(stat_str, sizeof(stat_str), "%d", teams[state->team_index].players[i].speed);
+        snprintf(stat_str, sizeof(stat_str), "%d", team->players[i].speed);
         draw_text_2d(stat_str, col_speed_center_x, current_y, text_size, TEXT_ALIGN_CENTER);
 
-        snprintf(stat_str, sizeof(stat_str), "%d", teams[state->team_index].players[i].power);
+        snprintf(stat_str, sizeof(stat_str), "%d", team->players[i].power);
         draw_text_2d(stat_str, col_power_center_x, current_y, text_size, TEXT_ALIGN_CENTER);
 
         for (int r = 0; r < 2; r++) {

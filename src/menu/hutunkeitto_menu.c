@@ -27,7 +27,7 @@ void init_hutunkeitto_state(HutunkeittoState* state)
     state->bat_timer = 0;
     state->bat_timer_limit = 0;
     state->bat_timer_count = 0;
-    state->state = 0;
+    state->phase = HUTUNKEITTO_TOSS;
     state->bat_height = BAT_DEFAULT_HEIGHT;
     state->bat_position = 0.0f;
     state->left_ready = 0;
@@ -48,30 +48,30 @@ void init_hutunkeitto_state(HutunkeittoState* state)
 }
 
 MenuStage update_hutunkeitto_menu(
-    HutunkeittoState* state, const KeyStates* keyStates, int team1_control, int team2_control, GameSetup* gameSetup,
-    unsigned int* rng_seed
+    HutunkeittoState* state, const KeyStates* keyStates, TeamControlMode team1_control, TeamControlMode team2_control,
+    GameSetup* gameSetup, unsigned int* rng_seed
 )
 {
-    if (state->state == 0) {
+    if (state->phase == HUTUNKEITTO_TOSS) {
         state->bat_timer_limit = 30 + seeded_rand(rng_seed, 15);
         state->bat_timer = 0;
-        state->state = 1;
-    } else if (state->state == 1) {
+        state->phase = HUTUNKEITTO_BAT_FALLING;
+    } else if (state->phase == HUTUNKEITTO_BAT_FALLING) {
         state->bat_timer += 1;
         state->bat_height = BAT_DEFAULT_HEIGHT + (float)state->bat_timer * BAT_DROP_MOVING_SPEED;
         if (state->bat_timer > state->bat_timer_limit) {
-            state->state = 2;
+            state->phase = HUTUNKEITTO_CATCH;
             state->bat_timer_count = state->bat_timer;
             state->bat_timer = 0;
         }
-    } else if (state->state == 2) {
+    } else if (state->phase == HUTUNKEITTO_CATCH) {
         state->right_hand_position = 0.0f;
         state->right_hand_height = RIGHT_HAND_DEFAULT_HEIGHT;
         state->left_hand_position = 0.0f;
         state->left_hand_height = LEFT_HAND_DEFAULT_HEIGHT;
-        state->state = 3;
+        state->phase = HUTUNKEITTO_GRIP;
 
-    } else if (state->state == 3) {
+    } else if (state->phase == HUTUNKEITTO_GRIP) {
         if (!team_is_ai(team1_control)) {
             if (!state->left_ready) {
                 if (keyStates->down[team1_control][KEY_UP]) {
@@ -113,9 +113,9 @@ MenuStage update_hutunkeitto_menu(
             state->right_ready = 1;
         }
         if (state->left_ready == 1 && state->right_ready == 1) {
-            state->state = 4;
+            state->phase = HUTUNKEITTO_CLIMB;
         }
-    } else if (state->state == 4) {
+    } else if (state->phase == HUTUNKEITTO_CLIMB) {
         float turn_height = (HAND_WIDTH * (1.0f + SCALE_FACTOR * (float)state->left_scale_count) +
                              HAND_WIDTH * (1.0f + SCALE_FACTOR * (float)state->right_scale_count)) /
                             2.0f;
@@ -125,7 +125,7 @@ MenuStage update_hutunkeitto_menu(
         if (state->turn_count % 2 == 0) {
             if (state->right_hand_height < RIGHT_HAND_DEFAULT_HEIGHT - turn_height) {
                 if (state->bat_height - BAT_HEIGHT_CONSTANT > RIGHT_HAND_DEFAULT_HEIGHT - turn_height) {
-                    state->state = 5;
+                    state->phase = HUTUNKEITTO_LIFT;
                     state->bat_timer = 0;
                 } else {
                     state->turn_count += 1;
@@ -138,7 +138,7 @@ MenuStage update_hutunkeitto_menu(
         } else if (state->turn_count % 2 == 1) {
             if (state->left_hand_height < state->temp_left_height - turn_height) {
                 if (state->bat_height - BAT_HEIGHT_CONSTANT > state->temp_left_height - turn_height) {
-                    state->state = 5;
+                    state->phase = HUTUNKEITTO_LIFT;
                     state->bat_timer = 0;
                 } else {
                     state->turn_count += 1;
@@ -148,11 +148,11 @@ MenuStage update_hutunkeitto_menu(
                 state->right_hand_height += BAT_MOVING_SPEED;
             }
         }
-    } else if (state->state == 5) {
+    } else if (state->phase == HUTUNKEITTO_LIFT) {
         if (state->bat_timer < 50) {
             state->bat_timer += 1;
         } else {
-            state->state = 6;
+            state->phase = HUTUNKEITTO_CHOICE;
         }
         if (state->turn_count % 2 == 0) {
             state->bat_position = -(float)state->bat_timer * MOVING_AWAY_SPEED;
@@ -162,7 +162,7 @@ MenuStage update_hutunkeitto_menu(
             state->right_hand_position = (float)state->bat_timer * MOVING_AWAY_SPEED;
         }
         state->hands_z = 1.0f - (float)state->bat_timer * MOVING_AWAY_SPEED / 2.0f;
-    } else if (state->state == 6) {
+    } else if (state->phase == HUTUNKEITTO_CHOICE) {
         int control = (state->turn_count % 2 == 0) ? team1_control : team2_control;
         if (!team_is_ai(control)) {
             if (keyStates->released[control][KEY_2]) {
@@ -185,8 +185,8 @@ MenuStage update_hutunkeitto_menu(
 }
 
 void draw_hutunkeitto_menu(
-    const HutunkeittoState* state, const RenderState* rs, ResourceManager* rm, const TeamData* team_data, int team1_idx,
-    int team2_idx, TeamControlMode team1_control, TeamControlMode team2_control
+    const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
+    TeamControlMode team2_control, const RenderState* rs, ResourceManager* rm
 )
 {
     begin_2d_render(rs);
@@ -200,6 +200,8 @@ void draw_hutunkeitto_menu(
     RenderMesh bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
     RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
 
+    const int team1_idx = teams->team_ids[0];
+    const int team2_idx = teams->team_ids[1];
     int tex1_slot = (team1_idx >= 0) ? (team1_idx % 8) + 1 : 1;
     int tex2_slot = (team2_idx >= 0) ? (team2_idx % 8) + 1 : 2;
     char team1_texture_path[64];
@@ -209,7 +211,8 @@ void draw_hutunkeitto_menu(
 
     RenderTexture team1_tex = resource_manager_get_texture(rm, team1_texture_path);
     RenderTexture team2_tex = resource_manager_get_texture(rm, team2_texture_path);
-    RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/team2.png");
+    // The referee wears stripes no club kit has, so the third hand never reads as either team's.
+    RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/referee.png");
 
     const Mat4 rx_neg = mat4_rotate_x(-90.0f);
     const Mat4 rz_pos = mat4_rotate_z(90.0f);
@@ -268,93 +271,86 @@ void draw_hutunkeitto_menu(
     begin_2d_render(rs);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
+    const float team_y = VIRTUAL_HEIGHT * 0.30f;
+    const float team1_x = VIRTUAL_WIDTH * 0.25f;
+    const float team2_x = VIRTUAL_WIDTH * 0.75f;
+    const float team_size = 38.0f;
     const KeyBindings* bindings = key_config_get_active();
     const Language lang = i18n_get_language();
+    const int human1 = !team_is_ai(team1_control);
+    const int human2 = !team_is_ai(team2_control);
 
-    if (state->state == 3) {
-        int human1 = !team_is_ai(team1_control);
-        int human2 = !team_is_ai(team2_control);
+    // Each side's name stands over its own arm (team 1 grips from the left, team 2 from the right) from
+    // the toss to the choice, so it is always clear whose hand is whose.
+    char team1_label[96];
+    char team2_label[96];
+    format_team_label(teams, 0, lang, team1_label, sizeof(team1_label));
+    format_team_label(teams, 1, lang, team2_label, sizeof(team2_label));
+    draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
+
+    // A meadow-lime strip under the key hints, the same height in every phase so it never pops in or out
+    // and black hint text never meets the black bat barrel. Two stacked hints need a taller strip.
+    if (human1 || human2) {
+        const float strip_y = (human1 && human2) ? (VIRTUAL_HEIGHT * 0.865f) : (VIRTUAL_HEIGHT * 0.905f);
+        draw_texture_2d(
+            resource_manager_get_texture(rm, "data/textures/empty_background.png"), 0.0f, strip_y, VIRTUAL_WIDTH,
+            VIRTUAL_HEIGHT - strip_y
+        );
+    }
+
+    if (state->phase == HUTUNKEITTO_GRIP) {
         char hint[256];
-        if (human1 || human2) {
-            // Match the lime menu backdrop behind the bottom hint strip so black text never
-            // collides with the lower end of the black 3D bat barrel.
-            const float strip_y = (human1 && human2) ? (VIRTUAL_HEIGHT * 0.865f) : (VIRTUAL_HEIGHT * 0.905f);
-            draw_texture_2d(
-                resource_manager_get_texture(rm, "data/textures/empty_background.png"), 0.0f, strip_y, VIRTUAL_WIDTH,
-                VIRTUAL_HEIGHT - strip_y
-            );
-        }
         if (human1 && human2) {
-            int pad1 = (team1_control == CONTROL_PLAYER_2) ? 1 : 0;
-            int pad2 = (team2_control == CONTROL_PLAYER_2) ? 1 : 0;
-            char sub[192];
-            snprintf(
-                sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
-                key_config_key_label(bindings->pads[pad1].up, lang),
-                key_config_key_label(bindings->pads[pad1].down, lang),
-                key_config_key_label(bindings->pads[pad1].action, lang)
-            );
-            snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pad1 == 0 ? STR_PAD_1 : STR_PAD_2), sub);
-            draw_text_2d_fit_alpha(
-                hint, center_x, VIRTUAL_HEIGHT * 0.885f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER,
-                state->left_ready ? 0.35f : 1.0f
-            );
-
-            snprintf(
-                sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
-                key_config_key_label(bindings->pads[pad2].up, lang),
-                key_config_key_label(bindings->pads[pad2].down, lang),
-                key_config_key_label(bindings->pads[pad2].action, lang)
-            );
-            snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pad2 == 0 ? STR_PAD_1 : STR_PAD_2), sub);
-            draw_text_2d_fit_alpha(
-                hint, center_x, VIRTUAL_HEIGHT * 0.935f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER,
-                state->right_ready ? 0.35f : 1.0f
-            );
+            const int pads[2] = {
+                (team1_control == CONTROL_PLAYER_2) ? 1 : 0, (team2_control == CONTROL_PLAYER_2) ? 1 : 0
+            };
+            const int ready[2] = {state->left_ready, state->right_ready};
+            const float hint_y[2] = {VIRTUAL_HEIGHT * 0.885f, VIRTUAL_HEIGHT * 0.935f};
+            for (int side = 0; side < 2; side++) {
+                char sub[192];
+                const PadBindings* pad = &bindings->pads[pads[side]];
+                snprintf(
+                    sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT), key_config_key_label(pad->up, lang),
+                    key_config_key_label(pad->down, lang), key_config_key_label(pad->action, lang)
+                );
+                snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pads[side] == 0 ? STR_PAD_1 : STR_PAD_2), sub);
+                draw_text_2d_fit_alpha(
+                    hint, center_x, hint_y[side], VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER,
+                    ready[side] ? 0.35f : 1.0f
+                );
+            }
         } else if (human1 || human2) {
-            int ctrl = human1 ? team1_control : team2_control;
-            int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
+            const TeamControlMode ctrl = human1 ? team1_control : team2_control;
+            const PadBindings* pad = &bindings->pads[(ctrl == CONTROL_PLAYER_2) ? 1 : 0];
             snprintf(
-                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
-                key_config_key_label(bindings->pads[pad_idx].up, lang),
-                key_config_key_label(bindings->pads[pad_idx].down, lang),
-                key_config_key_label(bindings->pads[pad_idx].action, lang)
+                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT), key_config_key_label(pad->up, lang),
+                key_config_key_label(pad->down, lang), key_config_key_label(pad->action, lang)
             );
             draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
         }
-    } else if (state->state == 6) {
+    } else if (state->phase == HUTUNKEITTO_CHOICE) {
         const float title_y = VIRTUAL_HEIGHT * 0.18f;
-        const float team_y = VIRTUAL_HEIGHT * 0.30f;
-        const float team1_x = VIRTUAL_WIDTH * 0.25f;
-        const float team2_x = VIRTUAL_WIDTH * 0.75f;
         const float title_size = 48.0f;
-        const float team_size = 38.0f;
         const float arrow_size = 56.0f;
-
-        const char* team1_label = team_data ? team_data[team1_idx].name : i18n_get(STR_TEAM_1);
-        const char* team2_label = team_data ? team_data[team2_idx].name : i18n_get(STR_TEAM_2);
 
         draw_text_2d_fit(
             i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f, title_size,
             TEXT_ALIGN_CENTER
         );
-        draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
-        draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
 
         float arrow_x = (state->pointer == 0) ? menu_arrow_x_for_centered(team1_x, team1_label, team_size, 24.0f)
                                               : menu_arrow_x_for_centered(team2_x, team2_label, team_size, 24.0f);
         float arrow_y = team_y - (arrow_size - team_size) * 0.5f;
         draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
-        int control = (state->turn_count % 2 == 0) ? team1_control : team2_control;
+        TeamControlMode control = (state->turn_count % 2 == 0) ? team1_control : team2_control;
         if (!team_is_ai(control)) {
-            int pad_idx = (control == CONTROL_PLAYER_2) ? 1 : 0;
+            const PadBindings* pad = &bindings->pads[(control == CONTROL_PLAYER_2) ? 1 : 0];
             char hint[192];
             snprintf(
-                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_CHOOSE_HINT_FMT),
-                key_config_key_label(bindings->pads[pad_idx].left, lang),
-                key_config_key_label(bindings->pads[pad_idx].right, lang),
-                key_config_key_label(bindings->pads[pad_idx].action, lang)
+                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_CHOOSE_HINT_FMT), key_config_key_label(pad->left, lang),
+                key_config_key_label(pad->right, lang), key_config_key_label(pad->action, lang)
             );
             draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
         }

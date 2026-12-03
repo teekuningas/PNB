@@ -5,6 +5,7 @@
 #include "session.h"
 #include "game_setup.h"
 #include "resource_manager.h"
+#include "rules_pure/match_phase.h"
 
 void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed);
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo);
@@ -30,6 +31,10 @@ void draw_text_block_2d(const char* text, float x, float y, float width, float s
 // Computes an X coordinate for a right-side selection arrow positioned `gap` pixels past
 // the right edge of a centered label.
 float menu_arrow_x_for_centered(float center_x, const char* text, float text_size, float gap);
+
+// Draws one centered "phase   a - b" line per match phase, from the first period up to and including
+// `last`. `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
+void draw_phase_score_lines(const int phase_runs[4][2], MatchPhaseKind last, float first_y, float spacing);
 
 // Draws standard localized footer key hints formatted dynamically from active keybindings.
 void draw_menu_key_hint_2d(float y);

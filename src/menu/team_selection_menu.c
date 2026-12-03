@@ -167,43 +167,16 @@ static float max_controller_label_width(float text_size)
     return max_w;
 }
 
-static void
-draw_stat_bar_row(const char* label, float avg_value, float left_x, float y, float bar_width, float r, float g, float b)
-{
-    const float label_size = 28.0f;
-    char val_buf[16];
-    snprintf(val_buf, sizeof(val_buf), "%.1f / 5", avg_value);
-    float val_w = get_text_width_2d(val_buf, (unsigned int)strlen(val_buf), label_size);
-
-    draw_text_2d(label, left_x, y, label_size, TEXT_ALIGN_LEFT);
-    draw_text_2d(val_buf, left_x + bar_width - val_w, y, label_size, TEXT_ALIGN_LEFT);
-
-    float frac = avg_value / 5.0f;
-    if (frac < 0.0f) frac = 0.0f;
-    if (frac > 1.0f) frac = 1.0f;
-
-    const float bar_y = y + 38.0f;
-    const float bar_h = 14.0f;
-    render_draw_rect_2d(left_x - 1.5f, bar_y - 1.5f, bar_width + 3.0f, bar_h + 3.0f, 0.0f, 0.0f, 0.0f, 0.35f);
-    render_draw_rect_2d(left_x, bar_y, bar_width, bar_h, 0.0f, 0.0f, 0.0f, 0.10f);
-    render_draw_rect_2d(left_x, bar_y, bar_width * frac, bar_h, r, g, b, 0.90f);
-}
-
-static void draw_team_rating_card(const TeamData* team, float center_x, float top_y)
+// The highlighted team's average rating as one plain line beside the list, worded as on the New Cup screen.
+static void draw_team_rating_line(const TeamData* team, float x, float y)
 {
     if (!team) return;
-
     float avg_speed = 0.0f;
     float avg_power = 0.0f;
     cup_team_stat_averages(team, &avg_speed, &avg_power);
-
-    const float block_w = 360.0f;
-    const float left_x = center_x - block_w * 0.5f;
-
-    draw_text_2d_fit(team->name, center_x, top_y + 12.0f, block_w, 42.0f, TEXT_ALIGN_CENTER);
-    render_draw_rect_2d(left_x, top_y + 68.0f, block_w, 2.0f, 0.0f, 0.0f, 0.0f, 0.25f);
-    draw_stat_bar_row(i18n_get(STR_COL_SPEED), avg_speed, left_x, top_y + 92.0f, block_w, 0.18f, 0.50f, 0.22f);
-    draw_stat_bar_row(i18n_get(STR_COL_POWER), avg_power, left_x, top_y + 172.0f, block_w, 0.74f, 0.34f, 0.14f);
+    char rating[96];
+    snprintf(rating, sizeof(rating), i18n_get(STR_TEAM_RATING_FMT), avg_speed, avg_power);
+    draw_text_2d_fit(rating, x, y, VIRTUAL_WIDTH * 0.4f, 30.0f, TEXT_ALIGN_CENTER);
 }
 
 void draw_team_selection_menu(
@@ -219,6 +192,7 @@ void draw_team_selection_menu(
     const float options_start_y = VIRTUAL_HEIGHT * 0.34f;
     const float option_spacing = VIRTUAL_HEIGHT * 0.068f;
     const float arrow_size = VIRTUAL_HEIGHT * 0.055f;
+    const float rating_y = options_start_y + 3.5f * option_spacing; // level with the middle of the list
 
     const float column_1_x = VIRTUAL_WIDTH * 0.35f;
     const float column_2_x = VIRTUAL_WIDTH * 0.65f;
@@ -246,7 +220,7 @@ void draw_team_selection_menu(
         arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
         if (arrow_col_width > VIRTUAL_WIDTH * 0.36f) arrow_col_width = VIRTUAL_WIDTH * 0.36f;
         if (state->pointer >= 0 && state->pointer < state->num_teams) {
-            draw_team_rating_card(&teamData[state->pointer], column_2_x, options_start_y + 110.0f);
+            draw_team_rating_line(&teamData[state->pointer], column_2_x, rating_y);
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
@@ -271,7 +245,7 @@ void draw_team_selection_menu(
         arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
         if (arrow_col_width > VIRTUAL_WIDTH * 0.36f) arrow_col_width = VIRTUAL_WIDTH * 0.36f;
         if (state->pointer >= 0 && state->pointer < state->num_teams) {
-            draw_team_rating_card(&teamData[state->pointer], column_1_x, options_start_y + 110.0f);
+            draw_team_rating_line(&teamData[state->pointer], column_1_x, rating_y);
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_2: {

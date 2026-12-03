@@ -16,7 +16,7 @@ int test_player_reset_recipes_rebuild_home_geometry(void);
 int test_idle_fielder_returns_to_its_home_geometry(void);
 int test_half_inning_replaces_batting_attributes_and_resources(void);
 int test_foul_restores_presence_without_replacing_batting_resources(void);
-int test_contest_pair_numbers_and_presence_have_distinct_lifetimes(void);
+int test_contest_pair_presence_has_its_own_lifetime(void);
 int test_third_home_route_visits_flag_before_physical_arrival(void);
 int test_third_home_retreat_returns_via_flag_to_third(void);
 int test_terminal_players_complete_all_exit_legs(void);

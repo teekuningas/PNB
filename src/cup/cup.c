@@ -431,9 +431,30 @@ void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, in
     }
 }
 
+int cup_is_finished(const Cup* cup)
+{
+    return cup != NULL && cup->num_matches > 0 && cup->matches[0].winner_id != CUP_MATCH_NO_WINNER;
+}
+
+void cup_finish_day(Cup* cup, const TeamData* team_data, int num_teams, unsigned int* rng_seed)
+{
+    if (cup == NULL) return;
+
+    int match_indices[CUP_MAX_DAY_MATCHES];
+    int match_count = 0;
+    cup_get_matches_for_day(cup, cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &match_count);
+    for (int i = 0; i < match_count; i++) {
+        const CupMatch* match = &cup->matches[match_indices[i]];
+        if (match->team_a_id == cup->user_team_id || match->team_b_id == cup->user_team_id) continue;
+        TeamID winner = cup_simulate_ai_match(match->team_a_id, match->team_b_id, team_data, num_teams, rng_seed);
+        cup_update_match_result(cup, match_indices[i], winner);
+    }
+    cup_advance_to_next_match_day(cup);
+}
+
 void cup_advance_to_next_match_day(Cup* cup)
 {
-    if (cup == NULL || cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) return;
+    if (cup == NULL || cup_is_finished(cup)) return;
 
     int days_per_match = (cup->wins_to_advance * 2) - 1;
     int max_day = cup->num_rounds * days_per_match;

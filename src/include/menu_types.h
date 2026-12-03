@@ -63,7 +63,7 @@ typedef struct {
     int mark;
     int batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
     int team_index;
-    int player_control;
+    TeamControlMode player_control;
     BattingOrderPlayer players[PLAYERS_IN_TEAM + JOKER_COUNT];
 } BattingOrderState;
 
@@ -80,10 +80,20 @@ typedef struct {
     int num_teams;
 } TeamSelectionState;
 
-// State for hutunkeitto screen
+// Hutunkeitto (§11): the referee tosses the bat, the two captains take it hand over hand, and the one
+// whose hand ends on top chooses who bats first.
+typedef enum {
+    HUTUNKEITTO_TOSS, // the drop length is drawn
+    HUTUNKEITTO_BAT_FALLING, // the bat falls from the referee's hand
+    HUTUNKEITTO_CATCH, // both captains take the bat
+    HUTUNKEITTO_GRIP, // each human captain adjusts the grip and declares ready
+    HUTUNKEITTO_CLIMB, // the hands climb the bat in turn
+    HUTUNKEITTO_LIFT, // the winner lifts the bat away
+    HUTUNKEITTO_CHOICE, // the winner chooses who bats first
+} HutunkeittoPhase;
 
 typedef struct {
-    int state;
+    HutunkeittoPhase phase;
     int bat_timer;
     int bat_timer_limit;
     int bat_timer_count;
@@ -131,7 +141,7 @@ typedef struct {
 // State for the home-run contest stages (one per team)
 typedef struct {
     int team_index; // index into StateInfo.team_data
-    int player_control; // 0=Pad1,1=Pad2,2=AI
+    TeamControlMode player_control;
     int pointer; // current menu cursor (0=Continue, 1+ = player slots)
     int rem; // total cursor positions = players+1
     int choice_count; // total picks per team (batters+runners)

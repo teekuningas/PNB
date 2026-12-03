@@ -23,9 +23,6 @@ static int check_play_resources(const MatchSession* match, const PlayerInfo expe
         const PlayerInfo* p = &match->players[i];
         ASSERT_EQ(expected[i].attributes.speed, p->attributes.speed, "a play reset preserves copied speed");
         ASSERT_EQ(expected[i].attributes.power, p->attributes.power, "a play reset preserves copied power");
-        ASSERT_EQ(
-            expected[i].batting.number, p->batting.number, "only the current contest batter gets a new display number"
-        );
         ASSERT_EQ(expected[i].batting.joker, p->batting.joker, "a play reset neither refunds nor spends a joker");
     }
     return TEST_PASSED;
@@ -51,7 +48,6 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             match->players[i].attributes.speed = -1;
             match->players[i].attributes.power = -1;
-            match->players[i].batting.number = -1;
             match->players[i].batting.joker = JOKER_USED;
             match->players[i].batting.presence.state = PLAYER_STATE_RUNNING;
             match->players[i].batting.presence.base_id = BASE_SECOND;
@@ -76,9 +72,6 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
         }
         for (int order = 0; order < PLAYERS_IN_TEAM + JOKER_COUNT; order++) {
             const PlayerInfo* p = &match->players[team->batter_order[order]];
-            ASSERT_EQ(
-                order < PLAYERS_IN_TEAM ? order + 1 : 0, p->batting.number, "display numbers follow the batting order"
-            );
             ASSERT_EQ(
                 order < PLAYERS_IN_TEAM ? JOKER_REGULAR : JOKER_AVAILABLE, p->batting.joker, "new jokers are available"
             );
@@ -136,7 +129,7 @@ int test_foul_restores_presence_without_replacing_batting_resources(void)
     return TEST_PASSED;
 }
 
-int test_contest_pair_numbers_and_presence_have_distinct_lifetimes(void)
+int test_contest_pair_presence_has_its_own_lifetime(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* match = ctx->state->match;
@@ -158,7 +151,6 @@ int test_contest_pair_numbers_and_presence_have_distinct_lifetimes(void)
         const int batter = batters[pair];
         const int runner = runners[pair];
         contest->pair_index = pair;
-        expected[batter].batting.number = pair + 1;
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             match->players[i].batting.presence.state = PLAYER_STATE_RUNNING;
             match->players[i].batting.presence.base_id = BASE_SECOND;

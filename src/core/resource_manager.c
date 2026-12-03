@@ -83,6 +83,7 @@ int resource_manager_load_all_menu_assets(ResourceManager* rm)
     add_texture_resource(rm, "data/textures/cup_tree_slot.png");
     add_texture_resource(rm, "data/textures/menu_trophy.png");
     add_texture_resource(rm, "data/textures/empty_background.png");
+    add_texture_resource(rm, "data/textures/referee.png");
     for (int i = 1; i <= 8; i++) {
         char path[64];
         snprintf(path, sizeof(path), "data/textures/team%d.png", i);

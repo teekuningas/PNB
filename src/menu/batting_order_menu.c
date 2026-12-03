@@ -3,6 +3,7 @@
 #include <string.h>
 #include "render.h"
 #include "display.h"
+#include "player_utils.h"
 #include "i18n.h"
 #include "key_config.h"
 #include "key_states.h"
@@ -46,7 +47,8 @@ static void copy_utf8_safe(char* dst, size_t dst_size, const char* src)
 }
 
 void init_batting_order_state(
-    BattingOrderState* state, int team_index, int player_control, const StateInfo* stateInfo, const int* initial_order
+    BattingOrderState* state, int team_index, TeamControlMode player_control, const StateInfo* stateInfo,
+    const int* initial_order
 )
 {
     state->pointer = 0;
@@ -70,7 +72,7 @@ MenuStage update_batting_order_menu(
     GameSetup* gameSetup
 )
 {
-    if (state->player_control == 2) { // AI control
+    if (team_is_ai(state->player_control)) {
         if (currentStage == MENU_STAGE_BATTING_ORDER_1) {
             memcpy(gameSetup->team1_batting_order, state->batting_order, sizeof(state->batting_order));
             return MENU_STAGE_BATTING_ORDER_2;
@@ -117,14 +119,16 @@ MenuStage update_batting_order_menu(
 }
 
 void draw_batting_order_menu(
-    const BattingOrderState* state, MenuStage currentStage, const TeamData* team_data, const RenderState* rs,
+    const BattingOrderState* state, MenuStage currentStage, const MatchTeams* teams, const RenderState* rs,
     ResourceManager* rm
 )
 {
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
-    if (state->player_control == 2) { // AI auto-advances on the next tick; keep backdrop instead of flashing black
+    if (team_is_ai(
+            state->player_control
+        )) { // AI auto-advances on the next tick; keep backdrop instead of flashing black
         return;
     }
 
@@ -148,12 +152,8 @@ void draw_batting_order_menu(
     draw_text_2d(i18n_get(STR_BATTING_ORDER_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
 
     char subtitle[128];
-    const char* slot_label = (currentStage == MENU_STAGE_BATTING_ORDER_1) ? i18n_get(STR_TEAM_1) : i18n_get(STR_TEAM_2);
-    if (team_data) {
-        snprintf(subtitle, sizeof(subtitle), "%s  ·  %s", slot_label, team_data[state->team_index].name);
-    } else {
-        snprintf(subtitle, sizeof(subtitle), "%s", slot_label);
-    }
+    const int slot = (currentStage == MENU_STAGE_BATTING_ORDER_1) ? 0 : 1;
+    format_team_label(teams, slot, i18n_get_language(), subtitle, sizeof(subtitle));
     draw_text_2d_fit(subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 120.0f, subtitle_size, TEXT_ALIGN_CENTER);
 
     draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, text_size, TEXT_ALIGN_LEFT);

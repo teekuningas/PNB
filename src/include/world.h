@@ -134,8 +134,9 @@ typedef struct _BattingPresence {
     BaseID base_id;
 } BattingPresence;
 
+// No display number lives here: the HUD derives a batter's number from the batting order, or from the
+// contest pair, each frame (game_screen.c, hud_figures), so it can never disagree with either.
 typedef struct _BattingPlayerState {
-    int number; // Display number; contest setup substitutes the current pair number.
     JokerStatus joker;
     BattingPresence presence;
 } BattingPlayerState;

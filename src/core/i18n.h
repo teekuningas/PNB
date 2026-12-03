@@ -55,20 +55,25 @@ typedef enum {
 
     // Game over
     STR_GAME_OVER_TEAM_WINS_FMT,
-    STR_GAME_OVER_MIRROR_WINS_FMT,
-    STR_GAME_OVER_FALLBACK_WINS_FMT,
     STR_GAME_OVER_MATCHUP_FMT,
     STR_GAME_OVER_CONTINUE_HINT_FMT,
-    STR_PERIOD_1_FMT,
-    STR_PERIOD_2_FMT,
-    STR_SUPER_INNING_FMT,
-    STR_HOMERUN_CONTEST_FMT,
+
+    // A team named on screen: its name, plus its slot when both sides are the same club
+    STR_TEAM_MIRROR_FMT,
+
+    // Match phases: one name for each, shared by the HUD, the period summary and the game over screen
+    STR_PHASE_FIRST_PERIOD,
+    STR_PHASE_SECOND_PERIOD,
+    STR_PHASE_SUPER_INNING,
+    STR_PHASE_HOMERUN_CONTEST,
+    STR_PHASE_CONTEST_ROUND_FMT,
+    STR_PHASE_SCORE_FMT,
 
     // Period summary (between periods / tiebreakers)
     STR_PERIOD_SUMMARY_P1_TITLE,
     STR_PERIOD_SUMMARY_SUPER_TITLE,
     STR_PERIOD_SUMMARY_CONTEST_TITLE,
-    STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE,
+    STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT,
 
     // Cup menu
     STR_CUP_RESUME,

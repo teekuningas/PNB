@@ -46,6 +46,12 @@ int test_cup_day_progression(void);
 int test_cup_day_progression_best_of_three(void);
 int test_cup_team_ratings_and_weighted_simulation(void);
 int test_cup_hardening_and_unbiased_roll(void);
+int test_cup_finish_day_simulates_only_other_matches_and_advances(void);
+
+// Match phase and on-screen labels (rules_pure/match_phase.c, core/match_labels.c)
+int test_match_phase_decodes_periods_super_inning_and_contest_rounds(void);
+int test_match_phase_names_in_both_languages(void);
+int test_team_label_names_the_club_and_numbers_only_a_mirror_match(void);
 
 // Batting physics (actions_pure/batting_physics.c)
 int test_pitch_frame_time(void);

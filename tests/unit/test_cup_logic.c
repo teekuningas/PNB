@@ -267,6 +267,57 @@ int test_cup_day_progression(void)
     return TEST_PASSED;
 }
 
+// cup_finish_day plays out exactly the matches the user is not in, then advances the day; a day the
+// user is not playing (knocked out, or resting) plays itself through to the champion.
+int test_cup_finish_day_simulates_only_other_matches_and_advances(void)
+{
+    int initial_teams[] = {0, 1, 2, 3};
+    const int user_team_id = 0;
+    Cup* cup = cup_create(4, 1, user_team_id, 4, initial_teams);
+    ASSERT_NOT_NULL(cup, "Cup should be created");
+    ASSERT_TRUE(!cup_is_finished(cup), "a new cup is not finished");
+
+    int user_match_idx = cup_get_user_match_index(cup);
+    ASSERT_TRUE(user_match_idx > 0, "user has a semi-final");
+    const CupMatch* user_match = &cup->matches[user_match_idx];
+    TeamID opponent = (user_match->team_a_id == user_team_id) ? user_match->team_b_id : user_match->team_a_id;
+
+    // The user loses their semi; finishing the day must decide the other semi and leave theirs alone.
+    cup_update_match_result(cup, user_match_idx, opponent);
+    unsigned int rng = 12345u;
+    cup_finish_day(cup, NULL, 4, &rng);
+    ASSERT_EQ(opponent, cup->matches[user_match_idx].winner_id, "the user's own result is kept, not re-simulated");
+    ASSERT_TRUE(cup->matches[1].winner_id != CUP_MATCH_NO_WINNER, "semi 1 decided");
+    ASSERT_TRUE(cup->matches[2].winner_id != CUP_MATCH_NO_WINNER, "semi 2 decided");
+    ASSERT_EQ(1, cup->current_day, "finishing day 0 advances to the final's day");
+    ASSERT_TRUE(!cup_is_finished(cup), "the final is still to play");
+
+    // The user is out, so the final day plays itself and crowns a champion.
+    cup_finish_day(cup, NULL, 4, &rng);
+    ASSERT_TRUE(cup_is_finished(cup), "finishing the final's day finishes the cup");
+    ASSERT_TRUE(
+        cup->matches[0].winner_id == cup->matches[0].team_a_id ||
+            cup->matches[0].winner_id == cup->matches[0].team_b_id,
+        "the champion is one of the finalists"
+    );
+    ASSERT_TRUE(!cup_is_finished(NULL), "no cup is never finished");
+    cup_destroy(cup);
+
+    // The user's game is theirs to play: finishing a day never simulates it, even one still on today's
+    // schedule. Only the other series moves.
+    cup = cup_create(4, 2, user_team_id, 4, initial_teams);
+    ASSERT_NOT_NULL(cup, "best-of-three cup should be created");
+    user_match_idx = cup_get_user_match_index(cup);
+    cup_finish_day(cup, NULL, 4, &rng);
+    const CupMatch* series = &cup->matches[user_match_idx];
+    ASSERT_EQ(0, series->wins_a + series->wins_b, "the user's series is never simulated for them");
+    const int other_idx = (user_match_idx == 1) ? 2 : 1;
+    ASSERT_EQ(1, cup->matches[other_idx].wins_a + cup->matches[other_idx].wins_b, "the other series played one game");
+
+    cup_destroy(cup);
+    return TEST_PASSED;
+}
+
 // Test day progression with multi-game matches (best-of-3)
 int test_cup_day_progression_best_of_three(void)
 {

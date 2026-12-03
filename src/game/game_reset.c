@@ -240,8 +240,8 @@ static void initialize_spatial_player_information(MatchSession* match, const Fie
         match->players[i].body.target_location.z = 0.0f;
     }
 }
-// here we initialize players' stat information, and team information, whether they are joker or not,
-// their number etc. all is information that is not going to be reinitialized when out of bounds -
+// here we initialize players' stat information, and team information, whether they are joker or not;
+// all is information that is not going to be reinitialized when out of bounds -
 // situation happens
 static void initialize_inning_permanent_player_information(
     MatchSession* match, const Scoreboard* scoreboard, const TeamData* team_data
@@ -250,15 +250,10 @@ static void initialize_inning_permanent_player_information(
     int battingTeamIndex = get_batting_team_index(scoreboard);
     int i;
 
-    // initialize batting team numbers and jokerness
+    // initialize batting team jokerness: the batting order's last JOKER_COUNT places are its jokers
     for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        if (i < PLAYERS_IN_TEAM) {
-            match->players[scoreboard->teams[battingTeamIndex].batter_order[i]].batting.number = i + 1;
-            match->players[scoreboard->teams[battingTeamIndex].batter_order[i]].batting.joker = JOKER_REGULAR;
-        } else {
-            match->players[scoreboard->teams[battingTeamIndex].batter_order[i]].batting.number = 0;
-            match->players[scoreboard->teams[battingTeamIndex].batter_order[i]].batting.joker = JOKER_AVAILABLE;
-        }
+        match->players[scoreboard->teams[battingTeamIndex].batter_order[i]].batting.joker =
+            (i < PLAYERS_IN_TEAM) ? JOKER_REGULAR : JOKER_AVAILABLE;
     }
     // initialize batting team
     for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -416,7 +411,6 @@ static void setup_homerun_physical_state(
         if (batterIndex != -1) {
             match->players[batterIndex].batting.presence.base_id = BASE_HOME;
             match->players[batterIndex].batting.presence.state = PLAYER_STATE_AT_BAT;
-            match->players[batterIndex].batting.number = hrcs->pair_index + 1;
             // move player to default batter ready position
             target.x = (float)(field_positions->pitch_plate.x + cos(ZERO_BATTING_ANGLE) * BATTING_RADIUS);
             target.z = (float)(field_positions->pitch_plate.z - sin(ZERO_BATTING_ANGLE) * BATTING_RADIUS);

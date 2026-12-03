@@ -43,8 +43,12 @@ void cup_update_match_result(Cup* cup, int match_index, TeamID winner_team_id);
 int cup_get_user_match_index(const Cup* cup);
 
 // Day/schedule helpers
+int cup_is_finished(const Cup* cup);
 void cup_get_matches_for_day(const Cup* cup, int day, int* out_match_indices, int max_out, int* out_count);
 void cup_advance_to_next_match_day(Cup* cup);
+// Plays out the current day: every match today without the user's team is simulated by rating, then
+// the cup moves to its next match day. The user's own result, if they played, is recorded first.
+void cup_finish_day(Cup* cup, const TeamData* team_data, int num_teams, unsigned int* rng_seed);
 
 // Team rating and rating-weighted AI Cup match simulation helpers (pure).
 void cup_team_stat_averages(const TeamData* team, float* out_avg_speed, float* out_avg_power);

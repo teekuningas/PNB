@@ -13,12 +13,15 @@ typedef struct {
     // Data needed to start a game
     int team1;
     int team2;
-    int team1_control;
-    int team2_control;
+    TeamControlMode team1_control;
+    TeamControlMode team2_control;
     int innings;
 } CupMenuOutput;
 
 void init_cup_menu(CupMenuState* cupMenuState, const StateInfo* stateInfo);
+
+// Shows the ongoing-cup menu with the cursor on its first item: Next day, or Schedule once the cup is won.
+void open_cup_ongoing_menu(CupMenuState* cupMenuState, const Cup* cup);
 
 MenuStage update_cup_menu(
     CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates, CupMenuOutput* output,

@@ -17,6 +17,65 @@ static int save_cup(StateInfo* stateInfo, int slot);
 static int load_cup(StateInfo* stateInfo, int slot);
 static void scan_save_slots(CupMenuState* cupMenuState, int num_teams);
 
+// The ongoing-cup menu, in screen order. One list read by both update and draw, so the cursor and the
+// labels cannot drift apart. A won cup offers only the views and the way out.
+typedef enum {
+    CUP_ONGOING_NEXT_DAY,
+    CUP_ONGOING_SCHEDULE,
+    CUP_ONGOING_BRACKET,
+    CUP_ONGOING_SAVE,
+    CUP_ONGOING_MAIN_MENU,
+    CUP_ONGOING_ITEM_COUNT
+} CupOngoingItem;
+
+static int cup_ongoing_items(const Cup* cup, CupOngoingItem items[CUP_ONGOING_ITEM_COUNT])
+{
+    const int finished = cup_is_finished(cup);
+    int count = 0;
+    if (!finished) items[count++] = CUP_ONGOING_NEXT_DAY;
+    items[count++] = CUP_ONGOING_SCHEDULE;
+    items[count++] = CUP_ONGOING_BRACKET;
+    if (!finished) items[count++] = CUP_ONGOING_SAVE;
+    items[count++] = CUP_ONGOING_MAIN_MENU;
+    return count;
+}
+
+static StringId cup_ongoing_item_label(CupOngoingItem item)
+{
+    switch (item) {
+    case CUP_ONGOING_NEXT_DAY:
+        return STR_CUP_NEXT_DAY;
+    case CUP_ONGOING_SCHEDULE:
+        return STR_CUP_SCHEDULE;
+    case CUP_ONGOING_BRACKET:
+        return STR_CUP_TREE;
+    case CUP_ONGOING_SAVE:
+        return STR_CUP_SAVE;
+    case CUP_ONGOING_MAIN_MENU:
+    case CUP_ONGOING_ITEM_COUNT:
+        break;
+    }
+    return STR_MAIN_MENU;
+}
+
+// Shows the ongoing menu with the cursor on `focus`, or on the first item if this cup does not offer it.
+static void show_cup_ongoing_menu(CupMenuState* cupMenuState, const Cup* cup, CupOngoingItem focus)
+{
+    CupOngoingItem items[CUP_ONGOING_ITEM_COUNT];
+    int count = cup_ongoing_items(cup, items);
+    cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
+    cupMenuState->ongoing.rem = count;
+    cupMenuState->ongoing.pointer = 0;
+    for (int i = 0; i < count; i++) {
+        if (items[i] == focus) cupMenuState->ongoing.pointer = i;
+    }
+}
+
+void open_cup_ongoing_menu(CupMenuState* cupMenuState, const Cup* cup)
+{
+    show_cup_ongoing_menu(cupMenuState, cup, CUP_ONGOING_NEXT_DAY);
+}
+
 static int cup_team_ids_in_range(const Cup* cup, int num_teams)
 {
     if (cup == NULL || num_teams <= 0) return 0;
@@ -74,9 +133,7 @@ static MenuStage update_screen_initial(CupMenuState* cupMenuState, StateInfo* st
         int menu_offset = (stateInfo->cup != NULL) ? 1 : 0;
 
         if (cupMenuState->initial.pointer == 0 && stateInfo->cup != NULL) {
-            cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
-            cupMenuState->ongoing.pointer = 0;
-            cupMenuState->ongoing.rem = (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
+            open_cup_ongoing_menu(cupMenuState, stateInfo->cup);
         } else if (cupMenuState->initial.pointer == (0 + menu_offset)) {
             cupMenuState->screen = CUP_MENU_SCREEN_NEW_CUP;
             cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_TEAM_SELECTION;
@@ -107,25 +164,19 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
         return MENU_STAGE_CUP;
     }
 
-    if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
-        if (cupMenuState->ongoing.pointer == 0) {
-            cupMenuState->screen = CUP_MENU_SCREEN_VIEW_SCHEDULE;
-        } else if (cupMenuState->ongoing.pointer == 1) {
-            cupMenuState->screen = CUP_MENU_SCREEN_VIEW_TREE;
-        } else if (cupMenuState->ongoing.pointer == 2) {
-            return MENU_STAGE_FRONT;
-        }
-        return MENU_STAGE_CUP;
-    }
+    CupOngoingItem items[CUP_ONGOING_ITEM_COUNT];
+    const int count = cup_ongoing_items(stateInfo->cup, items);
+    const int pointer = cupMenuState->ongoing.pointer;
+    if (pointer < 0 || pointer >= count) return MENU_STAGE_CUP;
 
-    if (cupMenuState->ongoing.pointer == 0) { // Next day
+    switch (items[pointer]) {
+    case CUP_ONGOING_NEXT_DAY: {
+        int user_match_index = -1;
         int match_indices[CUP_MAX_DAY_MATCHES];
         int match_count = 0;
         cup_get_matches_for_day(
             stateInfo->cup, stateInfo->cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &match_count
         );
-
-        int user_match_index = -1;
         for (int i = 0; i < match_count; i++) {
             const CupMatch* match = &stateInfo->cup->matches[match_indices[i]];
             if (match->team_a_id == stateInfo->cup->user_team_id || match->team_b_id == stateInfo->cup->user_team_id) {
@@ -136,45 +187,37 @@ update_screen_ongoing(CupMenuState* cupMenuState, StateInfo* stateInfo, CupMenuO
 
         if (user_match_index != -1) {
             const CupMatch* match = &stateInfo->cup->matches[user_match_index];
+            const int user_is_team_a = (match->team_a_id == stateInfo->cup->user_team_id);
             output->team1 = match->team_a_id;
             output->team2 = match->team_b_id;
-
-            if (match->team_a_id == stateInfo->cup->user_team_id) {
-                output->team1_control = 0;
-                output->team2_control = 2;
-            } else {
-                output->team1_control = 2;
-                output->team2_control = 0;
-            }
-
+            output->team1_control = user_is_team_a ? CONTROL_PLAYER_1 : CONTROL_AI;
+            output->team2_control = user_is_team_a ? CONTROL_AI : CONTROL_PLAYER_1;
             output->innings = stateInfo->cup->innings_per_period;
             stateInfo->currently_played_cup_match_index = user_match_index;
             return MENU_STAGE_BATTING_ORDER_1;
-        } else {
-            for (int i = 0; i < match_count; i++) {
-                const CupMatch* match = &stateInfo->cup->matches[match_indices[i]];
-                TeamID winner = cup_simulate_ai_match(
-                    match->team_a_id, match->team_b_id, stateInfo->team_data, stateInfo->num_teams, rng_seed
-                );
-                cup_update_match_result(stateInfo->cup, match_indices[i], winner);
-            }
-            cup_advance_to_next_match_day(stateInfo->cup);
-            if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
-                cupMenuState->ongoing.rem = 3;
-                cupMenuState->ongoing.pointer = 0;
-            }
         }
-    } else if (cupMenuState->ongoing.pointer == 1) {
+        // The user's team rests today (or is out): the day plays itself.
+        cup_finish_day(stateInfo->cup, stateInfo->team_data, stateInfo->num_teams, rng_seed);
+        if (cup_is_finished(stateInfo->cup)) {
+            open_cup_ongoing_menu(cupMenuState, stateInfo->cup);
+        }
+        break;
+    }
+    case CUP_ONGOING_SCHEDULE:
         cupMenuState->screen = CUP_MENU_SCREEN_VIEW_SCHEDULE;
-    } else if (cupMenuState->ongoing.pointer == 2) {
+        break;
+    case CUP_ONGOING_BRACKET:
         cupMenuState->screen = CUP_MENU_SCREEN_VIEW_TREE;
-    } else if (cupMenuState->ongoing.pointer == 3) {
+        break;
+    case CUP_ONGOING_SAVE:
         cupMenuState->screen = CUP_MENU_SCREEN_SAVE_CUP;
         cupMenuState->load_save.pointer = 0;
         cupMenuState->load_save.rem = 5;
         cupMenuState->load_save.save_failed = 0;
         scan_save_slots(cupMenuState, stateInfo->num_teams);
-    } else if (cupMenuState->ongoing.pointer == 4) {
+        break;
+    case CUP_ONGOING_MAIN_MENU:
+    case CUP_ONGOING_ITEM_COUNT:
         return MENU_STAGE_FRONT;
     }
     return MENU_STAGE_CUP;
@@ -261,9 +304,7 @@ static MenuStage update_screen_new_cup(
             }
             stateInfo->cup = new_cup;
 
-            cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
-            cupMenuState->ongoing.pointer = 0;
-            cupMenuState->ongoing.rem = 5;
+            open_cup_ongoing_menu(cupMenuState, stateInfo->cup);
         } else if (keyStates->released[0][KEY_DOWN]) {
             cupMenuState->new_cup.pointer = (cupMenuState->new_cup.pointer + 1) % cupMenuState->new_cup.rem;
         } else if (keyStates->released[0][KEY_UP]) {
@@ -282,9 +323,7 @@ static MenuStage update_screen_load_cup(CupMenuState* cupMenuState, StateInfo* s
         cupMenuState->initial.pointer = (stateInfo->cup != NULL) ? 2 : 1;
     } else if (keyStates->released[0][KEY_2]) {
         if (load_cup(stateInfo, cupMenuState->load_save.pointer)) {
-            cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
-            cupMenuState->ongoing.pointer = 0;
-            cupMenuState->ongoing.rem = (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
+            open_cup_ongoing_menu(cupMenuState, stateInfo->cup);
         }
     } else if (keyStates->released[0][KEY_DOWN]) {
         cupMenuState->load_save.pointer = (cupMenuState->load_save.pointer + 1) % cupMenuState->load_save.rem;
@@ -298,10 +337,7 @@ static MenuStage update_screen_load_cup(CupMenuState* cupMenuState, StateInfo* s
 static MenuStage update_screen_save_cup(CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates)
 {
     if (keyStates->released[0][KEY_1]) {
-        cupMenuState->screen = CUP_MENU_SCREEN_ONGOING;
-        cupMenuState->ongoing.pointer = 3;
-        cupMenuState->ongoing.rem =
-            (stateInfo->cup != NULL && stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
+        show_cup_ongoing_menu(cupMenuState, stateInfo->cup, CUP_ONGOING_SAVE);
         cupMenuState->load_save.save_failed = 0;
     } else if (keyStates->released[0][KEY_2]) {
         cupMenuState->load_save.save_failed = !save_cup(stateInfo, cupMenuState->load_save.pointer);
@@ -363,7 +399,7 @@ static void draw_screen_initial(const CupInitialState* initialState, const Cup* 
         resource_manager_get_texture(rm, "data/textures/catcher.png"), catcher_x, y_pos, catcher_img_width, img_height
     );
 
-    draw_text_2d(i18n_get(STR_GAME_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_MENU_CUP), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
 
     const char* items[3];
     int item_count = 0;
@@ -404,26 +440,20 @@ static void draw_screen_ongoing(
         return;
     }
 
-    const char* items[5];
-    int item_count = 0;
+    CupOngoingItem item_ids[CUP_ONGOING_ITEM_COUNT];
+    const int item_count = cup_ongoing_items(cup, item_ids);
+    const char* items[CUP_ONGOING_ITEM_COUNT];
+    for (int i = 0; i < item_count; i++) {
+        items[i] = i18n_get(cup_ongoing_item_label(item_ids[i]));
+    }
 
-    if (cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
-        items[item_count++] = i18n_get(STR_CUP_SCHEDULE);
-        items[item_count++] = i18n_get(STR_CUP_TREE);
-        items[item_count++] = i18n_get(STR_MAIN_MENU);
-
+    if (cup_is_finished(cup)) {
         TeamID champ_id = cup->matches[0].winner_id;
         if (team_data != NULL && champ_id >= 0 && champ_id < num_teams) {
             char buffer[128];
             snprintf(buffer, sizeof(buffer), i18n_get(STR_CUP_WON_FMT), team_data[champ_id].name);
             draw_text_2d(buffer, center_x, menu_start_y + 4.0f * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);
         }
-    } else {
-        items[item_count++] = i18n_get(STR_CUP_NEXT_DAY);
-        items[item_count++] = i18n_get(STR_CUP_SCHEDULE);
-        items[item_count++] = i18n_get(STR_CUP_TREE);
-        items[item_count++] = i18n_get(STR_CUP_SAVE);
-        items[item_count++] = i18n_get(STR_MAIN_MENU);
     }
 
     for (int i = 0; i < item_count; i++) {
@@ -643,7 +673,7 @@ static void draw_screen_view_schedule(const Cup* cup, const TeamData* team_data,
         return;
     }
 
-    if (cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
+    if (cup_is_finished(cup)) {
         draw_text_2d(i18n_get(STR_CUP_FINISHED), center_x, VIRTUAL_HEIGHT / 2.0f, 40.0f, TEXT_ALIGN_CENTER);
         draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
         return;
@@ -804,7 +834,7 @@ static void scan_save_slots(CupMenuState* cupMenuState, int num_teams)
             cupMenuState->save_slots[i].user_team_id = saved_cup->user_team_id;
             cupMenuState->save_slots[i].current_day = saved_cup->current_day;
 
-            if (saved_cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) {
+            if (cup_is_finished(saved_cup)) {
                 cupMenuState->save_slots[i].is_finished = 1;
             } else {
                 int user_match_index = cup_get_user_match_index(saved_cup);

@@ -3,6 +3,7 @@
 #include "display.h"
 #include "i18n.h"
 #include "input.h"
+#include "match_labels.h"
 #include "menu_helpers.h"
 #include "render.h"
 
@@ -31,17 +32,42 @@ MenuStage update_period_summary_menu(const PeriodSummaryState* state, const KeyS
     return MENU_STAGE_PERIOD_SUMMARY;
 }
 
-static const char* period_summary_title(const PeriodSummaryState* state)
+// The phase that has just been completed, whose score is the last line on the summary.
+static MatchPhaseKind period_summary_last_completed(const PeriodSummaryState* state)
+{
+    switch (state->entry_mode) {
+    case MENU_ENTRY_SUPER_INNING:
+        return MATCH_PHASE_SECOND_PERIOD;
+    case MENU_ENTRY_HOMERUN_CONTEST:
+        // Before the first round the super inning was last; before a later round, the contest so far.
+        return (match_phase_of(state->period, 0, 0).contest_round > 1) ? MATCH_PHASE_HOMERUN_CONTEST
+                                                                       : MATCH_PHASE_SUPER_INNING;
+    default:
+        return MATCH_PHASE_FIRST_PERIOD;
+    }
+}
+
+static void period_summary_title(const PeriodSummaryState* state, char* out, size_t out_size)
 {
     switch (state->entry_mode) {
     case MENU_ENTRY_INTER_PERIOD:
-        return i18n_get(STR_PERIOD_SUMMARY_P1_TITLE);
+        snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_P1_TITLE));
+        return;
     case MENU_ENTRY_SUPER_INNING:
-        return i18n_get(STR_PERIOD_SUMMARY_SUPER_TITLE);
-    case MENU_ENTRY_HOMERUN_CONTEST:
-        return i18n_get(state->period > 4 ? STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE : STR_PERIOD_SUMMARY_CONTEST_TITLE);
+        snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_SUPER_TITLE));
+        return;
+    case MENU_ENTRY_HOMERUN_CONTEST: {
+        int round = match_phase_of(state->period, 0, 0).contest_round;
+        if (round > 1) {
+            snprintf(out, out_size, i18n_get(STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), round);
+        } else {
+            snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_CONTEST_TITLE));
+        }
+        return;
+    }
     default:
-        return "";
+        out[0] = '\0';
+        return;
     }
 }
 
@@ -55,38 +81,26 @@ void draw_period_summary_menu(
     char buffer[160];
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float max_line_w = VIRTUAL_WIDTH - 120.0f;
+    const Language lang = i18n_get_language();
 
-    draw_text_2d_fit(period_summary_title(state), center_x, 180.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
+    period_summary_title(state, buffer, sizeof(buffer));
+    draw_text_2d_fit(buffer, center_x, 180.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
 
-    int t0 = state->team_ids[0];
-    int t1 = state->team_ids[1];
-    if (t0 >= 0 && t0 < num_teams && t1 >= 0 && t1 < num_teams) {
-        snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), teamData[t0].name, teamData[t1].name);
-        draw_text_2d_fit(buffer, center_x, 310.0f, max_line_w, 40.0f, TEXT_ALIGN_CENTER);
-    }
+    const MatchTeams teams = {teamData, num_teams, {state->team_ids[0], state->team_ids[1]}};
+    char label0[96];
+    char label1[96];
+    format_team_label(&teams, 0, lang, label0, sizeof(label0));
+    format_team_label(&teams, 1, lang, label1, sizeof(label1));
+    snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), label0, label1);
+    draw_text_2d_fit(buffer, center_x, 310.0f, max_line_w, 40.0f, TEXT_ALIGN_CENTER);
 
-    snprintf(buffer, sizeof(buffer), i18n_get(STR_PERIOD_1_FMT), state->period0_runs[0], state->period0_runs[1]);
-    draw_text_2d(buffer, center_x, 400.0f, 40.0f, TEXT_ALIGN_CENTER);
-
-    if (state->entry_mode == MENU_ENTRY_SUPER_INNING || state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
-        snprintf(buffer, sizeof(buffer), i18n_get(STR_PERIOD_2_FMT), state->period1_runs[0], state->period1_runs[1]);
-        draw_text_2d(buffer, center_x, 465.0f, 40.0f, TEXT_ALIGN_CENTER);
-    }
-
-    if (state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
-        snprintf(
-            buffer, sizeof(buffer), i18n_get(STR_SUPER_INNING_FMT), state->period2_runs[0], state->period2_runs[1]
-        );
-        draw_text_2d(buffer, center_x, 530.0f, 40.0f, TEXT_ALIGN_CENTER);
-
-        if (state->period > 4) {
-            snprintf(
-                buffer, sizeof(buffer), i18n_get(STR_HOMERUN_CONTEST_FMT), state->period3_runs[0],
-                state->period3_runs[1]
-            );
-            draw_text_2d(buffer, center_x, 595.0f, 40.0f, TEXT_ALIGN_CENTER);
-        }
-    }
+    const int phase_runs[4][2] = {
+        {state->period0_runs[0], state->period0_runs[1]},
+        {state->period1_runs[0], state->period1_runs[1]},
+        {state->period2_runs[0], state->period2_runs[1]},
+        {state->period3_runs[0], state->period3_runs[1]},
+    };
+    draw_phase_score_lines(phase_runs, period_summary_last_completed(state), 400.0f, 65.0f);
 
     draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.90f);
 }

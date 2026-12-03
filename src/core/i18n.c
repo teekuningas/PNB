@@ -49,19 +49,22 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: valitse joukkue  ·  %s: vahvista",
 
             [STR_GAME_OVER_TEAM_WINS_FMT] = "%s voitti!",
-            [STR_GAME_OVER_MIRROR_WINS_FMT] = "%s (Joukkue %d) voitti!",
-            [STR_GAME_OVER_FALLBACK_WINS_FMT] = "Joukkue %d voitti!",
             [STR_GAME_OVER_MATCHUP_FMT] = "%s  -  %s",
             [STR_GAME_OVER_CONTINUE_HINT_FMT] = "Paina %s jatkaaksesi",
-            [STR_PERIOD_1_FMT] = "1. jakso   %d - %d",
-            [STR_PERIOD_2_FMT] = "2. jakso   %d - %d",
-            [STR_SUPER_INNING_FMT] = "Supervuoropari   %d - %d",
-            [STR_HOMERUN_CONTEST_FMT] = "Kotiutuskilpailu   %d - %d",
+
+            [STR_TEAM_MIRROR_FMT] = "%s (Joukkue %d)",
+
+            [STR_PHASE_FIRST_PERIOD] = "1. jakso",
+            [STR_PHASE_SECOND_PERIOD] = "2. jakso",
+            [STR_PHASE_SUPER_INNING] = "Supervuoropari",
+            [STR_PHASE_HOMERUN_CONTEST] = "Kotiutuskilpailu",
+            [STR_PHASE_CONTEST_ROUND_FMT] = "%d. kierros",
+            [STR_PHASE_SCORE_FMT] = "%s   %d - %d",
 
             [STR_PERIOD_SUMMARY_P1_TITLE] = "1. jakso päättyi",
             [STR_PERIOD_SUMMARY_SUPER_TITLE] = "Supervuoropari!",
             [STR_PERIOD_SUMMARY_CONTEST_TITLE] = "Kotiutuskilpailu!",
-            [STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE] = "Kotiutuskilpailun jatkokierros!",
+            [STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT] = "Kotiutuskilpailu, %d. kierros!",
 
             [STR_CUP_RESUME] = "Jatka",
             [STR_CUP_NEW] = "Uusi",
@@ -152,9 +155,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
             [STR_HELP_ABOUT_BODY] =
                 "Suomalaista pesäpalloa tietokoneella vuodesta 2013.\n\n"
                 "Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat "
-                "kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.\n\n"
-                "Työpöytäversiossa näppäimiä voi muokata tiedostossa data/controls.cfg ja joukkueita tiedostossa "
-                "data/teams.xml.",
+                "kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.",
 
             [STR_PAUSE_TITLE] = "TAUKO",
             [STR_PAUSE_RESUME] = "Jatka",
@@ -225,19 +226,22 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: choose team  ·  %s: confirm",
 
         [STR_GAME_OVER_TEAM_WINS_FMT] = "%s wins!",
-        [STR_GAME_OVER_MIRROR_WINS_FMT] = "%s (Team %d) wins!",
-        [STR_GAME_OVER_FALLBACK_WINS_FMT] = "Team %d wins!",
         [STR_GAME_OVER_MATCHUP_FMT] = "%s  -  %s",
         [STR_GAME_OVER_CONTINUE_HINT_FMT] = "Press %s to continue",
-        [STR_PERIOD_1_FMT] = "First period   %d - %d",
-        [STR_PERIOD_2_FMT] = "Second period   %d - %d",
-        [STR_SUPER_INNING_FMT] = "Super inning   %d - %d",
-        [STR_HOMERUN_CONTEST_FMT] = "Home-run contest   %d - %d",
+
+        [STR_TEAM_MIRROR_FMT] = "%s (Team %d)",
+
+        [STR_PHASE_FIRST_PERIOD] = "First period",
+        [STR_PHASE_SECOND_PERIOD] = "Second period",
+        [STR_PHASE_SUPER_INNING] = "Super inning",
+        [STR_PHASE_HOMERUN_CONTEST] = "Home-run contest",
+        [STR_PHASE_CONTEST_ROUND_FMT] = "Round %d",
+        [STR_PHASE_SCORE_FMT] = "%s   %d - %d",
 
         [STR_PERIOD_SUMMARY_P1_TITLE] = "First period complete",
         [STR_PERIOD_SUMMARY_SUPER_TITLE] = "Super inning!",
         [STR_PERIOD_SUMMARY_CONTEST_TITLE] = "Home-run contest!",
-        [STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE] = "Home-run contest · extra round!",
+        [STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT] = "Home-run contest · round %d!",
 
         [STR_CUP_RESUME] = "Resume",
         [STR_CUP_NEW] = "New",
@@ -332,9 +336,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
         [STR_HELP_ABOUT_TITLE] = "About",
         [STR_HELP_ABOUT_BODY] = "PNB is a pesäpallo game, in development since 2013.\n\n"
                                 "Player surnames do not depict specific real people; they honor "
-                                "the shared heritage and spirit of each municipality and club.\n\n"
-                                "On desktop, you can customize controls in data/controls.cfg and teams in "
-                                "data/teams.xml.",
+                                "the shared heritage and spirit of each municipality and club.",
 
         [STR_PAUSE_TITLE] = "PAUSED",
         [STR_PAUSE_RESUME] = "Resume",

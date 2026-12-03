@@ -7,7 +7,7 @@ EMCC ?= emcc
 EM_CACHE ?= /tmp/pnb-emscripten-cache
 export EM_CACHE
 
-IDIR = -I./src/core -I./src/game -I./src/game/actions_pure -I./src/game/ai_pure -I./src/game/rules_pure -I./src/include -isystem ./external -I./src/menu -I./src/cup -I./src/physics -I./src/renderer
+IDIR = $(SRC_IDIR)
 CFLAGS = $(IDIR) -O2 -Wall -Wextra -Wmissing-prototypes
 DEPFLAGS = -MMD -MP
 

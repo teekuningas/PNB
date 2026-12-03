@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include "text_layout.h"
 #include "i18n.h"
+#include "match_labels.h"
 #include "key_config.h"
 #include "display.h"
 #include "fill_player_data.h"
@@ -367,7 +368,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
         const float info_max_w = 512.0f;
         const float batter_stats_x = 485.0f;
         const float batter_name_max_w = batter_stats_x - info_x - 20.0f;
-        const float inning_x = 680.0f;
+        const float inning_x = 630.0f;
         const float balls_x = 840.0f;
         const float strikes_x = 1020.0f;
         const float runs_x = 1200.0f;
@@ -395,14 +396,33 @@ int test_ui_layout_bounds_finnish_and_english(void)
             batter_stats_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
         ASSERT(pstats_end + 16.0f <= inning_x, "HUD player stats S5 P5 / N5 V5 must clear inning column");
 
-        // Stats cluster: Inning/Pair (705) -> Balls (875) -> Strikes (1045) -> Runs (1215) -> Meter (1455)
+        // Stats cluster: phase over Inning/Pair (630) -> Balls (840) -> Strikes (1020) -> Runs (1200) -> Meter
+        // (1465). The phase caption (22 px) and the inning or pair under it (30 px) fit without shrinking.
+        const float phase_col_w = (balls_x - 20.0f) - inning_x;
+        const float phase_caption_font = 22.0f;
+        const float phase_detail_font = 30.0f;
+        for (int kind = MATCH_PHASE_FIRST_PERIOD; kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
+            const char* name = match_phase_name((MatchPhaseKind)kind, L);
+            ASSERT(
+                font_atlas_measure_width(&atlas, name, (unsigned int)strlen(name), phase_caption_font) <= phase_col_w,
+                "HUD phase caption fits its column"
+            );
+        }
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PHASE_CONTEST_ROUND_FMT), 12);
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), phase_caption_font) <= phase_col_w,
+            "HUD contest round caption fits its column"
+        );
         snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_INNING_FMT), 9);
-        float inn_end = inning_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
-        ASSERT(inn_end + 16.0f <= balls_x, "HUD inning label must clear balls label");
-
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), phase_detail_font) <= phase_col_w,
+            "HUD inning label fits under the phase caption"
+        );
         snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_PAIR_FMT), 5, 5);
-        float pair_end = inning_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
-        ASSERT(pair_end + 16.0f <= balls_x, "HUD homerun contest pair label must clear balls label");
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), phase_detail_font) <= phase_col_w,
+            "HUD homerun contest pair label fits under the phase caption"
+        );
 
         snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_BALLS_FMT), 12);
         float ball_end = balls_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
@@ -439,12 +459,19 @@ int test_ui_layout_bounds_finnish_and_english(void)
         );
 
         // 6. Batting order subtitle & game-over matchup fit comfortably
-        snprintf(buf, sizeof(buf), "%s  \xC2\xB7  %s", i18n_get_for(L, STR_TEAM_1), widest_team);
+        char mirror_label[96];
+        snprintf(mirror_label, sizeof(mirror_label), i18n_get_for(L, STR_TEAM_MIRROR_FMT), widest_team, 2);
         ASSERT(
-            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 34.0f) < VIRTUAL_WIDTH - 120.0f,
-            "batting order team subtitle fits screen width"
+            font_atlas_measure_width(&atlas, mirror_label, (unsigned int)strlen(mirror_label), 52.0f) <
+                VIRTUAL_WIDTH - 120.0f,
+            "batting order and contest team subtitle fits screen width, even in a mirror match"
         );
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_MATCHUP_FMT), widest_team, widest_team);
+        ASSERT(
+            font_atlas_measure_width(&atlas, mirror_label, (unsigned int)strlen(mirror_label), 38.0f) <=
+                VIRTUAL_WIDTH * 0.36f,
+            "hutunkeitto team label fits over its arm without shrinking, even in a mirror match"
+        );
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_MATCHUP_FMT), mirror_label, mirror_label);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 36.0f) < VIRTUAL_WIDTH - 120.0f,
             "game over matchup line fits screen width"
@@ -452,9 +479,13 @@ int test_ui_layout_bounds_finnish_and_english(void)
 
         // 7. Period summary titles fit within VIRTUAL_WIDTH - 120 without shrinking
         const StringId summary_titles[] = {
-            STR_PERIOD_SUMMARY_P1_TITLE, STR_PERIOD_SUMMARY_SUPER_TITLE, STR_PERIOD_SUMMARY_CONTEST_TITLE,
-            STR_PERIOD_SUMMARY_CONTEST_EXTRA_TITLE
+            STR_PERIOD_SUMMARY_P1_TITLE, STR_PERIOD_SUMMARY_SUPER_TITLE, STR_PERIOD_SUMMARY_CONTEST_TITLE
         };
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), 12);
+        ASSERT(
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 60.0f) < VIRTUAL_WIDTH - 120.0f,
+            "contest round summary title fits screen width"
+        );
         for (size_t i = 0; i < sizeof(summary_titles) / sizeof(summary_titles[0]); i++) {
             const char* s = i18n_get_for(L, summary_titles[i]);
             ASSERT(
@@ -492,7 +523,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
             );
         }
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_MIRROR_WINS_FMT), widest_team, 2);
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_TEAM_WINS_FMT), mirror_label);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 64.0f) < VIRTUAL_WIDTH - 120.0f,
             "game over mirror headline fits screen width"

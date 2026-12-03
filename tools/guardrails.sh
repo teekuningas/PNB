@@ -54,16 +54,18 @@ ratchet() {
 }
 
 # ---------------------------------------------------------------------------
-# One compiler pass feeds three of the rows. -fsyntax-only means no objects, no
-# linking and no OpenGL — it is the front end alone, which is where all three of
-# these warnings are raised. The pass is deliberately the RENDER build: -DNO_RENDER
+# One compiler pass feeds three of the rows. Each file is compiled for real, at the
+# build's -O2, into /dev/null: no objects kept, no linking. The front end alone
+# (-fsyntax-only) is not enough — -Wimplicit-fallthrough and the flow-sensitive
+# warnings are raised by the middle end, and a syntax-only sweep once reported 0
+# while the build itself warned. The pass is deliberately the RENDER build: -DNO_RENDER
 # stubs out bodies and reports parameters as unused that the real build uses.
 # Warnings raised inside external/ (miniaudio, stb_image) are not ours to fix, so
 # only diagnostics whose file is under src/ are counted.
 # ---------------------------------------------------------------------------
 warnings="$(
     find src -name '*.c' | sort |
-        xargs -n1 gcc -fsyntax-only $IDIR -Wall -Wextra -Wmissing-prototypes 2>&1 |
+        xargs -P"$(nproc)" -n1 gcc -O2 -c -o /dev/null $IDIR -Wall -Wextra -Wmissing-prototypes 2>&1 |
         grep '^src/.*warning:'
 )"
 

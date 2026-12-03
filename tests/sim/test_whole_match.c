@@ -3,6 +3,7 @@
 #include "sim_observers.h"
 #include "rules_pure/player_utils.h"
 #include "rules_pure/rules_batting_order.h"
+#include "game_screen.h"
 #include <stdio.h>
 
 // Whole-match simulation proof: play full AI-vs-AI matches across every period boundary —
@@ -12,6 +13,7 @@
 //   2. Joker resources, batting orders, and contest pair counters reset cleanly at every boundary.
 //   3. The sweep exercises 2-period finishes, Super Inning, and Home-Run Contest paths.
 //   4. GameConclusion matches Scoreboard and pesäpallo's match-winner rules.
+//   5. Every number the HUD strip shows makes sense on every game frame (hud_figures, below).
 
 #define PERIOD_FRAME_BUDGET 120000L
 #define MAX_PERIOD_STEPS 16
@@ -33,12 +35,77 @@ static int expected_match_winner(const GameConclusion* c)
     return -1;
 }
 
+// What the HUD shows is what the player reads, so every game frame of every whole match is read through
+// the same hud_figures the strip draws, and every number on it must make sense: a batter's number is a
+// batting-order place or the contest pair being called, never "0."; the inning lies inside its period
+// before any clamp; the contest's batter and pair counter name the same pair.
+typedef struct {
+    long frames;
+    long batter_frames;
+    long contest_batter_frames;
+    char failure[192];
+} HudObserver;
+
+static void hud_fail(HudObserver* o, long frame, const char* what)
+{
+    if (o->failure[0] == '\0') snprintf(o->failure, sizeof(o->failure), "frame %ld: %s", frame, what);
+}
+
+static void hud_observer_hook(const SimGame* g, void* ctx)
+{
+    HudObserver* o = ctx;
+    if (o->failure[0] != '\0' || g->state->screen != SCREEN_GAME) return;
+
+    const SceneView scene = {
+        .match = g->state->match,
+        .rules = g->state->rules,
+        .field = g->state->field_positions,
+        .teams = g->state->team_data,
+        .input = g->state->client_input,
+        .players = NULL,
+        .paused = 0,
+    };
+    const HudFigures f = hud_figures(&scene);
+    const Scoreboard* sb = &g->state->rules->scoreboard;
+    o->frames++;
+
+    if (f.balls < 0 || f.strikes < 0 || f.strikes > 3) hud_fail(o, g->frame, "balls or strikes out of range");
+    if (f.runs[0] < 0 || f.runs[1] < 0) hud_fail(o, g->frame, "negative runs");
+
+    if (f.phase.kind == MATCH_PHASE_HOMERUN_CONTEST) {
+        if (f.outs != -1) hud_fail(o, g->frame, "the contest shows outs");
+        if (f.pair_number < 1 || f.pair_number > f.pair_count) hud_fail(o, g->frame, "pair number outside 1..count");
+        if (f.batter_index >= 0) {
+            o->contest_batter_frames++;
+            if (f.batter_number != f.pair_number) hud_fail(o, g->frame, "contest batter's number is not the pair's");
+        }
+        return;
+    }
+
+    if (f.outs < 0 || f.outs > 3) hud_fail(o, g->frame, "outs outside 0..3");
+    const int innings_in_period = (sb->half_innings_in_period + 1) / 2;
+    if (f.phase.kind != MATCH_PHASE_SUPER_INNING) {
+        const int period_index = (f.phase.kind == MATCH_PHASE_SECOND_PERIOD) ? 1 : 0;
+        const int raw_inning = (sb->inning - period_index * sb->half_innings_in_period) / 2 + 1;
+        if (raw_inning < 1 || raw_inning > innings_in_period) hud_fail(o, g->frame, "inning outside its period");
+    }
+    if (f.batter_index >= 0) {
+        o->batter_frames++;
+        if (!f.batter_is_joker && (f.batter_number < 1 || f.batter_number > PLAYERS_IN_TEAM)) {
+            hud_fail(o, g->frame, "a regular batter shown without a batting-order number");
+        }
+    }
+}
+
 typedef struct {
     int reached_inter_period;
     int reached_super_inning;
     int reached_homerun_contest;
     int contest_rounds;
     long total_frames;
+    long hud_frames;
+    long hud_batter_frames;
+    long hud_contest_batter_frames;
 } WholeMatchStats;
 
 static int play_whole_match(unsigned int seed, int half_innings_in_period, WholeMatchStats* stats)
@@ -53,6 +120,8 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
     InvariantObserver inv;
     invariant_observer_init(&inv, 3000L);
     sim_attach(g, invariant_observer_hook, &inv);
+    HudObserver hud = {0};
+    sim_attach(g, hud_observer_hook, &hud);
 
     *stats = (WholeMatchStats){0};
 
@@ -151,7 +220,14 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
         }
     }
 
+    if (hud.failure[0] != '\0') {
+        printf("    [FAIL] seed=0x%08x HUD %s\n", seed, hud.failure);
+        ok = 0;
+    }
     stats->total_frames = g->frame;
+    stats->hud_frames = hud.frames;
+    stats->hud_batter_frames = hud.batter_frames;
+    stats->hud_contest_batter_frames = hud.contest_batter_frames;
     sim_destroy(g);
     return ok;
 }
@@ -162,6 +238,9 @@ int test_whole_match_crosses_all_period_boundaries(void)
     int super_inning_matches = 0;
     int contest_matches = 0;
     long total_frames = 0;
+    long hud_frames = 0;
+    long hud_batter_frames = 0;
+    long hud_contest_batter_frames = 0;
 
     // 16 short-period matches (2 half-innings/period = 1 full inning per period): fast enough to
     // sweep broadly and reliably hit 2-period finishes, Super Inning, and Home-Run Contest.
@@ -173,6 +252,9 @@ int test_whole_match_crosses_all_period_boundaries(void)
         if (st.reached_super_inning) super_inning_matches++;
         if (st.reached_homerun_contest) contest_matches++;
         total_frames += st.total_frames;
+        hud_frames += st.hud_frames;
+        hud_batter_frames += st.hud_batter_frames;
+        hud_contest_batter_frames += st.hud_contest_batter_frames;
     }
 
     // Also play 2 full-length matches (4 half-innings/period = standard 2 innings/period).
@@ -184,6 +266,9 @@ int test_whole_match_crosses_all_period_boundaries(void)
         if (st.reached_super_inning) super_inning_matches++;
         if (st.reached_homerun_contest) contest_matches++;
         total_frames += st.total_frames;
+        hud_frames += st.hud_frames;
+        hud_batter_frames += st.hud_batter_frames;
+        hud_contest_batter_frames += st.hud_contest_batter_frames;
     }
 
     printf(
@@ -194,5 +279,11 @@ int test_whole_match_crosses_all_period_boundaries(void)
     ASSERT(two_period_finishes > 0, "whole-match sweep must exercise direct 2-period finishes");
     ASSERT(super_inning_matches > 0, "whole-match sweep must exercise Period 1 -> Super Inning");
     ASSERT(contest_matches > 0, "whole-match sweep must exercise Super Inning -> Home-Run Contest");
+    printf(
+        "    HUD read on %ld game frames (%ld with a batter, %ld with a contest batter)\n", hud_frames,
+        hud_batter_frames, hud_contest_batter_frames
+    );
+    ASSERT(hud_batter_frames > 0, "the HUD check must see batters");
+    ASSERT(hud_contest_batter_frames > 0, "the HUD check must see contest batters, where a stored number once lied");
     return TEST_PASSED;
 }

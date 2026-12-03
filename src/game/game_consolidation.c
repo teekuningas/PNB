@@ -412,6 +412,7 @@ static void populate_game_conclusion(GameConclusion* game_conclusion, const Scor
     game_conclusion->team_ids[0] = scoreboard->teams[0].value - 1;
     game_conclusion->team_ids[1] = scoreboard->teams[1].value - 1;
     game_conclusion->is_cup_game = scoreboard->is_cup_game;
+    game_conclusion->final_period = scoreboard->period;
     game_conclusion->period0_runs[0] = scoreboard->teams[0].period0_runs;
     game_conclusion->period0_runs[1] = scoreboard->teams[1].period0_runs;
     game_conclusion->period1_runs[0] = scoreboard->teams[0].period1_runs;

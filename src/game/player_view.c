@@ -111,7 +111,7 @@ static void advance_animation(PlayerAnimation* animation, bool throw_recovering)
             animation->model = PLAYER_ANIM_STAND_NO_BALL;
             break;
         }
-        // Fall through: a release holds its final mesh until physical recovery ends.
+        // Fall through - a release holds its final mesh until physical recovery ends.
     case PLAYER_ANIM_PITCH_WINDUP:
     case PLAYER_ANIM_PITCH_THROW:
     case PLAYER_ANIM_BAT_SWING_1:

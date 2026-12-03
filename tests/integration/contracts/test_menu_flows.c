@@ -664,14 +664,14 @@ int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
     GameSetup setup;
     unsigned int rng = 777u;
 
-    // 2P Hutunkeitto: advance to grip adjustment (state 3)
+    // 2P Hutunkeitto: advance to grip adjustment
     memset(&setup, 0, sizeof(setup));
     init_hutunkeitto_state(&st);
     KeyStates empty = {0};
-    for (int f = 0; f < 100 && st.state < 3; f++) {
+    for (int f = 0; f < 100 && st.phase < HUTUNKEITTO_GRIP; f++) {
         update_hutunkeitto_menu(&st, &empty, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     }
-    ASSERT_EQ(3, st.state, "hutunkeitto reaches grip state 3");
+    ASSERT_EQ(HUTUNKEITTO_GRIP, st.phase, "hutunkeitto reaches the grip phase");
 
     // Pad 0 adjusts grip up, then locks ready; subsequent Up presses must not move a locked grip.
     KeyStates hold_up = {0};
@@ -683,20 +683,20 @@ int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
     KeyStates p1_ready = release_key(0, KEY_2);
     update_hutunkeitto_menu(&st, &p1_ready, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(1, st.left_ready, "Pad 0 Ready locks left_ready");
-    ASSERT_EQ(3, st.state, "still waiting for Pad 1 in 2P mode");
+    ASSERT_EQ(HUTUNKEITTO_GRIP, st.phase, "still waiting for Pad 1 in 2P mode");
 
     update_hutunkeitto_menu(&st, &hold_up, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(locked_scale, st.left_scale_count, "locked grip must not change while waiting for other player");
 
-    // Pad 1 confirms ready -> advances into bat climb (state 4) -> winner choice (state 6)
+    // Pad 1 confirms ready -> advances into the bat climb -> the winner's choice
     KeyStates p2_ready = release_key(1, KEY_2);
     update_hutunkeitto_menu(&st, &p2_ready, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
-    ASSERT_EQ(4, st.state, "both players ready starts bat climb");
+    ASSERT_EQ(HUTUNKEITTO_CLIMB, st.phase, "both players ready starts bat climb");
 
-    for (int f = 0; f < 2000 && st.state < 6; f++) {
+    for (int f = 0; f < 2000 && st.phase < HUTUNKEITTO_CHOICE; f++) {
         update_hutunkeitto_menu(&st, &empty, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     }
-    ASSERT_EQ(6, st.state, "bat climb completes and opens winner side choice");
+    ASSERT_EQ(HUTUNKEITTO_CHOICE, st.phase, "bat climb completes and opens winner side choice");
 
     int winner_pad = (st.turn_count % 2 == 0) ? CONTROL_PLAYER_1 : CONTROL_PLAYER_2;
     KeyStates choose_right = release_key(winner_pad, KEY_RIGHT);

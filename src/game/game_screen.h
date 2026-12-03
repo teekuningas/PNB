@@ -13,6 +13,7 @@
 #include "resource_manager.h"
 #include "home_run_view.h"
 #include "player_view.h"
+#include "rules_pure/match_phase.h"
 
 typedef enum {
     PAUSE_ACTION_NONE = 0,
@@ -62,6 +63,24 @@ typedef struct _SceneView {
     const PlayerView* players;
     int paused;
 } SceneView;
+
+// The numbers the HUD strip shows this frame. Derived from the World, the rules and the human's batter
+// cursor every frame and never stored, so a number on screen cannot fall out of step with the fact it
+// shows: a stored display number once read "0." for four seconds while the contest called its next pair.
+typedef struct {
+    int outs; // 0..3; -1 in the contest, which counts pairs instead
+    int batter_index; // the player the batter panel is about, or -1 for no panel
+    int batter_is_joker; // shown as "J" instead of a number
+    int batter_number; // 1..9 by batting-order place; in the contest the pair's number (0 for a joker)
+    MatchPhase phase;
+    int pair_number; // the contest pair being played or called, 1..pair_count; 0 outside the contest
+    int pair_count;
+    int balls;
+    int strikes;
+    int runs[2];
+} HudFigures;
+
+HudFigures hud_figures(const SceneView* scene);
 
 int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, ResourceManager* rm);
 void update_game_screen(

@@ -21,6 +21,7 @@
 #include "cup_menu.h"
 #include "cup.h"
 #include "input.h"
+#include "player_utils.h"
 
 int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 {
@@ -199,34 +200,16 @@ void update_main_menu(
                     int winner_index = stateInfo->game_conclusion->winner;
                     TeamID winner_id = stateInfo->rules->scoreboard.teams[winner_index].value - 1;
                     cup_update_match_result(stateInfo->cup, stateInfo->currently_played_cup_match_index, winner_id);
-
-                    int match_indices[CUP_MAX_DAY_MATCHES];
-                    int match_count = 0;
-                    cup_get_matches_for_day(
-                        stateInfo->cup, stateInfo->cup->current_day, match_indices, CUP_MAX_DAY_MATCHES, &match_count
-                    );
-
-                    for (int i = 0; i < match_count; i++) {
-                        const CupMatch* match = &stateInfo->cup->matches[match_indices[i]];
-                        if (match->team_a_id != stateInfo->cup->user_team_id &&
-                            match->team_b_id != stateInfo->cup->user_team_id) {
-                            TeamID winner = cup_simulate_ai_match(
-                                match->team_a_id, match->team_b_id, stateInfo->team_data, stateInfo->num_teams, rng_seed
-                            );
-                            cup_update_match_result(stateInfo->cup, match_indices[i], winner);
-                        }
-                    }
-
-                    cup_advance_to_next_match_day(stateInfo->cup);
+                    cup_finish_day(stateInfo->cup, stateInfo->team_data, stateInfo->num_teams, rng_seed);
                 }
 
                 reset_menu_for_new_game(menuData, stateInfo);
 
                 if (stateInfo->cup != NULL) {
                     int local_winner_index = stateInfo->game_conclusion->winner;
-                    int winner_control = stateInfo->rules->scoreboard.teams[local_winner_index].control;
+                    TeamControlMode winner_control = stateInfo->rules->scoreboard.teams[local_winner_index].control;
 
-                    if (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER && winner_control != 2) {
+                    if (cup_is_finished(stateInfo->cup) && !team_is_ai(winner_control)) {
                         menuData->cup_menu.screen = CUP_MENU_SCREEN_END_CREDITS;
                         menuData->cup_menu.credits_menu.credits_scroll_x = VIRTUAL_WIDTH;
                     }
@@ -304,6 +287,9 @@ void draw_main_menu(
     const GameConclusion* conclusion, ResourceManager* rm, const RenderState* rs
 )
 {
+    const MatchTeams teams = {
+        team_data, num_teams, {menuData->pending_game_setup.team1, menuData->pending_game_setup.team2}
+    };
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
         draw_front_menu(&menuData->front_menu, rs, rm);
@@ -313,16 +299,15 @@ void draw_main_menu(
         break;
     case MENU_STAGE_BATTING_ORDER_1:
     case MENU_STAGE_BATTING_ORDER_2:
-        draw_batting_order_menu(&menuData->batting_order, menuData->stage, team_data, rs, rm);
+        draw_batting_order_menu(&menuData->batting_order, menuData->stage, &teams, rs, rm);
         break;
     case MENU_STAGE_TEAM_SELECTION:
         draw_team_selection_menu(&menuData->team_selection, team_data, rs, rm);
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
-            &menuData->hutunkeitto, rs, rm, team_data, menuData->pending_game_setup.team1,
-            menuData->pending_game_setup.team2, menuData->pending_game_setup.team1_control,
-            menuData->pending_game_setup.team2_control
+            &menuData->hutunkeitto, &teams, menuData->pending_game_setup.team1_control,
+            menuData->pending_game_setup.team2_control, rs, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
@@ -332,10 +317,10 @@ void draw_main_menu(
         draw_game_over_menu(conclusion, team_data, num_teams, rs, rm);
         break;
     case MENU_STAGE_HOMERUN_CONTEST_1:
-        draw_homerun_contest_menu(&menuData->homerun1, rs, rm, team_data);
+        draw_homerun_contest_menu(&menuData->homerun1, 0, &teams, rs, rm);
         break;
     case MENU_STAGE_HOMERUN_CONTEST_2:
-        draw_homerun_contest_menu(&menuData->homerun2, rs, rm, team_data);
+        draw_homerun_contest_menu(&menuData->homerun2, 1, &teams, rs, rm);
         break;
     case MENU_STAGE_CUP:
         draw_cup_menu(&menuData->cup_menu, cup, team_data, num_teams, rs, rm);

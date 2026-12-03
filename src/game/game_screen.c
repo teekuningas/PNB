@@ -28,6 +28,7 @@
 #include "base_control.h"
 #include "rules_pure/player_utils.h"
 #include "game_reset.h"
+#include "match_labels.h"
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
 
 #define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
@@ -269,6 +270,67 @@ static void draw_hud_text_fit(const char* text, float x, float y, float max_widt
     print_text_2d(text, len, x, draw_y, fitted);
 }
 
+// A regular batter's number is his place in the batting order; 0 if the player is not among the regulars.
+static int batting_order_number(const TeamInfo* team, int player_index)
+{
+    for (int place = 0; place < PLAYERS_IN_TEAM; place++) {
+        if (team->batter_order[place] == player_index) return place + 1;
+    }
+    return 0;
+}
+
+HudFigures hud_figures(const SceneView* scene)
+{
+    const Scoreboard* scoreboard = &scene->rules->scoreboard;
+    const HalfInningState* half_inning = &scene->rules->half_inning;
+    const int batting_team_index = get_batting_team_index(scoreboard);
+    const TeamInfo* batting_team = &scoreboard->teams[batting_team_index];
+
+    HudFigures f;
+    f.phase = match_phase_of(scoreboard->period, scoreboard->inning, scoreboard->half_innings_in_period);
+    const int contest = (f.phase.kind == MATCH_PHASE_HOMERUN_CONTEST);
+    f.outs = contest ? -1 : half_inning->outs;
+    f.balls = half_inning->balls;
+    f.strikes = half_inning->strikes;
+    f.runs[0] = scoreboard->teams[0].runs;
+    f.runs[1] = scoreboard->teams[1].runs;
+    f.pair_count = contest ? scoreboard->pair_count : 0;
+    f.pair_number = 0;
+    f.batter_index = -1;
+    f.batter_is_joker = 0;
+    f.batter_number = 0;
+
+    if (contest) {
+        // The pair being played, or — from the moment the referee calls it — the next one. The batter
+        // panel names that same pair, so the two can never disagree.
+        const int pair_index = scene->rules->homerun_contest.pair_index;
+        if (pair_index >= 0 && pair_index < scoreboard->pair_count) {
+            f.pair_number = pair_index + 1;
+            f.batter_index = batting_team->batter_runner_indices[0][pair_index];
+            f.batter_number = f.pair_number;
+        } else {
+            f.pair_number = scoreboard->pair_count; // the last pair has been called; hold on it
+        }
+        return f;
+    }
+
+    // Who the panel is about: the candidate the human is looking at while a decision is open, and
+    // otherwise the player actually at the plate.
+    if (scene->match->offers.batter_seat == 1) {
+        int candidates[BATTER_CANDIDATE_MAX];
+        int count = list_batter_candidates(scene->match, scoreboard, half_inning, candidates);
+        int cursor = scene->input->batter_widget.highlight;
+        if (count > 0) f.batter_index = candidates[(cursor >= 0 && cursor < count) ? cursor : 0];
+    } else {
+        f.batter_index = get_active_batter_index(scene->match);
+    }
+    if (f.batter_index >= 0) {
+        f.batter_is_joker = (scene->match->players[f.batter_index].batting.joker != JOKER_REGULAR);
+        f.batter_number = f.batter_is_joker ? 0 : batting_order_number(batting_team, f.batter_index);
+    }
+    return f;
+}
+
 static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha)
 {
     const char* batter_name;
@@ -276,7 +338,7 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
     // Layout constants across the 1920x80 bottom HUD strip (symmetric ~30px outer margins):
     //   [32..130]    Outs (X / XX / XXX)
     //   [152..664]   Info / Batter (number + name + N/V stats, or announcement/cue/pause)
-    //   [680..1435]  Match status (Inning/Pair, Balls, Strikes, Runs) with >=30px worst-case column gaps
+    //   [630..1435]  Match status (phase over Inning/Pair, Balls, Strikes, Runs), >=30px worst-case column gaps
     //   [1465..1665] Power / aim meter
     //   [1692..1892] Base runner map
     const float BASE_Y = VIRTUAL_HEIGHT - 80.0f;
@@ -286,7 +348,7 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
     const float INFO_MAX_WIDTH = 512.0f;
     const float BATTER_STATS_X = 485.0f;
     const float BATTER_NAME_MAX_WIDTH = BATTER_STATS_X - INFO_X - 20.0f;
-    const float INNING_X = 680.0f;
+    const float INNING_X = 630.0f;
     const float BALLS_X = 840.0f;
     const float STRIKES_X = 1020.0f;
     const float RUNS_X = 1200.0f;
@@ -296,6 +358,8 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
     const float OUTS_FONT_SIZE = 38.0f;
     const float INFO_FONT_SIZE = 36.0f;
     const float STATS_FONT_SIZE = 32.0f;
+    const float PHASE_CAPTION_FONT_SIZE = 22.0f;
+    const float PHASE_DETAIL_FONT_SIZE = 30.0f;
 
     const float OUTS_Y = HUD_CENTER_Y - OUTS_FONT_SIZE * 0.5f;
     const float INFO_Y = HUD_CENTER_Y - INFO_FONT_SIZE * 0.5f;
@@ -304,9 +368,11 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
     // Background strip at the bottom
     draw_texture_2d(screen_assets.hud_background, 0, BASE_Y, VIRTUAL_WIDTH, 80.0f);
 
+    const HudFigures figures = hud_figures(scene);
+
     // OUTS (Far Left)
-    if (scene->rules->scoreboard.period < 4) {
-        switch (scene->rules->half_inning.outs) {
+    if (figures.outs >= 0) {
+        switch (figures.outs) {
         case 3:
             print_text_2d("XXX", 3, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
             break;
@@ -365,48 +431,19 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
     } else if (should_show_pitch_rights_cue(scene)) {
         draw_hud_text_fit(i18n_get(STR_HUD_THROW_TO_BASE), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
     } else {
-        // Who the panel is about: the candidate the human is looking at while a decision is open,
-        // and otherwise the player actually at the plate.
-        int index;
-        int should_continue = 1;
-        if (scene->rules->scoreboard.period < 4) {
-            if (scene->match->offers.batter_seat == 1) {
-                int candidates[BATTER_CANDIDATE_MAX];
-                int count = list_batter_candidates(
-                    scene->match, &scene->rules->scoreboard, &scene->rules->half_inning, candidates
-                );
-                int cursor = scene->input->batter_widget.highlight;
-                if (count <= 0)
-                    should_continue = 0;
-                else
-                    index = candidates[(cursor >= 0 && cursor < count) ? cursor : 0];
-            } else {
-                index = get_active_batter_index(scene->match);
-                if (index == -1) should_continue = 0;
-            }
-        } else {
-            int batting_team_index = get_batting_team_index(&scene->rules->scoreboard);
-            int pair_idx = scene->rules->homerun_contest.pair_index;
-            if (pair_idx < 0 || pair_idx >= scene->rules->scoreboard.pair_count) {
-                should_continue = 0;
-            } else {
-                index = scene->rules->scoreboard.teams[batting_team_index].batter_runner_indices[0][pair_idx];
-                if (index == -1) should_continue = 0;
-            }
-        }
-        if (should_continue == 1) {
+        const int index = figures.batter_index;
+        if (index >= 0) {
             const int batting_team_index = get_batting_team_index(&scene->rules->scoreboard);
             batter_name =
                 scene->teams[scene->rules->scoreboard.teams[batting_team_index].value - 1].players[index].name;
 
             char batter_label[64];
-            if (scene->match->players[index].batting.joker != JOKER_REGULAR && scene->rules->scoreboard.period < 4) {
+            if (figures.batter_is_joker && figures.phase.kind != MATCH_PHASE_HOMERUN_CONTEST) {
                 snprintf(batter_label, sizeof(batter_label), "%s %s", i18n_get(STR_JOKER_SHORT), batter_name);
+            } else if (figures.batter_number > 0) {
+                snprintf(batter_label, sizeof(batter_label), "%d. %s", figures.batter_number, batter_name);
             } else {
-                snprintf(
-                    batter_label, sizeof(batter_label), "%d. %s", scene->match->players[index].batting.number,
-                    batter_name
-                );
+                snprintf(batter_label, sizeof(batter_label), "%s", batter_name);
             }
             draw_hud_text_fit(batter_label, INFO_X, INFO_Y, BATTER_NAME_MAX_WIDTH, INFO_FONT_SIZE);
 
@@ -418,32 +455,44 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
         }
     }
 
-    // MATCH STATUS (Center — clear, readable labels with fixed non-jittering columns)
-    char inn_str[32];
-    if (scene->rules->scoreboard.period < 4) {
-        snprintf(inn_str, sizeof(inn_str), i18n_get(STR_HUD_INNING_FMT), scene->rules->scoreboard.inning / 2 + 1);
-    } else {
-        int pair_count = scene->rules->scoreboard.pair_count;
-        int pair_display = scene->rules->homerun_contest.pair_index + 1;
-        if (pair_display < 1) pair_display = 1;
-        if (pair_count > 0 && pair_display > pair_count) pair_display = pair_count;
-        snprintf(inn_str, sizeof(inn_str), i18n_get(STR_HUD_PAIR_FMT), pair_display, pair_count);
+    // MATCH STATUS (Center — clear, readable labels with fixed non-jittering columns). The phase sits as a
+    // small caption over the inning or the contest pair, so which period is being played is always shown.
+    const MatchPhase phase = figures.phase;
+    const Language lang = i18n_get_language();
+    const float phase_col_w = (BALLS_X - 20.0f) - INNING_X;
+    char phase_caption[64] = "";
+    char phase_detail[64] = "";
+    switch (phase.kind) {
+    case MATCH_PHASE_FIRST_PERIOD:
+    case MATCH_PHASE_SECOND_PERIOD:
+    case MATCH_PHASE_SUPER_INNING:
+        snprintf(phase_caption, sizeof(phase_caption), "%s", match_phase_name(phase.kind, lang));
+        snprintf(phase_detail, sizeof(phase_detail), i18n_get(STR_HUD_INNING_FMT), phase.inning);
+        break;
+    case MATCH_PHASE_HOMERUN_CONTEST:
+        if (phase.contest_round > 1) {
+            snprintf(phase_caption, sizeof(phase_caption), i18n_get(STR_PHASE_CONTEST_ROUND_FMT), phase.contest_round);
+        } else {
+            snprintf(phase_caption, sizeof(phase_caption), "%s", match_phase_name(phase.kind, lang));
+        }
+        snprintf(
+            phase_detail, sizeof(phase_detail), i18n_get(STR_HUD_PAIR_FMT), figures.pair_number, figures.pair_count
+        );
+        break;
     }
-    print_text_2d(inn_str, (unsigned int)strlen(inn_str), INNING_X, STATS_Y, STATS_FONT_SIZE);
+    draw_hud_text_fit(phase_caption, INNING_X, BASE_Y + 8.0f, phase_col_w, PHASE_CAPTION_FONT_SIZE);
+    draw_hud_text_fit(phase_detail, INNING_X, BASE_Y + 34.0f, phase_col_w, PHASE_DETAIL_FONT_SIZE);
 
     char ball_str[32];
-    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), scene->rules->half_inning.balls);
+    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), figures.balls);
     print_text_2d(ball_str, (unsigned int)strlen(ball_str), BALLS_X, STATS_Y, STATS_FONT_SIZE);
 
     char strike_str[32];
-    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), scene->rules->half_inning.strikes);
+    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), figures.strikes);
     print_text_2d(strike_str, (unsigned int)strlen(strike_str), STRIKES_X, STATS_Y, STATS_FONT_SIZE);
 
     char runs_str[48];
-    snprintf(
-        runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), scene->rules->scoreboard.teams[0].runs,
-        scene->rules->scoreboard.teams[1].runs
-    );
+    snprintf(runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), figures.runs[0], figures.runs[1]);
     draw_hud_text_fit(runs_str, RUNS_X, STATS_Y, (METER_X - 20.0f) - RUNS_X, STATS_FONT_SIZE);
 
     // METER (Right-Center)

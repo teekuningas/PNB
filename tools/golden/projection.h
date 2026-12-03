@@ -151,7 +151,8 @@ static void project(const StateInfo* st, const HomeRunView* home_run, const Play
         // Keep the never-used position slot zero; recovery retains its historical active/not-active slot.
         put(0, "f%d,%d,%d,%d,%d,%d;", 0, p->fielding.near_home, (int)p->fielding.replacement,
             (int)p->fielding.replacement_base, p->fielding.busy_catching, p->fielding.throw_recovery_ticks != 0);
-        put(0, "b%d,%d,%d,%d,%d,%d;", p->attributes.speed, p->attributes.power, p->batting.number, (int)p->batting.joker,
+        // The display number left the World (the HUD derives it); its slot stays, printed as zero.
+        put(0, "b%d,%d,%d,%d,%d,%d;", p->attributes.speed, p->attributes.power, 0, (int)p->batting.joker,
             (int)p->batting.presence.state, (int)p->batting.presence.base_id);
         const PlayerPathState* path = &p->path;
         // The removed write-only guard occupied the final historical zero slot.

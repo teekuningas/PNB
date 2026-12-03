@@ -15,20 +15,24 @@
           # all nixpkgs build/runtime dependencies strictly free software.
           config.allowUnfreePredicate = pkg: nixpkgs.lib.getName pkg == "pnb";
         };
+        # Linked at build time; the binary finds them through its ELF RUNPATH.
         runtimeLibs = with pkgs; [
           glfw3
           glew
-          libx11
           libGL
-          alsa-lib
         ];
+        # miniaudio dlopen()s its audio backends at runtime, so RUNPATH cannot carry them.
         audioDlopenLibs = with pkgs; [
           alsa-lib
           libpulseaudio
         ];
+        # One home for the release number: src/include/version.h.
+        version = builtins.head (
+          builtins.match ".*#define PNB_VERSION \"([^\"]+)\".*" (builtins.readFile ./src/include/version.h)
+        );
         pnb = pkgs.stdenv.mkDerivation {
           pname = "pnb";
-          version = "1.5";
+          inherit version;
           src = self;
 
           nativeBuildInputs = with pkgs; [
@@ -51,7 +55,7 @@
             cp LICENSE COPYING README.md "$out/share/pnb/"
             makeWrapper "$out/libexec/pnb" "$out/bin/pnb" \
               --chdir "$out/share/pnb" \
-              --prefix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath (runtimeLibs ++ audioDlopenLibs)}"
+              --suffix LD_LIBRARY_PATH : "${pkgs.lib.makeLibraryPath audioDlopenLibs}"
             runHook postInstall
           '';
 
@@ -80,7 +84,7 @@
             python3
           ]);
 
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath runtimeLibs;
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath (runtimeLibs ++ audioDlopenLibs);
         };
 
         devShells.wasm = pkgs.mkShellNoCC {

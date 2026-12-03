@@ -13,6 +13,7 @@
 #include "cup_menu.h"
 #include "game_setup.h"
 #include "cup.h"
+#include "match_labels.h"
 
 #define TEXT_WRAP_MAX_LINES 64
 #define TEXT_FIT_MIN_SIZE 16.0f
@@ -93,9 +94,7 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
     } else {
         init_cup_menu(&menuData->cup_menu, stateInfo);
         menuData->stage = MENU_STAGE_CUP;
-        menuData->cup_menu.screen = CUP_MENU_SCREEN_ONGOING;
-        menuData->cup_menu.ongoing.pointer = 0;
-        menuData->cup_menu.ongoing.rem = (stateInfo->cup->matches[0].winner_id != CUP_MATCH_NO_WINNER) ? 3 : 5;
+        open_cup_ongoing_menu(&menuData->cup_menu, stateInfo->cup);
     }
 }
 
@@ -183,4 +182,17 @@ void draw_continue_key_hint_2d(float y)
         key_config_key_label(bindings->pads[0].action, lang)
     );
     draw_text_2d_fit(hint, VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 120.0f, 26.0f, TEXT_ALIGN_CENTER);
+}
+
+void draw_phase_score_lines(const int phase_runs[4][2], MatchPhaseKind last, float first_y, float spacing)
+{
+    const Language lang = i18n_get_language();
+    char line[128];
+    for (int kind = MATCH_PHASE_FIRST_PERIOD; kind <= (int)last && kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
+        snprintf(
+            line, sizeof(line), i18n_get(STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
+            phase_runs[kind][0], phase_runs[kind][1]
+        );
+        draw_text_2d(line, VIRTUAL_WIDTH / 2.0f, first_y + (float)kind * spacing, 40.0f, TEXT_ALIGN_CENTER);
+    }
 }

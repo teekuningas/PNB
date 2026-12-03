@@ -19,8 +19,6 @@ Pelin päävalikon **Ohjeet**-osiosta löydät ohjeet lyömiseen, etenemiseen, s
 | Sivuaskel (lyönnin suuntaus) | `,` / `.` | `Q` / `E` |
 | Tauko | `Esc` | `Esc` |
 
-Näppäimiä voi muokata tiedostossa `data/controls.cfg` ja joukkueita tiedostossa `data/teams.xml`.
-
 ### Joukkueet ja pelaajat
 
 Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.
@@ -47,8 +45,6 @@ Full instructions for batting, running, pitching, and fielding are built into th
 | Second action | `Right Shift` | `Left Shift` |
 | Strafe (batting aim) | `,` / `.` | `Q` / `E` |
 | Pause | `Esc` | `Esc` |
-
-Controls can be customized in `data/controls.cfg` and teams/rosters in `data/teams.xml`.
 
 ### Teams and players
 

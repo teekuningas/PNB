@@ -32,6 +32,7 @@ audited	src/core/field_layout.c	static field geometry layout and ray-to-fence in
 audited	src/core/fill_player_data.c	roster XML loader backed by tiny_xml.h; strict validation of team/player metadata, >=12 players per team, and ERANGE-checked stats with clean error-path teardown, zero external XML library
 audited	src/core/fixtures.c	CLI fixture builders and argument parser; zero-initializes GameSetup cleanly, minimal signatures, zero hidden state, unit-tested
 audited	src/core/font.c	GL-free TrueType atlas uploader and batched 2D text drawer delegating texture lifecycle and FontQuad batches to render.h; UTF-8 width delegates to text_layout.c
+audited	src/core/match_labels.c	written to the audit standard: render-free, the one home for on-screen phase names and the mirror-safe team label; unit-tested in both languages
 audited	src/core/i18n.c	client-side Finnish (default) / English localization table; pure lookup i18n_get_for + CLI code parser; 100% glyph-coverage and UTF-8 verified by unit test
 audited	src/core/input.c	pure platform-independent keyboard edge detector over KeyStates (zero hidden static state, zero GLFW/session includes); unit-tested including rapid release-repress transitions
 audited	src/core/key_config.c	pure platform-independent keybinding INI parser (data/controls.cfg) with UTF-8 BOM and inline #/; comment support, universal European/laptop defaults, and localized FI/EN key-label & direction formatter; zero GLFW includes, unit-tested
@@ -91,6 +92,7 @@ audited	src/game/rules_pure/rules_outs.c	purity verified; parameter renamed to t
 audited	src/game/rules_pure/rules_pitch_rights.c	written to the audit standard on arrival; pure §24 Home → Field Base → Home transition and foul-reset helpers, owned by referee.c
 audited	src/game/rules_pure/rules_resolution.c	written to the audit standard on arrival; includes nothing — §21's four-clause final-resolution predicate, called by the home-run contest's pair-end evaluation
 audited	src/game/rules_pure/rules_runs.c	purity verified
+audited	src/game/rules_pure/match_phase.c	written to the audit standard; includes nothing — pure §8 decoding of the scoreboard period numbering (0, 1, 2, 4+) into first/second period, super inning and contest round
 audited	src/game/rules_pure/rules_side_change.c	written to the audit standard by the last-batter slice; includes nothing — pure §12(2)/(3) predicate with explicit regular_in_turn guard so the opening regular's first at-bat never spends the order
 audited	src/game/rules_pure/rules_strikes.c	purity verified — determine_pitch_result (§23/§26), batter_has_become_runner_permanently (§18(1)), and contest_wrong_pitch_outcome (§8)
 audited	src/game/rules_pure/scoring_helpers.c	purity verified

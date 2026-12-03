@@ -5,10 +5,13 @@
 #include "resource_manager.h"
 #include "key_states.h"
 #include "team_data.h"
+#include "match_labels.h"
 #include "render.h"
 
 // Initialize or reset a home-run contest state for one team
-void init_homerun_contest_state(HomerunContestState* state, int team_index, int player_control, int choiceCount);
+void init_homerun_contest_state(
+    HomerunContestState* state, int team_index, TeamControlMode player_control, int choiceCount
+);
 
 // Update function for a home-run contest stage. Returns next MenuStage.
 MenuStage update_homerun_contest_menu(
@@ -18,7 +21,7 @@ MenuStage update_homerun_contest_menu(
 
 // Draw function for a home-run contest stage
 void draw_homerun_contest_menu(
-    const HomerunContestState* state, const RenderState* rs, ResourceManager* rm, const TeamData* teams
+    const HomerunContestState* state, int slot, const MatchTeams* teams, const RenderState* rs, ResourceManager* rm
 );
 
 #endif // HOMERUN_CONTEST_MENU_H
