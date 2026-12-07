@@ -386,6 +386,25 @@ static void format_hud_phase(
     }
 }
 
+static int format_hud_free_walk_keys(const SceneView* scene, char* out, size_t out_size)
+{
+    out[0] = '\0';
+    const Scoreboard* sb = &scene->rules->scoreboard;
+    const int bat_idx = get_batting_team_index(sb);
+    const TeamControlMode ctrl = sb->teams[bat_idx].control;
+    if (team_is_ai(ctrl)) return 0;
+
+    const int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
+    const InputProfile* profile = input_profile_get_active();
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    snprintf(
+        out, out_size, "(%s / %s)", input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang),
+        input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang)
+    );
+    return 1;
+}
+
 static void format_hud_free_walk(const SceneView* scene, char* out, size_t out_size)
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
@@ -464,45 +483,82 @@ static void draw_hud_outs(int outs, float x, float y, float font_size)
     }
 }
 
-static void draw_hud_meter(
-    const SceneView* scene, const HudState* hud, double alpha, float meter_x, float meter_y, float meter_w,
-    float meter_h, float marker_w
+// High-contrast meter needle so red catching and blue batting markers stay unmistakable against
+// every part of meter.png (green, bright yellow sweet-spot, and red right half), even on small
+// phone screens. Moving needles protrude above/below the bar with a dual dark+white casing;
+// static locked-power pins sit flush inside the bar with a dark ink frame.
+static void draw_meter_needle(
+    RenderTexture marker_tex, float x, float y, float w, float h, float border, float overhang, int is_moving
 )
 {
+    const float ink_x = x - border;
+    const float ink_w = w + border * 2.0f;
+    if (is_moving) {
+        const float rim = (border >= 4.0f) ? 2.0f : 1.0f;
+        const float rim_overhang = overhang * 0.5f;
+        render_draw_rect_2d(ink_x, y - overhang, ink_w, h + overhang * 2.0f, 0.06f, 0.08f, 0.05f, 0.96f);
+        render_draw_rect_2d(
+            x - rim, y - rim_overhang, w + rim * 2.0f, h + rim_overhang * 2.0f, 1.0f, 1.0f, 1.0f, 0.96f
+        );
+    } else {
+        const float pin_border = (border >= 4.0f) ? 4.0f : 2.0f;
+        render_draw_rect_2d(x - pin_border, y - 1.0f, w + pin_border * 2.0f, h + 2.0f, 0.06f, 0.08f, 0.05f, 0.92f);
+    }
+    draw_texture_2d(marker_tex, x, y, w, h);
+}
+
+static void draw_hud_meter(
+    const SceneView* scene, const HudState* hud, double alpha, float meter_x, float meter_y, float meter_w,
+    float meter_h, float marker_w, float border, float overhang
+)
+{
+    const float frame = (border >= 4.0f) ? 3.0f : 2.0f;
+    render_draw_rect_2d(
+        meter_x - frame, meter_y - frame, meter_w + frame * 2.0f, meter_h + frame * 2.0f, 0.08f, 0.10f, 0.06f, 0.90f
+    );
     draw_texture_2d(screen_assets.meter_texture, meter_x, meter_y, meter_w, meter_h);
 
     // Meter Markers. The cursor value is in [0,1]; the marker travels the full bar so its edges sit flush
     // with the bar's left/right ends (no gap) — its travel range is (meter_w − marker_w), not meter_w.
     // Endpoints are sampled once per 50 Hz tick in hud_sample_meters so high-refresh renders interpolate
     // smoothly across the full tick without mutating HudState during draw.
+    // Static locked-power pins are drawn first so live moving needles remain unobstructed as they pass.
     float marker_travel = meter_w - marker_w;
-    float catching_pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
-    float field_marker_x = meter_x + catching_pos * marker_travel;
-    draw_texture_2d(screen_assets.catching_marker, field_marker_x, meter_y, marker_w, meter_h);
 
-    // The batting side's bar, asked of the gesture itself — as the catching side's is above — rather
+    // The batting side's bar, asked of the gesture itself — as the catching side's is below — rather
     // than of a number the engine carries for it.
     SwingMeterView swing = swing_widget_view(&scene->input->swing_widget);
 
-    // The MOVING marker exists only while something is actually sweeping.
+    // Pitch dance — a static catching-team pin holding locked power during human aim descent.
+    if (scene->input->pitch_widget.meter.mode == WIDGET_DESCENT) {
+        float locked_power = scene->input->pitch_widget.power;
+        float power_marker_x = meter_x + locked_power * marker_travel;
+        draw_meter_needle(
+            screen_assets.catching_marker, power_marker_x, meter_y, marker_w, meter_h, border, overhang, 0
+        );
+    }
+
+    // Batting side's static pin holding committed power until contact/withdrawal.
+    if (swing.power_committed) {
+        float swing_power_marker_x = meter_x + swing.power * marker_travel;
+        draw_meter_needle(
+            screen_assets.batting_marker, swing_power_marker_x, meter_y, marker_w, meter_h, border, overhang, 0
+        );
+    }
+
+    // Catching side's moving needle.
+    float catching_pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
+    float field_marker_x = meter_x + catching_pos * marker_travel;
+    draw_meter_needle(screen_assets.catching_marker, field_marker_x, meter_y, marker_w, meter_h, border, overhang, 1);
+
+    // Batting side's moving needle exists only while something is actually sweeping.
     if (hud->curr_swing_meter >= 0.0f) {
         float prev = (hud->prev_swing_meter < 0.0f) ? hud->curr_swing_meter : hud->prev_swing_meter;
         float swing_pos = (float)(alpha * hud->curr_swing_meter + (1.0 - alpha) * prev);
         float swing_marker_x = meter_x + swing_pos * marker_travel;
-        draw_texture_2d(screen_assets.batting_marker, swing_marker_x, meter_y, marker_w, meter_h);
-    }
-
-    // Pitch dance — a SECOND catching-team marker holding locked power during human aim descent.
-    if (scene->input->pitch_widget.meter.mode == WIDGET_DESCENT) {
-        float locked_power = scene->input->pitch_widget.power;
-        float power_marker_x = meter_x + locked_power * marker_travel;
-        draw_texture_2d(screen_assets.catching_marker, power_marker_x, meter_y, marker_w, meter_h);
-    }
-
-    // Batting side's static marker holding committed power until contact/withdrawal.
-    if (swing.power_committed) {
-        float swing_power_marker_x = meter_x + swing.power * marker_travel;
-        draw_texture_2d(screen_assets.batting_marker, swing_power_marker_x, meter_y, marker_w, meter_h);
+        draw_meter_needle(
+            screen_assets.batting_marker, swing_marker_x, meter_y, marker_w, meter_h, border, overhang, 1
+        );
     }
 }
 
@@ -554,18 +610,18 @@ static void draw_statistics_wide_2d(const SceneView* scene, const HudState* hud,
 {
     // Layout constants across the 1920x80 bottom HUD strip (symmetric ~30px outer margins):
     //   [32..130]    Outs (X / XX / XXX)
-    //   [152..664]   Info / Batter (number + name + N/V stats, or announcement/cue)
-    //   [630..1435]  Match status (phase over Inning/Pair, Balls, Strikes, Runs), >=30px worst-case column gaps
+    //   [152..606]   Info / Batter (number + name + N/V stats, or announcement/cue)
+    //   [630..1435]  Match status (phase over Inning/Pair, Balls, Strikes, Runs), >=24px worst-case column gaps
     //   [1465..1665] Power / aim meter
     //   [1692..1892] Base runner map
     const float BASE_Y = bottom_y - 80.0f;
     const float HUD_CENTER_Y = BASE_Y + 40.0f;
     const float OUTS_X = 32.0f;
     const float INFO_X = 152.0f;
-    const float INFO_MAX_WIDTH = 512.0f;
-    const float BATTER_STATS_X = 485.0f;
+    const float BATTER_STATS_X = 505.0f;
     const float BATTER_NAME_MAX_WIDTH = BATTER_STATS_X - INFO_X - 20.0f;
     const float INNING_X = 630.0f;
+    const float INFO_MAX_WIDTH = INNING_X - INFO_X - 24.0f;
     const float BALLS_X = 840.0f;
     const float STRIKES_X = 1020.0f;
     const float RUNS_X = 1200.0f;
@@ -590,9 +646,15 @@ static void draw_statistics_wide_2d(const SceneView* scene, const HudState* hud,
     if (hud->info_event_timer != -1) {
         draw_hud_text_fit(hud_info_event_text(hud->info_event), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
     } else if (scene->match->offers.free_walk == 1) {
-        char walk_msg[96];
-        format_hud_free_walk(scene, walk_msg, sizeof(walk_msg));
-        draw_hud_text_fit(walk_msg, INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
+        char walk_keys[64];
+        if (format_hud_free_walk_keys(scene, walk_keys, sizeof(walk_keys))) {
+            draw_hud_text_fit(
+                i18n_get(STR_HUD_FREE_WALK_PROMPT), INFO_X, BASE_Y + 8.0f, INFO_MAX_WIDTH, PHASE_DETAIL_FONT_SIZE
+            );
+            draw_hud_text_fit(walk_keys, INFO_X, BASE_Y + 44.0f, INFO_MAX_WIDTH, PHASE_CAPTION_FONT_SIZE);
+        } else {
+            draw_hud_text_fit(i18n_get(STR_HUD_FREE_WALK_PROMPT), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
+        }
     } else if (should_show_pitch_rights_cue(scene)) {
         draw_hud_text_fit(i18n_get(STR_HUD_THROW_TO_BASE), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
     } else if (figures.batter_index >= 0) {
@@ -629,7 +691,7 @@ static void draw_statistics_wide_2d(const SceneView* scene, const HudState* hud,
     snprintf(runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), figures.runs[0], figures.runs[1]);
     draw_hud_text_fit(runs_str, RUNS_X, STATS_Y, (METER_X - 20.0f) - RUNS_X, STATS_FONT_SIZE);
 
-    draw_hud_meter(scene, hud, alpha, METER_X, BASE_Y + 20.0f, 200.0f, 40.0f, 5.0f);
+    draw_hud_meter(scene, hud, alpha, METER_X, BASE_Y + 20.0f, 200.0f, 40.0f, 7.0f, 3.0f, 6.0f);
     draw_hud_bases(scene, BASES_X, BASE_Y + 20.0f, 200.0f, 40.0f, 15.0f);
 }
 
@@ -715,7 +777,7 @@ static void draw_statistics_compact_2d(const SceneView* scene, const HudState* h
 
     const float widget_h = 62.0f;
     const float widget_y = ROW2_CY - widget_h * 0.5f;
-    draw_hud_meter(scene, hud, alpha, 770.0f, widget_y, 520.0f, widget_h, 10.0f);
+    draw_hud_meter(scene, hud, alpha, 770.0f, widget_y, 520.0f, widget_h, 14.0f, 6.0f, 11.0f);
     draw_hud_bases(scene, 1350.0f, widget_y, 516.0f, widget_h, 26.0f);
 }
 

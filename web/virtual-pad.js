@@ -67,12 +67,6 @@
         return null;
     }
 
-    function pulseHaptic() {
-        try {
-            if (navigator.vibrate) navigator.vibrate(7);
-        } catch (e) {}
-    }
-
     function createVirtualPad(config) {
         var stage = config.stage || document.querySelector(".vp-stage");
         var onAction = config.onAction || function () {};
@@ -298,7 +292,6 @@
                 dpadPointerId = e.pointerId;
                 lastDpadEvent = { x: e.clientX, y: e.clientY };
                 var acts = resolveDpadActions(e.clientX, e.clientY);
-                if (acts.length > 0) pulseHaptic();
                 setPointerActions(e.pointerId, acts);
             });
 
@@ -353,7 +346,6 @@
                 if (lrPad.setPointerCapture) {
                     try { lrPad.setPointerCapture(e.pointerId); } catch (err) {}
                 }
-                pulseHaptic();
                 setPointerActions(e.pointerId, resolveLrAction(e.clientX));
             });
             lrPad.addEventListener("pointermove", function (e) {
@@ -453,7 +445,6 @@
                 if (el.setPointerCapture) {
                     try { el.setPointerCapture(e.pointerId); } catch (err) {}
                 }
-                pulseHaptic();
                 setPointerActions(e.pointerId, [action]);
                 // If pressing A while D-pad is held diagonally during fielding, immediately snap to 4-way
                 if (cardinalWhileActionHeld && action === primaryButton.action && dpadPointerId !== null && lastDpadEvent) {

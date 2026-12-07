@@ -38,6 +38,7 @@ typedef enum {
     // Batting order & homerun contest setup
     STR_BATTING_ORDER_TITLE,
     STR_BATTING_ORDER_HINT_FMT,
+    STR_BATTING_ORDER_BACK_HINT_FMT,
     STR_HOMERUN_CONTEST_TITLE,
     STR_HOMERUN_CONTEST_HINT_FMT,
     STR_COL_NAME,

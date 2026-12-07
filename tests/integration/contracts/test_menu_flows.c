@@ -156,26 +156,79 @@ int test_batting_order_menu_swap_and_routing(void)
     // Human swap of slot 0 and slot 1, then Continue -> BATTING_ORDER_2
     init_batting_order_state(&bo, 0, CONTROL_PLAYER_1, ctx->state, NULL);
     KeyStates ks = release_key(0, KEY_DOWN); // pointer = 1 (slot 0)
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_2); // mark slot 0
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(1, bo.mark, "first KEY_2 marks player slot");
 
+    // KEY_1 while marked cancels the mark without leaving the screen
+    ks = release_key(0, KEY_1);
+    ASSERT_EQ(
+        MENU_STAGE_BATTING_ORDER_1,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup),
+        "KEY_1 while marked stays on batting order"
+    );
+    ASSERT_EQ(0, bo.mark, "KEY_1 while marked clears pending mark");
+
+    // Re-mark slot 0 and complete swap with slot 1
+    ks = release_key(0, KEY_2);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    ASSERT_EQ(1, bo.mark, "re-marking slot 0 works after cancel");
     ks = release_key(0, KEY_DOWN); // pointer = 2 (slot 1)
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_2); // swap slots 0 and 1
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(0, bo.mark, "second KEY_2 completes swap and clears mark");
     ASSERT_EQ(1, bo.batting_order[0], "slot 0 now holds player 1");
     ASSERT_EQ(0, bo.batting_order[1], "slot 1 now holds player 0");
 
+    // Back from unmarked pre-match batting order routes cleanly:
+    //   - Single match -> TEAM_SELECTION
+    //   - Cup match -> CUP
+    //   - Team 2 with human Team 1 -> BATTING_ORDER_1
+    //   - Team 2 with AI Team 1 in Cup -> CUP (skips AI auto-advance loop)
+    //   - Inter-period on Team 1 -> stays on BATTING_ORDER_1 (cannot back out of an active match)
+    ks = release_key(0, KEY_1);
+    ASSERT_EQ(
+        MENU_STAGE_TEAM_SELECTION,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup),
+        "KEY_1 in pre-match single batting order returns to team selection"
+    );
+    ASSERT_EQ(
+        MENU_STAGE_CUP,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 1, &setup),
+        "KEY_1 in pre-match cup batting order returns to cup menu"
+    );
+    ASSERT_EQ(
+        MENU_STAGE_BATTING_ORDER_1,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_INTER_PERIOD, 1, &setup),
+        "KEY_1 in inter-period team 1 batting order does not exit active match"
+    );
+    setup.team1_control = CONTROL_PLAYER_1;
+    ASSERT_EQ(
+        MENU_STAGE_BATTING_ORDER_1,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
+        "KEY_1 on team 2 with human team 1 returns to team 1 batting order"
+    );
+    setup.team1_control = CONTROL_AI;
+    ASSERT_EQ(
+        MENU_STAGE_CUP,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 1, &setup),
+        "KEY_1 on team 2 with AI team 1 in Cup returns directly to cup menu"
+    );
+    ASSERT_EQ(
+        MENU_STAGE_TEAM_SELECTION,
+        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
+        "KEY_1 on team 2 with AI team 1 in single match returns directly to team selection"
+    );
+
     // Move back to Continue (pointer 0) and confirm
     ks = release_key(0, KEY_UP);
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_UP);
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_2);
-    MenuStage next = update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, &setup);
+    MenuStage next = update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)next, "Continue on team 1 advances to BATTING_ORDER_2");
     ASSERT_EQ(1, setup.team1_batting_order[0], "swapped batting order is copied to GameSetup");
 
@@ -185,19 +238,108 @@ int test_batting_order_menu_swap_and_routing(void)
     init_batting_order_state(&bo, 1, CONTROL_AI, ctx->state, NULL);
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
-        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, &setup),
+        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
         "AI team 2 in NORMAL advances to hutunkeitto"
     );
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
-        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_SUPER_INNING, &setup),
+        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_SUPER_INNING, 0, &setup),
         "AI team 2 in SUPER_INNING advances to hutunkeitto"
     );
     ASSERT_EQ(
         MENU_STAGE_GO_TO_GAME,
-        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_INTER_PERIOD, &setup),
+        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_INTER_PERIOD, 0, &setup),
         "AI team 2 in INTER_PERIOD skips hutunkeitto and launches game"
     );
+
+    // End-to-end update_main_menu round-trip: Cup (user as team 2) -> auto-advance to BATTING_ORDER_2 -> KEY_1 -> CUP
+    {
+        MenuData md;
+        MenuInfo mi = {.mode = MENU_ENTRY_NORMAL};
+        unsigned int rng = 99u;
+        memset(&md, 0, sizeof(md));
+        ctx->state->change_screen = 0;
+        TeamID t_ids[4] = {0, 1, 2, 3};
+        ctx->state->cup = cup_create(4, 1, 1, 2, t_ids); // user is team 1 (team_b in match 1: 0 vs 1)
+        ASSERT_NOT_NULL(ctx->state->cup, "cup created for batting-order back test");
+        init_cup_menu(&md.cup_menu, ctx->state);
+        open_cup_ongoing_menu(&md.cup_menu, ctx->state->cup);
+        md.stage = MENU_STAGE_CUP;
+
+        ks = release_key(0, KEY_2); // Next day -> enters BATTING_ORDER_1 (AI team 0)
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Cup Next day opens BATTING_ORDER_1");
+        ks = empty; // AI team 0 auto-advances to BATTING_ORDER_2 (human team 1)
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "AI team 1 auto-advances to BATTING_ORDER_2");
+        ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match cup BATTING_ORDER_2 advertises back");
+
+        ks = release_key(0, KEY_1); // Back -> returns cleanly to Cup ongoing menu
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_CUP, (int)md.stage, "KEY_1 from Cup BATTING_ORDER_2 returns to Cup menu");
+        ASSERT_EQ(CUP_MENU_SCREEN_ONGOING, (int)md.cup_menu.screen, "Cup menu resumes on ongoing screen");
+
+        cup_destroy(ctx->state->cup);
+        ctx->state->cup = NULL;
+    }
+
+    // End-to-end 2P single match: BATTING_ORDER_1 swap -> BATTING_ORDER_2 -> Pad 1 KEY_1 preserves swap -> Pad 0 KEY_1
+    // returns to TEAM_SELECTION_STAGE_INNINGS
+    {
+        MenuData md;
+        MenuInfo mi = {.mode = MENU_ENTRY_NORMAL};
+        unsigned int rng = 101u;
+        memset(&md, 0, sizeof(md));
+        ctx->state->change_screen = 0;
+        ctx->state->rules->scoreboard.is_cup_game = 0;
+        init_team_selection_state(&md.team_selection, 4);
+        md.team_selection.state = TEAM_SELECTION_STAGE_INNINGS;
+        md.team_selection.pointer = 1;
+        md.team_selection.rem = 3;
+        md.team_selection.team1 = 0;
+        md.team_selection.team2 = 1;
+        md.team_selection.team1_controller = CONTROL_PLAYER_1;
+        md.team_selection.team2_controller = CONTROL_PLAYER_2;
+        md.stage = MENU_STAGE_TEAM_SELECTION;
+
+        ks = release_key(0, KEY_2); // Confirm innings -> BATTING_ORDER_1
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "innings confirm enters BATTING_ORDER_1");
+        ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match BATTING_ORDER_1 advertises back");
+
+        // Swap slot 0 and slot 1, then Continue to BATTING_ORDER_2
+        ks = release_key(0, KEY_DOWN);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ks = release_key(0, KEY_2);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ks = release_key(0, KEY_DOWN);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ks = release_key(0, KEY_2);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ks = release_key(0, KEY_UP);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ks = release_key(0, KEY_UP);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ks = release_key(0, KEY_2);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "Team 1 Continue enters BATTING_ORDER_2");
+
+        // Pad 1 presses KEY_1 -> returns to Team 1 with swap preserved
+        ks = release_key(1, KEY_1);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Pad 1 KEY_1 returns to Team 1 batting order");
+        ASSERT_EQ(1, md.batting_order.batting_order[0], "Team 1 swapped slot 0 preserved on back");
+        ASSERT_EQ(0, md.batting_order.batting_order[1], "Team 1 swapped slot 1 preserved on back");
+
+        // Pad 0 presses KEY_1 -> returns to TEAM_SELECTION_STAGE_INNINGS
+        ks = release_key(0, KEY_1);
+        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)md.stage, "Pad 0 KEY_1 returns to team selection");
+        ASSERT_EQ(
+            TEAM_SELECTION_STAGE_INNINGS, (int)md.team_selection.state,
+            "returning to team selection restores innings choice stage"
+        );
+    }
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -618,7 +760,7 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
     ks = release_key(0, KEY_2);
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
-        (int)update_batting_order_menu(&bo2, &ks, MENU_STAGE_BATTING_ORDER_2, menu_info.mode, &setup),
+        (int)update_batting_order_menu(&bo2, &ks, MENU_STAGE_BATTING_ORDER_2, menu_info.mode, 0, &setup),
         "Match #2 must enter HUTUNKEITTO after GAME_OVER reset"
     );
 

@@ -365,16 +365,18 @@ int test_ui_layout_bounds_finnish_and_english(void)
 
         // 3. HUD: announcements, prompts, pause cue, batter info, and worst-case 2-digit stats must never collide
         const float info_x = 152.0f;
-        const float info_max_w = 512.0f;
-        const float batter_stats_x = 485.0f;
+        const float batter_stats_x = 505.0f;
         const float batter_name_max_w = batter_stats_x - info_x - 20.0f;
         const float inning_x = 630.0f;
+        const float info_max_w = inning_x - info_x - 24.0f;
         const float balls_x = 840.0f;
         const float strikes_x = 1020.0f;
         const float runs_x = 1200.0f;
         const float meter_x = 1465.0f;
         const float info_font = 36.0f;
         const float stats_font = 32.0f;
+
+        ASSERT(info_x + info_max_w + 20.0f <= inning_x, "HUD info column must strictly clear inning column");
 
         const StringId hud_msgs[] = {STR_HUD_OUT,           STR_HUD_WOUNDED,          STR_HUD_RUN,
                                      STR_HUD_FOUL,          STR_HUD_STRIKE,           STR_HUD_BALL,
@@ -384,6 +386,33 @@ int test_ui_layout_bounds_finnish_and_english(void)
             const char* m = i18n_get_for(L, hud_msgs[i]);
             float w = font_atlas_measure_width(&atlas, m, (unsigned int)strlen(m), info_font);
             ASSERT(w <= info_max_w, "every HUD announcement and prompt must fit info zone without shrinking");
+        }
+
+        // Stacked wide-HUD cues (free-walk key line and batter-choice caption) must clear their next column
+        // under draw_hud_text_fit's [18..22] px range even for the widest keyboard pad (Player 2).
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            char cue_buf[96];
+            snprintf(
+                cue_buf, sizeof(cue_buf), "(%s / %s)", key_config_key_label(defaults.pads[pad].action, L),
+                key_config_key_label(defaults.pads[pad].second_action, L)
+            );
+            float walk_fit =
+                font_atlas_fit_size(&atlas, cue_buf, (unsigned int)strlen(cue_buf), info_max_w, 22.0f, 18.0f);
+            ASSERT(
+                font_atlas_measure_width(&atlas, cue_buf, (unsigned int)strlen(cue_buf), walk_fit) <= info_max_w,
+                "wide HUD free-walk key caption clears inning column"
+            );
+            snprintf(
+                cue_buf, sizeof(cue_buf), i18n_get_for(L, STR_HUD_CHOOSE_BATTER_FMT),
+                key_config_key_label(defaults.pads[pad].action, L),
+                key_config_key_label(defaults.pads[pad].second_action, L)
+            );
+            float bat_fit =
+                font_atlas_fit_size(&atlas, cue_buf, (unsigned int)strlen(cue_buf), batter_name_max_w, 22.0f, 18.0f);
+            ASSERT(
+                font_atlas_measure_width(&atlas, cue_buf, (unsigned int)strlen(cue_buf), bat_fit) <= batter_name_max_w,
+                "wide HUD batter-choice caption clears batter stats column"
+            );
         }
 
         char buf[192];

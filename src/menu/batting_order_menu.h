@@ -14,7 +14,7 @@ void init_batting_order_state(
     const int* initial_order
 );
 MenuStage update_batting_order_menu(
-    BattingOrderState* state, const KeyStates* keyStates, MenuStage currentStage, MenuMode menuMode,
+    BattingOrderState* state, const KeyStates* keyStates, MenuStage currentStage, MenuMode menuMode, int is_cup_game,
     GameSetup* gameSetup
 );
 void draw_batting_order_menu(

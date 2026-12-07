@@ -99,6 +99,7 @@ void update_main_menu(
                     &menuData->batting_order, menuData->pending_game_setup.team1,
                     menuData->pending_game_setup.team1_control, stateInfo, NULL
                 );
+                menuData->batting_order.can_go_back = 1;
             } else if (next_stage == MENU_STAGE_FRONT) {
                 init_front_menu_state(&menuData->front_menu);
             }
@@ -108,7 +109,8 @@ void update_main_menu(
     }
     case MENU_STAGE_BATTING_ORDER_1: {
         next_stage = update_batting_order_menu(
-            &menuData->batting_order, keyStates, menuData->stage, menuInfo->mode, &menuData->pending_game_setup
+            &menuData->batting_order, keyStates, menuData->stage, menuInfo->mode,
+            stateInfo->rules->scoreboard.is_cup_game, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_2) {
@@ -120,8 +122,12 @@ void update_main_menu(
                     &menuData->batting_order, menuData->pending_game_setup.team2,
                     menuData->pending_game_setup.team2_control, stateInfo, saved_order
                 );
+                menuData->batting_order.can_go_back =
+                    (menuInfo->mode == MENU_ENTRY_NORMAL || !team_is_ai(menuData->pending_game_setup.team1_control));
             } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
                 start_hutunkeitto(&menuData->hutunkeitto, menuInfo->mode, &stateInfo->rules->scoreboard);
+            } else if (next_stage == MENU_STAGE_CUP) {
+                open_cup_ongoing_menu(&menuData->cup_menu, stateInfo->cup);
             }
         }
         menuData->stage = next_stage;
@@ -129,10 +135,20 @@ void update_main_menu(
     }
     case MENU_STAGE_BATTING_ORDER_2: {
         next_stage = update_batting_order_menu(
-            &menuData->batting_order, keyStates, menuData->stage, menuInfo->mode, &menuData->pending_game_setup
+            &menuData->batting_order, keyStates, menuData->stage, menuInfo->mode,
+            stateInfo->rules->scoreboard.is_cup_game, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
-            if (next_stage == MENU_STAGE_HUTUNKEITTO) {
+            if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
+                init_batting_order_state(
+                    &menuData->batting_order, menuData->pending_game_setup.team1,
+                    menuData->pending_game_setup.team1_control, stateInfo,
+                    menuData->pending_game_setup.team1_batting_order
+                );
+                menuData->batting_order.can_go_back = (menuInfo->mode == MENU_ENTRY_NORMAL);
+            } else if (next_stage == MENU_STAGE_CUP) {
+                open_cup_ongoing_menu(&menuData->cup_menu, stateInfo->cup);
+            } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
                 start_hutunkeitto(&menuData->hutunkeitto, menuInfo->mode, &stateInfo->rules->scoreboard);
             }
             if (next_stage == MENU_STAGE_GO_TO_GAME) {
@@ -269,6 +285,7 @@ void update_main_menu(
                 &menuData->batting_order, menuData->pending_game_setup.team1,
                 menuData->pending_game_setup.team1_control, stateInfo, NULL
             );
+            menuData->batting_order.can_go_back = 1;
         } else if (next_stage == MENU_STAGE_FRONT) {
             stateInfo->rules->scoreboard.is_cup_game = 0;
             init_front_menu_state(&menuData->front_menu);

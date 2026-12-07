@@ -55,6 +55,7 @@ void init_batting_order_state(
     state->pointer = 0;
     state->rem = 13; // 12 players + "Continue"
     state->mark = 0;
+    state->can_go_back = 0;
     state->team_index = team_index;
     state->player_control = player_control;
     int use_custom = is_valid_batting_order(initial_order);
@@ -69,7 +70,7 @@ void init_batting_order_state(
 }
 
 MenuStage update_batting_order_menu(
-    BattingOrderState* state, const KeyStates* keyStates, MenuStage currentStage, MenuMode menuMode,
+    BattingOrderState* state, const KeyStates* keyStates, MenuStage currentStage, MenuMode menuMode, int is_cup_game,
     GameSetup* gameSetup
 )
 {
@@ -87,7 +88,15 @@ MenuStage update_batting_order_menu(
         }
     }
 
-    if (keyStates->released[state->player_control][KEY_2]) {
+    if (keyStates->released[state->player_control][KEY_1]) {
+        if (state->mark != 0) {
+            state->mark = 0;
+        } else if (currentStage == MENU_STAGE_BATTING_ORDER_2 && !team_is_ai(gameSetup->team1_control)) {
+            return MENU_STAGE_BATTING_ORDER_1;
+        } else if (menuMode == MENU_ENTRY_NORMAL) {
+            return is_cup_game ? MENU_STAGE_CUP : MENU_STAGE_TEAM_SELECTION;
+        }
+    } else if (keyStates->released[state->player_control][KEY_2]) {
         if (state->pointer == 0) { // "Continue"
             if (currentStage == MENU_STAGE_BATTING_ORDER_1) {
                 memcpy(gameSetup->team1_batting_order, state->batting_order, sizeof(state->batting_order));
@@ -210,9 +219,17 @@ void draw_batting_order_menu(
     char dir_buf[64];
     char hint[192];
     input_profile_format_directions(profile, bindings, pad_idx, lang, 1, dir_buf, sizeof(dir_buf));
-    snprintf(
-        hint, sizeof(hint), i18n_get(STR_BATTING_ORDER_HINT_FMT), dir_buf,
-        input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
-    );
+    if (state->can_go_back) {
+        snprintf(
+            hint, sizeof(hint), i18n_get(STR_BATTING_ORDER_BACK_HINT_FMT), dir_buf,
+            input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang),
+            input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang)
+        );
+    } else {
+        snprintf(
+            hint, sizeof(hint), i18n_get(STR_BATTING_ORDER_HINT_FMT), dir_buf,
+            input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
+        );
+    }
     draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.94f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
 }

@@ -34,6 +34,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
 
             [STR_BATTING_ORDER_TITLE] = "Lyöntijärjestys",
             [STR_BATTING_ORDER_HINT_FMT] = "%s: liiku  ·  %s: vaihda pelaajia tai Jatka",
+            [STR_BATTING_ORDER_BACK_HINT_FMT] = "%s: liiku  ·  %s: vaihda / Jatka  ·  %s: takaisin",
             [STR_HOMERUN_CONTEST_TITLE] = "Kotiutuskilpailu",
             [STR_HOMERUN_CONTEST_HINT_FMT] = "%s: liiku  ·  %s: valitse  ·  %s: peru",
             [STR_COL_NAME] = "Nimi",
@@ -215,6 +216,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] = {
 
         [STR_BATTING_ORDER_TITLE] = "Batting Order",
         [STR_BATTING_ORDER_HINT_FMT] = "%s: move  ·  %s: swap players or Continue",
+        [STR_BATTING_ORDER_BACK_HINT_FMT] = "%s: move  ·  %s: swap / Continue  ·  %s: back",
         [STR_HOMERUN_CONTEST_TITLE] = "Home-run Contest",
         [STR_HOMERUN_CONTEST_HINT_FMT] = "%s: move  ·  %s: select  ·  %s: undo",
         [STR_COL_NAME] = "Name",

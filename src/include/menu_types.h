@@ -61,6 +61,7 @@ typedef struct {
     int pointer;
     int rem;
     int mark;
+    int can_go_back;
     int batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
     int team_index;
     TeamControlMode player_control;

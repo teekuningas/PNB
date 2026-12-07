@@ -1,8 +1,8 @@
 # PNB
 
-Suomalaista pesäpalloa tietokoneella vuodesta 2013. Pelissä voi pelata yksittäisiä otteluita tekoälyä tai toista pelaajaa vastaan samalla näppäimistöllä. Pelissä on myös turnausmoodi.
+Suomalaista pesäpalloa tietokoneella, selaimessa ja mobiililaitteilla vuodesta 2013. Pelissä voi pelata yksittäisiä otteluita tekoälyä tai toista pelaajaa vastaan samalla näppäimistöllä. Pelissä on myös turnausmoodi.
 
-**Pelaa selaimessa: <https://teekuningas.github.io/PNB/>**
+**Pelaa selaimessa: <https://pesis.suvannossa.fi/>**
 
 ## Pelaaminen
 
@@ -29,9 +29,9 @@ Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kun
 
 ## English
 
-PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game, in development since 2013. Play single matches against the AI or a friend on the same keyboard, or enter an 8-team Cup tournament. The interface is available in Finnish and English.
+PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game for desktop, browser, and mobile, in development since 2013. Play single matches against the AI or a friend on the same keyboard, or enter an 8-team Cup tournament. The interface is available in Finnish and English.
 
-**Play in your browser: <https://teekuningas.github.io/PNB/>**
+**Play in your browser: <https://pesis.suvannossa.fi/>**
 
 ### Playing
 
