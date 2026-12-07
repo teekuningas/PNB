@@ -228,6 +228,8 @@ typedef struct {
     Mat4 view_3d;
     Mat4 view_proj_3d;
     Mat4 proj_2d;
+    float effective_aspect;
+    int proj_2d_dirty;
     Vector3D light_pos;
 
     // Cached GL state (avoids redundant driver calls)
@@ -385,11 +387,24 @@ static void set_blend_cached(int enabled)
 
 static void apply_viewport(const RenderState* rs)
 {
-    ViewportRect vp = render_compute_viewport(rs->framebuffer_width, rs->framebuffer_height, PERSPECTIVE_ASPECT_RATIO);
+    float aspect =
+        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
+    ViewportRect vp = render_compute_viewport(rs->framebuffer_width, rs->framebuffer_height, aspect);
     if (vp.x != rb.viewport.x || vp.y != rb.viewport.y || vp.width != rb.viewport.width ||
         vp.height != rb.viewport.height) {
         glViewport(vp.x, vp.y, vp.width, vp.height);
         rb.viewport = vp;
+    }
+    if (aspect != rb.effective_aspect) {
+        float fovy = render_fovy_for_aspect(45.0f, PERSPECTIVE_ASPECT_RATIO, aspect);
+        float top = 0.0f;
+        float bottom = (float)VIRTUAL_HEIGHT;
+        render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top, &bottom);
+        rb.proj_3d = mat4_perspective(fovy, aspect, 0.1f, 250.0f);
+        rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
+        rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, bottom, top, -1.0f, 1.0f);
+        rb.effective_aspect = aspect;
+        rb.proj_2d_dirty = 1;
     }
 }
 
@@ -594,7 +609,9 @@ int render_init(void)
         return -1;
     }
 
-    // Fixed projection matrices (both depend only on fixed virtual aspect / resolution).
+    // Initial projection matrices (updated lazily in apply_viewport if framebuffer aspect changes).
+    rb.effective_aspect = PERSPECTIVE_ASPECT_RATIO;
+    rb.proj_2d_dirty = 0;
     rb.proj_3d = mat4_perspective(45.0f, PERSPECTIVE_ASPECT_RATIO, 0.1f, 250.0f);
     rb.view_3d = mat4_identity();
     rb.view_proj_3d = rb.proj_3d;
@@ -944,6 +961,11 @@ void begin_2d_render(const RenderState* rs)
         glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rb.batch_ibo);
         rb.bound_vbo = 0;
         rb.active_pass = PASS_2D;
+    }
+    if (rb.proj_2d_dirty) {
+        flush_2d_batch();
+        glUniformMatrix4fv(rb.u2d_proj, 1, GL_FALSE, rb.proj_2d.m);
+        rb.proj_2d_dirty = 0;
     }
 }
 

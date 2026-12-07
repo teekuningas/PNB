@@ -3,6 +3,7 @@
 #include "menu_types.h"
 #include "display.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "key_states.h"
 #include "render.h"
@@ -50,53 +51,70 @@ void draw_help_menu(const HelpMenuState* state, const RenderState* rs, ResourceM
     float current_y = top_margin;
 
     const KeyBindings* bindings = key_config_get_active();
+    const InputProfile* profile = input_profile_get_active();
     const Language lang = i18n_get_language();
 
     if (state->page == 0) {
         char line[128];
         char dir_buf[64];
+        const int single_pad = !input_profile_pad_available(profile, 1);
+        const float p0_title = single_pad ? 56.0f : title_size;
+        const float p0_sub = single_pad ? 44.0f : subtitle_size;
+        const float p0_text = single_pad ? 36.0f : text_size;
+        const float p0_spacing = single_pad ? 52.0f : line_spacing;
 
-        draw_text_2d(i18n_get(STR_HELP_CONTROLS_TITLE), left_margin, current_y, title_size, TEXT_ALIGN_LEFT);
-        current_y += title_size + title_bottom_margin;
+        draw_text_2d(i18n_get(STR_HELP_CONTROLS_TITLE), left_margin, current_y, p0_title, TEXT_ALIGN_LEFT);
+        current_y += p0_title + title_bottom_margin;
 
         const StringId pad_titles[HUMAN_PAD_COUNT] = {STR_PAD_1, STR_PAD_2};
         for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-            const PadBindings* b = &bindings->pads[pad];
-            draw_text_2d(i18n_get(pad_titles[pad]), left_margin, current_y, subtitle_size, TEXT_ALIGN_LEFT);
-            current_y += subtitle_size + 14.0f;
+            if (!input_profile_pad_available(profile, pad)) continue;
+            const char* pad_header = (profile->pad_device[pad] == INPUT_DEVICE_TOUCH) ? i18n_get(STR_TOUCH_CONTROLS)
+                                                                                      : i18n_get(pad_titles[pad]);
+            draw_text_2d(pad_header, left_margin, current_y, p0_sub, TEXT_ALIGN_LEFT);
+            current_y += p0_sub + 16.0f;
 
-            key_config_format_directions(b, lang, 0, dir_buf, sizeof(dir_buf));
+            input_profile_format_directions(profile, bindings, pad, lang, 0, dir_buf, sizeof(dir_buf));
             snprintf(line, sizeof(line), i18n_get(STR_HELP_CTRL_DIR_FMT), dir_buf);
-            draw_text_2d(line, left_margin, current_y, text_size, TEXT_ALIGN_LEFT);
-            current_y += line_spacing;
-
-            snprintf(line, sizeof(line), i18n_get(STR_HELP_CTRL_ACT1_FMT), key_config_key_label(b->action, lang));
-            draw_text_2d(line, left_margin, current_y, text_size, TEXT_ALIGN_LEFT);
-            current_y += line_spacing;
+            draw_text_2d(line, left_margin, current_y, p0_text, TEXT_ALIGN_LEFT);
+            current_y += p0_spacing;
 
             snprintf(
-                line, sizeof(line), i18n_get(STR_HELP_CTRL_ACT2_FMT), key_config_key_label(b->second_action, lang)
+                line, sizeof(line), i18n_get(STR_HELP_CTRL_ACT1_FMT),
+                input_profile_control_label(profile, bindings, pad, INPUT_CONTROL_ACTION, lang)
             );
-            draw_text_2d(line, left_margin, current_y, text_size, TEXT_ALIGN_LEFT);
-            current_y += line_spacing;
+            draw_text_2d(line, left_margin, current_y, p0_text, TEXT_ALIGN_LEFT);
+            current_y += p0_spacing;
 
             snprintf(
-                line, sizeof(line), i18n_get(STR_HELP_CTRL_STRAFE_L_FMT), key_config_key_label(b->strafe_left, lang)
+                line, sizeof(line), i18n_get(STR_HELP_CTRL_ACT2_FMT),
+                input_profile_control_label(profile, bindings, pad, INPUT_CONTROL_SECOND_ACTION, lang)
             );
-            draw_text_2d(line, left_margin, current_y, text_size, TEXT_ALIGN_LEFT);
-            current_y += line_spacing;
+            draw_text_2d(line, left_margin, current_y, p0_text, TEXT_ALIGN_LEFT);
+            current_y += p0_spacing;
 
             snprintf(
-                line, sizeof(line), i18n_get(STR_HELP_CTRL_STRAFE_R_FMT), key_config_key_label(b->strafe_right, lang)
+                line, sizeof(line), i18n_get(STR_HELP_CTRL_STRAFE_L_FMT),
+                input_profile_control_label(profile, bindings, pad, INPUT_CONTROL_STRAFE_LEFT, lang)
             );
-            draw_text_2d(line, left_margin, current_y, text_size, TEXT_ALIGN_LEFT);
-            current_y += line_spacing;
+            draw_text_2d(line, left_margin, current_y, p0_text, TEXT_ALIGN_LEFT);
+            current_y += p0_spacing;
+
+            snprintf(
+                line, sizeof(line), i18n_get(STR_HELP_CTRL_STRAFE_R_FMT),
+                input_profile_control_label(profile, bindings, pad, INPUT_CONTROL_STRAFE_RIGHT, lang)
+            );
+            draw_text_2d(line, left_margin, current_y, p0_text, TEXT_ALIGN_LEFT);
+            current_y += p0_spacing;
 
             current_y += section_spacing;
         }
 
-        snprintf(line, sizeof(line), i18n_get(STR_HELP_CTRL_PAUSE_FMT), key_config_key_label(bindings->pause, lang));
-        draw_text_2d(line, left_margin, current_y, text_size, TEXT_ALIGN_LEFT);
+        snprintf(
+            line, sizeof(line), i18n_get(STR_HELP_CTRL_PAUSE_FMT),
+            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_PAUSE, lang)
+        );
+        draw_text_2d(line, left_margin, current_y, p0_text, TEXT_ALIGN_LEFT);
     } else {
         const char* title = "";
         const char* content = "";
@@ -135,10 +153,11 @@ void draw_help_menu(const HelpMenuState* state, const RenderState* rs, ResourceM
     char footer[192];
     snprintf(
         footer, sizeof(footer), i18n_get(STR_HELP_PAGE_HINT_FMT), state->page + 1, HELP_PAGE_COUNT,
-        key_config_key_label(bindings->pads[0].left, lang), key_config_key_label(bindings->pads[0].right, lang),
-        key_config_key_label(bindings->pads[0].second_action, lang)
+        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_LEFT, lang),
+        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_RIGHT, lang),
+        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_SECOND_ACTION, lang)
     );
     draw_text_2d_fit(
-        footer, VIRTUAL_WIDTH * 0.5f, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER
+        footer, VIRTUAL_WIDTH * 0.5f, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f, 28.0f, TEXT_ALIGN_CENTER
     );
 }

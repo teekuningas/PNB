@@ -196,6 +196,8 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
 int test_game_over_resets_menu_mode_for_second_match_and_cup(void);
 int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void);
 int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void);
+int test_team_selection_single_pad_profile_and_live_switch(void);
+int test_app_get_ui_context_covers_all_phases(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

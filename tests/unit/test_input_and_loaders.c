@@ -1,6 +1,8 @@
 #include "test_helpers.h"
 #include "all_unit.h"
+#include "i18n.h"
 #include "input.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "loadobj.h"
 #include "platform.h"
@@ -137,5 +139,128 @@ int test_load_obj_formats_and_error_paths(void)
     ASSERT(mesh.face_list == NULL, "failed load_obj leaves face_list NULL");
 
     remove(path);
+    return TEST_PASSED;
+}
+
+int test_input_logical_composes_keyboard_and_virtual_sources(void)
+{
+    KeyStates keys;
+    KeyBindings bindings;
+    key_config_set_defaults(&bindings);
+    ASSERT_EQ(0, init_input(&keys), "init_input succeeds");
+
+    // Tick 1: virtual pad 0 presses ACTION + UP while physical keyboard is idle
+    unsigned char phys_down[PHYS_KEY_COUNT] = {0};
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    input_sample_keyboard(phys_down, &bindings, logical_down);
+    logical_down[0][KEY_2] = 1;
+    logical_down[0][KEY_UP] = 1;
+    update_input_logical(&keys, logical_down);
+
+    ASSERT_EQ(1, keys.down[0][KEY_2], "virtual ACTION down=1");
+    ASSERT_EQ(1, keys.pressed[0][KEY_2], "virtual ACTION pressed=1");
+    ASSERT_EQ(1, keys.down[0][KEY_UP], "virtual UP down=1");
+    ASSERT_EQ(0, keys.down[1][KEY_2], "pad 1 unaffected");
+
+    // Tick 2: physical Enter joins while virtual releases -> ACTION stays held with no false edge
+    phys_down[PHYS_KEY_ENTER] = 1;
+    memset(logical_down, 0, sizeof(logical_down));
+    input_sample_keyboard(phys_down, &bindings, logical_down);
+    update_input_logical(&keys, logical_down);
+
+    ASSERT_EQ(1, keys.down[0][KEY_2], "physical keyboard sustains ACTION");
+    ASSERT_EQ(0, keys.pressed[0][KEY_2], "sustained ACTION has pressed=0");
+    ASSERT_EQ(0, keys.released[0][KEY_2], "sustained ACTION has released=0");
+    ASSERT_EQ(1, keys.released[0][KEY_UP], "released virtual UP emits release edge");
+
+    // Tick 3: release physical Enter -> clean release edge
+    phys_down[PHYS_KEY_ENTER] = 0;
+    memset(logical_down, 0, sizeof(logical_down));
+    input_sample_keyboard(phys_down, &bindings, logical_down);
+    update_input_logical(&keys, logical_down);
+    ASSERT_EQ(0, keys.down[0][KEY_2], "ACTION released");
+    ASSERT_EQ(1, keys.released[0][KEY_2], "ACTION emits release edge");
+
+    return TEST_PASSED;
+}
+
+int test_input_profile_pads_and_localized_labels(void)
+{
+    KeyBindings bindings;
+    key_config_set_defaults(&bindings);
+
+    InputProfile profile;
+    input_profile_set_defaults(&profile);
+    ASSERT_EQ(HUMAN_PAD_COUNT, profile.available_human_pads, "defaults expose all human pads");
+    ASSERT_EQ(1, input_profile_pad_available(&profile, 0), "pad 0 available by default");
+    ASSERT_EQ(1, input_profile_pad_available(&profile, 1), "pad 1 available by default");
+    ASSERT_EQ(0, input_profile_pad_available(&profile, 2), "out-of-range pad unavailable");
+
+    // Configure single-pad touch and verify bounds clamping
+    input_profile_configure(&profile, 0, INPUT_DEVICE_TOUCH);
+    ASSERT_EQ(1, profile.available_human_pads, "0 pads clamps to 1");
+    ASSERT_EQ(1, input_profile_pad_available(&profile, 0), "pad 0 available on 1-pad touch");
+    ASSERT_EQ(0, input_profile_pad_available(&profile, 1), "pad 1 unavailable on 1-pad touch");
+
+    input_profile_configure(&profile, 99, INPUT_DEVICE_KEYBOARD);
+    ASSERT_EQ(HUMAN_PAD_COUNT, profile.available_human_pads, "excess pads clamp to HUMAN_PAD_COUNT");
+
+    // Touch labels (FI & EN)
+    input_profile_configure(&profile, 1, INPUT_DEVICE_TOUCH);
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_FI), "A") == 0,
+        "touch action label is A"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_SECOND_ACTION, LANG_EN), "B") == 0,
+        "touch second action label is B"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_LEFT, LANG_FI), "<") == 0,
+        "touch strafe left label is <"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_RIGHT, LANG_EN), ">") == 0,
+        "touch strafe right label is >"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_FI), "Tauko") == 0,
+        "touch pause label FI"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_EN), "Pause") == 0,
+        "touch pause label EN"
+    );
+
+    char dir_buf[64];
+    input_profile_format_directions(&profile, &bindings, 0, LANG_FI, 1, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "Ohjain") == 0, "compact touch directions FI");
+    input_profile_format_directions(&profile, &bindings, 0, LANG_FI, 0, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "Ristiohjain") == 0, "full touch directions FI");
+    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 0, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "D-pad") == 0, "touch directions EN");
+
+    // Keyboard labels delegate to KeyBindings
+    input_profile_set_defaults(&profile);
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_FI), "Enter") == 0,
+        "keyboard pad 0 action is Enter"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 1, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,
+        "keyboard pad 1 action is Space"
+    );
+    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 1, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "Arrows") == 0, "keyboard compact directions EN");
+
+    // Active global roundtrip + restore defaults
+    InputProfile saved = *input_profile_get_active();
+    input_profile_configure(&profile, 1, INPUT_DEVICE_TOUCH);
+    input_profile_set_active(&profile);
+    ASSERT_EQ(1, input_profile_get_active()->available_human_pads, "active profile stores 1 pad");
+    ASSERT_EQ(INPUT_DEVICE_TOUCH, (int)input_profile_get_active()->pad_device[0], "active profile stores touch");
+    input_profile_set_active(&saved);
+    ASSERT_EQ(HUMAN_PAD_COUNT, input_profile_get_active()->available_human_pads, "active profile restored");
+
     return TEST_PASSED;
 }

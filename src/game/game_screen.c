@@ -20,6 +20,7 @@
 #include "font.h"
 #include "i18n.h"
 #include "input.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "text_layout.h"
 #include "game_screen.h"
@@ -48,8 +49,8 @@ typedef struct {
 static GameScreenAssets screen_assets;
 
 static void draw_skybox(void);
-static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha);
-static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud);
+static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha, const RenderState* rs);
+static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const RenderState* rs);
 static void init_hud(HudState* hud);
 static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void init_camera(CameraView* camera);
@@ -235,9 +236,9 @@ void draw_game_screen(
 
     // statistics - Switch to 2D
     begin_2d_render(rs);
-    draw_statistics_2d(scene, hud, effective_alpha);
+    draw_statistics_2d(scene, hud, effective_alpha, rs);
     if (scene->paused) {
-        draw_pause_overlay_2d(scene, hud);
+        draw_pause_overlay_2d(scene, hud, rs);
     }
 }
 
@@ -331,251 +332,191 @@ HudFigures hud_figures(const SceneView* scene)
     return f;
 }
 
-static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha)
+static const char* hud_info_event_text(GameEventType event)
 {
-    const char* batter_name;
-
-    // Layout constants across the 1920x80 bottom HUD strip (symmetric ~30px outer margins):
-    //   [32..130]    Outs (X / XX / XXX)
-    //   [152..664]   Info / Batter (number + name + N/V stats, or announcement/cue/pause)
-    //   [630..1435]  Match status (phase over Inning/Pair, Balls, Strikes, Runs), >=30px worst-case column gaps
-    //   [1465..1665] Power / aim meter
-    //   [1692..1892] Base runner map
-    const float BASE_Y = VIRTUAL_HEIGHT - 80.0f;
-    const float HUD_CENTER_Y = BASE_Y + 40.0f;
-    const float OUTS_X = 32.0f;
-    const float INFO_X = 152.0f;
-    const float INFO_MAX_WIDTH = 512.0f;
-    const float BATTER_STATS_X = 485.0f;
-    const float BATTER_NAME_MAX_WIDTH = BATTER_STATS_X - INFO_X - 20.0f;
-    const float INNING_X = 630.0f;
-    const float BALLS_X = 840.0f;
-    const float STRIKES_X = 1020.0f;
-    const float RUNS_X = 1200.0f;
-    const float METER_X = 1465.0f;
-    const float BASES_X = 1692.0f;
-
-    const float OUTS_FONT_SIZE = 38.0f;
-    const float INFO_FONT_SIZE = 36.0f;
-    const float STATS_FONT_SIZE = 32.0f;
-    const float PHASE_CAPTION_FONT_SIZE = 22.0f;
-    const float PHASE_DETAIL_FONT_SIZE = 30.0f;
-
-    const float OUTS_Y = HUD_CENTER_Y - OUTS_FONT_SIZE * 0.5f;
-    const float INFO_Y = HUD_CENTER_Y - INFO_FONT_SIZE * 0.5f;
-    const float STATS_Y = HUD_CENTER_Y - STATS_FONT_SIZE * 0.5f;
-
-    // Background strip at the bottom
-    draw_texture_2d(screen_assets.hud_background, 0, BASE_Y, VIRTUAL_WIDTH, 80.0f);
-
-    const HudFigures figures = hud_figures(scene);
-
-    // OUTS (Far Left)
-    if (figures.outs >= 0) {
-        switch (figures.outs) {
-        case 3:
-            print_text_2d("XXX", 3, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
-            break;
-        case 2:
-            print_text_2d("XX", 2, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
-            break;
-        case 1:
-            print_text_2d("X", 1, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
-            break;
-        case 0:
-        default:
-            break;
-        }
+    switch (event) {
+    case EVENT_OUT:
+        return i18n_get(STR_HUD_OUT);
+    case EVENT_WOUNDED:
+        return i18n_get(STR_HUD_WOUNDED);
+    case EVENT_RUN_SCORED:
+        return i18n_get(STR_HUD_RUN);
+    case EVENT_OUT_OF_BOUNDS:
+        return i18n_get(STR_HUD_FOUL);
+    case EVENT_STRIKE:
+        return i18n_get(STR_HUD_STRIKE);
+    case EVENT_BALL:
+        return i18n_get(STR_HUD_BALL);
+    case EVENT_INNING_ENDING:
+        return i18n_get(STR_HUD_INNING_ENDING);
+    case EVENT_NEXT_PAIR:
+        return i18n_get(STR_HUD_NEXT_PAIR);
+    case EVENT_TWO_RUNS_SCORED:
+        return i18n_get(STR_HUD_TWO_RUNS);
+    case EVENT_DECISIVE_RUN:
+        return i18n_get(STR_HUD_DECISIVE_RUN);
+    case EVENT_NONE:
+    default:
+        return "";
     }
+}
 
-    // INFO AREA (Left-Center)
-    if (hud->info_event_timer != -1) {
-        const char* msg = "";
-        switch (hud->info_event) {
-        case EVENT_OUT:
-            msg = i18n_get(STR_HUD_OUT);
-            break;
-        case EVENT_WOUNDED:
-            msg = i18n_get(STR_HUD_WOUNDED);
-            break;
-        case EVENT_RUN_SCORED:
-            msg = i18n_get(STR_HUD_RUN);
-            break;
-        case EVENT_OUT_OF_BOUNDS:
-            msg = i18n_get(STR_HUD_FOUL);
-            break;
-        case EVENT_STRIKE:
-            msg = i18n_get(STR_HUD_STRIKE);
-            break;
-        case EVENT_BALL:
-            msg = i18n_get(STR_HUD_BALL);
-            break;
-        case EVENT_INNING_ENDING:
-            msg = i18n_get(STR_HUD_INNING_ENDING);
-            break;
-        case EVENT_NEXT_PAIR:
-            msg = i18n_get(STR_HUD_NEXT_PAIR);
-            break;
-        case EVENT_TWO_RUNS_SCORED:
-            msg = i18n_get(STR_HUD_TWO_RUNS);
-            break;
-        case EVENT_DECISIVE_RUN:
-            msg = i18n_get(STR_HUD_DECISIVE_RUN);
-            break;
-        case EVENT_NONE:
-            break;
-        }
-        draw_hud_text_fit(msg, INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
-    } else if (scene->match->offers.free_walk == 1) {
-        draw_hud_text_fit(i18n_get(STR_HUD_FREE_WALK_PROMPT), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
-    } else if (should_show_pitch_rights_cue(scene)) {
-        draw_hud_text_fit(i18n_get(STR_HUD_THROW_TO_BASE), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
-    } else {
-        const int index = figures.batter_index;
-        if (index >= 0) {
-            const int batting_team_index = get_batting_team_index(&scene->rules->scoreboard);
-            batter_name =
-                scene->teams[scene->rules->scoreboard.teams[batting_team_index].value - 1].players[index].name;
-
-            char batter_label[64];
-            if (figures.batter_is_joker && figures.phase.kind != MATCH_PHASE_HOMERUN_CONTEST) {
-                snprintf(batter_label, sizeof(batter_label), "%s %s", i18n_get(STR_JOKER_SHORT), batter_name);
-            } else if (figures.batter_number > 0) {
-                snprintf(batter_label, sizeof(batter_label), "%d. %s", figures.batter_number, batter_name);
-            } else {
-                snprintf(batter_label, sizeof(batter_label), "%s", batter_name);
-            }
-            draw_hud_text_fit(batter_label, INFO_X, INFO_Y, BATTER_NAME_MAX_WIDTH, INFO_FONT_SIZE);
-
-            int speed = scene->match->players[index].attributes.speed;
-            int power = scene->match->players[index].attributes.power;
-            char stats_str[32];
-            snprintf(stats_str, sizeof(stats_str), i18n_get(STR_HUD_PLAYER_STATS_FMT), speed, power);
-            draw_hud_text_fit(stats_str, BATTER_STATS_X, STATS_Y, (INNING_X - 20.0f) - BATTER_STATS_X, STATS_FONT_SIZE);
-        }
-    }
-
-    // MATCH STATUS (Center — clear, readable labels with fixed non-jittering columns). The phase sits as a
-    // small caption over the inning or the contest pair, so which period is being played is always shown.
-    const MatchPhase phase = figures.phase;
-    const Language lang = i18n_get_language();
-    const float phase_col_w = (BALLS_X - 20.0f) - INNING_X;
-    char phase_caption[64] = "";
-    char phase_detail[64] = "";
+static void format_hud_phase(
+    const HudFigures* figures, Language lang, char* caption, size_t caption_size, char* detail, size_t detail_size
+)
+{
+    const MatchPhase phase = figures->phase;
+    caption[0] = '\0';
+    detail[0] = '\0';
     switch (phase.kind) {
     case MATCH_PHASE_FIRST_PERIOD:
     case MATCH_PHASE_SECOND_PERIOD:
     case MATCH_PHASE_SUPER_INNING:
-        snprintf(phase_caption, sizeof(phase_caption), "%s", match_phase_name(phase.kind, lang));
-        snprintf(phase_detail, sizeof(phase_detail), i18n_get(STR_HUD_INNING_FMT), phase.inning);
+        snprintf(caption, caption_size, "%s", match_phase_name(phase.kind, lang));
+        snprintf(detail, detail_size, i18n_get(STR_HUD_INNING_FMT), phase.inning);
         break;
     case MATCH_PHASE_HOMERUN_CONTEST:
         if (phase.contest_round > 1) {
-            snprintf(phase_caption, sizeof(phase_caption), i18n_get(STR_PHASE_CONTEST_ROUND_FMT), phase.contest_round);
+            snprintf(caption, caption_size, i18n_get(STR_PHASE_CONTEST_ROUND_FMT), phase.contest_round);
         } else {
-            snprintf(phase_caption, sizeof(phase_caption), "%s", match_phase_name(phase.kind, lang));
+            snprintf(caption, caption_size, "%s", match_phase_name(phase.kind, lang));
         }
-        snprintf(
-            phase_detail, sizeof(phase_detail), i18n_get(STR_HUD_PAIR_FMT), figures.pair_number, figures.pair_count
-        );
+        snprintf(detail, detail_size, i18n_get(STR_HUD_PAIR_FMT), figures->pair_number, figures->pair_count);
         break;
     }
-    draw_hud_text_fit(phase_caption, INNING_X, BASE_Y + 8.0f, phase_col_w, PHASE_CAPTION_FONT_SIZE);
-    draw_hud_text_fit(phase_detail, INNING_X, BASE_Y + 34.0f, phase_col_w, PHASE_DETAIL_FONT_SIZE);
+}
 
-    char ball_str[32];
-    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), figures.balls);
-    print_text_2d(ball_str, (unsigned int)strlen(ball_str), BALLS_X, STATS_Y, STATS_FONT_SIZE);
+static void format_hud_free_walk(const SceneView* scene, char* out, size_t out_size)
+{
+    const Scoreboard* sb = &scene->rules->scoreboard;
+    const int bat_idx = get_batting_team_index(sb);
+    const TeamControlMode ctrl = sb->teams[bat_idx].control;
+    if (team_is_ai(ctrl)) {
+        snprintf(out, out_size, "%s", i18n_get(STR_HUD_FREE_WALK_PROMPT));
+        return;
+    }
+    const int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
+    const InputProfile* profile = input_profile_get_active();
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    snprintf(
+        out, out_size, i18n_get(STR_HUD_FREE_WALK_HINT_FMT),
+        input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang),
+        input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang)
+    );
+}
 
-    char strike_str[32];
-    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), figures.strikes);
-    print_text_2d(strike_str, (unsigned int)strlen(strike_str), STRIKES_X, STATS_Y, STATS_FONT_SIZE);
+static int format_hud_batter_choice_cue(const SceneView* scene, char* out, size_t out_size)
+{
+    out[0] = '\0';
+    if (scene->match->offers.batter_seat != 1) return 0;
+    const Scoreboard* sb = &scene->rules->scoreboard;
+    const int bat_idx = get_batting_team_index(sb);
+    const TeamControlMode ctrl = sb->teams[bat_idx].control;
+    if (team_is_ai(ctrl)) return 0;
 
-    char runs_str[48];
-    snprintf(runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), figures.runs[0], figures.runs[1]);
-    draw_hud_text_fit(runs_str, RUNS_X, STATS_Y, (METER_X - 20.0f) - RUNS_X, STATS_FONT_SIZE);
+    const int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
+    const InputProfile* profile = input_profile_get_active();
+    const KeyBindings* bindings = key_config_get_active();
+    const Language lang = i18n_get_language();
+    snprintf(
+        out, out_size, i18n_get(STR_HUD_CHOOSE_BATTER_FMT),
+        input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang),
+        input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang)
+    );
+    return 1;
+}
 
-    // METER (Right-Center)
-    float meter_screen_x = METER_X;
-    float meter_y = BASE_Y + 20.0f;
-    float meter_w = 200.0f;
-    float meter_h = 40.0f;
+static void format_hud_batter_labels(
+    const SceneView* scene, const HudFigures* figures, char* name_out, size_t name_size, char* stats_out,
+    size_t stats_size
+)
+{
+    name_out[0] = '\0';
+    stats_out[0] = '\0';
+    const int index = figures->batter_index;
+    if (index < 0) return;
 
-    draw_texture_2d(screen_assets.meter_texture, meter_screen_x, meter_y, meter_w, meter_h);
+    const int batting_team_index = get_batting_team_index(&scene->rules->scoreboard);
+    const char* batter_name =
+        scene->teams[scene->rules->scoreboard.teams[batting_team_index].value - 1].players[index].name;
+    if (figures->batter_is_joker && figures->phase.kind != MATCH_PHASE_HOMERUN_CONTEST) {
+        snprintf(name_out, name_size, "%s %s", i18n_get(STR_JOKER_SHORT), batter_name);
+    } else if (figures->batter_number > 0) {
+        snprintf(name_out, name_size, "%d. %s", figures->batter_number, batter_name);
+    } else {
+        snprintf(name_out, name_size, "%s", batter_name);
+    }
+
+    int speed = scene->match->players[index].attributes.speed;
+    int power = scene->match->players[index].attributes.power;
+    snprintf(stats_out, stats_size, i18n_get(STR_HUD_PLAYER_STATS_FMT), speed, power);
+}
+
+static void draw_hud_outs(int outs, float x, float y, float font_size)
+{
+    if (outs == 3) {
+        print_text_2d("XXX", 3, x, y, font_size);
+    } else if (outs == 2) {
+        print_text_2d("XX", 2, x, y, font_size);
+    } else if (outs == 1) {
+        print_text_2d("X", 1, x, y, font_size);
+    }
+}
+
+static void draw_hud_meter(
+    const SceneView* scene, const HudState* hud, double alpha, float meter_x, float meter_y, float meter_w,
+    float meter_h, float marker_w
+)
+{
+    draw_texture_2d(screen_assets.meter_texture, meter_x, meter_y, meter_w, meter_h);
 
     // Meter Markers. The cursor value is in [0,1]; the marker travels the full bar so its edges sit flush
     // with the bar's left/right ends (no gap) — its travel range is (meter_w − marker_w), not meter_w.
     // Endpoints are sampled once per 50 Hz tick in hud_sample_meters so high-refresh renders interpolate
     // smoothly across the full tick without mutating HudState during draw.
-    float marker_w = 5.0f;
     float marker_travel = meter_w - marker_w;
     float catching_pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
-    float field_marker_x = meter_screen_x + catching_pos * marker_travel;
-
-    draw_texture_2d(screen_assets.catching_marker, field_marker_x, meter_y, marker_w, 40.0f);
+    float field_marker_x = meter_x + catching_pos * marker_travel;
+    draw_texture_2d(screen_assets.catching_marker, field_marker_x, meter_y, marker_w, meter_h);
 
     // The batting side's bar, asked of the gesture itself — as the catching side's is above — rather
     // than of a number the engine carries for it.
     SwingMeterView swing = swing_widget_view(&scene->input->swing_widget);
 
-    // The MOVING marker exists only while something is actually sweeping. Drawing it unconditionally
-    // parked a marker at the bar's left edge whenever there was no cursor — including through the
-    // whole wait between committing a power and the ball being released, where it sat next to the
-    // committed mark meaning nothing.
+    // The MOVING marker exists only while something is actually sweeping.
     if (hud->curr_swing_meter >= 0.0f) {
         float prev = (hud->prev_swing_meter < 0.0f) ? hud->curr_swing_meter : hud->prev_swing_meter;
         float swing_pos = (float)(alpha * hud->curr_swing_meter + (1.0 - alpha) * prev);
-        float swing_marker_x = meter_screen_x + swing_pos * marker_travel;
-        draw_texture_2d(screen_assets.batting_marker, swing_marker_x, meter_y, marker_w, 40.0f);
+        float swing_marker_x = meter_x + swing_pos * marker_travel;
+        draw_texture_2d(screen_assets.batting_marker, swing_marker_x, meter_y, marker_w, meter_h);
     }
 
-    // Pitch dance — a SECOND catching-team marker. While the human aims (power already locked, the aim
-    // cursor descending = field_marker above), also show a STATIC marker at the locked power, in the same
-    // catching-team marker colour. This removes the old visual "jump" (the single cursor used to teleport
-    // to the far right on power-lock). Shown only during the human aim phase; the AI drives no widget, so
-    // an AI pitch never shows a marker. Render-only — reads the gesture's own copy of what it declared,
-    // which is correct even while the declaration is still on its way to the engine.
+    // Pitch dance — a SECOND catching-team marker holding locked power during human aim descent.
     if (scene->input->pitch_widget.meter.mode == WIDGET_DESCENT) {
         float locked_power = scene->input->pitch_widget.power;
-        float power_marker_x = meter_screen_x + locked_power * marker_travel;
-        draw_texture_2d(screen_assets.catching_marker, power_marker_x, meter_y, marker_w, 40.0f);
+        float power_marker_x = meter_x + locked_power * marker_travel;
+        draw_texture_2d(screen_assets.catching_marker, power_marker_x, meter_y, marker_w, meter_h);
     }
 
-    // ...and the batting team's own, the same dance on the other side of it: a STATIC marker holding
-    // the power already committed, in the batting-team colour. Without it the single cursor appeared
-    // to teleport on commit, and the batter lost sight of the decision he had just made while making
-    // the next one.
-    //
-    // Keyed on the GESTURE having a committed power, not on its second meter running. Those are the
-    // same condition for the pitcher and are NOT for the batter: his elevation meter cannot arm until
-    // the ball is in the air, so a mark keyed on the meter went dark for the whole wait between the
-    // two beats — visible, then gone at the moment of the press, then back when the ball came up.
-    // That wait is the batter's own beat of the four, so it needs a state the pitcher's gesture never
-    // had, which is exactly what SwingBeat is for.
-    //
-    // Like the pitch's, it reads the CLIENT's own copy rather than the engine's: only that is still
-    // correct when the declaration takes a wire's delay to arrive.
+    // Batting side's static marker holding committed power until contact/withdrawal.
     if (swing.power_committed) {
-        float swing_power_marker_x = meter_screen_x + swing.power * marker_travel;
-        draw_texture_2d(screen_assets.batting_marker, swing_power_marker_x, meter_y, marker_w, 40.0f);
+        float swing_power_marker_x = meter_x + swing.power * marker_travel;
+        draw_texture_2d(screen_assets.batting_marker, swing_power_marker_x, meter_y, marker_w, meter_h);
     }
+}
 
-    // BASES (Far Right)
-    float bases_screen_x = BASES_X;
-    float bases_y = BASE_Y + 20.0f;
-    float bases_w = 200.0f;
-    float bases_h = 40.0f;
+static void
+draw_hud_bases(const SceneView* scene, float bases_x, float bases_y, float bases_w, float bases_h, float dot_size)
+{
+    draw_texture_2d(screen_assets.bases_texture, bases_x, bases_y, bases_w, bases_h);
 
-    draw_texture_2d(screen_assets.bases_texture, bases_screen_x, bases_y, bases_w, bases_h);
-
-    // Base Runners
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         int index = i;
         if (scene->match->players[index].batting.presence.base_id != BASE_NONE) {
             float phase = 0.0f;
             BaseID base = BASE_HOME;
             float distance;
-            // Logic copied from original
             if (scene->match->players[index].batting.presence.base_id == BASE_HOME) {
                 if (scene->match->players[index].body.location.z - HOME_LINE_Z > 0) {
                     phase = 0.0f;
@@ -601,14 +542,195 @@ static void draw_statistics_2d(const SceneView* scene, const HudState* hud, doub
                 base = BASE_HOME_SCORED;
             }
 
-            // Map to screen
-            // width is bases_w
             float interval_px = bases_w / 4.0f;
-            float runner_x = bases_screen_x + ((int)base * interval_px) + (phase * interval_px) -
-                             6.0f; // -6.0f offset to center on image spots
-
-            draw_texture_2d(screen_assets.base_marker, runner_x, bases_y + 10.0f, 15.0f, 15.0f);
+            float runner_x = bases_x + ((int)base * interval_px) + (phase * interval_px) - dot_size * 0.5f;
+            float runner_y = bases_y + (bases_h - dot_size) * 0.5f;
+            draw_texture_2d(screen_assets.base_marker, runner_x, runner_y, dot_size, dot_size);
         }
+    }
+}
+
+static void draw_statistics_wide_2d(const SceneView* scene, const HudState* hud, double alpha, float bottom_y)
+{
+    // Layout constants across the 1920x80 bottom HUD strip (symmetric ~30px outer margins):
+    //   [32..130]    Outs (X / XX / XXX)
+    //   [152..664]   Info / Batter (number + name + N/V stats, or announcement/cue)
+    //   [630..1435]  Match status (phase over Inning/Pair, Balls, Strikes, Runs), >=30px worst-case column gaps
+    //   [1465..1665] Power / aim meter
+    //   [1692..1892] Base runner map
+    const float BASE_Y = bottom_y - 80.0f;
+    const float HUD_CENTER_Y = BASE_Y + 40.0f;
+    const float OUTS_X = 32.0f;
+    const float INFO_X = 152.0f;
+    const float INFO_MAX_WIDTH = 512.0f;
+    const float BATTER_STATS_X = 485.0f;
+    const float BATTER_NAME_MAX_WIDTH = BATTER_STATS_X - INFO_X - 20.0f;
+    const float INNING_X = 630.0f;
+    const float BALLS_X = 840.0f;
+    const float STRIKES_X = 1020.0f;
+    const float RUNS_X = 1200.0f;
+    const float METER_X = 1465.0f;
+    const float BASES_X = 1692.0f;
+
+    const float OUTS_FONT_SIZE = 38.0f;
+    const float INFO_FONT_SIZE = 36.0f;
+    const float STATS_FONT_SIZE = 32.0f;
+    const float PHASE_CAPTION_FONT_SIZE = 22.0f;
+    const float PHASE_DETAIL_FONT_SIZE = 30.0f;
+
+    const float OUTS_Y = HUD_CENTER_Y - OUTS_FONT_SIZE * 0.5f;
+    const float INFO_Y = HUD_CENTER_Y - INFO_FONT_SIZE * 0.5f;
+    const float STATS_Y = HUD_CENTER_Y - STATS_FONT_SIZE * 0.5f;
+
+    draw_texture_2d(screen_assets.hud_background, 0.0f, BASE_Y, VIRTUAL_WIDTH, 80.0f);
+
+    const HudFigures figures = hud_figures(scene);
+    draw_hud_outs(figures.outs, OUTS_X, OUTS_Y, OUTS_FONT_SIZE);
+
+    if (hud->info_event_timer != -1) {
+        draw_hud_text_fit(hud_info_event_text(hud->info_event), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
+    } else if (scene->match->offers.free_walk == 1) {
+        char walk_msg[96];
+        format_hud_free_walk(scene, walk_msg, sizeof(walk_msg));
+        draw_hud_text_fit(walk_msg, INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
+    } else if (should_show_pitch_rights_cue(scene)) {
+        draw_hud_text_fit(i18n_get(STR_HUD_THROW_TO_BASE), INFO_X, INFO_Y, INFO_MAX_WIDTH, INFO_FONT_SIZE);
+    } else if (figures.batter_index >= 0) {
+        char batter_label[64];
+        char stats_str[32];
+        char cue[96];
+        format_hud_batter_labels(scene, &figures, batter_label, sizeof(batter_label), stats_str, sizeof(stats_str));
+        if (format_hud_batter_choice_cue(scene, cue, sizeof(cue))) {
+            draw_hud_text_fit(cue, INFO_X, BASE_Y + 8.0f, BATTER_NAME_MAX_WIDTH, PHASE_CAPTION_FONT_SIZE);
+            draw_hud_text_fit(batter_label, INFO_X, BASE_Y + 34.0f, BATTER_NAME_MAX_WIDTH, PHASE_DETAIL_FONT_SIZE);
+        } else {
+            draw_hud_text_fit(batter_label, INFO_X, INFO_Y, BATTER_NAME_MAX_WIDTH, INFO_FONT_SIZE);
+        }
+        draw_hud_text_fit(stats_str, BATTER_STATS_X, STATS_Y, (INNING_X - 20.0f) - BATTER_STATS_X, STATS_FONT_SIZE);
+    }
+
+    const Language lang = i18n_get_language();
+    const float phase_col_w = (BALLS_X - 20.0f) - INNING_X;
+    char phase_caption[64];
+    char phase_detail[64];
+    format_hud_phase(&figures, lang, phase_caption, sizeof(phase_caption), phase_detail, sizeof(phase_detail));
+    draw_hud_text_fit(phase_caption, INNING_X, BASE_Y + 8.0f, phase_col_w, PHASE_CAPTION_FONT_SIZE);
+    draw_hud_text_fit(phase_detail, INNING_X, BASE_Y + 34.0f, phase_col_w, PHASE_DETAIL_FONT_SIZE);
+
+    char ball_str[32];
+    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), figures.balls);
+    print_text_2d(ball_str, (unsigned int)strlen(ball_str), BALLS_X, STATS_Y, STATS_FONT_SIZE);
+
+    char strike_str[32];
+    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), figures.strikes);
+    print_text_2d(strike_str, (unsigned int)strlen(strike_str), STRIKES_X, STATS_Y, STATS_FONT_SIZE);
+
+    char runs_str[48];
+    snprintf(runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), figures.runs[0], figures.runs[1]);
+    draw_hud_text_fit(runs_str, RUNS_X, STATS_Y, (METER_X - 20.0f) - RUNS_X, STATS_FONT_SIZE);
+
+    draw_hud_meter(scene, hud, alpha, METER_X, BASE_Y + 20.0f, 200.0f, 40.0f, 5.0f);
+    draw_hud_bases(scene, BASES_X, BASE_Y + 20.0f, 200.0f, 40.0f, 15.0f);
+}
+
+// Spacious 2-row high-legibility HUD for narrower viewports (4:3 / 3:2 — mobile portrait, mobile
+// landscape handheld rails, and 4:3 desktop windows). Keeps every readout, the swing/pitch meter,
+// and the base runner map large and unmistakable without crowding a single 1920-wide row.
+static void draw_statistics_compact_2d(const SceneView* scene, const HudState* hud, double alpha, float bottom_y)
+{
+    const float HUD_H = 192.0f;
+    const float ROW_H = 96.0f;
+    const float BASE_Y = bottom_y - HUD_H;
+    const float ROW1_CY = BASE_Y + ROW_H * 0.5f;
+    const float ROW2_CY = BASE_Y + ROW_H + ROW_H * 0.5f;
+
+    draw_texture_2d(screen_assets.hud_background, 0.0f, BASE_Y, VIRTUAL_WIDTH, HUD_H);
+    render_draw_rect_2d(0.0f, BASE_Y, VIRTUAL_WIDTH, 3.0f, 0.0f, 0.0f, 0.0f, 0.30f);
+    render_draw_rect_2d(28.0f, BASE_Y + ROW_H, VIRTUAL_WIDTH - 56.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.16f);
+
+    const HudFigures figures = hud_figures(scene);
+    const float OUTS_FONT = 52.0f;
+    const float MAIN_FONT = 50.0f;
+    const float SUB_FONT = 26.0f;
+    const float DETAIL_FONT = 42.0f;
+    const float ROW2_FONT = 46.0f;
+
+    // Row 1: Outs | Batter / Event / Prompt + Stats | Phase & Inning | Runs
+    draw_hud_outs(figures.outs, 32.0f, ROW1_CY - OUTS_FONT * 0.5f, OUTS_FONT);
+
+    const float INFO_X = 185.0f;
+    const float STATS_X = 760.0f;
+    const float PHASE_X = 1040.0f;
+    const float RUNS_X = 1490.0f;
+
+    if (hud->info_event_timer != -1) {
+        draw_hud_text_fit(
+            hud_info_event_text(hud->info_event), INFO_X, ROW1_CY - MAIN_FONT * 0.5f, PHASE_X - INFO_X - 24.0f,
+            MAIN_FONT
+        );
+    } else if (scene->match->offers.free_walk == 1) {
+        char walk_msg[96];
+        format_hud_free_walk(scene, walk_msg, sizeof(walk_msg));
+        draw_hud_text_fit(walk_msg, INFO_X, ROW1_CY - MAIN_FONT * 0.5f, PHASE_X - INFO_X - 24.0f, MAIN_FONT);
+    } else if (should_show_pitch_rights_cue(scene)) {
+        draw_hud_text_fit(
+            i18n_get(STR_HUD_THROW_TO_BASE), INFO_X, ROW1_CY - MAIN_FONT * 0.5f, PHASE_X - INFO_X - 24.0f, MAIN_FONT
+        );
+    } else if (figures.batter_index >= 0) {
+        char batter_label[64];
+        char stats_str[32];
+        char cue[96];
+        format_hud_batter_labels(scene, &figures, batter_label, sizeof(batter_label), stats_str, sizeof(stats_str));
+        const float name_max_w = STATS_X - INFO_X - 24.0f;
+        if (format_hud_batter_choice_cue(scene, cue, sizeof(cue))) {
+            draw_hud_text_fit(cue, INFO_X, BASE_Y + 8.0f, name_max_w, SUB_FONT);
+            draw_hud_text_fit(batter_label, INFO_X, BASE_Y + 42.0f, name_max_w, DETAIL_FONT);
+        } else {
+            draw_hud_text_fit(batter_label, INFO_X, ROW1_CY - MAIN_FONT * 0.5f, name_max_w, MAIN_FONT);
+        }
+        draw_hud_text_fit(stats_str, STATS_X, ROW1_CY - DETAIL_FONT * 0.5f, PHASE_X - STATS_X - 24.0f, DETAIL_FONT);
+    }
+
+    char phase_caption[64];
+    char phase_detail[64];
+    format_hud_phase(
+        &figures, i18n_get_language(), phase_caption, sizeof(phase_caption), phase_detail, sizeof(phase_detail)
+    );
+    const float phase_w = RUNS_X - PHASE_X - 24.0f;
+    draw_hud_text_fit(phase_caption, PHASE_X, BASE_Y + 8.0f, phase_w, SUB_FONT);
+    draw_hud_text_fit(phase_detail, PHASE_X, BASE_Y + 42.0f, phase_w, DETAIL_FONT);
+
+    char runs_str[48];
+    snprintf(runs_str, sizeof(runs_str), i18n_get(STR_HUD_RUNS_FMT), figures.runs[0], figures.runs[1]);
+    draw_hud_text_fit(runs_str, RUNS_X, ROW1_CY - MAIN_FONT * 0.5f, (float)VIRTUAL_WIDTH - RUNS_X - 32.0f, MAIN_FONT);
+
+    // Row 2: Balls | Strikes | Large Power/Aim Meter | Large Base Runner Map
+    char ball_str[32];
+    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), figures.balls);
+    draw_hud_text_fit(ball_str, 32.0f, ROW2_CY - ROW2_FONT * 0.5f, 320.0f, ROW2_FONT);
+
+    char strike_str[32];
+    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), figures.strikes);
+    draw_hud_text_fit(strike_str, 375.0f, ROW2_CY - ROW2_FONT * 0.5f, 360.0f, ROW2_FONT);
+
+    const float widget_h = 62.0f;
+    const float widget_y = ROW2_CY - widget_h * 0.5f;
+    draw_hud_meter(scene, hud, alpha, 770.0f, widget_y, 520.0f, widget_h, 10.0f);
+    draw_hud_bases(scene, 1350.0f, widget_y, 516.0f, widget_h, 26.0f);
+}
+
+static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha, const RenderState* rs)
+{
+    float aspect =
+        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
+    float top_y = 0.0f;
+    float bottom_y = (float)VIRTUAL_HEIGHT;
+    render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top_y, &bottom_y);
+
+    if ((bottom_y - top_y) >= 1220.0f) {
+        draw_statistics_compact_2d(scene, hud, alpha, bottom_y);
+    } else {
+        draw_statistics_wide_2d(scene, hud, alpha, bottom_y);
     }
 }
 
@@ -622,45 +744,56 @@ static void draw_centered_text_fit(const char* text, float center_x, float y, fl
 }
 
 static void draw_pause_pad_controls(
-    const PadBindings* pad, const char* header, Language lang, float center_x, float start_y, float max_width
+    const InputProfile* profile, const KeyBindings* bindings, int pad_index, const char* header, Language lang,
+    float center_x, float start_y, float max_width
 )
 {
     char dir_buf[64];
     char line[128];
 
-    draw_centered_text_fit(header, center_x, start_y, max_width, 30.0f);
+    draw_centered_text_fit(header, center_x, start_y, max_width, 36.0f);
 
-    key_config_format_directions(pad, lang, 1, dir_buf, sizeof(dir_buf));
+    input_profile_format_directions(profile, bindings, pad_index, lang, 1, dir_buf, sizeof(dir_buf));
     snprintf(line, sizeof(line), i18n_get(STR_PAUSE_CTRL_MOVE_FMT), dir_buf);
-    draw_centered_text_fit(line, center_x, start_y + 42.0f, max_width, 25.0f);
+    draw_centered_text_fit(line, center_x, start_y + 50.0f, max_width, 32.0f);
 
     snprintf(
-        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_ACTIONS_FMT), key_config_key_label(pad->action, lang),
-        key_config_key_label(pad->second_action, lang)
+        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_ACTIONS_FMT),
+        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_ACTION, lang),
+        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_SECOND_ACTION, lang)
     );
-    draw_centered_text_fit(line, center_x, start_y + 78.0f, max_width, 25.0f);
+    draw_centered_text_fit(line, center_x, start_y + 94.0f, max_width, 32.0f);
 
     snprintf(
-        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_STRAFE_FMT), key_config_key_label(pad->strafe_left, lang),
-        key_config_key_label(pad->strafe_right, lang)
+        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_STRAFE_FMT),
+        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_STRAFE_LEFT, lang),
+        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_STRAFE_RIGHT, lang)
     );
-    draw_centered_text_fit(line, center_x, start_y + 114.0f, max_width, 25.0f);
+    draw_centered_text_fit(line, center_x, start_y + 138.0f, max_width, 32.0f);
 }
 
-static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
+static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const RenderState* rs)
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
-    const int show_two_pads = (sb->teams[0].control == CONTROL_PLAYER_2 || sb->teams[1].control == CONTROL_PLAYER_2);
+    const InputProfile* profile = input_profile_get_active();
+    const int show_two_pads = (sb->teams[0].control == CONTROL_PLAYER_2 || sb->teams[1].control == CONTROL_PLAYER_2) &&
+                              input_profile_pad_available(profile, 1);
     const KeyBindings* bindings = key_config_get_active();
     const Language lang = i18n_get_language();
 
-    // Calm full-screen dim over the frozen field and HUD.
-    render_draw_rect_2d(0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, 0.0f, 0.0f, 0.50f);
+    float aspect =
+        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
+    float top_y = 0.0f;
+    float bottom_y = (float)VIRTUAL_HEIGHT;
+    render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top_y, &bottom_y);
 
-    const float card_w = show_two_pads ? 1340.0f : 840.0f;
-    const float card_h = 590.0f;
+    // Calm full-viewport dim over the frozen field and HUD.
+    render_draw_rect_2d(0.0f, top_y, (float)VIRTUAL_WIDTH, bottom_y - top_y, 0.0f, 0.0f, 0.0f, 0.50f);
+
+    const float card_w = show_two_pads ? 1420.0f : 1040.0f;
+    const float card_h = 680.0f;
     const float card_x = ((float)VIRTUAL_WIDTH - card_w) * 0.5f;
-    const float card_y = ((float)VIRTUAL_HEIGHT - card_h) * 0.5f - 20.0f;
+    const float card_y = ((top_y + bottom_y) * 0.5f) - card_h * 0.5f - 20.0f;
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
 
     // Soft drop shadow + crisp black ink frame + native PNB meadow-lime card (matches the HUD strip
@@ -669,13 +802,13 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
     render_draw_rect_2d(card_x - 3.0f, card_y - 3.0f, card_w + 6.0f, card_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
     draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);
 
-    draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 60.0f);
+    draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 42.0f, card_w - 80.0f, 66.0f);
 
     const char* exit_label = (sb->is_cup_game == 1) ? i18n_get(STR_CUP_MENU_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
-    const float item_start_y = card_y + 148.0f;
-    const float item_spacing = 68.0f;
-    const float item_size = 44.0f;
+    const float item_start_y = card_y + 158.0f;
+    const float item_spacing = 76.0f;
+    const float item_size = 50.0f;
     float max_item_w = 0.0f;
     for (int i = 0; i < 2; i++) {
         float w = get_text_width_2d(items[i], (unsigned int)strlen(items[i]), item_size);
@@ -687,34 +820,37 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud)
     }
 
     const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
-    const float arrow_size = 56.0f;
+    const float arrow_size = 62.0f;
     const float arrow_x = center_x + max_item_w * 0.5f + 28.0f;
     const float arrow_y = item_start_y + (float)ptr * item_spacing - (arrow_size - item_size) * 0.5f;
     draw_texture_2d(screen_assets.pause_arrow, arrow_x, arrow_y, arrow_size, arrow_size);
 
     // Subtle black ink divider between menu actions and controls reminder.
-    render_draw_rect_2d(card_x + 60.0f, card_y + 296.0f, card_w - 120.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.22f);
+    render_draw_rect_2d(card_x + 60.0f, card_y + 324.0f, card_w - 120.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.22f);
 
-    const float controls_y = card_y + 324.0f;
+    const float controls_y = card_y + 354.0f;
     if (show_two_pads) {
         const float col_offset = card_w * 0.25f;
         const float col_max_w = card_w * 0.45f;
         draw_pause_pad_controls(
-            &bindings->pads[0], i18n_get(STR_PAD_1), lang, center_x - col_offset, controls_y, col_max_w
+            profile, bindings, 0, i18n_get(STR_PAD_1), lang, center_x - col_offset, controls_y, col_max_w
         );
         draw_pause_pad_controls(
-            &bindings->pads[1], i18n_get(STR_PAD_2), lang, center_x + col_offset, controls_y, col_max_w
+            profile, bindings, 1, i18n_get(STR_PAD_2), lang, center_x + col_offset, controls_y, col_max_w
         );
     } else {
-        draw_pause_pad_controls(&bindings->pads[0], i18n_get(STR_PAD_1), lang, center_x, controls_y, card_w - 100.0f);
+        const char* pad0_header =
+            (profile->pad_device[0] == INPUT_DEVICE_TOUCH) ? i18n_get(STR_TOUCH_CONTROLS) : i18n_get(STR_PAD_1);
+        draw_pause_pad_controls(profile, bindings, 0, pad0_header, lang, center_x, controls_y, card_w - 100.0f);
     }
 
     char hint[128];
     snprintf(
-        hint, sizeof(hint), i18n_get(STR_PAUSE_HINT_FMT), key_config_key_label(bindings->pause, lang),
-        key_config_key_label(bindings->pads[0].action, lang)
+        hint, sizeof(hint), i18n_get(STR_PAUSE_HINT_FMT),
+        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_PAUSE, lang),
+        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
     );
-    draw_centered_text_fit(hint, center_x, card_y + card_h - 54.0f, card_w - 80.0f, 24.0f);
+    draw_centered_text_fit(hint, center_x, card_y + card_h - 64.0f, card_w - 80.0f, 28.0f);
 }
 
 static void init_hud(HudState* hud)

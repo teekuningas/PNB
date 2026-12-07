@@ -23,7 +23,7 @@ int init_font(void)
         return -1;
     }
 
-    RenderTextureParams params = {.generate_mipmaps = 0, .wrap = RENDER_TEX_WRAP_CLAMP};
+    RenderTextureParams params = {.generate_mipmaps = 1, .wrap = RENDER_TEX_WRAP_CLAMP};
     font_texture = render_create_texture(font_atlas.width, font_atlas.height, RENDER_TEX_FORMAT_RGBA8, rgba, params);
     free(rgba);
 

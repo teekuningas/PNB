@@ -1,0 +1,19 @@
+{
+  "name": "PNB – Pesäpallopeli",
+  "short_name": "PNB",
+  "description": "Suomalaista pesäpalloa tietokoneella, selaimessa ja puhelimella vuodesta 2013.",
+  "start_url": "./play/",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#131810",
+  "theme_color": "#131810",
+  "lang": "fi",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

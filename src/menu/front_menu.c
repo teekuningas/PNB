@@ -5,6 +5,7 @@
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "key_states.h"
 #include "menu_types.h"
@@ -63,7 +64,7 @@ void draw_front_menu(const FrontMenuState* state, const RenderState* rs, Resourc
     const float menu_spacing = VIRTUAL_HEIGHT * 0.09f;
     const float title_fontsize = 110.0f;
     const float menu_fontsize = 52.0f;
-    const float hint_fontsize = 24.0f;
+    const float hint_fontsize = 28.0f;
 
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
@@ -105,13 +106,14 @@ void draw_front_menu(const FrontMenuState* state, const RenderState* rs, Resourc
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
     const KeyBindings* bindings = key_config_get_active();
+    const InputProfile* profile = input_profile_get_active();
     const Language lang = i18n_get_language();
     char dir_buf[64];
     char hint[160];
-    key_config_format_directions(&bindings->pads[0], lang, 1, dir_buf, sizeof(dir_buf));
+    input_profile_format_directions(profile, bindings, 0, lang, 1, dir_buf, sizeof(dir_buf));
     snprintf(
         hint, sizeof(hint), i18n_get(STR_FRONT_MENU_KEY_HINT_FMT), dir_buf,
-        key_config_key_label(bindings->pads[0].action, lang)
+        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
     );
     draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 160.0f, hint_fontsize, TEXT_ALIGN_CENTER);
 

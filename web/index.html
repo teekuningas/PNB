@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PNB – Pesäpallopeli</title>
+    <meta name="description" content="PNB on ilmainen suomalainen pesäpallopeli selaimelle, puhelimelle ja tietokoneelle. Yksinpeli, kaksinpeli ja Cup-turnaus aidoilla pesäpallon säännöillä.">
+    <meta name="theme-color" content="#11160e">
+
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="PNB – Pesäpallopeli">
+    <meta property="og:description" content="Ilmainen suomalainen pesäpallopeli selaimelle, puhelimelle ja tietokoneelle.">
+    <meta property="og:image" content="./screenshot.png">
+    <meta property="og:locale" content="fi_FI">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="PNB – Pesäpallopeli">
+    <meta name="twitter:description" content="Ilmainen suomalainen pesäpallopeli selaimelle, puhelimelle ja tietokoneelle.">
+    <meta name="twitter:image" content="./screenshot.png">
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+    <link rel="manifest" href="./manifest.json">
+    <link rel="stylesheet" href="./landing.css">
+
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "VideoGame",
+      "name": "PNB",
+      "alternateName": ["PNB Pesäpallo", "Not Baseball"],
+      "description": "Ilmainen suomalainen pesäpallopeli tietokoneelle, selaimelle ja puhelimelle.",
+      "genre": ["Sports", "Pesäpallo"],
+      "gamePlatform": ["Web Browser", "Windows", "Linux", "Mobile Web"],
+      "operatingSystem": "Windows, Linux, Web",
+      "applicationCategory": "Game",
+      "inLanguage": ["fi", "en"],
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "author": {
+        "@type": "Person",
+        "name": "Erkka Heinilä"
+      },
+      "codeRepository": "https://github.com/teekuningas/PNB"
+    }
+    </script>
+</head>
+<body>
+    <div class="wrap">
+        <header class="site-header">
+            <a class="brand" href="./">
+                <span class="brand-title">P N B</span>
+            </a>
+            <button id="lang-toggle" class="lang-btn" type="button" aria-label="Switch language">In English</button>
+        </header>
+
+        <main class="main-stage">
+            <section class="hero">
+                <div class="hero-copy">
+                    <div data-lang-block="fi">
+                        <h1>Suomalaista pesäpalloa.</h1>
+                        <p class="hero-lead">Ilmainen pesäpallopeli selaimelle, puhelimelle ja tietokoneelle.</p>
+                    </div>
+                    <div data-lang-block="en">
+                        <h1>Finnish pesäpallo.</h1>
+                        <p class="hero-lead">Free, open-source Finnish baseball for browser, mobile, and desktop.</p>
+                    </div>
+
+                    <div class="cta-row">
+                        <a id="play-cta" class="btn btn-primary" href="./play/">
+                            <span data-lang-inline="fi">▶ Pelaa</span>
+                            <span data-lang-inline="en">▶ Play</span>
+                        </a>
+                        <a class="btn" href="https://github.com/teekuningas/PNB/releases/latest">
+                            <span data-lang-inline="fi">Lataa Windowsille</span>
+                            <span data-lang-inline="en">Windows (.zip)</span>
+                        </a>
+                    </div>
+                </div>
+
+                <a id="play-img-cta" class="hero-media" href="./play/" aria-label="Pelaa PNB:tä selaimessa">
+                    <img src="./screenshot.png" alt="PNB pesäpallopeli – kenttä kotipesän takaa" width="1280" height="720" loading="eager">
+                </a>
+            </section>
+        </main>
+
+        <footer class="site-footer">
+            <span>PNB · Erkka Heinilä</span>
+            <a href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">GitHub (GPL-3.0)</a>
+        </footer>
+    </div>
+
+    <script>
+        (function () {
+            var toggle = document.getElementById("lang-toggle");
+            var playCta = document.getElementById("play-cta");
+            var playImg = document.getElementById("play-img-cta");
+
+            function setLang(lang) {
+                var clean = (lang === "en") ? "en" : "fi";
+                document.documentElement.lang = clean;
+                toggle.textContent = (clean === "en") ? "Suomeksi" : "In English";
+                var playHref = (clean === "en") ? "./play/?lang=en" : "./play/";
+                playCta.href = playHref;
+                playImg.href = playHref;
+            }
+
+            try {
+                var p = new URLSearchParams(window.location.search).get("lang");
+                if (p === "en") setLang("en");
+            } catch (e) {}
+
+            toggle.addEventListener("click", function () {
+                setLang(document.documentElement.lang === "en" ? "fi" : "en");
+            });
+        })();
+    </script>
+</body>
+</html>

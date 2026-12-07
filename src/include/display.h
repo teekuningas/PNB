@@ -5,6 +5,7 @@
 // Client-side only — nothing in the engine may need them, and nothing headless reads them.
 
 #define PERSPECTIVE_ASPECT_RATIO (16.0f / 9.0f)
+#define MIN_ASPECT_RATIO (4.0f / 3.0f)
 #define VIRTUAL_WIDTH 1920
 #define VIRTUAL_HEIGHT 1080
 

@@ -3,6 +3,7 @@
 #include "render.h"
 #include "display.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "key_states.h"
 #include "menu_types.h"
@@ -298,6 +299,7 @@ void draw_hutunkeitto_menu(
     const float team2_x = VIRTUAL_WIDTH * 0.75f;
     const float team_size = 38.0f;
     const KeyBindings* bindings = key_config_get_active();
+    const InputProfile* profile = input_profile_get_active();
     const Language lang = i18n_get_language();
     const int human1 = !team_is_ai(team1_control);
     const int human2 = !team_is_ai(team2_control);
@@ -317,7 +319,7 @@ void draw_hutunkeitto_menu(
         const float strip_y = (human1 && human2) ? (VIRTUAL_HEIGHT * 0.865f) : (VIRTUAL_HEIGHT * 0.905f);
         draw_texture_2d(
             resource_manager_get_texture(rm, "data/textures/empty_background.png"), 0.0f, strip_y, VIRTUAL_WIDTH,
-            VIRTUAL_HEIGHT - strip_y
+            (VIRTUAL_HEIGHT + 400.0f) - strip_y
         );
     }
 
@@ -331,10 +333,11 @@ void draw_hutunkeitto_menu(
             const float hint_y[2] = {VIRTUAL_HEIGHT * 0.885f, VIRTUAL_HEIGHT * 0.935f};
             for (int side = 0; side < 2; side++) {
                 char sub[192];
-                const PadBindings* pad = &bindings->pads[pads[side]];
                 snprintf(
-                    sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT), key_config_key_label(pad->up, lang),
-                    key_config_key_label(pad->down, lang), key_config_key_label(pad->action, lang)
+                    sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
+                    input_profile_control_label(profile, bindings, pads[side], INPUT_CONTROL_UP, lang),
+                    input_profile_control_label(profile, bindings, pads[side], INPUT_CONTROL_DOWN, lang),
+                    input_profile_control_label(profile, bindings, pads[side], INPUT_CONTROL_ACTION, lang)
                 );
                 snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pads[side] == 0 ? STR_PAD_1 : STR_PAD_2), sub);
                 draw_text_2d_fit_alpha(
@@ -344,12 +347,14 @@ void draw_hutunkeitto_menu(
             }
         } else if (human1 || human2) {
             const TeamControlMode ctrl = human1 ? team1_control : team2_control;
-            const PadBindings* pad = &bindings->pads[(ctrl == CONTROL_PLAYER_2) ? 1 : 0];
+            const int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
             snprintf(
-                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT), key_config_key_label(pad->up, lang),
-                key_config_key_label(pad->down, lang), key_config_key_label(pad->action, lang)
+                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
+                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_UP, lang),
+                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_DOWN, lang),
+                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
             );
-            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
+            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f, 28.0f, TEXT_ALIGN_CENTER);
         }
     } else if (state->phase == HUTUNKEITTO_CHOICE) {
         const float title_y = VIRTUAL_HEIGHT * 0.18f;
@@ -379,13 +384,15 @@ void draw_hutunkeitto_menu(
 
         TeamControlMode control = (state->chooser == 0) ? team1_control : team2_control;
         if (!team_is_ai(control)) {
-            const PadBindings* pad = &bindings->pads[(control == CONTROL_PLAYER_2) ? 1 : 0];
+            const int pad_idx = (control == CONTROL_PLAYER_2) ? 1 : 0;
             char hint[192];
             snprintf(
-                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_CHOOSE_HINT_FMT), key_config_key_label(pad->left, lang),
-                key_config_key_label(pad->right, lang), key_config_key_label(pad->action, lang)
+                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_CHOOSE_HINT_FMT),
+                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_LEFT, lang),
+                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_RIGHT, lang),
+                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
             );
-            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
+            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f, 28.0f, TEXT_ALIGN_CENTER);
         }
     }
 }

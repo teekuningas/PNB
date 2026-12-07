@@ -1,5 +1,7 @@
 # WebAssembly (Emscripten) release build for PNB.
-# Uses the shared object list in objects.mk with web/main_wasm.c as the thin browser host.
+# Outputs a static site in dist/web/ with:
+#   - dist/web/index.html (+ landing assets): fast, crawlable landing page (zero WASM loaded on /)
+#   - dist/web/play/index.{html,js,wasm,data} (+ virtual-pad.*): playable browser game
 # Build inside the Nix wasm shell:
 #   nix develop .#wasm --command make -f Makefile.release.wasm
 
@@ -13,6 +15,7 @@ DEPFLAGS = -MMD -MP
 
 ODIR = obj_wasm
 DISTDIR = dist/web
+PLAYDIR = $(DISTDIR)/play
 
 include objects.mk
 OBJ_COMMON = $(patsubst %,$(ODIR)/%,$(_OBJ_COMMON))
@@ -30,9 +33,12 @@ EM_LDFLAGS = -O2 \
 	--preload-file data \
 	--shell-file web/shell.html
 
+LANDING_FILES = web/index.html web/landing.css web/favicon.svg web/manifest.json web/robots.txt web/screenshot.png
+PLAY_ASSETS = web/virtual-pad.css web/virtual-pad.js
+
 .PHONY: all clean serve
 
-all: $(DISTDIR)/index.html
+all: $(DISTDIR)/index.html $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.css $(PLAYDIR)/virtual-pad.js
 
 $(ODIR)/web/%.o: web/%.c
 	@mkdir -p $(@D)
@@ -44,9 +50,21 @@ $(ODIR)/%.o: src/%.c
 
 DATA_FILES := $(shell find data -type f)
 
-$(DISTDIR)/index.html: $(OBJ_WASM) web/shell.html $(DATA_FILES)
+$(PLAYDIR)/index.html: $(OBJ_WASM) web/shell.html $(DATA_FILES)
+	@mkdir -p $(PLAYDIR)
+	$(EMCC) $(OBJ_WASM) -o $(PLAYDIR)/index.html $(EM_LDFLAGS)
+
+$(PLAYDIR)/virtual-pad.css: web/virtual-pad.css
+	@mkdir -p $(PLAYDIR)
+	cp $< $@
+
+$(PLAYDIR)/virtual-pad.js: web/virtual-pad.js
+	@mkdir -p $(PLAYDIR)
+	cp $< $@
+
+$(DISTDIR)/index.html: $(LANDING_FILES)
 	@mkdir -p $(DISTDIR)
-	$(EMCC) $(OBJ_WASM) -o $(DISTDIR)/index.html $(EM_LDFLAGS)
+	cp $(LANDING_FILES) $(DISTDIR)/
 
 serve: all
 	python3 -m http.server 8080 --directory $(DISTDIR)

@@ -15,6 +15,7 @@
 #include "loading_screen_menu.h"
 #include "main_menu.h"
 #include "platform.h"
+#include "rules_pure/player_utils.h"
 #include "sound.h"
 #include "state_validator.h"
 #include "version.h"
@@ -171,6 +172,60 @@ void app_on_resize(AppContext* app, int fb_width, int fb_height)
 void app_on_focus_lost(AppContext* app)
 {
     reset_input_state(&app->key_states);
+}
+
+AppUiContext app_get_ui_context(const AppContext* app)
+{
+    if (!app || app->state_info.screen == SCREEN_LOADING) {
+        return APP_UI_CTX_MENU;
+    }
+
+    if (app->state_info.screen == SCREEN_MAIN_MENU) {
+        if (app->menu_data.stage == MENU_STAGE_HUTUNKEITTO) {
+            if (app->menu_data.hutunkeitto.phase == HUTUNKEITTO_GRIP) {
+                return APP_UI_CTX_HUTUNKEITTO_GRIP;
+            }
+            if (app->menu_data.hutunkeitto.phase == HUTUNKEITTO_CHOICE) {
+                return APP_UI_CTX_HUTUNKEITTO_CHOICE;
+            }
+            return APP_UI_CTX_WATCHING;
+        }
+        return APP_UI_CTX_MENU;
+    }
+
+    if (app->state_info.screen == SCREEN_GAME) {
+        if (app->state_info.paused) {
+            return APP_UI_CTX_PAUSED;
+        }
+        const Scoreboard* sb = &app->rules.scoreboard;
+        const int bat_idx = get_batting_team_index(sb);
+        const int catch_idx = (bat_idx + 1) % 2;
+        const int bat_human = !team_is_ai(sb->teams[bat_idx].control);
+        const int catch_human = !team_is_ai(sb->teams[catch_idx].control);
+
+        if (!bat_human && !catch_human) {
+            return APP_UI_CTX_WATCHING;
+        }
+        if (bat_human) {
+            if (app->match.offers.free_walk == 1) {
+                return APP_UI_CTX_BATTING_WALK;
+            }
+            if (app->match.offers.batter_seat == 1) {
+                return APP_UI_CTX_BATTING_SELECT;
+            }
+            return APP_UI_CTX_BATTING;
+        }
+        if (app->match.ball.holder == -1) {
+            return APP_UI_CTX_FIELDING_CHASE;
+        }
+        if (app->match.catching.controlled_fielder == app->match.fielding_posts.baseman[0] &&
+            app->rules.referee.wounding_evaluation_active != 1) {
+            return APP_UI_CTX_FIELDING_PITCH;
+        }
+        return APP_UI_CTX_FIELDING_THROW;
+    }
+
+    return APP_UI_CTX_MENU;
 }
 
 int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)

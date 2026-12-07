@@ -224,6 +224,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_mat4_projections_and_look_at);
     RUN_TEST(test_mat4_normal_matrix_handles_non_uniform_scale);
     RUN_TEST(test_render_compute_viewport_aspect_ratios);
+    RUN_TEST(test_render_adaptive_aspect_and_hor_plus_fov);
 
     printf("\n--- Keybinding configuration & labels (core/key_config.c) ---\n");
     RUN_TEST(test_key_config_defaults_and_file_match);
@@ -235,8 +236,10 @@ int main(int argc, char* argv[])
     RUN_TEST(test_tiny_xml_rejects_malformed_and_corrupt_inputs);
     RUN_TEST(test_cup_save_load_roundtrip_and_corrupt_xml_hardening);
 
-    printf("\n--- Input edge detection, platform paths, and OBJ loader ---\n");
+    printf("\n--- Input edge detection, input profile, platform paths, and OBJ loader ---\n");
     RUN_TEST(test_input_rapid_release_repress_clears_released);
+    RUN_TEST(test_input_logical_composes_keyboard_and_virtual_sources);
+    RUN_TEST(test_input_profile_pads_and_localized_labels);
     RUN_TEST(test_platform_save_path_bounds);
     RUN_TEST(test_load_obj_formats_and_error_paths);
 

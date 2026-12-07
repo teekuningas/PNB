@@ -1,4 +1,5 @@
 #include "all_contracts.h"
+#include "app.h"
 #include "batting_order_menu.h"
 #include "cup.h"
 #include "cup_menu.h"
@@ -9,6 +10,7 @@
 #include "homerun_contest_menu.h"
 #include "hutunkeitto_menu.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "main_menu.h"
 #include "menu_helpers.h"
 #include "menu_types.h"
@@ -780,5 +782,155 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
     ASSERT_EQ(1, ai_setup.plays_first, "an AI winner (team 1) fields first, so team 2 bats first");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_team_selection_single_pad_profile_and_live_switch(void)
+{
+    InputProfile saved = *input_profile_get_active();
+    InputProfile touch1;
+    input_profile_configure(&touch1, 1, INPUT_DEVICE_TOUCH);
+    input_profile_set_active(&touch1);
+
+    TeamSelectionState st;
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    init_team_selection_state(&st, 4);
+
+    // Confirm Team 1 -> CONTROL_1 should have 2 options (Player 1, AI)
+    KeyStates ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_1, (int)st.state, "enters CONTROL_1");
+    ASSERT_EQ(2, st.rem, "1-pad mode offers only Player 1 and AI");
+    ASSERT_EQ(0, st.pointer, "starts on Player 1");
+
+    // Step DOWN once -> index 1 is AI (Player 2 omitted)
+    ks = release_key(0, KEY_DOWN);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(1, st.pointer, "step down lands on AI");
+    // Step back UP to Player 1 and confirm
+    ks = release_key(0, KEY_UP);
+    update_team_selection_menu(&st, &ks, &setup);
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(CONTROL_PLAYER_1, st.team1_controller, "team 1 controlled by Player 1");
+
+    // Confirm Team 2 -> CONTROL_2 defaults to AI (index 1); UP/DOWN cannot leave AI because Player 1 conflicts
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_2, (int)st.state, "enters CONTROL_2");
+    ASSERT_EQ(1, st.pointer, "CONTROL_2 starts on AI (index 1)");
+
+    ks = release_key(0, KEY_DOWN);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(1, st.pointer, "DOWN stays pinned on AI when Player 1 conflicts and Player 2 is absent");
+
+    ks = release_key(0, KEY_UP);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(1, st.pointer, "UP stays pinned on AI when Player 1 conflicts and Player 2 is absent");
+
+    // Live switch to 2-pad keyboard mid-screen -> Player 2 becomes selectable immediately
+    InputProfile kb2;
+    input_profile_set_defaults(&kb2);
+    input_profile_set_active(&kb2);
+    ks = release_key(0, KEY_UP);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(3, st.rem, "hot-switching to 2-pad keyboard restores 3 options");
+    ASSERT_EQ(2, st.pointer, "UP from Player 2 (index 1) wraps cleanly to AI (index 2)");
+    ks = release_key(0, KEY_UP);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(1, st.pointer, "UP from AI selects Player 2");
+
+    // Hot-switch back to 1-pad touch while pointer was on Player 2 -> clamps safely to AI
+    input_profile_set_active(&touch1);
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup);
+    ASSERT_EQ(TEAM_SELECTION_STAGE_INNINGS, (int)st.state, "confirming after hot-switch back advances cleanly");
+    ASSERT_EQ(CONTROL_AI, st.team2_controller, "team 2 resolves to AI, never unavailable Player 2");
+
+    // When Team 1 is AI on 1-pad touch, Team 2 can still choose Player 1
+    init_team_selection_state(&st, 4);
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup); // TEAM_1 -> CONTROL_1
+    ks = release_key(0, KEY_DOWN);
+    update_team_selection_menu(&st, &ks, &setup); // pointer 1 -> AI
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup); // CONTROL_1 (AI) -> TEAM_2
+    ASSERT_EQ(CONTROL_AI, st.team1_controller, "team 1 can be AI on 1-pad touch");
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup); // TEAM_2 -> CONTROL_2 (default AI index 1)
+    ks = release_key(0, KEY_UP);
+    update_team_selection_menu(&st, &ks, &setup); // index 0 -> Player 1
+    ks = release_key(0, KEY_2);
+    update_team_selection_menu(&st, &ks, &setup); // CONTROL_2 -> INNINGS
+    ASSERT_EQ(CONTROL_PLAYER_1, st.team2_controller, "team 2 can be Player 1 when team 1 is AI");
+
+    input_profile_set_active(&saved);
+    return TEST_PASSED;
+}
+
+int test_app_get_ui_context_covers_all_phases(void)
+{
+    AppContext app;
+    memset(&app, 0, sizeof(app));
+
+    ASSERT_EQ(APP_UI_CTX_MENU, (int)app_get_ui_context(NULL), "NULL app yields MENU");
+
+    app.state_info.screen = SCREEN_LOADING;
+    ASSERT_EQ(APP_UI_CTX_MENU, (int)app_get_ui_context(&app), "loading screen yields MENU");
+
+    app.state_info.screen = SCREEN_MAIN_MENU;
+    app.menu_data.stage = MENU_STAGE_FRONT;
+    ASSERT_EQ(APP_UI_CTX_MENU, (int)app_get_ui_context(&app), "front menu yields MENU");
+
+    app.menu_data.stage = MENU_STAGE_HUTUNKEITTO;
+    app.menu_data.hutunkeitto.phase = HUTUNKEITTO_BAT_FALLING;
+    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)app_get_ui_context(&app), "hutunkeitto drop animation yields WATCHING");
+    app.menu_data.hutunkeitto.phase = HUTUNKEITTO_GRIP;
+    ASSERT_EQ(APP_UI_CTX_HUTUNKEITTO_GRIP, (int)app_get_ui_context(&app), "hutunkeitto grip yields GRIP");
+    app.menu_data.hutunkeitto.phase = HUTUNKEITTO_CHOICE;
+    ASSERT_EQ(APP_UI_CTX_HUTUNKEITTO_CHOICE, (int)app_get_ui_context(&app), "hutunkeitto choice yields CHOICE");
+
+    // In-game contexts
+    app.state_info.screen = SCREEN_GAME;
+    app.state_info.paused = 1;
+    ASSERT_EQ(APP_UI_CTX_PAUSED, (int)app_get_ui_context(&app), "paused game yields PAUSED");
+    app.state_info.paused = 0;
+
+    // AI vs AI -> WATCHING
+    app.rules.scoreboard.plays_first = 0;
+    app.rules.scoreboard.inning = 0;
+    app.rules.scoreboard.teams[0].control = CONTROL_AI;
+    app.rules.scoreboard.teams[1].control = CONTROL_AI;
+    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)app_get_ui_context(&app), "AI vs AI yields WATCHING");
+
+    // Human batting (team 0 bats at inning 0 when plays_first == 0)
+    app.rules.scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    app.match.offers.free_walk = 0;
+    app.match.offers.batter_seat = 0;
+    ASSERT_EQ(APP_UI_CTX_BATTING, (int)app_get_ui_context(&app), "human batting yields BATTING");
+
+    app.match.offers.batter_seat = 1;
+    ASSERT_EQ(APP_UI_CTX_BATTING_SELECT, (int)app_get_ui_context(&app), "batter offer yields BATTING_SELECT");
+
+    app.match.offers.free_walk = 1;
+    ASSERT_EQ(APP_UI_CTX_BATTING_WALK, (int)app_get_ui_context(&app), "free walk offer takes priority -> BATTING_WALK");
+
+    // Human fielding (team 0 catches when inning == 1)
+    app.rules.scoreboard.inning = 1;
+    app.match.ball.holder = -1;
+    ASSERT_EQ(APP_UI_CTX_FIELDING_CHASE, (int)app_get_ui_context(&app), "loose ball fielding yields FIELDING_CHASE");
+
+    app.match.ball.holder = 5;
+    app.match.fielding_posts.baseman[0] = 5;
+    app.match.catching.controlled_fielder = 5;
+    app.rules.referee.wounding_evaluation_active = 0;
+    ASSERT_EQ(APP_UI_CTX_FIELDING_PITCH, (int)app_get_ui_context(&app), "lukkari holding ball yields FIELDING_PITCH");
+
+    app.match.catching.controlled_fielder = 6;
+    ASSERT_EQ(
+        APP_UI_CTX_FIELDING_THROW, (int)app_get_ui_context(&app), "non-lukkari ball holder yields FIELDING_THROW"
+    );
+
     return TEST_PASSED;
 }

@@ -261,3 +261,45 @@ ViewportRect render_compute_viewport(int fb_width, int fb_height, float target_a
     }
     return vp;
 }
+
+float render_clamp_aspect(int fb_width, int fb_height, float min_aspect, float max_aspect)
+{
+    if (max_aspect <= 0.0f) return 1.0f;
+    if (min_aspect <= 0.0f || min_aspect > max_aspect) min_aspect = max_aspect;
+    if (fb_width <= 0 || fb_height <= 0) return max_aspect;
+
+    float aspect = (float)fb_width / (float)fb_height;
+    if (aspect < min_aspect) return min_aspect;
+    if (aspect > max_aspect) return max_aspect;
+    return aspect;
+}
+
+float render_fovy_for_aspect(float base_fovy_deg, float base_aspect, float actual_aspect)
+{
+    if (base_fovy_deg <= 0.0f || base_fovy_deg >= 180.0f || base_aspect <= 0.0f || actual_aspect <= 0.0f) {
+        return base_fovy_deg;
+    }
+    if (fabsf(actual_aspect - base_aspect) <= 1e-6f) {
+        return base_fovy_deg;
+    }
+    float tan_half = tanf(base_fovy_deg * 0.5f * MAT4_DEG_TO_RAD) * (base_aspect / actual_aspect);
+    return 2.0f * atanf(tan_half) / MAT4_DEG_TO_RAD;
+}
+
+void render_compute_2d_bounds(
+    float virtual_width, float virtual_height, float aspect, float* out_top, float* out_bottom
+)
+{
+    float top = 0.0f;
+    float bottom = virtual_height;
+    if (virtual_width > 0.0f && virtual_height > 0.0f && aspect > 0.0f) {
+        float visible_height = virtual_width / aspect;
+        if (visible_height > virtual_height + 1e-3f) {
+            float pad = (visible_height - virtual_height) * 0.5f;
+            top = -pad;
+            bottom = virtual_height + pad;
+        }
+    }
+    if (out_top) *out_top = top;
+    if (out_bottom) *out_bottom = bottom;
+}

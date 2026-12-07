@@ -13,15 +13,19 @@
 // `pressed` and `released` are one-frame EDGES on either side of that level — derived directly
 // from the transition between the previous frame's `down` and this frame's `is_down`, so a rapid
 // release-then-repress on consecutive ticks clears `released` cleanly with zero hidden static state.
-static void
-poll_key(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT], PhysicalKey phys_key, int keyCode, int index)
+static void poll_logical_key(KeyStates* keys, int is_down, int keyCode, int index)
 {
-    int is_down = (phys_key > PHYS_KEY_NONE && phys_key < PHYS_KEY_COUNT && phys_down[phys_key] != 0) ? 1 : 0;
+    int level = is_down ? 1 : 0;
     int was_down = keys->down[index][keyCode];
 
-    keys->pressed[index][keyCode] = (is_down && !was_down) ? 1 : 0;
-    keys->released[index][keyCode] = (!is_down && was_down) ? 1 : 0;
-    keys->down[index][keyCode] = is_down;
+    keys->pressed[index][keyCode] = (level && !was_down) ? 1 : 0;
+    keys->released[index][keyCode] = (!level && was_down) ? 1 : 0;
+    keys->down[index][keyCode] = level;
+}
+
+static int phys_key_is_down(const unsigned char phys_down[PHYS_KEY_COUNT], PhysicalKey phys_key)
+{
+    return (phys_key > PHYS_KEY_NONE && phys_key < PHYS_KEY_COUNT && phys_down[phys_key] != 0) ? 1 : 0;
 }
 
 int init_input(KeyStates* keyStates)
@@ -41,24 +45,45 @@ void reset_input_state(KeyStates* keyStates)
     }
 }
 
-void update_input(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT])
+void input_sample_keyboard(
+    const unsigned char phys_down[PHYS_KEY_COUNT], const KeyBindings* bindings,
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT]
+)
 {
-    const KeyBindings* bindings = key_config_get_active();
+    if (!phys_down || !bindings || !logical_down) return;
 
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
         const PadBindings* b = &bindings->pads[pad];
-        poll_key(keys, phys_down, b->strafe_right, KEY_PLUS, pad);
-        poll_key(keys, phys_down, b->strafe_left, KEY_MINUS, pad);
-        poll_key(keys, phys_down, b->second_action, KEY_1, pad);
-        poll_key(keys, phys_down, b->action, KEY_2, pad);
-        poll_key(keys, phys_down, b->left, KEY_LEFT, pad);
-        poll_key(keys, phys_down, b->right, KEY_RIGHT, pad);
-        poll_key(keys, phys_down, b->up, KEY_UP, pad);
-        poll_key(keys, phys_down, b->down, KEY_DOWN, pad);
+        if (phys_key_is_down(phys_down, b->strafe_right)) logical_down[pad][KEY_PLUS] = 1;
+        if (phys_key_is_down(phys_down, b->strafe_left)) logical_down[pad][KEY_MINUS] = 1;
+        if (phys_key_is_down(phys_down, b->second_action)) logical_down[pad][KEY_1] = 1;
+        if (phys_key_is_down(phys_down, b->action)) logical_down[pad][KEY_2] = 1;
+        if (phys_key_is_down(phys_down, b->left)) logical_down[pad][KEY_LEFT] = 1;
+        if (phys_key_is_down(phys_down, b->right)) logical_down[pad][KEY_RIGHT] = 1;
+        if (phys_key_is_down(phys_down, b->up)) logical_down[pad][KEY_UP] = 1;
+        if (phys_key_is_down(phys_down, b->down)) logical_down[pad][KEY_DOWN] = 1;
     }
 
     // Shared pause key is recorded on pad 0; callers check any_human_released(..., KEY_HOME).
-    poll_key(keys, phys_down, bindings->pause, KEY_HOME, 0);
+    if (phys_key_is_down(phys_down, bindings->pause)) logical_down[0][KEY_HOME] = 1;
+}
+
+void update_input_logical(KeyStates* keys, const unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT])
+{
+    if (!keys || !logical_down) return;
+
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        for (int code = 0; code < KEY_COUNT; code++) {
+            poll_logical_key(keys, logical_down[pad][code], code, pad);
+        }
+    }
+}
+
+void update_input(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT])
+{
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    input_sample_keyboard(phys_down, key_config_get_active(), logical_down);
+    update_input_logical(keys, logical_down);
 }
 
 // Drop both edges without touching `down`. A screen that consumes a key so the next screen does not

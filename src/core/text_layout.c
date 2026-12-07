@@ -162,7 +162,9 @@ int font_atlas_load(FontAtlas* atlas, const char* ttf_path, unsigned char** out_
     ranges[1].chardata_for_range = latin1_chars;
 
     stbtt_pack_context pack_ctx;
-    if (!stbtt_PackBegin(&pack_ctx, alpha_pixels, w, h, 0, 2, NULL)) {
+    // 8 px padding keeps neighboring glyphs isolated through mipmap levels 0..3 so downscaled
+    // text stays crisp and free of neighbor bleed on small mobile and 1x viewports.
+    if (!stbtt_PackBegin(&pack_ctx, alpha_pixels, w, h, 0, 8, NULL)) {
         free(alpha_pixels);
         free(ttf_bytes);
         return -1;

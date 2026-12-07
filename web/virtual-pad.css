@@ -1,0 +1,649 @@
+/*
+ * Unified responsive virtual gamepad styles — shared by PNB and Sartre.
+ * Games theme it through CSS custom properties on :root:
+ *   --vp-accent, --vp-accent-ink, --vp-deck-bg, --vp-surface, --vp-surface-hi,
+ *   --vp-border, --vp-ink, --vp-muted, --vp-font,
+ *   --vp-canvas-aspect, --vp-aspect-num,
+ *   --vp-touch-aspect, --vp-touch-aspect-num
+ */
+
+:root {
+    --vp-accent: #b7ed52;
+    --vp-accent-ink: #11170c;
+    --vp-deck-bg: #131810;
+    --vp-surface: #1f261b;
+    --vp-surface-hi: #2b3526;
+    --vp-border: rgba(183, 237, 82, 0.30);
+    --vp-ink: #eef4e7;
+    --vp-muted: #9eb092;
+    --vp-font: Georgia, "Liberation Serif", serif;
+    --vp-ui-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --vp-canvas-aspect: 16 / 9;
+    --vp-aspect-num: 1.777778;
+}
+
+*, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #000;
+    color: var(--vp-ink);
+    font-family: var(--vp-ui-font);
+    overscroll-behavior: none;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+/* Main stage holds canvas + (when touch active) utility corners + tactile controller zones */
+.vp-stage {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    background: #000;
+}
+
+.vp-canvas-wrap {
+    grid-area: canvas;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    background: #000;
+}
+
+#canvas {
+    display: block;
+    background: #000;
+    outline: none;
+    touch-action: none;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: var(--vp-canvas-aspect);
+    width: auto;
+    height: auto;
+}
+
+/* Desktop / keyboard mode: full viewport canvas, zero touch chrome */
+html:not([data-vp-active="true"]) #canvas {
+    width: min(100vw, calc(100dvh * var(--vp-aspect-num, 1.777778)));
+    height: min(100dvh, calc(100vw / var(--vp-aspect-num, 1.777778)));
+}
+
+.vp-util-left,
+.vp-util-right,
+.vp-left-zone,
+.vp-right-zone {
+    display: none;
+}
+
+html[data-vp-active="true"] .vp-util-left,
+html[data-vp-active="true"] .vp-util-right,
+html[data-vp-active="true"] .vp-left-zone,
+html[data-vp-active="true"] .vp-right-zone {
+    display: flex;
+}
+
+/* Subtle wake pill shown ONLY on touch-capable devices while in keyboard mode */
+.vp-wake-btn {
+    display: none;
+    position: fixed;
+    right: max(12px, env(safe-area-inset-right));
+    bottom: max(12px, env(safe-area-inset-bottom));
+    z-index: 15;
+    padding: 8px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--vp-border);
+    background: rgba(19, 24, 16, 0.84);
+    color: var(--vp-ink);
+    font-size: 13px;
+    font-weight: 600;
+    font-family: var(--vp-ui-font);
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+}
+
+html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+/* =========================================================================
+   PORTRAIT MODE — full-width canvas + slim utility strip + spacious deck
+   ========================================================================= */
+@media (orientation: portrait) {
+    html[data-vp-active="true"] .vp-stage {
+        display: grid;
+        align-items: stretch;
+        justify-items: stretch;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: auto auto 1fr;
+        grid-template-areas:
+            "canvas canvas"
+            "uleft  uright"
+            "left   right";
+        background:
+            radial-gradient(circle at 22% 76%, rgba(183, 237, 82, 0.05), transparent 46%),
+            radial-gradient(circle at 78% 76%, rgba(183, 237, 82, 0.05), transparent 46%),
+            var(--vp-deck-bg);
+        padding-top: env(safe-area-inset-top);
+    }
+
+    html[data-vp-active="true"] .vp-canvas-wrap {
+        height: auto;
+        max-height: 54dvh;
+        border-bottom: 2px solid var(--vp-border);
+    }
+
+    html[data-vp-active="true"] #canvas {
+        aspect-ratio: var(--vp-touch-aspect, var(--vp-canvas-aspect));
+        width: min(100vw, calc(54dvh * var(--vp-touch-aspect-num, var(--vp-aspect-num, 1.777778))));
+        height: min(54dvh, calc(100vw / var(--vp-touch-aspect-num, var(--vp-aspect-num, 1.777778))));
+    }
+
+    html[data-vp-active="true"] .vp-util-left {
+        grid-area: uleft;
+        min-height: 46px;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 8px;
+        padding: 8px 6px 6px max(14px, env(safe-area-inset-left));
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(0, 0, 0, 0.12));
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    html[data-vp-active="true"] .vp-util-right {
+        grid-area: uright;
+        min-height: 46px;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 8px max(14px, env(safe-area-inset-right)) 6px 6px;
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.025), rgba(0, 0, 0, 0.12));
+        border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    html[data-vp-active="true"] .vp-left-zone {
+        grid-area: left;
+        align-items: center;
+        justify-content: flex-start;
+        padding: 20px 8px max(18px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+    }
+
+    html[data-vp-active="true"] .vp-right-zone {
+        grid-area: right;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 20px max(16px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) 8px;
+    }
+}
+
+/* =========================================================================
+   LANDSCAPE MODE — 3-column handheld layout (ZERO overlap with canvas/HUD!)
+   ========================================================================= */
+@media (orientation: landscape) {
+    html[data-vp-active="true"] .vp-stage {
+        display: grid;
+        align-items: stretch;
+        justify-items: stretch;
+        grid-template-columns:
+            max(clamp(138px, 18.2vw, 158px), calc(136px + env(safe-area-inset-left)))
+            minmax(0, 1fr)
+            max(clamp(148px, 19.6vw, 170px), calc(146px + env(safe-area-inset-right)));
+        grid-template-rows: auto 1fr;
+        grid-template-areas:
+            "uleft canvas uright"
+            "left  canvas right";
+        background: var(--vp-deck-bg);
+    }
+
+    html[data-vp-active="true"] .vp-canvas-wrap {
+        container-type: size;
+        overflow: hidden;
+        border-left: 1px solid var(--vp-border);
+        border-right: 1px solid var(--vp-border);
+    }
+
+    html[data-vp-active="true"] #canvas {
+        aspect-ratio: var(--vp-touch-aspect, var(--vp-canvas-aspect));
+        width: min(100cqw, calc(100cqh * var(--vp-touch-aspect-num, var(--vp-aspect-num, 1.777778))));
+        height: min(100cqh, calc(100cqw / var(--vp-touch-aspect-num, var(--vp-aspect-num, 1.777778))));
+    }
+
+    html[data-vp-active="true"] .vp-util-left {
+        grid-area: uleft;
+        align-items: center;
+        justify-content: flex-start;
+        gap: 6px;
+        padding: max(8px, env(safe-area-inset-top)) 8px 4px max(10px, env(safe-area-inset-left));
+    }
+
+    html[data-vp-active="true"] .vp-util-right {
+        grid-area: uright;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px 8px;
+    }
+
+    html[data-vp-active="true"] .vp-left-zone {
+        grid-area: left;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 6px max(14px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    }
+
+    html[data-vp-active="true"] .vp-right-zone {
+        grid-area: right;
+        align-items: center;
+        justify-content: center;
+        padding: 10px max(8px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) 6px;
+    }
+}
+
+/* =========================================================================
+   UTILITY BUTTONS — Back, Fullscreen, Pause
+   ========================================================================= */
+.vp-util-btn {
+    appearance: none;
+    border: 1px solid var(--vp-border);
+    border-radius: 8px;
+    background: var(--vp-surface);
+    color: var(--vp-ink);
+    font-family: var(--vp-ui-font);
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 10px;
+    min-height: 32px;
+    min-width: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    text-decoration: none;
+    touch-action: none;
+    transition: background 55ms linear, color 55ms linear;
+}
+
+.vp-util-btn.pressed,
+.vp-util-btn:active {
+    background: var(--vp-accent);
+    color: var(--vp-accent-ink);
+    border-color: var(--vp-accent);
+}
+
+.vp-util-btn.vp-hidden {
+    display: none;
+}
+
+/* =========================================================================
+   LEFT THUMB ZONE — 4-way/8-way D-pad (PNB) or L/R Rocker (Sartre)
+   ========================================================================= */
+.vp-left-zone {
+    transition: opacity 120ms ease;
+}
+
+.vp-left-zone.vp-dimmed {
+    opacity: 0.34;
+}
+
+.vp-dpad {
+    position: relative;
+    width: clamp(144px, 40vw, 178px);
+    height: clamp(144px, 40vw, 178px);
+    touch-action: none;
+}
+
+@media (orientation: landscape) {
+    .vp-dpad {
+        width: clamp(118px, 32dvh, 136px);
+        height: clamp(118px, 32dvh, 136px);
+    }
+}
+
+.vp-dpad-ring {
+    position: absolute;
+    inset: 4%;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(31, 38, 27, 0.90) 55%, rgba(15, 20, 13, 0.94) 100%);
+    border: 1.5px solid var(--vp-border);
+    box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55), 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.vp-dpad-arm {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: var(--vp-surface);
+    border: 1.5px solid var(--vp-border);
+    color: var(--vp-ink);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    pointer-events: none;
+    transition: background 55ms linear, color 55ms linear, transform 55ms linear;
+}
+
+.vp-dpad-arm[data-dir="up"] {
+    top: 4%;
+    left: 33%;
+    width: 34%;
+    height: 36%;
+    border-radius: 12px 12px 4px 4px;
+    border-bottom: none;
+}
+
+.vp-dpad-arm[data-dir="down"] {
+    bottom: 4%;
+    left: 33%;
+    width: 34%;
+    height: 36%;
+    border-radius: 4px 4px 12px 12px;
+    border-top: none;
+}
+
+.vp-dpad-arm[data-dir="left"] {
+    left: 4%;
+    top: 33%;
+    width: 36%;
+    height: 34%;
+    border-radius: 12px 4px 4px 12px;
+    border-right: none;
+}
+
+.vp-dpad-arm[data-dir="right"] {
+    right: 4%;
+    top: 33%;
+    width: 36%;
+    height: 34%;
+    border-radius: 4px 12px 12px 4px;
+    border-left: none;
+}
+
+.vp-dpad-center {
+    position: absolute;
+    top: 34%;
+    left: 34%;
+    width: 32%;
+    height: 32%;
+    background: var(--vp-surface);
+    border-radius: 4px;
+    pointer-events: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.vp-dpad-center::after {
+    content: "";
+    width: 44%;
+    height: 44%;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vp-dpad-arm.pressed {
+    background: var(--vp-accent);
+    color: var(--vp-accent-ink);
+    border-color: var(--vp-accent);
+    transform: scale(0.96);
+}
+
+.vp-dpad-glyph {
+    font-size: 16px;
+    line-height: 1;
+    font-weight: 700;
+}
+
+.vp-dpad-sub {
+    font-family: var(--vp-font);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    color: var(--vp-accent);
+    line-height: 1.1;
+    margin-top: 1px;
+}
+
+.vp-dpad-arm.pressed .vp-dpad-sub {
+    color: var(--vp-accent-ink);
+}
+
+.vp-dpad-arm.dimmed {
+    opacity: 0.36;
+}
+
+/* Horizontal L/R rocker (Sartre) */
+.vp-lr-pad {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    touch-action: none;
+    padding: 5px;
+    border-radius: 18px;
+    background: rgba(18, 21, 18, 0.80);
+    border: 1.5px solid var(--vp-border);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+
+.vp-lr-btn {
+    width: clamp(68px, 19vw, 86px);
+    height: clamp(68px, 19vw, 86px);
+    border-radius: 13px;
+    background: var(--vp-surface);
+    border: 1.5px solid var(--vp-border);
+    color: var(--vp-ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    pointer-events: none;
+    transition: background 55ms linear, color 55ms linear, transform 55ms linear;
+}
+
+@media (orientation: landscape) {
+    .vp-lr-btn {
+        width: clamp(54px, 15dvh, 62px);
+        height: clamp(58px, 17dvh, 72px);
+    }
+}
+
+.vp-lr-btn.pressed {
+    background: var(--vp-accent);
+    color: var(--vp-accent-ink);
+    border-color: var(--vp-accent);
+    transform: scale(0.95);
+}
+
+.vp-lr-glyph {
+    font-size: 24px;
+    line-height: 1;
+    font-weight: 700;
+}
+
+/* =========================================================================
+   RIGHT THUMB ZONE — optional top aim row + classic ergonomic A / B cluster
+   ========================================================================= */
+.vp-right-zone {
+    flex-direction: column;
+    gap: 14px;
+    transition: opacity 120ms ease;
+}
+
+.vp-aux-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.vp-aux-row.vp-hidden {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.vp-aux-btn {
+    appearance: none;
+    min-width: clamp(56px, 15vw, 70px);
+    height: clamp(36px, 9.5vw, 42px);
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1.5px solid var(--vp-border);
+    background: var(--vp-surface);
+    color: var(--vp-ink);
+    font-family: var(--vp-font);
+    font-size: 18px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+    touch-action: none;
+    cursor: pointer;
+    transition: background 55ms linear, color 55ms linear, transform 55ms linear;
+}
+
+.vp-aux-btn.pressed {
+    background: var(--vp-accent);
+    color: var(--vp-accent-ink);
+    border-color: var(--vp-accent);
+    transform: scale(0.94);
+}
+
+.vp-face-cluster {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+}
+
+.vp-face-btn {
+    appearance: none;
+    border-radius: 50%;
+    border: 2px solid var(--vp-border);
+    background: var(--vp-surface);
+    color: var(--vp-ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 4px;
+    box-shadow: 0 5px 14px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    touch-action: none;
+    cursor: pointer;
+    transition: background 55ms linear, color 55ms linear, transform 55ms linear, opacity 120ms ease;
+}
+
+.vp-face-btn.vp-primary {
+    width: clamp(76px, 21vw, 90px);
+    height: clamp(76px, 21vw, 90px);
+    border-color: var(--vp-accent);
+    background: linear-gradient(160deg, var(--vp-surface-hi), var(--vp-surface));
+    margin-bottom: 16px;
+}
+
+.vp-face-btn.vp-secondary {
+    width: clamp(66px, 18.5vw, 76px);
+    height: clamp(66px, 18.5vw, 76px);
+}
+
+@media (orientation: landscape) {
+    .vp-right-zone {
+        gap: 12px;
+    }
+
+    .vp-face-cluster {
+        gap: 8px;
+    }
+
+    .vp-face-btn.vp-primary {
+        width: clamp(64px, 18.5dvh, 72px);
+        height: clamp(64px, 18.5dvh, 72px);
+        margin-bottom: 16px;
+    }
+
+    .vp-face-btn.vp-secondary {
+        width: clamp(56px, 16dvh, 62px);
+        height: clamp(56px, 16dvh, 62px);
+    }
+
+    .vp-aux-btn {
+        min-width: 54px;
+        height: 34px;
+        font-size: 16px;
+    }
+}
+
+.vp-face-btn.pressed {
+    background: var(--vp-accent);
+    color: var(--vp-accent-ink);
+    border-color: var(--vp-accent);
+    transform: scale(0.93);
+}
+
+.vp-face-btn.vp-hidden {
+    visibility: hidden;
+    pointer-events: none;
+}
+
+.vp-face-btn.vp-dimmed {
+    opacity: 0.36;
+}
+
+.vp-face-badge {
+    font-family: var(--vp-font);
+    font-size: clamp(18px, 5vw, 22px);
+    font-weight: 700;
+    line-height: 1;
+}
+
+.vp-face-label {
+    font-family: var(--vp-ui-font);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    color: var(--vp-accent);
+    line-height: 1.1;
+    max-width: 92%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.vp-face-btn.pressed .vp-face-label {
+    color: var(--vp-accent-ink);
+}
+
+@media (orientation: landscape) {
+    .vp-face-badge {
+        font-size: 17px;
+    }
+    .vp-face-label {
+        font-size: 10px;
+    }
+}
+
+/* Calm controls during AI-vs-AI or cutscene watching */
+.vp-stage[data-watching="true"] .vp-left-zone,
+.vp-stage[data-watching="true"] .vp-right-zone {
+    opacity: 0.25;
+}

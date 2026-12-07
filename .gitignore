@@ -10,6 +10,7 @@ sim_runner
 sim_trace_*.csv
 *.orig
 *.json
+!web/manifest.json
 
 # Nix
 result

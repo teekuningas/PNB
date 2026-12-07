@@ -54,6 +54,22 @@ typedef struct {
 
 typedef void (*AppInputPollFn)(KeyStates* key_states, void* user_data);
 
+// Read-only presentation context derived from AppContext for host shells (e.g. mobile touch overlay)
+// so button labels and cardinal/diagonal D-pad snapping adapt to the active screen and phase.
+typedef enum {
+    APP_UI_CTX_MENU = 0,
+    APP_UI_CTX_HUTUNKEITTO_GRIP = 1,
+    APP_UI_CTX_HUTUNKEITTO_CHOICE = 2,
+    APP_UI_CTX_BATTING = 3,
+    APP_UI_CTX_BATTING_SELECT = 4,
+    APP_UI_CTX_BATTING_WALK = 5,
+    APP_UI_CTX_FIELDING_PITCH = 6,
+    APP_UI_CTX_FIELDING_THROW = 7,
+    APP_UI_CTX_FIELDING_CHASE = 8,
+    APP_UI_CTX_WATCHING = 9,
+    APP_UI_CTX_PAUSED = 10,
+} AppUiContext;
+
 void app_parse_args(int argc, char* argv[], AppConfig* config);
 int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb_height);
 void app_draw_loading(AppContext* app);
@@ -61,6 +77,7 @@ int app_init_game(AppContext* app, const AppConfig* config);
 
 void app_on_resize(AppContext* app, int fb_width, int fb_height);
 void app_on_focus_lost(AppContext* app);
+AppUiContext app_get_ui_context(const AppContext* app);
 
 // Advance simulation at fixed 50 Hz (clamping frame-time spikes) and render once.
 // Sets *out_rendered = 1 if a frame was drawn. Returns 1 to continue running, 0 to quit.

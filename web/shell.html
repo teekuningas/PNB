@@ -2,36 +2,27 @@
 <html lang="fi">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>PNB 1.5</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+    <meta name="robots" content="noindex, follow">
+    <meta name="theme-color" content="#131810">
+    <title>PNB – Pelaa selaimessa</title>
+    <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+    <link rel="stylesheet" href="./virtual-pad.css">
     <style>
-        *, *::before, *::after {
-            box-sizing: border-box;
-        }
-        html, body {
-            width: 100%;
-            height: 100%;
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background: #000;
-            color: #eaeaea;
-            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-        }
-        body {
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-        #canvas {
-            display: block;
-            width: min(100vw, calc(100vh * 16 / 9));
-            height: min(100vh, calc(100vw * 9 / 16));
-            width: min(100vw, calc(100dvh * 16 / 9));
-            height: min(100dvh, calc(100vw * 9 / 16));
-            aspect-ratio: 16 / 9;
-            background: #000;
-            outline: none;
+        :root {
+            --vp-accent: #b7ed52;
+            --vp-accent-ink: #11170c;
+            --vp-deck-bg: #131810;
+            --vp-surface: #1f261b;
+            --vp-surface-hi: #2b3526;
+            --vp-border: rgba(183, 237, 82, 0.30);
+            --vp-ink: #eef4e7;
+            --vp-muted: #9eb092;
+            --vp-font: Georgia, "Liberation Serif", serif;
+            --vp-canvas-aspect: 16 / 9;
+            --vp-aspect-num: 1.777778;
+            --vp-touch-aspect: 4 / 3;
+            --vp-touch-aspect-num: 1.333333;
         }
         .overlay {
             position: fixed;
@@ -43,28 +34,15 @@
             gap: 14px;
             padding: 24px;
             text-align: center;
-            background: #000;
-            z-index: 10;
-        }
-        #mobile-overlay {
-            z-index: 20;
+            background: #131810;
+            color: #eef4e7;
+            z-index: 30;
         }
         #error-overlay {
-            z-index: 30;
+            z-index: 40;
         }
         #error-text {
             white-space: pre-line;
-        }
-        .source-link {
-            position: fixed;
-            bottom: 14px;
-            font-size: 13px;
-            color: #8a8a8a;
-            text-decoration: none;
-        }
-        .source-link:hover {
-            color: #c8c8c8;
-            text-decoration: underline;
         }
         .overlay.hidden {
             display: none;
@@ -72,48 +50,77 @@
         .overlay h1 {
             margin: 0;
             font-family: Georgia, "Liberation Serif", serif;
-            font-size: clamp(28px, 5vw, 48px);
+            font-size: clamp(30px, 6vw, 50px);
             font-weight: 400;
             letter-spacing: 0.25em;
+            color: #b7ed52;
         }
         .overlay p {
             margin: 0;
             max-width: 34rem;
             line-height: 1.5;
-            color: #c8c8c8;
+            color: #c8d3be;
             font-size: 16px;
         }
         .progress-track {
             width: min(320px, 75vw);
             height: 8px;
             border-radius: 4px;
-            background: #222;
+            background: #232b1e;
             overflow: hidden;
         }
         .progress-fill {
             width: 0%;
             height: 100%;
-            background: #8cc63f;
+            background: #b7ed52;
             transition: width 120ms linear;
         }
-        .btn {
+        .overlay-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
             margin-top: 8px;
+        }
+        .btn {
             padding: 10px 22px;
-            border: 1px solid #555;
-            border-radius: 4px;
-            background: #1a1a1a;
-            color: #f0f0f0;
+            border: 1px solid rgba(183, 237, 82, 0.45);
+            border-radius: 6px;
+            background: #1f261b;
+            color: #eef4e7;
             font-size: 15px;
+            text-decoration: none;
             cursor: pointer;
         }
+        .btn-primary {
+            background: #b7ed52;
+            color: #11170c;
+            border-color: #b7ed52;
+            font-weight: 700;
+        }
         .btn:hover {
-            background: #2b2b2b;
-            border-color: #8cc63f;
+            filter: brightness(1.08);
+        }
+        .source-link {
+            position: fixed;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            font-size: 13px;
+            color: #8d9f81;
+            text-decoration: none;
+        }
+        .source-link:hover {
+            color: #c8d3be;
+            text-decoration: underline;
         }
     </style>
 </head>
 <body>
-    <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+    <main class="vp-stage" id="game-stage">
+        <div class="vp-canvas-wrap">
+            <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+        </div>
+    </main>
 
     <div id="loading-overlay" class="overlay">
         <h1>P N B</h1>
@@ -121,102 +128,257 @@
             <div id="progress-fill" class="progress-fill"></div>
         </div>
         <p id="status-text">Ladataan... / Loading...</p>
-        <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
-    </div>
-
-    <div id="mobile-overlay" class="overlay hidden">
-        <h1>P N B</h1>
-        <p>PNB vaatii näppäimistön. Avaa peli tietokoneella.</p>
-        <p>PNB requires a keyboard. Please open the game on a desktop computer.</p>
-        <button id="mobile-continue" class="btn" type="button">Jatka silti / Continue anyway</button>
-        <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
+        <a class="source-link" href="../">← Etusivu / Home</a>
     </div>
 
     <div id="quit-overlay" class="overlay hidden">
         <h1>P N B</h1>
         <p>Kiitos pelaamisesta! / Thanks for playing!</p>
-        <button id="reload-btn" class="btn" type="button">Pelaa uudelleen / Play again</button>
+        <div class="overlay-actions">
+            <button id="reload-btn" class="btn btn-primary" type="button">Pelaa uudelleen / Play again</button>
+            <a class="btn" href="../">← Etusivu / Home</a>
+        </div>
         <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
     <div id="error-overlay" class="overlay hidden">
         <h1>P N B</h1>
         <p id="error-text"></p>
-        <button id="error-reload-btn" class="btn" type="button">Lataa uudelleen / Reload</button>
+        <div class="overlay-actions">
+            <button id="error-reload-btn" class="btn btn-primary" type="button">Lataa uudelleen / Reload</button>
+            <a class="btn" href="../">← Etusivu / Home</a>
+        </div>
         <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
+    <script src="./virtual-pad.js"></script>
     <script>
         (function () {
-            var canvas = document.getElementById('canvas');
-            var loadingOverlay = document.getElementById('loading-overlay');
-            var mobileOverlay = document.getElementById('mobile-overlay');
-            var quitOverlay = document.getElementById('quit-overlay');
-            var errorOverlay = document.getElementById('error-overlay');
-            var statusText = document.getElementById('status-text');
-            var progressFill = document.getElementById('progress-fill');
-            var errorText = document.getElementById('error-text');
+            var canvas = document.getElementById("canvas");
+            var stage = document.getElementById("game-stage");
+            var loadingOverlay = document.getElementById("loading-overlay");
+            var quitOverlay = document.getElementById("quit-overlay");
+            var errorOverlay = document.getElementById("error-overlay");
+            var statusText = document.getElementById("status-text");
+            var progressFill = document.getElementById("progress-fill");
+            var errorText = document.getElementById("error-text");
 
-            function isTouchOnlyMobile() {
-                if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
-                    return navigator.userAgentData.mobile;
+            // Mirrors src/include/key_states.h
+            var KEY_MAP = {
+                STRAFE_R: 2,      // KEY_PLUS
+                STRAFE_L: 3,      // KEY_MINUS
+                SECOND_ACTION: 4, // KEY_1
+                ACTION: 5,        // KEY_2
+                UP: 6,
+                DOWN: 7,
+                LEFT: 8,
+                RIGHT: 9,
+                PAUSE: 10         // KEY_HOME
+            };
+
+            // Mirrors AppUiContext in src/core/app.h
+            var CTX = {
+                MENU: 0,
+                HUTUNKEITTO_GRIP: 1,
+                HUTUNKEITTO_CHOICE: 2,
+                BATTING: 3,
+                BATTING_SELECT: 4,
+                BATTING_WALK: 5,
+                FIELDING_PITCH: 6,
+                FIELDING_THROW: 7,
+                FIELDING_CHASE: 8,
+                WATCHING: 9,
+                PAUSED: 10
+            };
+
+            var wasmReady = false;
+            var currentCtx = CTX.MENU;
+            var currentLang = 0; // 0 = FI, 1 = EN
+
+            function syncInputProfileToWasm(isTouch) {
+                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_set_input_profile) return;
+                if (isTouch) {
+                    window.Module._pnb_wasm_set_input_profile(1, 1); // 1 pad, INPUT_DEVICE_TOUCH
+                } else {
+                    window.Module._pnb_wasm_set_input_profile(2, 0); // 2 pads, INPUT_DEVICE_KEYBOARD
                 }
-                var ua = (navigator.userAgent || '').toLowerCase();
-                if (/android.*mobile|iphone|ipod|windows phone|webos|blackberry|opera mini/.test(ua)) {
-                    return true;
-                }
-                if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches &&
-                    !window.matchMedia('(any-pointer: fine)').matches) {
-                    return true;
-                }
-                return false;
             }
 
-            if (isTouchOnlyMobile()) {
-                mobileOverlay.classList.remove('hidden');
+            function applyUiState(ctx, lang) {
+                currentCtx = ctx;
+                currentLang = lang;
+                var en = (lang === 1);
+                var baseSubs = en
+                    ? { up: "3", down: "H", left: "1", right: "2" }
+                    : { up: "3", down: "K", left: "1", right: "2" };
+                var emptySubs = { up: "", down: "", left: "", right: "" };
+                var noDim = { up: false, down: false, left: false, right: false };
+
+                var view = {
+                    showPause: false,
+                    pauseLabel: en ? "❚❚ Pause" : "❚❚ Tauko",
+                    wakeLabel: en ? "Controls" : "Ohjain",
+                    cardinalOnly: true,
+                    watching: false,
+                    dpadSubs: emptySubs,
+                    dpadDimmed: noDim,
+                    primaryBadge: "A",
+                    primaryLabel: en ? "Select" : "Valitse",
+                    primaryHidden: false,
+                    secondaryBadge: "B",
+                    secondaryLabel: en ? "Back" : "Paluu",
+                    secondaryHidden: false,
+                    secondaryDimmed: false,
+                    showAux: false
+                };
+
+                switch (ctx) {
+                case CTX.MENU:
+                    break;
+                case CTX.HUTUNKEITTO_GRIP:
+                    view.dpadDimmed = { up: false, down: false, left: true, right: true };
+                    view.primaryLabel = en ? "Ready" : "Valmis";
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.HUTUNKEITTO_CHOICE:
+                    view.dpadDimmed = { up: true, down: true, left: false, right: false };
+                    view.primaryLabel = en ? "Confirm" : "Vahvista";
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.BATTING:
+                    view.showPause = true;
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Swing" : "Lyö";
+                    view.secondaryLabel = en ? "Cancel" : "Peru";
+                    view.showAux = true;
+                    break;
+                case CTX.BATTING_SELECT:
+                    view.showPause = true;
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Pick" : "Valitse";
+                    view.secondaryLabel = en ? "Next" : "Vaihda";
+                    view.showAux = false;
+                    break;
+                case CTX.BATTING_WALK:
+                    view.showPause = true;
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Take" : "Ota";
+                    view.secondaryLabel = en ? "No" : "Ei";
+                    view.showAux = false;
+                    break;
+                case CTX.FIELDING_PITCH:
+                    view.showPause = true;
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Pitch" : "Syötä";
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.FIELDING_THROW:
+                    view.showPause = true;
+                    view.cardinalOnly = false; // snaps to strict 4-way whenever A is held for throw
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Throw" : "Heitä";
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.FIELDING_CHASE:
+                    view.showPause = true;
+                    view.cardinalOnly = false; // 8-way fielding movement
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Switch" : "Vaihda";
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.WATCHING:
+                    view.showPause = true;
+                    view.watching = true;
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.PAUSED:
+                    view.showPause = true;
+                    view.primaryLabel = en ? "Select" : "Valitse";
+                    view.secondaryLabel = en ? "Resume" : "Jatka";
+                    break;
+                }
+
+                pad.updateView(view);
             }
 
-            document.getElementById('mobile-continue').addEventListener('click', function () {
-                mobileOverlay.classList.add('hidden');
-                canvas.focus();
+            var pad = window.VirtualPad.create({
+                stage: stage,
+                leftMode: "dpad",
+                cardinalWhileActionHeld: true,
+                auxButtons: [
+                    { action: "STRAFE_L", badge: "<", ariaLabel: "Aim left" },
+                    { action: "STRAFE_R", badge: ">", ariaLabel: "Aim right" }
+                ],
+                primaryButton: { action: "ACTION", badge: "A", label: "Valitse" },
+                secondaryButton: { action: "SECOND_ACTION", badge: "B", label: "Paluu" },
+                pauseAction: { action: "PAUSE", label: "❚❚ Tauko" },
+                backHref: "../",
+                wakeLabel: "Ohjain",
+                onAction: function (action, down) {
+                    if (!wasmReady || !window.Module || !window.Module._pnb_wasm_set_virtual_key) return;
+                    var code = KEY_MAP[action];
+                    if (typeof code === "number") {
+                        window.Module._pnb_wasm_set_virtual_key(code, down ? 1 : 0);
+                    }
+                },
+                onModeChange: function (isTouch) {
+                    syncInputProfileToWasm(isTouch);
+                },
+                onResizeHint: function () {
+                    window.dispatchEvent(new Event("resize"));
+                }
             });
 
-            document.getElementById('reload-btn').addEventListener('click', function () {
+            applyUiState(CTX.MENU, 0);
+
+            document.getElementById("reload-btn").addEventListener("click", function () {
                 window.location.reload();
             });
-
-            document.getElementById('error-reload-btn').addEventListener('click', function () {
+            document.getElementById("error-reload-btn").addEventListener("click", function () {
                 window.location.reload();
             });
 
             window.pnbOnCanvasVisible = function () {
-                loadingOverlay.classList.add('hidden');
-                if (mobileOverlay.classList.contains('hidden')) {
-                    canvas.focus();
-                }
+                loadingOverlay.classList.add("hidden");
+                canvas.focus();
             };
 
             window.pnbOnReady = function () {
-                loadingOverlay.classList.add('hidden');
-                if (mobileOverlay.classList.contains('hidden')) {
-                    canvas.focus();
+                wasmReady = true;
+                loadingOverlay.classList.add("hidden");
+                syncInputProfileToWasm(pad.isActive());
+                if (window.Module._pnb_wasm_get_ui_context && window.Module._pnb_wasm_get_language) {
+                    applyUiState(window.Module._pnb_wasm_get_ui_context(), window.Module._pnb_wasm_get_language());
                 }
+                canvas.focus();
                 window.__pnbReady = true;
             };
 
+            window.pnbOnUiState = function (ctx, lang) {
+                applyUiState(ctx, lang);
+            };
+
+            window.pnbOnPhysicalKeyboard = function () {
+                pad.onPhysicalKeyboard();
+            };
+
             window.pnbOnQuit = function () {
+                pad.releaseAll();
                 canvas.blur();
-                quitOverlay.classList.remove('hidden');
-                document.getElementById('reload-btn').focus();
+                quitOverlay.classList.remove("hidden");
+                document.getElementById("reload-btn").focus();
             };
 
             window.pnbOnError = function (msg) {
+                pad.releaseAll();
                 canvas.blur();
-                loadingOverlay.classList.add('hidden');
+                loadingOverlay.classList.add("hidden");
                 errorText.textContent = msg;
-                errorOverlay.classList.remove('hidden');
-                document.getElementById('error-reload-btn').focus();
+                errorOverlay.classList.remove("hidden");
+                document.getElementById("error-reload-btn").focus();
             };
+
+            window.__pnbPad = pad;
 
             window.Module = {
                 canvas: canvas,
@@ -225,15 +387,15 @@
                     var m = text.match(/([^(]+)\((\d+(\.\d+)?)\/(\d+)\)/);
                     if (m) {
                         var pct = Math.min(100, Math.round((parseFloat(m[2]) / parseFloat(m[4])) * 100));
-                        progressFill.style.width = pct + '%';
-                        statusText.textContent = 'Ladataan... / Loading... ' + pct + '%';
+                        progressFill.style.width = pct + "%";
+                        statusText.textContent = "Ladataan... / Loading... " + pct + "%";
                     } else {
                         statusText.textContent = text;
                     }
                 },
                 monitorRunDependencies: function (left) {
                     if (left === 0) {
-                        progressFill.style.width = '100%';
+                        progressFill.style.width = "100%";
                     }
                 }
             };

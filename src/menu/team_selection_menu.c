@@ -5,14 +5,15 @@
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "key_states.h"
 #include "team_data.h"
 #include "render.h"
 #include "menu_types.h"
 #include "menu_helpers.h"
 
-#define DEFAULT_CONTROLLED_1 0
-#define DEFAULT_CONTROLLED_2 2
+#define DEFAULT_CONTROLLED_1 CONTROL_PLAYER_1
+#define DEFAULT_CONTROLLED_2 CONTROL_AI
 
 // Two teams may both be AI, but they cannot share the same human pad — one
 // keyboard/gamepad can't drive both sides at once. So a controller choice
@@ -21,6 +22,67 @@
 static int control_conflicts(int candidate, int other_controller)
 {
     return candidate == other_controller && candidate != CONTROL_AI;
+}
+
+static int build_control_options(const InputProfile* profile, TeamControlMode options[3])
+{
+    int count = 0;
+    if (input_profile_pad_available(profile, 0)) {
+        options[count++] = CONTROL_PLAYER_1;
+    }
+    if (input_profile_pad_available(profile, 1)) {
+        options[count++] = CONTROL_PLAYER_2;
+    }
+    options[count++] = CONTROL_AI;
+    return count;
+}
+
+static const char* control_option_label(TeamControlMode mode)
+{
+    switch (mode) {
+    case CONTROL_PLAYER_1:
+        return i18n_get(STR_PAD_1);
+    case CONTROL_PLAYER_2:
+        return i18n_get(STR_PAD_2);
+    case CONTROL_AI:
+    default:
+        return i18n_get(STR_AI);
+    }
+}
+
+static int find_control_option_index(const TeamControlMode options[3], int count, int mode, int fallback)
+{
+    for (int i = 0; i < count; i++) {
+        if ((int)options[i] == mode) return i;
+    }
+    if (fallback >= 0 && fallback < count) return fallback;
+    return 0;
+}
+
+static int step_non_conflicting_option(
+    const TeamControlMode options[3], int count, int start_index, int delta, int other_controller
+)
+{
+    if (count <= 0) return 0;
+    int idx = start_index % count;
+    if (idx < 0) idx += count;
+    for (int step = 0; step < count; step++) {
+        idx = (idx + delta + count) % count;
+        if (!control_conflicts((int)options[idx], other_controller)) {
+            return idx;
+        }
+    }
+    return find_control_option_index(options, count, CONTROL_AI, count - 1);
+}
+
+static int clamp_control_pointer(const TeamControlMode options[3], int count, int pointer, int other_controller)
+{
+    if (count <= 0) return 0;
+    int idx = (pointer >= 0 && pointer < count) ? pointer : (count - 1);
+    if (other_controller >= 0 && control_conflicts((int)options[idx], other_controller)) {
+        return step_non_conflicting_option(options, count, idx, 1, other_controller);
+    }
+    return idx;
 }
 
 void init_team_selection_state(TeamSelectionState* state, int numTeams)
@@ -41,6 +103,10 @@ void init_team_selection_state(TeamSelectionState* state, int numTeams)
 
 MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates* keyStates, GameSetup* gameSetup)
 {
+    const InputProfile* profile = input_profile_get_active();
+    TeamControlMode control_options[3];
+    const int control_count = build_control_options(profile, control_options);
+
     switch (state->state) {
     case TEAM_SELECTION_STAGE_TEAM_1:
         if (keyStates->released[0][KEY_1]) {
@@ -48,8 +114,8 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
         } else if (keyStates->released[0][KEY_2]) {
             state->state = TEAM_SELECTION_STAGE_CONTROL_1;
             state->team1 = state->pointer;
-            state->pointer = DEFAULT_CONTROLLED_1;
-            state->rem = 3;
+            state->rem = control_count;
+            state->pointer = find_control_option_index(control_options, control_count, DEFAULT_CONTROLLED_1, 0);
         } else if (keyStates->released[0][KEY_DOWN]) {
             state->pointer = (state->pointer + 1) % state->rem;
         } else if (keyStates->released[0][KEY_UP]) {
@@ -57,13 +123,15 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
+        state->rem = control_count;
+        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, -1);
         if (keyStates->released[0][KEY_1]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_1;
             state->pointer = state->team1;
             state->rem = state->num_teams;
         } else if (keyStates->released[0][KEY_2]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_2;
-            state->team1_controller = state->pointer;
+            state->team1_controller = (int)control_options[state->pointer];
             state->pointer = (DEFAULT_TEAM_2 < state->num_teams) ? DEFAULT_TEAM_2 : 0;
             state->rem = state->num_teams;
         } else if (keyStates->released[0][KEY_DOWN]) {
@@ -75,16 +143,16 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
     case TEAM_SELECTION_STAGE_TEAM_2:
         if (keyStates->released[0][KEY_1]) {
             state->state = TEAM_SELECTION_STAGE_CONTROL_1;
-            state->rem = 3;
-            state->pointer = state->team1_controller;
+            state->rem = control_count;
+            state->pointer = find_control_option_index(control_options, control_count, state->team1_controller, 0);
         } else if (keyStates->released[0][KEY_2]) {
             state->state = TEAM_SELECTION_STAGE_CONTROL_2;
             state->team2 = state->pointer;
-            state->rem = 3;
-            state->pointer = DEFAULT_CONTROLLED_2;
-            if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer = (state->pointer + 1) % state->rem;
-            }
+            state->rem = control_count;
+            state->pointer =
+                find_control_option_index(control_options, control_count, DEFAULT_CONTROLLED_2, control_count - 1);
+            state->pointer =
+                clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
         } else if (keyStates->released[0][KEY_DOWN]) {
             state->pointer = (state->pointer + 1) % state->rem;
         } else if (keyStates->released[0][KEY_UP]) {
@@ -92,35 +160,34 @@ MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates*
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_2:
+        state->rem = control_count;
+        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
         if (keyStates->released[0][KEY_1]) {
             state->state = TEAM_SELECTION_STAGE_TEAM_2;
             state->rem = state->num_teams;
             state->pointer = state->team2;
         } else if (keyStates->released[0][KEY_2]) {
             state->state = TEAM_SELECTION_STAGE_INNINGS;
-            state->team2_controller = state->pointer;
+            state->team2_controller = (int)control_options[state->pointer];
             state->pointer = 1;
             state->rem = 3;
         } else if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer = (state->pointer + 1) % state->rem;
-            if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer = (state->pointer + 1) % state->rem;
-            }
+            state->pointer =
+                step_non_conflicting_option(control_options, control_count, state->pointer, 1, state->team1_controller);
         } else if (keyStates->released[0][KEY_UP]) {
-            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-            if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-            }
+            state->pointer = step_non_conflicting_option(
+                control_options, control_count, state->pointer, -1, state->team1_controller
+            );
         }
         break;
     case TEAM_SELECTION_STAGE_INNINGS:
         if (keyStates->released[0][KEY_1]) {
             state->state = TEAM_SELECTION_STAGE_CONTROL_2;
-            state->rem = 3;
-            state->pointer = state->team2_controller;
-            if (control_conflicts(state->pointer, state->team1_controller)) {
-                state->pointer = (state->pointer + 1) % state->rem;
-            }
+            state->rem = control_count;
+            state->pointer =
+                find_control_option_index(control_options, control_count, state->team2_controller, control_count - 1);
+            state->pointer =
+                clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
         } else if (keyStates->released[0][KEY_2]) {
             if (state->pointer == 0)
                 state->innings = 2;
@@ -156,12 +223,12 @@ static float max_team_name_width(const TeamData* teamData, int num_teams, float 
     return max_w;
 }
 
-static float max_controller_label_width(float text_size)
+static float max_controller_label_width(const TeamControlMode options[3], int count, float text_size)
 {
-    const char* labels[3] = {i18n_get(STR_PAD_1), i18n_get(STR_PAD_2), i18n_get(STR_AI)};
     float max_w = 0.0f;
-    for (int i = 0; i < 3; i++) {
-        float w = get_text_width_2d(labels[i], (unsigned int)strlen(labels[i]), text_size);
+    for (int i = 0; i < count; i++) {
+        const char* label = control_option_label(options[i]);
+        float w = get_text_width_2d(label, (unsigned int)strlen(label), text_size);
         if (w > max_w) max_w = w;
     }
     return max_w;
@@ -186,6 +253,10 @@ void draw_team_selection_menu(
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
+    const InputProfile* profile = input_profile_get_active();
+    TeamControlMode control_options[3];
+    const int control_count = build_control_options(profile, control_options);
+
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = VIRTUAL_HEIGHT * 0.09f;
     const float team_name_y = VIRTUAL_HEIGHT * 0.23f;
@@ -206,6 +277,7 @@ void draw_team_selection_menu(
 
     float arrow_col_x = center_x;
     float arrow_col_width = 0.0f;
+    int draw_pointer = state->pointer;
 
     switch (state->state) {
     case TEAM_SELECTION_STAGE_TEAM_1:
@@ -224,14 +296,16 @@ void draw_team_selection_menu(
         }
         break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
+        draw_pointer = clamp_control_pointer(control_options, control_count, state->pointer, -1);
         draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
-        draw_text_2d(i18n_get(STR_PAD_1), column_1_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
-        draw_text_2d(i18n_get(STR_PAD_2), column_1_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER);
-        draw_text_2d(
-            i18n_get(STR_AI), column_1_x, options_start_y + 2.0f * option_spacing, text_size, TEXT_ALIGN_CENTER
-        );
+        for (int i = 0; i < control_count; i++) {
+            draw_text_2d(
+                control_option_label(control_options[i]), column_1_x, options_start_y + (float)i * option_spacing,
+                text_size, TEXT_ALIGN_CENTER
+            );
+        }
         arrow_col_x = column_1_x;
-        arrow_col_width = max_controller_label_width(text_size);
+        arrow_col_width = max_controller_label_width(control_options, control_count, text_size);
         break;
     case TEAM_SELECTION_STAGE_TEAM_2:
         draw_text_2d(i18n_get(STR_TEAM_2), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
@@ -248,19 +322,19 @@ void draw_team_selection_menu(
             draw_team_rating_line(&teamData[state->pointer], column_1_x, rating_y);
         }
         break;
-    case TEAM_SELECTION_STAGE_CONTROL_2: {
-        const char* labels[3] = {i18n_get(STR_PAD_1), i18n_get(STR_PAD_2), i18n_get(STR_AI)};
+    case TEAM_SELECTION_STAGE_CONTROL_2:
+        draw_pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
         draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
-        for (int i = 0; i < 3; i++) {
-            float alpha = control_conflicts(i, state->team1_controller) ? 0.35f : 1.0f;
+        for (int i = 0; i < control_count; i++) {
+            float alpha = control_conflicts((int)control_options[i], state->team1_controller) ? 0.35f : 1.0f;
             draw_text_2d_alpha(
-                labels[i], column_2_x, options_start_y + (float)i * option_spacing, text_size, TEXT_ALIGN_CENTER, alpha
+                control_option_label(control_options[i]), column_2_x, options_start_y + (float)i * option_spacing,
+                text_size, TEXT_ALIGN_CENTER, alpha
             );
         }
         arrow_col_x = column_2_x;
-        arrow_col_width = max_controller_label_width(text_size);
+        arrow_col_width = max_controller_label_width(control_options, control_count, text_size);
         break;
-    }
     case TEAM_SELECTION_STAGE_INNINGS:
         draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
         draw_text_2d("1", center_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
@@ -272,7 +346,7 @@ void draw_team_selection_menu(
     }
 
     float arrow_x = arrow_col_x + arrow_col_width * 0.5f + arrow_gap;
-    float arrow_y = options_start_y + (float)state->pointer * option_spacing - (arrow_size - text_size) * 0.5f;
+    float arrow_y = options_start_y + (float)draw_pointer * option_spacing - (arrow_size - text_size) * 0.5f;
     draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
 
     draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);

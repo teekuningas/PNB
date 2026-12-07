@@ -50,10 +50,10 @@ jobs:
 
       - name: Verify WebAssembly outputs
         run: |
-          for f in dist/web/index.html dist/web/index.js dist/web/index.wasm dist/web/index.data; do
+          for f in dist/web/index.html dist/web/landing.css dist/web/favicon.svg dist/web/manifest.json dist/web/robots.txt dist/web/screenshot.png dist/web/play/index.html dist/web/play/index.js dist/web/play/index.wasm dist/web/play/index.data dist/web/play/virtual-pad.css dist/web/play/virtual-pad.js; do
             test -s "$f"
           done
-          ls -lh dist/web/
+          ls -lh dist/web/ dist/web/play/
 
   windows:
     runs-on: windows-latest
@@ -69,7 +69,7 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-glew mingw-w64-ucrt-x86_64-glfw
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-make mingw-w64-ucrt-x86_64-glew mingw-w64-ucrt-x86_64-glfw zip
 
       - name: Build Windows binary
         run: |
@@ -77,3 +77,6 @@ jobs:
           mingw32-make -f Makefile.release.win -j$(nproc)
           test -s PNB.exe
           ls -lh PNB.exe
+
+      - name: Verify Windows release packaging
+        run: bash .github/scripts/package_windows.sh "PNB-ci.zip"

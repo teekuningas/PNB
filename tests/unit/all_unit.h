@@ -158,6 +158,7 @@ int test_mat4_trs_and_multiplication_order(void);
 int test_mat4_projections_and_look_at(void);
 int test_mat4_normal_matrix_handles_non_uniform_scale(void);
 int test_render_compute_viewport_aspect_ratios(void);
+int test_render_adaptive_aspect_and_hor_plus_fov(void);
 
 // Keybinding configuration & labels (core/key_config.c)
 int test_key_config_defaults_and_file_match(void);
@@ -169,8 +170,11 @@ int test_tiny_xml_parses_elements_attrs_entities_and_comments(void);
 int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void);
 int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void);
 
-// Input edge detection, platform paths, and OBJ loader (core/input.c, platform.c, loadobj.c)
+// Input edge detection, input profile, platform paths, and OBJ loader (core/input.c, input_profile.c, platform.c,
+// loadobj.c)
 int test_input_rapid_release_repress_clears_released(void);
+int test_input_logical_composes_keyboard_and_virtual_sources(void);
+int test_input_profile_pads_and_localized_labels(void);
 int test_platform_save_path_bounds(void);
 int test_load_obj_formats_and_error_paths(void);
 

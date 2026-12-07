@@ -32,33 +32,7 @@ jobs:
           test -s ./PNB.exe
 
       - name: Package release archive
-        run: |
-          set -euo pipefail
-          TAG="${GITHUB_REF_NAME}"
-          # No `rm -rf PNB` here: under MSYS2, a missing `PNB` resolves to `PNB.exe`
-          # and deletes the binary just built. The runner's checkout is always fresh.
-          mkdir -p PNB
-          cp ./PNB.exe PNB/
-          cp ./LICENSE ./COPYING ./README.md PNB/
-          cp -r ./data PNB/
-          if ldd ./PNB.exe | grep -qi "not found"; then
-            echo "ERROR: Unresolved DLL dependency in PNB.exe:" >&2
-            ldd ./PNB.exe >&2
-            exit 1
-          fi
-          DLLS=$(ldd ./PNB.exe | awk -v prefix="$(printf '%s' "${MSYSTEM_PREFIX}/bin/" | tr '[:upper:]' '[:lower:]')" 'index(tolower($3), prefix) == 1 {print $3}')
-          if [ -z "$DLLS" ]; then
-            echo "ERROR: No MSYS2 runtime DLLs detected by ldd for PNB.exe" >&2
-            ldd ./PNB.exe >&2
-            exit 1
-          fi
-          printf '%s\n' "$DLLS" | xargs -r cp -t PNB/
-          test -s PNB/PNB.exe
-          test -s PNB/COPYING
-          test -s PNB/README.md
-          test -s PNB/data/teams.xml
-          ls -la PNB/
-          zip -r "PNB-${TAG}.zip" PNB
+        run: bash .github/scripts/package_windows.sh "PNB-${GITHUB_REF_NAME}.zip"
 
       - name: Publish GitHub Release
         shell: pwsh

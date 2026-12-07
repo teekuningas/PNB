@@ -1,8 +1,10 @@
 /*
     Browser WebAssembly (Emscripten) host entry point.
     Owns WebGL 1 context creation, HiDPI canvas resize & focus/visibility callbacks,
-    DOM KeyboardEvent.code -> PhysicalKey mapping, WebAudio user-gesture unlock,
-    IndexedDB (IDBFS) save-slot persistence, and the browser requestAnimationFrame loop.
+    DOM KeyboardEvent.code -> PhysicalKey mapping, virtual touch-pad logical input bridge
+    (with 1-tick tap latching for 50 Hz edge fidelity), dynamic InputProfile updates,
+    WebAudio user-gesture unlock, IndexedDB (IDBFS) save-slot persistence, and the browser
+    requestAnimationFrame loop.
     All game/app logic lives in src/core/app.c and all OpenGL/WebGL calls live in src/core/render.c.
 */
 
@@ -16,6 +18,7 @@
 #include "app.h"
 #include "i18n.h"
 #include "input.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "render.h"
 #include "sound.h"
@@ -28,11 +31,21 @@ typedef enum {
 static AppContext app_context;
 static AppConfig app_config;
 static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
+static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
+static unsigned char wasm_virtual_down[KEY_COUNT];
+static unsigned char wasm_virtual_latch[KEY_COUNT];
 static int last_fb_width = 0;
 static int last_fb_height = 0;
+static int last_notified_ui_ctx = -1;
+static int last_notified_lang = -1;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
 void pnb_wasm_start(void);
+void pnb_wasm_set_virtual_key(int key_code, int is_down);
+void pnb_wasm_clear_virtual_keys(void);
+void pnb_wasm_set_input_profile(int available_pads, int device_kind);
+int pnb_wasm_get_ui_context(void);
+int pnb_wasm_get_language(void);
 
 static PhysicalKey dom_code_to_physical_key(const char* code)
 {
@@ -126,8 +139,6 @@ static int is_dom_overlay_blocking_input(void)
 {
     /* clang-format off */
     return EM_ASM_INT({
-        var mobile = document.getElementById("mobile-overlay");
-        if (mobile && !mobile.classList.contains("hidden")) return 1;
         var err = document.getElementById("error-overlay");
         if (err && !err.classList.contains("hidden")) return 1;
         var quit = document.getElementById("quit-overlay");
@@ -166,8 +177,24 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
         return EM_FALSE;
     }
 
+    int bound = is_bound_game_key(key);
+    if (bound) {
+        const InputProfile* active = input_profile_get_active();
+        if (active->pad_device[0] != INPUT_DEVICE_KEYBOARD || active->available_human_pads < HUMAN_PAD_COUNT) {
+            InputProfile kb;
+            input_profile_set_defaults(&kb);
+            input_profile_set_active(&kb);
+        }
+        /* clang-format off */
+        EM_ASM({
+            if (window.pnbOnPhysicalKeyboard) window.pnbOnPhysicalKeyboard();
+        });
+        /* clang-format on */
+    }
+
     wasm_phys_down[key] = 1;
-    return is_bound_game_key(key) ? EM_TRUE : EM_FALSE;
+    wasm_phys_latch[key] = 1;
+    return bound ? EM_TRUE : EM_FALSE;
 }
 
 static EM_BOOL on_key_up(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
@@ -192,9 +219,21 @@ static EM_BOOL on_pointer_gesture(int event_type, const EmscriptenMouseEvent* e,
     return EM_FALSE;
 }
 
+static EM_BOOL on_touch_gesture(int event_type, const EmscriptenTouchEvent* e, void* user_data)
+{
+    (void)event_type;
+    (void)e;
+    (void)user_data;
+    unlock_web_audio();
+    return EM_FALSE;
+}
+
 static void clear_focus_state(void)
 {
     memset(wasm_phys_down, 0, sizeof(wasm_phys_down));
+    memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
+    memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
+    memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
     app_on_focus_lost(&app_context);
 }
 
@@ -229,7 +268,7 @@ static void sync_canvas_size(int notify_app)
 
     double dpr = emscripten_get_device_pixel_ratio();
     if (dpr < 1.0) dpr = 1.0;
-    if (dpr > 2.0) dpr = 2.0;
+    if (dpr > 3.0) dpr = 3.0;
 
     int fb_w = (int)(css_w * dpr + 0.5);
     int fb_h = (int)(css_h * dpr + 0.5);
@@ -260,11 +299,15 @@ static void unregister_browser_callbacks(void)
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
     emscripten_set_mousedown_callback("#canvas", NULL, EM_FALSE, NULL);
+    emscripten_set_touchstart_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
     emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
     emscripten_set_visibilitychange_callback(NULL, EM_FALSE, NULL);
     emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, NULL);
     emscripten_set_webglcontextlost_callback("#canvas", NULL, EM_FALSE, NULL);
     memset(wasm_phys_down, 0, sizeof(wasm_phys_down));
+    memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
+    memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
+    memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
 }
 
 static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void* user_data)
@@ -289,10 +332,78 @@ static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void*
     return EM_FALSE;
 }
 
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_set_virtual_key(int key_code, int is_down)
+{
+    if (key_code < 0 || key_code >= KEY_COUNT) return;
+    if (is_down) {
+        unlock_web_audio();
+        wasm_virtual_down[key_code] = 1;
+        wasm_virtual_latch[key_code] = 1;
+    } else {
+        wasm_virtual_down[key_code] = 0;
+    }
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_clear_virtual_keys(void)
+{
+    memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
+    memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_set_input_profile(int available_pads, int device_kind)
+{
+    InputProfile profile;
+    input_profile_configure(&profile, available_pads, (InputDeviceKind)device_kind);
+    input_profile_set_active(&profile);
+}
+
+EMSCRIPTEN_KEEPALIVE
+int pnb_wasm_get_ui_context(void)
+{
+    return (int)app_get_ui_context(&app_context);
+}
+
+EMSCRIPTEN_KEEPALIVE
+int pnb_wasm_get_language(void)
+{
+    return (int)i18n_get_language();
+}
+
+static void notify_ui_state_if_changed(void)
+{
+    int ctx = (int)app_get_ui_context(&app_context);
+    int lang = (int)i18n_get_language();
+    if (ctx != last_notified_ui_ctx || lang != last_notified_lang) {
+        last_notified_ui_ctx = ctx;
+        last_notified_lang = lang;
+        /* clang-format off */
+        EM_ASM({
+            if (window.pnbOnUiState) window.pnbOnUiState($0, $1);
+        }, ctx, lang);
+        /* clang-format on */
+    }
+}
+
 static void poll_wasm_input(KeyStates* key_states, void* user_data)
 {
     (void)user_data;
-    update_input(key_states, wasm_phys_down);
+    unsigned char effective_phys[PHYS_KEY_COUNT];
+    for (int i = 0; i < PHYS_KEY_COUNT; i++) {
+        effective_phys[i] = (wasm_phys_down[i] || wasm_phys_latch[i]) ? 1 : 0;
+        wasm_phys_latch[i] = 0;
+    }
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    input_sample_keyboard(effective_phys, key_config_get_active(), logical_down);
+    for (int k = 0; k < KEY_COUNT; k++) {
+        if (wasm_virtual_down[k] || wasm_virtual_latch[k]) {
+            logical_down[0][k] = 1;
+            wasm_virtual_latch[k] = 0;
+        }
+    }
+    update_input_logical(key_states, logical_down);
 }
 
 static void wasm_frame(void)
@@ -321,9 +432,12 @@ static void wasm_frame(void)
         double elapsed_ms = emscripten_get_now() - t0;
         printf("PNB: loaded game assets in %.0f ms\n", elapsed_ms);
         wasm_phase = WASM_PHASE_RUNNING;
+        notify_ui_state_if_changed();
+        /* clang-format off */
         EM_ASM({
             if (window.pnbOnReady) window.pnbOnReady();
         });
+        /* clang-format on */
         return;
     }
 
@@ -335,10 +449,15 @@ static void wasm_frame(void)
         unregister_browser_callbacks();
         app_shutdown(&app_context);
         render_shutdown();
+        /* clang-format off */
         EM_ASM({
             if (window.pnbOnQuit) window.pnbOnQuit();
         });
+        /* clang-format on */
+        return;
     }
+
+    notify_ui_state_if_changed();
 }
 
 static void apply_url_language_param(void)
@@ -433,13 +552,16 @@ void pnb_wasm_start(void)
 
     // Paint the native loading screen immediately while the next animation frame uploads 3D meshes.
     app_draw_loading(&app_context);
+    /* clang-format off */
     EM_ASM({
         if (window.pnbOnCanvasVisible) window.pnbOnCanvasVisible();
     });
+    /* clang-format on */
 
     emscripten_set_keydown_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_key_down);
     emscripten_set_keyup_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_key_up);
     emscripten_set_mousedown_callback("#canvas", NULL, EM_FALSE, on_pointer_gesture);
+    emscripten_set_touchstart_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_touch_gesture);
     emscripten_set_blur_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_window_blur);
     emscripten_set_visibilitychange_callback(NULL, EM_FALSE, on_visibility_change);
     emscripten_set_resize_callback(EMSCRIPTEN_EVENT_TARGET_WINDOW, NULL, EM_FALSE, on_window_resize);
