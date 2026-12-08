@@ -54,14 +54,13 @@ int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, 
     if (pressed) {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.16f, 0.08f, 0.94f);
         draw_rect_border(r, 2.5f, 0.06f, 0.09f, 0.04f, 0.98f);
-        render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.84f, 0.22f, 0.16f, 0.98f);
         return 1;
     }
 
     if (marked) {
+        render_draw_rect_2d(r.x + 2.0f, r.y + 2.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.14f);
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.91f, 0.42f, 0.94f);
         draw_rect_border(r, 2.5f, 0.08f, 0.11f, 0.05f, 0.90f);
-        render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.80f, 0.18f, 0.14f, 0.96f);
         return 0;
     }
 
@@ -69,7 +68,6 @@ int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, 
         render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.14f);
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.98f, 0.72f, 0.92f);
         draw_rect_border(r, 2.5f, 0.07f, 0.11f, 0.04f, 0.88f);
-        render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.78f, 0.18f, 0.14f, 0.96f);
         return 0;
     }
 
@@ -112,9 +110,6 @@ void ui_draw_button(
             render_draw_rect_2d(r.x + 4.0f, r.y + 4.0f, r.w, r.h, 0.04f, 0.06f, 0.02f, 0.26f);
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.14f, 0.22f, 0.10f, 0.96f);
             draw_rect_border(r, 3.0f, 0.98f, 0.94f, 0.52f, 0.96f);
-            if (focused) {
-                render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.84f, 0.22f, 0.16f, 0.98f);
-            }
             tr = 0.95f;
             tg = 1.0f;
             tb = 0.78f;
@@ -237,6 +232,56 @@ void ui_draw_team_scout_card(UiRect r, const TeamData* team)
     }
 }
 
+void ui_draw_team_list(
+    const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
+    const PointerState* ptr, const RenderState* rs
+)
+{
+    if (!spec || !teams || spec->item_count <= 0) return;
+
+    float content_h = ui_scroll_list_content_height(spec);
+    ui_draw_panel((UiRect){spec->viewport.x - 14.0f, spec->viewport.y - 14.0f, spec->viewport.w + 28.0f,
+                           spec->viewport.h + 28.0f});
+
+    const PointerState* list_ptr =
+        (ptr && ptr->active && ui_rect_contains(spec->viewport, ptr->x, ptr->y)) ? ptr : NULL;
+
+    render_set_scissor_2d(rs, spec->viewport.x, spec->viewport.y, spec->viewport.w, spec->viewport.h);
+    for (int i = 0; i < spec->item_count; i++) {
+        UiRect row = ui_scroll_list_row_rect(spec, scroll, i);
+        if (row.y + row.h < spec->viewport.y || row.y > spec->viewport.y + spec->viewport.h) {
+            continue;
+        }
+        UiButtonResult st = ui_button_interact(row, list_ptr, 1);
+        int light = ui_draw_row_bg(row, selected == i, 0, st.hovered, st.pressed, 0);
+        float tr = light ? 0.95f : 0.0f;
+        float tg = light ? 0.99f : 0.0f;
+        float tb = light ? 0.86f : 0.0f;
+
+        const float bars_w = 196.0f;
+        const char* name = teams[i].name;
+        unsigned int len = (unsigned int)strlen(name);
+        float fitted = font_atlas_fit_size(get_font_atlas(), name, len, row.w - bars_w - 44.0f, 36.0f, 18.0f);
+        print_text_2d_rgba(name, len, row.x + 24.0f, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
+
+        float avg_speed = 0.0f;
+        float avg_power = 0.0f;
+        cup_team_stat_averages(&teams[i], &avg_speed, &avg_power);
+        float bx = row.x + row.w - bars_w - 14.0f;
+        ui_draw_rating_bar(bx, row.y + 15.0f, 88.0f, 13.0f, avg_speed, 5.0f, 0);
+        ui_draw_rating_bar(bx + 100.0f, row.y + 15.0f, 88.0f, 13.0f, avg_power, 5.0f, 1);
+
+        char mini[24];
+        snprintf(mini, sizeof(mini), "%.1f", avg_speed);
+        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
+        snprintf(mini, sizeof(mini), "%.1f", avg_power);
+        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
+    }
+    render_clear_scissor_2d();
+
+    ui_draw_scrollbar(spec->viewport, content_h, spec->scrollbar_w, scroll, ptr);
+}
+
 void ui_draw_scrollbar(
     UiRect viewport, float content_height, float scrollbar_w, const UiScrollState* state, const PointerState* ptr
 )
@@ -268,11 +313,11 @@ void ui_draw_tab_strip(
         UiButtonResult st = ui_button_interact(r, ptr, 1);
 
         if (is_active) {
+            render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.22f);
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.95f);
             draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
-            render_draw_rect_2d(r.x, r.y + r.h - 5.0f, r.w, 5.0f, 0.84f, 0.22f, 0.16f, 0.98f);
             draw_centered_fit_rgba(
-                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f - 1.0f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
             );
         } else if (st.pressed) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.16f, 0.24f, 0.12f, 0.88f);

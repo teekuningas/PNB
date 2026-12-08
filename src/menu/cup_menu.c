@@ -363,6 +363,8 @@ static void step_back_new_cup(CupMenuState* cupMenuState, const StateInfo* state
         cupMenuState->new_cup.pointer = cupMenuState->new_cup.team_selection;
         cupMenuState->new_cup.rem = stateInfo->num_teams;
         memset(&cupMenuState->new_cup.scroll, 0, sizeof(cupMenuState->new_cup.scroll));
+        UiScrollListSpec spec = cup_new_team_list_spec(stateInfo->num_teams);
+        ui_scroll_list_ensure_visible(&cupMenuState->new_cup.scroll, &spec, cupMenuState->new_cup.pointer);
     } else if (cupMenuState->new_cup.new_cup_stage == NEW_CUP_STAGE_INNINGS) {
         cupMenuState->new_cup.new_cup_stage = NEW_CUP_STAGE_WINS_TO_ADVANCE;
         cupMenuState->new_cup.pointer =
@@ -627,45 +629,7 @@ static void draw_screen_new_cup(
         draw_text_2d(i18n_get(STR_CUP_SELECT_TEAM), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
 
         UiScrollListSpec spec = cup_new_team_list_spec(num_teams);
-        float content_h = ui_scroll_list_content_height(&spec);
-
-        ui_draw_panel((UiRect){spec.viewport.x - 14.0f, spec.viewport.y - 14.0f, spec.viewport.w + 28.0f,
-                               spec.viewport.h + 28.0f});
-
-        render_set_scissor_2d(rs, spec.viewport.x, spec.viewport.y, spec.viewport.w, spec.viewport.h);
-        for (int i = 0; i < num_teams; i++) {
-            UiRect row = ui_scroll_list_row_rect(&spec, &newCupState->scroll, i);
-            if (row.y + row.h < spec.viewport.y || row.y > spec.viewport.y + spec.viewport.h) {
-                continue;
-            }
-            UiButtonResult st = ui_button_interact(row, pointer, 1);
-            int light = ui_draw_row_bg(row, newCupState->pointer == i, 0, st.hovered, st.pressed, 0);
-            float tr = light ? 0.95f : 0.0f;
-            float tg = light ? 0.99f : 0.0f;
-            float tb = light ? 0.86f : 0.0f;
-
-            const float bars_w = 196.0f;
-            const char* name = team_data[i].name;
-            unsigned int len = (unsigned int)strlen(name);
-            float fitted = font_atlas_fit_size(get_font_atlas(), name, len, row.w - bars_w - 44.0f, 36.0f, 18.0f);
-            print_text_2d_rgba(name, len, row.x + 24.0f, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
-
-            float avg_speed = 0.0f;
-            float avg_power = 0.0f;
-            cup_team_stat_averages(&team_data[i], &avg_speed, &avg_power);
-            float bx = row.x + row.w - bars_w - 14.0f;
-            ui_draw_rating_bar(bx, row.y + 15.0f, 88.0f, 13.0f, avg_speed, 5.0f, 0);
-            ui_draw_rating_bar(bx + 100.0f, row.y + 15.0f, 88.0f, 13.0f, avg_power, 5.0f, 1);
-
-            char mini[24];
-            snprintf(mini, sizeof(mini), "%.1f", avg_speed);
-            print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
-            snprintf(mini, sizeof(mini), "%.1f", avg_power);
-            print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
-        }
-        render_clear_scissor_2d();
-
-        ui_draw_scrollbar(spec.viewport, content_h, spec.scrollbar_w, &newCupState->scroll, pointer);
+        ui_draw_team_list(&spec, &newCupState->scroll, team_data, newCupState->pointer, pointer, rs);
 
         if (newCupState->pointer >= 0 && newCupState->pointer < num_teams) {
             ui_draw_team_scout_card(cup_new_scout_card_rect(), &team_data[newCupState->pointer]);
@@ -674,17 +638,15 @@ static void draw_screen_new_cup(
         draw_text_2d(i18n_get(STR_CUP_WINS_TO_ADVANCE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
         const char* opts[3] = {i18n_get(STR_NUM_ONE), i18n_get(STR_NUM_TWO), i18n_get(STR_NUM_THREE)};
         for (int i = 0; i < 3; i++) {
-            ui_draw_button(
-                cup_new_option_btn_rect(i), opts[i], 42.0f, UI_BTN_NORMAL, newCupState->pointer == i, 1, pointer
-            );
+            UiButtonStyle style = (newCupState->pointer == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
+            ui_draw_button(cup_new_option_btn_rect(i), opts[i], 42.0f, style, newCupState->pointer == i, 1, pointer);
         }
     } else if (newCupState->new_cup_stage == NEW_CUP_STAGE_INNINGS) {
         draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
         const char* opts[3] = {"1", "2", "4"};
         for (int i = 0; i < 3; i++) {
-            ui_draw_button(
-                cup_new_option_btn_rect(i), opts[i], 42.0f, UI_BTN_NORMAL, newCupState->pointer == i, 1, pointer
-            );
+            UiButtonStyle style = (newCupState->pointer == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
+            ui_draw_button(cup_new_option_btn_rect(i), opts[i], 42.0f, style, newCupState->pointer == i, 1, pointer);
         }
     }
 

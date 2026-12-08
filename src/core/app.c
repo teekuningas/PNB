@@ -191,7 +191,7 @@ AppUiContext app_get_ui_context(const AppContext* app)
             if (app->menu_data.hutunkeitto.phase == HUTUNKEITTO_CHOICE) {
                 return APP_UI_CTX_HUTUNKEITTO_CHOICE;
             }
-            return APP_UI_CTX_WATCHING;
+            return APP_UI_CTX_MENU;
         }
         return APP_UI_CTX_MENU;
     }

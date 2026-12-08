@@ -446,10 +446,12 @@ void draw_hutunkeitto_menu(
         }
 
         ui_draw_button(
-            hutunkeitto_choice_card_rect(0), team1_label, 40.0f, UI_BTN_NORMAL, state->pointer == 0, 1, pointer
+            hutunkeitto_choice_card_rect(0), team1_label, 40.0f, (state->pointer == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
+            state->pointer == 0, 1, pointer
         );
         ui_draw_button(
-            hutunkeitto_choice_card_rect(1), team2_label, 40.0f, UI_BTN_NORMAL, state->pointer == 1, 1, pointer
+            hutunkeitto_choice_card_rect(1), team2_label, 40.0f, (state->pointer == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
+            state->pointer == 1, 1, pointer
         );
 
         TeamControlMode control = (state->chooser == 0) ? team1_control : team2_control;

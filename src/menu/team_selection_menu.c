@@ -1,9 +1,6 @@
 #include "team_selection_menu.h"
-#include <stdio.h>
 #include <string.h>
-#include "cup.h"
 #include "display.h"
-#include "font.h"
 #include "i18n.h"
 #include "input_profile.h"
 #include "key_states.h"
@@ -201,6 +198,10 @@ step_back_team_selection(TeamSelectionState* state, const TeamControlMode contro
         state->pointer = state->team1;
         state->rem = state->num_teams;
         reset_scroll(&state->scroll);
+        {
+            UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
+            ui_scroll_list_ensure_visible(&state->scroll, &spec, state->pointer);
+        }
         break;
     case TEAM_SELECTION_STAGE_TEAM_2:
         state->state = TEAM_SELECTION_STAGE_CONTROL_1;
@@ -213,6 +214,10 @@ step_back_team_selection(TeamSelectionState* state, const TeamControlMode contro
         state->rem = state->num_teams;
         state->pointer = state->team2;
         reset_scroll(&state->scroll);
+        {
+            UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
+            ui_scroll_list_ensure_visible(&state->scroll, &spec, state->pointer);
+        }
         break;
     case TEAM_SELECTION_STAGE_INNINGS:
         state->state = TEAM_SELECTION_STAGE_CONTROL_2;
@@ -313,47 +318,7 @@ static void draw_team_scroll_list(
 )
 {
     UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
-    float content_h = ui_scroll_list_content_height(&spec);
-
-    ui_draw_panel((UiRect){spec.viewport.x - 14.0f, spec.viewport.y - 14.0f, spec.viewport.w + 28.0f,
-                           spec.viewport.h + 28.0f});
-
-    render_set_scissor_2d(rs, spec.viewport.x, spec.viewport.y, spec.viewport.w, spec.viewport.h);
-    for (int i = 0; i < state->num_teams; i++) {
-        UiRect row = ui_scroll_list_row_rect(&spec, &state->scroll, i);
-        if (row.y + row.h < spec.viewport.y || row.y > spec.viewport.y + spec.viewport.h) {
-            continue;
-        }
-        UiButtonResult st = ui_button_interact(row, pointer, 1);
-        int light = ui_draw_row_bg(row, state->pointer == i, 0, st.hovered, st.pressed, 0);
-        float tr = light ? 0.95f : 0.0f;
-        float tg = light ? 0.99f : 0.0f;
-        float tb = light ? 0.86f : 0.0f;
-
-        const float text_size = 36.0f;
-        const float bars_w = 196.0f;
-        const float name_x = row.x + 24.0f;
-        const float name_max_w = row.w - bars_w - 44.0f;
-        unsigned int len = (unsigned int)strlen(teamData[i].name);
-        float fitted = font_atlas_fit_size(get_font_atlas(), teamData[i].name, len, name_max_w, text_size, 18.0f);
-        print_text_2d_rgba(teamData[i].name, len, name_x, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
-
-        float avg_speed = 0.0f;
-        float avg_power = 0.0f;
-        cup_team_stat_averages(&teamData[i], &avg_speed, &avg_power);
-        float bx = row.x + row.w - bars_w - 14.0f;
-        ui_draw_rating_bar(bx, row.y + 15.0f, 88.0f, 13.0f, avg_speed, 5.0f, 0);
-        ui_draw_rating_bar(bx + 100.0f, row.y + 15.0f, 88.0f, 13.0f, avg_power, 5.0f, 1);
-
-        char mini[32];
-        snprintf(mini, sizeof(mini), "%.1f", avg_speed);
-        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
-        snprintf(mini, sizeof(mini), "%.1f", avg_power);
-        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
-    }
-    render_clear_scissor_2d();
-
-    ui_draw_scrollbar(spec.viewport, content_h, spec.scrollbar_w, &state->scroll, pointer);
+    ui_draw_team_list(&spec, &state->scroll, teamData, state->pointer, pointer, rs);
 }
 
 void draw_team_selection_menu(
@@ -390,9 +355,10 @@ void draw_team_selection_menu(
         int ptr = clamp_control_pointer(control_options, control_count, state->pointer, -1);
         draw_text_2d(i18n_get(STR_CONTROLLED_BY), 540.0f, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
         for (int i = 0; i < control_count; i++) {
+            UiButtonStyle style = (ptr == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
             ui_draw_button(
-                option_button_rect(state->state, i), control_option_label(control_options[i]), button_text_size,
-                UI_BTN_NORMAL, ptr == i, 1, pointer
+                option_button_rect(state->state, i), control_option_label(control_options[i]), button_text_size, style,
+                ptr == i, 1, pointer
             );
         }
         if (state->team1 >= 0 && state->team1 < state->num_teams) {
@@ -412,9 +378,11 @@ void draw_team_selection_menu(
         draw_text_2d(i18n_get(STR_CONTROLLED_BY), 1380.0f, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
         for (int i = 0; i < control_count; i++) {
             int enabled = !control_conflicts((int)control_options[i], state->team1_controller);
+            int focused = enabled && ptr == i;
+            UiButtonStyle style = focused ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
             ui_draw_button(
-                option_button_rect(state->state, i), control_option_label(control_options[i]), button_text_size,
-                UI_BTN_NORMAL, enabled && ptr == i, enabled, pointer
+                option_button_rect(state->state, i), control_option_label(control_options[i]), button_text_size, style,
+                focused, enabled, pointer
             );
         }
         if (state->team2 >= 0 && state->team2 < state->num_teams) {
@@ -426,9 +394,9 @@ void draw_team_selection_menu(
         const char* opts[3] = {"1", "2", "4"};
         draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
         for (int i = 0; i < 3; i++) {
+            UiButtonStyle style = (state->pointer == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
             ui_draw_button(
-                option_button_rect(state->state, i), opts[i], button_text_size, UI_BTN_NORMAL, state->pointer == i, 1,
-                pointer
+                option_button_rect(state->state, i), opts[i], button_text_size, style, state->pointer == i, 1, pointer
             );
         }
         break;

@@ -273,7 +273,7 @@ void draw_batting_order_menu(
             const char* badge = i18n_get(STR_UI_SWAPPING);
             unsigned int blen = (unsigned int)strlen(badge);
             float bf = font_atlas_fit_size(get_font_atlas(), badge, blen, 180.0f, 24.0f, 16.0f);
-            print_text_2d_rgba(badge, blen, col_badge_x, row.y + (row.h - bf) * 0.5f, bf, 0.72f, 0.14f, 0.10f, 1.0f);
+            print_text_2d_rgba(badge, blen, col_badge_x, row.y + (row.h - bf) * 0.5f, bf, 0.11f, 0.17f, 0.08f, 0.92f);
         }
     }
 

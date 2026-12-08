@@ -1045,7 +1045,7 @@ int test_app_get_ui_context_covers_all_phases(void)
 
     app.menu_data.stage = MENU_STAGE_HUTUNKEITTO;
     app.menu_data.hutunkeitto.phase = HUTUNKEITTO_BAT_FALLING;
-    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)app_get_ui_context(&app), "hutunkeitto drop animation yields WATCHING");
+    ASSERT_EQ(APP_UI_CTX_MENU, (int)app_get_ui_context(&app), "hutunkeitto drop animation yields MENU");
     app.menu_data.hutunkeitto.phase = HUTUNKEITTO_GRIP;
     ASSERT_EQ(APP_UI_CTX_HUTUNKEITTO_GRIP, (int)app_get_ui_context(&app), "hutunkeitto grip yields GRIP");
     app.menu_data.hutunkeitto.phase = HUTUNKEITTO_CHOICE;

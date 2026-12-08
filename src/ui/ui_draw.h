@@ -6,6 +6,7 @@
 // with ui_layout.h so visuals and pointer hit-testing never drift.
 
 #include "pointer_state.h"
+#include "render.h"
 #include "team_data.h"
 #include "ui_layout.h"
 
@@ -34,6 +35,12 @@ void ui_draw_rating_bar(float x, float y, float w, float h, float value, float m
 
 // Team Scout Card showing club name, visual Speed/Power rating bars, and club standout leaders.
 void ui_draw_team_scout_card(UiRect r, const TeamData* team);
+
+// Scrollable, scissor-clipped club list with inline Speed/Power bars and scrollbar.
+void ui_draw_team_list(
+    const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
+    const PointerState* ptr, const RenderState* rs
+);
 
 // Vertical scrollbar matching ui_scroll_thumb_rect() exactly; no-op when content fits viewport.
 void ui_draw_scrollbar(
