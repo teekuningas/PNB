@@ -126,7 +126,7 @@ int test_announcements_do_not_depend_on_the_screen(void)
 static int an_announcement_is_on_the_line(HudState* hud, CameraView* camera, PlayerView* players, SimGame* g)
 {
     for (long i = 0; i < PERIOD_MAX_FRAMES; i++) {
-        update_game_screen(g->state, hud, camera, players, &g->menu);
+        update_game_screen(g->state, hud, camera, players, &g->menu, NULL);
         if (hud->info_event_timer == 0) return 1;
     }
     return 0;
@@ -149,7 +149,7 @@ int test_the_info_line_holds_its_message_while_paused(void)
     camera.home_run = (HomeRunView){.active = 1, .hold_ticks = 7};
     PlayerView paused_players = players;
     for (int i = 0; i < 500; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, &g->menu);
+        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
     }
     ASSERT_EQ((int)shown, (int)hud.info_event, "the paused screen still shows the message");
     ASSERT_EQ(0, hud.info_event_timer, "and its clock has not moved: 500 screen frames, no game time");
@@ -162,7 +162,7 @@ int test_the_info_line_holds_its_message_while_paused(void)
     g->state->paused = 0;
     int cleared = 0;
     for (int i = 0; i < 500 && !cleared; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, &g->menu);
+        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
         cleared = (hud.info_event_timer == -1);
     }
     ASSERT(cleared, "once play resumes the message runs out as usual");

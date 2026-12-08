@@ -4,6 +4,7 @@
 #include "foundation.h"
 #include "game_setup.h"
 #include "cup.h"
+#include "ui_layout.h"
 
 // The menus' layout slots.
 #define SLOT_COUNT 14
@@ -79,6 +80,7 @@ typedef struct {
     int innings;
     int rem;
     int num_teams;
+    UiScrollState scroll;
 } TeamSelectionState;
 
 // Hutunkeitto (§11): at the start of the match the referee tosses the bat, the two captains take it hand
@@ -129,6 +131,7 @@ typedef struct {
 // State for the help screen
 typedef struct {
     int page;
+    UiScrollState scroll;
 } HelpMenuState;
 
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
@@ -191,6 +194,7 @@ typedef struct {
     NewCupStage new_cup_stage;
     TeamID team_selection;
     int wins_to_advance;
+    UiScrollState scroll;
 } CupNewState;
 
 typedef struct {

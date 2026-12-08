@@ -243,6 +243,11 @@ int main(int argc, char* argv[])
     RUN_TEST(test_platform_save_path_bounds);
     RUN_TEST(test_load_obj_formats_and_error_paths);
 
+    printf("\n--- Normalized 2D pointer, scissor math, and pure UI layout ---\n");
+    RUN_TEST(test_render_surface_to_virtual_and_scissor_roundtrip);
+    RUN_TEST(test_pointer_latching_drag_slop_and_focus_reset);
+    RUN_TEST(test_ui_button_scroll_list_and_tab_strip);
+
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);
     printf("Tests failed: %d\n", tests_failed);

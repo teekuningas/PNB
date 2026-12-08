@@ -27,11 +27,6 @@ void draw_menu_layout_2d(ResourceManager* rm)
     draw_texture_2d(tex, 0.0f, -400.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT + 800.0f);
 }
 
-void draw_menu_arrow_2d(ResourceManager* rm, float x, float y, float size)
-{
-    draw_texture_2d(resource_manager_get_texture(rm, "data/textures/arrow.png"), x, y, size, size);
-}
-
 // Apply the batting orders chosen in the menu without touching the scoreboard's
 // period/inning/run counters — used by the RETURN paths that resume an
 // in-progress game rather than starting a fresh one.
@@ -101,7 +96,7 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
     }
 }
 
-void draw_text_2d_alpha(const char* text, float x, float y, float size, TextAlign align, float alpha)
+static void draw_text_2d_alpha(const char* text, float x, float y, float size, TextAlign align, float alpha)
 {
     if (!text) return;
 
@@ -151,17 +146,16 @@ void draw_text_block_2d(const char* text, float x, float y, float width, float s
     }
 }
 
-float menu_arrow_x_for_centered(float center_x, const char* text, float text_size, float gap)
-{
-    if (!text) return center_x + gap;
-    float w = get_text_width_2d(text, (unsigned int)strlen(text), text_size);
-    return center_x + w * 0.5f + gap;
-}
-
 void draw_menu_key_hint_2d(float y)
 {
-    const KeyBindings* bindings = key_config_get_active();
     const InputProfile* profile = input_profile_get_active();
+    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
+        draw_text_2d_fit(
+            i18n_get(STR_UI_TOUCH_TAP_HINT), VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 160.0f, 28.0f, TEXT_ALIGN_CENTER
+        );
+        return;
+    }
+    const KeyBindings* bindings = key_config_get_active();
     const Language lang = i18n_get_language();
     char dir_buf[64];
     char hint[192];
@@ -177,8 +171,11 @@ void draw_menu_key_hint_2d(float y)
 
 void draw_continue_key_hint_2d(float y)
 {
-    const KeyBindings* bindings = key_config_get_active();
     const InputProfile* profile = input_profile_get_active();
+    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
+        return;
+    }
+    const KeyBindings* bindings = key_config_get_active();
     const Language lang = i18n_get_language();
     char hint[128];
 

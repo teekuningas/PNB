@@ -11,6 +11,8 @@
 #include "render.h"
 #include "menu_types.h"
 #include "menu_helpers.h"
+#include "ui_draw.h"
+#include "ui_layout.h"
 
 #define DEFAULT_CONTROLLED_1 CONTROL_PLAYER_1
 #define DEFAULT_CONTROLLED_2 CONTROL_AI
@@ -85,6 +87,40 @@ static int clamp_control_pointer(const TeamControlMode options[3], int count, in
     return idx;
 }
 
+static UiScrollListSpec team_list_spec(TeamSelectionStage stage, int num_teams)
+{
+    float x = (stage == TEAM_SELECTION_STAGE_TEAM_2) ? 1000.0f : 160.0f;
+    return (UiScrollListSpec){
+        .viewport = {x, 286.0f, 760.0f, 580.0f},
+        .item_count = num_teams,
+        .row_height = 64.0f,
+        .row_gap = 8.0f,
+        .scrollbar_w = 18.0f,
+    };
+}
+
+static UiRect team_scout_card_rect(TeamSelectionStage stage)
+{
+    float x = (stage == TEAM_SELECTION_STAGE_TEAM_2) ? 160.0f : 1000.0f;
+    return (UiRect){x, 344.0f, 760.0f, 424.0f};
+}
+
+static UiRect option_button_rect(TeamSelectionStage stage, int index)
+{
+    float col_x = ((float)VIRTUAL_WIDTH - 540.0f) * 0.5f;
+    if (stage == TEAM_SELECTION_STAGE_CONTROL_1) {
+        col_x = 270.0f;
+    } else if (stage == TEAM_SELECTION_STAGE_CONTROL_2) {
+        col_x = 1110.0f;
+    }
+    return (UiRect){col_x, 340.0f + (float)index * 96.0f, 540.0f, 76.0f};
+}
+
+static void reset_scroll(UiScrollState* scroll)
+{
+    memset(scroll, 0, sizeof(*scroll));
+}
+
 void init_team_selection_state(TeamSelectionState* state, int numTeams)
 {
     int safe_teams = (numTeams > 0) ? numTeams : 1;
@@ -99,255 +135,305 @@ void init_team_selection_state(TeamSelectionState* state, int numTeams)
     state->innings = 2; // Default innings
     state->rem = safe_teams;
     state->num_teams = safe_teams;
+    reset_scroll(&state->scroll);
 }
 
-MenuStage update_team_selection_menu(TeamSelectionState* state, const KeyStates* keyStates, GameSetup* gameSetup)
+static MenuStage confirm_team_selection_choice(
+    TeamSelectionState* state, const TeamControlMode control_options[3], int control_count, GameSetup* gameSetup
+)
 {
-    const InputProfile* profile = input_profile_get_active();
-    TeamControlMode control_options[3];
-    const int control_count = build_control_options(profile, control_options);
-
     switch (state->state) {
     case TEAM_SELECTION_STAGE_TEAM_1:
-        if (keyStates->released[0][KEY_1]) {
-            return MENU_STAGE_FRONT;
-        } else if (keyStates->released[0][KEY_2]) {
-            state->state = TEAM_SELECTION_STAGE_CONTROL_1;
-            state->team1 = state->pointer;
-            state->rem = control_count;
-            state->pointer = find_control_option_index(control_options, control_count, DEFAULT_CONTROLLED_1, 0);
-        } else if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer = (state->pointer + 1) % state->rem;
-        } else if (keyStates->released[0][KEY_UP]) {
-            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-        }
+        state->state = TEAM_SELECTION_STAGE_CONTROL_1;
+        state->team1 = state->pointer;
+        state->rem = control_count;
+        state->pointer = find_control_option_index(control_options, control_count, DEFAULT_CONTROLLED_1, 0);
+        reset_scroll(&state->scroll);
         break;
     case TEAM_SELECTION_STAGE_CONTROL_1:
-        state->rem = control_count;
-        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, -1);
-        if (keyStates->released[0][KEY_1]) {
-            state->state = TEAM_SELECTION_STAGE_TEAM_1;
-            state->pointer = state->team1;
-            state->rem = state->num_teams;
-        } else if (keyStates->released[0][KEY_2]) {
-            state->state = TEAM_SELECTION_STAGE_TEAM_2;
-            state->team1_controller = (int)control_options[state->pointer];
-            state->pointer = (DEFAULT_TEAM_2 < state->num_teams) ? DEFAULT_TEAM_2 : 0;
-            state->rem = state->num_teams;
-        } else if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer = (state->pointer + 1) % state->rem;
-        } else if (keyStates->released[0][KEY_UP]) {
-            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-        }
+        state->state = TEAM_SELECTION_STAGE_TEAM_2;
+        state->team1_controller = (int)control_options[state->pointer];
+        state->pointer = (DEFAULT_TEAM_2 < state->num_teams) ? DEFAULT_TEAM_2 : 0;
+        state->rem = state->num_teams;
+        reset_scroll(&state->scroll);
         break;
     case TEAM_SELECTION_STAGE_TEAM_2:
-        if (keyStates->released[0][KEY_1]) {
-            state->state = TEAM_SELECTION_STAGE_CONTROL_1;
-            state->rem = control_count;
-            state->pointer = find_control_option_index(control_options, control_count, state->team1_controller, 0);
-        } else if (keyStates->released[0][KEY_2]) {
-            state->state = TEAM_SELECTION_STAGE_CONTROL_2;
-            state->team2 = state->pointer;
-            state->rem = control_count;
-            state->pointer =
-                find_control_option_index(control_options, control_count, DEFAULT_CONTROLLED_2, control_count - 1);
-            state->pointer =
-                clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
-        } else if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer = (state->pointer + 1) % state->rem;
-        } else if (keyStates->released[0][KEY_UP]) {
-            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-        }
+        state->state = TEAM_SELECTION_STAGE_CONTROL_2;
+        state->team2 = state->pointer;
+        state->rem = control_count;
+        state->pointer =
+            find_control_option_index(control_options, control_count, DEFAULT_CONTROLLED_2, control_count - 1);
+        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
+        reset_scroll(&state->scroll);
         break;
     case TEAM_SELECTION_STAGE_CONTROL_2:
-        state->rem = control_count;
-        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
-        if (keyStates->released[0][KEY_1]) {
-            state->state = TEAM_SELECTION_STAGE_TEAM_2;
-            state->rem = state->num_teams;
-            state->pointer = state->team2;
-        } else if (keyStates->released[0][KEY_2]) {
-            state->state = TEAM_SELECTION_STAGE_INNINGS;
-            state->team2_controller = (int)control_options[state->pointer];
-            state->pointer = 1;
-            state->rem = 3;
-        } else if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer =
-                step_non_conflicting_option(control_options, control_count, state->pointer, 1, state->team1_controller);
-        } else if (keyStates->released[0][KEY_UP]) {
-            state->pointer = step_non_conflicting_option(
-                control_options, control_count, state->pointer, -1, state->team1_controller
-            );
-        }
+        state->state = TEAM_SELECTION_STAGE_INNINGS;
+        state->team2_controller = (int)control_options[state->pointer];
+        state->pointer = 1;
+        state->rem = 3;
         break;
     case TEAM_SELECTION_STAGE_INNINGS:
-        if (keyStates->released[0][KEY_1]) {
-            state->state = TEAM_SELECTION_STAGE_CONTROL_2;
-            state->rem = control_count;
-            state->pointer =
-                find_control_option_index(control_options, control_count, state->team2_controller, control_count - 1);
-            state->pointer =
-                clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
-        } else if (keyStates->released[0][KEY_2]) {
-            if (state->pointer == 0)
-                state->innings = 2;
-            else if (state->pointer == 1)
-                state->innings = 4;
-            else if (state->pointer == 2)
-                state->innings = 8;
+        if (state->pointer == 0)
+            state->innings = 2;
+        else if (state->pointer == 1)
+            state->innings = 4;
+        else if (state->pointer == 2)
+            state->innings = 8;
 
-            gameSetup->team1 = state->team1;
-            gameSetup->team2 = state->team2;
-            gameSetup->team1_control = (TeamControlMode)state->team1_controller;
-            gameSetup->team2_control = (TeamControlMode)state->team2_controller;
-            gameSetup->half_innings_in_period = state->innings;
+        gameSetup->team1 = state->team1;
+        gameSetup->team2 = state->team2;
+        gameSetup->team1_control = (TeamControlMode)state->team1_controller;
+        gameSetup->team2_control = (TeamControlMode)state->team2_controller;
+        gameSetup->half_innings_in_period = state->innings;
+        return MENU_STAGE_BATTING_ORDER_1;
+    }
+    return MENU_STAGE_TEAM_SELECTION;
+}
 
-            return MENU_STAGE_BATTING_ORDER_1;
-        } else if (keyStates->released[0][KEY_DOWN]) {
-            state->pointer = (state->pointer + 1) % state->rem;
-        } else if (keyStates->released[0][KEY_UP]) {
-            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-        }
+static MenuStage
+step_back_team_selection(TeamSelectionState* state, const TeamControlMode control_options[3], int control_count)
+{
+    switch (state->state) {
+    case TEAM_SELECTION_STAGE_TEAM_1:
+        return MENU_STAGE_FRONT;
+    case TEAM_SELECTION_STAGE_CONTROL_1:
+        state->state = TEAM_SELECTION_STAGE_TEAM_1;
+        state->pointer = state->team1;
+        state->rem = state->num_teams;
+        reset_scroll(&state->scroll);
+        break;
+    case TEAM_SELECTION_STAGE_TEAM_2:
+        state->state = TEAM_SELECTION_STAGE_CONTROL_1;
+        state->rem = control_count;
+        state->pointer = find_control_option_index(control_options, control_count, state->team1_controller, 0);
+        reset_scroll(&state->scroll);
+        break;
+    case TEAM_SELECTION_STAGE_CONTROL_2:
+        state->state = TEAM_SELECTION_STAGE_TEAM_2;
+        state->rem = state->num_teams;
+        state->pointer = state->team2;
+        reset_scroll(&state->scroll);
+        break;
+    case TEAM_SELECTION_STAGE_INNINGS:
+        state->state = TEAM_SELECTION_STAGE_CONTROL_2;
+        state->rem = control_count;
+        state->pointer =
+            find_control_option_index(control_options, control_count, state->team2_controller, control_count - 1);
+        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
         break;
     }
     return MENU_STAGE_TEAM_SELECTION;
 }
 
-static float max_team_name_width(const TeamData* teamData, int num_teams, float text_size)
+MenuStage update_team_selection_menu(
+    TeamSelectionState* state, const KeyStates* keyStates, const PointerState* pointer, GameSetup* gameSetup
+)
 {
-    float max_w = 0.0f;
-    for (int i = 0; i < num_teams; i++) {
-        float w = get_text_width_2d(teamData[i].name, (unsigned int)strlen(teamData[i].name), text_size);
-        if (w > max_w) max_w = w;
+    const InputProfile* profile = input_profile_get_active();
+    TeamControlMode control_options[3];
+    const int control_count = build_control_options(profile, control_options);
+
+    if (state->state == TEAM_SELECTION_STAGE_CONTROL_1) {
+        state->rem = control_count;
+        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, -1);
+    } else if (state->state == TEAM_SELECTION_STAGE_CONTROL_2) {
+        state->rem = control_count;
+        state->pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
     }
-    return max_w;
+
+    // Back button takes precedence over stage body clicks
+    if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
+        return step_back_team_selection(state, control_options, control_count);
+    }
+
+    // Pointer interaction for active stage
+    if (state->state == TEAM_SELECTION_STAGE_TEAM_1 || state->state == TEAM_SELECTION_STAGE_TEAM_2) {
+        UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
+        UiScrollListResult list_res = ui_scroll_list_update(&state->scroll, &spec, pointer);
+        if (list_res.hovered_index >= 0) {
+            state->pointer = list_res.hovered_index;
+        }
+        if (list_res.clicked_index >= 0) {
+            state->pointer = list_res.clicked_index;
+            return confirm_team_selection_choice(state, control_options, control_count, gameSetup);
+        }
+    } else if (pointer && pointer->active) {
+        int count = (state->state == TEAM_SELECTION_STAGE_INNINGS) ? 3 : control_count;
+        for (int i = 0; i < count; i++) {
+            int enabled = 1;
+            if (state->state == TEAM_SELECTION_STAGE_CONTROL_2 &&
+                control_conflicts((int)control_options[i], state->team1_controller)) {
+                enabled = 0;
+            }
+            UiButtonResult res = ui_button_interact(option_button_rect(state->state, i), pointer, enabled);
+            if (res.hovered && pointer->moved) {
+                state->pointer = i;
+            }
+            if (res.clicked) {
+                state->pointer = i;
+                return confirm_team_selection_choice(state, control_options, control_count, gameSetup);
+            }
+        }
+    }
+
+    // Keyboard navigation (KEY_1 exclusive precedence over KEY_2 preserved)
+    if (keyStates->released[0][KEY_1]) {
+        return step_back_team_selection(state, control_options, control_count);
+    } else if (keyStates->released[0][KEY_2]) {
+        return confirm_team_selection_choice(state, control_options, control_count, gameSetup);
+    } else if (keyStates->released[0][KEY_DOWN]) {
+        if (state->state == TEAM_SELECTION_STAGE_CONTROL_2) {
+            state->pointer =
+                step_non_conflicting_option(control_options, control_count, state->pointer, 1, state->team1_controller);
+        } else {
+            state->pointer = (state->pointer + 1) % state->rem;
+            if (state->state == TEAM_SELECTION_STAGE_TEAM_1 || state->state == TEAM_SELECTION_STAGE_TEAM_2) {
+                UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
+                ui_scroll_list_ensure_visible(&state->scroll, &spec, state->pointer);
+            }
+        }
+    } else if (keyStates->released[0][KEY_UP]) {
+        if (state->state == TEAM_SELECTION_STAGE_CONTROL_2) {
+            state->pointer = step_non_conflicting_option(
+                control_options, control_count, state->pointer, -1, state->team1_controller
+            );
+        } else {
+            state->pointer = (state->pointer - 1 + state->rem) % state->rem;
+            if (state->state == TEAM_SELECTION_STAGE_TEAM_1 || state->state == TEAM_SELECTION_STAGE_TEAM_2) {
+                UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
+                ui_scroll_list_ensure_visible(&state->scroll, &spec, state->pointer);
+            }
+        }
+    }
+    return MENU_STAGE_TEAM_SELECTION;
 }
 
-static float max_controller_label_width(const TeamControlMode options[3], int count, float text_size)
+static void draw_team_scroll_list(
+    const TeamSelectionState* state, const TeamData* teamData, const PointerState* pointer, const RenderState* rs
+)
 {
-    float max_w = 0.0f;
-    for (int i = 0; i < count; i++) {
-        const char* label = control_option_label(options[i]);
-        float w = get_text_width_2d(label, (unsigned int)strlen(label), text_size);
-        if (w > max_w) max_w = w;
-    }
-    return max_w;
-}
+    UiScrollListSpec spec = team_list_spec(state->state, state->num_teams);
+    float content_h = ui_scroll_list_content_height(&spec);
 
-// The highlighted team's average rating as one plain line beside the list, worded as on the New Cup screen.
-static void draw_team_rating_line(const TeamData* team, float x, float y)
-{
-    if (!team) return;
-    float avg_speed = 0.0f;
-    float avg_power = 0.0f;
-    cup_team_stat_averages(team, &avg_speed, &avg_power);
-    char rating[96];
-    snprintf(rating, sizeof(rating), i18n_get(STR_TEAM_RATING_FMT), avg_speed, avg_power);
-    draw_text_2d_fit(rating, x, y, VIRTUAL_WIDTH * 0.4f, 30.0f, TEXT_ALIGN_CENTER);
+    ui_draw_panel((UiRect){spec.viewport.x - 14.0f, spec.viewport.y - 14.0f, spec.viewport.w + 28.0f,
+                           spec.viewport.h + 28.0f});
+
+    render_set_scissor_2d(rs, spec.viewport.x, spec.viewport.y, spec.viewport.w, spec.viewport.h);
+    for (int i = 0; i < state->num_teams; i++) {
+        UiRect row = ui_scroll_list_row_rect(&spec, &state->scroll, i);
+        if (row.y + row.h < spec.viewport.y || row.y > spec.viewport.y + spec.viewport.h) {
+            continue;
+        }
+        UiButtonResult st = ui_button_interact(row, pointer, 1);
+        int light = ui_draw_row_bg(row, state->pointer == i, 0, st.hovered, st.pressed, 0);
+        float tr = light ? 0.95f : 0.0f;
+        float tg = light ? 0.99f : 0.0f;
+        float tb = light ? 0.86f : 0.0f;
+
+        const float text_size = 36.0f;
+        const float bars_w = 196.0f;
+        const float name_x = row.x + 24.0f;
+        const float name_max_w = row.w - bars_w - 44.0f;
+        unsigned int len = (unsigned int)strlen(teamData[i].name);
+        float fitted = font_atlas_fit_size(get_font_atlas(), teamData[i].name, len, name_max_w, text_size, 18.0f);
+        print_text_2d_rgba(teamData[i].name, len, name_x, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
+
+        float avg_speed = 0.0f;
+        float avg_power = 0.0f;
+        cup_team_stat_averages(&teamData[i], &avg_speed, &avg_power);
+        float bx = row.x + row.w - bars_w - 14.0f;
+        ui_draw_rating_bar(bx, row.y + 15.0f, 88.0f, 13.0f, avg_speed, 5.0f, 0);
+        ui_draw_rating_bar(bx + 100.0f, row.y + 15.0f, 88.0f, 13.0f, avg_power, 5.0f, 1);
+
+        char mini[32];
+        snprintf(mini, sizeof(mini), "%.1f", avg_speed);
+        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
+        snprintf(mini, sizeof(mini), "%.1f", avg_power);
+        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
+    }
+    render_clear_scissor_2d();
+
+    ui_draw_scrollbar(spec.viewport, content_h, spec.scrollbar_w, &state->scroll, pointer);
 }
 
 void draw_team_selection_menu(
-    const TeamSelectionState* state, const TeamData* teamData, const RenderState* rs, ResourceManager* rm
+    const TeamSelectionState* state, const TeamData* teamData, const PointerState* pointer, const RenderState* rs,
+    ResourceManager* rm
 )
 {
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
+    ui_draw_back_button(pointer);
 
     const InputProfile* profile = input_profile_get_active();
     TeamControlMode control_options[3];
     const int control_count = build_control_options(profile, control_options);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
-    const float title_y = VIRTUAL_HEIGHT * 0.09f;
-    const float team_name_y = VIRTUAL_HEIGHT * 0.23f;
-    const float options_start_y = VIRTUAL_HEIGHT * 0.34f;
-    const float option_spacing = VIRTUAL_HEIGHT * 0.068f;
-    const float arrow_size = VIRTUAL_HEIGHT * 0.055f;
-    const float rating_y = options_start_y + 3.5f * option_spacing; // level with the middle of the list
-
-    const float column_1_x = VIRTUAL_WIDTH * 0.35f;
-    const float column_2_x = VIRTUAL_WIDTH * 0.65f;
-
-    const float title_size = VIRTUAL_HEIGHT * 0.075f;
-    const float subtitle_size = VIRTUAL_HEIGHT * 0.055f;
-    const float text_size = VIRTUAL_HEIGHT * 0.042f;
-    const float arrow_gap = 30.0f;
+    const float title_y = 66.0f;
+    const float subtitle_y = 198.0f;
+    const float title_size = 76.0f;
+    const float subtitle_size = 52.0f;
+    const float button_text_size = 42.0f;
 
     draw_text_2d(i18n_get(STR_SETUP_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
 
-    float arrow_col_x = center_x;
-    float arrow_col_width = 0.0f;
-    int draw_pointer = state->pointer;
-
     switch (state->state) {
     case TEAM_SELECTION_STAGE_TEAM_1:
-        draw_text_2d(i18n_get(STR_TEAM_1), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
-        for (int i = 0; i < state->num_teams; i++) {
-            draw_text_2d_fit(
-                teamData[i].name, column_1_x, options_start_y + (float)i * option_spacing, VIRTUAL_WIDTH * 0.36f,
-                text_size, TEXT_ALIGN_CENTER
-            );
-        }
-        arrow_col_x = column_1_x;
-        arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
-        if (arrow_col_width > VIRTUAL_WIDTH * 0.36f) arrow_col_width = VIRTUAL_WIDTH * 0.36f;
+        draw_text_2d(i18n_get(STR_TEAM_1), 540.0f, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
+        draw_team_scroll_list(state, teamData, pointer, rs);
         if (state->pointer >= 0 && state->pointer < state->num_teams) {
-            draw_team_rating_line(&teamData[state->pointer], column_2_x, rating_y);
+            ui_draw_team_scout_card(team_scout_card_rect(state->state), &teamData[state->pointer]);
         }
         break;
-    case TEAM_SELECTION_STAGE_CONTROL_1:
-        draw_pointer = clamp_control_pointer(control_options, control_count, state->pointer, -1);
-        draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_1_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
+    case TEAM_SELECTION_STAGE_CONTROL_1: {
+        int ptr = clamp_control_pointer(control_options, control_count, state->pointer, -1);
+        draw_text_2d(i18n_get(STR_CONTROLLED_BY), 540.0f, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
         for (int i = 0; i < control_count; i++) {
-            draw_text_2d(
-                control_option_label(control_options[i]), column_1_x, options_start_y + (float)i * option_spacing,
-                text_size, TEXT_ALIGN_CENTER
+            ui_draw_button(
+                option_button_rect(state->state, i), control_option_label(control_options[i]), button_text_size,
+                UI_BTN_NORMAL, ptr == i, 1, pointer
             );
         }
-        arrow_col_x = column_1_x;
-        arrow_col_width = max_controller_label_width(control_options, control_count, text_size);
-        break;
-    case TEAM_SELECTION_STAGE_TEAM_2:
-        draw_text_2d(i18n_get(STR_TEAM_2), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
-        for (int i = 0; i < state->num_teams; i++) {
-            draw_text_2d_fit(
-                teamData[i].name, column_2_x, options_start_y + (float)i * option_spacing, VIRTUAL_WIDTH * 0.36f,
-                text_size, TEXT_ALIGN_CENTER
-            );
+        if (state->team1 >= 0 && state->team1 < state->num_teams) {
+            ui_draw_team_scout_card(team_scout_card_rect(TEAM_SELECTION_STAGE_TEAM_1), &teamData[state->team1]);
         }
-        arrow_col_x = column_2_x;
-        arrow_col_width = max_team_name_width(teamData, state->num_teams, text_size);
-        if (arrow_col_width > VIRTUAL_WIDTH * 0.36f) arrow_col_width = VIRTUAL_WIDTH * 0.36f;
-        if (state->pointer >= 0 && state->pointer < state->num_teams) {
-            draw_team_rating_line(&teamData[state->pointer], column_1_x, rating_y);
-        }
-        break;
-    case TEAM_SELECTION_STAGE_CONTROL_2:
-        draw_pointer = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
-        draw_text_2d(i18n_get(STR_CONTROLLED_BY), column_2_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
-        for (int i = 0; i < control_count; i++) {
-            float alpha = control_conflicts((int)control_options[i], state->team1_controller) ? 0.35f : 1.0f;
-            draw_text_2d_alpha(
-                control_option_label(control_options[i]), column_2_x, options_start_y + (float)i * option_spacing,
-                text_size, TEXT_ALIGN_CENTER, alpha
-            );
-        }
-        arrow_col_x = column_2_x;
-        arrow_col_width = max_controller_label_width(control_options, control_count, text_size);
-        break;
-    case TEAM_SELECTION_STAGE_INNINGS:
-        draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, team_name_y, subtitle_size, TEXT_ALIGN_CENTER);
-        draw_text_2d("1", center_x, options_start_y, text_size, TEXT_ALIGN_CENTER);
-        draw_text_2d("2", center_x, options_start_y + option_spacing, text_size, TEXT_ALIGN_CENTER);
-        draw_text_2d("4", center_x, options_start_y + 2.0f * option_spacing, text_size, TEXT_ALIGN_CENTER);
-        arrow_col_x = center_x;
-        arrow_col_width = get_text_width_2d("4", 1, text_size) + 40.0f;
         break;
     }
-
-    float arrow_x = arrow_col_x + arrow_col_width * 0.5f + arrow_gap;
-    float arrow_y = options_start_y + (float)draw_pointer * option_spacing - (arrow_size - text_size) * 0.5f;
-    draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
+    case TEAM_SELECTION_STAGE_TEAM_2:
+        draw_text_2d(i18n_get(STR_TEAM_2), 1380.0f, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
+        draw_team_scroll_list(state, teamData, pointer, rs);
+        if (state->pointer >= 0 && state->pointer < state->num_teams) {
+            ui_draw_team_scout_card(team_scout_card_rect(state->state), &teamData[state->pointer]);
+        }
+        break;
+    case TEAM_SELECTION_STAGE_CONTROL_2: {
+        int ptr = clamp_control_pointer(control_options, control_count, state->pointer, state->team1_controller);
+        draw_text_2d(i18n_get(STR_CONTROLLED_BY), 1380.0f, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
+        for (int i = 0; i < control_count; i++) {
+            int enabled = !control_conflicts((int)control_options[i], state->team1_controller);
+            ui_draw_button(
+                option_button_rect(state->state, i), control_option_label(control_options[i]), button_text_size,
+                UI_BTN_NORMAL, enabled && ptr == i, enabled, pointer
+            );
+        }
+        if (state->team2 >= 0 && state->team2 < state->num_teams) {
+            ui_draw_team_scout_card(team_scout_card_rect(TEAM_SELECTION_STAGE_TEAM_2), &teamData[state->team2]);
+        }
+        break;
+    }
+    case TEAM_SELECTION_STAGE_INNINGS: {
+        const char* opts[3] = {"1", "2", "4"};
+        draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), center_x, subtitle_y, subtitle_size, TEXT_ALIGN_CENTER);
+        for (int i = 0; i < 3; i++) {
+            ui_draw_button(
+                option_button_rect(state->state, i), opts[i], button_text_size, UI_BTN_NORMAL, state->pointer == i, 1,
+                pointer
+            );
+        }
+        break;
+    }
+    }
 
     draw_menu_key_hint_2d(VIRTUAL_HEIGHT * 0.93f);
 }

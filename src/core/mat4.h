@@ -60,4 +60,19 @@ void render_compute_2d_bounds(
     float virtual_width, float virtual_height, float aspect, float* out_top, float* out_bottom
 );
 
+// Map normalized top-left-origin surface coordinates ([0..1], [0..1]) into the 2D virtual coordinate
+// space (X in [0..virtual_width], Y in [top..bottom]). Returns 1 when inside the active viewport,
+// 0 when outside (in letterbox/pillarbox bars) or when dimensions are degenerate.
+int render_surface_to_virtual_2d(
+    float norm_x, float norm_y, int fb_width, int fb_height, float virtual_width, float virtual_height,
+    float min_aspect, float max_aspect, float* out_x, float* out_y
+);
+
+// Convert a 2D virtual-space rectangle (top-left origin, Y down) into bottom-left-origin OpenGL
+// framebuffer scissor coordinates, clamped to the active viewport.
+ViewportRect render_virtual_to_scissor(
+    float x, float y, float w, float h, int fb_width, int fb_height, float virtual_width, float virtual_height,
+    float min_aspect, float max_aspect
+);
+
 #endif /* MAT4_H */

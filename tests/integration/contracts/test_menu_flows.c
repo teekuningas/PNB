@@ -39,36 +39,36 @@ int test_front_menu_navigation_and_language_toggle(void)
     ASSERT_EQ(0, st.pointer, "front menu starts on Play");
 
     KeyStates ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)update_front_menu(&st, &ks), "Play opens team selection");
+    ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)update_front_menu(&st, &ks, NULL), "Play opens team selection");
 
     // Wrap UP from 0 -> 4 (Quit)
     ks = release_key(0, KEY_UP);
-    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks), "UP keeps stage on front menu");
+    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks, NULL), "UP keeps stage on front menu");
     ASSERT_EQ(4, st.pointer, "UP wraps to Quit");
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_QUIT, (int)update_front_menu(&st, &ks), "selecting Quit returns MENU_STAGE_QUIT");
+    ASSERT_EQ(MENU_STAGE_QUIT, (int)update_front_menu(&st, &ks, NULL), "selecting Quit returns MENU_STAGE_QUIT");
 
     // Step UP to Language (index 3) and toggle with KEY_RIGHT and KEY_2
     ks = release_key(0, KEY_UP);
-    update_front_menu(&st, &ks);
+    update_front_menu(&st, &ks, NULL);
     ASSERT_EQ(3, st.pointer, "pointer moves to Language");
     ks = release_key(0, KEY_RIGHT);
-    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks), "Language toggle stays on front menu");
+    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks, NULL), "Language toggle stays on front menu");
     ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "KEY_RIGHT toggles FI -> EN");
     ks = release_key(0, KEY_2);
-    update_front_menu(&st, &ks);
+    update_front_menu(&st, &ks, NULL);
     ASSERT_EQ(LANG_FI, (int)i18n_get_language(), "KEY_2 toggles EN -> FI");
 
     // Step UP to Help (2) and Cup (1)
     ks = release_key(0, KEY_UP);
-    update_front_menu(&st, &ks);
+    update_front_menu(&st, &ks, NULL);
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_HELP, (int)update_front_menu(&st, &ks), "Help opens help screen");
+    ASSERT_EQ(MENU_STAGE_HELP, (int)update_front_menu(&st, &ks, NULL), "Help opens help screen");
 
     ks = release_key(0, KEY_UP);
-    update_front_menu(&st, &ks);
+    update_front_menu(&st, &ks, NULL);
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_CUP, (int)update_front_menu(&st, &ks), "Cup opens cup menu");
+    ASSERT_EQ(MENU_STAGE_CUP, (int)update_front_menu(&st, &ks, NULL), "Cup opens cup menu");
 
     i18n_set_language(original);
     return TEST_PASSED;
@@ -83,47 +83,49 @@ int test_team_selection_menu_flow_and_pad_conflict_guard(void)
 
     // Back from TEAM_1 returns to front menu
     KeyStates ks = release_key(0, KEY_1);
-    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_team_selection_menu(&st, &ks, &setup), "KEY_1 on TEAM_1 returns to front");
+    ASSERT_EQ(
+        MENU_STAGE_FRONT, (int)update_team_selection_menu(&st, &ks, NULL, &setup), "KEY_1 on TEAM_1 returns to front"
+    );
 
     // Pick Team 1 = index 1, Control 1 = CONTROL_PLAYER_1 (0)
     ks = release_key(0, KEY_DOWN);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_1, (int)st.state, "advances to CONTROL_1");
     ASSERT_EQ(1, st.team1, "records team1 selection");
 
     ks = release_key(0, KEY_2); // keeps CONTROL_PLAYER_1 (0)
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_TEAM_2, (int)st.state, "advances to TEAM_2");
     ASSERT_EQ(CONTROL_PLAYER_1, st.team1_controller, "records CONTROL_PLAYER_1");
 
     // Pick Team 2 = index 2 -> enters CONTROL_2 defaulting to CONTROL_AI (2)
     ks = release_key(0, KEY_DOWN);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_2, (int)st.state, "advances to CONTROL_2");
     ASSERT_EQ(CONTROL_AI, st.pointer, "CONTROL_2 starts on AI");
 
     // Stepping DOWN from CONTROL_AI (2) must skip conflicting CONTROL_PLAYER_1 (0) and land on CONTROL_PLAYER_2 (1)
     ks = release_key(0, KEY_DOWN);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(CONTROL_PLAYER_2, st.pointer, "human pad conflict guard skips CONTROL_PLAYER_1");
 
     // Step back UP to CONTROL_AI (2), confirm -> INNINGS (pointer 1 = 4 half-innings), then confirm
     ks = release_key(0, KEY_UP);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(CONTROL_AI, st.pointer, "UP skips back to CONTROL_AI");
 
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_INNINGS, (int)st.state, "advances to INNINGS");
 
     ks = release_key(0, KEY_DOWN); // pointer 2 -> 8 half-innings (4 full innings)
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ks = release_key(0, KEY_2);
-    MenuStage next = update_team_selection_menu(&st, &ks, &setup);
+    MenuStage next = update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)next, "confirming innings advances to BATTING_ORDER_1");
     ASSERT_EQ(1, setup.team1, "GameSetup records team1");
     ASSERT_EQ(2, setup.team2, "GameSetup records team2");
@@ -134,13 +136,13 @@ int test_team_selection_menu_flow_and_pad_conflict_guard(void)
     // Verify AI-vs-AI (CONTROL_AI on both teams) is allowed without conflict skipping
     init_team_selection_state(&st, 4);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // TEAM_1 -> CONTROL_1
+    update_team_selection_menu(&st, &ks, NULL, &setup); // TEAM_1 -> CONTROL_1
     ks = release_key(0, KEY_UP); // pointer 0 -> 2 (CONTROL_AI)
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // CONTROL_1 (AI) -> TEAM_2
+    update_team_selection_menu(&st, &ks, NULL, &setup); // CONTROL_1 (AI) -> TEAM_2
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // TEAM_2 -> CONTROL_2
+    update_team_selection_menu(&st, &ks, NULL, &setup); // TEAM_2 -> CONTROL_2
     ASSERT_EQ(CONTROL_AI, st.pointer, "AI-vs-AI allows CONTROL_AI on both teams");
 
     return TEST_PASSED;
@@ -156,28 +158,28 @@ int test_batting_order_menu_swap_and_routing(void)
     // Human swap of slot 0 and slot 1, then Continue -> BATTING_ORDER_2
     init_batting_order_state(&bo, 0, CONTROL_PLAYER_1, ctx->state, NULL);
     KeyStates ks = release_key(0, KEY_DOWN); // pointer = 1 (slot 0)
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_2); // mark slot 0
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(1, bo.mark, "first KEY_2 marks player slot");
 
     // KEY_1 while marked cancels the mark without leaving the screen
     ks = release_key(0, KEY_1);
     ASSERT_EQ(
         MENU_STAGE_BATTING_ORDER_1,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup),
         "KEY_1 while marked stays on batting order"
     );
     ASSERT_EQ(0, bo.mark, "KEY_1 while marked clears pending mark");
 
     // Re-mark slot 0 and complete swap with slot 1
     ks = release_key(0, KEY_2);
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(1, bo.mark, "re-marking slot 0 works after cancel");
     ks = release_key(0, KEY_DOWN); // pointer = 2 (slot 1)
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_2); // swap slots 0 and 1
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(0, bo.mark, "second KEY_2 completes swap and clears mark");
     ASSERT_EQ(1, bo.batting_order[0], "slot 0 now holds player 1");
     ASSERT_EQ(0, bo.batting_order[1], "slot 1 now holds player 0");
@@ -191,44 +193,45 @@ int test_batting_order_menu_swap_and_routing(void)
     ks = release_key(0, KEY_1);
     ASSERT_EQ(
         MENU_STAGE_TEAM_SELECTION,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup),
         "KEY_1 in pre-match single batting order returns to team selection"
     );
     ASSERT_EQ(
         MENU_STAGE_CUP,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 1, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 1, &setup),
         "KEY_1 in pre-match cup batting order returns to cup menu"
     );
     ASSERT_EQ(
         MENU_STAGE_BATTING_ORDER_1,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_INTER_PERIOD, 1, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_INTER_PERIOD, 1, &setup),
         "KEY_1 in inter-period team 1 batting order does not exit active match"
     );
     setup.team1_control = CONTROL_PLAYER_1;
     ASSERT_EQ(
         MENU_STAGE_BATTING_ORDER_1,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
         "KEY_1 on team 2 with human team 1 returns to team 1 batting order"
     );
     setup.team1_control = CONTROL_AI;
     ASSERT_EQ(
         MENU_STAGE_CUP,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 1, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 1, &setup),
         "KEY_1 on team 2 with AI team 1 in Cup returns directly to cup menu"
     );
     ASSERT_EQ(
         MENU_STAGE_TEAM_SELECTION,
-        (int)update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
+        (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
         "KEY_1 on team 2 with AI team 1 in single match returns directly to team selection"
     );
 
     // Move back to Continue (pointer 0) and confirm
     ks = release_key(0, KEY_UP);
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_UP);
-    update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ks = release_key(0, KEY_2);
-    MenuStage next = update_batting_order_menu(&bo, &ks, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+    MenuStage next =
+        update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)next, "Continue on team 1 advances to BATTING_ORDER_2");
     ASSERT_EQ(1, setup.team1_batting_order[0], "swapped batting order is copied to GameSetup");
 
@@ -238,17 +241,21 @@ int test_batting_order_menu_swap_and_routing(void)
     init_batting_order_state(&bo, 1, CONTROL_AI, ctx->state, NULL);
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
-        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
+        (int)update_batting_order_menu(&bo, &empty, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 0, &setup),
         "AI team 2 in NORMAL advances to hutunkeitto"
     );
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
-        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_SUPER_INNING, 0, &setup),
+        (int)update_batting_order_menu(
+            &bo, &empty, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_SUPER_INNING, 0, &setup
+        ),
         "AI team 2 in SUPER_INNING advances to hutunkeitto"
     );
     ASSERT_EQ(
         MENU_STAGE_GO_TO_GAME,
-        (int)update_batting_order_menu(&bo, &empty, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_INTER_PERIOD, 0, &setup),
+        (int)update_batting_order_menu(
+            &bo, &empty, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_INTER_PERIOD, 0, &setup
+        ),
         "AI team 2 in INTER_PERIOD skips hutunkeitto and launches game"
     );
 
@@ -267,15 +274,15 @@ int test_batting_order_menu_swap_and_routing(void)
         md.stage = MENU_STAGE_CUP;
 
         ks = release_key(0, KEY_2); // Next day -> enters BATTING_ORDER_1 (AI team 0)
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Cup Next day opens BATTING_ORDER_1");
         ks = empty; // AI team 0 auto-advances to BATTING_ORDER_2 (human team 1)
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "AI team 1 auto-advances to BATTING_ORDER_2");
         ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match cup BATTING_ORDER_2 advertises back");
 
         ks = release_key(0, KEY_1); // Back -> returns cleanly to Cup ongoing menu
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_CUP, (int)md.stage, "KEY_1 from Cup BATTING_ORDER_2 returns to Cup menu");
         ASSERT_EQ(CUP_MENU_SCREEN_ONGOING, (int)md.cup_menu.screen, "Cup menu resumes on ongoing screen");
 
@@ -303,37 +310,37 @@ int test_batting_order_menu_swap_and_routing(void)
         md.stage = MENU_STAGE_TEAM_SELECTION;
 
         ks = release_key(0, KEY_2); // Confirm innings -> BATTING_ORDER_1
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "innings confirm enters BATTING_ORDER_1");
         ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match BATTING_ORDER_1 advertises back");
 
         // Swap slot 0 and slot 1, then Continue to BATTING_ORDER_2
         ks = release_key(0, KEY_DOWN);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ks = release_key(0, KEY_2);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ks = release_key(0, KEY_DOWN);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ks = release_key(0, KEY_2);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ks = release_key(0, KEY_UP);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ks = release_key(0, KEY_UP);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ks = release_key(0, KEY_2);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "Team 1 Continue enters BATTING_ORDER_2");
 
         // Pad 1 presses KEY_1 -> returns to Team 1 with swap preserved
         ks = release_key(1, KEY_1);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Pad 1 KEY_1 returns to Team 1 batting order");
         ASSERT_EQ(1, md.batting_order.batting_order[0], "Team 1 swapped slot 0 preserved on back");
         ASSERT_EQ(0, md.batting_order.batting_order[1], "Team 1 swapped slot 1 preserved on back");
 
         // Pad 0 presses KEY_1 -> returns to TEAM_SELECTION_STAGE_INNINGS
         ks = release_key(0, KEY_1);
-        update_main_menu(ctx->state, &md, &mi, &ks, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)md.stage, "Pad 0 KEY_1 returns to team selection");
         ASSERT_EQ(
             TEAM_SELECTION_STAGE_INNINGS, (int)md.team_selection.state,
@@ -367,12 +374,16 @@ int test_homerun_contest_game_over_and_help_menus(void)
 
     ASSERT_EQ(
         MENU_STAGE_HOMERUN_CONTEST_2,
-        (int)update_homerun_contest_menu(&hr1, &empty, MENU_STAGE_HOMERUN_CONTEST_1, &setup, ctx->state->team_data),
+        (int)update_homerun_contest_menu(
+            &hr1, &empty, NULL, MENU_STAGE_HOMERUN_CONTEST_1, &setup, ctx->state->team_data
+        ),
         "AI team 1 contest setup advances to team 2"
     );
     ASSERT_EQ(
         MENU_STAGE_GO_TO_GAME,
-        (int)update_homerun_contest_menu(&hr2, &empty, MENU_STAGE_HOMERUN_CONTEST_2, &setup, ctx->state->team_data),
+        (int)update_homerun_contest_menu(
+            &hr2, &empty, NULL, MENU_STAGE_HOMERUN_CONTEST_2, &setup, ctx->state->team_data
+        ),
         "AI team 2 contest setup launches game"
     );
     ASSERT_EQ(5, setup.homerun_choice_count, "10-pick round sets pair count to 5");
@@ -391,30 +402,34 @@ int test_homerun_contest_game_over_and_help_menus(void)
     memset(&conclusion, 0, sizeof(conclusion));
     conclusion.is_cup_game = 0;
     KeyStates ks = release_key(1, KEY_2);
-    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_game_over_menu(&conclusion, &ks), "normal game-over returns to front menu");
+    ASSERT_EQ(
+        MENU_STAGE_FRONT, (int)update_game_over_menu(&conclusion, &ks, NULL), "normal game-over returns to front menu"
+    );
     conclusion.is_cup_game = 1;
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_CUP, (int)update_game_over_menu(&conclusion, &ks), "cup game-over returns to cup menu");
+    ASSERT_EQ(MENU_STAGE_CUP, (int)update_game_over_menu(&conclusion, &ks, NULL), "cup game-over returns to cup menu");
 
     // 3. Help menu pagination and back exit
     HelpMenuState help;
     init_help_menu(&help);
     ASSERT_EQ(0, help.page, "help starts on page 0");
     ks = release_key(0, KEY_LEFT);
-    ASSERT_EQ(MENU_STAGE_HELP, (int)update_help_menu(&help, &ks), "KEY_LEFT on page 0 stays on help");
+    ASSERT_EQ(MENU_STAGE_HELP, (int)update_help_menu(&help, &ks, NULL), "KEY_LEFT on page 0 stays on help");
     ASSERT_EQ(0, help.page, "page never underflows below 0");
 
     for (int p = 1; p < HELP_PAGE_COUNT; p++) {
         ks = release_key(0, KEY_RIGHT);
-        ASSERT_EQ(MENU_STAGE_HELP, (int)update_help_menu(&help, &ks), "KEY_RIGHT advances within help pages");
+        ASSERT_EQ(MENU_STAGE_HELP, (int)update_help_menu(&help, &ks, NULL), "KEY_RIGHT advances within help pages");
         ASSERT_EQ(p, help.page, "page increments by 1");
     }
     ks = release_key(0, KEY_RIGHT);
-    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_help_menu(&help, &ks), "advancing past final help page returns to front");
+    ASSERT_EQ(
+        MENU_STAGE_FRONT, (int)update_help_menu(&help, &ks, NULL), "advancing past final help page returns to front"
+    );
 
     init_help_menu(&help);
     ks = release_key(0, KEY_1);
-    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_help_menu(&help, &ks), "KEY_1 exits help immediately to front");
+    ASSERT_EQ(MENU_STAGE_FRONT, (int)update_help_menu(&help, &ks, NULL), "KEY_1 exits help immediately to front");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -425,29 +440,31 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     // 1. Direct pause state-machine proof
     int pointer = 0;
     KeyStates ks = release_key(0, KEY_DOWN);
-    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&pointer, &ks), "DOWN stays on pause overlay");
+    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&pointer, &ks, NULL), "DOWN stays on pause overlay");
     ASSERT_EQ(1, pointer, "DOWN moves cursor from Resume (0) to Main menu (1)");
 
     // Pressing Esc (KEY_HOME) must ALWAYS resume safely, never exit even when Main menu is highlighted!
     ks = release_key(0, KEY_HOME);
-    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks), "Esc always resumes safely");
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks, NULL), "Esc always resumes safely");
 
     // Pressing Back (KEY_1) also resumes safely from either pad.
     ks = release_key(1, KEY_1);
-    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks), "KEY_1 resumes safely");
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks, NULL), "KEY_1 resumes safely");
 
     // Pad 1 UP wraps cursor back to Resume (0); KEY_2 confirms Resume.
     ks = release_key(1, KEY_UP);
-    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&pointer, &ks), "UP stays on pause overlay");
+    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&pointer, &ks, NULL), "UP stays on pause overlay");
     ASSERT_EQ(0, pointer, "UP moves cursor back to Resume (0)");
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks), "KEY_2 on Resume returns RESUME");
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&pointer, &ks, NULL), "KEY_2 on Resume returns RESUME");
 
     // Moving to Main menu (1) and pressing KEY_2 exits to main menu.
     ks = release_key(0, KEY_DOWN);
-    update_pause_menu(&pointer, &ks);
+    update_pause_menu(&pointer, &ks, NULL);
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&pointer, &ks), "KEY_2 on Main menu returns MAIN_MENU");
+    ASSERT_EQ(
+        PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&pointer, &ks, NULL), "KEY_2 on Main menu returns MAIN_MENU"
+    );
 
     // 2. End-to-end game-screen pause flow: Esc pauses -> Esc resumes (never quits) -> Main menu exits cleanly
     ScenarioContext* ctx = create_scenario();
@@ -464,25 +481,25 @@ int test_pause_overlay_navigation_and_safe_escape(void)
 
     // First Esc pauses and resets pause_pointer to 0 (Resume).
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info, NULL);
     ASSERT_EQ(1, ctx->state->paused, "first Esc pauses the match");
     ASSERT_EQ(0, hud.pause_pointer, "opening pause always focuses Resume");
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "pausing keeps screen on SCREEN_GAME");
 
     // Second Esc resumes instead of accidentally exiting the match.
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info, NULL);
     ASSERT_EQ(0, ctx->state->paused, "second Esc resumes the match");
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "second Esc never exits to main menu");
 
     // Pause again, move to Main menu, confirm -> returns to main menu cleanly with paused cleared.
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info, NULL);
     *ctx->state->key_states = release_key(0, KEY_DOWN);
-    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info, NULL);
     ASSERT_EQ(1, hud.pause_pointer, "DOWN selects Main menu in pause overlay");
     *ctx->state->key_states = release_key(0, KEY_2);
-    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info);
+    update_game_screen(ctx->state, &hud, &camera, &players, &menu_info, NULL);
     ASSERT_EQ(0, ctx->state->paused, "exiting pause clears paused flag");
     ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "selecting Main menu transitions to SCREEN_MAIN_MENU");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "returning to main menu sets MENU_ENTRY_NORMAL");
@@ -549,7 +566,7 @@ int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void)
     memset(&both, 0, sizeof(both));
     both.released[0][KEY_1] = 1;
     both.released[0][KEY_2] = 1;
-    update_team_selection_menu(&st, &both, &setup);
+    update_team_selection_menu(&st, &both, NULL, &setup);
 
     ASSERT_EQ(TEAM_SELECTION_STAGE_TEAM_1, (int)st.state, "KEY_1 takes exclusive precedence over KEY_2");
     ASSERT(st.team1_controller >= 0 && st.team1_controller <= 2, "team1_controller stays in valid TeamControlMode");
@@ -559,7 +576,7 @@ int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void)
     st.state = TEAM_SELECTION_STAGE_CONTROL_2;
     st.pointer = CONTROL_AI;
     st.rem = 3;
-    update_team_selection_menu(&st, &both, &setup);
+    update_team_selection_menu(&st, &both, NULL, &setup);
 
     ASSERT_EQ(TEAM_SELECTION_STAGE_TEAM_2, (int)st.state, "KEY_1 takes exclusive precedence on CONTROL_2");
     ASSERT(st.team2_controller >= 0 && st.team2_controller <= 2, "team2_controller stays in valid TeamControlMode");
@@ -582,7 +599,7 @@ int test_cup_menu_state_machines_and_safety(void)
     cm.ongoing.rem = 5;
     KeyStates empty;
     memset(&empty, 0, sizeof(empty));
-    update_cup_menu(&cm, ctx->state, &empty, &out, &seed);
+    update_cup_menu(&cm, ctx->state, &empty, NULL, &out, &seed);
     ASSERT_EQ(CUP_MENU_SCREEN_INITIAL, (int)cm.screen, "ongoing cup with NULL cup falls back to INITIAL");
 
     // 2. AI final simulation updates ongoing.rem from 5 to 3 and resets pointer to 0
@@ -601,14 +618,14 @@ int test_cup_menu_state_machines_and_safety(void)
     cm.ongoing.rem = 5;
 
     KeyStates confirm = release_key(0, KEY_2);
-    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
     ASSERT_NE(CUP_MATCH_NO_WINNER, cup->matches[0].winner_id, "AI final was simulated");
     ASSERT_EQ(3, cm.ongoing.rem, "finished AI final updates ongoing.rem from 5 to 3");
     ASSERT_EQ(0, cm.ongoing.pointer, "finished AI final resets ongoing.pointer to 0");
 
     // 3. KEY_1 on CUP_MENU_SCREEN_ONGOING returns cleanly to CUP_MENU_SCREEN_INITIAL
     KeyStates back = release_key(0, KEY_1);
-    update_cup_menu(&cm, ctx->state, &back, &out, &seed);
+    update_cup_menu(&cm, ctx->state, &back, NULL, &out, &seed);
     ASSERT_EQ(CUP_MENU_SCREEN_INITIAL, (int)cm.screen, "KEY_1 on ongoing cup returns to cup initial screen");
     ASSERT_EQ(3, cm.initial.rem, "cup initial screen shows Resume/New/Load when cup exists");
 
@@ -618,7 +635,7 @@ int test_cup_menu_state_machines_and_safety(void)
     cm.load_save.pointer = 4; // empty slot in test HOME
     const char* prev_home = getenv("HOME");
     setenv("HOME", "/tmp/pnb_empty_save_home_test", 1);
-    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
     if (prev_home) setenv("HOME", prev_home, 1);
     ASSERT_EQ(CUP_MENU_SCREEN_LOAD_CUP, (int)cm.screen, "failed load_cup stays on LOAD_CUP screen");
     ASSERT(ctx->state->cup == cup, "failed load_cup preserves existing active cup");
@@ -632,13 +649,13 @@ int test_cup_menu_state_machines_and_safety(void)
     cm.new_cup.team_selection = 0;
     cm.new_cup.pointer = 0;
     cm.new_cup.rem = 3;
-    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
     ASSERT(ctx->state->cup == cup, "failed cup_create in New Cup must not destroy existing cup");
 
     // Now with valid power-of-two team count, creating two cups advances rng_seed each time
     ctx->state->num_teams = 4;
     unsigned int seed_before = seed;
-    update_cup_menu(&cm, ctx->state, &confirm, &out, &seed);
+    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
     ASSERT(ctx->state->cup != NULL && ctx->state->cup != cup, "valid New Cup replaces old cup");
     ASSERT_NE((int)seed_before, (int)seed, "New Cup advances rng_seed for fresh bracket shuffle");
     ASSERT_EQ(CUP_MENU_SCREEN_ONGOING, (int)cm.screen, "successful New Cup enters ongoing screen");
@@ -667,7 +684,8 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
     init_homerun_contest_state(&hr, 0, CONTROL_AI, 6); // 3 pairs (extra contest round)
     ASSERT_EQ(
         MENU_STAGE_HOMERUN_CONTEST_2,
-        (int)update_homerun_contest_menu(&hr, &empty, MENU_STAGE_HOMERUN_CONTEST_1, &setup, ctx->state->team_data),
+        (int)
+            update_homerun_contest_menu(&hr, &empty, NULL, MENU_STAGE_HOMERUN_CONTEST_1, &setup, ctx->state->team_data),
         "AI advances cleanly on low-stat extra contest round"
     );
     ASSERT_EQ(3, setup.homerun_choice_count, "pair count is 3");
@@ -702,7 +720,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
     unsigned int rng = 42u;
     KeyStates ks = release_key(0, KEY_2);
     // Tick 1: enters PERIOD_SUMMARY and swallows the stale release edge so it renders at least once
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(
         MENU_STAGE_PERIOD_SUMMARY, (int)menu_data.stage,
         "stale KEY_2 release on transition tick must not dismiss period summary unseen"
@@ -711,7 +729,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
 
     // Tick 2: deliberate KEY_2 release dismisses PERIOD_SUMMARY -> BATTING_ORDER_1
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menu_data.stage, "period summary advances to BATTING_ORDER_1");
     for (int i = 0; i < 12; i++) {
         ASSERT_EQ(custom_t1[i], menu_data.batting_order.batting_order[i], "Team 1 custom Period 1 order preserved");
@@ -719,7 +737,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
 
     // Tick 3: Pad 0 presses Continue (pointer == 0) -> BATTING_ORDER_2
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)menu_data.stage, "Team 1 Continue advances to BATTING_ORDER_2");
     for (int i = 0; i < 12; i++) {
         ASSERT_EQ(custom_t2[i], menu_data.batting_order.batting_order[i], "Team 2 custom Period 1 order preserved");
@@ -744,11 +762,11 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
     ctx->state->game_conclusion->winner = 0;
 
     KeyStates ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "frame 0 of GAME_OVER must not dismiss unseen");
 
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)menu_data.stage, "GAME_OVER exits to Front menu");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Quick Match GAME_OVER resets menuInfo.mode");
 
@@ -760,7 +778,7 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
     ks = release_key(0, KEY_2);
     ASSERT_EQ(
         MENU_STAGE_HUTUNKEITTO,
-        (int)update_batting_order_menu(&bo2, &ks, MENU_STAGE_BATTING_ORDER_2, menu_info.mode, 0, &setup),
+        (int)update_batting_order_menu(&bo2, &ks, NULL, MENU_STAGE_BATTING_ORDER_2, menu_info.mode, 0, &setup),
         "Match #2 must enter HUTUNKEITTO after GAME_OVER reset"
     );
 
@@ -783,11 +801,11 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
     ctx->state->change_screen = 1;
 
     ks = (KeyStates){0};
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "Cup GAME_OVER entered");
 
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_CUP, (int)menu_data.stage, "Cup GAME_OVER exits to Cup menu");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Cup GAME_OVER resets menuInfo.mode");
     ASSERT_EQ(0, menu_data.pending_game_setup.plays_first, "stale plays_first cleared on Cup GAME_OVER exit");
@@ -814,42 +832,42 @@ int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
     init_hutunkeitto_state(&st);
     KeyStates empty = {0};
     for (int f = 0; f < 100 && st.phase < HUTUNKEITTO_GRIP; f++) {
-        update_hutunkeitto_menu(&st, &empty, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+        update_hutunkeitto_menu(&st, &empty, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     }
     ASSERT_EQ(HUTUNKEITTO_GRIP, st.phase, "hutunkeitto reaches the grip phase");
 
     // Pad 0 adjusts grip up, then locks ready; subsequent Up presses must not move a locked grip.
     KeyStates hold_up = {0};
     hold_up.down[0][KEY_UP] = 1;
-    update_hutunkeitto_menu(&st, &hold_up, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    update_hutunkeitto_menu(&st, &hold_up, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     int locked_scale = st.left_scale_count;
     ASSERT(locked_scale > 0, "Pad 0 adjusts grip before Ready");
 
     KeyStates p1_ready = release_key(0, KEY_2);
-    update_hutunkeitto_menu(&st, &p1_ready, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    update_hutunkeitto_menu(&st, &p1_ready, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(1, st.left_ready, "Pad 0 Ready locks left_ready");
     ASSERT_EQ(HUTUNKEITTO_GRIP, st.phase, "still waiting for Pad 1 in 2P mode");
 
-    update_hutunkeitto_menu(&st, &hold_up, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    update_hutunkeitto_menu(&st, &hold_up, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(locked_scale, st.left_scale_count, "locked grip must not change while waiting for other player");
 
     // Pad 1 confirms ready -> advances into the bat climb -> the winner's choice
     KeyStates p2_ready = release_key(1, KEY_2);
-    update_hutunkeitto_menu(&st, &p2_ready, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    update_hutunkeitto_menu(&st, &p2_ready, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(HUTUNKEITTO_CLIMB, st.phase, "both players ready starts bat climb");
 
     for (int f = 0; f < 2000 && st.phase < HUTUNKEITTO_CHOICE; f++) {
-        update_hutunkeitto_menu(&st, &empty, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+        update_hutunkeitto_menu(&st, &empty, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     }
     ASSERT_EQ(HUTUNKEITTO_CHOICE, st.phase, "bat climb completes and opens winner side choice");
 
     int winner_pad = (st.turn_count % 2 == 0) ? CONTROL_PLAYER_1 : CONTROL_PLAYER_2;
     KeyStates choose_right = release_key(winner_pad, KEY_RIGHT);
-    update_hutunkeitto_menu(&st, &choose_right, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    update_hutunkeitto_menu(&st, &choose_right, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(1, st.pointer, "winner can toggle side choice with Right");
 
     KeyStates confirm = release_key(winner_pad, KEY_2);
-    MenuStage next = update_hutunkeitto_menu(&st, &confirm, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
+    MenuStage next = update_hutunkeitto_menu(&st, &confirm, NULL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, &setup, &rng);
     ASSERT_EQ(MENU_STAGE_GO_TO_GAME, (int)next, "confirming winner choice launches match");
     ASSERT_EQ(1, setup.plays_first, "confirmed team choice written to setup.plays_first");
     ASSERT_EQ(winner_pad == CONTROL_PLAYER_1 ? 0 : 1, setup.hutunkeitto_winner, "the toss's winner is remembered");
@@ -890,7 +908,7 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
     menu_data.pending_game_setup.team2_control = CONTROL_PLAYER_2;
     init_batting_order_state(&menu_data.batting_order, 1, CONTROL_PLAYER_2, ctx->state, NULL);
     KeyStates ks = release_key(1, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)menu_data.stage, "the super inning's batting orders lead to the choice");
     const HutunkeittoState* hk = &menu_data.hutunkeitto;
     ASSERT_EQ(HUTUNKEITTO_CHOICE, hk->phase, "no new toss: the super inning opens at the choice");
@@ -899,13 +917,13 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
 
     // The loser's pad cannot choose; the winner's can.
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)menu_data.stage, "the toss's loser cannot make the choice");
     ks = release_key(1, KEY_RIGHT);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(1, menu_data.hutunkeitto.pointer, "the winner moves the choice");
     ks = release_key(1, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, &rng);
     ASSERT_EQ(1, ctx->state->rules->scoreboard.plays_first, "the winner's choice decides who bats first");
     ASSERT_EQ(1, ctx->state->rules->scoreboard.hutunkeitto_winner, "the super inning does not change the winner");
 
@@ -918,7 +936,7 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
     memset(&empty, 0, sizeof(empty));
     ASSERT_EQ(
         MENU_STAGE_GO_TO_GAME,
-        (int)update_hutunkeitto_menu(&ai_choice, &empty, CONTROL_AI, CONTROL_PLAYER_1, &ai_setup, &rng),
+        (int)update_hutunkeitto_menu(&ai_choice, &empty, NULL, CONTROL_AI, CONTROL_PLAYER_1, &ai_setup, &rng),
         "an AI winner decides at once"
     );
     ASSERT_EQ(1, ai_setup.plays_first, "an AI winner (team 1) fields first, so team 2 bats first");
@@ -941,34 +959,34 @@ int test_team_selection_single_pad_profile_and_live_switch(void)
 
     // Confirm Team 1 -> CONTROL_1 should have 2 options (Player 1, AI)
     KeyStates ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_1, (int)st.state, "enters CONTROL_1");
     ASSERT_EQ(2, st.rem, "1-pad mode offers only Player 1 and AI");
     ASSERT_EQ(0, st.pointer, "starts on Player 1");
 
     // Step DOWN once -> index 1 is AI (Player 2 omitted)
     ks = release_key(0, KEY_DOWN);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(1, st.pointer, "step down lands on AI");
     // Step back UP to Player 1 and confirm
     ks = release_key(0, KEY_UP);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(CONTROL_PLAYER_1, st.team1_controller, "team 1 controlled by Player 1");
 
     // Confirm Team 2 -> CONTROL_2 defaults to AI (index 1); UP/DOWN cannot leave AI because Player 1 conflicts
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_2, (int)st.state, "enters CONTROL_2");
     ASSERT_EQ(1, st.pointer, "CONTROL_2 starts on AI (index 1)");
 
     ks = release_key(0, KEY_DOWN);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(1, st.pointer, "DOWN stays pinned on AI when Player 1 conflicts and Player 2 is absent");
 
     ks = release_key(0, KEY_UP);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(1, st.pointer, "UP stays pinned on AI when Player 1 conflicts and Player 2 is absent");
 
     // Live switch to 2-pad keyboard mid-screen -> Player 2 becomes selectable immediately
@@ -976,35 +994,35 @@ int test_team_selection_single_pad_profile_and_live_switch(void)
     input_profile_set_defaults(&kb2);
     input_profile_set_active(&kb2);
     ks = release_key(0, KEY_UP);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(3, st.rem, "hot-switching to 2-pad keyboard restores 3 options");
     ASSERT_EQ(2, st.pointer, "UP from Player 2 (index 1) wraps cleanly to AI (index 2)");
     ks = release_key(0, KEY_UP);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(1, st.pointer, "UP from AI selects Player 2");
 
     // Hot-switch back to 1-pad touch while pointer was on Player 2 -> clamps safely to AI
     input_profile_set_active(&touch1);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup);
+    update_team_selection_menu(&st, &ks, NULL, &setup);
     ASSERT_EQ(TEAM_SELECTION_STAGE_INNINGS, (int)st.state, "confirming after hot-switch back advances cleanly");
     ASSERT_EQ(CONTROL_AI, st.team2_controller, "team 2 resolves to AI, never unavailable Player 2");
 
     // When Team 1 is AI on 1-pad touch, Team 2 can still choose Player 1
     init_team_selection_state(&st, 4);
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // TEAM_1 -> CONTROL_1
+    update_team_selection_menu(&st, &ks, NULL, &setup); // TEAM_1 -> CONTROL_1
     ks = release_key(0, KEY_DOWN);
-    update_team_selection_menu(&st, &ks, &setup); // pointer 1 -> AI
+    update_team_selection_menu(&st, &ks, NULL, &setup); // pointer 1 -> AI
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // CONTROL_1 (AI) -> TEAM_2
+    update_team_selection_menu(&st, &ks, NULL, &setup); // CONTROL_1 (AI) -> TEAM_2
     ASSERT_EQ(CONTROL_AI, st.team1_controller, "team 1 can be AI on 1-pad touch");
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // TEAM_2 -> CONTROL_2 (default AI index 1)
+    update_team_selection_menu(&st, &ks, NULL, &setup); // TEAM_2 -> CONTROL_2 (default AI index 1)
     ks = release_key(0, KEY_UP);
-    update_team_selection_menu(&st, &ks, &setup); // index 0 -> Player 1
+    update_team_selection_menu(&st, &ks, NULL, &setup); // index 0 -> Player 1
     ks = release_key(0, KEY_2);
-    update_team_selection_menu(&st, &ks, &setup); // CONTROL_2 -> INNINGS
+    update_team_selection_menu(&st, &ks, NULL, &setup); // CONTROL_2 -> INNINGS
     ASSERT_EQ(CONTROL_PLAYER_1, st.team2_controller, "team 2 can be Player 1 when team 1 is AI");
 
     input_profile_set_active(&saved);
@@ -1074,5 +1092,196 @@ int test_app_get_ui_context_covers_all_phases(void)
         APP_UI_CTX_FIELDING_THROW, (int)app_get_ui_context(&app), "non-lukkari ball holder yields FIELDING_THROW"
     );
 
+    return TEST_PASSED;
+}
+
+static PointerState make_click(float x, float y, PointerKind kind)
+{
+    PointerState p = {0};
+    p.active = 1;
+    p.kind = kind;
+    p.x = x;
+    p.y = y;
+    p.start_x = x;
+    p.start_y = y;
+    p.clicked = 1;
+    p.released = 1;
+    return p;
+}
+
+int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    KeyStates empty = {0};
+
+    // 1. Front menu: mouse hover only moves focus when moved=1; click activates Play and Language
+    {
+        Language orig_lang = i18n_get_language();
+        i18n_set_language(LANG_FI);
+
+        FrontMenuState fm;
+        init_front_menu_state(&fm);
+
+        // Stationary mouse over Cup (y ~ 485) must not steal focus when moved=0
+        PointerState hover_idle = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 485.0f, .moved = 0};
+        update_front_menu(&fm, &empty, &hover_idle);
+        ASSERT_EQ(0, fm.pointer, "stationary mouse does not hijack front menu cursor");
+
+        // Moving mouse over Cup updates focus to 1
+        PointerState hover_move = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 485.0f, .moved = 1};
+        update_front_menu(&fm, &empty, &hover_move);
+        ASSERT_EQ(1, fm.pointer, "moving mouse hovers Cup button");
+
+        // Clicking Language (index 3 -> y = 356 + 3*92 + 37 = 669) toggles FI -> EN
+        PointerState click_lang = make_click(960.0f, 669.0f, POINTER_KIND_TOUCH);
+        ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&fm, &empty, &click_lang), "Language click stays on front");
+        ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "clicking Language toggles locale");
+
+        // Clicking Play (index 0 -> y = 356 + 37 = 393) enters Team Selection
+        PointerState click_play = make_click(960.0f, 393.0f, POINTER_KIND_TOUCH);
+        ASSERT_EQ(
+            MENU_STAGE_TEAM_SELECTION, (int)update_front_menu(&fm, &empty, &click_play),
+            "clicking Play enters team selection"
+        );
+
+        i18n_set_language(orig_lang);
+    }
+
+    // 2. Team selection with 12 clubs: wheel scroll reveals club #11, click selects it, Back returns
+    {
+        TeamSelectionState ts;
+        GameSetup setup;
+        memset(&setup, 0, sizeof(setup));
+        init_team_selection_state(&ts, 12);
+
+        // Scroll down to bottom of the 12-team list
+        PointerState wheel = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 400.0f, .y = 450.0f, .scroll_y = 600.0f};
+        update_team_selection_menu(&ts, &empty, &wheel, &setup);
+        ASSERT(ts.scroll.scroll_y > 200.0f, "wheel scrolls 12-team list");
+
+        // Click bottom visible row (club index 11: viewport bottom = 286 + 580 = 866, row center ~ 834)
+        PointerState click_last = make_click(400.0f, 834.0f, POINTER_KIND_TOUCH);
+        update_team_selection_menu(&ts, &empty, &click_last, &setup);
+        ASSERT_EQ(TEAM_SELECTION_STAGE_CONTROL_1, (int)ts.state, "clicking scrolled team advances to CONTROL_1");
+        ASSERT_EQ(11, ts.team1, "clicked scrolled row selects exact team index 11");
+
+        // Click Back button -> returns to TEAM_1, then Back again -> returns to FRONT
+        UiRect back = ui_back_button_rect();
+        PointerState click_back = make_click(back.x + back.w * 0.5f, back.y + back.h * 0.5f, POINTER_KIND_TOUCH);
+        update_team_selection_menu(&ts, &empty, &click_back, &setup);
+        ASSERT_EQ(TEAM_SELECTION_STAGE_TEAM_1, (int)ts.state, "Back button returns from CONTROL_1 to TEAM_1");
+        ASSERT_EQ(
+            MENU_STAGE_FRONT, (int)update_team_selection_menu(&ts, &empty, &click_back, &setup),
+            "Back button from TEAM_1 returns to Front menu"
+        );
+    }
+
+    // 3. Batting order: tap marks, tap same unmarks, tap other swaps, tap Continue advances
+    {
+        BattingOrderState bo;
+        GameSetup setup;
+        memset(&setup, 0, sizeof(setup));
+        init_batting_order_state(&bo, 0, CONTROL_PLAYER_1, ctx->state, NULL);
+
+        // Row 0 center y = 260 + 20 = 280; Row 2 center y = 260 + 2*45 + 20 = 370
+        PointerState tap0 = make_click(500.0f, 280.0f, POINTER_KIND_TOUCH);
+        update_batting_order_menu(&bo, &empty, &tap0, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+        ASSERT_EQ(1, bo.mark, "tapping row 0 marks slot 1");
+
+        // Tapping row 0 again unmarks cleanly
+        update_batting_order_menu(&bo, &empty, &tap0, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+        ASSERT_EQ(0, bo.mark, "tapping marked row again cancels mark");
+
+        // Tap row 0 then row 2 -> swaps player 0 and player 2
+        update_batting_order_menu(&bo, &empty, &tap0, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+        PointerState tap2 = make_click(500.0f, 370.0f, POINTER_KIND_TOUCH);
+        update_batting_order_menu(&bo, &empty, &tap2, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup);
+        ASSERT_EQ(0, bo.mark, "second tap completes swap and clears mark");
+        ASSERT_EQ(2, bo.batting_order[0], "slot 0 holds player 2");
+        ASSERT_EQ(0, bo.batting_order[2], "slot 2 holds player 0");
+
+        // Tap Continue button (center 960, 876) -> advances to BATTING_ORDER_2
+        PointerState tap_cont = make_click(960.0f, 876.0f, POINTER_KIND_TOUCH);
+        ASSERT_EQ(
+            MENU_STAGE_BATTING_ORDER_2,
+            (int)update_batting_order_menu(
+                &bo, &empty, &tap_cont, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 0, &setup
+            ),
+            "tapping Continue advances to BATTING_ORDER_2"
+        );
+    }
+
+    // 4. Help menu tabs & Back button
+    {
+        HelpMenuState help;
+        init_help_menu(&help);
+        UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1556.0f, 62.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
+        UiRect tab3 = ui_tab_strip_item_rect(&tabs, 3);
+        PointerState click_tab3 = make_click(tab3.x + tab3.w * 0.5f, tab3.y + tab3.h * 0.5f, POINTER_KIND_MOUSE);
+        ASSERT_EQ(MENU_STAGE_HELP, (int)update_help_menu(&help, &empty, &click_tab3), "clicking tab stays on Help");
+        ASSERT_EQ(3, help.page, "clicking tab 3 jumps straight to Pitching page");
+
+        UiRect back = ui_back_button_rect();
+        PointerState click_back = make_click(back.x + back.w * 0.5f, back.y + back.h * 0.5f, POINTER_KIND_TOUCH);
+        ASSERT_EQ(MENU_STAGE_FRONT, (int)update_help_menu(&help, &empty, &click_back), "Help Back returns to Front");
+    }
+
+    // 5. Hutunkeitto pointer grip (+) / Ready and choice click
+    {
+        HutunkeittoState hk;
+        GameSetup setup;
+        memset(&setup, 0, sizeof(setup));
+        unsigned int rng = 55u;
+        init_hutunkeitto_state(&hk);
+        for (int f = 0; f < 100 && hk.phase < HUTUNKEITTO_GRIP; f++) {
+            update_hutunkeitto_menu(&hk, &empty, NULL, CONTROL_PLAYER_1, CONTROL_AI, &setup, &rng);
+        }
+        ASSERT_EQ(HUTUNKEITTO_GRIP, (int)hk.phase, "hutunkeitto reaches grip phase");
+
+        // Hold '+' button for side 0 (cx=460 -> + at 586..674, y 266..334)
+        PointerState hold_plus = {
+            .active = 1,
+            .kind = POINTER_KIND_TOUCH,
+            .x = 630.0f,
+            .y = 300.0f,
+            .start_x = 630.0f,
+            .start_y = 300.0f,
+            .down = 1
+        };
+        update_hutunkeitto_menu(&hk, &empty, &hold_plus, CONTROL_PLAYER_1, CONTROL_AI, &setup, &rng);
+        ASSERT(hk.left_scale_count > 0, "holding '+' widens grip");
+
+        // Click Ready button (cx=460 -> Ready at 350..570, y 266..334)
+        PointerState click_ready = make_click(460.0f, 300.0f, POINTER_KIND_TOUCH);
+        update_hutunkeitto_menu(&hk, &empty, &click_ready, CONTROL_PLAYER_1, CONTROL_AI, &setup, &rng);
+        ASSERT_EQ(1, hk.left_ready, "tapping Ready locks grip");
+
+        // Winner choice: click Team 2 card (1140..1740, 294..382)
+        init_hutunkeitto_winner_choice(&hk, 0);
+        PointerState click_t2 = make_click(1440.0f, 338.0f, POINTER_KIND_TOUCH);
+        ASSERT_EQ(
+            MENU_STAGE_GO_TO_GAME,
+            (int)update_hutunkeitto_menu(&hk, &empty, &click_t2, CONTROL_PLAYER_1, CONTROL_AI, &setup, &rng),
+            "clicking Team 2 card launches game"
+        );
+        ASSERT_EQ(1, setup.plays_first, "clicking Team 2 card sets Team 2 to bat first");
+    }
+
+    // 6. Pause overlay direct pointer click
+    {
+        int pause_ptr = 0;
+        PointerState click_exit = make_click(960.0f, 444.0f, POINTER_KIND_MOUSE);
+        ASSERT_EQ(
+            PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&pause_ptr, &empty, &click_exit),
+            "clicking Main menu button on pause overlay exits"
+        );
+        PointerState click_resume = make_click(960.0f, 360.0f, POINTER_KIND_TOUCH);
+        ASSERT_EQ(
+            PAUSE_ACTION_RESUME, (int)update_pause_menu(&pause_ptr, &empty, &click_resume),
+            "tapping Resume button on pause overlay resumes"
+        );
+    }
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

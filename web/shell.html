@@ -215,6 +215,7 @@
                 var noDim = { up: false, down: false, left: false, right: false };
 
                 var view = {
+                    hidePad: false,
                     showPause: false,
                     pauseLabel: en ? "❚❚ Pause" : "❚❚ Tauko",
                     wakeLabel: en ? "Controls" : "Ohjain",
@@ -234,13 +235,16 @@
 
                 switch (ctx) {
                 case CTX.MENU:
+                    view.hidePad = true;
                     break;
                 case CTX.HUTUNKEITTO_GRIP:
+                    view.hidePad = true;
                     view.dpadDimmed = { up: false, down: false, left: true, right: true };
                     view.primaryLabel = en ? "Ready" : "Valmis";
                     view.secondaryHidden = true;
                     break;
                 case CTX.HUTUNKEITTO_CHOICE:
+                    view.hidePad = true;
                     view.dpadDimmed = { up: true, down: true, left: false, right: false };
                     view.primaryLabel = en ? "Confirm" : "Vahvista";
                     view.secondaryHidden = true;
@@ -287,11 +291,13 @@
                     view.secondaryHidden = true;
                     break;
                 case CTX.WATCHING:
+                    view.hidePad = true;
                     view.showPause = true;
                     view.watching = true;
                     view.secondaryHidden = true;
                     break;
                 case CTX.PAUSED:
+                    view.hidePad = true;
                     view.showPause = true;
                     view.primaryLabel = en ? "Select" : "Valitse";
                     view.secondaryLabel = en ? "Resume" : "Jatka";
@@ -330,6 +336,78 @@
             });
 
             applyUiState(CTX.MENU, 0);
+
+            // Normalized 2D pointer bridge (mouse + touch + wheel) directly on #canvas
+            var activeCanvasPointerId = null;
+
+            function pointerKindForEvent(e) {
+                return (e.pointerType === "touch") ? 2 : 1; // 2=TOUCH, 1=MOUSE
+            }
+
+            function canvasNormCoords(e) {
+                var rect = canvas.getBoundingClientRect();
+                if (!rect || rect.width <= 0 || rect.height <= 0) {
+                    return { x: 0, y: 0 };
+                }
+                return {
+                    x: (e.clientX - rect.left) / rect.width,
+                    y: (e.clientY - rect.top) / rect.height
+                };
+            }
+
+            canvas.addEventListener("pointerdown", function (e) {
+                if (e.pointerType === "mouse" && e.button !== 0) return;
+                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_press) return;
+                if (activeCanvasPointerId !== null && activeCanvasPointerId !== e.pointerId) return;
+                activeCanvasPointerId = e.pointerId;
+                if (canvas.setPointerCapture) {
+                    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                }
+                var pt = canvasNormCoords(e);
+                window.Module._pnb_wasm_pointer_press(pt.x, pt.y, pointerKindForEvent(e));
+            });
+
+            canvas.addEventListener("pointermove", function (e) {
+                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_move) return;
+                if (activeCanvasPointerId !== null && activeCanvasPointerId !== e.pointerId) return;
+                if (e.pointerType === "touch" && activeCanvasPointerId !== e.pointerId) return;
+                var pt = canvasNormCoords(e);
+                window.Module._pnb_wasm_pointer_move(pt.x, pt.y, pointerKindForEvent(e));
+            });
+
+            canvas.addEventListener("pointerup", function (e) {
+                if (activeCanvasPointerId !== e.pointerId) return;
+                activeCanvasPointerId = null;
+                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_release) return;
+                var pt = canvasNormCoords(e);
+                window.Module._pnb_wasm_pointer_release(pt.x, pt.y, pointerKindForEvent(e));
+            });
+
+            function cancelCanvasPointer(e) {
+                if (activeCanvasPointerId !== e.pointerId) return;
+                activeCanvasPointerId = null;
+                if (wasmReady && window.Module && window.Module._pnb_wasm_pointer_cancel) {
+                    window.Module._pnb_wasm_pointer_cancel();
+                }
+            }
+            canvas.addEventListener("pointercancel", cancelCanvasPointer);
+            canvas.addEventListener("lostpointercapture", cancelCanvasPointer);
+
+            canvas.addEventListener("pointerleave", function (e) {
+                if (e.pointerType !== "mouse" || activeCanvasPointerId !== null) return;
+                if (wasmReady && window.Module && window.Module._pnb_wasm_pointer_leave) {
+                    window.Module._pnb_wasm_pointer_leave();
+                }
+            });
+
+            canvas.addEventListener("wheel", function (e) {
+                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_scroll) return;
+                e.preventDefault();
+                var delta = e.deltaY;
+                if (e.deltaMode === 1) delta *= 32;
+                else if (e.deltaMode === 2) delta *= 400;
+                window.Module._pnb_wasm_pointer_scroll(delta);
+            }, { passive: false });
 
             document.getElementById("reload-btn").addEventListener("click", function () {
                 window.location.reload();

@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include "i18n.h"
 #include "key_states.h"
+#include "pointer_state.h"
 #include "tick_outputs.h"
 #include "team_data.h"
 #include "render.h"
@@ -16,14 +17,15 @@ void game_over_format_headline(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, Language lang, char* out, size_t out_size
 );
 
-// Updates the game over menu. Any human pad can dismiss the result screen,
+// Updates the game over menu. Any human pad or pointer click can dismiss the result screen,
 // independent of team control — so an AI-vs-AI game a human is watching is not
 // trapped here.
-MenuStage update_game_over_menu(const GameConclusion* conclusion, const KeyStates* keyStates);
+MenuStage
+update_game_over_menu(const GameConclusion* conclusion, const KeyStates* keyStates, const PointerState* pointer);
 
 void draw_game_over_menu(
-    const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const RenderState* rs,
-    ResourceManager* rm
+    const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
+    const RenderState* rs, ResourceManager* rm
 );
 
 #endif /* GAME_OVER_MENU_H */

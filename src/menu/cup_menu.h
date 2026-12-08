@@ -4,6 +4,7 @@
 #include "menu_types.h"
 #include "render.h"
 #include "key_states.h"
+#include "pointer_state.h"
 #include "session.h"
 #include "team_data.h"
 #include "cup.h"
@@ -24,13 +25,13 @@ void init_cup_menu(CupMenuState* cupMenuState, const StateInfo* stateInfo);
 void open_cup_ongoing_menu(CupMenuState* cupMenuState, const Cup* cup);
 
 MenuStage update_cup_menu(
-    CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates, CupMenuOutput* output,
-    unsigned int* rng_seed
+    CupMenuState* cupMenuState, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
+    CupMenuOutput* output, unsigned int* rng_seed
 );
 
 void draw_cup_menu(
-    const CupMenuState* cupMenuState, const Cup* cup, const TeamData* team_data, int num_teams, const RenderState* rs,
-    ResourceManager* rm
+    const CupMenuState* cupMenuState, const Cup* cup, const TeamData* team_data, int num_teams,
+    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 );
 
 #endif /* CUP_MENU_H */

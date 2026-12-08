@@ -178,4 +178,9 @@ int test_input_profile_pads_and_localized_labels(void);
 int test_platform_save_path_bounds(void);
 int test_load_obj_formats_and_error_paths(void);
 
+// Normalized 2D pointer, scissor projection, and pure UI layout/scroll/tab widgets (core/pointer.c, ui/ui_layout.c)
+int test_render_surface_to_virtual_and_scissor_roundtrip(void);
+int test_pointer_latching_drag_slop_and_focus_reset(void);
+int test_ui_button_scroll_list_and_tab_strip(void);
+
 #endif /* ALL_UNIT_H */

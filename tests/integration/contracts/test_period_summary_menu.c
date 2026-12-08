@@ -39,7 +39,7 @@ int test_period_summary_menu_transitions(void)
     menuInfo.mode = MENU_ENTRY_INTER_PERIOD;
     st->change_screen = 1;
 
-    update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "INTER_PERIOD opens period summary first");
     ASSERT_EQ(MENU_ENTRY_INTER_PERIOD, (int)menuData.period_summary.entry_mode, "summary records INTER_PERIOD mode");
     ASSERT_EQ(3, menuData.period_summary.period0_runs[0], "summary snapshots team 0 period 1 runs");
@@ -48,12 +48,12 @@ int test_period_summary_menu_transitions(void)
     ASSERT_EQ(1, menuData.period_summary.team_ids[1], "summary snapshots team 1 roster index");
 
     // Without KEY_2, stays on summary screen
-    update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "summary holds until KEY_2 is released");
 
     // Releasing KEY_2 advances to batting order 1
     keys.released[0][KEY_2] = 1;
-    update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menuData.stage, "KEY_2 advances INTER_PERIOD to batting order 1");
     ASSERT_EQ(0, menuData.batting_order.team_index, "batting order 1 targets team 0");
     ASSERT_EQ(1, menuData.pending_game_setup.team2, "pending setup carries team 1 index for batting order 2");
@@ -65,12 +65,12 @@ int test_period_summary_menu_transitions(void)
     menuInfo.mode = MENU_ENTRY_SUPER_INNING;
     st->change_screen = 1;
 
-    update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "SUPER_INNING opens period summary first");
     ASSERT_EQ(2, menuData.period_summary.period1_runs[1], "summary snapshots period 2 runs");
 
     keys.released[1][KEY_2] = 1; // Pad 2 can also dismiss
-    update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menuData.stage, "KEY_2 advances SUPER_INNING to batting order 1");
 
     // 3. HOMERUN_CONTEST (period 4: 10 picks; extra rounds period 5 & 6: 6 picks) -> MENU_STAGE_HOMERUN_CONTEST_1
@@ -83,12 +83,12 @@ int test_period_summary_menu_transitions(void)
         menuInfo.mode = MENU_ENTRY_HOMERUN_CONTEST;
         st->change_screen = 1;
 
-        update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
         ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "HOMERUN_CONTEST opens period summary first");
         ASSERT_EQ(contest_periods[c], menuData.period_summary.period, "summary records contest period");
 
         keys.released[0][KEY_2] = 1;
-        update_main_menu(st, &menuData, &menuInfo, &keys, &rng_seed);
+        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, &rng_seed);
         ASSERT_EQ(
             MENU_STAGE_HOMERUN_CONTEST_1, (int)menuData.stage,
             "KEY_2 advances HOMERUN_CONTEST to homerun contest setup 1"

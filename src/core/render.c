@@ -95,6 +95,19 @@ void begin_2d_render(const RenderState* rs)
     (void)rs;
 }
 
+void render_set_scissor_2d(const RenderState* rs, float x, float y, float width, float height)
+{
+    (void)rs;
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
+}
+
+void render_clear_scissor_2d(void)
+{
+}
+
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height)
 {
     (void)texture;
@@ -238,6 +251,7 @@ typedef struct {
     GLuint bound_texture;
     int depth_write_enabled;
     int blend_enabled;
+    int scissor_enabled;
     int last_shading;
     ViewportRect viewport;
 
@@ -681,6 +695,10 @@ void render_begin_frame(const RenderState* rs)
 {
     if (!rb.initialized) return;
     flush_2d_batch();
+    if (rb.scissor_enabled) {
+        glDisable(GL_SCISSOR_TEST);
+        rb.scissor_enabled = 0;
+    }
 
     // Ensure depth writes are enabled before clearing, and clear the whole framebuffer so
     // letterbox/pillarbox bars outside the 16:9 viewport remain solid black after any resize.
@@ -699,6 +717,10 @@ void render_end_frame(void)
 {
     if (!rb.initialized) return;
     flush_2d_batch();
+    if (rb.scissor_enabled) {
+        glDisable(GL_SCISSOR_TEST);
+        rb.scissor_enabled = 0;
+    }
 }
 
 void render_clear_depth(void)
@@ -843,6 +865,10 @@ void begin_3d_render(const RenderState* rs)
 {
     if (!rb.initialized) return;
     flush_2d_batch();
+    if (rb.scissor_enabled) {
+        glDisable(GL_SCISSOR_TEST);
+        rb.scissor_enabled = 0;
+    }
     apply_viewport(rs);
 
     if (rb.active_pass != PASS_3D) {
@@ -966,6 +992,31 @@ void begin_2d_render(const RenderState* rs)
         flush_2d_batch();
         glUniformMatrix4fv(rb.u2d_proj, 1, GL_FALSE, rb.proj_2d.m);
         rb.proj_2d_dirty = 0;
+    }
+}
+
+void render_set_scissor_2d(const RenderState* rs, float x, float y, float width, float height)
+{
+    if (!rb.initialized || rs == NULL) return;
+    flush_2d_batch();
+    ViewportRect sc = render_virtual_to_scissor(
+        x, y, width, height, rs->framebuffer_width, rs->framebuffer_height, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT,
+        MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO
+    );
+    if (!rb.scissor_enabled) {
+        glEnable(GL_SCISSOR_TEST);
+        rb.scissor_enabled = 1;
+    }
+    glScissor(sc.x, sc.y, sc.width, sc.height);
+}
+
+void render_clear_scissor_2d(void)
+{
+    if (!rb.initialized) return;
+    flush_2d_batch();
+    if (rb.scissor_enabled) {
+        glDisable(GL_SCISSOR_TEST);
+        rb.scissor_enabled = 0;
     }
 }
 

@@ -11,6 +11,8 @@
 #include "menu_types.h"
 #include "resource_manager.h"
 #include "menu_helpers.h"
+#include "ui_draw.h"
+#include "ui_layout.h"
 #include "version.h"
 
 enum {
@@ -22,30 +24,57 @@ enum {
     FRONT_ITEM_COUNT = 5
 };
 
+static UiRect front_menu_item_rect(int index)
+{
+    const float btn_w = 500.0f;
+    const float btn_h = 74.0f;
+    const float spacing = 92.0f;
+    const float start_y = 356.0f;
+    return (UiRect){((float)VIRTUAL_WIDTH - btn_w) * 0.5f, start_y + (float)index * spacing, btn_w, btn_h};
+}
+
+static MenuStage activate_front_item(int index)
+{
+    switch (index) {
+    case FRONT_ITEM_PLAY:
+        return MENU_STAGE_TEAM_SELECTION;
+    case FRONT_ITEM_CUP:
+        return MENU_STAGE_CUP;
+    case FRONT_ITEM_HELP:
+        return MENU_STAGE_HELP;
+    case FRONT_ITEM_LANGUAGE:
+        i18n_toggle_language();
+        return MENU_STAGE_FRONT;
+    case FRONT_ITEM_QUIT:
+        return MENU_STAGE_QUIT;
+    default:
+        return MENU_STAGE_FRONT;
+    }
+}
+
 void init_front_menu_state(FrontMenuState* state)
 {
     state->pointer = 0;
     state->rem = FRONT_ITEM_COUNT;
 }
 
-MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates)
+MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
 {
-    if (keyStates->released[0][KEY_2]) {
-        switch (state->pointer) {
-        case FRONT_ITEM_PLAY:
-            return MENU_STAGE_TEAM_SELECTION;
-        case FRONT_ITEM_CUP:
-            return MENU_STAGE_CUP;
-        case FRONT_ITEM_HELP:
-            return MENU_STAGE_HELP;
-        case FRONT_ITEM_LANGUAGE:
-            i18n_toggle_language();
-            break;
-        case FRONT_ITEM_QUIT:
-            return MENU_STAGE_QUIT;
-        default:
-            break;
+    if (pointer && pointer->active) {
+        for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+            UiButtonResult res = ui_button_interact(front_menu_item_rect(i), pointer, 1);
+            if (res.hovered && pointer->moved) {
+                state->pointer = i;
+            }
+            if (res.clicked) {
+                state->pointer = i;
+                return activate_front_item(i);
+            }
         }
+    }
+
+    if (keyStates->released[0][KEY_2]) {
+        return activate_front_item(state->pointer);
     } else if (state->pointer == FRONT_ITEM_LANGUAGE &&
                (keyStates->released[0][KEY_LEFT] || keyStates->released[0][KEY_RIGHT])) {
         i18n_toggle_language();
@@ -57,13 +86,13 @@ MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates)
     return MENU_STAGE_FRONT;
 }
 
-void draw_front_menu(const FrontMenuState* state, const RenderState* rs, ResourceManager* rm)
+void draw_front_menu(
+    const FrontMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+)
 {
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
-    const float menu_start_y = VIRTUAL_HEIGHT * 0.36f;
-    const float menu_spacing = VIRTUAL_HEIGHT * 0.09f;
     const float title_fontsize = 110.0f;
-    const float menu_fontsize = 52.0f;
+    const float menu_fontsize = 44.0f;
     const float hint_fontsize = 28.0f;
 
     begin_2d_render(rs);
@@ -93,29 +122,31 @@ void draw_front_menu(const FrontMenuState* state, const RenderState* rs, Resourc
         i18n_get(STR_MENU_LANGUAGE), i18n_get(STR_MENU_QUIT),
     };
 
-    float max_width = 0.0f;
     for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
-        draw_text_2d(items[i], center_x, menu_start_y + (float)i * menu_spacing, menu_fontsize, TEXT_ALIGN_CENTER);
-        float w = get_text_width_2d(items[i], (unsigned int)strlen(items[i]), menu_fontsize);
-        if (w > max_width) max_width = w;
+        UiButtonStyle style = (state->pointer == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
+        ui_draw_button(front_menu_item_rect(i), items[i], menu_fontsize, style, state->pointer == i, 1, pointer);
     }
 
-    float arrow_size = 70.0f;
-    float arrow_x = center_x + max_width * 0.5f + 30.0f;
-    float arrow_y = menu_start_y + ((float)state->pointer * menu_spacing) - (arrow_size - menu_fontsize) * 0.5f;
-    draw_menu_arrow_2d(rm, arrow_x, arrow_y, arrow_size);
-
-    const KeyBindings* bindings = key_config_get_active();
     const InputProfile* profile = input_profile_get_active();
-    const Language lang = i18n_get_language();
-    char dir_buf[64];
-    char hint[160];
-    input_profile_format_directions(profile, bindings, 0, lang, 1, dir_buf, sizeof(dir_buf));
-    snprintf(
-        hint, sizeof(hint), i18n_get(STR_FRONT_MENU_KEY_HINT_FMT), dir_buf,
-        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
-    );
-    draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 160.0f, hint_fontsize, TEXT_ALIGN_CENTER);
+    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
+        draw_text_2d_fit(
+            i18n_get(STR_UI_TOUCH_TAP_HINT), center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 240.0f, hint_fontsize,
+            TEXT_ALIGN_CENTER
+        );
+    } else {
+        const KeyBindings* bindings = key_config_get_active();
+        const Language lang = i18n_get_language();
+        char dir_buf[64];
+        char hint[160];
+        input_profile_format_directions(profile, bindings, 0, lang, 1, dir_buf, sizeof(dir_buf));
+        snprintf(
+            hint, sizeof(hint), i18n_get(STR_FRONT_MENU_KEY_HINT_FMT), dir_buf,
+            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
+        );
+        draw_text_2d_fit(
+            hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 240.0f, hint_fontsize, TEXT_ALIGN_CENTER
+        );
+    }
 
     const char* version_label = "v" PNB_VERSION;
     float ver_w = get_text_width_2d(version_label, (unsigned int)strlen(version_label), hint_fontsize);

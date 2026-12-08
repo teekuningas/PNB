@@ -15,6 +15,7 @@
 #include "loading_screen_menu.h"
 #include "main_menu.h"
 #include "platform.h"
+#include "pointer.h"
 #include "rules_pure/player_utils.h"
 #include "sound.h"
 #include "state_validator.h"
@@ -122,6 +123,7 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         printf("Could not init input. Exiting.\n");
         return -1;
     }
+    pointer_reset(&app->pointer_state);
     if (init_sound(app->state_info.sound_enabled) != 0) {
         printf("Warning: sound system unavailable; continuing without audio.\n");
         app->state_info.sound_enabled = 0;
@@ -172,6 +174,7 @@ void app_on_resize(AppContext* app, int fb_width, int fb_height)
 void app_on_focus_lost(AppContext* app)
 {
     reset_input_state(&app->key_states);
+    pointer_reset(&app->pointer_state);
 }
 
 AppUiContext app_get_ui_context(const AppContext* app)
@@ -298,16 +301,20 @@ int app_shutdown(AppContext* app)
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
     if (poll_input != NULL) {
-        poll_input(&app->key_states, user_data);
+        poll_input(&app->key_states, &app->pointer_state, user_data);
     }
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
-        update_game_screen(&app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info);
+        update_game_screen(
+            &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
+        );
         break;
     case SCREEN_MAIN_MENU:
-        update_main_menu(&app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->rng_seed);
+        update_main_menu(
+            &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &app->rng_seed
+        );
         break;
     default:
         return 1;
@@ -330,13 +337,13 @@ static void app_draw(AppContext* app, double alpha)
             .players = &app->players,
             .paused = app->state_info.paused,
         };
-        draw_game_screen(&scene, &app->hud, &app->camera, alpha, &app->render_state);
+        draw_game_screen(&scene, &app->hud, &app->camera, alpha, &app->pointer_state, &app->render_state);
         break;
     }
     case SCREEN_MAIN_MENU:
         draw_main_menu(
             &app->menu_data, app->state_info.team_data, app->state_info.num_teams, app->state_info.cup,
-            app->state_info.game_conclusion, app->resource_manager, &app->render_state
+            app->state_info.game_conclusion, &app->pointer_state, app->resource_manager, &app->render_state
         );
         break;
     case SCREEN_LOADING:

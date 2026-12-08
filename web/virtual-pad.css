@@ -647,3 +647,67 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
 .vp-stage[data-watching="true"] .vp-right-zone {
     opacity: 0.25;
 }
+
+/* Native touch menus: hide virtual gamepad zones so the canvas fills the screen cleanly */
+html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-left-zone,
+html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-right-zone {
+    display: none;
+}
+
+html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-stage {
+    display: grid;
+    align-items: stretch;
+    justify-items: stretch;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+        "uleft  uright"
+        "canvas canvas";
+    background: var(--vp-deck-bg);
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+}
+
+html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-util-left {
+    grid-area: uleft;
+    min-height: 44px;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 6px 8px 6px max(12px, env(safe-area-inset-left));
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-util-right {
+    grid-area: uright;
+    min-height: 44px;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 6px max(12px, env(safe-area-inset-right)) 6px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-canvas-wrap {
+    container-type: size;
+    max-height: none;
+    height: 100%;
+    border: none;
+    overflow: hidden;
+}
+
+@media (orientation: portrait) {
+    html[data-vp-active="true"][data-vp-pad-hidden="true"] #canvas {
+        aspect-ratio: var(--vp-touch-aspect, var(--vp-canvas-aspect));
+        width: min(100cqw, calc(100cqh * var(--vp-touch-aspect-num, var(--vp-aspect-num, 1.777778))));
+        height: min(100cqh, calc(100cqw / var(--vp-touch-aspect-num, var(--vp-aspect-num, 1.777778))));
+    }
+}
+
+@media (orientation: landscape) {
+    html[data-vp-active="true"][data-vp-pad-hidden="true"] #canvas {
+        aspect-ratio: var(--vp-canvas-aspect);
+        width: min(100cqw, calc(100cqh * var(--vp-aspect-num, 1.777778)));
+        height: min(100cqh, calc(100cqw / var(--vp-aspect-num, 1.777778)));
+    }
+}

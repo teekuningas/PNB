@@ -43,7 +43,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
     static PlayerView player_views[SCREEN_TEST_FRAMES];
     HomeRunView views[SCREEN_TEST_FRAMES];
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
-        update_game_screen(screened->state, &hud, &camera, &players, &screened->menu);
+        update_game_screen(screened->state, &hud, &camera, &players, &screened->menu, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
         views[frame] = camera.home_run;

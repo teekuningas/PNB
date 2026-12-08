@@ -161,7 +161,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     MenuInfo menu = {0};
 
     st->change_screen = 1;
-    update_game_screen(st, &hud, &camera, &players, &menu);
+    update_game_screen(st, &hud, &camera, &players, &menu, NULL);
 
     ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "screen entry resets pitch widget");
     ASSERT_EQ(SWING_BEAT_POWER, st->client_input->swing_widget.beat, "screen entry resets swing widget");
@@ -181,12 +181,12 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     st->match->catching_action.kind = CATCHING_ACTION_THROWING;
     st->match->catching_action.as.throw.target = BASE_FIRST;
     st->client_input->throw_widget.meter = (InputWidget){.mode = WIDGET_CHARGE, .counter = 25, .counter_max = 100};
-    update_game_screen(st, &hud, &camera, &players, &menu);
+    update_game_screen(st, &hud, &camera, &players, &menu, NULL);
     ASSERT_FLOAT_EQ(0.0f, hud.prev_catching_meter, 1e-5f, "prev_catching_meter holds prior tick value");
     ASSERT_FLOAT_EQ(0.25f, hud.curr_catching_meter, 1e-5f, "curr_catching_meter captures current tick value");
 
     st->client_input->throw_widget.meter.counter = 50;
-    update_game_screen(st, &hud, &camera, &players, &menu);
+    update_game_screen(st, &hud, &camera, &players, &menu, NULL);
     ASSERT_FLOAT_EQ(0.25f, hud.prev_catching_meter, 1e-5f, "next tick shifts previous curr into prev");
     ASSERT_FLOAT_EQ(0.50f, hud.curr_catching_meter, 1e-5f, "next tick samples updated curr");
 

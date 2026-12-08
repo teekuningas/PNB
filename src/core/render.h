@@ -71,6 +71,8 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
 
 // 2D pass (virtual 1920x1080 coordinates, top-left origin, Y down).
 void begin_2d_render(const RenderState* rs);
+void render_set_scissor_2d(const RenderState* rs, float x, float y, float width, float height);
+void render_clear_scissor_2d(void);
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height);
 void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a);
 void render_draw_font_quads_2d(

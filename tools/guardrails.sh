@@ -104,7 +104,7 @@ ratchet "other -Wall/-Wextra warnings" "$other_warnings" 0
 #     file is held to the engine's standard unless it is deliberately named here.
 # ---------------------------------------------------------------------------
 NOT_ENGINE="src/game/action_invocations.c src/game/game_frame.c src/game/game_screen.c src/game/game_setup.c src/game/ball.c src/game/player.c src/game/immutable_world.c src/game/home_run_view.c src/game/player_view.c"
-FORBIDDEN_TO_ENGINE='/(client_input|ai_memory|session|menu_types|render|display|key_states|home_run_view|player_view)\.h$'
+FORBIDDEN_TO_ENGINE='/(client_input|ai_memory|session|menu_types|render|display|key_states|pointer_state|ui_layout|ui_draw|home_run_view|player_view)\.h$'
 engine_files=$(find src/game src/physics -name '*.c' -not -path 'src/game/ai/*' -not -path 'src/game/ai_pure/*' | sort)
 engine_leaks=0
 for f in $engine_files; do

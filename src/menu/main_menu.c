@@ -21,6 +21,7 @@
 #include "cup_menu.h"
 #include "cup.h"
 #include "input.h"
+#include "pointer.h"
 #include "player_utils.h"
 
 // §11: the match opens with a hutunkeitto toss; before a super inning its winner chooses the batting
@@ -45,7 +46,8 @@ int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 }
 
 void update_main_menu(
-    StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, unsigned int* rng_seed
+    StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, PointerState* pointer,
+    unsigned int* rng_seed
 )
 {
     MenuStage next_stage;
@@ -70,14 +72,15 @@ void update_main_menu(
         if (menuInfo->mode != MENU_ENTRY_GAME_OVER) {
             stateInfo->play_sound_effect = SOUND_MENU;
         }
-        // Swallow any key edge from the tick that triggered the screen transition so Period Summary
+        // Swallow any key/pointer edge from the tick that triggered the screen transition so Period Summary
         // and Game Over are never dismissed before rendering a single frame.
         clear_released_keys(keyStates);
+        pointer_clear_edges(pointer);
         return;
     }
     switch (menuData->stage) {
     case MENU_STAGE_FRONT: {
-        next_stage = update_front_menu(&menuData->front_menu, keyStates);
+        next_stage = update_front_menu(&menuData->front_menu, keyStates, pointer);
         if (next_stage == MENU_STAGE_CUP) {
             init_cup_menu(&menuData->cup_menu, stateInfo);
         } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
@@ -92,7 +95,8 @@ void update_main_menu(
         break;
     }
     case MENU_STAGE_TEAM_SELECTION: {
-        next_stage = update_team_selection_menu(&menuData->team_selection, keyStates, &menuData->pending_game_setup);
+        next_stage =
+            update_team_selection_menu(&menuData->team_selection, keyStates, pointer, &menuData->pending_game_setup);
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
                 init_batting_order_state(
@@ -109,7 +113,7 @@ void update_main_menu(
     }
     case MENU_STAGE_BATTING_ORDER_1: {
         next_stage = update_batting_order_menu(
-            &menuData->batting_order, keyStates, menuData->stage, menuInfo->mode,
+            &menuData->batting_order, keyStates, pointer, menuData->stage, menuInfo->mode,
             stateInfo->rules->scoreboard.is_cup_game, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
@@ -135,7 +139,7 @@ void update_main_menu(
     }
     case MENU_STAGE_BATTING_ORDER_2: {
         next_stage = update_batting_order_menu(
-            &menuData->batting_order, keyStates, menuData->stage, menuInfo->mode,
+            &menuData->batting_order, keyStates, pointer, menuData->stage, menuInfo->mode,
             stateInfo->rules->scoreboard.is_cup_game, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
@@ -168,7 +172,7 @@ void update_main_menu(
     }
     case MENU_STAGE_HUTUNKEITTO: {
         next_stage = update_hutunkeitto_menu(
-            &menuData->hutunkeitto, keyStates, menuData->pending_game_setup.team1_control,
+            &menuData->hutunkeitto, keyStates, pointer, menuData->pending_game_setup.team1_control,
             menuData->pending_game_setup.team2_control, &menuData->pending_game_setup, rng_seed
         );
         if (next_stage != menuData->stage) {
@@ -187,7 +191,7 @@ void update_main_menu(
         break;
     }
     case MENU_STAGE_PERIOD_SUMMARY: {
-        next_stage = update_period_summary_menu(&menuData->period_summary, keyStates);
+        next_stage = update_period_summary_menu(&menuData->period_summary, keyStates, pointer);
         if (next_stage != menuData->stage) {
             const Scoreboard* sb = &stateInfo->rules->scoreboard;
             int team1_index = sb->teams[0].value - 1;
@@ -218,7 +222,7 @@ void update_main_menu(
         break;
     }
     case MENU_STAGE_GAME_OVER: {
-        next_stage = update_game_over_menu(stateInfo->game_conclusion, keyStates);
+        next_stage = update_game_over_menu(stateInfo->game_conclusion, keyStates, pointer);
         if (next_stage != menuData->stage) {
             stateInfo->play_sound_effect = SOUND_MENU;
             menuInfo->mode = MENU_ENTRY_NORMAL;
@@ -250,7 +254,8 @@ void update_main_menu(
     }
     case MENU_STAGE_HOMERUN_CONTEST_1: {
         next_stage = update_homerun_contest_menu(
-            &menuData->homerun1, keyStates, menuData->stage, &menuData->pending_game_setup, stateInfo->team_data
+            &menuData->homerun1, keyStates, pointer, menuData->stage, &menuData->pending_game_setup,
+            stateInfo->team_data
         );
         if (next_stage != menuData->stage) {
             menuData->stage = next_stage;
@@ -259,7 +264,8 @@ void update_main_menu(
     }
     case MENU_STAGE_HOMERUN_CONTEST_2: {
         next_stage = update_homerun_contest_menu(
-            &menuData->homerun2, keyStates, menuData->stage, &menuData->pending_game_setup, stateInfo->team_data
+            &menuData->homerun2, keyStates, pointer, menuData->stage, &menuData->pending_game_setup,
+            stateInfo->team_data
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_GO_TO_GAME) {
@@ -273,7 +279,7 @@ void update_main_menu(
     }
     case MENU_STAGE_CUP: {
         CupMenuOutput cup_output;
-        next_stage = update_cup_menu(&menuData->cup_menu, stateInfo, keyStates, &cup_output, rng_seed);
+        next_stage = update_cup_menu(&menuData->cup_menu, stateInfo, keyStates, pointer, &cup_output, rng_seed);
         if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
             menuData->pending_game_setup.team1 = cup_output.team1;
             menuData->pending_game_setup.team2 = cup_output.team2;
@@ -294,7 +300,7 @@ void update_main_menu(
         break;
     }
     case MENU_STAGE_HELP: {
-        next_stage = update_help_menu(&menuData->help_menu, keyStates);
+        next_stage = update_help_menu(&menuData->help_menu, keyStates, pointer);
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_FRONT) {
                 init_front_menu_state(&menuData->front_menu);
@@ -308,11 +314,12 @@ void update_main_menu(
         break;
     }
     clear_released_keys(keyStates);
+    pointer_clear_edges(pointer);
 }
 
 void draw_main_menu(
     const MenuData* menuData, const TeamData* team_data, int num_teams, const Cup* cup,
-    const GameConclusion* conclusion, ResourceManager* rm, const RenderState* rs
+    const GameConclusion* conclusion, const PointerState* pointer, ResourceManager* rm, const RenderState* rs
 )
 {
     const MatchTeams teams = {
@@ -320,38 +327,38 @@ void draw_main_menu(
     };
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
-        draw_front_menu(&menuData->front_menu, rs, rm);
+        draw_front_menu(&menuData->front_menu, pointer, rs, rm);
         break;
     case MENU_STAGE_HELP:
-        draw_help_menu(&menuData->help_menu, rs, rm);
+        draw_help_menu(&menuData->help_menu, pointer, rs, rm);
         break;
     case MENU_STAGE_BATTING_ORDER_1:
     case MENU_STAGE_BATTING_ORDER_2:
-        draw_batting_order_menu(&menuData->batting_order, menuData->stage, &teams, rs, rm);
+        draw_batting_order_menu(&menuData->batting_order, menuData->stage, &teams, pointer, rs, rm);
         break;
     case MENU_STAGE_TEAM_SELECTION:
-        draw_team_selection_menu(&menuData->team_selection, team_data, rs, rm);
+        draw_team_selection_menu(&menuData->team_selection, team_data, pointer, rs, rm);
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
             &menuData->hutunkeitto, &teams, menuData->pending_game_setup.team1_control,
-            menuData->pending_game_setup.team2_control, rs, rm
+            menuData->pending_game_setup.team2_control, pointer, rs, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
-        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, rs, rm);
+        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, pointer, rs, rm);
         break;
     case MENU_STAGE_GAME_OVER:
-        draw_game_over_menu(conclusion, team_data, num_teams, rs, rm);
+        draw_game_over_menu(conclusion, team_data, num_teams, pointer, rs, rm);
         break;
     case MENU_STAGE_HOMERUN_CONTEST_1:
-        draw_homerun_contest_menu(&menuData->homerun1, 0, &teams, rs, rm);
+        draw_homerun_contest_menu(&menuData->homerun1, 0, &teams, pointer, rs, rm);
         break;
     case MENU_STAGE_HOMERUN_CONTEST_2:
-        draw_homerun_contest_menu(&menuData->homerun2, 1, &teams, rs, rm);
+        draw_homerun_contest_menu(&menuData->homerun2, 1, &teams, pointer, rs, rm);
         break;
     case MENU_STAGE_CUP:
-        draw_cup_menu(&menuData->cup_menu, cup, team_data, num_teams, rs, rm);
+        draw_cup_menu(&menuData->cup_menu, cup, team_data, num_teams, pointer, rs, rm);
         break;
     case MENU_STAGE_GO_TO_GAME:
     case MENU_STAGE_QUIT:

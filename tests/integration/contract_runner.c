@@ -197,6 +197,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner);
     RUN_TEST(test_team_selection_single_pad_profile_and_live_switch);
     RUN_TEST(test_app_get_ui_context_covers_all_phases);
+    RUN_TEST(test_menus_pointer_click_hover_scroll_and_pause_overlay);
 }
 
 int main(int argc, char* argv[])

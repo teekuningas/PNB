@@ -2,6 +2,7 @@
 #define GAME_SCREEN_H
 
 #include "field.h"
+#include "pointer_state.h"
 #include "render.h"
 #include "tick_outputs.h"
 #include "team_data.h"
@@ -84,13 +85,15 @@ HudFigures hud_figures(const SceneView* scene);
 
 int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, ResourceManager* rm);
 void update_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
+    PointerState* pointer
 );
 void draw_game_screen(
-    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
+    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const PointerState* pointer,
+    const RenderState* rs
 );
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
-PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates);
+PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates, const PointerState* mouse);
 
 // The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
 // is shown and consumed.

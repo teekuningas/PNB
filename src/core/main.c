@@ -14,10 +14,12 @@
 #include "input.h"
 #include "key_config.h"
 #include "platform.h"
+#include "pointer.h"
 #include "render.h"
 #include "version.h"
 
 static AppContext app_context;
+static PointerInputBuffer glfw_pointer_buf;
 
 static int physical_key_to_glfw(PhysicalKey key)
 {
@@ -110,11 +112,66 @@ static void on_window_focus(GLFWwindow* window, int focused)
 {
     (void)window;
     if (focused == GLFW_FALSE) {
+        pointer_buffer_reset(&glfw_pointer_buf);
         app_on_focus_lost(&app_context);
     }
 }
 
-static void poll_glfw_input(KeyStates* key_states, void* user_data)
+static int glfw_cursor_norm(GLFWwindow* window, double xpos, double ypos, float* out_nx, float* out_ny)
+{
+    int win_w = 0;
+    int win_h = 0;
+    glfwGetWindowSize(window, &win_w, &win_h);
+    if (win_w <= 0 || win_h <= 0) return 0;
+    *out_nx = (float)(xpos / (double)win_w);
+    *out_ny = (float)(ypos / (double)win_h);
+    return 1;
+}
+
+static void on_cursor_pos(GLFWwindow* window, double xpos, double ypos)
+{
+    float nx = 0.0f;
+    float ny = 0.0f;
+    if (glfw_cursor_norm(window, xpos, ypos, &nx, &ny)) {
+        pointer_buffer_move(&glfw_pointer_buf, nx, ny, POINTER_KIND_MOUSE);
+    }
+}
+
+static void on_cursor_enter(GLFWwindow* window, int entered)
+{
+    (void)window;
+    if (!entered) {
+        pointer_buffer_leave(&glfw_pointer_buf);
+    }
+}
+
+static void on_mouse_button(GLFWwindow* window, int button, int action, int mods)
+{
+    (void)mods;
+    if (button != GLFW_MOUSE_BUTTON_LEFT) return;
+
+    double xpos = 0.0;
+    double ypos = 0.0;
+    glfwGetCursorPos(window, &xpos, &ypos);
+    float nx = 0.0f;
+    float ny = 0.0f;
+    if (!glfw_cursor_norm(window, xpos, ypos, &nx, &ny)) return;
+
+    if (action == GLFW_PRESS) {
+        pointer_buffer_press(&glfw_pointer_buf, nx, ny, POINTER_KIND_MOUSE);
+    } else if (action == GLFW_RELEASE) {
+        pointer_buffer_release(&glfw_pointer_buf, nx, ny, POINTER_KIND_MOUSE);
+    }
+}
+
+static void on_scroll(GLFWwindow* window, double xoffset, double yoffset)
+{
+    (void)window;
+    (void)xoffset;
+    pointer_buffer_scroll(&glfw_pointer_buf, (float)(-yoffset * 96.0));
+}
+
+static void poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, void* user_data)
 {
     GLFWwindow* window = user_data;
     const KeyBindings* bindings = key_config_get_active();
@@ -134,6 +191,10 @@ static void poll_glfw_input(KeyStates* key_states, void* user_data)
     sample_glfw_key(window, bindings->pause, phys_down);
 
     update_input(key_states, phys_down);
+    pointer_update(
+        pointer_state, &glfw_pointer_buf, app_context.render_state.framebuffer_width,
+        app_context.render_state.framebuffer_height
+    );
 }
 
 static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refresh_rate)
@@ -182,6 +243,11 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, int* out
     glfwGetFramebufferSize(window, out_fb_w, out_fb_h);
     glfwSetFramebufferSizeCallback(window, on_framebuffer_size);
     glfwSetWindowFocusCallback(window, on_window_focus);
+    glfwSetCursorPosCallback(window, on_cursor_pos);
+    glfwSetCursorEnterCallback(window, on_cursor_enter);
+    glfwSetMouseButtonCallback(window, on_mouse_button);
+    glfwSetScrollCallback(window, on_scroll);
+    pointer_buffer_reset(&glfw_pointer_buf);
 
     if (render_init() != 0) {
         fprintf(stderr, "Failed to initialize render backend\n");

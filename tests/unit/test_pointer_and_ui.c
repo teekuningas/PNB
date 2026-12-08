@@ -1,0 +1,304 @@
+#include "test_helpers.h"
+#include "all_unit.h"
+#include "display.h"
+#include "mat4.h"
+#include "pointer.h"
+#include "ui_layout.h"
+
+#include <math.h>
+#include <string.h>
+
+#define ASSERT_NEAR(expected, actual, tol, msg)                                                                        \
+    do {                                                                                                               \
+        float _e = (expected);                                                                                         \
+        float _a = (actual);                                                                                           \
+        if (fabsf(_e - _a) > (tol)) {                                                                                  \
+            printf("  FAIL: %s (expected %.4f, got %.4f)\n", (msg), _e, _a);                                           \
+            return TEST_FAILED;                                                                                        \
+        }                                                                                                              \
+    } while (0)
+
+int test_render_surface_to_virtual_and_scissor_roundtrip(void)
+{
+    float vx = 0.0f;
+    float vy = 0.0f;
+
+    // 16:9 exact (1920x1080)
+    ASSERT_EQ(
+        1,
+        render_surface_to_virtual_2d(
+            0.5f, 0.5f, 1920, 1080, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+            PERSPECTIVE_ASPECT_RATIO, &vx, &vy
+        ),
+        "16:9 center is inside active viewport"
+    );
+    ASSERT_NEAR(960.0f, vx, 0.5f, "16:9 center x");
+    ASSERT_NEAR(540.0f, vy, 0.5f, "16:9 center y");
+
+    ViewportRect sc = render_virtual_to_scissor(
+        100.0f, 200.0f, 500.0f, 300.0f, 1920, 1080, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+        PERSPECTIVE_ASPECT_RATIO
+    );
+    ASSERT_EQ(100, sc.x, "16:9 scissor x");
+    ASSERT_EQ(580, sc.y, "16:9 scissor bottom-left y (1080 - 500)");
+    ASSERT_EQ(500, sc.width, "16:9 scissor width");
+    ASSERT_EQ(300, sc.height, "16:9 scissor height");
+
+    // Ultrawide 2560x1080 (pillarboxed: viewport x in [320, 2240])
+    ASSERT_EQ(
+        0,
+        render_surface_to_virtual_2d(
+            0.05f, 0.5f, 2560, 1080, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+            PERSPECTIVE_ASPECT_RATIO, &vx, &vy
+        ),
+        "ultrawide left pillarbox bar reports outside"
+    );
+    ASSERT_EQ(
+        1,
+        render_surface_to_virtual_2d(
+            0.5f, 0.25f, 2560, 1080, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+            PERSPECTIVE_ASPECT_RATIO, &vx, &vy
+        ),
+        "ultrawide active viewport reports inside"
+    );
+    ASSERT_NEAR(960.0f, vx, 0.5f, "ultrawide center x maps to 960");
+    ASSERT_NEAR(270.0f, vy, 0.5f, "ultrawide 0.25 y maps to 270");
+
+    ViewportRect sc_wide = render_virtual_to_scissor(
+        0.0f, 0.0f, 1920.0f, 1080.0f, 2560, 1080, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+        PERSPECTIVE_ASPECT_RATIO
+    );
+    ASSERT_EQ(320, sc_wide.x, "ultrawide full virtual rect starts at pillarbox x=320");
+    ASSERT_EQ(0, sc_wide.y, "ultrawide scissor y=0");
+    ASSERT_EQ(1920, sc_wide.width, "ultrawide scissor width=1920");
+    ASSERT_EQ(1080, sc_wide.height, "ultrawide scissor height=1080");
+
+    // 4:3 (1200x900) -> 2D vertical bounds are [-180, 1260] (height 1440)
+    ASSERT_EQ(
+        1,
+        render_surface_to_virtual_2d(
+            0.5f, 0.0f, 1200, 900, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+            PERSPECTIVE_ASPECT_RATIO, &vx, &vy
+        ),
+        "4:3 top edge is inside viewport"
+    );
+    ASSERT_NEAR(960.0f, vx, 0.5f, "4:3 center x");
+    ASSERT_NEAR(-180.0f, vy, 0.5f, "4:3 top edge maps to -180");
+
+    ViewportRect sc_43 = render_virtual_to_scissor(
+        0.0f, 0.0f, 1920.0f, 1080.0f, 1200, 900, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+        PERSPECTIVE_ASPECT_RATIO
+    );
+    ASSERT_EQ(0, sc_43.x, "4:3 virtual 16:9 band x=0");
+    ASSERT_EQ(1200, sc_43.width, "4:3 virtual 16:9 band full width");
+    ASSERT(sc_43.height >= 674 && sc_43.height <= 676, "4:3 virtual 16:9 band height ~675px");
+
+    // Degenerate zero dimensions fail safely
+    ASSERT_EQ(
+        0,
+        render_surface_to_virtual_2d(
+            0.5f, 0.5f, 0, 0, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO,
+            &vx, &vy
+        ),
+        "zero framebuffer returns 0"
+    );
+    ViewportRect sc_zero = render_virtual_to_scissor(
+        10.0f, 10.0f, 0.0f, 50.0f, 1920, 1080, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
+        PERSPECTIVE_ASPECT_RATIO
+    );
+    ASSERT_EQ(0, sc_zero.width, "degenerate scissor width is 0");
+    ASSERT_EQ(0, sc_zero.height, "degenerate scissor height is 0");
+
+    return TEST_PASSED;
+}
+
+int test_pointer_latching_drag_slop_and_focus_reset(void)
+{
+    PointerState st;
+    PointerInputBuffer buf;
+    pointer_reset(&st);
+    pointer_buffer_reset(&buf);
+
+    // 1. Sub-tick quick touch tap (press + release before a single 50 Hz tick) must still emit clicked=1
+    pointer_buffer_press(&buf, 0.5f, 0.5f, POINTER_KIND_TOUCH);
+    pointer_buffer_release(&buf, 0.502f, 0.502f, POINTER_KIND_TOUCH);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.pressed, "quick tap emits pressed");
+    ASSERT_EQ(1, st.released, "quick tap emits released");
+    ASSERT_EQ(1, st.clicked, "quick tap within slop emits clicked");
+    ASSERT_EQ(0, st.down, "quick tap ends with down=0");
+
+    // Next idle tick on touch clears active (touch never hovers)
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(0, st.active, "idle touch tick clears active");
+    ASSERT_EQ(0, st.clicked, "clicked edge clears on next tick");
+
+    // 2. Dragging past POINTER_TAP_SLOP_PX and returning to origin must NOT click on release
+    pointer_buffer_press(&buf, 0.5f, 0.5f, POINTER_KIND_TOUCH);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.down, "press sets down");
+    ASSERT_EQ(0, st.dragging, "initial press is not dragging");
+
+    pointer_buffer_move(&buf, 0.5f, 0.6f, POINTER_KIND_TOUCH); // +108 virtual px (> 18 px slop)
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.dragging, "large move enters dragging");
+    ASSERT_NEAR(108.0f, st.delta_y, 1.0f, "delta_y tracks vertical drag");
+
+    pointer_buffer_move(&buf, 0.5f, 0.5f, POINTER_KIND_TOUCH); // drag back to start
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.dragging, "dragging remains sticky after returning to origin");
+
+    pointer_buffer_release(&buf, 0.5f, 0.5f, POINTER_KIND_TOUCH);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.released, "drag ends with released=1");
+    ASSERT_EQ(0, st.clicked, "dragged gesture must never emit clicked");
+
+    // 3. Mouse moved guard + leave + cancel + wheel + clear_edges
+    pointer_buffer_move(&buf, 0.25f, 0.25f, POINTER_KIND_MOUSE);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.active, "mouse move activates pointer");
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(0, st.moved, "stationary mouse keeps moved=0 so it never fights keyboard");
+
+    pointer_buffer_move(&buf, 0.30f, 0.25f, POINTER_KIND_MOUSE);
+    pointer_buffer_scroll(&buf, 96.0f);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(1, st.moved, "moving mouse sets moved=1");
+    ASSERT_NEAR(96.0f, st.scroll_y, 0.1f, "wheel delta delivered for one tick");
+
+    pointer_clear_edges(&st);
+    ASSERT_NEAR(0.0f, st.scroll_y, 0.01f, "pointer_clear_edges clears scroll_y");
+
+    pointer_buffer_press(&buf, 0.30f, 0.25f, POINTER_KIND_MOUSE);
+    pointer_update(&st, &buf, 1920, 1080);
+    pointer_buffer_cancel(&buf);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(0, st.down, "cancel clears down");
+    ASSERT_EQ(0, st.clicked, "cancel never emits clicked");
+
+    pointer_buffer_leave(&buf);
+    pointer_update(&st, &buf, 1920, 1080);
+    ASSERT_EQ(0, st.active, "mouse leave clears active");
+
+    return TEST_PASSED;
+}
+
+int test_ui_button_scroll_list_and_tab_strip(void)
+{
+    // 1. Button press-inside / release-outside cancels click
+    UiRect btn = {100.0f, 100.0f, 200.0f, 60.0f};
+    PointerState ptr = {0};
+    ptr.active = 1;
+    ptr.kind = POINTER_KIND_MOUSE;
+    ptr.start_x = 150.0f;
+    ptr.start_y = 130.0f;
+    ptr.x = 400.0f;
+    ptr.y = 130.0f;
+    ptr.clicked = 1;
+    ASSERT_EQ(0, ui_button_interact(btn, &ptr, 1).clicked, "releasing outside button cancels click");
+
+    ptr.x = 160.0f;
+    ptr.y = 135.0f;
+    ASSERT_EQ(1, ui_button_interact(btn, &ptr, 1).clicked, "pressing and releasing inside button fires click");
+    ASSERT_EQ(0, ui_button_interact(btn, &ptr, 0).clicked, "disabled button never clicks");
+
+    // Touch never hovers
+    ptr.kind = POINTER_KIND_TOUCH;
+    ptr.clicked = 0;
+    ASSERT_EQ(0, ui_button_interact(btn, &ptr, 1).hovered, "touch pointer never reports hover");
+
+    // 2. Scrollable list with 14 items in a 300px tall viewport (content = 14*50 + 13*10 = 830 -> max_scroll = 530)
+    UiScrollListSpec spec = {
+        .viewport = {100.0f, 200.0f, 500.0f, 300.0f},
+        .item_count = 14,
+        .row_height = 50.0f,
+        .row_gap = 10.0f,
+        .scrollbar_w = 16.0f,
+    };
+    UiScrollState scroll;
+    memset(&scroll, 0, sizeof(scroll));
+    ASSERT_NEAR(830.0f, ui_scroll_list_content_height(&spec), 0.1f, "list content height");
+    ASSERT_NEAR(530.0f, ui_scroll_max_offset(830.0f, 300.0f), 0.1f, "max scroll offset");
+
+    // Wheel scroll down by 120px inside viewport
+    PointerState wheel = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 200.0f, .y = 300.0f, .scroll_y = 120.0f};
+    ui_scroll_list_update(&scroll, &spec, &wheel);
+    ASSERT_NEAR(120.0f, scroll.scroll_y, 0.1f, "wheel scrolls list down");
+
+    // Touch drag upward (delta_y = -180) scrolls down further to 300, without clicking any row
+    PointerState drag_start = {
+        .active = 1,
+        .kind = POINTER_KIND_TOUCH,
+        .x = 200.0f,
+        .y = 350.0f,
+        .start_x = 200.0f,
+        .start_y = 350.0f,
+        .down = 1,
+        .pressed = 1
+    };
+    ui_scroll_list_update(&scroll, &spec, &drag_start);
+    PointerState drag_move = {
+        .active = 1,
+        .kind = POINTER_KIND_TOUCH,
+        .x = 200.0f,
+        .y = 170.0f,
+        .start_x = 200.0f,
+        .start_y = 350.0f,
+        .delta_y = -180.0f,
+        .down = 1,
+        .dragging = 1
+    };
+    UiScrollListResult drag_res = ui_scroll_list_update(&scroll, &spec, &drag_move);
+    ASSERT_NEAR(300.0f, scroll.scroll_y, 0.1f, "touch drag advances scroll_y");
+    ASSERT_EQ(-1, drag_res.clicked_index, "drag never clicks a row");
+
+    // Release drag, then click row 6 (top = 200 + 6*60 - 300 = 260, bottom = 310 -> inside viewport [200, 500])
+    PointerState drag_end = {.active = 1, .kind = POINTER_KIND_TOUCH, .x = 200.0f, .y = 170.0f, .released = 1};
+    ui_scroll_list_update(&scroll, &spec, &drag_end);
+
+    PointerState tap_row6 = {
+        .active = 1,
+        .kind = POINTER_KIND_TOUCH,
+        .x = 250.0f,
+        .y = 280.0f,
+        .start_x = 250.0f,
+        .start_y = 280.0f,
+        .clicked = 1
+    };
+    UiScrollListResult click_res = ui_scroll_list_update(&scroll, &spec, &tap_row6);
+    ASSERT_EQ(6, click_res.clicked_index, "clicking scrolled row 6 hits exact item 6");
+
+    // Clicking in scrollbar gutter must NOT click row 6
+    PointerState tap_gutter = {
+        .active = 1,
+        .kind = POINTER_KIND_MOUSE,
+        .x = 592.0f,
+        .y = 280.0f,
+        .start_x = 592.0f,
+        .start_y = 280.0f,
+        .clicked = 1
+    };
+    ASSERT_EQ(-1, ui_scroll_list_update(&scroll, &spec, &tap_gutter).clicked_index, "scrollbar gutter never hits row");
+
+    // Ensure-visible brings last item (13) into view and clamps cleanly
+    ui_scroll_list_ensure_visible(&scroll, &spec, 13);
+    ASSERT_NEAR(530.0f, scroll.scroll_y, 0.1f, "ensure_visible(last) scrolls to max_scroll");
+    ui_scroll_list_ensure_visible(&scroll, &spec, 0);
+    ASSERT_NEAR(0.0f, scroll.scroll_y, 0.1f, "ensure_visible(0) scrolls back to top");
+
+    // 3. Tab strip hits exact tab index
+    UiTabStripSpec tabs = {.bounds = {100.0f, 40.0f, 650.0f, 60.0f}, .count = 6, .gap = 10.0f};
+    UiRect tab4 = ui_tab_strip_item_rect(&tabs, 4);
+    PointerState tap_tab4 = {
+        .active = 1,
+        .kind = POINTER_KIND_MOUSE,
+        .x = tab4.x + tab4.w * 0.5f,
+        .y = tab4.y + tab4.h * 0.5f,
+        .start_x = tab4.x + tab4.w * 0.5f,
+        .start_y = tab4.y + tab4.h * 0.5f,
+        .clicked = 1,
+    };
+    ASSERT_EQ(4, ui_tab_strip_update(&tabs, &tap_tab4), "tab strip click returns exact tab index");
+
+    return TEST_PASSED;
+}

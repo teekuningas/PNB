@@ -511,6 +511,20 @@
             },
             updateView: function (opts) {
                 if (!opts) return;
+                if (typeof opts.hidePad === "boolean") {
+                    var wasHidden = document.documentElement.getAttribute("data-vp-pad-hidden") === "true";
+                    if (opts.hidePad !== wasHidden) {
+                        if (opts.hidePad) {
+                            releaseAll();
+                            document.documentElement.setAttribute("data-vp-pad-hidden", "true");
+                        } else {
+                            document.documentElement.removeAttribute("data-vp-pad-hidden");
+                        }
+                        requestAnimationFrame(function () {
+                            onResizeHint();
+                        });
+                    }
+                }
                 if (typeof opts.cardinalOnly === "boolean") {
                     cardinalOnly = opts.cardinalOnly;
                 }

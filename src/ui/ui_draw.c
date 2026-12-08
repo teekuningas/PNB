@@ -1,0 +1,297 @@
+#include "ui_draw.h"
+
+#include <stdio.h>
+#include <string.h>
+#include "cup.h"
+#include "font.h"
+#include "i18n.h"
+#include "render.h"
+#include "text_layout.h"
+
+static void draw_rect_border(UiRect r, float thickness, float cr, float cg, float cb, float ca)
+{
+    render_draw_rect_2d(r.x, r.y, r.w, thickness, cr, cg, cb, ca);
+    render_draw_rect_2d(r.x, r.y + r.h - thickness, r.w, thickness, cr, cg, cb, ca);
+    render_draw_rect_2d(r.x, r.y + thickness, thickness, r.h - thickness * 2.0f, cr, cg, cb, ca);
+    render_draw_rect_2d(r.x + r.w - thickness, r.y + thickness, thickness, r.h - thickness * 2.0f, cr, cg, cb, ca);
+}
+
+static void draw_centered_fit_rgba(
+    const char* text, float cx, float cy, float max_w, float size, float r, float g, float b, float a
+)
+{
+    if (!text || text[0] == '\0') return;
+    unsigned int len = (unsigned int)strlen(text);
+    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_w, size, 16.0f);
+    float w = get_text_width_2d(text, len, fitted);
+    print_text_2d_rgba(text, len, cx - w * 0.5f, cy - fitted * 0.5f, fitted, r, g, b, a);
+}
+
+static void
+draw_left_fit_rgba(const char* text, float x, float cy, float max_w, float size, float r, float g, float b, float a)
+{
+    if (!text || text[0] == '\0') return;
+    unsigned int len = (unsigned int)strlen(text);
+    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_w, size, 16.0f);
+    print_text_2d_rgba(text, len, x, cy - fitted * 0.5f, fitted, r, g, b, a);
+}
+
+void ui_draw_panel(UiRect r)
+{
+    render_draw_rect_2d(r.x + 6.0f, r.y + 6.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.16f);
+    render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.94f, 0.98f, 0.84f, 0.62f);
+    draw_rect_border(r, 2.5f, 0.08f, 0.12f, 0.05f, 0.62f);
+}
+
+int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled)
+{
+    if (disabled) {
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.08f, 0.12f, 0.05f, 0.05f);
+        draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.14f);
+        return 0;
+    }
+
+    if (pressed) {
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.16f, 0.08f, 0.94f);
+        draw_rect_border(r, 2.5f, 0.06f, 0.09f, 0.04f, 0.98f);
+        render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.84f, 0.22f, 0.16f, 0.98f);
+        return 1;
+    }
+
+    if (marked) {
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.91f, 0.42f, 0.94f);
+        draw_rect_border(r, 2.5f, 0.08f, 0.11f, 0.05f, 0.90f);
+        render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.80f, 0.18f, 0.14f, 0.96f);
+        return 0;
+    }
+
+    if (focused) {
+        render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.14f);
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.98f, 0.72f, 0.92f);
+        draw_rect_border(r, 2.5f, 0.07f, 0.11f, 0.04f, 0.88f);
+        render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.78f, 0.18f, 0.14f, 0.96f);
+        return 0;
+    }
+
+    if (hovered) {
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.98f, 1.0f, 0.88f, 0.76f);
+        draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.56f);
+        return 0;
+    }
+
+    render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.97f, 1.0f, 0.88f, 0.36f);
+    draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.24f);
+    return 0;
+}
+
+void ui_draw_button(
+    UiRect r, const char* label, float font_size, UiButtonStyle style, int focused, int enabled, const PointerState* ptr
+)
+{
+    UiButtonResult st = ui_button_interact(r, ptr, enabled);
+    float tr = 0.0f;
+    float tg = 0.0f;
+    float tb = 0.0f;
+    float ta = enabled ? 1.0f : 0.38f;
+
+    if (style == UI_BTN_PRIMARY) {
+        if (!enabled) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.12f, 0.17f, 0.09f, 0.34f);
+            draw_rect_border(r, 2.0f, 0.08f, 0.11f, 0.05f, 0.34f);
+            tr = 0.94f;
+            tg = 0.98f;
+            tb = 0.86f;
+            ta = 0.55f;
+        } else if (st.pressed) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.06f, 0.09f, 0.04f, 0.98f);
+            draw_rect_border(r, 3.0f, 1.0f, 0.95f, 0.54f, 0.98f);
+            tr = 0.98f;
+            tg = 0.98f;
+            tb = 0.84f;
+        } else if (focused || st.hovered) {
+            render_draw_rect_2d(r.x + 4.0f, r.y + 4.0f, r.w, r.h, 0.04f, 0.06f, 0.02f, 0.26f);
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.14f, 0.22f, 0.10f, 0.96f);
+            draw_rect_border(r, 3.0f, 0.98f, 0.94f, 0.52f, 0.96f);
+            if (focused) {
+                render_draw_rect_2d(r.x, r.y, 8.0f, r.h, 0.84f, 0.22f, 0.16f, 0.98f);
+            }
+            tr = 0.95f;
+            tg = 1.0f;
+            tb = 0.78f;
+        } else {
+            render_draw_rect_2d(r.x + 4.0f, r.y + 4.0f, r.w, r.h, 0.04f, 0.06f, 0.02f, 0.22f);
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.94f);
+            draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.95f);
+            tr = 0.92f;
+            tg = 0.98f;
+            tb = 0.78f;
+        }
+    } else if (style == UI_BTN_SUBTLE) {
+        if (st.pressed) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.16f, 0.08f, 0.92f);
+            draw_rect_border(r, 2.0f, 0.06f, 0.09f, 0.04f, 0.96f);
+            tr = 0.94f;
+            tg = 0.98f;
+            tb = 0.86f;
+        } else if (st.hovered || focused) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.98f, 1.0f, 0.88f, 0.84f);
+            draw_rect_border(r, 2.5f, 0.08f, 0.12f, 0.05f, 0.82f);
+        } else {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.96f, 1.0f, 0.88f, 0.46f);
+            draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.48f);
+        }
+    } else {
+        int light_ink = ui_draw_row_bg(r, focused, 0, st.hovered, st.pressed, !enabled);
+        if (light_ink) {
+            tr = 0.95f;
+            tg = 0.99f;
+            tb = 0.86f;
+        }
+    }
+
+    draw_centered_fit_rgba(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 32.0f, font_size, tr, tg, tb, ta);
+}
+
+void ui_draw_back_button(const PointerState* ptr)
+{
+    ui_draw_button(ui_back_button_rect(), i18n_get(STR_UI_BACK), 30.0f, UI_BTN_SUBTLE, 0, 1, ptr);
+}
+
+void ui_draw_rating_bar(float x, float y, float w, float h, float value, float max_value, int is_power)
+{
+    if (w <= 0.0f || h <= 0.0f || max_value <= 0.0f) return;
+    float frac = value / max_value;
+    if (frac < 0.0f) frac = 0.0f;
+    if (frac > 1.0f) frac = 1.0f;
+
+    render_draw_rect_2d(x, y, w, h, 0.08f, 0.12f, 0.05f, 0.18f);
+    float inner_w = (w - 4.0f) * frac;
+    if (inner_w > 0.0f) {
+        if (is_power) {
+            render_draw_rect_2d(x + 2.0f, y + 2.0f, inner_w, h - 4.0f, 0.78f, 0.23f, 0.14f, 0.94f);
+        } else {
+            render_draw_rect_2d(x + 2.0f, y + 2.0f, inner_w, h - 4.0f, 0.12f, 0.50f, 0.28f, 0.94f);
+        }
+    }
+    draw_rect_border((UiRect){x, y, w, h}, 1.5f, 0.07f, 0.11f, 0.05f, 0.65f);
+}
+
+void ui_draw_team_scout_card(UiRect r, const TeamData* team)
+{
+    if (!team) return;
+
+    ui_draw_panel(r);
+
+    const float pad_x = 32.0f;
+    const float inner_w = r.w - pad_x * 2.0f;
+    const float left = r.x + pad_x;
+    const float cx = r.x + r.w * 0.5f;
+
+    draw_centered_fit_rgba(team->name, cx, r.y + 52.0f, inner_w, 44.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    render_draw_rect_2d(left, r.y + 92.0f, inner_w, 2.0f, 0.08f, 0.12f, 0.05f, 0.24f);
+
+    float avg_speed = 0.0f;
+    float avg_power = 0.0f;
+    cup_team_stat_averages(team, &avg_speed, &avg_power);
+
+    const float bar_w = inner_w - 84.0f;
+    const float bar_h = 26.0f;
+    char val_buf[24];
+
+    // Speed bar
+    float y_speed = r.y + 132.0f;
+    draw_left_fit_rgba(i18n_get(STR_COL_SPEED), left, y_speed, inner_w * 0.6f, 28.0f, 0.0f, 0.0f, 0.0f, 0.90f);
+    snprintf(val_buf, sizeof(val_buf), "%.1f", avg_speed);
+    draw_left_fit_rgba(val_buf, left + bar_w + 18.0f, y_speed + 36.0f, 68.0f, 30.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    ui_draw_rating_bar(left, y_speed + 23.0f, bar_w, bar_h, avg_speed, 5.0f, 0);
+
+    // Power bar
+    float y_power = r.y + 224.0f;
+    draw_left_fit_rgba(i18n_get(STR_COL_POWER), left, y_power, inner_w * 0.6f, 28.0f, 0.0f, 0.0f, 0.0f, 0.90f);
+    snprintf(val_buf, sizeof(val_buf), "%.1f", avg_power);
+    draw_left_fit_rgba(val_buf, left + bar_w + 18.0f, y_power + 36.0f, 68.0f, 30.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    ui_draw_rating_bar(left, y_power + 23.0f, bar_w, bar_h, avg_power, 5.0f, 1);
+
+    // Standout players preview if roster is loaded and card is tall enough
+    if (team->players != NULL && team->num_players > 0 && r.h >= 360.0f) {
+        int fast_idx = 0;
+        int pow_idx = 0;
+        for (int i = 1; i < team->num_players; i++) {
+            if (team->players[i].speed > team->players[fast_idx].speed) fast_idx = i;
+            if (team->players[i].power > team->players[pow_idx].power) pow_idx = i;
+        }
+        render_draw_rect_2d(left, r.y + 296.0f, inner_w, 2.0f, 0.08f, 0.12f, 0.05f, 0.18f);
+
+        char line[96];
+        snprintf(
+            line, sizeof(line), i18n_get(STR_UI_SCOUT_FASTEST_FMT), team->players[fast_idx].name,
+            team->players[fast_idx].speed
+        );
+        draw_left_fit_rgba(line, left, r.y + 332.0f, inner_w, 24.0f, 0.0f, 0.0f, 0.0f, 0.85f);
+
+        snprintf(
+            line, sizeof(line), i18n_get(STR_UI_SCOUT_STRONGEST_FMT), team->players[pow_idx].name,
+            team->players[pow_idx].power
+        );
+        draw_left_fit_rgba(line, left, r.y + 372.0f, inner_w, 24.0f, 0.0f, 0.0f, 0.0f, 0.85f);
+    }
+}
+
+void ui_draw_scrollbar(
+    UiRect viewport, float content_height, float scrollbar_w, const UiScrollState* state, const PointerState* ptr
+)
+{
+    UiRect track = {0};
+    UiRect thumb = {0};
+    if (!ui_scroll_thumb_rect(viewport, content_height, scrollbar_w, state, &track, &thumb)) {
+        return;
+    }
+
+    render_draw_rect_2d(track.x, track.y, track.w, track.h, 0.08f, 0.12f, 0.05f, 0.14f);
+    draw_rect_border(track, 1.0f, 0.08f, 0.12f, 0.05f, 0.25f);
+
+    int active = (state && state->thumb_drag) ||
+                 (ptr && ptr->active && ptr->kind == POINTER_KIND_MOUSE && ui_rect_contains(thumb, ptr->x, ptr->y));
+    float alpha = active ? 0.90f : 0.62f;
+    render_draw_rect_2d(thumb.x + 2.0f, thumb.y + 2.0f, thumb.w - 4.0f, thumb.h - 4.0f, 0.10f, 0.15f, 0.07f, alpha);
+}
+
+void ui_draw_tab_strip(
+    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, const PointerState* ptr
+)
+{
+    if (!spec || !labels || spec->count <= 0) return;
+
+    for (int i = 0; i < spec->count; i++) {
+        UiRect r = ui_tab_strip_item_rect(spec, i);
+        int is_active = (i == active_index);
+        UiButtonResult st = ui_button_interact(r, ptr, 1);
+
+        if (is_active) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.95f);
+            draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
+            render_draw_rect_2d(r.x, r.y + r.h - 5.0f, r.w, 5.0f, 0.84f, 0.22f, 0.16f, 0.98f);
+            draw_centered_fit_rgba(
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f - 1.0f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
+            );
+        } else if (st.pressed) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.16f, 0.24f, 0.12f, 0.88f);
+            draw_rect_border(r, 2.0f, 0.06f, 0.09f, 0.04f, 0.92f);
+            draw_centered_fit_rgba(
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.84f, 1.0f
+            );
+        } else if (st.hovered) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.98f, 0.78f, 0.88f);
+            draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.75f);
+            draw_centered_fit_rgba(
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.0f, 0.0f, 0.0f, 1.0f
+            );
+        } else {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.95f, 0.99f, 0.86f, 0.52f);
+            draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.42f);
+            draw_centered_fit_rgba(
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.0f, 0.0f, 0.0f, 0.90f
+            );
+        }
+    }
+}

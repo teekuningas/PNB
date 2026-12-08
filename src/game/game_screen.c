@@ -22,7 +22,10 @@
 #include "input.h"
 #include "input_profile.h"
 #include "key_config.h"
+#include "pointer.h"
 #include "text_layout.h"
+#include "ui_draw.h"
+#include "ui_layout.h"
 #include "game_screen.h"
 #include "state_validator.h"
 #include "referee.h"
@@ -43,14 +46,14 @@ typedef struct {
     RenderTexture catching_marker;
     RenderTexture bases_texture;
     RenderTexture base_marker;
-    RenderTexture pause_arrow;
 } GameScreenAssets;
 
 static GameScreenAssets screen_assets;
 
 static void draw_skybox(void);
 static void draw_statistics_2d(const SceneView* scene, const HudState* hud, double alpha, const RenderState* rs);
-static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const RenderState* rs);
+static void
+draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const PointerState* pointer, const RenderState* rs);
 static void init_hud(HudState* hud);
 static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void init_camera(CameraView* camera);
@@ -78,7 +81,6 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     screen_assets.catching_marker = resource_manager_get_texture(rm, "data/textures/selectionBall3.png");
     screen_assets.bases_texture = resource_manager_get_texture(rm, "data/textures/bases.png");
     screen_assets.base_marker = resource_manager_get_texture(rm, "data/textures/basesMarker.png");
-    screen_assets.pause_arrow = resource_manager_get_texture(rm, "data/textures/arrow.png");
 
     init_camera(camera);
     init_hud(hud);
@@ -99,9 +101,31 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     return 0;
 }
 
-PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates)
+static UiRect pause_menu_item_rect(int index)
+{
+    // Pause card sits centered on VIRTUAL_HEIGHT/2 - 20 = 520 (card_h = 680 -> card_y = 180)
+    // across every aspect ratio because 2D vertical bounds are symmetric around VIRTUAL_HEIGHT/2.
+    const float btn_w = 500.0f;
+    const float btn_h = 68.0f;
+    return (UiRect){((float)VIRTUAL_WIDTH - btn_w) * 0.5f, 326.0f + (float)index * 84.0f, btn_w, btn_h};
+}
+
+PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates, const PointerState* mouse)
 {
     if (!pointer || !keyStates) return PAUSE_ACTION_NONE;
+
+    if (mouse && mouse->active) {
+        for (int i = 0; i < 2; i++) {
+            UiButtonResult res = ui_button_interact(pause_menu_item_rect(i), mouse, 1);
+            if (res.hovered && mouse->moved) {
+                *pointer = i;
+            }
+            if (res.clicked) {
+                *pointer = i;
+                return (i == 0) ? PAUSE_ACTION_RESUME : PAUSE_ACTION_MAIN_MENU;
+            }
+        }
+    }
 
     if (any_human_released(keyStates, KEY_HOME) || any_human_released(keyStates, KEY_1)) {
         return PAUSE_ACTION_RESUME;
@@ -119,7 +143,8 @@ PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates)
 }
 
 void update_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
+    PointerState* pointer
 )
 {
     const BallInfo* ballInfo = &(stateInfo->match->ball);
@@ -137,14 +162,16 @@ void update_game_screen(
             hud->pause_pointer = 0;
             state_validator_dump(stateInfo, "Manual Pause");
             clear_released_keys(stateInfo->key_states);
+            pointer_clear_edges(pointer);
             return;
         }
     } else {
-        PauseAction action = update_pause_menu(&hud->pause_pointer, stateInfo->key_states);
+        PauseAction action = update_pause_menu(&hud->pause_pointer, stateInfo->key_states, pointer);
         if (action == PAUSE_ACTION_RESUME) {
             stateInfo->paused = 0;
             hud->pause_pointer = 0;
             clear_released_keys(stateInfo->key_states);
+            pointer_clear_edges(pointer);
             return;
         }
         if (action == PAUSE_ACTION_MAIN_MENU) {
@@ -155,9 +182,11 @@ void update_game_screen(
             stateInfo->screen = SCREEN_MAIN_MENU;
             menuInfo->mode = MENU_ENTRY_NORMAL;
             clear_released_keys(stateInfo->key_states);
+            pointer_clear_edges(pointer);
             return;
         }
         clear_released_keys(stateInfo->key_states);
+        pointer_clear_edges(pointer);
         return;
     }
     // update camera
@@ -199,7 +228,8 @@ void hud_after_tick(HudState* hud, GameEventType* announcement)
 }
 
 void draw_game_screen(
-    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const RenderState* rs
+    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const PointerState* pointer,
+    const RenderState* rs
 )
 {
     // While paused, freeze interpolation at the latest simulated tick so the field stays rock-solid
@@ -238,7 +268,7 @@ void draw_game_screen(
     begin_2d_render(rs);
     draw_statistics_2d(scene, hud, effective_alpha, rs);
     if (scene->paused) {
-        draw_pause_overlay_2d(scene, hud, rs);
+        draw_pause_overlay_2d(scene, hud, pointer, rs);
     }
 }
 
@@ -834,7 +864,8 @@ static void draw_pause_pad_controls(
     draw_centered_text_fit(line, center_x, start_y + 138.0f, max_width, 32.0f);
 }
 
-static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const RenderState* rs)
+static void
+draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const PointerState* pointer, const RenderState* rs)
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
     const InputProfile* profile = input_profile_get_active();
@@ -855,11 +886,10 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, c
     const float card_w = show_two_pads ? 1420.0f : 1040.0f;
     const float card_h = 680.0f;
     const float card_x = ((float)VIRTUAL_WIDTH - card_w) * 0.5f;
-    const float card_y = ((top_y + bottom_y) * 0.5f) - card_h * 0.5f - 20.0f;
+    const float card_y = 180.0f;
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
 
-    // Soft drop shadow + crisp black ink frame + native PNB meadow-lime card (matches the HUD strip
-    // and menus so black serif ink has sharp contrast and arrow.png blends seamlessly).
+    // Soft drop shadow + crisp black ink frame + native PNB meadow-lime card.
     render_draw_rect_2d(card_x + 8.0f, card_y + 8.0f, card_w, card_h, 0.0f, 0.0f, 0.0f, 0.35f);
     render_draw_rect_2d(card_x - 3.0f, card_y - 3.0f, card_w + 6.0f, card_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
     draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);
@@ -868,24 +898,11 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, c
 
     const char* exit_label = (sb->is_cup_game == 1) ? i18n_get(STR_CUP_MENU_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
-    const float item_start_y = card_y + 158.0f;
-    const float item_spacing = 76.0f;
-    const float item_size = 50.0f;
-    float max_item_w = 0.0f;
-    for (int i = 0; i < 2; i++) {
-        float w = get_text_width_2d(items[i], (unsigned int)strlen(items[i]), item_size);
-        if (w > max_item_w) max_item_w = w;
-        print_text_2d(
-            items[i], (unsigned int)strlen(items[i]), center_x - w * 0.5f, item_start_y + (float)i * item_spacing,
-            item_size
-        );
-    }
-
     const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
-    const float arrow_size = 62.0f;
-    const float arrow_x = center_x + max_item_w * 0.5f + 28.0f;
-    const float arrow_y = item_start_y + (float)ptr * item_spacing - (arrow_size - item_size) * 0.5f;
-    draw_texture_2d(screen_assets.pause_arrow, arrow_x, arrow_y, arrow_size, arrow_size);
+    for (int i = 0; i < 2; i++) {
+        UiButtonStyle style = (ptr == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
+        ui_draw_button(pause_menu_item_rect(i), items[i], 42.0f, style, ptr == i, 1, pointer);
+    }
 
     // Subtle black ink divider between menu actions and controls reminder.
     render_draw_rect_2d(card_x + 60.0f, card_y + 324.0f, card_w - 120.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.22f);
@@ -906,13 +923,19 @@ static void draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, c
         draw_pause_pad_controls(profile, bindings, 0, pad0_header, lang, center_x, controls_y, card_w - 100.0f);
     }
 
-    char hint[128];
-    snprintf(
-        hint, sizeof(hint), i18n_get(STR_PAUSE_HINT_FMT),
-        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_PAUSE, lang),
-        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
-    );
-    draw_centered_text_fit(hint, center_x, card_y + card_h - 64.0f, card_w - 80.0f, 28.0f);
+    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
+        draw_centered_text_fit(
+            i18n_get(STR_UI_TOUCH_TAP_HINT), center_x, card_y + card_h - 64.0f, card_w - 80.0f, 28.0f
+        );
+    } else {
+        char hint[128];
+        snprintf(
+            hint, sizeof(hint), i18n_get(STR_PAUSE_HINT_FMT),
+            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_PAUSE, lang),
+            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
+        );
+        draw_centered_text_fit(hint, center_x, card_y + card_h - 64.0f, card_w - 80.0f, 28.0f);
+    }
 }
 
 static void init_hud(HudState* hud)

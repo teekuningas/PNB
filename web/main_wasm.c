@@ -20,6 +20,7 @@
 #include "input.h"
 #include "input_profile.h"
 #include "key_config.h"
+#include "pointer.h"
 #include "render.h"
 #include "sound.h"
 
@@ -34,6 +35,7 @@ static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
 static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
 static unsigned char wasm_virtual_down[KEY_COUNT];
 static unsigned char wasm_virtual_latch[KEY_COUNT];
+static PointerInputBuffer wasm_pointer_buf;
 static int last_fb_width = 0;
 static int last_fb_height = 0;
 static int last_notified_ui_ctx = -1;
@@ -46,6 +48,12 @@ void pnb_wasm_clear_virtual_keys(void);
 void pnb_wasm_set_input_profile(int available_pads, int device_kind);
 int pnb_wasm_get_ui_context(void);
 int pnb_wasm_get_language(void);
+void pnb_wasm_pointer_move(float norm_x, float norm_y, int kind);
+void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind);
+void pnb_wasm_pointer_release(float norm_x, float norm_y, int kind);
+void pnb_wasm_pointer_cancel(void);
+void pnb_wasm_pointer_leave(void);
+void pnb_wasm_pointer_scroll(float delta_y);
 
 static PhysicalKey dom_code_to_physical_key(const char* code)
 {
@@ -234,6 +242,7 @@ static void clear_focus_state(void)
     memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
     memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
     memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
+    pointer_buffer_reset(&wasm_pointer_buf);
     app_on_focus_lost(&app_context);
 }
 
@@ -308,6 +317,7 @@ static void unregister_browser_callbacks(void)
     memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
     memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
     memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
+    pointer_buffer_reset(&wasm_pointer_buf);
 }
 
 static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void* user_data)
@@ -372,6 +382,54 @@ int pnb_wasm_get_language(void)
     return (int)i18n_get_language();
 }
 
+static PointerKind sanitize_pointer_kind(int kind)
+{
+    if (kind == (int)POINTER_KIND_TOUCH) return POINTER_KIND_TOUCH;
+    if (kind == (int)POINTER_KIND_MOUSE) return POINTER_KIND_MOUSE;
+    return POINTER_KIND_NONE;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_pointer_move(float norm_x, float norm_y, int kind)
+{
+    if (is_dom_overlay_blocking_input()) return;
+    pointer_buffer_move(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind)
+{
+    if (is_dom_overlay_blocking_input()) return;
+    unlock_web_audio();
+    pointer_buffer_press(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_pointer_release(float norm_x, float norm_y, int kind)
+{
+    if (is_dom_overlay_blocking_input()) return;
+    pointer_buffer_release(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_pointer_cancel(void)
+{
+    pointer_buffer_cancel(&wasm_pointer_buf);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_pointer_leave(void)
+{
+    pointer_buffer_leave(&wasm_pointer_buf);
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_pointer_scroll(float delta_y)
+{
+    if (is_dom_overlay_blocking_input()) return;
+    pointer_buffer_scroll(&wasm_pointer_buf, delta_y);
+}
+
 static void notify_ui_state_if_changed(void)
 {
     int ctx = (int)app_get_ui_context(&app_context);
@@ -387,7 +445,7 @@ static void notify_ui_state_if_changed(void)
     }
 }
 
-static void poll_wasm_input(KeyStates* key_states, void* user_data)
+static void poll_wasm_input(KeyStates* key_states, PointerState* pointer_state, void* user_data)
 {
     (void)user_data;
     unsigned char effective_phys[PHYS_KEY_COUNT];
@@ -404,6 +462,7 @@ static void poll_wasm_input(KeyStates* key_states, void* user_data)
         }
     }
     update_input_logical(key_states, logical_down);
+    pointer_update(pointer_state, &wasm_pointer_buf, last_fb_width, last_fb_height);
 }
 
 static void wasm_frame(void)

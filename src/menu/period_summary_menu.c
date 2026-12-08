@@ -6,6 +6,13 @@
 #include "match_labels.h"
 #include "menu_helpers.h"
 #include "render.h"
+#include "ui_draw.h"
+#include "ui_layout.h"
+
+static UiRect period_summary_continue_rect(void)
+{
+    return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 790.0f, 440.0f, 72.0f};
+}
 
 void init_period_summary_state(PeriodSummaryState* state, MenuMode entry_mode, const Scoreboard* scoreboard)
 {
@@ -20,9 +27,11 @@ void init_period_summary_state(PeriodSummaryState* state, MenuMode entry_mode, c
     }
 }
 
-MenuStage update_period_summary_menu(const PeriodSummaryState* state, const KeyStates* keyStates)
+MenuStage
+update_period_summary_menu(const PeriodSummaryState* state, const KeyStates* keyStates, const PointerState* pointer)
 {
-    if (any_human_released(keyStates, KEY_2)) {
+    if (any_human_released(keyStates, KEY_2) ||
+        ui_button_interact(period_summary_continue_rect(), pointer, 1).clicked) {
         if (state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
             return MENU_STAGE_HOMERUN_CONTEST_1;
         }
@@ -72,7 +81,8 @@ static void period_summary_title(const PeriodSummaryState* state, char* out, siz
 }
 
 void draw_period_summary_menu(
-    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, const RenderState* rs, ResourceManager* rm
+    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, const PointerState* pointer,
+    const RenderState* rs, ResourceManager* rm
 )
 {
     begin_2d_render(rs);
@@ -80,8 +90,10 @@ void draw_period_summary_menu(
 
     char buffer[160];
     const float center_x = VIRTUAL_WIDTH / 2.0f;
-    const float max_line_w = VIRTUAL_WIDTH - 120.0f;
+    const float max_line_w = VIRTUAL_WIDTH - 240.0f;
     const Language lang = i18n_get_language();
+
+    ui_draw_panel((UiRect){260.0f, 130.0f, 1400.0f, 610.0f});
 
     period_summary_title(state, buffer, sizeof(buffer));
     draw_text_2d_fit(buffer, center_x, 180.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
@@ -92,7 +104,9 @@ void draw_period_summary_menu(
     format_team_label(&teams, 0, lang, label0, sizeof(label0));
     format_team_label(&teams, 1, lang, label1, sizeof(label1));
     snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), label0, label1);
-    draw_text_2d_fit(buffer, center_x, 310.0f, max_line_w, 40.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(buffer, center_x, 296.0f, max_line_w, 42.0f, TEXT_ALIGN_CENTER);
+
+    render_draw_rect_2d(420.0f, 366.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
     const int phase_runs[4][2] = {
         {state->period0_runs[0], state->period0_runs[1]},
@@ -100,7 +114,8 @@ void draw_period_summary_menu(
         {state->period2_runs[0], state->period2_runs[1]},
         {state->period3_runs[0], state->period3_runs[1]},
     };
-    draw_phase_score_lines(phase_runs, period_summary_last_completed(state), 400.0f, 65.0f);
+    draw_phase_score_lines(phase_runs, period_summary_last_completed(state), 406.0f, 68.0f);
 
-    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.90f);
+    ui_draw_button(period_summary_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.91f);
 }

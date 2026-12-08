@@ -36,6 +36,7 @@ audited	src/core/match_labels.c	written to the audit standard: render-free, the 
 audited	src/core/i18n.c	client-side Finnish (default) / English localization table; pure lookup i18n_get_for + CLI code parser; 100% glyph-coverage and UTF-8 verified by unit test
 audited	src/core/input.c	pure platform-independent logical-pad and keyboard edge detector over KeyStates (zero hidden static state, zero GLFW/session includes); unit-tested including logical composition and rapid release-repress transitions
 audited	src/core/input_profile.c	client-side input device capabilities (available human pads and per-pad device kind) plus pure localized control-label formatters; zero engine reach
+audited	src/core/pointer.c	platform-independent normalized 2D pointer accumulator and edge detector over PointerState (1-tick tap latching, drag-slop separation, focus reset); zero GLFW/browser/engine dependencies, unit-tested
 audited	src/core/key_config.c	pure platform-independent keybinding INI parser (data/controls.cfg) with UTF-8 BOM and inline #/; comment support, universal European/laptop defaults, and localized FI/EN key-label & direction formatter; zero GLFW includes, unit-tested
 audited	src/core/loadobj.c	OBJ triangle loader paired with clean_mesh; supports v/vt/vn, v//vn, v/vt, and v faces with calloc zero-init, Pass-2 bounds checks, checked sscanf counts, and zero unused color allocations; unit-tested
 audited	src/core/main.c	sole GLFW translation unit; desktop window/context host, PhysicalKey->GLFW polling (incl. KP_ENTER), top-of-loop event polling, 4x->0x MSAA fallback, HiDPI framebuffer resize and focus-loss callbacks, vsync + fallback cap
@@ -115,3 +116,5 @@ audited	src/physics/ball_physics.c	pure gravity and velocity integration primiti
 audited	src/physics/collision.c	pure ground-contact predicate and damped field-boundary bounce resolver; minimal signatures, unit-tested
 audited	src/renderer/ball_renderer.c	GL-free ball and shadow renderer; resolves mesh/texture handles once at init via render.h/mat4.h
 audited	src/renderer/player_renderer.c	GL-free player, marker, and shadow renderer; resolves all team/joker/animation handles once at init (O(1) lookup, zero per-frame sprintf), groups lit and shadow passes
+audited	src/ui/ui_draw.c	PNB meadow-lime 2D UI draw primitives (panels, interactive rows/buttons, visual rating bars, Team Scout Card, scrollbar, tab strip); strictly const over state, sharing exact UiRect geometry with ui_layout.c
+audited	src/ui/ui_layout.c	pure GL-free 2D UI geometry, button press-and-release hit-testing, scrollable list/pane math (wheel, drag, thumb drag, keyboard auto-scroll), and tab strip; unit-tested
