@@ -90,6 +90,16 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
     (void)shading;
 }
 
+void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a)
+{
+    (void)mesh;
+    (void)model;
+    (void)r;
+    (void)g;
+    (void)b;
+    (void)a;
+}
+
 void begin_2d_render(const RenderState* rs)
 {
     (void)rs;
@@ -123,6 +133,24 @@ void render_draw_rect_2d(float x, float y, float width, float height, float r, f
     (void)y;
     (void)width;
     (void)height;
+    (void)r;
+    (void)g;
+    (void)b;
+    (void)a;
+}
+
+void render_draw_quad_2d(
+    float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a
+)
+{
+    (void)x0;
+    (void)y0;
+    (void)x1;
+    (void)y1;
+    (void)x2;
+    (void)y2;
+    (void)x3;
+    (void)y3;
     (void)r;
     (void)g;
     (void)b;
@@ -974,6 +1002,48 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
     glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
 }
 
+void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a)
+{
+    if (!rb.initialized || mesh == RENDER_INVALID_MESH || mesh > MAX_RENDER_MESHES) {
+        return;
+    }
+    const MeshSlot* slot = &rb.meshes[mesh - 1];
+    if (!slot->in_use || slot->vertex_count <= 0) {
+        return;
+    }
+
+    Mat4 mvp = mat4_mul(rb.view_proj_3d, model);
+    Mat3 normal_mat = mat4_normal_matrix(model);
+
+    glUniformMatrix4fv(rb.u3d_mvp, 1, GL_FALSE, mvp.m);
+    glUniformMatrix4fv(rb.u3d_model, 1, GL_FALSE, model.m);
+    glUniformMatrix3fv(rb.u3d_normal_mat, 1, GL_FALSE, normal_mat.m);
+
+    set_blend_cached(1);
+    bind_texture_cached(rb.white_texture);
+    glUniform1f(rb.u3d_lit, 0.0f);
+    glUniform1f(rb.u3d_use_tex, 0.0f);
+    glUniform4f(rb.u3d_color, r, g, b, a);
+    rb.last_shading = -1;
+
+    if (rb.bound_vbo != slot->vbo) {
+        glBindBuffer(GL_ARRAY_BUFFER, slot->vbo);
+        glVertexAttribPointer(
+            ATTR_POS, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderVertex3D), (const void*)offsetof(RenderVertex3D, pos)
+        );
+        glVertexAttribPointer(
+            ATTR_UV, 2, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderVertex3D), (const void*)offsetof(RenderVertex3D, uv)
+        );
+        glVertexAttribPointer(
+            ATTR_NORMAL, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderVertex3D),
+            (const void*)offsetof(RenderVertex3D, normal)
+        );
+        rb.bound_vbo = slot->vbo;
+    }
+
+    glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+}
+
 void begin_2d_render(const RenderState* rs)
 {
     if (!rb.initialized) return;
@@ -1031,6 +1101,32 @@ void render_draw_rect_2d(float x, float y, float width, float height, float r, f
 {
     if (!rb.initialized) return;
     push_2d_quad(rb.white_texture, 1, r, g, b, a, x, y, x + width, y + height, 0.0f, 0.0f, 1.0f, 1.0f);
+}
+
+void render_draw_quad_2d(
+    float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a
+)
+{
+    if (!rb.initialized) return;
+    if (rb.batch_quad_count > 0 &&
+        (rb.batch_quad_count >= BATCH_2D_MAX_QUADS || rb.batch_texture != rb.white_texture || rb.batch_blend != 1 ||
+         rb.batch_color[0] != r || rb.batch_color[1] != g || rb.batch_color[2] != b || rb.batch_color[3] != a)) {
+        flush_2d_batch();
+    }
+    if (rb.batch_quad_count == 0) {
+        rb.batch_texture = rb.white_texture;
+        rb.batch_blend = 1;
+        rb.batch_color[0] = r;
+        rb.batch_color[1] = g;
+        rb.batch_color[2] = b;
+        rb.batch_color[3] = a;
+    }
+    int base = rb.batch_quad_count * 4;
+    rb.batch_verts[base + 0] = (RenderVertex2D){{x0, y0}, {0.0f, 0.0f}};
+    rb.batch_verts[base + 1] = (RenderVertex2D){{x1, y1}, {0.0f, 1.0f}};
+    rb.batch_verts[base + 2] = (RenderVertex2D){{x2, y2}, {1.0f, 1.0f}};
+    rb.batch_verts[base + 3] = (RenderVertex2D){{x3, y3}, {1.0f, 0.0f}};
+    rb.batch_quad_count++;
 }
 
 void render_draw_font_quads_2d(

@@ -240,6 +240,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_input_rapid_release_repress_clears_released);
     RUN_TEST(test_input_logical_composes_keyboard_and_virtual_sources);
     RUN_TEST(test_input_profile_pads_and_localized_labels);
+    RUN_TEST(test_gamepad_deadzone_snapping_and_multi_pad_compaction);
     RUN_TEST(test_platform_save_path_bounds);
     RUN_TEST(test_load_obj_formats_and_error_paths);
 

@@ -175,6 +175,7 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void);
 int test_input_rapid_release_repress_clears_released(void);
 int test_input_logical_composes_keyboard_and_virtual_sources(void);
 int test_input_profile_pads_and_localized_labels(void);
+int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void);
 int test_platform_save_path_bounds(void);
 int test_load_obj_formats_and_error_paths(void);
 

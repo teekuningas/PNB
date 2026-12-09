@@ -221,14 +221,26 @@ AppUiContext app_get_ui_context(const AppContext* app)
         if (app->match.ball.holder == -1) {
             return APP_UI_CTX_FIELDING_CHASE;
         }
-        if (app->match.catching.controlled_fielder == app->match.fielding_posts.baseman[0] &&
-            app->rules.referee.wounding_evaluation_active != 1) {
+        if (app->rules.referee.wounding_evaluation_active == 1) {
+            return APP_UI_CTX_FIELDING_DROP;
+        }
+        if (app->match.catching.controlled_fielder == app->match.fielding_posts.baseman[0]) {
             return APP_UI_CTX_FIELDING_PITCH;
         }
         return APP_UI_CTX_FIELDING_THROW;
     }
 
     return APP_UI_CTX_MENU;
+}
+
+int app_pad_prefers_cardinal(const AppContext* app, int pad_index)
+{
+    if (app == NULL || pad_index < 0 || pad_index >= HUMAN_PAD_COUNT) return 1;
+    if (app->state_info.screen != SCREEN_GAME || app->state_info.paused) return 1;
+
+    const Scoreboard* sb = &app->rules.scoreboard;
+    const int catch_idx = (get_batting_team_index(sb) + 1) % 2;
+    return (sb->teams[catch_idx].control == (TeamControlMode)pad_index) ? 0 : 1;
 }
 
 int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)
@@ -307,6 +319,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
+        hud_set_viewport(&app->hud, &app->render_state);
         update_game_screen(
             &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
         );
@@ -333,6 +346,7 @@ static void app_draw(AppContext* app, double alpha)
             .rules = app->state_info.rules,
             .field = app->state_info.field_positions,
             .teams = app->state_info.team_data,
+            .num_teams = app->state_info.num_teams,
             .input = app->state_info.client_input,
             .players = &app->players,
             .paused = app->state_info.paused,

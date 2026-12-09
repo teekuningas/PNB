@@ -2,10 +2,12 @@
 
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "actions/throwing_system.h" // THROW_WINDUP_MAX_FRAMES (throw gather arc)
 #include "actions_pure/pitching_physics.h" // the pitch windup's physical segments
 #include "display.h"
+#include "loadobj.h"
 #include "mat4.h"
 #include "render.h"
 #include "rules_pure/player_utils.h"
@@ -13,10 +15,9 @@
 #include "world.h"
 
 #define PLAYER_SCALE 0.24f
-#define SELECTION_BALL_SCALE 0.2f
+#define HALO_SEGMENTS 32
 
 #define TEAM_TEXTURE_COUNT 8
-#define CONTROL_MARKER_COUNT 3
 #define WALK_FRAMES 16
 #define RUN_FRAMES 20
 #define THROW_RELEASE_FRAMES 21
@@ -25,10 +26,11 @@
 typedef struct {
     RenderTexture team_regular[TEAM_TEXTURE_COUNT];
     RenderTexture team_joker[TEAM_TEXTURE_COUNT];
-    RenderTexture selection_ball[CONTROL_MARKER_COUNT];
 
     RenderMesh shadow_mesh;
-    RenderMesh ball_mesh;
+    RenderMesh halo_wash_mesh;
+    RenderMesh halo_glow_mesh;
+    RenderMesh halo_ring_mesh;
 
     RenderMesh stand_no_ball;
     RenderMesh stand_with_ball;
@@ -82,15 +84,85 @@ static RenderTexture select_player_texture(const Scoreboard* scoreboard, int sid
     return (joker == 0) ? player_assets.team_regular[tex_slot] : player_assets.team_joker[tex_slot];
 }
 
-static RenderTexture select_marker_texture(const Scoreboard* scoreboard, int side)
+static RenderMesh build_ground_annulus_mesh(float r_in, float r_out)
 {
-    int batting_team = get_batting_team_index(scoreboard);
-    int actual_team = (side + batting_team) % 2;
-    int control = scoreboard->teams[actual_team].control;
-    if (control < 0 || control >= CONTROL_MARKER_COUNT) {
-        return RENDER_INVALID_TEXTURE;
+    // Flat XZ annulus (or filled disc when r_in == 0), wound CCW from +Y so back-face culling keeps it visible.
+    const unsigned int total_verts = HALO_SEGMENTS * 2u;
+    const unsigned int total_faces = HALO_SEGMENTS * 2u;
+
+    MeshObject mesh;
+    memset(&mesh, 0, sizeof(mesh));
+    mesh.position_count = total_verts;
+    mesh.normal_count = 1u;
+    mesh.tex_coord_count = 1u;
+    mesh.face_count = total_faces;
+
+    mesh.positions = (float*)calloc((size_t)total_verts * 3u, sizeof(float));
+    mesh.normals = (float*)calloc(3u, sizeof(float));
+    mesh.tex_coords = (float*)calloc(2u, sizeof(float));
+    mesh.face_list = (int*)calloc((size_t)total_faces * 12u, sizeof(int));
+    if (!mesh.positions || !mesh.normals || !mesh.tex_coords || !mesh.face_list) {
+        clean_mesh(&mesh);
+        return RENDER_INVALID_MESH;
     }
-    return player_assets.selection_ball[control];
+
+    mesh.normals[0] = 0.0f;
+    mesh.normals[1] = 1.0f;
+    mesh.normals[2] = 0.0f;
+
+    for (unsigned int i = 0; i < HALO_SEGMENTS; i++) {
+        float theta = (2.0f * (float)PI * (float)i) / (float)HALO_SEGMENTS;
+        float c = cosf(theta);
+        float s = sinf(theta);
+        unsigned int vin = i * 2u;
+        unsigned int vout = i * 2u + 1u;
+        mesh.positions[vin * 3u + 0u] = r_in * c;
+        mesh.positions[vin * 3u + 1u] = 0.0f;
+        mesh.positions[vin * 3u + 2u] = r_in * s;
+        mesh.positions[vout * 3u + 0u] = r_out * c;
+        mesh.positions[vout * 3u + 1u] = 0.0f;
+        mesh.positions[vout * 3u + 2u] = r_out * s;
+    }
+
+    unsigned int f = 0;
+    for (unsigned int i = 0; i < HALO_SEGMENTS; i++) {
+        unsigned int next = (i + 1u) % HALO_SEGMENTS;
+        int in0 = (int)(i * 2u);
+        int out0 = (int)(i * 2u + 1u);
+        int in1 = (int)(next * 2u);
+        int out1 = (int)(next * 2u + 1u);
+
+        mesh.face_list[f * 12u + 0u] = in0;
+        mesh.face_list[f * 12u + 4u] = in1;
+        mesh.face_list[f * 12u + 8u] = out1;
+        f++;
+
+        mesh.face_list[f * 12u + 0u] = in0;
+        mesh.face_list[f * 12u + 4u] = out1;
+        mesh.face_list[f * 12u + 8u] = out0;
+        f++;
+    }
+
+    RenderMesh handle = render_create_mesh(&mesh);
+    clean_mesh(&mesh);
+    return handle;
+}
+
+static void player_identity_color(TeamControlMode control, float out_rgba[4])
+{
+    if (control == CONTROL_PLAYER_2) {
+        // Warm sunlit honey-gold: matches P2 HUD badge while harmonizing naturally with clay turf.
+        out_rgba[0] = 0.96f;
+        out_rgba[1] = 0.76f;
+        out_rgba[2] = 0.28f;
+        out_rgba[3] = 0.84f;
+    } else {
+        // Softened sunlit sky-cobalt: matches P1 HUD badge without clashing harshly against dirt.
+        out_rgba[0] = 0.30f;
+        out_rgba[1] = 0.66f;
+        out_rgba[2] = 0.96f;
+        out_rgba[3] = 0.84f;
+    }
 }
 
 static RenderMesh select_player_mesh(const MatchSession* match, const PlayerAnimation* animation)
@@ -171,13 +243,11 @@ int init_player_renderer(ResourceManager* rm)
         snprintf(path, sizeof(path), "data/textures/team%d_joker.png", i + 1);
         player_assets.team_joker[i] = resource_manager_get_texture(rm, path);
     }
-    for (int i = 0; i < CONTROL_MARKER_COUNT; i++) {
-        snprintf(path, sizeof(path), "data/textures/selectionBall%d.png", i + 1);
-        player_assets.selection_ball[i] = resource_manager_get_texture(rm, path);
-    }
 
     player_assets.shadow_mesh = resource_manager_get_model(rm, "data/models/shadow.obj");
-    player_assets.ball_mesh = resource_manager_get_model(rm, "data/models/pallo.obj");
+    player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.55f);
+    player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.48f, 0.76f);
+    player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.55f, 0.64f);
 
     player_assets.stand_no_ball = resource_manager_get_model(rm, "data/models/player_glove_without_ball_standing.obj");
     player_assets.stand_with_ball = resource_manager_get_model(rm, "data/models/player_glove_with_ball_standing.obj");
@@ -226,7 +296,6 @@ void draw_player_renderer(
     const PlayerInfo* player_info = match->players;
     const Mat4 player_scale = mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE);
     const Mat4 shadow_scale = mat4_scale(1.0f, 1.0f, 0.6f);
-    const Mat4 marker_scale = mat4_scale(SELECTION_BALL_SCALE, SELECTION_BALL_SCALE, SELECTION_BALL_SCALE);
 
     // Pass 1: all lit player bodies (keeps lit shading and depth-write state steady).
     for (int i = 0; i < player_count; i++) {
@@ -244,19 +313,6 @@ void draw_player_renderer(
         render_draw_mesh(mesh, tex, model, RENDER_SHADING_LIT);
     }
 
-    // Controlled-fielder selection marker (still lit).
-    int controlled = match->catching.controlled_fielder;
-    if (controlled >= 0 && controlled < player_count) {
-        float x = (float)(alpha * player_info[controlled].body.location.x +
-                          (1.0 - alpha) * player_info[controlled].body.previous_location.x);
-        float y = (float)player_info[controlled].body.location.y + 2.0f;
-        float z = (float)(alpha * player_info[controlled].body.location.z +
-                          (1.0 - alpha) * player_info[controlled].body.previous_location.z);
-        Mat4 model = mat4_mul(mat4_translate(x, y, z), marker_scale);
-        RenderTexture tex = select_marker_texture(scoreboard, player_info[controlled].side);
-        render_draw_mesh(player_assets.ball_mesh, tex, model, RENDER_SHADING_LIT);
-    }
-
     // Pass 2: all player shadows together (one shadow VBO bind and one blend toggle for all 21 players).
     render_set_depth_write(0);
     for (int i = 0; i < player_count; i++) {
@@ -269,11 +325,40 @@ void draw_player_renderer(
         Mat4 model = mat4_mul(mat4_translate(x, y, z), shadow_scale);
         render_draw_mesh(player_assets.shadow_mesh, RENDER_INVALID_TEXTURE, model, RENDER_SHADING_SHADOW);
     }
+
+    // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).
+    // Tight near home plate so it never touches the pitching plate; gently scales up in the deep outfield.
+    int controlled = match->catching.controlled_fielder;
+    int catching_team = (get_batting_team_index(scoreboard) + 1) % 2;
+    TeamControlMode catching_ctrl = scoreboard->teams[catching_team].control;
+    if (!team_is_ai(catching_ctrl) && controlled >= 0 && controlled < player_count) {
+        float x = (float)(alpha * player_info[controlled].body.location.x +
+                          (1.0 - alpha) * player_info[controlled].body.previous_location.x);
+        float z = (float)(alpha * player_info[controlled].body.location.z +
+                          (1.0 - alpha) * player_info[controlled].body.previous_location.z);
+        float depth_t = (-z - 15.0f) / 65.0f;
+        if (depth_t < 0.0f) depth_t = 0.0f;
+        if (depth_t > 1.0f) depth_t = 1.0f;
+        float s = 1.0f + depth_t * 0.65f;
+        float ring_alpha = 0.80f + depth_t * 0.14f;
+        Mat4 scale_m = mat4_scale(s, 1.0f, s);
+        Mat4 wash_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.026f, z), scale_m);
+        Mat4 glow_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.032f, z), scale_m);
+        Mat4 ring_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.040f, z), scale_m);
+        float color[4];
+        player_identity_color(catching_ctrl, color);
+        render_draw_mesh_color(player_assets.halo_wash_mesh, wash_model, color[0], color[1], color[2], 0.10f);
+        render_draw_mesh_color(player_assets.halo_glow_mesh, glow_model, color[0], color[1], color[2], 0.19f);
+        render_draw_mesh_color(player_assets.halo_ring_mesh, ring_model, color[0], color[1], color[2], ring_alpha);
+    }
     render_set_depth_write(1);
 }
 
 int clean_player_renderer(void)
 {
+    render_destroy_mesh(player_assets.halo_wash_mesh);
+    render_destroy_mesh(player_assets.halo_glow_mesh);
+    render_destroy_mesh(player_assets.halo_ring_mesh);
     memset(&player_assets, 0, sizeof(player_assets));
     return 0;
 }

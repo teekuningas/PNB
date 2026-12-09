@@ -38,7 +38,7 @@ PLAY_ASSETS = web/virtual-pad.css web/virtual-pad.js
 
 .PHONY: all clean serve
 
-all: $(DISTDIR)/index.html $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.css $(PLAYDIR)/virtual-pad.js
+all: $(DISTDIR)/index.html $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.css $(PLAYDIR)/virtual-pad.js $(DISTDIR)/sw.js
 
 $(ODIR)/web/%.o: web/%.c
 	@mkdir -p $(@D)
@@ -65,6 +65,11 @@ $(PLAYDIR)/virtual-pad.js: web/virtual-pad.js
 $(DISTDIR)/index.html: $(LANDING_FILES)
 	@mkdir -p $(DISTDIR)
 	cp $(LANDING_FILES) $(DISTDIR)/
+
+$(DISTDIR)/sw.js: web/sw.js $(DISTDIR)/index.html $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.css $(PLAYDIR)/virtual-pad.js
+	@mkdir -p $(DISTDIR)
+	@BUILD_ID=$$(sha256sum $(PLAYDIR)/index.wasm $(PLAYDIR)/index.data $(PLAYDIR)/index.js $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.js $(PLAYDIR)/virtual-pad.css $(DISTDIR)/index.html | sha256sum | cut -c1-12); \
+	sed "s/__PNB_BUILD_ID__/$$BUILD_ID/g" web/sw.js > $@
 
 serve: all
 	python3 -m http.server 8080 --directory $(DISTDIR)

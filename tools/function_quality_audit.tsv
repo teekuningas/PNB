@@ -35,6 +35,7 @@ audited	src/core/font.c	GL-free TrueType atlas uploader and batched 2D text draw
 audited	src/core/match_labels.c	written to the audit standard: render-free, the one home for on-screen phase names and the mirror-safe team label; unit-tested in both languages
 audited	src/core/i18n.c	client-side Finnish (default) / English localization table; pure lookup i18n_get_for + CLI code parser; 100% glyph-coverage and UTF-8 verified by unit test
 audited	src/core/input.c	pure platform-independent logical-pad and keyboard edge detector over KeyStates (zero hidden static state, zero GLFW/session includes); unit-tested including logical composition and rapid release-repress transitions
+audited	src/core/gamepad.c	pure platform-independent gamepad deadzone, 4-way/8-way stick snapping, and multi-slot logical-pad mapper; zero GLFW/browser/engine dependencies, unit-tested
 audited	src/core/input_profile.c	client-side input device capabilities (available human pads and per-pad device kind) plus pure localized control-label formatters; zero engine reach
 audited	src/core/pointer.c	platform-independent normalized 2D pointer accumulator and edge detector over PointerState (1-tick tap latching, drag-slop separation, focus reset); zero GLFW/browser/engine dependencies, unit-tested
 audited	src/core/key_config.c	pure platform-independent keybinding INI parser (data/controls.cfg) with UTF-8 BOM and inline #/; comment support, universal European/laptop defaults, and localized FI/EN key-label & direction formatter; zero GLFW includes, unit-tested

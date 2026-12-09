@@ -11,7 +11,9 @@
 #include <GLFW/glfw3.h>
 
 #include "app.h"
+#include "gamepad.h"
 #include "input.h"
+#include "input_profile.h"
 #include "key_config.h"
 #include "platform.h"
 #include "pointer.h"
@@ -171,6 +173,39 @@ static void on_scroll(GLFWwindow* window, double xoffset, double yoffset)
     pointer_buffer_scroll(&glfw_pointer_buf, (float)(-yoffset * 96.0));
 }
 
+static int poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
+{
+    int count = 0;
+    for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST && count < GAMEPAD_MAX_SLOTS; jid++) {
+        if (!glfwJoystickPresent(jid) || !glfwJoystickIsGamepad(jid)) continue;
+        GLFWgamepadstate gs;
+        if (!glfwGetGamepadState(jid, &gs)) continue;
+
+        GamepadSnapshot snap = {0};
+        snap.connected = 1;
+        snap.left_x = gs.axes[GLFW_GAMEPAD_AXIS_LEFT_X];
+        snap.left_y = gs.axes[GLFW_GAMEPAD_AXIS_LEFT_Y];
+        snap.right_x = gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_X];
+        snap.right_y = gs.axes[GLFW_GAMEPAD_AXIS_RIGHT_Y];
+
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_A] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_SOUTH;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_B] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_EAST;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_X] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_WEST;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_Y] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_NORTH;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_LEFT_BUMPER] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_LB;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_RIGHT_BUMPER] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_RB;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_BACK] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_BACK;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_START] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_START;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_DPAD_UP] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_DPAD_UP;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_DPAD_RIGHT] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_DPAD_RIGHT;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_DPAD_DOWN;
+        if (gs.buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_DPAD_LEFT;
+
+        slots[count++] = snap;
+    }
+    return count;
+}
+
 static void poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, void* user_data)
 {
     GLFWwindow* window = user_data;
@@ -190,7 +225,44 @@ static void poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, 
     }
     sample_glfw_key(window, bindings->pause, phys_down);
 
-    update_input(key_states, phys_down);
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    input_sample_keyboard(phys_down, bindings, logical_down);
+
+    int kb_active[HUMAN_PAD_COUNT] = {0};
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        for (int k = 0; k < KEY_COUNT; k++) {
+            if (logical_down[pad][k]) {
+                kb_active[pad] = 1;
+                break;
+            }
+        }
+    }
+
+    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS];
+    int gp_count = poll_glfw_gamepads(gp_slots);
+    int pad_cardinal[HUMAN_PAD_COUNT];
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
+    }
+    int gp_active[HUMAN_PAD_COUNT] = {0};
+    gamepad_sample_pads(gp_slots, gp_count, pad_cardinal, logical_down, gp_active);
+
+    InputProfile profile = *input_profile_get_active();
+    int profile_changed = 0;
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        if (gp_active[pad] && profile.pad_device[pad] != INPUT_DEVICE_GAMEPAD) {
+            input_profile_set_pad_device(&profile, pad, INPUT_DEVICE_GAMEPAD);
+            profile_changed = 1;
+        } else if (kb_active[pad] && !gp_active[pad] && profile.pad_device[pad] != INPUT_DEVICE_KEYBOARD) {
+            input_profile_set_pad_device(&profile, pad, INPUT_DEVICE_KEYBOARD);
+            profile_changed = 1;
+        }
+    }
+    if (profile_changed) {
+        input_profile_set_active(&profile);
+    }
+
+    update_input_logical(key_states, logical_down);
     pointer_update(
         pointer_state, &glfw_pointer_buf, app_context.render_state.framebuffer_width,
         app_context.render_state.framebuffer_height

@@ -5,8 +5,11 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
     <meta name="robots" content="noindex, follow">
     <meta name="theme-color" content="#131810">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
     <title>PNB – Pelaa selaimessa</title>
     <link rel="icon" type="image/svg+xml" href="../favicon.svg">
+    <link rel="manifest" href="../manifest.json">
     <link rel="stylesheet" href="./virtual-pad.css">
     <style>
         :root {
@@ -188,7 +191,8 @@
                 FIELDING_THROW: 7,
                 FIELDING_CHASE: 8,
                 WATCHING: 9,
-                PAUSED: 10
+                PAUSED: 10,
+                FIELDING_DROP: 11
             };
 
             var wasmReady = false;
@@ -281,6 +285,13 @@
                     view.cardinalOnly = false; // snaps to strict 4-way whenever A is held for throw
                     view.dpadSubs = baseSubs;
                     view.primaryLabel = en ? "Throw" : "Heitä";
+                    view.secondaryHidden = true;
+                    break;
+                case CTX.FIELDING_DROP:
+                    view.showPause = true;
+                    view.cardinalOnly = false;
+                    view.dpadSubs = baseSubs;
+                    view.primaryLabel = en ? "Drop" : "Pudota";
                     view.secondaryHidden = true;
                     break;
                 case CTX.FIELDING_CHASE:
@@ -440,6 +451,10 @@
                 pad.onPhysicalKeyboard();
             };
 
+            window.pnbOnExternalController = function () {
+                pad.onPhysicalKeyboard();
+            };
+
             window.pnbOnQuit = function () {
                 pad.releaseAll();
                 canvas.blur();
@@ -477,6 +492,12 @@
                     }
                 }
             };
+
+            if ("serviceWorker" in navigator) {
+                window.addEventListener("load", function () {
+                    navigator.serviceWorker.register("../sw.js", { scope: "../" }).catch(function () {});
+                });
+            }
         })();
     </script>
     {{{ SCRIPT }}}

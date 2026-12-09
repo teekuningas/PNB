@@ -177,7 +177,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots);
     RUN_TEST(test_foul_reset_syncs_restored_runner_previous_location);
     RUN_TEST(test_game_screen_entry_resets_client_input_hud_and_snaps_camera);
+    RUN_TEST(test_hud_refusal_hints_and_offer_pointer_buttons);
     RUN_TEST(test_pitch_refused_during_foul_and_end_of_inning_grace_windows);
+    RUN_TEST(test_gate_refusals_surface_through_tick_outputs);
     RUN_TEST(test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly);
 
     printf("\n--- 4. State Validator Liveness & Menu State Machines ---\n");

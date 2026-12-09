@@ -1,5 +1,7 @@
 #include "test_helpers.h"
 #include "actions/batting_system.h"
+#include "client_input.h"
+#include "fixtures.h"
 #include "scripted_harness.h"
 #include <stdio.h>
 #include "key_states.h"
@@ -141,5 +143,74 @@ int test_scripted_double_tap_before_first_pitch_does_not_run_batter(void)
     ASSERT_EQ(0, going, "§32 must refuse RUN_COMMIT before first pitch");
     ASSERT_EQ(PLAYER_STATE_AT_BAT, state, "batter must remain AT_BAT before first pitch");
     ASSERT_EQ(1, cycle_open, "batting cycle must stay open when RUN_COMMIT is refused");
+    return TEST_PASSED;
+}
+
+// 4. Slow second tap on 3rd base (or home) disarms a settled armed runner cleanly, while a fast
+//    double-tap still commits RUN_COMMIT immediately.
+int test_scripted_slow_second_tap_disarms_settled_runner(void)
+{
+    GameSetup setup;
+    fixture_create_homerun_contest(&setup, 0, 1, CONTROL_PLAYER_1, CONTROL_PLAYER_2);
+    ScriptedGame* g = scripted_create_from_setup(&setup, 0xB00B5E04u);
+    ASSERT_NOT_NULL(g, "scripted_create_from_setup returned NULL");
+
+    MatchSession* m = scripted_match(g);
+    int runner = scripted_state(g)->rules->scoreboard.teams[0].batter_runner_indices[1][0];
+    scripted_run(g, 10);
+
+    // First tap on KEY_UP arms 3rd base (no physical lead off 3rd — runner stays settled ON_BASE).
+    scripted_tap(g, CONTROL_PLAYER_1, KEY_UP);
+    ASSERT_EQ(1, m->runner_commitments.armed[BASE_THIRD], "first KEY_UP tap arms third base");
+    ASSERT_EQ((int)PLAYER_STATE_ON_BASE, (int)m->players[runner].batting.presence.state, "runner stays settled on 3rd");
+
+    // Wait past the double-press window, then tap KEY_UP again -> must send RUN_BACK and disarm!
+    scripted_run(g, 30);
+    ASSERT_EQ(0, scripted_state(g)->client_input->run_press_window[BASE_THIRD], "double-press window expired");
+    scripted_tap(g, CONTROL_PLAYER_1, KEY_UP);
+    ASSERT_EQ(0, m->runner_commitments.armed[BASE_THIRD], "slow second KEY_UP tap disarms third base");
+    ASSERT_EQ(0, m->players[runner].path.going_forward, "disarming must not start a run");
+
+    // Fast double-tap KEY_UP from an armed 3rd-base runner still commits an immediate run home.
+    scripted_run(g, 30);
+    scripted_tap(g, CONTROL_PLAYER_1, KEY_UP);
+    ASSERT_EQ(1, m->runner_commitments.armed[BASE_THIRD], "re-arm third base before double-tap");
+    scripted_run(g, 30);
+    scripted_tap(g, CONTROL_PLAYER_1, KEY_UP);
+    scripted_tap(g, CONTROL_PLAYER_1, KEY_UP);
+    scripted_run(g, 4);
+    int going = m->players[runner].path.going_forward;
+    int failed = scripted_failed(g);
+    char reason[SIM_FAIL_REASON_LEN];
+    snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
+    scripted_destroy(g);
+
+    ASSERT(!failed, reason);
+    ASSERT_EQ(1, going, "fast double-tap KEY_UP from armed state still commits run immediately");
+
+    // Also verify arm -> slow disarm toggle for a settled batter at BASE_HOME in normal play.
+    ScriptedGame* g2 = scripted_create(0, 1, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0xB00B5E05u);
+    ASSERT_NOT_NULL(g2, "scripted_create returned NULL");
+    ASSERT(scripted_tick_until_batter_decision(g2, 1500), "batter decision never opened");
+    scripted_tap(g2, CONTROL_PLAYER_1, KEY_2);
+    int ready = 0;
+    for (int i = 0; i < 600; i++) {
+        scripted_tick(g2);
+        if (batter_stands_ready(&scripted_match(g2)->at_bat)) {
+            ready = 1;
+            break;
+        }
+    }
+    ASSERT(ready, "batter never arrived at the plate");
+    scripted_tap(g2, CONTROL_PLAYER_1, KEY_DOWN);
+    ASSERT_EQ(1, scripted_match(g2)->runner_commitments.armed[BASE_HOME], "first KEY_DOWN tap arms batter at home");
+    scripted_run(g2, 30);
+    scripted_tap(g2, CONTROL_PLAYER_1, KEY_DOWN);
+    ASSERT_EQ(0, scripted_match(g2)->runner_commitments.armed[BASE_HOME], "slow second KEY_DOWN tap disarms home");
+    int failed2 = scripted_failed(g2);
+    snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g2));
+    scripted_destroy(g2);
+
+    ASSERT(!failed2, reason);
     return TEST_PASSED;
 }

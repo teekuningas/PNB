@@ -3,7 +3,27 @@
 
 #include <stdbool.h>
 #include "foundation.h"
+#include "intents.h"
 #include "player_events.h"
+
+#define TICK_REFUSALS_MAX 8
+
+typedef enum {
+    REFUSAL_SIDE_BATTING = 0,
+    REFUSAL_SIDE_CATCHING = 1,
+} RefusalSide;
+
+typedef struct _TickRefusal {
+    RuleId rule;
+    RefusalSide side;
+} TickRefusal;
+
+// Permission refusals recorded by the INGEST gate during one tick. An output of the tick, never World
+// state, so whether the client renders a hint from it can never affect simulation determinism.
+typedef struct _TickRefusals {
+    TickRefusal items[TICK_REFUSALS_MAX];
+    int count;
+} TickRefusals;
 
 typedef struct _PlayerTickFacts {
     PlayerActivityEvents activity;

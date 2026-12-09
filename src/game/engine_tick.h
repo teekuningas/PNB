@@ -18,6 +18,7 @@
 
 typedef struct _TickOutputs {
     TickFacts facts;
+    TickRefusals refusals;
     GameEventType announcement;
     int play_sound_effect; // 0 when no sound triggered this tick
     ConsolidationOutput consolidation;

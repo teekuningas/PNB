@@ -68,6 +68,7 @@ void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up);
 void render_set_3d_light(Vector3D world_pos);
 void render_set_depth_write(int enabled);
 void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, RenderShadingMode shading);
+void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a);
 
 // 2D pass (virtual 1920x1080 coordinates, top-left origin, Y down).
 void begin_2d_render(const RenderState* rs);
@@ -75,6 +76,9 @@ void render_set_scissor_2d(const RenderState* rs, float x, float y, float width,
 void render_clear_scissor_2d(void);
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height);
 void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a);
+void render_draw_quad_2d(
+    float x0, float y0, float x1, float y1, float x2, float y2, float x3, float y3, float r, float g, float b, float a
+);
 void render_draw_font_quads_2d(
     RenderTexture font_texture, const FontQuad* quads, int count, float r, float g, float b, float a
 );

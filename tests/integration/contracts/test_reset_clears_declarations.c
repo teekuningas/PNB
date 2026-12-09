@@ -193,3 +193,88 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+int test_hud_refusal_hints_and_offer_pointer_buttons(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+
+    // 1. Player-facing rule hint table maps actionable rules and ignores internal/unmapped rules.
+    ASSERT_EQ(STR_HINT_PITCH_RIGHTS, hud_hint_string_for_rule(RULE_PITCH_NEEDS_PITCH_RIGHTS), "pitch rights hint");
+    ASSERT_EQ(STR_HINT_PITCHER_OFF_PLATE, hud_hint_string_for_rule(RULE_PITCHER_OFF_THE_PLATE), "off plate hint");
+    ASSERT_EQ(
+        STR_HINT_BATTER_FIRST_PITCH, hud_hint_string_for_rule(RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH),
+        "first pitch hint"
+    );
+    ASSERT_EQ(STR_HINT_THROW_TOO_CLOSE, hud_hint_string_for_rule(RULE_THROW_TARGET_TOO_CLOSE), "throw close hint");
+    ASSERT_EQ(STR_COUNT, hud_hint_string_for_rule(RULE_NONE), "RULE_NONE has no hint");
+
+    // 2. AI-side refusals are ignored, human-side refusals show a hint with cooldown anti-spam.
+    st->rules->scoreboard.teams[0].control = CONTROL_PLAYER_1; // batting
+    st->rules->scoreboard.teams[1].control = CONTROL_AI; // catching
+    st->rules->scoreboard.inning = 0; // team 0 bats
+
+    HudState hud = {0};
+    hud.info_event_timer = -1;
+    hud.hint_timer = -1;
+
+    TickRefusals ai_refusals = {
+        .count = 1, .items = {{.side = REFUSAL_SIDE_CATCHING, .rule = RULE_THROW_TARGET_TOO_CLOSE}}
+    };
+    hud_ingest_refusals(&hud, &ai_refusals, RULE_NONE, &st->rules->scoreboard);
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "AI catching refusal must not trigger human HUD hint");
+    ASSERT_EQ(-1, hud.hint_timer, "AI refusal leaves hint timer idle");
+
+    TickRefusals bat_refusals = {
+        .count = 1, .items = {{.side = REFUSAL_SIDE_BATTING, .rule = RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH}}
+    };
+    hud_ingest_refusals(&hud, &bat_refusals, RULE_NONE, &st->rules->scoreboard);
+    ASSERT_EQ(RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, hud.hint_rule, "human batting refusal surfaces hint");
+    ASSERT_EQ(0, hud.hint_timer, "new hint starts at tick 0");
+
+    // Advance 10 ticks, then re-send the same refusal — cooldown must prevent resetting the timer.
+    for (int i = 0; i < 10; i++) {
+        hud_ingest_refusals(&hud, NULL, RULE_NONE, &st->rules->scoreboard);
+    }
+    ASSERT_EQ(10, hud.hint_timer, "hint timer advances once per tick");
+    hud_ingest_refusals(&hud, &bat_refusals, RULE_NONE, &st->rules->scoreboard);
+    ASSERT_EQ(11, hud.hint_timer, "duplicate refusal within cooldown does not reset hint timer");
+
+    // Pre-arming pitch refusal promotes directly through pitch_denied_rule.
+    hud_ingest_refusals(&hud, NULL, RULE_PITCHER_OFF_THE_PLATE, &st->rules->scoreboard);
+    ASSERT_EQ(RULE_PITCHER_OFF_THE_PLATE, hud.hint_rule, "pre-arming pitch refusal promotes to HUD hint");
+    ASSERT_EQ(0, hud.hint_timer, "distinct rule replaces active hint immediately");
+
+    // 3. Clicking the primary Free Walk button in the top-center banner resolves the offer via KEY_2.
+    CameraView camera = {0};
+    PlayerView players;
+    player_view_init(&players, st->match);
+    MenuInfo menu = {0};
+    st->change_screen = 1;
+    update_game_screen(st, &hud, &camera, &players, &menu, NULL);
+
+    // Open a free walk offer for the human batting side (team 0, CONTROL_PLAYER_1).
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+    st->match->offers.free_walk = 1;
+    st->match->free_walk.runner = 1;
+    st->match->free_walk.from = BASE_FIRST;
+
+    // Wide 16:9 viewport: top banner is {520, 18, 880, 108}; primary button is left half at y=[70..114].
+    hud.viewport_top_y = 0.0f;
+    hud.viewport_bottom_y = 1080.0f;
+    PointerState ptr = {
+        .active = 1,
+        .clicked = 1,
+        .kind = POINTER_KIND_MOUSE,
+        .x = 740.0f,
+        .y = 92.0f,
+        .start_x = 740.0f,
+        .start_y = 92.0f,
+    };
+    update_game_screen(st, &hud, &camera, &players, &menu, &ptr);
+    ASSERT_EQ(0, st->match->offers.free_walk, "clicking primary HUD Free Walk button accepts and closes the offer");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

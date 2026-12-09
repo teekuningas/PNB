@@ -6,6 +6,7 @@
 // it, so no stage can name what a human is in the middle of doing (make guardrails holds that).
 
 #include "foundation.h"
+#include "intents.h"
 
 // Client-local input layer. Input *interpretation* memory — tap
 // windows, hold-charge, meter widgets — belongs to the input SOURCE (a client), NOT to the shared
@@ -146,6 +147,12 @@ typedef struct _ClientInputState {
     // action_invocations.c. Human path only — the AI declares RUN_COMMIT directly.
     int run_press_window[BASE_COUNT];
 
+    // Client-local memory of which settled runner this human armed on each base (-1 if none).
+    // Lets a slow second tap on 3rd base or home emit RUN_BACK to disarm without reading back
+    // the engine's RunnerCommitments; self-retires whenever the physical runner leaves the base
+    // or a play reset clears commitments.
+    int run_armed_player[BASE_COUNT];
+
     // The pitch gesture the human runs across the dance (power ping-pong → aim descent). Human path only.
     PitchWidget pitch_widget;
 
@@ -169,6 +176,11 @@ typedef struct _ClientInputState {
     // the AI decides an angle outright and declares it. Cleared whenever there is no batting going
     // on, so one at-bat's aim never leaks into the next.
     float batter_aim;
+
+    // Pre-arming pitch refusal from the latest tick's human pitch press (e.g. §24 pitch rights or
+    // pitcher off the plate), surfaced directly from pitch_may_begin() so the client hint table can
+    // explain why the pitch widget did not arm without duplicating any rule.
+    RuleId pitch_denied_rule;
 } ClientInputState;
 
 #endif /* CLIENT_INPUT_H */

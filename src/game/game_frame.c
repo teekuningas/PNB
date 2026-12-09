@@ -78,6 +78,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm)
     init_client_input(stateInfo->client_input);
 
     stateInfo->tick_facts = (TickFacts){0};
+    stateInfo->tick_refusals = (TickRefusals){0};
 
     return 0;
 }
@@ -121,6 +122,7 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
         stateInfo->play_sound_effect = outputs.play_sound_effect;
     }
     stateInfo->tick_facts = outputs.facts;
+    stateInfo->tick_refusals = outputs.refusals;
 
     // Handle screen transition requests from consolidation
     if (outputs.consolidation.request_screen_change) {

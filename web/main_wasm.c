@@ -16,6 +16,7 @@
 #include <emscripten/html5.h>
 
 #include "app.h"
+#include "gamepad.h"
 #include "i18n.h"
 #include "input.h"
 #include "input_profile.h"
@@ -365,8 +366,13 @@ void pnb_wasm_clear_virtual_keys(void)
 EMSCRIPTEN_KEEPALIVE
 void pnb_wasm_set_input_profile(int available_pads, int device_kind)
 {
-    InputProfile profile;
-    input_profile_configure(&profile, available_pads, (InputDeviceKind)device_kind);
+    InputProfile profile = *input_profile_get_active();
+    InputDeviceKind requested = (InputDeviceKind)device_kind;
+    // Preserve an active external gamepad when the touch shell hides itself.
+    if (requested == INPUT_DEVICE_KEYBOARD && profile.pad_device[0] == INPUT_DEVICE_GAMEPAD) {
+        requested = INPUT_DEVICE_GAMEPAD;
+    }
+    input_profile_configure(&profile, available_pads, requested);
     input_profile_set_active(&profile);
 }
 
@@ -445,6 +451,69 @@ static void notify_ui_state_if_changed(void)
     }
 }
 
+static int poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
+{
+    float axes[GAMEPAD_MAX_SLOTS * 4] = {0};
+    unsigned int masks[GAMEPAD_MAX_SLOTS] = {0};
+    /* clang-format off */
+    int count = EM_ASM_INT({
+        if (typeof navigator === "undefined" || !navigator.getGamepads) return 0;
+        var pads = null;
+        try {
+            pads = navigator.getGamepads();
+        } catch (e) {
+            return 0;
+        }
+        if (!pads) return 0;
+        var out = 0;
+        var maxSlots = $0;
+        var axesPtr = $1 >> 2;
+        var masksPtr = $2 >> 2;
+        for (var i = 0; i < pads.length && out < maxSlots; i++) {
+            var gp = pads[i];
+            if (!gp || !gp.connected) continue;
+            var a = gp.axes || [];
+            HEAPF32[axesPtr + out * 4 + 0] = (a.length > 0 && isFinite(a[0])) ? a[0] : 0;
+            HEAPF32[axesPtr + out * 4 + 1] = (a.length > 1 && isFinite(a[1])) ? a[1] : 0;
+            HEAPF32[axesPtr + out * 4 + 2] = (a.length > 2 && isFinite(a[2])) ? a[2] : 0;
+            HEAPF32[axesPtr + out * 4 + 3] = (a.length > 3 && isFinite(a[3])) ? a[3] : 0;
+
+            var b = gp.buttons || [];
+            var m = 0;
+            function down(idx) {
+                var btn = b[idx];
+                return btn && (btn.pressed || btn.value > 0.5);
+            }
+            if (down(0)) m |= 1;
+            if (down(1)) m |= 2;
+            if (down(2)) m |= 4;
+            if (down(3)) m |= 8;
+            if (down(4)) m |= 16;
+            if (down(5)) m |= 32;
+            if (down(8)) m |= 64;
+            if (down(9)) m |= 128;
+            if (down(12)) m |= 256;
+            if (down(15)) m |= 512;
+            if (down(13)) m |= 1024;
+            if (down(14)) m |= 2048;
+            HEAPU32[masksPtr + out] = m >>> 0;
+            out++;
+        }
+        return out;
+    }, GAMEPAD_MAX_SLOTS, axes, masks);
+    /* clang-format on */
+
+    for (int i = 0; i < count; i++) {
+        slots[i].connected = 1;
+        slots[i].left_x = axes[i * 4 + 0];
+        slots[i].left_y = axes[i * 4 + 1];
+        slots[i].right_x = axes[i * 4 + 2];
+        slots[i].right_y = axes[i * 4 + 3];
+        slots[i].buttons = masks[i];
+    }
+    return count;
+}
+
 static void poll_wasm_input(KeyStates* key_states, PointerState* pointer_state, void* user_data)
 {
     (void)user_data;
@@ -455,12 +524,69 @@ static void poll_wasm_input(KeyStates* key_states, PointerState* pointer_state, 
     }
     unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
     input_sample_keyboard(effective_phys, key_config_get_active(), logical_down);
+
+    int kb_active[HUMAN_PAD_COUNT] = {0};
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        for (int k = 0; k < KEY_COUNT; k++) {
+            if (logical_down[pad][k]) {
+                kb_active[pad] = 1;
+                break;
+            }
+        }
+    }
+
+    int touch_active = 0;
     for (int k = 0; k < KEY_COUNT; k++) {
         if (wasm_virtual_down[k] || wasm_virtual_latch[k]) {
             logical_down[0][k] = 1;
             wasm_virtual_latch[k] = 0;
+            touch_active = 1;
         }
     }
+
+    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS];
+    int gp_count = poll_wasm_gamepads(gp_slots);
+    int pad_cardinal[HUMAN_PAD_COUNT];
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
+    }
+    int gp_active[HUMAN_PAD_COUNT] = {0};
+    gamepad_sample_pads(gp_slots, gp_count, pad_cardinal, logical_down, gp_active);
+
+    InputProfile profile = *input_profile_get_active();
+    int profile_changed = 0;
+    int any_gp_active = 0;
+    if (gp_count >= 2 && profile.available_human_pads < HUMAN_PAD_COUNT) {
+        profile.available_human_pads = HUMAN_PAD_COUNT;
+        profile_changed = 1;
+    }
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        if (gp_active[pad]) {
+            any_gp_active = 1;
+            if (profile.pad_device[pad] != INPUT_DEVICE_GAMEPAD) {
+                input_profile_set_pad_device(&profile, pad, INPUT_DEVICE_GAMEPAD);
+                profile_changed = 1;
+            }
+        } else if (kb_active[pad] && profile.pad_device[pad] != INPUT_DEVICE_KEYBOARD) {
+            input_profile_set_pad_device(&profile, pad, INPUT_DEVICE_KEYBOARD);
+            profile_changed = 1;
+        } else if (pad == 0 && touch_active && profile.pad_device[0] != INPUT_DEVICE_TOUCH) {
+            input_profile_set_pad_device(&profile, 0, INPUT_DEVICE_TOUCH);
+            profile_changed = 1;
+        }
+    }
+    if (profile_changed) {
+        input_profile_set_active(&profile);
+    }
+    if (any_gp_active) {
+        unlock_web_audio();
+        /* clang-format off */
+        EM_ASM({
+            if (window.pnbOnExternalController) window.pnbOnExternalController();
+        });
+        /* clang-format on */
+    }
+
     update_input_logical(key_states, logical_down);
     pointer_update(pointer_state, &wasm_pointer_buf, last_fb_width, last_fb_height);
 }

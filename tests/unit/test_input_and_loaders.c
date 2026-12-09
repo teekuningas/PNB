@@ -1,5 +1,6 @@
 #include "test_helpers.h"
 #include "all_unit.h"
+#include "gamepad.h"
 #include "i18n.h"
 #include "input.h"
 #include "input_profile.h"
@@ -253,6 +254,32 @@ int test_input_profile_pads_and_localized_labels(void)
     input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 1, dir_buf, sizeof(dir_buf));
     ASSERT(strcmp(dir_buf, "Arrows") == 0, "keyboard compact directions EN");
 
+    // Gamepad labels (FI & EN) and per-pad independent device switching
+    input_profile_set_defaults(&profile);
+    input_profile_set_pad_device(&profile, 0, INPUT_DEVICE_GAMEPAD);
+    ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[0], "pad 0 switched to gamepad");
+    ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[1], "pad 1 stays keyboard");
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_FI), "A") == 0,
+        "gamepad action label is A"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_LEFT, LANG_EN), "LB") == 0,
+        "gamepad strafe left is LB"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_RIGHT, LANG_FI), "RB") == 0,
+        "gamepad strafe right is RB"
+    );
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_FI), "Start") == 0,
+        "gamepad pause is Start"
+    );
+    input_profile_format_directions(&profile, &bindings, 0, LANG_FI, 1, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "Ohjain / Sauva") == 0, "compact gamepad directions FI");
+    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 0, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "D-pad / Left Stick") == 0, "full gamepad directions EN");
+
     // Active global roundtrip + restore defaults
     InputProfile saved = *input_profile_get_active();
     input_profile_configure(&profile, 1, INPUT_DEVICE_TOUCH);
@@ -261,6 +288,91 @@ int test_input_profile_pads_and_localized_labels(void)
     ASSERT_EQ(INPUT_DEVICE_TOUCH, (int)input_profile_get_active()->pad_device[0], "active profile stores touch");
     input_profile_set_active(&saved);
     ASSERT_EQ(HUMAN_PAD_COUNT, input_profile_get_active()->available_human_pads, "active profile restored");
+
+    return TEST_PASSED;
+}
+
+int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void)
+{
+    GamepadSnapshot slots[GAMEPAD_MAX_SLOTS];
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT];
+    int active[HUMAN_PAD_COUNT];
+    const int both_8way[HUMAN_PAD_COUNT] = {0, 0};
+    const int both_4way[HUMAN_PAD_COUNT] = {1, 1};
+    const int mixed_2p[HUMAN_PAD_COUNT] = {1, 0};
+
+    // 1. Sub-deadzone stick drift must not trigger directions or mark pad active
+    memset(slots, 0, sizeof(slots));
+    memset(logical_down, 0, sizeof(logical_down));
+    slots[0].connected = 1;
+    slots[0].left_x = 0.20f;
+    slots[0].left_y = -0.20f;
+    slots[0].right_x = 0.30f;
+    int connected = gamepad_sample_pads(slots, GAMEPAD_MAX_SLOTS, both_8way, logical_down, active);
+    ASSERT_EQ(1, connected, "1 connected gamepad reported");
+    ASSERT_EQ(0, active[0], "stick drift inside deadzone is inactive");
+    ASSERT_EQ(0, logical_down[0][KEY_RIGHT], "drift emits no RIGHT");
+    ASSERT_EQ(0, logical_down[0][KEY_UP], "drift emits no UP");
+    ASSERT_EQ(0, logical_down[0][KEY_PLUS], "right-stick drift emits no STRAFE_RIGHT");
+
+    // 2. 8-way diagonal fielding works when cardinal_only=0 and action is not held
+    memset(logical_down, 0, sizeof(logical_down));
+    slots[0].left_x = 0.80f;
+    slots[0].left_y = -0.75f;
+    gamepad_sample_pads(slots, GAMEPAD_MAX_SLOTS, both_8way, logical_down, active);
+    ASSERT_EQ(1, active[0], "diagonal stick marks pad 0 active");
+    ASSERT_EQ(1, logical_down[0][KEY_RIGHT], "8-way diagonal sets RIGHT");
+    ASSERT_EQ(1, logical_down[0][KEY_UP], "8-way diagonal sets UP");
+
+    // 3. Holding primary action (throw!) snaps the exact same diagonal stick to strict 4-way
+    memset(logical_down, 0, sizeof(logical_down));
+    slots[0].buttons = GAMEPAD_BTN_SOUTH;
+    gamepad_sample_pads(slots, GAMEPAD_MAX_SLOTS, both_8way, logical_down, active);
+    ASSERT_EQ(1, logical_down[0][KEY_2], "SOUTH button sets KEY_2");
+    ASSERT_EQ(1, logical_down[0][KEY_RIGHT], "dominant X axis kept on throw snap");
+    ASSERT_EQ(0, logical_down[0][KEY_UP], "secondary Y axis suppressed on throw snap");
+
+    // 4. cardinal_only=1 (menus/batting) also snaps diagonal stick to 4-way without holding action
+    memset(logical_down, 0, sizeof(logical_down));
+    slots[0].buttons = 0u;
+    slots[0].left_x = 0.50f;
+    slots[0].left_y = 0.85f;
+    gamepad_sample_pads(slots, GAMEPAD_MAX_SLOTS, both_4way, logical_down, active);
+    ASSERT_EQ(0, logical_down[0][KEY_RIGHT], "cardinal_only suppresses weaker X axis");
+    ASSERT_EQ(1, logical_down[0][KEY_DOWN], "cardinal_only keeps dominant DOWN axis");
+
+    // 5. Mixed 2P snapping: pad 0 (batting) snaps 4-way while pad 1 (fielding) moves 8-way diagonally
+    memset(slots, 0, sizeof(slots));
+    memset(logical_down, 0, sizeof(logical_down));
+    slots[0].connected = 1;
+    slots[0].left_x = 0.80f;
+    slots[0].left_y = -0.75f;
+    slots[1].connected = 1;
+    slots[1].left_x = 0.80f;
+    slots[1].left_y = -0.75f;
+    gamepad_sample_pads(slots, GAMEPAD_MAX_SLOTS, mixed_2p, logical_down, active);
+    ASSERT_EQ(1, logical_down[0][KEY_RIGHT], "batting pad 0 keeps dominant axis");
+    ASSERT_EQ(0, logical_down[0][KEY_UP], "batting pad 0 suppresses secondary axis");
+    ASSERT_EQ(1, logical_down[1][KEY_RIGHT], "fielding pad 1 keeps X diagonal");
+    ASSERT_EQ(1, logical_down[1][KEY_UP], "fielding pad 1 keeps Y diagonal");
+
+    // 6. Disconnected gap compaction + buttons/LB/RB/Start across two pads
+    memset(slots, 0, sizeof(slots));
+    memset(logical_down, 0, sizeof(logical_down));
+    slots[1].connected = 1;
+    slots[1].buttons = GAMEPAD_BTN_LB | GAMEPAD_BTN_START | GAMEPAD_BTN_EAST;
+    slots[3].connected = 1;
+    slots[3].right_x = 0.80f;
+    slots[3].buttons = GAMEPAD_BTN_DPAD_LEFT;
+    connected = gamepad_sample_pads(slots, GAMEPAD_MAX_SLOTS, both_4way, logical_down, active);
+    ASSERT_EQ(2, connected, "2 connected gamepads counted across sparse slots");
+    ASSERT_EQ(1, active[0], "sparse slot 1 compacted to pad 0");
+    ASSERT_EQ(1, active[1], "sparse slot 3 compacted to pad 1");
+    ASSERT_EQ(1, logical_down[0][KEY_MINUS], "LB maps to KEY_MINUS");
+    ASSERT_EQ(1, logical_down[0][KEY_HOME], "START maps to KEY_HOME");
+    ASSERT_EQ(1, logical_down[0][KEY_1], "EAST maps to KEY_1");
+    ASSERT_EQ(1, logical_down[1][KEY_PLUS], "right stick +X maps to KEY_PLUS on pad 1");
+    ASSERT_EQ(1, logical_down[1][KEY_LEFT], "D-pad left maps to KEY_LEFT on pad 1");
 
     return TEST_PASSED;
 }

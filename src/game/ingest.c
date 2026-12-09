@@ -240,6 +240,15 @@ permit_contribution(const MatchSession* match, const IntentMessage* message, con
     return (Permission){0, RULE_THROW_POWER_NEEDS_A_THROW};
 }
 
+static void record_refusal(TickRefusals* refusals, RuleId rule, RefusalSide side)
+{
+    if (!refusals || rule == RULE_NONE || refusals->count >= TICK_REFUSALS_MAX) return;
+    for (int i = 0; i < refusals->count; i++) {
+        if (refusals->items[i].rule == rule && refusals->items[i].side == side) return;
+    }
+    refusals->items[refusals->count++] = (TickRefusal){.rule = rule, .side = side};
+}
+
 // A throw, a drop and a pitch all claim the ball-holder's hands, and each was judged against the world
 // at the top of the tick — so all three can have been allowed, each on its own. Only one can happen.
 // The engine's own actualization order decides — throw, then drop, then pitch, the order actualize
@@ -248,9 +257,18 @@ permit_contribution(const MatchSession* match, const IntentMessage* message, con
 static void settle_catching_claims(IngestedCommands* out)
 {
     if (out->throw.target_declared) {
+        if (out->drop_ball) {
+            record_refusal(&out->refusals, RULE_DROP_NOT_WHILE_THROWING, REFUSAL_SIDE_CATCHING);
+        }
+        if (out->pitch.power_declared) {
+            record_refusal(&out->refusals, RULE_ONE_CATCHING_ACTION_PER_TICK, REFUSAL_SIDE_CATCHING);
+        }
         out->drop_ball = 0;
         out->pitch.power_declared = 0;
     } else if (out->drop_ball) {
+        if (out->pitch.power_declared) {
+            record_refusal(&out->refusals, RULE_ONE_CATCHING_ACTION_PER_TICK, REFUSAL_SIDE_CATCHING);
+        }
         out->pitch.power_declared = 0;
     }
 }
@@ -294,12 +312,13 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
 // an action, then — once the channel's competing claims on the ball are settled — the values that
 // contribute to an action. Same-kind duplicates are last-write-wins — a controller that changes its mind
 // within a tick means the later value, and per-base commands never collide because each writes its own
-// slot. The reasons for a refusal die here for now — the hint system is where they will be read.
+// slot. Refusals are recorded into `out->refusals` for TickOutputs so clients can surface rule hints.
 static void ingest_channel(
     MatchSession* match, const GameRulesState* rules, const FieldPositions* fieldPositions, IntentChannel* channel,
     int is_batting_channel, IngestedCommands* out
 )
 {
+    const RefusalSide side = is_batting_channel ? REFUSAL_SIDE_BATTING : REFUSAL_SIDE_CATCHING;
     for (int m = 0; m < channel->count; m++) {
         const IntentMessage* message = &channel->message[m];
         if (message_is_malformed(message, is_batting_channel)) {
@@ -307,13 +326,23 @@ static void ingest_channel(
             continue;
         }
         if (contributes_to_an_action(message->kind)) continue;
-        if (permit(match, rules, fieldPositions, message).allowed) ingest_message(match, &rules->referee, message, out);
+        Permission p = permit(match, rules, fieldPositions, message);
+        if (p.allowed) {
+            ingest_message(match, &rules->referee, message, out);
+        } else {
+            record_refusal(&out->refusals, p.denied_by, side);
+        }
     }
     settle_catching_claims(out);
     for (int m = 0; m < channel->count; m++) {
         const IntentMessage* message = &channel->message[m];
         if (message_is_malformed(message, is_batting_channel) || !contributes_to_an_action(message->kind)) continue;
-        if (permit_contribution(match, message, out).allowed) ingest_message(match, &rules->referee, message, out);
+        Permission p = permit_contribution(match, message, out);
+        if (p.allowed) {
+            ingest_message(match, &rules->referee, message, out);
+        } else {
+            record_refusal(&out->refusals, p.denied_by, side);
+        }
     }
     channel->count = 0;
 }

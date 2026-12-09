@@ -88,10 +88,23 @@ void action_invocations(
     int battingTeamIndex = get_batting_team_index(scoreboard);
     TeamControlMode battingControl = scoreboard->teams[battingTeamIndex].control;
     TeamControlMode catchingControl = scoreboard->teams[(battingTeamIndex + 1) % 2].control;
+    clientInput->pitch_denied_rule = RULE_NONE;
 
-    // Tick down the human base-run double-press windows once per frame (see checkBattingTeamRun).
+    // Tick down base-run double-press windows and self-retire client-local arming memory
+    // whenever the physical runner leaves the base or a play reset clears commitments.
+    const int play_resetting = (referee->foul_state != FOUL_STATE_NONE) ||
+                               (referee->end_of_inning_state != END_INNING_STATE_NONE) ||
+                               (referee->next_pair_state != HR_PAIR_STATE_NONE);
     for (int b = 0; b < BASE_COUNT; b++) {
         if (clientInput->run_press_window[b] > 0) clientInput->run_press_window[b]--;
+        if (clientInput->run_armed_player[b] != -1) {
+            int ctrl = get_base_controller(match, referee, (BaseID)b);
+            PlayerUnitState st = (ctrl != -1) ? match->players[ctrl].batting.presence.state : PLAYER_STATE_OUT;
+            if (play_resetting || ctrl != clientInput->run_armed_player[b] ||
+                (st != PLAYER_STATE_ON_BASE && st != PLAYER_STATE_AT_BAT)) {
+                clientInput->run_armed_player[b] = -1;
+            }
+        }
     }
 
     // Retire a finished pitch widget EVERY frame, not only inside checkPitch (which stops being called the
@@ -471,11 +484,14 @@ static void checkPitch(
         if (w->mode == WIDGET_IDLE) {
             // this click STARTS the power meter (client-local; nothing is declared until power is
             // locked). Only when a pitch could legally begin.
-            if (pitch_may_begin(match, referee, correct_pitches_received, pitch_rights).allowed) {
+            Permission p = pitch_may_begin(match, referee, correct_pitches_received, pitch_rights);
+            if (p.allowed) {
                 w->mode = WIDGET_PING_PONG;
                 w->counter = 0;
                 w->counter_max = PITCH_POWER_WIDGET_MAX;
                 w->dir = 1; // ping-pong: rise first
+            } else {
+                clientInput->pitch_denied_rule = p.denied_by;
             }
         } else if (w->mode == WIDGET_PING_PONG) {
             // click while the power meter sweeps → declare the power (right peak = max), which STARTS
@@ -643,6 +659,7 @@ void init_client_input(ClientInputState* clientInput)
 {
     for (int i = 0; i < BASE_COUNT; i++) {
         clientInput->run_press_window[i] = 0;
+        clientInput->run_armed_player[i] = -1;
     }
     clientInput->pitch_widget.meter.counter = 0;
     clientInput->pitch_widget.meter.counter_max = 0;
@@ -663,6 +680,7 @@ void init_client_input(ClientInputState* clientInput)
     clientInput->batter_widget.highlight = 0;
     clientInput->batter_widget.selected = 0;
     clientInput->batter_aim = 0.0f;
+    clientInput->pitch_denied_rule = RULE_NONE;
     clientInput->swing_widget.meter.counter = 0;
     clientInput->swing_widget.meter.counter_max = 0;
     clientInput->swing_widget.meter.dir = 0;
@@ -815,13 +833,20 @@ static void checkBattingTeamRun(
                     // Second press inside the window → deliberate "run now".
                     command = RUN_COMMIT;
                     clientInput->run_press_window[base] = 0;
+                    clientInput->run_armed_player[base] = -1;
                 } else {
-                    // First press → arm (settled) or come back (off the base); open the double-press window.
+                    // First press → arm (settled & unarmed) or disarm / come back (already armed or off the base);
+                    // open the double-press window so a fast second tap still commits RUN_COMMIT ("go now").
                     PlayerUnitState state = match->players[index].batting.presence.state;
-                    if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) {
+                    if ((state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) &&
+                        clientInput->run_armed_player[base] != index) {
                         command = RUN_FORWARD;
+                        if (match->players[index].motion.moving == 0) {
+                            clientInput->run_armed_player[base] = index;
+                        }
                     } else {
                         command = RUN_BACK;
+                        clientInput->run_armed_player[base] = -1;
                     }
                     clientInput->run_press_window[base] = RUN_DOUBLE_PRESS_WINDOW;
                 }

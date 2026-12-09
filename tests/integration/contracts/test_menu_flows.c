@@ -1092,6 +1092,24 @@ int test_app_get_ui_context_covers_all_phases(void)
         APP_UI_CTX_FIELDING_THROW, (int)app_get_ui_context(&app), "non-lukkari ball holder yields FIELDING_THROW"
     );
 
+    app.rules.referee.wounding_evaluation_active = 1;
+    ASSERT_EQ(
+        APP_UI_CTX_FIELDING_DROP, (int)app_get_ui_context(&app),
+        "ball holder during koppi evaluation yields FIELDING_DROP"
+    );
+
+    // Per-pad cardinal preference: fielding pad moves 8-way (0), batting/menu/paused pads snap 4-way (1).
+    app.rules.scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    app.rules.scoreboard.teams[1].control = CONTROL_PLAYER_2;
+    app.rules.scoreboard.inning = 0; // team 0 (P1) bats, team 1 (P2) fields
+    ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 0), "batting P1 prefers cardinal stick snapping");
+    ASSERT_EQ(0, app_pad_prefers_cardinal(&app, 1), "fielding P2 allows 8-way diagonal stick movement");
+    app.rules.scoreboard.inning = 1; // sides swap: team 1 (P2) bats, team 0 (P1) fields
+    ASSERT_EQ(0, app_pad_prefers_cardinal(&app, 0), "after side swap, fielding P1 moves 8-way");
+    ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 1), "after side swap, batting P2 snaps 4-way");
+    app.state_info.paused = 1;
+    ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 0), "paused game snaps all pads 4-way");
+
     return TEST_PASSED;
 }
 

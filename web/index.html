@@ -119,6 +119,12 @@
             toggle.addEventListener("click", function () {
                 setLang(document.documentElement.lang === "en" ? "fi" : "en");
             });
+
+            if ("serviceWorker" in navigator) {
+                window.addEventListener("load", function () {
+                    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {});
+                });
+            }
         })();
     </script>
 </body>

@@ -37,6 +37,12 @@ void input_profile_configure(InputProfile* profile, int available_pads, InputDev
     profile->pad_device[0] = sanitize_device(pad0_device);
 }
 
+void input_profile_set_pad_device(InputProfile* profile, int pad_index, InputDeviceKind device)
+{
+    if (!profile || pad_index < 0 || pad_index >= HUMAN_PAD_COUNT) return;
+    profile->pad_device[pad_index] = sanitize_device(device);
+}
+
 int input_profile_pad_available(const InputProfile* profile, int pad_index)
 {
     if (!profile) return (pad_index >= 0 && pad_index < HUMAN_PAD_COUNT) ? 1 : 0;
@@ -66,6 +72,32 @@ static const char* touch_role_label(InputControlRole role, Language lang)
         return ">";
     case INPUT_CONTROL_PAUSE:
         return is_en ? "Pause" : "Tauko";
+    }
+    return "-";
+}
+
+static const char* gamepad_role_label(InputControlRole role, Language lang)
+{
+    const int is_en = (lang == LANG_EN);
+    switch (role) {
+    case INPUT_CONTROL_UP:
+        return is_en ? "Up" : "Ylös";
+    case INPUT_CONTROL_DOWN:
+        return is_en ? "Down" : "Alas";
+    case INPUT_CONTROL_LEFT:
+        return is_en ? "Left" : "Vasen";
+    case INPUT_CONTROL_RIGHT:
+        return is_en ? "Right" : "Oikea";
+    case INPUT_CONTROL_ACTION:
+        return "A";
+    case INPUT_CONTROL_SECOND_ACTION:
+        return "B";
+    case INPUT_CONTROL_STRAFE_LEFT:
+        return "LB";
+    case INPUT_CONTROL_STRAFE_RIGHT:
+        return "RB";
+    case INPUT_CONTROL_PAUSE:
+        return "Start";
     }
     return "-";
 }
@@ -106,6 +138,9 @@ const char* input_profile_control_label(
     if (device == INPUT_DEVICE_TOUCH) {
         return touch_role_label(role, lang);
     }
+    if (device == INPUT_DEVICE_GAMEPAD) {
+        return gamepad_role_label(role, lang);
+    }
 
     const KeyBindings* active = bindings ? bindings : key_config_get_active();
     return key_config_key_label(keyboard_key_for_role(active, pad_index, role), lang);
@@ -126,6 +161,16 @@ void input_profile_format_directions(
             label = "D-pad";
         } else {
             label = compact ? "Ohjain" : "Ristiohjain";
+        }
+        snprintf(out, out_size, "%s", label);
+        return;
+    }
+    if (device == INPUT_DEVICE_GAMEPAD) {
+        const char* label;
+        if (lang == LANG_EN) {
+            label = compact ? "D-pad / Stick" : "D-pad / Left Stick";
+        } else {
+            label = compact ? "Ohjain / Sauva" : "Ristiohjain / vasen sauva";
         }
         snprintf(out, out_size, "%s", label);
         return;

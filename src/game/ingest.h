@@ -5,6 +5,7 @@
 #include "field.h"
 #include "rules_state.h"
 #include "intents.h"
+#include "tick_outputs.h"
 #include "world.h"
 #include "actions/throwing_system.h" // ThrowValues — what a throw declaration contributes
 
@@ -26,6 +27,7 @@ typedef struct _IngestedCommands {
     int swing_pass; // the batting side withdrew its swing this tick
     PitchValues pitch;
     ThrowValues throw;
+    TickRefusals refusals; // gate refusals from this tick, forwarded into TickOutputs
 } IngestedCommands;
 
 // THE INGEST GATE — stage 2 of the tick. Drains both teams' channels and leaves them empty: the channel is

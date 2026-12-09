@@ -52,6 +52,7 @@ typedef struct _StateInfo {
     // anybody displayed an announcement can never reach a future frame.
     GameEventType announcement;
     TickFacts tick_facts; // complete tick observations, read-only to their client consumers
+    TickRefusals tick_refusals; // gate refusals from the latest tick, read-only to client hints
     GameRulesState* rules;
     Cup* cup; // New dynamic tournament state
     GameConclusion* game_conclusion;

@@ -52,4 +52,15 @@ void ui_draw_tab_strip(
     const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, const PointerState* ptr
 );
 
+// Single source of truth for human player identity colors (P1 Cobalt Blue, P2 Warm Amber-Gold).
+void ui_player_identity_rgba(TeamControlMode control, float out_rgba[4]);
+
+// Crisp framed P1/P2 identity badge pill; no-op for CONTROL_AI.
+void ui_draw_player_badge(UiRect r, TeamControlMode control, float font_size);
+
+// Crisp 2D ink border, line segment, and rotated diamond primitives for broadcast HUD widgets.
+void ui_draw_border_2d(UiRect rect, float thickness, float r, float g, float b, float a);
+void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, float r, float g, float b, float a);
+void ui_draw_diamond_2d(float cx, float cy, float radius, float r, float g, float b, float a);
+
 #endif /* UI_DRAW_H */

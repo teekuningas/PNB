@@ -1,5 +1,6 @@
 #include "ui_draw.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 #include "cup.h"
@@ -339,4 +340,69 @@ void ui_draw_tab_strip(
             );
         }
     }
+}
+
+void ui_player_identity_rgba(TeamControlMode control, float out_rgba[4])
+{
+    if (!out_rgba) return;
+    if (control == CONTROL_PLAYER_2) {
+        // Warm amber-gold (high contrast against meadow lime, clay dirt, grass, and meter).
+        out_rgba[0] = 0.94f;
+        out_rgba[1] = 0.63f;
+        out_rgba[2] = 0.09f;
+        out_rgba[3] = 1.0f;
+    } else if (control == CONTROL_PLAYER_1) {
+        // Crisp cobalt-sky blue for Player 1.
+        out_rgba[0] = 0.14f;
+        out_rgba[1] = 0.52f;
+        out_rgba[2] = 0.90f;
+        out_rgba[3] = 1.0f;
+    } else {
+        out_rgba[0] = 0.11f;
+        out_rgba[1] = 0.17f;
+        out_rgba[2] = 0.08f;
+        out_rgba[3] = 1.0f;
+    }
+}
+
+void ui_draw_player_badge(UiRect r, TeamControlMode control, float font_size)
+{
+    if (control != CONTROL_PLAYER_1 && control != CONTROL_PLAYER_2) return;
+    float c[4];
+    ui_player_identity_rgba(control, c);
+    render_draw_rect_2d(r.x, r.y, r.w, r.h, c[0], c[1], c[2], 0.98f);
+    draw_rect_border(r, 2.0f, 0.06f, 0.10f, 0.04f, 0.92f);
+
+    const char* label = i18n_get((control == CONTROL_PLAYER_1) ? STR_HUD_P1_SHORT : STR_HUD_P2_SHORT);
+    if (control == CONTROL_PLAYER_1) {
+        draw_centered_fit_rgba(
+            label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 1.0f, 1.0f, 1.0f, 1.0f
+        );
+    } else {
+        draw_centered_fit_rgba(
+            label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 0.07f, 0.10f, 0.04f, 1.0f
+        );
+    }
+}
+
+void ui_draw_border_2d(UiRect r, float thickness, float r_col, float g_col, float b_col, float a_col)
+{
+    draw_rect_border(r, thickness, r_col, g_col, b_col, a_col);
+}
+
+void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, float r, float g, float b, float a)
+{
+    float dx = x1 - x0;
+    float dy = y1 - y0;
+    float len = sqrtf(dx * dx + dy * dy);
+    if (len <= 1e-4f || thickness <= 0.0f) return;
+    float nx = (-dy / len) * (thickness * 0.5f);
+    float ny = (dx / len) * (thickness * 0.5f);
+    render_draw_quad_2d(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, r, g, b, a);
+}
+
+void ui_draw_diamond_2d(float cx, float cy, float radius, float r, float g, float b, float a)
+{
+    if (radius <= 0.0f) return;
+    render_draw_quad_2d(cx, cy - radius, cx - radius, cy, cx, cy + radius, cx + radius, cy, r, g, b, a);
 }

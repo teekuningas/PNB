@@ -41,6 +41,9 @@ void input_profile_set_defaults(InputProfile* profile);
 // Additional pads (pad >= 1) default to keyboard.
 void input_profile_configure(InputProfile* profile, int available_pads, InputDeviceKind pad0_device);
 
+// Update a single pad's active device kind without disturbing other pads.
+void input_profile_set_pad_device(InputProfile* profile, int pad_index, InputDeviceKind device);
+
 // True if `pad_index` (0..HUMAN_PAD_COUNT-1) is currently available for human assignment.
 int input_profile_pad_available(const InputProfile* profile, int pad_index);
 

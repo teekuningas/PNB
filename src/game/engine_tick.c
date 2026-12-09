@@ -47,6 +47,7 @@ void engine_tick(
 
     // 2. INGEST — every controller's declarations, judged against the settled top-of-tick world.
     IngestedCommands commands = ingest_intents(match, rules, field_positions, channels);
+    outputs->refusals = commands.refusals;
 
     // 3. ACTUALIZE — the engine's own order, whatever order the messages arrived in.
     actualize(match, rules, field_positions, &commands, &outputs->play_sound_effect);

@@ -8,6 +8,7 @@
 #include "all_contracts.h"
 #include "intent_channel.h"
 #include "ingest.h"
+#include "engine_tick.h"
 #include "actualize.h"
 #include "actions/pitching_system.h"
 #include "actions/throwing_system.h"
@@ -580,6 +581,88 @@ int test_pitch_refused_during_foul_and_end_of_inning_grace_windows(void)
         "consolidation closes at_bat.cycle during END_INNING_STATE_DETECTED in normal innings"
     );
     ASSERT_EQ(strikes_before, r->half_inning.strikes, "no ghost strike during END_INNING_STATE_DETECTED");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+static int refusals_contain(const TickRefusals* refusals, RuleId rule, RefusalSide side)
+{
+    for (int i = 0; i < refusals->count; i++) {
+        if (refusals->items[i].rule == rule && refusals->items[i].side == side) return 1;
+    }
+    return 0;
+}
+
+int test_gate_refusals_surface_through_tick_outputs(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    setup_pitcher_ready(ctx);
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+
+    // 1. §24 pitch rights refusal surfaces via engine_tick -> TickOutputs.refusals
+    r->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}});
+    TickOutputs out;
+    engine_tick(
+        m, r, ctx->state->field_positions, ctx->state->team_data, &ctx->state->channels, ctx->state->game_conclusion,
+        &out
+    );
+    ASSERT(
+        refusals_contain(&out.refusals, RULE_PITCH_NEEDS_PITCH_RIGHTS, REFUSAL_SIDE_CATCHING),
+        "§24 pitch-rights refusal surfaces in TickOutputs.refusals"
+    );
+
+    // 2. Throw to home while standing at home surfaces RULE_THROW_TARGET_TOO_CLOSE
+    r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+    intent_push(
+        &ctx->state->channels.catching, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_HOME}}
+    );
+    engine_tick(
+        m, r, ctx->state->field_positions, ctx->state->team_data, &ctx->state->channels, ctx->state->game_conclusion,
+        &out
+    );
+    ASSERT(
+        refusals_contain(&out.refusals, RULE_THROW_TARGET_TOO_CLOSE, REFUSAL_SIDE_CATCHING),
+        "throw-target-too-close refusal surfaces in TickOutputs.refusals"
+    );
+
+    // 3. §32 batter cannot RUN_COMMIT before first pitch -> batting-side refusal
+    setup_batter_at_home(ctx, 0);
+    initialize_referee_from_physical_state(ctx);
+    r->half_inning.batter_may_leave_home = 0;
+    intent_push(
+        &ctx->state->channels.batting,
+        (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
+    );
+    engine_tick(
+        m, r, ctx->state->field_positions, ctx->state->team_data, &ctx->state->channels, ctx->state->game_conclusion,
+        &out
+    );
+    ASSERT(
+        refusals_contain(&out.refusals, RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, REFUSAL_SIDE_BATTING),
+        "§32 batter-before-first-pitch refusal surfaces on batting side"
+    );
+
+    // 4. Competing catching claims (throw + drop + pitch same tick) surface both losers' RuleIds
+    intent_push(
+        &ctx->state->channels.catching, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_FIRST}}
+    );
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_DROP_BALL});
+    intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}});
+    IngestedCommands ingested = ingest_intents(m, r, ctx->state->field_positions, &ctx->state->channels);
+    ASSERT_EQ(1, ingested.throw.target_declared, "throw wins competing catching claims");
+    ASSERT_EQ(0, ingested.drop_ball, "drop yields to throw");
+    ASSERT_EQ(0, ingested.pitch.power_declared, "pitch yields to throw");
+    ASSERT(
+        refusals_contain(&ingested.refusals, RULE_DROP_NOT_WHILE_THROWING, REFUSAL_SIDE_CATCHING),
+        "losing drop records RULE_DROP_NOT_WHILE_THROWING"
+    );
+    ASSERT(
+        refusals_contain(&ingested.refusals, RULE_ONE_CATCHING_ACTION_PER_TICK, REFUSAL_SIDE_CATCHING),
+        "losing pitch records RULE_ONE_CATCHING_ACTION_PER_TICK"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

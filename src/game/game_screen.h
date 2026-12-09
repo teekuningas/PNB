@@ -2,6 +2,7 @@
 #define GAME_SCREEN_H
 
 #include "field.h"
+#include "i18n.h"
 #include "pointer_state.h"
 #include "render.h"
 #include "tick_outputs.h"
@@ -36,6 +37,12 @@ typedef struct _HudState {
     float curr_swing_meter;
     GameEventType info_event; // the message on the info line
     int info_event_timer; // frames it has been up; -1 when the line is empty
+    RuleId hint_rule; // active refusal hint shown on the top broadcast pill (RULE_NONE when empty)
+    int hint_timer; // frames hint has been shown; -1 when empty
+    RuleId last_hint_rule; // most recent rule shown, used with hint_cooldown to prevent spam
+    int hint_cooldown; // ticks remaining before last_hint_rule may re-trigger
+    float viewport_top_y; // cached 2D ortho bounds for matching pointer hitboxes on HUD offers
+    float viewport_bottom_y;
     int pause_pointer; // 0 = Resume, 1 = Main menu
 } HudState;
 
@@ -60,6 +67,7 @@ typedef struct _SceneView {
     const GameRulesState* rules;
     const FieldPositions* field;
     const TeamData* teams;
+    int num_teams;
     const ClientInputState* input;
     const PlayerView* players;
     int paused;
@@ -98,6 +106,14 @@ PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates, const Po
 // The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
 // is shown and consumed.
 void hud_after_tick(HudState* hud, GameEventType* announcement);
+// Advance refusal-hint timers and promote any player-actionable human refusal into HudState.
+void hud_ingest_refusals(
+    HudState* hud, const TickRefusals* refusals, RuleId pitch_denied_rule, const Scoreboard* scoreboard
+);
+// Pure lookup mapping a gate refusal RuleId to its localized hint string, or STR_COUNT if silent.
+StringId hud_hint_string_for_rule(RuleId rule);
+// Sync 2D virtual viewport bounds into HudState so interactive HUD offer buttons match draw geometry.
+void hud_set_viewport(HudState* hud, const RenderState* rs);
 int clean_game_screen(void);
 
 #endif /* GAME_SCREEN_H */
