@@ -320,23 +320,51 @@ static void confirm_new_cup_step(CupMenuState* cupMenuState, StateInfo* stateInf
         else
             innings_per_period = 8;
 
-        TeamID* initial_team_ids = (TeamID*)malloc(sizeof(TeamID) * (size_t)stateInfo->num_teams);
-        if (initial_team_ids == NULL) {
-            perror("Failed to allocate initial_team_ids");
+        if (stateInfo->num_teams < 2) {
+            fprintf(stderr, "Error: Need at least 2 clubs to start a Cup.\n");
             return;
         }
-        for (int i = 0; i < stateInfo->num_teams; ++i) {
-            initial_team_ids[i] = i;
+
+        // Largest power-of-two bracket <= min(num_teams, 8) (so 12 clubs -> 8-team cup).
+        int bracket_size = 2;
+        while (bracket_size * 2 <= stateInfo->num_teams && bracket_size * 2 <= 8) {
+            bracket_size *= 2;
         }
 
-        cup_shuffle_teams(initial_team_ids, stateInfo->num_teams, rng_split(rng_seed));
+        TeamID user_team_id = cupMenuState->new_cup.team_selection;
+        if (user_team_id < 0 || user_team_id >= stateInfo->num_teams) {
+            user_team_id = 0;
+        }
+
+        // Build participant pool guaranteeing the user's club is included, then shuffle bracket seeding.
+        TeamID* pool = (TeamID*)malloc(sizeof(TeamID) * (size_t)stateInfo->num_teams);
+        TeamID* participants = (TeamID*)malloc(sizeof(TeamID) * (size_t)bracket_size);
+        if (pool == NULL || participants == NULL) {
+            perror("Failed to allocate cup participant arrays");
+            free(pool);
+            free(participants);
+            return;
+        }
+        int pool_count = 0;
+        for (int i = 0; i < stateInfo->num_teams; ++i) {
+            if (i != user_team_id) {
+                pool[pool_count++] = i;
+            }
+        }
+        cup_shuffle_teams(pool, pool_count, rng_split(rng_seed));
+
+        participants[0] = user_team_id;
+        for (int i = 1; i < bracket_size; ++i) {
+            participants[i] = pool[i - 1];
+        }
+        cup_shuffle_teams(participants, bracket_size, rng_split(rng_seed));
 
         Cup* new_cup = cup_create(
-            stateInfo->num_teams, cupMenuState->new_cup.wins_to_advance, cupMenuState->new_cup.team_selection,
-            innings_per_period, initial_team_ids
+            bracket_size, cupMenuState->new_cup.wins_to_advance, user_team_id, innings_per_period, participants
         );
 
-        free(initial_team_ids);
+        free(pool);
+        free(participants);
 
         if (new_cup == NULL) {
             fprintf(stderr, "Error: Failed to create new cup.\n");

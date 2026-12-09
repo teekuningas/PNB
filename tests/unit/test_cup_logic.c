@@ -387,7 +387,7 @@ int test_cup_team_ratings_and_weighted_simulation(void)
     StateInfo state;
     memset(&state, 0, sizeof(state));
     ASSERT_EQ(0, fill_player_data(&state, "data/teams.xml"), "teams.xml loads for cup rating test");
-    ASSERT_EQ(8, state.num_teams, "eight clubs loaded");
+    ASSERT_EQ(12, state.num_teams, "twelve clubs loaded");
 
     // Verify team stat averages on real rosters (Huti = index 1, Murheilijat = index 4).
     float huti_spd = 0.0f, huti_pow = 0.0f;
@@ -448,7 +448,8 @@ int test_cup_hardening_and_unbiased_roll(void)
     // 1. cup_create rejects num_teams above CUP_MAX_TEAMS and invalid attributes
     ASSERT(cup_create(32, 1, 0, 4, NULL) == NULL, "cup_create rejects num_teams > CUP_MAX_TEAMS");
     ASSERT(cup_create(4, 0, 0, 4, NULL) == NULL, "cup_create rejects wins_to_advance == 0");
-    ASSERT(cup_create(4, 1, 9, 4, NULL) == NULL, "cup_create rejects out-of-range user_team_id");
+    ASSERT(cup_create(4, 1, MAX_LOADED_TEAMS, 4, NULL) == NULL, "cup_create rejects out-of-range user_team_id");
+    ASSERT(cup_create(4, 1, -2, 4, NULL) == NULL, "cup_create rejects negative user_team_id < -1");
 
     // 2. cup_load rejects malformed/out-of-range save XML files
     const char* bad_path = "/tmp/pnb_test_cup_bad.xml";

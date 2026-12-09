@@ -1,6 +1,7 @@
 #ifndef MAIN_MENU_H
 #define MAIN_MENU_H
 
+#include "input_router.h"
 #include "key_states.h"
 #include "pointer_state.h"
 #include "session.h"
@@ -14,11 +15,12 @@
 int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm);
 void update_main_menu(
     StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, PointerState* pointer,
-    unsigned int* rng_seed
+    InputRouter* inputRouter, unsigned int* rng_seed
 );
 void draw_main_menu(
     const MenuData* menuData, const TeamData* team_data, int num_teams, const Cup* cup,
-    const GameConclusion* conclusion, const PointerState* pointer, ResourceManager* rm, const RenderState* rs
+    const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
+    const RenderState* rs
 );
 int clean_main_menu(void);
 

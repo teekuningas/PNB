@@ -235,12 +235,15 @@ int main(int argc, char* argv[])
     RUN_TEST(test_tiny_xml_parses_elements_attrs_entities_and_comments);
     RUN_TEST(test_tiny_xml_rejects_malformed_and_corrupt_inputs);
     RUN_TEST(test_cup_save_load_roundtrip_and_corrupt_xml_hardening);
+    RUN_TEST(test_dynamic_team_catalog_user_overrides_and_fallbacks);
 
-    printf("\n--- Input edge detection, input profile, platform paths, and OBJ loader ---\n");
+    printf("\n--- Input edge detection, input profile, kit atlas, platform paths, and OBJ loader ---\n");
     RUN_TEST(test_input_rapid_release_repress_clears_released);
     RUN_TEST(test_input_logical_composes_keyboard_and_virtual_sources);
     RUN_TEST(test_input_profile_pads_and_localized_labels);
     RUN_TEST(test_gamepad_deadzone_snapping_and_multi_pad_compaction);
+    RUN_TEST(test_input_router_mixed_devices_kb_slot_and_edges);
+    RUN_TEST(test_kit_atlas_parsing_clash_and_uv_islands);
     RUN_TEST(test_platform_save_path_bounds);
     RUN_TEST(test_load_obj_formats_and_error_paths);
 

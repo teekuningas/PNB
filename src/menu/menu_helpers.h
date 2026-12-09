@@ -24,9 +24,11 @@ void draw_text_2d_fit_alpha(
 );
 void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing);
 
-// Draws one centered "phase   a - b" line per match phase, from the first period up to and including
-// `last`. `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
-void draw_phase_score_lines(const int phase_runs[4][2], MatchPhaseKind last, float first_y, float spacing);
+// Draws one centered "phase   a - b" line per match phase, from `first` up to and including `last`.
+// `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
+void draw_phase_score_lines(
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing
+);
 
 // Draws standard localized footer key hints formatted dynamically from active keybindings.
 void draw_menu_key_hint_2d(float y);

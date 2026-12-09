@@ -4,6 +4,35 @@
 // The rosters as loaded from data/teams.xml: who is in each team, and each player's speed and power.
 // Read-only once loaded; the World copies what it needs into the players at a half-inning's setup.
 
+#define MAX_LOADED_TEAMS 256
+
+typedef enum {
+    KIT_PATTERN_SOLID = 0,
+    KIT_PATTERN_PINSTRIPE = 1,
+    KIT_PATTERN_HOOPS = 2,
+    KIT_PATTERN_WIDE_STRIPE = 3,
+} KitPattern;
+
+typedef struct _KitColor {
+    unsigned char r;
+    unsigned char g;
+    unsigned char b;
+} KitColor;
+
+// Data-driven uniform palette for a club, rendered into the player UV atlas (core/kit_atlas.c)
+// and shown as club color swatches in menus and the broadcast HUD. Ignored by the simulation engine.
+typedef struct _TeamKit {
+    KitColor jersey;
+    KitColor jersey_stripe;
+    KitColor sleeves;
+    KitColor pants;
+    KitColor pants_panel;
+    KitColor helmet;
+    KitColor collar;
+    KitPattern pattern;
+    int pants_pinstripe;
+} TeamKit;
+
 // struct to keep player data
 typedef struct _PlayerData {
     char* id;
@@ -16,6 +45,8 @@ typedef struct _PlayerData {
 typedef struct _TeamData {
     char* id;
     char* name;
+    TeamKit kit;
+    int is_custom;
     int num_players;
     PlayerData* players;
 } TeamData;

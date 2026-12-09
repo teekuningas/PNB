@@ -84,11 +84,6 @@ int resource_manager_load_all_menu_assets(ResourceManager* rm)
     add_texture_resource(rm, "data/textures/menu_trophy.png");
     add_texture_resource(rm, "data/textures/empty_background.png");
     add_texture_resource(rm, "data/textures/referee.png");
-    for (int i = 1; i <= 8; i++) {
-        char path[64];
-        snprintf(path, sizeof(path), "data/textures/team%d.png", i);
-        add_texture_resource(rm, path);
-    }
 
     add_model_resource(rm, "data/models/plane.obj", "Plane");
     add_model_resource(rm, "data/models/hutunkeitto_bat.obj", "Sphere.001");
@@ -108,15 +103,6 @@ int resource_manager_load_all_game_assets(ResourceManager* rm)
     add_texture_resource(rm, "data/textures/selectionBall3.png");
     add_texture_resource(rm, "data/textures/bases.png");
     add_texture_resource(rm, "data/textures/basesMarker.png");
-
-    // Team and joker jersey textures
-    for (int i = 1; i <= 8; i++) {
-        char path[64];
-        snprintf(path, sizeof(path), "data/textures/team%d.png", i);
-        add_texture_resource(rm, path);
-        snprintf(path, sizeof(path), "data/textures/team%d_joker.png", i);
-        add_texture_resource(rm, path);
-    }
 
     // Ball and stadium textures
     add_texture_resource(rm, "data/textures/pallo.png");

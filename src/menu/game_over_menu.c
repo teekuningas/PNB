@@ -81,10 +81,12 @@ void draw_game_over_menu(
         {conclusion->period2_runs[0], conclusion->period2_runs[1]},
         {conclusion->period3_runs[0], conclusion->period3_runs[1]},
     };
-    // A match always plays both periods, and ends in the phase its final period names.
+    // A normal match always plays both periods; a standalone contest only plays contest rounds.
+    MatchPhaseKind first = conclusion->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
     MatchPhaseKind last = match_phase_of(conclusion->final_period, 0, 0).kind;
-    if (last < MATCH_PHASE_SECOND_PERIOD) last = MATCH_PHASE_SECOND_PERIOD;
-    draw_phase_score_lines(phase_runs, last, 396.0f, 68.0f);
+    if (last < first) last = first;
+    if (!conclusion->standalone_contest && last < MATCH_PHASE_SECOND_PERIOD) last = MATCH_PHASE_SECOND_PERIOD;
+    draw_phase_score_lines(phase_runs, first, last, 396.0f, 68.0f);
 
     ui_draw_button(game_over_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
     draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.91f);

@@ -70,6 +70,7 @@ void init_homerun_contest_state(
     state->player_control = player_control;
     state->pointer = 1; // start at first player slot
     state->rem = PLAYERS_IN_TEAM + JOKER_COUNT + 1; // slots + Continue
+    state->can_go_back = 0;
     state->choice_count = choiceCount;
     state->choice_counter = 0;
     int pair_count = choiceCount / 2;
@@ -151,6 +152,11 @@ MenuStage update_homerun_contest_menu(
             undo_last_choice(state, pair_count);
             return currentStage;
         }
+        if (state->choice_counter == 0 && state->can_go_back &&
+            ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
+            return (currentStage == MENU_STAGE_HOMERUN_CONTEST_2) ? MENU_STAGE_HOMERUN_CONTEST_1
+                                                                  : MENU_STAGE_TEAM_SELECTION;
+        }
 
         const int can_continue = (state->choice_counter >= state->choice_count);
         UiButtonResult cont = ui_button_interact(homerun_continue_rect(), pointer, can_continue);
@@ -177,9 +183,14 @@ MenuStage update_homerun_contest_menu(
         }
     }
 
-    // Human keyboard selection: undo last pick, select/continue, or move cursor (mutually exclusive)
+    // Human keyboard selection: undo last pick (or go back when empty), select/continue, or move cursor
     if (keyStates->released[state->player_control][KEY_1]) {
-        undo_last_choice(state, pair_count);
+        if (state->choice_counter > 0) {
+            undo_last_choice(state, pair_count);
+        } else if (state->can_go_back) {
+            return (currentStage == MENU_STAGE_HOMERUN_CONTEST_2) ? MENU_STAGE_HOMERUN_CONTEST_1
+                                                                  : MENU_STAGE_TEAM_SELECTION;
+        }
     } else if (keyStates->released[state->player_control][KEY_2]) {
         if (state->pointer == 0) {
             if (state->choice_counter >= state->choice_count) {
@@ -211,6 +222,8 @@ void draw_homerun_contest_menu(
 
     if (state->choice_counter > 0) {
         ui_draw_button(homerun_undo_rect(), i18n_get(STR_UI_UNDO), 30.0f, UI_BTN_SUBTLE, 0, 1, pointer);
+    } else if (state->can_go_back) {
+        ui_draw_back_button(pointer);
     }
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;

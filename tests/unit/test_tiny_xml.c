@@ -6,7 +6,10 @@
 #include "tiny_xml.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 int test_tiny_xml_parses_elements_attrs_entities_and_comments(void)
 {
@@ -139,12 +142,21 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
     ASSERT_EQ(0, state.num_teams, "rejected short roster leaves num_teams == 0");
     ASSERT(state.team_data == NULL, "rejected short roster leaves team_data == NULL");
 
-    // Non-8 team count (e.g. 6 full 12-player teams) must be rejected at startup in 1.5 LTS.
+    // Non-8 team count (e.g. 6 full 12-player teams) is now dynamically accepted!
     fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp 6-team XML opened");
     fputs("<teams>", fp);
     for (int t = 0; t < 6; t++) {
-        fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name><players>", t, t);
+        fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name>", t, t);
+        if (t == 0) {
+            fputs(
+                "<kit jersey=\"#112233\" stripe=\"#abcdef\" sleeves=\"#445566\" pants=\"#778899\" "
+                "pants_panel=\"#102030\" helmet=\"#ffffff\" collar=\"#000000\" pattern=\"hoops\" "
+                "pants_pinstripe=\"1\" />",
+                fp
+            );
+        }
+        fputs("<players>", fp);
         for (int p = 0; p < 12; p++) {
             fprintf(fp, "<player id=\"p%d\"><name>P%d</name><speed>3</speed><power>3</power></player>", p, p);
         }
@@ -152,8 +164,37 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
     }
     fputs("</teams>", fp);
     fclose(fp);
-    ASSERT_EQ(-1, fill_player_data(&state, path), "6-team XML rejected cleanly");
-    ASSERT_EQ(0, state.num_teams, "rejected 6-team XML leaves num_teams == 0");
+    ASSERT_EQ(0, fill_player_data(&state, path), "6-team dynamic XML loads cleanly");
+    ASSERT_EQ(6, state.num_teams, "6 teams loaded");
+    ASSERT_EQ(0x11, (int)state.team_data[0].kit.jersey.r, "parsed kit jersey R");
+    ASSERT_EQ(0x22, (int)state.team_data[0].kit.jersey.g, "parsed kit jersey G");
+    ASSERT_EQ(0x33, (int)state.team_data[0].kit.jersey.b, "parsed kit jersey B");
+    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)state.team_data[0].kit.pattern, "parsed kit pattern hoops");
+    ASSERT_EQ(1, state.team_data[0].kit.pants_pinstripe, "parsed pants_pinstripe");
+    clean_player_data(&state);
+
+    // Duplicate team IDs and 0-team XML must both be rejected cleanly.
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp 0-team XML opened");
+    fputs("<teams></teams>", fp);
+    fclose(fp);
+    ASSERT_EQ(-1, fill_player_data(&state, path), "0-team XML rejected cleanly");
+    ASSERT_EQ(0, state.num_teams, "rejected 0-team XML leaves num_teams == 0");
+
+    fp = fopen(path, "w");
+    ASSERT_NOT_NULL(fp, "temp dup-id XML opened");
+    fputs("<teams>", fp);
+    for (int t = 0; t < 2; t++) {
+        fputs("<team id=\"dup\"><team_name>Dup</team_name><players>", fp);
+        for (int p = 0; p < 12; p++) {
+            fprintf(fp, "<player id=\"p%d\"><name>P%d</name><speed>3</speed><power>3</power></player>", p, p);
+        }
+        fputs("</players></team>", fp);
+    }
+    fputs("</teams>", fp);
+    fclose(fp);
+    ASSERT_EQ(-1, fill_player_data(&state, path), "duplicate team IDs rejected cleanly");
+    ASSERT_EQ(0, state.num_teams, "rejected duplicate IDs leaves num_teams == 0");
 
     // Valid 8-team XML with extreme stats must clamp every player's speed/power into [1, 5].
     fp = fopen(path, "w");
@@ -221,5 +262,105 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
     ASSERT(cup_load(path) == NULL, "Cup XML with winning score and no winner_id rejected cleanly");
 
     remove(path);
+    return TEST_PASSED;
+}
+
+static void write_minimal_club_xml(FILE* fp, const char* id, const char* name, const char* jersey_hex)
+{
+    fprintf(fp, "<team id=\"%s\"><team_name>%s</team_name>", id, name);
+    if (jersey_hex != NULL) {
+        fprintf(fp, "<kit jersey=\"%s\" stripe=\"#ffffff\" pattern=\"solid\" />", jersey_hex);
+    }
+    fputs("<players>", fp);
+    for (int p = 0; p < 12; p++) {
+        fprintf(fp, "<player id=\"%s_p%d\"><name>P%d</name><speed>3</speed><power>3</power></player>", id, p, p);
+    }
+    fputs("</players></team>", fp);
+}
+
+int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
+{
+    const char* dir = "/tmp/pnb_test_user_teams_dir";
+    const char* user_teams = "/tmp/pnb_test_user_teams_dir/teams.xml";
+    const char* dropin_a = "/tmp/pnb_test_user_teams_dir/alpha.xml";
+    const char* dropin_bad = "/tmp/pnb_test_user_teams_dir/broken.xml";
+
+    remove(user_teams);
+    remove(dropin_a);
+    remove(dropin_bad);
+    rmdir(dir);
+    mkdir(dir, 0755);
+
+    StateInfo state;
+    memset(&state, 0, sizeof(state));
+
+    // 1. Merge mode: remove t2, override t1, add custom t99 + drop-in alpha.xml (while ignoring broken.xml)
+    FILE* fp = fopen(user_teams, "w");
+    ASSERT_NOT_NULL(fp, "open merge teams.xml");
+    fputs("<teams mode=\"merge\"><remove id=\"t2\"/>", fp);
+    write_minimal_club_xml(fp, "t1", "Vankkurit Custom", "#ff00ff");
+    write_minimal_club_xml(fp, "t99", "Custom FC", "#00ff00");
+    fputs("</teams>", fp);
+    fclose(fp);
+
+    fp = fopen(dropin_a, "w");
+    ASSERT_NOT_NULL(fp, "open drop-in alpha.xml");
+    write_minimal_club_xml(fp, "drop1", "DropIn Club", "#224488");
+    fclose(fp);
+
+    fp = fopen(dropin_bad, "w");
+    ASSERT_NOT_NULL(fp, "open broken.xml");
+    fputs("<team id=\"bad\"><unclosed", fp);
+    fclose(fp);
+
+    ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "merge + drop-in loads cleanly");
+    // 12 default - 1 removed (t2) + 1 added (t99) + 1 drop-in (drop1) = 13 clubs
+    ASSERT_EQ(13, state.num_teams, "12 - 1 + 1 + 1 = 13 clubs after merge + drop-in");
+    ASSERT_STR_EQ("Vankkurit Custom", state.team_data[0].name, "t1 overridden in-place");
+    ASSERT_EQ(1, state.team_data[0].is_custom, "overridden t1 marked is_custom");
+    ASSERT_EQ(0xff, (int)state.team_data[0].kit.jersey.r, "overridden t1 kit applied");
+    int found_t2 = 0, found_t99 = 0, found_drop1 = 0;
+    for (int i = 0; i < state.num_teams; i++) {
+        if (strcmp(state.team_data[i].id, "t2") == 0) found_t2 = 1;
+        if (strcmp(state.team_data[i].id, "t99") == 0) found_t99 = 1;
+        if (strcmp(state.team_data[i].id, "drop1") == 0) found_drop1 = 1;
+    }
+    ASSERT_EQ(0, found_t2, "t2 removed via <remove id=\"t2\"/>");
+    ASSERT_EQ(1, found_t99, "t99 added via merge");
+    ASSERT_EQ(1, found_drop1, "drop1 added via drop-in alpha.xml");
+    clean_player_data(&state);
+
+    // 2. Replace mode: teams.xml without mode="merge" replaces the entire default catalog (+ drop-ins still append)
+    fp = fopen(user_teams, "w");
+    ASSERT_NOT_NULL(fp, "open replace teams.xml");
+    fputs("<teams>", fp);
+    write_minimal_club_xml(fp, "solo1", "Only Club", "#336699");
+    fputs("</teams>", fp);
+    fclose(fp);
+
+    ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "replace mode loads cleanly");
+    ASSERT_EQ(2, state.num_teams, "replace (1) + drop-in (1) = 2 clubs");
+    ASSERT_STR_EQ("Only Club", state.team_data[0].name, "replaced club 0 is Only Club");
+    ASSERT_STR_EQ("DropIn Club", state.team_data[1].name, "drop-in club 1 appended");
+    clean_player_data(&state);
+
+    // 3. Fail-safe: if user removes all clubs (and no drop-ins), fall back cleanly to built-in 12 clubs
+    remove(dropin_a);
+    fp = fopen(user_teams, "w");
+    ASSERT_NOT_NULL(fp, "open empty-after-remove teams.xml");
+    fputs("<teams mode=\"merge\">", fp);
+    for (int i = 1; i <= 12; i++) {
+        fprintf(fp, "<remove id=\"t%d\"/>", i);
+    }
+    fputs("</teams>", fp);
+    fclose(fp);
+
+    ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "empty result falls back to built-in");
+    ASSERT_EQ(12, state.num_teams, "fail-safe restores all 12 default clubs");
+    clean_player_data(&state);
+
+    remove(user_teams);
+    remove(dropin_bad);
+    rmdir(dir);
     return TEST_PASSED;
 }

@@ -30,6 +30,9 @@ void ui_draw_button(
 // Standard top-left "< Takaisin" / "< Back" button at ui_back_button_rect().
 void ui_draw_back_button(const PointerState* ptr);
 
+// Crisp ink-framed club kit color swatch (jersey primary + stripe/sleeve accent).
+void ui_draw_kit_swatch(UiRect r, const TeamKit* kit);
+
 // Crisp ink-framed horizontal stat bar (is_power=0: forest-emerald speed; is_power=1: crimson power).
 void ui_draw_rating_bar(float x, float y, float w, float h, float value, float max_value, int is_power);
 

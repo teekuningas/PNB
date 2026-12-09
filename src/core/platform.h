@@ -30,6 +30,15 @@ int platform_get_save_path(char* result, size_t max_len, int slot);
 // unavailable (including WebAssembly, which logs to console instead of writing files).
 int platform_get_debug_log_path(char* result, size_t max_len);
 
+// Constructs the full, platform-specific path for user custom team XML files.
+// ~/.pnb/teams on Linux, %USERPROFILE%/AppData/Local/PNB/teams on Windows, /saves/teams on WebAssembly.
+// Returns 0 on success, 1 on failure.
+int platform_get_teams_dir(char* result, size_t max_len);
+
+// Lists sorted ".xml" filenames inside `dir_path` (excluding "teams.xml" which is loaded separately).
+// Returns the number of filenames written to `out_names` (0 if directory does not exist or is empty).
+int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files);
+
 // Persists save files to durable storage on platforms with async virtual filesystems
 // (Emscripten IDBFS). No-op on desktop platforms.
 void platform_sync_saves(void);

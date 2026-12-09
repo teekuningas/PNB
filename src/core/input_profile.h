@@ -32,6 +32,10 @@ typedef enum {
 typedef struct {
     int available_human_pads;
     InputDeviceKind pad_device[HUMAN_PAD_COUNT];
+    // Which KeyBindings::pads[] entry (0 or 1) feeds each logical pad when its device is keyboard.
+    // Defaults to {0, 1}; Side Select can route Keyboard 2 (WASD) onto Pad 0 (P1) so HUD hints
+    // still match the physical keys that player is actually pressing.
+    int pad_kb_slot[HUMAN_PAD_COUNT];
 } InputProfile;
 
 // Populate `profile` with desktop defaults (all HUMAN_PAD_COUNT pads available on keyboard).
@@ -43,6 +47,9 @@ void input_profile_configure(InputProfile* profile, int available_pads, InputDev
 
 // Update a single pad's active device kind without disturbing other pads.
 void input_profile_set_pad_device(InputProfile* profile, int pad_index, InputDeviceKind device);
+
+// Update which keyboard binding slot (0 or 1) corresponds to `pad_index`.
+void input_profile_set_pad_kb_slot(InputProfile* profile, int pad_index, int kb_slot);
 
 // True if `pad_index` (0..HUMAN_PAD_COUNT-1) is currently available for human assignment.
 int input_profile_pad_available(const InputProfile* profile, int pad_index);

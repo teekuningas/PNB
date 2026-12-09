@@ -35,6 +35,10 @@ typedef struct {
     unsigned int buttons; // bitmask of GAMEPAD_BTN_*
 } GamepadSnapshot;
 
+// Sample a single connected GamepadSnapshot into `pad_down` (ORing into existing bits).
+// Returns 1 if the gamepad produced any input past deadzone this tick, 0 otherwise.
+int gamepad_sample_single(const GamepadSnapshot* gp, int cardinal_only, unsigned char pad_down[KEY_COUNT]);
+
 // Sample up to `slot_count` normalized gamepad snapshots into logical human pads [0..HUMAN_PAD_COUNT-1].
 // Connected slots are compacted in order onto Pad 0 and Pad 1 and ORed into `logical_down`, so gamepads
 // compose cleanly with keyboard and touch sources.

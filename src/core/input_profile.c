@@ -20,12 +20,19 @@ static InputDeviceKind sanitize_device(InputDeviceKind device)
     return device;
 }
 
+static int sanitize_kb_slot(int kb_slot, int fallback)
+{
+    if (kb_slot >= 0 && kb_slot < HUMAN_PAD_COUNT) return kb_slot;
+    return (fallback >= 0 && fallback < HUMAN_PAD_COUNT) ? fallback : 0;
+}
+
 void input_profile_set_defaults(InputProfile* profile)
 {
     if (!profile) return;
     profile->available_human_pads = HUMAN_PAD_COUNT;
     for (int i = 0; i < HUMAN_PAD_COUNT; i++) {
         profile->pad_device[i] = INPUT_DEVICE_KEYBOARD;
+        profile->pad_kb_slot[i] = i;
     }
 }
 
@@ -41,6 +48,12 @@ void input_profile_set_pad_device(InputProfile* profile, int pad_index, InputDev
 {
     if (!profile || pad_index < 0 || pad_index >= HUMAN_PAD_COUNT) return;
     profile->pad_device[pad_index] = sanitize_device(device);
+}
+
+void input_profile_set_pad_kb_slot(InputProfile* profile, int pad_index, int kb_slot)
+{
+    if (!profile || pad_index < 0 || pad_index >= HUMAN_PAD_COUNT) return;
+    profile->pad_kb_slot[pad_index] = sanitize_kb_slot(kb_slot, pad_index);
 }
 
 int input_profile_pad_available(const InputProfile* profile, int pad_index)
@@ -143,7 +156,8 @@ const char* input_profile_control_label(
     }
 
     const KeyBindings* active = bindings ? bindings : key_config_get_active();
-    return key_config_key_label(keyboard_key_for_role(active, pad_index, role), lang);
+    const int kb_slot = profile ? sanitize_kb_slot(profile->pad_kb_slot[pad_index], pad_index) : pad_index;
+    return key_config_key_label(keyboard_key_for_role(active, kb_slot, role), lang);
 }
 
 void input_profile_format_directions(
@@ -177,7 +191,8 @@ void input_profile_format_directions(
     }
 
     const KeyBindings* active = bindings ? bindings : key_config_get_active();
-    key_config_format_directions(&active->pads[pad_index], lang, compact, out, out_size);
+    const int kb_slot = profile ? sanitize_kb_slot(profile->pad_kb_slot[pad_index], pad_index) : pad_index;
+    key_config_format_directions(&active->pads[kb_slot], lang, compact, out, out_size);
 }
 
 const InputProfile* input_profile_get_active(void)
@@ -199,6 +214,7 @@ void input_profile_set_active(const InputProfile* profile)
     active_profile.available_human_pads = clamp_human_pads(profile->available_human_pads);
     for (int i = 0; i < HUMAN_PAD_COUNT; i++) {
         active_profile.pad_device[i] = sanitize_device(profile->pad_device[i]);
+        active_profile.pad_kb_slot[i] = sanitize_kb_slot(profile->pad_kb_slot[i], i);
     }
     active_initialized = 1;
 }

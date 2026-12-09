@@ -7,6 +7,7 @@
 #include "actions/throwing_system.h" // THROW_WINDUP_MAX_FRAMES (throw gather arc)
 #include "actions_pure/pitching_physics.h" // the pitch windup's physical segments
 #include "display.h"
+#include "kit_atlas.h"
 #include "loadobj.h"
 #include "mat4.h"
 #include "render.h"
@@ -17,15 +18,16 @@
 #define PLAYER_SCALE 0.24f
 #define HALO_SEGMENTS 32
 
-#define TEAM_TEXTURE_COUNT 8
 #define WALK_FRAMES 16
 #define RUN_FRAMES 20
 #define THROW_RELEASE_FRAMES 21
 #define BAT_SWING_FRAMES 34
 
 typedef struct {
-    RenderTexture team_regular[TEAM_TEXTURE_COUNT];
-    RenderTexture team_joker[TEAM_TEXTURE_COUNT];
+    RenderTexture match_regular[2];
+    RenderTexture match_joker[2];
+    TeamKit cached_kit[2];
+    int kits_cached;
 
     RenderMesh shadow_mesh;
     RenderMesh halo_wash_mesh;
@@ -72,16 +74,88 @@ static void resolve_sequence(ResourceManager* rm, const char* fmt, RenderMesh* o
     }
 }
 
-static RenderTexture select_player_texture(const Scoreboard* scoreboard, int side, int joker)
+static TeamKit resolve_team_kit(const TeamData* teams, int num_teams, int team_idx, int fallback_slot)
+{
+    if (teams != NULL && team_idx >= 0 && team_idx < num_teams) {
+        return teams[team_idx].kit;
+    }
+    return kit_default_for_index((team_idx >= 0) ? team_idx : fallback_slot);
+}
+
+static void destroy_cached_kit_textures(void)
+{
+    for (int i = 0; i < 2; i++) {
+        render_destroy_texture(player_assets.match_regular[i]);
+        render_destroy_texture(player_assets.match_joker[i]);
+        player_assets.match_regular[i] = RENDER_INVALID_TEXTURE;
+        player_assets.match_joker[i] = RENDER_INVALID_TEXTURE;
+    }
+    player_assets.kits_cached = 0;
+}
+
+static RenderTexture upload_synthesized_kit(const TeamKit* kit, int is_joker)
+{
+    const int size = KIT_ATLAS_DEFAULT_SIZE;
+    const size_t row_bytes = (size_t)size * 4u;
+    unsigned char* pixels = (unsigned char*)malloc((size_t)size * row_bytes);
+    if (pixels == NULL) {
+        return RENDER_INVALID_TEXTURE;
+    }
+    kit_synthesize_rgba(kit, is_joker, size, pixels);
+
+    // Flip rows vertically so row 0 corresponds to OpenGL v=0 (bottom), matching stbi_set_flip_vertically_on_load(1).
+    unsigned char* row_tmp = (unsigned char*)malloc(row_bytes);
+    if (row_tmp != NULL) {
+        for (int y = 0; y < size / 2; y++) {
+            unsigned char* top = pixels + (size_t)y * row_bytes;
+            unsigned char* bot = pixels + (size_t)(size - 1 - y) * row_bytes;
+            memcpy(row_tmp, top, row_bytes);
+            memcpy(top, bot, row_bytes);
+            memcpy(bot, row_tmp, row_bytes);
+        }
+        free(row_tmp);
+    }
+
+    RenderTextureParams params = {.generate_mipmaps = 1, .wrap = RENDER_TEX_WRAP_CLAMP};
+    RenderTexture tex = render_create_texture(size, size, RENDER_TEX_FORMAT_RGBA8, pixels, params);
+    free(pixels);
+    return tex;
+}
+
+RenderTexture player_renderer_get_team_texture(
+    const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int side, int is_joker
+)
+{
+    TeamKit k0 = resolve_team_kit(teams, num_teams, team0_idx, 0);
+    TeamKit k1 = resolve_team_kit(teams, num_teams, team1_idx, 1);
+    if (kit_colors_clash(&k0, &k1)) {
+        k1 = kit_make_away_variant(&k1);
+    }
+
+    if (!player_assets.kits_cached || memcmp(&player_assets.cached_kit[0], &k0, sizeof(TeamKit)) != 0 ||
+        memcmp(&player_assets.cached_kit[1], &k1, sizeof(TeamKit)) != 0) {
+        destroy_cached_kit_textures();
+        player_assets.cached_kit[0] = k0;
+        player_assets.cached_kit[1] = k1;
+        player_assets.match_regular[0] = upload_synthesized_kit(&k0, 0);
+        player_assets.match_joker[0] = upload_synthesized_kit(&k0, 1);
+        player_assets.match_regular[1] = upload_synthesized_kit(&k1, 0);
+        player_assets.match_joker[1] = upload_synthesized_kit(&k1, 1);
+        player_assets.kits_cached = 1;
+    }
+
+    int slot = (side == 1) ? 1 : 0;
+    return is_joker ? player_assets.match_joker[slot] : player_assets.match_regular[slot];
+}
+
+static RenderTexture
+select_player_texture(const Scoreboard* scoreboard, const TeamData* teams, int num_teams, int side, int joker)
 {
     int batting_team = get_batting_team_index(scoreboard);
     int actual_team = (side + batting_team) % 2;
-    int team_idx = scoreboard->teams[actual_team].value - 1;
-    if (team_idx < 0) {
-        return RENDER_INVALID_TEXTURE;
-    }
-    int tex_slot = team_idx % TEAM_TEXTURE_COUNT;
-    return (joker == 0) ? player_assets.team_regular[tex_slot] : player_assets.team_joker[tex_slot];
+    int team0_idx = scoreboard->teams[0].value - 1;
+    int team1_idx = scoreboard->teams[1].value - 1;
+    return player_renderer_get_team_texture(teams, num_teams, team0_idx, team1_idx, actual_team, joker != 0);
 }
 
 static RenderMesh build_ground_annulus_mesh(float r_in, float r_out)
@@ -236,14 +310,6 @@ int init_player_renderer(ResourceManager* rm)
 {
     memset(&player_assets, 0, sizeof(player_assets));
 
-    char path[64];
-    for (int i = 0; i < TEAM_TEXTURE_COUNT; i++) {
-        snprintf(path, sizeof(path), "data/textures/team%d.png", i + 1);
-        player_assets.team_regular[i] = resource_manager_get_texture(rm, path);
-        snprintf(path, sizeof(path), "data/textures/team%d_joker.png", i + 1);
-        player_assets.team_joker[i] = resource_manager_get_texture(rm, path);
-    }
-
     player_assets.shadow_mesh = resource_manager_get_model(rm, "data/models/shadow.obj");
     player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.55f);
     player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.48f, 0.76f);
@@ -289,7 +355,8 @@ int init_player_renderer(ResourceManager* rm)
 }
 
 void draw_player_renderer(
-    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha
+    const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
+    const PlayerView* players, double alpha
 )
 {
     const int player_count = PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM;
@@ -308,7 +375,8 @@ void draw_player_renderer(
             (float)(atan2(-player_info[i].body.orientation.z, player_info[i].body.orientation.x) * 180.0 / PI);
 
         Mat4 model = mat4_mul(mat4_mul(mat4_translate(x, y, z), player_scale), mat4_rotate_y(angle + 90.0f));
-        RenderTexture tex = select_player_texture(scoreboard, player_info[i].side, player_info[i].batting.joker);
+        RenderTexture tex =
+            select_player_texture(scoreboard, teams, num_teams, player_info[i].side, player_info[i].batting.joker);
         RenderMesh mesh = select_player_mesh(match, &players->players[i]);
         render_draw_mesh(mesh, tex, model, RENDER_SHADING_LIT);
     }
@@ -356,6 +424,7 @@ void draw_player_renderer(
 
 int clean_player_renderer(void)
 {
+    destroy_cached_kit_textures();
     render_destroy_mesh(player_assets.halo_wash_mesh);
     render_destroy_mesh(player_assets.halo_glow_mesh);
     render_destroy_mesh(player_assets.halo_ring_mesh);

@@ -1371,9 +1371,10 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
     scoreboard->inning++;
 
     // First period ending
-    if (scoreboard->inning == scoreboard->half_innings_in_period ||
-        (scoreboard->inning == scoreboard->half_innings_in_period - 1 &&
-         scoreboard->teams[catchingTeamIndex].runs > scoreboard->teams[battingTeamIndex].runs)) {
+    if (scoreboard->period == 0 &&
+        (scoreboard->inning == scoreboard->half_innings_in_period ||
+         (scoreboard->inning == scoreboard->half_innings_in_period - 1 &&
+          scoreboard->teams[catchingTeamIndex].runs > scoreboard->teams[battingTeamIndex].runs))) {
         scoreboard->period = 1;
         for (int i = 0; i < 2; i++) {
             scoreboard->teams[i].period0_runs = scoreboard->teams[i].runs;
@@ -1385,11 +1386,12 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
         refereeState->period_transition = PERIOD_TRANSITION_INTER_PERIOD;
     }
     // Second period ending
-    else if (scoreboard->inning == scoreboard->half_innings_in_period * 2 ||
-             (scoreboard->inning == scoreboard->half_innings_in_period * 2 - 1 &&
-              (scoreboard->teams[catchingTeamIndex].runs > scoreboard->teams[battingTeamIndex].runs ||
-               (scoreboard->teams[catchingTeamIndex].period0_runs > scoreboard->teams[battingTeamIndex].period0_runs &&
-                scoreboard->teams[catchingTeamIndex].runs == scoreboard->teams[battingTeamIndex].runs)))) {
+    else if (scoreboard->period == 1 &&
+             (scoreboard->inning == scoreboard->half_innings_in_period * 2 ||
+              (scoreboard->inning == scoreboard->half_innings_in_period * 2 - 1 &&
+               (scoreboard->teams[catchingTeamIndex].runs > scoreboard->teams[battingTeamIndex].runs ||
+                (scoreboard->teams[catchingTeamIndex].period0_runs > scoreboard->teams[battingTeamIndex].period0_runs &&
+                 scoreboard->teams[catchingTeamIndex].runs == scoreboard->teams[battingTeamIndex].runs))))) {
         for (int i = 0; i < 2; i++) {
             scoreboard->teams[i].period1_runs = scoreboard->teams[i].runs;
         }
@@ -1418,7 +1420,7 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
         }
     }
     // Super inning ending
-    else if (scoreboard->inning == scoreboard->half_innings_in_period * 2 + 2) {
+    else if (scoreboard->period == 2 && scoreboard->inning == scoreboard->half_innings_in_period * 2 + 2) {
         for (int i = 0; i < 2; i++) {
             scoreboard->teams[i].period2_runs = scoreboard->teams[i].runs;
         }

@@ -165,17 +165,20 @@ int test_key_config_defaults_and_file_match(void);
 int test_key_config_parse_overrides_and_fallbacks(void);
 int test_key_config_labels_and_directions_format(void);
 
-// Minimal XML parser & roster/cup persistence hardening (core/tiny_xml.c)
+// Minimal XML parser & roster/cup persistence hardening (core/tiny_xml.c, fill_player_data.c)
 int test_tiny_xml_parses_elements_attrs_entities_and_comments(void);
 int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void);
 int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void);
+int test_dynamic_team_catalog_user_overrides_and_fallbacks(void);
 
-// Input edge detection, input profile, platform paths, and OBJ loader (core/input.c, input_profile.c, platform.c,
-// loadobj.c)
+// Input edge detection, input profile, platform paths, kit atlas, and OBJ loader (core/input.c, input_profile.c,
+// platform.c, kit_atlas.c, loadobj.c)
 int test_input_rapid_release_repress_clears_released(void);
 int test_input_logical_composes_keyboard_and_virtual_sources(void);
 int test_input_profile_pads_and_localized_labels(void);
 int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void);
+int test_input_router_mixed_devices_kb_slot_and_edges(void);
+int test_kit_atlas_parsing_clash_and_uv_islands(void);
 int test_platform_save_path_bounds(void);
 int test_load_obj_formats_and_error_paths(void);
 

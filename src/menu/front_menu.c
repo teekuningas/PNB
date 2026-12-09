@@ -17,19 +17,20 @@
 
 enum {
     FRONT_ITEM_PLAY = 0,
-    FRONT_ITEM_CUP = 1,
-    FRONT_ITEM_HELP = 2,
-    FRONT_ITEM_LANGUAGE = 3,
-    FRONT_ITEM_QUIT = 4,
-    FRONT_ITEM_COUNT = 5
+    FRONT_ITEM_CONTEST = 1,
+    FRONT_ITEM_CUP = 2,
+    FRONT_ITEM_HELP = 3,
+    FRONT_ITEM_LANGUAGE = 4,
+    FRONT_ITEM_QUIT = 5,
+    FRONT_ITEM_COUNT = 6
 };
 
 static UiRect front_menu_item_rect(int index)
 {
-    const float btn_w = 500.0f;
-    const float btn_h = 74.0f;
-    const float spacing = 92.0f;
-    const float start_y = 356.0f;
+    const float btn_w = 520.0f;
+    const float btn_h = 68.0f;
+    const float spacing = 84.0f;
+    const float start_y = 310.0f;
     return (UiRect){((float)VIRTUAL_WIDTH - btn_w) * 0.5f, start_y + (float)index * spacing, btn_w, btn_h};
 }
 
@@ -38,6 +39,8 @@ static MenuStage activate_front_item(int index)
     switch (index) {
     case FRONT_ITEM_PLAY:
         return MENU_STAGE_TEAM_SELECTION;
+    case FRONT_ITEM_CONTEST:
+        return MENU_STAGE_CONTEST_SELECTION;
     case FRONT_ITEM_CUP:
         return MENU_STAGE_CUP;
     case FRONT_ITEM_HELP:
@@ -118,8 +121,8 @@ void draw_front_menu(
     draw_text_2d(i18n_get(STR_GAME_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
 
     const char* items[FRONT_ITEM_COUNT] = {
-        i18n_get(STR_MENU_PLAY),     i18n_get(STR_MENU_CUP),  i18n_get(STR_MENU_HELP),
-        i18n_get(STR_MENU_LANGUAGE), i18n_get(STR_MENU_QUIT),
+        i18n_get(STR_MENU_PLAY), i18n_get(STR_MENU_HOMERUN_CONTEST), i18n_get(STR_MENU_CUP),
+        i18n_get(STR_MENU_HELP), i18n_get(STR_MENU_LANGUAGE),        i18n_get(STR_MENU_QUIT),
     };
 
     for (int i = 0; i < FRONT_ITEM_COUNT; i++) {

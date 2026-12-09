@@ -200,6 +200,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_team_selection_single_pad_profile_and_live_switch);
     RUN_TEST(test_app_get_ui_context_covers_all_phases);
     RUN_TEST(test_menus_pointer_click_hover_scroll_and_pause_overlay);
+    RUN_TEST(test_standalone_homerun_contest_full_menu_and_match_flow);
 }
 
 int main(int argc, char* argv[])

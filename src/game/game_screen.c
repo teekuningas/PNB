@@ -22,6 +22,7 @@
 #include "input.h"
 #include "input_profile.h"
 #include "key_config.h"
+#include "kit_atlas.h"
 #include "pointer.h"
 #include "text_layout.h"
 #include "ui_draw.h"
@@ -370,7 +371,9 @@ void draw_game_screen(
     render_set_3d_light(LIGHT_POSITION);
 
     draw_immutable_world();
-    draw_game_frame(scene->match, &scene->rules->scoreboard, scene->players, effective_alpha);
+    draw_game_frame(
+        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players, effective_alpha
+    );
 
     // statistics - Switch to 2D
     begin_2d_render(rs);
@@ -648,6 +651,19 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
     const float badge_h = compact ? 36.0f : 25.0f;
     const float badge_font = compact ? 24.0f : 18.0f;
 
+    // Resolve active match kits (including away clash variant for Team 2) so HUD swatches match the field.
+    TeamKit active_kits[2];
+    int has_kits = (scene->teams != NULL && scene->num_teams > 0);
+    if (has_kits) {
+        for (int t = 0; t < 2; t++) {
+            int ridx = sb->teams[t].value - 1;
+            active_kits[t] = (ridx >= 0 && ridx < scene->num_teams) ? scene->teams[ridx].kit : kit_default_for_index(t);
+        }
+        if (kit_colors_clash(&active_kits[0], &active_kits[1])) {
+            active_kits[1] = kit_make_away_variant(&active_kits[1]);
+        }
+    }
+
     for (int t = 0; t < 2; t++) {
         float ry = card.y + header_h + (float)t * row_h;
         int is_batting = (t == bat_idx);
@@ -659,6 +675,12 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
         }
 
         float name_x = card.x + (compact ? 18.0f : 14.0f);
+        if (has_kits) {
+            const float sw_w = compact ? 18.0f : 14.0f;
+            const float sw_h = compact ? 34.0f : 24.0f;
+            ui_draw_kit_swatch((UiRect){name_x, ry + (row_h - sw_h) * 0.5f, sw_w, sw_h}, &active_kits[t]);
+            name_x += sw_w + (compact ? 10.0f : 8.0f);
+        }
         TeamControlMode ctrl = sb->teams[t].control;
         if (!team_is_ai(ctrl)) {
             UiRect badge = {name_x, ry + (row_h - badge_h) * 0.5f, badge_w, badge_h};

@@ -1,16 +1,25 @@
 #ifndef PLAYER_RENDERER_H
 #define PLAYER_RENDERER_H
 
-#include "rules_state.h"
-#include "world.h"
 #include "player_view.h"
+#include "render.h"
+#include "rules_state.h"
+#include "team_data.h"
+#include "world.h"
 #include "../core/resource_manager.h"
 
 int init_player_renderer(ResourceManager* rm);
 
-// Draw every player: pose, team kit, ground shadow, and controlled-fielder marker.
+// Synthesize/cache and return the GPU kit texture for `side` (0 or 1) of a matchup between
+// `team0_idx` and `team1_idx`, resolving kit clashes automatically for `side == 1`.
+RenderTexture player_renderer_get_team_texture(
+    const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int side, int is_joker
+);
+
+// Draw every player: pose, data-driven team kit, ground shadow, and controlled-fielder halo.
 void draw_player_renderer(
-    const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha
+    const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
+    const PlayerView* players, double alpha
 );
 
 int clean_player_renderer(void);

@@ -8,6 +8,7 @@
 #include "key_states.h"
 #include "menu_types.h"
 #include "menu_helpers.h"
+#include "player_renderer.h"
 #include "rng.h"
 #include "player_utils.h"
 #include "ui_draw.h"
@@ -257,15 +258,10 @@ static void draw_hutunkeitto_toss_3d(
 
     const int team1_idx = teams->team_ids[0];
     const int team2_idx = teams->team_ids[1];
-    int tex1_slot = (team1_idx >= 0) ? (team1_idx % 8) + 1 : 1;
-    int tex2_slot = (team2_idx >= 0) ? (team2_idx % 8) + 1 : 2;
-    char team1_texture_path[64];
-    snprintf(team1_texture_path, sizeof(team1_texture_path), "data/textures/team%d.png", tex1_slot);
-    char team2_texture_path[64];
-    snprintf(team2_texture_path, sizeof(team2_texture_path), "data/textures/team%d.png", tex2_slot);
-
-    RenderTexture team1_tex = resource_manager_get_texture(rm, team1_texture_path);
-    RenderTexture team2_tex = resource_manager_get_texture(rm, team2_texture_path);
+    RenderTexture team1_tex =
+        player_renderer_get_team_texture(teams->team_data, teams->num_teams, team1_idx, team2_idx, 0, 0);
+    RenderTexture team2_tex =
+        player_renderer_get_team_texture(teams->team_data, teams->num_teams, team1_idx, team2_idx, 1, 0);
     // The referee wears stripes no club kit has, so the third hand never reads as either team's.
     RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/referee.png");
 

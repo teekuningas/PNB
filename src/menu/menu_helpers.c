@@ -186,15 +186,19 @@ void draw_continue_key_hint_2d(float y)
     draw_text_2d_fit(hint, VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 120.0f, 30.0f, TEXT_ALIGN_CENTER);
 }
 
-void draw_phase_score_lines(const int phase_runs[4][2], MatchPhaseKind last, float first_y, float spacing)
+void draw_phase_score_lines(
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing
+)
 {
     const Language lang = i18n_get_language();
     char line[128];
-    for (int kind = MATCH_PHASE_FIRST_PERIOD; kind <= (int)last && kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
+    int row = 0;
+    for (int kind = (int)first; kind <= (int)last && kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
         snprintf(
             line, sizeof(line), i18n_get(STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
             phase_runs[kind][0], phase_runs[kind][1]
         );
-        draw_text_2d(line, VIRTUAL_WIDTH / 2.0f, first_y + (float)kind * spacing, 40.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(line, VIRTUAL_WIDTH / 2.0f, first_y + (float)row * spacing, 40.0f, TEXT_ALIGN_CENTER);
+        row++;
     }
 }

@@ -4,6 +4,7 @@
 #include "foundation.h"
 #include "game_setup.h"
 #include "cup.h"
+#include "input_router.h"
 #include "ui_layout.h"
 
 // The menus' layout slots.
@@ -29,6 +30,7 @@ typedef struct _MenuInfo {
 typedef enum {
     MENU_STAGE_FRONT,
     MENU_STAGE_TEAM_SELECTION,
+    MENU_STAGE_CONTEST_SELECTION, // Front-menu trigger for standalone home-run contest setup
     MENU_STAGE_BATTING_ORDER_1,
     MENU_STAGE_BATTING_ORDER_2,
     MENU_STAGE_HUTUNKEITTO,
@@ -44,12 +46,26 @@ typedef enum {
 } MenuStage;
 
 typedef enum {
-    TEAM_SELECTION_STAGE_TEAM_1,
-    TEAM_SELECTION_STAGE_CONTROL_1,
-    TEAM_SELECTION_STAGE_TEAM_2,
-    TEAM_SELECTION_STAGE_CONTROL_2,
-    TEAM_SELECTION_STAGE_INNINGS
+    QUICK_MATCH_NORMAL = 0,
+    QUICK_MATCH_HOMERUN_CONTEST = 1,
+} QuickMatchKind;
+
+typedef enum {
+    TEAM_SELECTION_STAGE_MATCHUP = 0,
+    TEAM_SELECTION_STAGE_SIDE_SELECT = 1,
 } TeamSelectionStage;
+
+typedef enum {
+    MATCHUP_FOCUS_TEAM_1 = 0,
+    MATCHUP_FOCUS_TEAM_2 = 1,
+    MATCHUP_FOCUS_RULES = 2,
+} MatchupFocus;
+
+typedef enum {
+    SIDE_SELECT_LEFT = -1,
+    SIDE_SELECT_CENTER = 0,
+    SIDE_SELECT_RIGHT = 1,
+} SideSelectSide;
 
 typedef struct {
     char name[32];
@@ -69,18 +85,20 @@ typedef struct {
     BattingOrderPlayer players[PLAYERS_IN_TEAM + JOKER_COUNT];
 } BattingOrderState;
 
-// State specific to the team selection screen
+// State specific to the 2-screen Quick Match / Home-Run Contest setup flow (Matchup & Side Select)
 typedef struct {
+    QuickMatchKind match_kind;
     TeamSelectionStage state;
-    int pointer;
+    MatchupFocus focus;
     int team1;
     int team2;
-    int team1_controller;
-    int team2_controller;
-    int innings;
-    int rem;
+    int innings; // 1, 2, or 4 full innings per period (normal match)
+    int contest_pairs; // 3 or 5 pairs per round (standalone home-run contest)
     int num_teams;
-    UiScrollState scroll;
+    UiScrollState scroll1;
+    UiScrollState scroll2;
+    SideSelectSide source_side[INPUT_SRC_COUNT];
+    int side_initialized;
 } TeamSelectionState;
 
 // Hutunkeitto (§11): at the start of the match the referee tosses the bat, the two captains take it hand
@@ -138,6 +156,7 @@ typedef struct {
 typedef struct {
     MenuMode entry_mode; // MENU_ENTRY_INTER_PERIOD, MENU_ENTRY_SUPER_INNING, or MENU_ENTRY_HOMERUN_CONTEST
     int period; // Next period about to begin (1, 2, 4, 6, ...)
+    int standalone_contest; // 1 when match started directly as a standalone home-run contest
     int team_ids[2]; // Roster indices into StateInfo.team_data (value - 1)
     int period0_runs[2];
     int period1_runs[2];
@@ -151,6 +170,7 @@ typedef struct {
     TeamControlMode player_control;
     int pointer; // current menu cursor (0=Continue, 1+ = player slots)
     int rem; // total cursor positions = players+1
+    int can_go_back; // 1 when fresh standalone contest allows backing out before any picks
     int choice_count; // total picks per team (batters+runners)
     int choice_counter; // how many picks made so far
     int choices[2][MAX_HOMERUN_PAIRS]; // [0]=batters, [1]=runners

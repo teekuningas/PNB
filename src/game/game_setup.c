@@ -37,8 +37,26 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
     stateInfo->rules->scoreboard.half_innings_in_period = gameSetup->half_innings_in_period;
 
     if (gameSetup->game_mode == GAME_MODE_NORMAL) {
+        stateInfo->rules->scoreboard.mode = GAME_MODE_NORMAL;
         stateInfo->rules->scoreboard.inning = 0;
         stateInfo->rules->scoreboard.period = 0;
+        stateInfo->rules->scoreboard.plays_first = gameSetup->plays_first;
+        stateInfo->rules->scoreboard.hutunkeitto_winner = gameSetup->hutunkeitto_winner;
+        for (int i = 0; i < 2; i++) {
+            stateInfo->rules->scoreboard.teams[i].runs = 0;
+            stateInfo->rules->scoreboard.teams[i].period0_runs = 0;
+            stateInfo->rules->scoreboard.teams[i].period1_runs = 0;
+            stateInfo->rules->scoreboard.teams[i].period2_runs = 0;
+            stateInfo->rules->scoreboard.teams[i].period3_runs = 0;
+        }
+    } else if (gameSetup->game_mode == GAME_MODE_HOMERUN_CONTEST && gameSetup->launch_type == GAME_LAUNCH_NEW) {
+        // Standalone home-run contest: starts directly in Round 1 (period 4) with opening hutunkeitto winner.
+        stateInfo->rules->scoreboard.mode = GAME_MODE_HOMERUN_CONTEST;
+        stateInfo->rules->scoreboard.period = 4;
+        stateInfo->rules->scoreboard.inning = 0;
+        if (stateInfo->rules->scoreboard.half_innings_in_period <= 0) {
+            stateInfo->rules->scoreboard.half_innings_in_period = 2;
+        }
         stateInfo->rules->scoreboard.plays_first = gameSetup->plays_first;
         stateInfo->rules->scoreboard.hutunkeitto_winner = gameSetup->hutunkeitto_winner;
         for (int i = 0; i < 2; i++) {

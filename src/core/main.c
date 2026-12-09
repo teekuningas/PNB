@@ -206,7 +206,8 @@ static int poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
     return count;
 }
 
-static void poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, void* user_data)
+static void
+poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, void* user_data)
 {
     GLFWwindow* window = user_data;
     const KeyBindings* bindings = key_config_get_active();
@@ -225,18 +226,17 @@ static void poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, 
     }
     sample_glfw_key(window, bindings->pause, phys_down);
 
-    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
-    input_sample_keyboard(phys_down, bindings, logical_down);
+    unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    input_sample_keyboard(phys_down, bindings, kb_down);
 
-    int kb_active[HUMAN_PAD_COUNT] = {0};
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        for (int k = 0; k < KEY_COUNT; k++) {
-            if (logical_down[pad][k]) {
-                kb_active[pad] = 1;
-                break;
-            }
-        }
+    InputSourceFrame frame = {0};
+    frame.present[INPUT_SRC_KEYBOARD_1] = 1;
+    frame.present[INPUT_SRC_KEYBOARD_2] = 1;
+    for (int k = 0; k < KEY_COUNT; k++) {
+        frame.down[INPUT_SRC_KEYBOARD_1][k] = kb_down[0][k];
+        frame.down[INPUT_SRC_KEYBOARD_2][k] = kb_down[1][k];
     }
+    frame.pause_down = kb_down[0][KEY_HOME];
 
     GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS];
     int gp_count = poll_glfw_gamepads(gp_slots);
@@ -244,25 +244,20 @@ static void poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, 
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
         pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
     }
-    int gp_active[HUMAN_PAD_COUNT] = {0};
-    gamepad_sample_pads(gp_slots, gp_count, pad_cardinal, logical_down, gp_active);
-
-    InputProfile profile = *input_profile_get_active();
-    int profile_changed = 0;
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        if (gp_active[pad] && profile.pad_device[pad] != INPUT_DEVICE_GAMEPAD) {
-            input_profile_set_pad_device(&profile, pad, INPUT_DEVICE_GAMEPAD);
-            profile_changed = 1;
-        } else if (kb_active[pad] && !gp_active[pad] && profile.pad_device[pad] != INPUT_DEVICE_KEYBOARD) {
-            input_profile_set_pad_device(&profile, pad, INPUT_DEVICE_KEYBOARD);
-            profile_changed = 1;
+    for (int i = 0; i < gp_count && i < GAMEPAD_MAX_SLOTS; i++) {
+        InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + i);
+        frame.present[src] = 1;
+        int cardinal = input_router_gamepad_cardinal(input_router, i, pad_cardinal);
+        gamepad_sample_single(&gp_slots[i], cardinal, frame.down[src]);
+        if (frame.down[src][KEY_HOME]) {
+            frame.pause_down = 1;
         }
     }
-    if (profile_changed) {
-        input_profile_set_active(&profile);
-    }
 
-    update_input_logical(key_states, logical_down);
+    InputProfile profile = *input_profile_get_active();
+    input_router_step(input_router, &frame, key_states, &profile);
+    input_profile_set_active(&profile);
+
     pointer_update(
         pointer_state, &glfw_pointer_buf, app_context.render_state.framebuffer_width,
         app_context.render_state.framebuffer_height

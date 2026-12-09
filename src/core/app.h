@@ -10,6 +10,7 @@
 #include "field.h"
 #include "fixtures.h"
 #include "game_screen.h"
+#include "input_router.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "player_view.h"
@@ -44,6 +45,7 @@ typedef struct {
     MenuInfo menu_info;
     KeyStates key_states;
     PointerState pointer_state;
+    InputRouter input_router;
     FieldPositions field_positions;
     RenderState render_state;
     ResourceManager* resource_manager;
@@ -54,7 +56,9 @@ typedef struct {
     int time_initialized;
 } AppContext;
 
-typedef void (*AppInputPollFn)(KeyStates* key_states, PointerState* pointer_state, void* user_data);
+typedef void (*AppInputPollFn)(
+    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, void* user_data
+);
 
 // Read-only presentation context derived from AppContext for host shells (e.g. mobile touch overlay)
 // so button labels and cardinal/diagonal D-pad snapping adapt to the active screen and phase.

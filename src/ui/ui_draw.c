@@ -153,6 +153,32 @@ void ui_draw_back_button(const PointerState* ptr)
     ui_draw_button(ui_back_button_rect(), i18n_get(STR_UI_BACK), 30.0f, UI_BTN_SUBTLE, 0, 1, ptr);
 }
 
+void ui_draw_kit_swatch(UiRect r, const TeamKit* kit)
+{
+    if (!kit || r.w <= 2.0f || r.h <= 2.0f) return;
+    const float jr = (float)kit->jersey.r / 255.0f;
+    const float jg = (float)kit->jersey.g / 255.0f;
+    const float jb = (float)kit->jersey.b / 255.0f;
+    const KitColor accent = (kit->pattern != KIT_PATTERN_SOLID) ? kit->jersey_stripe : kit->sleeves;
+    const float ar = (float)accent.r / 255.0f;
+    const float ag = (float)accent.g / 255.0f;
+    const float ab = (float)accent.b / 255.0f;
+
+    render_draw_rect_2d(r.x, r.y, r.w, r.h, jr, jg, jb, 1.0f);
+    if (kit->pattern == KIT_PATTERN_HOOPS) {
+        float hh = r.h * 0.28f;
+        render_draw_rect_2d(r.x, r.y + (r.h - hh) * 0.5f, r.w, hh, ar, ag, ab, 1.0f);
+    } else if (kit->pattern == KIT_PATTERN_PINSTRIPE) {
+        float sw = (r.w >= 20.0f) ? 3.0f : 2.0f;
+        render_draw_rect_2d(r.x + r.w * 0.28f, r.y, sw, r.h, ar, ag, ab, 1.0f);
+        render_draw_rect_2d(r.x + r.w * 0.64f, r.y, sw, r.h, ar, ag, ab, 1.0f);
+    } else {
+        float right_w = r.w * 0.34f;
+        render_draw_rect_2d(r.x + r.w - right_w, r.y, right_w, r.h, ar, ag, ab, 1.0f);
+    }
+    draw_rect_border(r, 1.5f, 0.06f, 0.10f, 0.04f, 0.90f);
+}
+
 void ui_draw_rating_bar(float x, float y, float w, float h, float value, float max_value, int is_power)
 {
     if (w <= 0.0f || h <= 0.0f || max_value <= 0.0f) return;
@@ -183,7 +209,8 @@ void ui_draw_team_scout_card(UiRect r, const TeamData* team)
     const float left = r.x + pad_x;
     const float cx = r.x + r.w * 0.5f;
 
-    draw_centered_fit_rgba(team->name, cx, r.y + 52.0f, inner_w, 44.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    draw_centered_fit_rgba(team->name, cx, r.y + 52.0f, inner_w - 76.0f, 44.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    ui_draw_kit_swatch((UiRect){left, r.y + 34.0f, 34.0f, 34.0f}, &team->kit);
     render_draw_rect_2d(left, r.y + 92.0f, inner_w, 2.0f, 0.08f, 0.12f, 0.05f, 0.24f);
 
     float avg_speed = 0.0f;
@@ -260,10 +287,16 @@ void ui_draw_team_list(
         float tb = light ? 0.86f : 0.0f;
 
         const float bars_w = 196.0f;
+        const float swatch_sz = (row.h >= 50.0f) ? 28.0f : 22.0f;
+        ui_draw_kit_swatch(
+            (UiRect){row.x + 16.0f, row.y + (row.h - swatch_sz) * 0.5f, swatch_sz, swatch_sz}, &teams[i].kit
+        );
         const char* name = teams[i].name;
         unsigned int len = (unsigned int)strlen(name);
-        float fitted = font_atlas_fit_size(get_font_atlas(), name, len, row.w - bars_w - 44.0f, 36.0f, 18.0f);
-        print_text_2d_rgba(name, len, row.x + 24.0f, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
+        float text_x = row.x + 16.0f + swatch_sz + 14.0f;
+        float fitted =
+            font_atlas_fit_size(get_font_atlas(), name, len, row.w - bars_w - (text_x - row.x) - 20.0f, 36.0f, 18.0f);
+        print_text_2d_rgba(name, len, text_x, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
 
         float avg_speed = 0.0f;
         float avg_power = 0.0f;

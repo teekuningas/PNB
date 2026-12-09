@@ -47,7 +47,7 @@ int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 
 void update_main_menu(
     StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, PointerState* pointer,
-    unsigned int* rng_seed
+    InputRouter* inputRouter, unsigned int* rng_seed
 )
 {
     MenuStage next_stage;
@@ -56,6 +56,9 @@ void update_main_menu(
         stateInfo->updated = 1;
         switch (menuInfo->mode) {
         case MENU_ENTRY_NORMAL:
+            if (inputRouter != NULL) {
+                input_router_clear_match_routing(inputRouter);
+            }
             reset_menu_for_new_game(menuData, stateInfo);
             break;
         case MENU_ENTRY_INTER_PERIOD:
@@ -76,16 +79,26 @@ void update_main_menu(
         // and Game Over are never dismissed before rendering a single frame.
         clear_released_keys(keyStates);
         pointer_clear_edges(pointer);
+        if (inputRouter != NULL) {
+            input_router_clear_edges(inputRouter);
+        }
         return;
     }
     switch (menuData->stage) {
     case MENU_STAGE_FRONT: {
         next_stage = update_front_menu(&menuData->front_menu, keyStates, pointer);
         if (next_stage == MENU_STAGE_CUP) {
+            if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
             init_cup_menu(&menuData->cup_menu, stateInfo);
         } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
+            if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
             stateInfo->rules->scoreboard.is_cup_game = 0;
-            init_team_selection_state(&menuData->team_selection, stateInfo->num_teams);
+            init_team_selection_state(&menuData->team_selection, stateInfo->num_teams, QUICK_MATCH_NORMAL);
+        } else if (next_stage == MENU_STAGE_CONTEST_SELECTION) {
+            if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
+            stateInfo->rules->scoreboard.is_cup_game = 0;
+            init_team_selection_state(&menuData->team_selection, stateInfo->num_teams, QUICK_MATCH_HOMERUN_CONTEST);
+            next_stage = MENU_STAGE_TEAM_SELECTION;
         } else if (next_stage == MENU_STAGE_HELP) {
             init_help_menu(&menuData->help_menu);
         } else if (next_stage == MENU_STAGE_QUIT) {
@@ -95,8 +108,9 @@ void update_main_menu(
         break;
     }
     case MENU_STAGE_TEAM_SELECTION: {
-        next_stage =
-            update_team_selection_menu(&menuData->team_selection, keyStates, pointer, &menuData->pending_game_setup);
+        next_stage = update_team_selection_menu(
+            &menuData->team_selection, keyStates, pointer, inputRouter, &menuData->pending_game_setup, rng_seed
+        );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
                 init_batting_order_state(
@@ -104,7 +118,20 @@ void update_main_menu(
                     menuData->pending_game_setup.team1_control, stateInfo, NULL
                 );
                 menuData->batting_order.can_go_back = 1;
+            } else if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
+                int total_picks = menuData->pending_game_setup.homerun_choice_count * 2;
+                init_homerun_contest_state(
+                    &menuData->homerun1, menuData->pending_game_setup.team1, menuData->pending_game_setup.team1_control,
+                    total_picks
+                );
+                init_homerun_contest_state(
+                    &menuData->homerun2, menuData->pending_game_setup.team2, menuData->pending_game_setup.team2_control,
+                    total_picks
+                );
+                menuData->homerun1.can_go_back = 1;
+                menuData->homerun2.can_go_back = 1;
             } else if (next_stage == MENU_STAGE_FRONT) {
+                if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
                 init_front_menu_state(&menuData->front_menu);
             }
         }
@@ -130,6 +157,8 @@ void update_main_menu(
                     (menuInfo->mode == MENU_ENTRY_NORMAL || !team_is_ai(menuData->pending_game_setup.team1_control));
             } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
                 start_hutunkeitto(&menuData->hutunkeitto, menuInfo->mode, &stateInfo->rules->scoreboard);
+            } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
+                if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
             } else if (next_stage == MENU_STAGE_CUP) {
                 open_cup_ongoing_menu(&menuData->cup_menu, stateInfo->cup);
             }
@@ -150,6 +179,8 @@ void update_main_menu(
                     menuData->pending_game_setup.team1_batting_order
                 );
                 menuData->batting_order.can_go_back = (menuInfo->mode == MENU_ENTRY_NORMAL);
+            } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
+                if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
             } else if (next_stage == MENU_STAGE_CUP) {
                 open_cup_ongoing_menu(&menuData->cup_menu, stateInfo->cup);
             } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
@@ -180,7 +211,9 @@ void update_main_menu(
                 if (menuInfo->mode == MENU_ENTRY_SUPER_INNING) {
                     menuData->pending_game_setup.launch_type = GAME_LAUNCH_RETURN_SUPER_INNING;
                 } else {
-                    menuData->pending_game_setup.game_mode = GAME_MODE_NORMAL;
+                    if (menuData->pending_game_setup.game_mode != GAME_MODE_HOMERUN_CONTEST) {
+                        menuData->pending_game_setup.game_mode = GAME_MODE_NORMAL;
+                    }
                     menuData->pending_game_setup.launch_type = GAME_LAUNCH_NEW;
                 }
                 launch_game_from_menu(stateInfo, &menuData->pending_game_setup, rng_seed);
@@ -226,6 +259,9 @@ void update_main_menu(
         if (next_stage != menuData->stage) {
             stateInfo->play_sound_effect = SOUND_MENU;
             menuInfo->mode = MENU_ENTRY_NORMAL;
+            if (inputRouter != NULL) {
+                input_router_clear_match_routing(inputRouter);
+            }
             if (next_stage == MENU_STAGE_CUP) {
                 if (stateInfo->game_conclusion->is_cup_game && stateInfo->cup != NULL) {
                     int winner_index = stateInfo->game_conclusion->winner;
@@ -258,6 +294,9 @@ void update_main_menu(
             stateInfo->team_data
         );
         if (next_stage != menuData->stage) {
+            if (next_stage == MENU_STAGE_TEAM_SELECTION && inputRouter != NULL) {
+                input_router_clear_match_routing(inputRouter);
+            }
             menuData->stage = next_stage;
         }
         break;
@@ -268,10 +307,28 @@ void update_main_menu(
             stateInfo->team_data
         );
         if (next_stage != menuData->stage) {
-            if (next_stage == MENU_STAGE_GO_TO_GAME) {
-                menuData->pending_game_setup.launch_type = GAME_LAUNCH_RETURN_HOMERUN_CONTEST;
-                launch_game_from_menu(stateInfo, &menuData->pending_game_setup, rng_seed);
-                menuInfo->mode = MENU_ENTRY_NORMAL;
+            if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
+                if (team_is_ai(menuData->pending_game_setup.team1_control)) {
+                    if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
+                    next_stage = MENU_STAGE_TEAM_SELECTION;
+                } else {
+                    int total_picks = menuData->pending_game_setup.homerun_choice_count * 2;
+                    init_homerun_contest_state(
+                        &menuData->homerun1, menuData->pending_game_setup.team1,
+                        menuData->pending_game_setup.team1_control, total_picks
+                    );
+                    menuData->homerun1.can_go_back = (menuInfo->mode == MENU_ENTRY_NORMAL);
+                }
+            } else if (next_stage == MENU_STAGE_GO_TO_GAME) {
+                if (menuInfo->mode == MENU_ENTRY_NORMAL) {
+                    // Fresh standalone home-run contest: always opens with hutunkeitto (§11).
+                    init_hutunkeitto_state(&menuData->hutunkeitto);
+                    next_stage = MENU_STAGE_HUTUNKEITTO;
+                } else {
+                    menuData->pending_game_setup.launch_type = GAME_LAUNCH_RETURN_HOMERUN_CONTEST;
+                    launch_game_from_menu(stateInfo, &menuData->pending_game_setup, rng_seed);
+                    menuInfo->mode = MENU_ENTRY_NORMAL;
+                }
             }
             menuData->stage = next_stage;
         }
@@ -286,6 +343,7 @@ void update_main_menu(
             menuData->pending_game_setup.team1_control = cup_output.team1_control;
             menuData->pending_game_setup.team2_control = cup_output.team2_control;
             menuData->pending_game_setup.half_innings_in_period = cup_output.innings;
+            menuData->pending_game_setup.game_mode = GAME_MODE_NORMAL;
             stateInfo->rules->scoreboard.is_cup_game = 1;
             init_batting_order_state(
                 &menuData->batting_order, menuData->pending_game_setup.team1,
@@ -309,17 +367,22 @@ void update_main_menu(
         menuData->stage = next_stage;
         break;
     }
+    case MENU_STAGE_CONTEST_SELECTION:
     case MENU_STAGE_GO_TO_GAME:
     case MENU_STAGE_QUIT:
         break;
     }
     clear_released_keys(keyStates);
     pointer_clear_edges(pointer);
+    if (inputRouter != NULL) {
+        input_router_clear_edges(inputRouter);
+    }
 }
 
 void draw_main_menu(
     const MenuData* menuData, const TeamData* team_data, int num_teams, const Cup* cup,
-    const GameConclusion* conclusion, const PointerState* pointer, ResourceManager* rm, const RenderState* rs
+    const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
+    const RenderState* rs
 )
 {
     const MatchTeams teams = {
@@ -337,7 +400,7 @@ void draw_main_menu(
         draw_batting_order_menu(&menuData->batting_order, menuData->stage, &teams, pointer, rs, rm);
         break;
     case MENU_STAGE_TEAM_SELECTION:
-        draw_team_selection_menu(&menuData->team_selection, team_data, pointer, rs, rm);
+        draw_team_selection_menu(&menuData->team_selection, team_data, pointer, inputRouter, rs, rm);
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
@@ -360,6 +423,7 @@ void draw_main_menu(
     case MENU_STAGE_CUP:
         draw_cup_menu(&menuData->cup_menu, cup, team_data, num_teams, pointer, rs, rm);
         break;
+    case MENU_STAGE_CONTEST_SELECTION:
     case MENU_STAGE_GO_TO_GAME:
     case MENU_STAGE_QUIT:
         break;

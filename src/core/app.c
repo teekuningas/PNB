@@ -111,7 +111,10 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         return -1;
     }
 
-    if (fill_player_data(&app->state_info, "data/teams.xml") != 0) {
+    char user_teams_dir[PATH_MAX];
+    const char* teams_dir =
+        (platform_get_teams_dir(user_teams_dir, sizeof(user_teams_dir)) == 0) ? user_teams_dir : NULL;
+    if (fill_player_data_with_user_dir(&app->state_info, "data/teams.xml", teams_dir) != 0) {
         printf("Could not init team data. Exiting.\n");
         return -1;
     }
@@ -123,6 +126,7 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         printf("Could not init input. Exiting.\n");
         return -1;
     }
+    input_router_init(&app->input_router);
     pointer_reset(&app->pointer_state);
     if (init_sound(app->state_info.sound_enabled) != 0) {
         printf("Warning: sound system unavailable; continuing without audio.\n");
@@ -174,6 +178,7 @@ void app_on_resize(AppContext* app, int fb_width, int fb_height)
 void app_on_focus_lost(AppContext* app)
 {
     reset_input_state(&app->key_states);
+    input_router_reset_input(&app->input_router);
     pointer_reset(&app->pointer_state);
 }
 
@@ -313,7 +318,7 @@ int app_shutdown(AppContext* app)
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
     if (poll_input != NULL) {
-        poll_input(&app->key_states, &app->pointer_state, user_data);
+        poll_input(&app->key_states, &app->pointer_state, &app->input_router, user_data);
     }
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
@@ -326,7 +331,8 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         break;
     case SCREEN_MAIN_MENU:
         update_main_menu(
-            &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &app->rng_seed
+            &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,
+            &app->input_router, &app->rng_seed
         );
         break;
     default:
@@ -357,7 +363,8 @@ static void app_draw(AppContext* app, double alpha)
     case SCREEN_MAIN_MENU:
         draw_main_menu(
             &app->menu_data, app->state_info.team_data, app->state_info.num_teams, app->state_info.cup,
-            app->state_info.game_conclusion, &app->pointer_state, app->resource_manager, &app->render_state
+            app->state_info.game_conclusion, &app->pointer_state, &app->input_router, app->resource_manager,
+            &app->render_state
         );
         break;
     case SCREEN_LOADING:

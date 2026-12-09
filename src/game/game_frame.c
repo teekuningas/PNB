@@ -145,15 +145,20 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
 
     return 1;
 }
-void draw_game_frame(const MatchSession* match, const Scoreboard* scoreboard, const PlayerView* players, double alpha)
+void draw_game_frame(
+    const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
+    const PlayerView* players, double alpha
+)
 {
     // players and ball are the building blocks of all the action on the screen.
 #ifndef NO_RENDER
-    draw_player_renderer(match, scoreboard, players, alpha);
+    draw_player_renderer(match, scoreboard, teams, num_teams, players, alpha);
     draw_ball(&(match->ball), alpha);
 #else
     (void)match;
     (void)scoreboard;
+    (void)teams;
+    (void)num_teams;
     (void)players;
     (void)alpha;
 #endif

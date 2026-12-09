@@ -4,11 +4,14 @@
 #include "i18n.h"
 #include "input.h"
 #include "input_profile.h"
+#include "input_router.h"
+#include "kit_atlas.h"
 #include "key_config.h"
 #include "loadobj.h"
 #include "platform.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 int test_input_rapid_release_repress_clears_released(void)
@@ -374,5 +377,199 @@ int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void)
     ASSERT_EQ(1, logical_down[1][KEY_PLUS], "right stick +X maps to KEY_PLUS on pad 1");
     ASSERT_EQ(1, logical_down[1][KEY_LEFT], "D-pad left maps to KEY_LEFT on pad 1");
 
+    return TEST_PASSED;
+}
+
+int test_input_router_mixed_devices_kb_slot_and_edges(void)
+{
+    InputRouter router;
+    KeyStates keys;
+    InputProfile profile;
+    KeyBindings bindings;
+    key_config_set_defaults(&bindings);
+    input_router_init(&router);
+    init_input(&keys);
+    input_profile_set_defaults(&profile);
+
+    // 1. Unrouted menu mode: Keyboard 1 + Gamepad 0 compose onto Pad 0; Gamepad 0 tracks last_active_source.
+    InputSourceFrame frame;
+    memset(&frame, 0, sizeof(frame));
+    frame.present[INPUT_SRC_KEYBOARD_1] = 1;
+    frame.present[INPUT_SRC_KEYBOARD_2] = 1;
+    frame.present[INPUT_SRC_GAMEPAD_0] = 1;
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_RIGHT] = 1;
+
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(1, router.pressed[INPUT_SRC_GAMEPAD_0][KEY_RIGHT], "per-source pressed edge fires on Gamepad 0");
+    ASSERT_EQ(0, router.pressed[INPUT_SRC_KEYBOARD_1][KEY_RIGHT], "Keyboard 1 has no pressed edge");
+    ASSERT_EQ(1, keys.down[0][KEY_RIGHT], "unrouted Gamepad 0 feeds Pad 0");
+    ASSERT_EQ(INPUT_SRC_GAMEPAD_0, (int)router.last_active_source, "last_active_source tracks Gamepad 0");
+    ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[0], "unrouted profile switches Pad 0 to gamepad");
+
+    // Release Gamepad 0 RIGHT -> released edge fires only on Gamepad 0
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_RIGHT] = 0;
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(1, router.released[INPUT_SRC_GAMEPAD_0][KEY_RIGHT], "per-source released edge fires on Gamepad 0");
+    ASSERT_EQ(1, keys.released[0][KEY_RIGHT], "logical Pad 0 sees released edge");
+
+    // 2. Explicit mixed-device 2P routing: Keyboard 1 -> Pad 0 (P1), Gamepad 0 -> Pad 1 (P2)!
+    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_1, INPUT_SRC_GAMEPAD_0, &profile);
+    ASSERT_EQ(1, router.routing_active, "match routing active");
+    ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[0], "routed Pad 0 is keyboard");
+    ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[1], "routed Pad 1 is gamepad");
+
+    memset(&frame, 0, sizeof(frame));
+    frame.present[INPUT_SRC_KEYBOARD_1] = 1;
+    frame.present[INPUT_SRC_KEYBOARD_2] = 1;
+    frame.present[INPUT_SRC_GAMEPAD_0] = 1;
+    frame.down[INPUT_SRC_KEYBOARD_1][KEY_UP] = 1;
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_2] = 1;
+    frame.down[INPUT_SRC_KEYBOARD_2][KEY_DOWN] = 1; // unassigned in this match -> ignored!
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(1, keys.down[0][KEY_UP], "Keyboard 1 drives Pad 0");
+    ASSERT_EQ(0, keys.down[0][KEY_2], "Gamepad 0 no longer collides with Pad 0");
+    ASSERT_EQ(1, keys.down[1][KEY_2], "Gamepad 0 drives Pad 1 cleanly in mixed 2P");
+    ASSERT_EQ(0, keys.down[1][KEY_DOWN], "unassigned Keyboard 2 does not bleed into Pad 1");
+
+    // Cardinal preference follows routed pad (Pad 0 cardinal=1 batting, Pad 1 cardinal=0 fielding -> Gamepad 0 gets 0!)
+    const int pad_cardinal[HUMAN_PAD_COUNT] = {1, 0};
+    ASSERT_EQ(
+        0, input_router_gamepad_cardinal(&router, 0, pad_cardinal), "routed Gamepad 0 inherits Pad 1 fielding 8-way"
+    );
+    ASSERT_EQ(1, input_router_gamepad_cardinal(&router, 1, pad_cardinal), "unassigned Gamepad 1 defaults to cardinal");
+
+    // 3. Routing Keyboard 2 (WASD) onto Pad 0 (P1) updates pad_kb_slot[0] so HUD labels show WASD/Space!
+    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_2, INPUT_SRC_NONE, &profile);
+    ASSERT_EQ(1, profile.pad_kb_slot[0], "Pad 0 records keyboard slot 1 (WASD)");
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,
+        "Pad 0 action label reflects Keyboard 2 Space"
+    );
+    char dir_buf[64];
+    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 1, dir_buf, sizeof(dir_buf));
+    ASSERT(strcmp(dir_buf, "W, A, S, D") == 0, "Pad 0 directions label reflects Keyboard 2 W, A, S, D");
+
+    // 4. Localized source labels
+    char lbl[96];
+    input_source_format_label(INPUT_SRC_KEYBOARD_1, &bindings, LANG_FI, lbl, sizeof(lbl));
+    ASSERT(strstr(lbl, "Näppäimistö 1") != NULL, "FI Keyboard 1 label formatted");
+    input_source_format_label(INPUT_SRC_GAMEPAD_0, &bindings, LANG_EN, lbl, sizeof(lbl));
+    ASSERT(strcmp(lbl, "Gamepad 1") == 0, "EN Gamepad 1 label formatted");
+
+    // 5. Clear match routing restores unrouted menu behavior
+    input_router_clear_match_routing(&router);
+    ASSERT_EQ(0, router.routing_active, "routing cleared");
+    return TEST_PASSED;
+}
+
+int test_kit_atlas_parsing_clash_and_uv_islands(void)
+{
+    // 1. Hex parsing & pattern parsing
+    KitColor col = {0, 0, 0};
+    ASSERT_EQ(1, kit_parse_hex_color("#16489a", &col), "parses #rrggbb");
+    ASSERT_EQ(0x16, (int)col.r, "R parsed");
+    ASSERT_EQ(0x48, (int)col.g, "G parsed");
+    ASSERT_EQ(0x9a, (int)col.b, "B parsed");
+    ASSERT_EQ(1, kit_parse_hex_color("f0c419", &col), "parses rrggbb without #");
+    ASSERT_EQ(0xf0, (int)col.r, "R without #");
+    ASSERT_EQ(0, kit_parse_hex_color("#123", &col), "rejects short hex");
+    ASSERT_EQ(0, kit_parse_hex_color("#zzzzzz", &col), "rejects non-hex");
+    ASSERT_EQ(0, kit_parse_hex_color(NULL, &col), "rejects NULL");
+
+    ASSERT_EQ(KIT_PATTERN_SOLID, (int)kit_parse_pattern("solid"), "parses solid");
+    ASSERT_EQ(KIT_PATTERN_PINSTRIPE, (int)kit_parse_pattern("pinstripe"), "parses pinstripe");
+    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)kit_parse_pattern("hoops"), "parses hoops");
+    ASSERT_EQ(KIT_PATTERN_WIDE_STRIPE, (int)kit_parse_pattern("wide_stripe"), "parses wide_stripe");
+    ASSERT_EQ(KIT_PATTERN_SOLID, (int)kit_parse_pattern("unknown"), "unknown falls back to solid");
+
+    // 2. Clash detection & away variant synthesis
+    TeamKit home_dark = kit_default_for_index(1); // Huti (blue)
+    TeamKit home_light = kit_default_for_index(3); // Jypi (white)
+    TeamKit home_red1 = kit_default_for_index(4); // Murheilijat (red)
+    TeamKit home_red2 = kit_default_for_index(5); // Kallo (red)
+
+    ASSERT_EQ(1, kit_colors_clash(&home_dark, &home_dark), "identical kits clash");
+    ASSERT_EQ(1, kit_colors_clash(&home_red1, &home_red2), "two red jerseys clash");
+    ASSERT_EQ(0, kit_colors_clash(&home_dark, &home_light), "blue vs white does not clash");
+
+    TeamKit away_from_dark = kit_make_away_variant(&home_dark);
+    ASSERT_EQ(0, kit_colors_clash(&home_dark, &away_from_dark), "away variant of dark home never clashes with home");
+    ASSERT(away_from_dark.jersey.r > 200 && away_from_dark.jersey.g > 200, "dark home gets bright away jersey");
+
+    TeamKit away_from_light = kit_make_away_variant(&home_light);
+    ASSERT_EQ(0, kit_colors_clash(&home_light, &away_from_light), "away variant of light home never clashes with home");
+    ASSERT(away_from_light.jersey.r < 120, "light home gets dark away jersey");
+
+    // 3. UV island synthesis across all 10 disjoint boxes + joker harlequin pattern
+    const int atlas_sz = KIT_ATLAS_DEFAULT_SIZE;
+    unsigned char* rgba = (unsigned char*)malloc((size_t)atlas_sz * (size_t)atlas_sz * 4u);
+    ASSERT_NOT_NULL(rgba, "allocated 256x256 RGBA buffer");
+
+    TeamKit custom = {
+        .jersey = {10, 200, 30},
+        .jersey_stripe = {240, 240, 10},
+        .sleeves = {20, 40, 220},
+        .pants = {180, 30, 180},
+        .pants_panel = {250, 120, 10},
+        .helmet = {60, 70, 80},
+        .collar = {220, 20, 60},
+        .pattern = KIT_PATTERN_SOLID,
+        .pants_pinstripe = 0,
+    };
+    kit_synthesize_rgba(&custom, 0, atlas_sz, rgba);
+
+    // Helper macro to sample pixel at normalized PNG (u, py)
+#define SAMPLE_PX(u, py, ch)                                                                                           \
+    rgba                                                                                                               \
+        [((size_t)((int)((py) * (atlas_sz - 1))) * (size_t)atlas_sz + (size_t)((int)((u) * (atlas_sz - 1)))) * 4u +    \
+         (ch)]
+
+    // Torso (0.25, 0.25) -> jersey green
+    ASSERT_EQ(10, (int)SAMPLE_PX(0.25f, 0.25f, 0), "torso R matches jersey");
+    ASSERT_EQ(200, (int)SAMPLE_PX(0.25f, 0.25f, 1), "torso G matches jersey");
+    // Sleeves (0.70, 0.40) -> blue
+    ASSERT_EQ(220, (int)SAMPLE_PX(0.70f, 0.40f, 2), "sleeves B matches sleeves");
+    // Pants (0.15, 0.75) -> magenta
+    ASSERT_EQ(180, (int)SAMPLE_PX(0.15f, 0.75f, 0), "pants R matches pants");
+    // Pants side panel (0.44, 0.75) -> orange
+    ASSERT_EQ(250, (int)SAMPLE_PX(0.44f, 0.75f, 0), "pants panel R matches pants_panel");
+    // Helmet (0.90, 0.65) -> slate
+    ASSERT_EQ(60, (int)SAMPLE_PX(0.90f, 0.65f, 0), "helmet R matches helmet");
+    // Collar (0.90, 0.90) -> crimson
+    ASSERT_EQ(220, (int)SAMPLE_PX(0.90f, 0.90f, 0), "collar R matches collar");
+    // Alpha opaque everywhere
+    ASSERT_EQ(255, (int)SAMPLE_PX(0.25f, 0.25f, 3), "atlas alpha is opaque");
+
+    // Pinstripe pattern mixes jersey + stripe colors in torso island
+    TeamKit striped = custom;
+    striped.pattern = KIT_PATTERN_PINSTRIPE;
+    kit_synthesize_rgba(&striped, 0, atlas_sz, rgba);
+    int saw_base = 0, saw_stripe = 0;
+    for (int x = 8; x < 64; x++) {
+        const unsigned char* px = &rgba[(32u * (size_t)atlas_sz + (size_t)x) * 4u];
+        if (px[0] == 10 && px[1] == 200) saw_base = 1;
+        if (px[0] == 240 && px[1] == 240) saw_stripe = 1;
+    }
+    ASSERT_EQ(1, saw_base, "pinstripe torso contains base jersey color");
+    ASSERT_EQ(1, saw_stripe, "pinstripe torso contains jersey_stripe color");
+
+    // Joker atlas produces the classic white + navy + crimson harlequin diamond torso while keeping club sleeves
+    kit_synthesize_rgba(&custom, 1, atlas_sz, rgba);
+    int saw_white = 0, saw_navy = 0, saw_crimson = 0;
+    for (int y = 8; y < 120; y++) {
+        for (int x = 8; x < 120; x++) {
+            const unsigned char* px = &rgba[((size_t)y * (size_t)atlas_sz + (size_t)x) * 4u];
+            if (px[0] == 250 && px[1] == 250 && px[2] == 250) saw_white = 1;
+            if (px[0] == 36 && px[1] == 62 && px[2] == 148) saw_navy = 1;
+            if (px[0] == 206 && px[1] == 26 && px[2] == 82) saw_crimson = 1;
+        }
+    }
+    ASSERT_EQ(1, saw_white, "joker harlequin contains white field");
+    ASSERT_EQ(1, saw_navy, "joker harlequin contains navy diamonds");
+    ASSERT_EQ(1, saw_crimson, "joker harlequin contains crimson diamonds");
+    ASSERT_EQ(220, (int)SAMPLE_PX(0.70f, 0.40f, 2), "joker keeps club sleeve color");
+
+#undef SAMPLE_PX
+    free(rgba);
     return TEST_PASSED;
 }

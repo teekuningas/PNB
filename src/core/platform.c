@@ -14,10 +14,13 @@
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "\\"
 #elif defined(__EMSCRIPTEN__)
+#include <dirent.h>
 #include <emscripten.h>
 #include <sys/stat.h>
 #define PATH_MAX_LENGTH PATH_MAX
+#define SEPARATOR "/"
 #else
+#include <dirent.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -182,6 +185,101 @@ int platform_get_debug_log_path(char* result, size_t max_len)
     }
     return 0;
 #endif
+}
+
+int platform_get_teams_dir(char* result, size_t max_len)
+{
+    if (result == NULL || max_len == 0) {
+        return 1;
+    }
+
+    int n;
+#ifdef _WIN32
+    char* homedir = getenv("USERPROFILE");
+    if (homedir == NULL) return 1;
+    n = snprintf(
+        result, max_len, "%s%sAppData%sLocal%sPNB%steams", homedir, SEPARATOR, SEPARATOR, SEPARATOR, SEPARATOR
+    );
+#elif defined(__EMSCRIPTEN__)
+    n = snprintf(result, max_len, "/saves/teams");
+#else
+    char* homedir = getenv("HOME");
+    if (homedir == NULL) return 1;
+    n = snprintf(result, max_len, "%s%s.pnb%steams", homedir, SEPARATOR, SEPARATOR);
+#endif
+    if (n < 0 || (size_t)n >= max_len) {
+        return 1;
+    }
+    return 0;
+}
+
+static int ends_with_xml_ci(const char* name)
+{
+    if (!name) return 0;
+    size_t len = strlen(name);
+    if (len < 5u) return 0;
+    const char* ext = name + len - 4u;
+    return (ext[0] == '.' && (ext[1] == 'x' || ext[1] == 'X') && (ext[2] == 'm' || ext[2] == 'M') &&
+            (ext[3] == 'l' || ext[3] == 'L'))
+               ? 1
+               : 0;
+}
+
+static int is_teams_xml_name(const char* name)
+{
+    if (!name) return 0;
+    return (strcmp(name, "teams.xml") == 0 || strcmp(name, "TEAMS.XML") == 0) ? 1 : 0;
+}
+
+static void sort_name_list(char names[][256], int count)
+{
+    for (int i = 1; i < count; i++) {
+        char tmp[256];
+        memcpy(tmp, names[i], sizeof(tmp));
+        int j = i - 1;
+        while (j >= 0 && strcmp(names[j], tmp) > 0) {
+            memcpy(names[j + 1], names[j], sizeof(tmp));
+            j--;
+        }
+        memcpy(names[j + 1], tmp, sizeof(tmp));
+    }
+}
+
+int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files)
+{
+    if (dir_path == NULL || dir_path[0] == '\0' || out_names == NULL || max_files <= 0) {
+        return 0;
+    }
+
+    int count = 0;
+#ifdef _WIN32
+    char pattern[PATH_MAX_LENGTH];
+    int n = snprintf(pattern, sizeof(pattern), "%s%s*.xml", dir_path, SEPARATOR);
+    if (n < 0 || n >= (int)sizeof(pattern)) return 0;
+
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pattern, &fd);
+    if (h == INVALID_HANDLE_VALUE) return 0;
+    do {
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) continue;
+        if (is_teams_xml_name(fd.cFileName) || !ends_with_xml_ci(fd.cFileName)) continue;
+        if (strlen(fd.cFileName) >= 256u) continue;
+        strcpy(out_names[count++], fd.cFileName);
+    } while (count < max_files && FindNextFileA(h, &fd));
+    FindClose(h);
+#else
+    DIR* dir = opendir(dir_path);
+    if (dir == NULL) return 0;
+    for (struct dirent* ent = readdir(dir); ent != NULL && count < max_files; ent = readdir(dir)) {
+        const char* name = ent->d_name;
+        if (name[0] == '.' || is_teams_xml_name(name) || !ends_with_xml_ci(name)) continue;
+        if (strlen(name) >= 256u) continue;
+        strcpy(out_names[count++], name);
+    }
+    closedir(dir);
+#endif
+    sort_name_list(out_names, count);
+    return count;
 }
 
 void platform_sync_saves(void)

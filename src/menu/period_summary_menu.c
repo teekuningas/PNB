@@ -18,6 +18,7 @@ void init_period_summary_state(PeriodSummaryState* state, MenuMode entry_mode, c
 {
     state->entry_mode = entry_mode;
     state->period = scoreboard->period;
+    state->standalone_contest = (scoreboard->mode == GAME_MODE_HOMERUN_CONTEST) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
         state->team_ids[i] = scoreboard->teams[i].value - 1;
         state->period0_runs[i] = scoreboard->teams[i].period0_runs;
@@ -114,7 +115,8 @@ void draw_period_summary_menu(
         {state->period2_runs[0], state->period2_runs[1]},
         {state->period3_runs[0], state->period3_runs[1]},
     };
-    draw_phase_score_lines(phase_runs, period_summary_last_completed(state), 406.0f, 68.0f);
+    const MatchPhaseKind first = state->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
+    draw_phase_score_lines(phase_runs, first, period_summary_last_completed(state), 406.0f, 68.0f);
 
     ui_draw_button(period_summary_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
     draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.91f);

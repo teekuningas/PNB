@@ -5,9 +5,10 @@
 // tan(22.5 deg) — splits the unit circle into eight equal 45-degree sectors for smooth 8-way fielding.
 #define GAMEPAD_DIAG_RATIO 0.41421356f
 
-static void
-sample_single_gamepad(const GamepadSnapshot* gp, int cardinal_only, unsigned char pad_down[KEY_COUNT], int* out_active)
+int gamepad_sample_single(const GamepadSnapshot* gp, int cardinal_only, unsigned char pad_down[KEY_COUNT])
 {
+    if (!gp || !gp->connected || !pad_down) return 0;
+
     int active = 0;
     const unsigned int b = gp->buttons;
 
@@ -71,9 +72,7 @@ sample_single_gamepad(const GamepadSnapshot* gp, int cardinal_only, unsigned cha
         active = 1;
     }
 
-    if (out_active) {
-        *out_active = active;
-    }
+    return active;
 }
 
 int gamepad_sample_pads(
@@ -96,9 +95,8 @@ int gamepad_sample_pads(
         if (!slots[i].connected) continue;
         connected_count++;
         if (assigned_pad < HUMAN_PAD_COUNT) {
-            int active = 0;
             int cardinal_only = pad_cardinal ? pad_cardinal[assigned_pad] : 1;
-            sample_single_gamepad(&slots[i], cardinal_only, logical_down[assigned_pad], &active);
+            int active = gamepad_sample_single(&slots[i], cardinal_only, logical_down[assigned_pad]);
             if (out_pad_active) {
                 out_pad_active[assigned_pad] = active;
             }

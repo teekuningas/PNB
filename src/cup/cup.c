@@ -28,9 +28,23 @@ Cup* cup_create(
         fprintf(stderr, "Error: innings_per_period must be in [1, %d].\n", CUP_MAX_INNINGS_PER_PERIOD);
         return NULL;
     }
-    if (user_team_id < -1 || user_team_id >= num_teams) {
-        fprintf(stderr, "Error: user_team_id %d out of range for %d teams.\n", user_team_id, num_teams);
+    if (user_team_id < -1 || user_team_id >= MAX_LOADED_TEAMS) {
+        fprintf(stderr, "Error: user_team_id %d out of range [0, %d).\n", user_team_id, MAX_LOADED_TEAMS);
         return NULL;
+    }
+    if (initial_team_ids != NULL) {
+        for (int i = 0; i < num_teams; i++) {
+            if (initial_team_ids[i] < 0 || initial_team_ids[i] >= MAX_LOADED_TEAMS) {
+                fprintf(stderr, "Error: initial_team_ids[%d]=%d out of range.\n", i, initial_team_ids[i]);
+                return NULL;
+            }
+            for (int j = 0; j < i; j++) {
+                if (initial_team_ids[j] == initial_team_ids[i]) {
+                    fprintf(stderr, "Error: duplicate team ID %d in cup bracket.\n", initial_team_ids[i]);
+                    return NULL;
+                }
+            }
+        }
     }
 
     Cup* cup = (Cup*)malloc(sizeof(Cup));
@@ -183,7 +197,7 @@ Cup* cup_load(const char* filename)
     int current_day = xml_attr_int(root, "current_day", 0);
 
     if (!is_power_of_two(num_teams) || num_teams < 2 || num_teams > CUP_MAX_TEAMS || wins_to_advance < 1 ||
-        wins_to_advance > CUP_MAX_WINS_TO_ADVANCE || user_team_id < 0 || user_team_id >= num_teams ||
+        wins_to_advance > CUP_MAX_WINS_TO_ADVANCE || user_team_id < 0 || user_team_id >= MAX_LOADED_TEAMS ||
         innings_per_period < 1 || innings_per_period > CUP_MAX_INNINGS_PER_PERIOD || current_day < 0) {
         fprintf(stderr, "Error: Invalid tournament attributes in %s\n", filename);
         xml_free(root);
@@ -231,8 +245,8 @@ Cup* cup_load(const char* filename)
         int wins_b = xml_attr_int(match_node, "wins_b", -1);
         int winner_id = xml_attr_int(match_node, "winner_id", CUP_MATCH_NO_WINNER);
 
-        int team_a_valid = (team_a_id == -1) || (team_a_id >= 0 && team_a_id < num_teams);
-        int team_b_valid = (team_b_id == -1) || (team_b_id >= 0 && team_b_id < num_teams);
+        int team_a_valid = (team_a_id == -1) || (team_a_id >= 0 && team_a_id < MAX_LOADED_TEAMS);
+        int team_b_valid = (team_b_id == -1) || (team_b_id >= 0 && team_b_id < MAX_LOADED_TEAMS);
         int distinct_teams = (team_a_id == -1 || team_a_id != team_b_id);
         int wins_valid = (wins_a >= 0 && wins_a <= wins_to_advance) && (wins_b >= 0 && wins_b <= wins_to_advance) &&
                          !(wins_a == wins_to_advance && wins_b == wins_to_advance) &&

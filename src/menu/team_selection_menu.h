@@ -1,25 +1,27 @@
 #ifndef TEAM_SELECTION_MENU_H
 #define TEAM_SELECTION_MENU_H
 
-#include "menu_types.h"
+#include "input_router.h"
 #include "key_states.h"
+#include "menu_types.h"
 #include "pointer_state.h"
-#include "team_data.h"
-#include "resource_manager.h"
 #include "render.h"
+#include "resource_manager.h"
+#include "team_data.h"
 
-// Function to initialize or reset the state to its default values
-void init_team_selection_state(TeamSelectionState* state, int numTeams);
+// Initialize or reset the 2-screen Quick Match / Home-Run Contest setup state.
+void init_team_selection_state(TeamSelectionState* state, int numTeams, QuickMatchKind matchKind);
 
-// Update function now takes the specific state it needs and returns the next stage
+// Update the active setup stage (Matchup & Rules, or Side Select). Returns next MenuStage.
 MenuStage update_team_selection_menu(
-    TeamSelectionState* state, const KeyStates* keyStates, const PointerState* pointer, GameSetup* gameSetup
+    TeamSelectionState* state, const KeyStates* keyStates, const PointerState* pointer, InputRouter* inputRouter,
+    GameSetup* gameSetup, unsigned int* rng_seed
 );
 
-// Draw function also takes the specific state, plus rendering data from MenuData
+// Draw the active setup stage (const over state and router).
 void draw_team_selection_menu(
-    const TeamSelectionState* state, const TeamData* teamData, const PointerState* pointer, const RenderState* rs,
-    ResourceManager* rm
+    const TeamSelectionState* state, const TeamData* teamData, const PointerState* pointer,
+    const InputRouter* inputRouter, const RenderState* rs, ResourceManager* rm
 );
 
 #endif // TEAM_SELECTION_MENU_H
