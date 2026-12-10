@@ -201,6 +201,7 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void);
 int test_team_selection_single_pad_profile_and_live_switch(void);
 int test_app_get_ui_context_covers_all_phases(void);
 int test_menus_pointer_click_hover_scroll_and_pause_overlay(void);
+int test_every_pointer_control_is_reachable_with_arrows(void);
 int test_standalone_homerun_contest_full_menu_and_match_flow(void);
 int test_controls_menu_rebinding_conflict_swap_and_reset(void);
 int test_clubs_editor_rename_kit_roster_clone_delete_reset(void);

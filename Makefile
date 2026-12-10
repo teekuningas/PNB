@@ -265,9 +265,9 @@ run-super-inning:
 run-homerun:
 	./main --windowed --fixture homerun-contest
 
-.PHONY: run-cup-final-super-inning
-run-cup-final-super-inning:
-	./main --windowed --fixture cup-final-super-inning
+.PHONY: run-season-final-super-inning
+run-season-final-super-inning:
+	./main --windowed --fixture season-final-super-inning
 
 .PHONY: clean
 clean:

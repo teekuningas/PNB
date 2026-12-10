@@ -184,14 +184,15 @@ MenuStage update_homerun_contest_menu(
     }
 
     // Human keyboard selection: undo last pick (or go back when empty), select/continue, or move cursor
-    if (keyStates->released[state->player_control][KEY_1]) {
+    const UiNav nav = ui_nav_from_pad(keyStates, state->player_control);
+    if (nav.back) {
         if (state->choice_counter > 0) {
             undo_last_choice(state, pair_count);
         } else if (state->can_go_back) {
             return (currentStage == MENU_STAGE_HOMERUN_CONTEST_2) ? MENU_STAGE_HOMERUN_CONTEST_1
                                                                   : MENU_STAGE_TEAM_SELECTION;
         }
-    } else if (keyStates->released[state->player_control][KEY_2]) {
+    } else if (nav.confirm) {
         if (state->pointer == 0) {
             if (state->choice_counter >= state->choice_count) {
                 finish_homerun_selection(state, currentStage, gameSetup, pair_count);
@@ -201,9 +202,9 @@ MenuStage update_homerun_contest_menu(
         } else {
             pick_player_slot(state, state->pointer - 1, pair_count);
         }
-    } else if (keyStates->released[state->player_control][KEY_DOWN]) {
+    } else if (nav.down) {
         state->pointer = (state->pointer + 1) % state->rem;
-    } else if (keyStates->released[state->player_control][KEY_UP]) {
+    } else if (nav.up) {
         state->pointer = (state->pointer + state->rem - 1) % state->rem;
     }
 

@@ -27,7 +27,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SETUP_CONTEST_TITLE] = "Kotiutuskilpailu",
                 [STR_TEAM_1] = "Joukkue 1",
                 [STR_TEAM_2] = "Joukkue 2",
-                [STR_CONTROLLED_BY] = "Ohjaus",
                 [STR_PAD_1] = "Pelaaja 1",
                 [STR_PAD_2] = "Pelaaja 2",
                 [STR_TOUCH_CONTROLS] = "Kosketusohjaus",
@@ -39,7 +38,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SIDE_SELECT_TITLE] = "Puolten valinta",
                 [STR_SIDE_SELECT_CONTROLLERS] = "Ohjaimet",
                 [STR_SIDE_SELECT_HINT] = "Vasen / Oikea: siirrä ohjain joukkueelle",
-                [STR_SIDE_SELECT_UNASSIGNED] = "Vapaa",
                 [STR_SIDE_SELECT_CONTINUE_LINEUP] = "Lyöntijärjestykseen >",
                 [STR_SIDE_SELECT_CONTINUE_CONTEST] = "Valitse parit >",
                 [STR_SIDE_SELECT_SUMMARY_NORMAL_FMT] = "%d vp / jakso",
@@ -84,7 +82,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_TITLE] = "Sarja",
                 [STR_SEASON_RESUME] = "Jatka sarjaa",
                 [STR_SEASON_NEW] = "Uusi sarja",
-                [STR_SEASON_LOAD] = "Lataa tallennus",
+                [STR_SEASON_LOAD] = "Lataa sarja",
                 [STR_SEASON_SAVE] = "Tallenna",
                 [STR_SEASON_LOAD_TITLE] = "Lataa sarja",
                 [STR_SEASON_SAVE_TITLE] = "Tallenna sarja",
@@ -97,10 +95,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_PRESET_CUSTOM] = "Mukautettu",
                 [STR_SEASON_YOUR_CLUB] = "Oma seura",
                 [STR_SEASON_FORMAT_LABEL] = "Sarjamuoto",
-                [STR_SEASON_FMT_FULL] = "Runkosarja + Pudotuspelit",
+                [STR_SEASON_FMT_FULL] = "Runkosarja + pudotuspelit",
                 [STR_SEASON_FMT_PLAYOFFS] = "Vain pudotuspelit",
                 [STR_SEASON_ROUNDS_LABEL] = "Kierrokset",
-                [STR_SEASON_PLAYOFF_CLUBS_LABEL] = "Pudotuspelijoukkueet",
+                [STR_SEASON_PLAYOFF_CLUBS_LABEL] = "Pudotuspeliseurat",
                 [STR_SEASON_SERIES_LABEL] = "Ottelusarja",
                 [STR_SEASON_BO1] = "1 voitto",
                 [STR_SEASON_BO3] = "2 voittoa",
@@ -121,7 +119,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_PHASE_SF] = "Välierät",
                 [STR_SEASON_PHASE_FINAL] = "Finaali",
                 [STR_SEASON_PHASE_BRONZE] = "Pronssiottelu",
-                [STR_SEASON_PHASE_FINALS_DAY] = "Finaali & Pronssi",
+                [STR_SEASON_PHASE_FINALS_DAY] = "Finaali & pronssiottelu",
                 [STR_SEASON_BYE_DAY] = "Lepovuoro tällä kierroksella",
                 [STR_SEASON_ELIMINATED_DAY] = "Pudotuspelit jatkuvat",
                 [STR_SEASON_FINISHED_BANNER_FMT] = "Mestari: %s",
@@ -151,7 +149,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
                     "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI JA MUUT...",
 
-                [STR_CONTROLS_TITLE] = "Ohjaimet",
                 [STR_CONTROLS_KB1] = "Näppäimistö 1",
                 [STR_CONTROLS_KB2] = "Näppäimistö 2",
                 [STR_CONTROLS_ROW_UP] = "Ylös (3-pesä)",
@@ -166,10 +163,33 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_PRESS_KEY] = "Paina näppäintä...",
                 [STR_CONTROLS_RESET] = "Palauta oletukset",
                 [STR_CONTROLS_SAVED] = "Tallennettu",
-                [STR_CONTROLS_GAMEPAD_REF] = "Peliohjain: Tatti / Ristiohjain: liiku  ·  A: 1. toiminto  ·  B: 2. "
-                                             "toiminto  ·  LB/RB: sivuaskel  ·  Start: tauko",
-                [STR_CONTROLS_TOUCH_REF] = "Hiiri & kosketus: Napauta valikoita suoraan  ·  Kentällä kosketusohjain "
-                                           "(piiloutuu peliohjaimella)",
+                [STR_CONTROLS_TAB_KEYBOARD] = "Näppäimistö",
+                [STR_CONTROLS_TAB_GAMEPAD] = "Peliohjain",
+                [STR_CONTROLS_TAB_TOUCH] = "Kosketus",
+                [STR_CONTROLS_REBIND_HINT] = "Valitse rivi ja paina uutta näppäintä",
+                [STR_CONTROLS_LISTEN_HINT] = "Paina uutta näppäintä  ·  Esc tai 2. toiminto peruu",
+                [STR_CONTROLS_ROLE_DIRECTIONS] = "Suunnat",
+                [STR_CONTROLS_ROLE_STRAFE] = "Sivuaskel",
+                [STR_CONTROLS_GP_DIRECTIONS] = "Vasen tatti tai ristiohjain",
+                [STR_CONTROLS_GP_ACTION] = "A tai X",
+                [STR_CONTROLS_GP_SECOND] = "B tai Y",
+                [STR_CONTROLS_GP_STRAFE] = "LB / RB tai oikea tatti",
+                [STR_CONTROLS_GP_PAUSE] = "Start tai Select",
+                [STR_CONTROLS_GP_LAYOUT_NOTE] = "PlayStation: risti = A, ympyrä = B, neliö = X, kolmio = Y",
+                [STR_CONTROLS_GP_CONNECTED] = "Yhdistetyt peliohjaimet",
+                [STR_CONTROLS_GP_SLOT_ON] = "Yhdistetty",
+                [STR_CONTROLS_GP_SLOT_OFF] = "Ei yhdistetty",
+                [STR_CONTROLS_TOUCH_DIRECTIONS] = "Ohjausristi (liu'uta peukaloa)",
+                [STR_CONTROLS_TOUCH_ACTION] = "A (nimi kertoo, mitä se tekee)",
+                [STR_CONTROLS_TOUCH_SECOND] = "B",
+                [STR_CONTROLS_TOUCH_STRAFE] = "< ja >",
+                [STR_CONTROLS_TOUCH_PAUSE] = "Tauko-painike",
+                [STR_CONTROLS_TOUCH_NOTE] =
+                    "Valikoissa napauta painikkeita suoraan ja vieritä listoja vetämällä. Kentällä voit napauttaa "
+                    "myös ruudun tarjouksia: vapaataival, lyöjän valinta ja kopin pudotus. Kosketusohjain "
+                    "piiloutuu, kun peliohjain yhdistetään.",
+                [STR_CONTROLS_MENU_NOTE] =
+                    "Valikoissa 1. toiminto valitsee, 2. toiminto palaa ja sivuaskel vaihtaa välilehteä.",
 
                 [STR_CLUBS_TITLE] = "Seurat",
                 [STR_CLUBS_TAB_KIT] = "Seura & peliasu",
@@ -203,8 +223,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "- Suunnat: liikkuminen, valikot ja pesät (alas = koti, vasen = 1., oikea = 2., ylös = 3.).\n"
                     "- 1. toiminto: vahvista, lyö, syötä, heitä ja vaihda ulkopelaajaa.\n"
                     "- 2. toiminto: takaisin, peru lyönti, selaa lyöjiä/jokereita ja pudota koppi.\n"
-                    "- Sivuaskel (vasen / oikea): suuntaa lyöntiä sivusuunnassa.\n"
-                    "- Tauko: keskeyttää ottelun ja näyttää aktiiviset ohjaimet.\n\n"
+                    "- Sivuaskel (vasen / oikea): suuntaa lyöntiä sivusuunnassa; valikoissa vaihtaa välilehteä.\n"
+                    "- Tauko: keskeyttää ottelun ja näyttää ohjaimet; valikoissa palaa takaisin.\n\n"
                     "Voit muokata näppäimistön 1 ja 2 sidontoja päävalikon Ohjaimet-näkymässä. Paikallisessa "
                     "moninpelissä voit yhdistää näppäimistön ja peliohjaimet vapaasti puolten valinnassa.",
                 [STR_HELP_BATTING_TITLE] = "Lyöminen",
@@ -271,7 +291,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_UI_NEXT] = "Seuraava >",
                 [STR_UI_UNDO] = "Peru",
                 [STR_UI_READY] = "Valmis",
-                [STR_UI_SWAPPING] = "Valitse pari",
+                [STR_UI_SWAPPING] = "Merkitty vaihtoon",
                 [STR_UI_SCOUT_FASTEST_FMT] = "Nopein: %s (%d)",
                 [STR_UI_SCOUT_STRONGEST_FMT] = "Voimakkain: %s (%d)",
                 [STR_UI_TOUCH_SWAP_HINT] = "Valitse kaksi pelaajaa vaihtaaksesi järjestystä",
@@ -290,7 +310,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HUD_TWO_RUNS] = "KAKSI JUOKSUA!",
                 [STR_HUD_DECISIVE_RUN] = "RATKAISUJUOKSU!",
                 [STR_HUD_FREE_WALK_PROMPT] = "Vapaataival?",
-                [STR_HUD_FREE_WALK_HINT_FMT] = "Vapaataival? (%s / %s)",
                 [STR_HUD_CHOOSE_BATTER_FMT] = "Lyöjä (%s / %s)",
                 [STR_HUD_THROW_TO_BASE] = "HEITÄ PESÄLLE",
                 [STR_HUD_PLAYER_STATS_FMT] = "N%d V%d",
@@ -336,7 +355,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SETUP_CONTEST_TITLE] = "Home-Run Contest",
             [STR_TEAM_1] = "Team 1",
             [STR_TEAM_2] = "Team 2",
-            [STR_CONTROLLED_BY] = "Controlled by",
             [STR_PAD_1] = "Player 1",
             [STR_PAD_2] = "Player 2",
             [STR_TOUCH_CONTROLS] = "Touch controls",
@@ -348,7 +366,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SIDE_SELECT_TITLE] = "Choose Sides",
             [STR_SIDE_SELECT_CONTROLLERS] = "Controllers",
             [STR_SIDE_SELECT_HINT] = "Left / Right: slide a controller onto a team",
-            [STR_SIDE_SELECT_UNASSIGNED] = "Unassigned",
             [STR_SIDE_SELECT_CONTINUE_LINEUP] = "Batting Order >",
             [STR_SIDE_SELECT_CONTINUE_CONTEST] = "Pick Pairs >",
             [STR_SIDE_SELECT_SUMMARY_NORMAL_FMT] = "%d inn / period",
@@ -358,7 +375,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_TEAM_RATING_FMT] = "Speed %.1f  ·  Power %.1f",
 
             [STR_BATTING_ORDER_TITLE] = "Batting Order",
-            [STR_HOMERUN_CONTEST_TITLE] = "Home-run Contest",
+            [STR_HOMERUN_CONTEST_TITLE] = "Home-Run Contest",
             [STR_COL_NAME] = "Name",
             [STR_COL_SPEED] = "Speed",
             [STR_COL_POWER] = "Power",
@@ -393,7 +410,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_TITLE] = "Season",
             [STR_SEASON_RESUME] = "Resume Season",
             [STR_SEASON_NEW] = "New Season",
-            [STR_SEASON_LOAD] = "Load Save",
+            [STR_SEASON_LOAD] = "Load Season",
             [STR_SEASON_SAVE] = "Save",
             [STR_SEASON_LOAD_TITLE] = "Load Season",
             [STR_SEASON_SAVE_TITLE] = "Save Season",
@@ -436,14 +453,14 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_FINISHED_BANNER_FMT] = "Champion: %s",
             [STR_SEASON_RESEED_NOTE] = "Semifinals re-seed: highest remaining vs lowest",
             [STR_SEASON_PROJECTED_NOTE] = "Projected playoff bracket (regular season in progress)",
-            [STR_SEASON_STATS_BATTERS] = "RBI Leaders (HR+R)",
+            [STR_SEASON_STATS_BATTERS] = "Runs Batted In",
             [STR_SEASON_STATS_RUNNERS] = "Runs Scored",
             [STR_SEASON_COL_O] = "GP",
             [STR_SEASON_COL_V] = "W",
             [STR_SEASON_COL_H] = "L",
             [STR_SEASON_COL_J] = "R",
             [STR_SEASON_COL_P] = "PTS",
-            [STR_SEASON_COL_KT] = "HR+R",
+            [STR_SEASON_COL_KT] = "RBI",
             [STR_SEASON_COL_YHT] = "TOT",
             [STR_SEASON_COL_TUODUT] = "RUNS",
             [STR_SEASON_PODIUM_TITLE] = "SEASON MEDALISTS",
@@ -453,14 +470,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_AWARD_BATTER] = "Top RBI",
             [STR_SEASON_AWARD_RUNNER] = "Top Runner",
             [STR_SEASON_NO_STATS_YET] = "Player stats will appear once matches are played.",
-            [STR_SEASON_SLOT_REG_FMT] = "Season · Round %d / %d",
+            [STR_SEASON_SLOT_REG_FMT] = "Regular Season · Round %d / %d",
             [STR_SEASON_SLOT_PO_FMT] = "Playoffs · %s",
             [STR_SEASON_SLOT_DONE_FMT] = "Finished · Champion: %s",
             [STR_SEASON_CREDITS] =
                 "SPECIAL THANKS TO JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
                 "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI AND OTHERS...",
 
-            [STR_CONTROLS_TITLE] = "Controls",
             [STR_CONTROLS_KB1] = "Keyboard 1",
             [STR_CONTROLS_KB2] = "Keyboard 2",
             [STR_CONTROLS_ROW_UP] = "Up (3rd base)",
@@ -475,10 +491,32 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CONTROLS_PRESS_KEY] = "Press a key...",
             [STR_CONTROLS_RESET] = "Reset Defaults",
             [STR_CONTROLS_SAVED] = "Saved",
-            [STR_CONTROLS_GAMEPAD_REF] =
-                "Gamepad: Stick / D-Pad: move  ·  A: Action 1  ·  B: Action 2  ·  LB/RB: Strafe  ·  Start: Pause",
-            [STR_CONTROLS_TOUCH_REF] =
-                "Mouse & Touch: Tap menus directly  ·  On-screen pad in play (auto-hides with a gamepad)",
+            [STR_CONTROLS_TAB_KEYBOARD] = "Keyboard",
+            [STR_CONTROLS_TAB_GAMEPAD] = "Gamepad",
+            [STR_CONTROLS_TAB_TOUCH] = "Touch",
+            [STR_CONTROLS_REBIND_HINT] = "Choose a row, then press the new key",
+            [STR_CONTROLS_LISTEN_HINT] = "Press the new key  ·  Esc or Action 2 cancels",
+            [STR_CONTROLS_ROLE_DIRECTIONS] = "Directions",
+            [STR_CONTROLS_ROLE_STRAFE] = "Strafe",
+            [STR_CONTROLS_GP_DIRECTIONS] = "Left stick or D-pad",
+            [STR_CONTROLS_GP_ACTION] = "A or X",
+            [STR_CONTROLS_GP_SECOND] = "B or Y",
+            [STR_CONTROLS_GP_STRAFE] = "LB / RB or right stick",
+            [STR_CONTROLS_GP_PAUSE] = "Start or Select",
+            [STR_CONTROLS_GP_LAYOUT_NOTE] = "PlayStation: Cross = A, Circle = B, Square = X, Triangle = Y",
+            [STR_CONTROLS_GP_CONNECTED] = "Connected gamepads",
+            [STR_CONTROLS_GP_SLOT_ON] = "Connected",
+            [STR_CONTROLS_GP_SLOT_OFF] = "Not connected",
+            [STR_CONTROLS_TOUCH_DIRECTIONS] = "D-pad (slide your thumb)",
+            [STR_CONTROLS_TOUCH_ACTION] = "A (its label names the move)",
+            [STR_CONTROLS_TOUCH_SECOND] = "B",
+            [STR_CONTROLS_TOUCH_STRAFE] = "< and >",
+            [STR_CONTROLS_TOUCH_PAUSE] = "Pause button",
+            [STR_CONTROLS_TOUCH_NOTE] =
+                "In menus, tap buttons directly and drag lists to scroll. On the field you can also tap the "
+                "on-screen offers: free walk, batter choice, and the fly-ball drop. The touch pad hides when a "
+                "gamepad connects.",
+            [STR_CONTROLS_MENU_NOTE] = "In menus, Action 1 selects, Action 2 goes back, and Strafe turns tabs.",
 
             [STR_CLUBS_TITLE] = "Clubs",
             [STR_CLUBS_TAB_KIT] = "Club & Kit",
@@ -498,7 +536,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_PART_STRIPE] = "Stripe",
             [STR_CLUBS_PART_SLEEVES] = "Sleeves",
             [STR_CLUBS_PART_PANTS] = "Pants",
-            [STR_CLUBS_PART_PANEL] = "Panel",
+            [STR_CLUBS_PART_PANEL] = "Side Panel",
             [STR_CLUBS_PART_HELMET] = "Helmet",
             [STR_CLUBS_PREVIEW_HOME] = "Home Kit",
             [STR_CLUBS_PREVIEW_AWAY] = "Away Kit",
@@ -512,8 +550,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "- Directions: movement, menus, and bases (down = home, left = 1st, right = 2nd, up = 3rd).\n"
                 "- Action 1: confirm, swing, pitch, throw, and switch fielder.\n"
                 "- Action 2: back, cancel swing, browse batters/jokers, and drop fly balls.\n"
-                "- Strafe (left / right): aim batting angle horizontally.\n"
-                "- Pause: pause the match and inspect active bindings.\n\n"
+                "- Strafe (left / right): aim the batting angle sideways; in menus, turn tabs.\n"
+                "- Pause: pause the match and show the controls; in menus, go back.\n\n"
                 "Customize Keyboard 1 and Keyboard 2 bindings in the Controls menu. For local multiplayer, "
                 "mix keyboards and gamepads freely on Side Select.",
             [STR_HELP_BATTING_TITLE] = "Batting",
@@ -576,7 +614,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_PAUSE_RESUME] = "Resume",
             [STR_MAIN_MENU] = "Main menu",
             [STR_PAUSE_CTRL_MOVE_FMT] = "Move / bases: %s",
-            [STR_PAUSE_CTRL_ACTIONS_FMT] = "Action: %s  ·  Second: %s",
+            [STR_PAUSE_CTRL_ACTIONS_FMT] = "Action 1: %s  ·  Action 2: %s",
             [STR_PAUSE_CTRL_STRAFE_FMT] = "Strafe: %s / %s",
 
             [STR_UI_BACK] = "< Back",
@@ -584,7 +622,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_UI_NEXT] = "Next >",
             [STR_UI_UNDO] = "Undo",
             [STR_UI_READY] = "Ready",
-            [STR_UI_SWAPPING] = "Tap to swap",
+            [STR_UI_SWAPPING] = "Marked to swap",
             [STR_UI_SCOUT_FASTEST_FMT] = "Fastest: %s (%d)",
             [STR_UI_SCOUT_STRONGEST_FMT] = "Strongest: %s (%d)",
             [STR_UI_TOUCH_SWAP_HINT] = "Select two players to swap batting order",
@@ -603,7 +641,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HUD_TWO_RUNS] = "TWO RUNS!",
             [STR_HUD_DECISIVE_RUN] = "DECISIVE RUN!",
             [STR_HUD_FREE_WALK_PROMPT] = "Free walk?",
-            [STR_HUD_FREE_WALK_HINT_FMT] = "Free walk? (%s / %s)",
             [STR_HUD_CHOOSE_BATTER_FMT] = "Batter (%s / %s)",
             [STR_HUD_THROW_TO_BASE] = "THROW TO A BASE",
             [STR_HUD_PLAYER_STATS_FMT] = "S%d P%d",

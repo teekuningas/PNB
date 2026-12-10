@@ -797,7 +797,7 @@ int main(int argc, char* argv[])
     app_parse_args(argc, argv, &app_config);
     apply_url_language_param();
 
-    // Mount IndexedDB-backed /saves for persistent Cup progress, falling back smoothly to MEMFS
+    // Mount IndexedDB-backed /saves for persistent Season progress, falling back smoothly to MEMFS
     // if IndexedDB is blocked (e.g. strict private browsing).
     /* clang-format off */
     EM_ASM({

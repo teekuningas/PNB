@@ -19,6 +19,9 @@ typedef enum {
 // Framed meadow card with subtle drop shadow and ink border.
 void ui_draw_panel(UiRect r);
 
+// Sunlit keyboard/gamepad focus ring around a composite control (a list's chosen row, a scroll pane).
+void ui_draw_focus_ring(UiRect r);
+
 // Interactive list-row backdrop; returns 1 if foreground text should be drawn in light ink (pressed).
 int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled);
 
@@ -50,9 +53,11 @@ void ui_draw_scrollbar(
     UiRect viewport, float content_height, float scrollbar_w, const UiScrollState* state, const PointerState* ptr
 );
 
-// Horizontal tab strip with active dark-forest tab and hoverable meadow tabs.
+// Horizontal tab strip with active dark-forest tab and hoverable meadow tabs; `focused` rings the active
+// tab in sunlight when keyboard/gamepad focus rests on the strip.
 void ui_draw_tab_strip(
-    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, const PointerState* ptr
+    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, int focused,
+    const PointerState* ptr
 );
 
 // Single source of truth for human player identity colors (P1 Cobalt Blue, P2 Warm Amber-Gold).

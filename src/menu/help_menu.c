@@ -14,6 +14,7 @@
 #include "ui_layout.h"
 
 #define HELP_MAX_WRAP_LINES 64
+#define HELP_SCROLL_STEP 126.0f // three lines of body text
 
 static UiTabStripSpec help_tab_spec(void)
 {
@@ -110,14 +111,19 @@ MenuStage update_help_menu(HelpMenuState* state, const KeyStates* keyStates, con
         }
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    // Reading screen: Up/Down scroll the page, Left/Right (or the tab keys) turn it, Action 1 reads on.
+    const UiNav nav = ui_nav_from_any(keyStates);
+    const UiDir dir = ui_nav_dir(&nav);
+    if (nav.back) {
         return MENU_STAGE_FRONT;
-    } else if (keyStates->released[0][KEY_LEFT]) {
+    } else if (dir == UI_DIR_UP || dir == UI_DIR_DOWN) {
+        ui_scroll_pane_step(&state->scroll, vp.h, help_body_content_height(state->page), dir, HELP_SCROLL_STEP);
+    } else if (dir == UI_DIR_LEFT || nav.prev_tab) {
         if (state->page > 0) {
             state->page--;
             memset(&state->scroll, 0, sizeof(state->scroll));
         }
-    } else if (keyStates->released[0][KEY_2] || keyStates->released[0][KEY_RIGHT]) {
+    } else if (nav.confirm || dir == UI_DIR_RIGHT || nav.next_tab) {
         state->page++;
         memset(&state->scroll, 0, sizeof(state->scroll));
         if (state->page >= HELP_PAGE_COUNT) {
@@ -140,7 +146,7 @@ void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, con
         i18n_get(STR_HELP_PITCHING_TITLE), i18n_get(STR_HELP_FIELDING_TITLE), i18n_get(STR_HELP_ABOUT_TITLE),
     };
     UiTabStripSpec tabs = help_tab_spec();
-    ui_draw_tab_strip(&tabs, tab_labels, state->page, 26.0f, pointer);
+    ui_draw_tab_strip(&tabs, tab_labels, state->page, 26.0f, 0, pointer);
 
     UiRect card = help_card_rect();
     ui_draw_panel(card);

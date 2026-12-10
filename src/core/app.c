@@ -431,7 +431,7 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         );
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
-        state_info->rules->scoreboard.is_cup_game = 0;
+        state_info->rules->scoreboard.is_season_match = 0;
         state_info->rules->scoreboard.period = 2;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;
         state_info->rules->scoreboard.teams[0].period0_runs = 0;
@@ -448,7 +448,7 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         );
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
-        state_info->rules->scoreboard.is_cup_game = 0;
+        state_info->rules->scoreboard.is_season_match = 0;
         state_info->rules->scoreboard.period = 4;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2 + 2;
         state_info->rules->scoreboard.teams[0].period0_runs = 0;
@@ -461,7 +461,7 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         state_info->rules->scoreboard.teams[1].period3_runs = 0;
         state_info->rules->scoreboard.teams[0].runs = 0;
         state_info->rules->scoreboard.teams[1].runs = 0;
-    } else if (strcmp(request->name, "cup-final-super-inning") == 0) {
+    } else if (strcmp(request->name, "season-final-super-inning") == 0) {
         SeasonConfig cfg;
         cfg.has_regular_season = 0;
         cfg.rounds_multiplier = 1;
@@ -481,10 +481,10 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         }
         state_use_season_teams(state_info);
 
-        fixture_create_cup_final_super_inning(&game_setup, 0, 1, request->team1_control, request->team2_control);
+        fixture_create_season_final_super_inning(&game_setup, 0, 1, request->team1_control, request->team2_control);
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
-        state_info->rules->scoreboard.is_cup_game = 1;
+        state_info->rules->scoreboard.is_season_match = 1;
         SeasonScheduledSlot slot;
         if (season_find_user_match_today(state_info->season, &slot)) {
             state_info->active_season_is_playoff = slot.is_playoff;
@@ -505,7 +505,7 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         state_info->rules->scoreboard.teams[1].runs = 0;
     } else {
         printf("Unknown fixture: %s\n", request->name);
-        printf("Available fixtures: super-inning, homerun-contest, cup-final-super-inning\n");
+        printf("Available fixtures: super-inning, homerun-contest, season-final-super-inning\n");
         return -1;
     }
 

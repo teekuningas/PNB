@@ -302,3 +302,73 @@ int test_ui_button_scroll_list_and_tab_strip(void)
 
     return TEST_PASSED;
 }
+
+int test_ui_nav_and_spatial_focus(void)
+{
+    // 1. Every human pad speaks the same menu commands; the pause key steps back like Action 2.
+    KeyStates keys = {0};
+    keys.released[1][KEY_DOWN] = 1;
+    keys.released[0][KEY_HOME] = 1;
+    keys.released[1][KEY_PLUS] = 1;
+    UiNav pad0 = ui_nav_from_pad(&keys, 0);
+    ASSERT_EQ(0, pad0.down, "pad 1 does not see pad 2's DOWN");
+    ASSERT_EQ(1, pad0.back, "the pause key reads as Back");
+    UiNav any = ui_nav_from_any(&keys);
+    ASSERT_EQ(1, any.down, "a shared screen sees pad 2's DOWN");
+    ASSERT_EQ(1, any.next_tab, "strafe right turns to the next tab");
+    ASSERT_EQ(UI_DIR_DOWN, (int)ui_nav_dir(&any), "the direction asked for is DOWN");
+    keys.released[2][KEY_UP] = 1; // the phantom CONTROL_AI row is never a pad
+    ASSERT_EQ(0, ui_nav_from_any(&keys).up, "the AI row never drives a menu");
+
+    // 2. Spatial focus over a 2x2 grid with a wide button beneath it:
+    //    [0][1]
+    //    [2][3]
+    //    [  4  ]   and a disabled [5] to the right of 1.
+    UiFocusItem items[6] = {
+        {{100.0f, 100.0f, 200.0f, 60.0f}, 1}, {{320.0f, 100.0f, 200.0f, 60.0f}, 1},
+        {{100.0f, 180.0f, 200.0f, 60.0f}, 1}, {{320.0f, 180.0f, 200.0f, 60.0f}, 1},
+        {{100.0f, 300.0f, 420.0f, 60.0f}, 1}, {{540.0f, 100.0f, 200.0f, 60.0f}, 0},
+    };
+    ASSERT_EQ(1, ui_focus_neighbor(items, 6, 0, UI_DIR_RIGHT), "RIGHT crosses the row");
+    ASSERT_EQ(2, ui_focus_neighbor(items, 6, 0, UI_DIR_DOWN), "DOWN stays in the column");
+    ASSERT_EQ(3, ui_focus_neighbor(items, 6, 1, UI_DIR_DOWN), "DOWN from the right column stays right");
+    ASSERT_EQ(4, ui_focus_neighbor(items, 6, 3, UI_DIR_DOWN), "DOWN from the grid reaches the wide button");
+    ASSERT_EQ(0, ui_focus_neighbor(items, 6, 0, UI_DIR_UP), "nothing above: focus stays");
+    ASSERT_EQ(1, ui_focus_neighbor(items, 6, 1, UI_DIR_RIGHT), "a disabled item never takes focus");
+    ASSERT_EQ(3, ui_focus_neighbor(items, 6, 2, UI_DIR_RIGHT), "RIGHT on the lower row stays on the lower row");
+
+    // An item in the beam beats a nearer one outside it: from the wide button, UP picks within its span.
+    UiFocusItem beam[3] = {
+        {{100.0f, 400.0f, 120.0f, 60.0f}, 1}, // current
+        {{300.0f, 340.0f, 120.0f, 40.0f}, 1}, // close but off to the side
+        {{110.0f, 200.0f, 120.0f, 60.0f}, 1}, // farther but straight above
+    };
+    ASSERT_EQ(2, ui_focus_neighbor(beam, 3, 0, UI_DIR_UP), "UP prefers the item straight above");
+
+    // An item beside the current one is never "below" it, however close: the Season setup's chosen club
+    // row sits level with the preset pills, and DOWN from a preset must reach the next pill row instead.
+    UiFocusItem beside[3] = {
+        {{720.0f, 162.0f, 204.0f, 58.0f}, 1}, // preset pill
+        {{104.0f, 200.0f, 520.0f, 54.0f}, 1}, // club list row, level with it and to the left
+        {{1052.0f, 276.0f, 358.0f, 54.0f}, 1}, // the next row of pills
+    };
+    ASSERT_EQ(2, ui_focus_neighbor(beside, 3, 0, UI_DIR_DOWN), "DOWN skips an item level with the current one");
+    ASSERT_EQ(1, ui_focus_neighbor(beside, 3, 0, UI_DIR_LEFT), "LEFT reaches the item beside it");
+
+    // 3. A scroll pane consumes steps until its edge, then lets focus go (content 220 in a 100 view: max 120).
+    UiScrollState scroll = {0};
+    int moved = ui_scroll_pane_step(&scroll, 100.0f, 220.0f, UI_DIR_UP, 60.0f);
+    ASSERT_EQ(0, moved, "at the top, UP is not consumed");
+    moved = ui_scroll_pane_step(&scroll, 100.0f, 220.0f, UI_DIR_DOWN, 60.0f);
+    ASSERT_EQ(1, moved, "DOWN scrolls");
+    moved = ui_scroll_pane_step(&scroll, 100.0f, 220.0f, UI_DIR_DOWN, 90.0f);
+    ASSERT_EQ(1, moved, "DOWN scrolls to the end");
+    ASSERT_NEAR(120.0f, scroll.scroll_y, 0.1f, "scrolling clamps at the end of the content");
+    moved = ui_scroll_pane_step(&scroll, 100.0f, 220.0f, UI_DIR_DOWN, 60.0f);
+    ASSERT_EQ(0, moved, "at the end, DOWN is not consumed");
+    UiScrollState fits = {0};
+    moved = ui_scroll_pane_step(&fits, 100.0f, 80.0f, UI_DIR_DOWN, 60.0f);
+    ASSERT_EQ(0, moved, "content that fits never scrolls");
+
+    return TEST_PASSED;
+}

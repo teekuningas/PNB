@@ -507,7 +507,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
             );
         }
 
-        // 8. Pause overlay, Game Over headlines, and Cup champion banners fit cleanly without overflow
+        // 8. Pause overlay, Game Over headlines, and Season champion banners fit cleanly without overflow
         const float pause_col_w = 1340.0f * 0.45f;
         for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
             key_config_format_directions(&defaults.pads[pad], L, 1, dir_buf, sizeof(dir_buf));

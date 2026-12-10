@@ -21,7 +21,7 @@ include objects.mk
 OBJ_COMMON = $(patsubst %,$(ODIR)/%,$(_OBJ_COMMON))
 OBJ_WASM = $(ODIR)/web/main_wasm.o $(OBJ_COMMON)
 
-# Preload runtime data and link IndexedDB filesystem for Cup saves.
+# Preload runtime data and link IndexedDB filesystem for Season saves.
 EM_LDFLAGS = -O2 \
 	-sINITIAL_MEMORY=134217728 \
 	-sALLOW_MEMORY_GROWTH=1 \

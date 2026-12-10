@@ -4,6 +4,7 @@
 
 #define UI_SCROLL_MIN_THUMB_H 44.0f
 #define UI_SCROLL_GUTTER 8.0f
+#define UI_FOCUS_EDGE_SLACK 4.0f // touching or barely overlapping controls still count as neighbours
 
 int ui_rect_contains(UiRect r, float x, float y)
 {
@@ -237,6 +238,158 @@ UiRect ui_tab_strip_item_rect(const UiTabStripSpec* spec, int index)
     float item_w = (spec->bounds.w - total_gap) / (float)spec->count;
     if (item_w < 0.0f) item_w = 0.0f;
     return (UiRect){spec->bounds.x + (float)index * (item_w + spec->gap), spec->bounds.y, item_w, spec->bounds.h};
+}
+
+static UiNav nav_or(UiNav a, UiNav b)
+{
+    a.up |= b.up;
+    a.down |= b.down;
+    a.left |= b.left;
+    a.right |= b.right;
+    a.confirm |= b.confirm;
+    a.back |= b.back;
+    a.prev_tab |= b.prev_tab;
+    a.next_tab |= b.next_tab;
+    return a;
+}
+
+UiNav ui_nav_from_pad(const KeyStates* keys, int pad)
+{
+    UiNav nav = {0};
+    if (!keys || pad < 0 || pad >= HUMAN_PAD_COUNT) return nav;
+    const int* r = keys->released[pad];
+    nav.up = r[KEY_UP];
+    nav.down = r[KEY_DOWN];
+    nav.left = r[KEY_LEFT];
+    nav.right = r[KEY_RIGHT];
+    nav.confirm = r[KEY_2];
+    nav.back = r[KEY_1] | r[KEY_HOME];
+    nav.prev_tab = r[KEY_MINUS];
+    nav.next_tab = r[KEY_PLUS];
+    return nav;
+}
+
+UiNav ui_nav_from_any(const KeyStates* keys)
+{
+    UiNav nav = {0};
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        nav = nav_or(nav, ui_nav_from_pad(keys, pad));
+    }
+    return nav;
+}
+
+UiDir ui_nav_dir(const UiNav* nav)
+{
+    if (!nav) return UI_DIR_NONE;
+    if (nav->up) return UI_DIR_UP;
+    if (nav->down) return UI_DIR_DOWN;
+    if (nav->left) return UI_DIR_LEFT;
+    if (nav->right) return UI_DIR_RIGHT;
+    return UI_DIR_NONE;
+}
+
+// Gap between the intervals [a0, a1] and [b0, b1]; 0 when they overlap.
+static float interval_gap(float a0, float a1, float b0, float b1)
+{
+    if (b0 > a1) return b0 - a1;
+    if (a0 > b1) return a0 - b1;
+    return 0.0f;
+}
+
+int ui_focus_neighbor(const UiFocusItem* items, int count, int current, UiDir dir)
+{
+    if (!items || current < 0 || current >= count || dir == UI_DIR_NONE) return current;
+
+    const UiRect c = items[current].rect;
+    const float ccx = c.x + c.w * 0.5f;
+    const float ccy = c.y + c.h * 0.5f;
+
+    int best = current;
+    int best_in_beam = 0;
+    float best_score = 0.0f;
+
+    for (int i = 0; i < count; i++) {
+        if (i == current || !items[i].enabled) continue;
+        const UiRect r = items[i].rect;
+        if (r.w <= 0.0f || r.h <= 0.0f) continue;
+        const float rcx = r.x + r.w * 0.5f;
+        const float rcy = r.y + r.h * 0.5f;
+
+        // A candidate lies in `dir` only when it starts beyond the current item's far edge: an item beside
+        // the current one (a list row level with a pill row) is never "below" it.
+        float major = 0.0f;
+        float minor = 0.0f;
+        float drift = 0.0f;
+        int ahead = 0;
+        switch (dir) {
+        case UI_DIR_UP:
+            ahead = (r.y + r.h <= c.y + UI_FOCUS_EDGE_SLACK);
+            major = c.y - (r.y + r.h);
+            minor = interval_gap(c.x, c.x + c.w, r.x, r.x + r.w);
+            drift = rcx - ccx;
+            break;
+        case UI_DIR_DOWN:
+            ahead = (r.y >= c.y + c.h - UI_FOCUS_EDGE_SLACK);
+            major = r.y - (c.y + c.h);
+            minor = interval_gap(c.x, c.x + c.w, r.x, r.x + r.w);
+            drift = rcx - ccx;
+            break;
+        case UI_DIR_LEFT:
+            ahead = (r.x + r.w <= c.x + UI_FOCUS_EDGE_SLACK);
+            major = c.x - (r.x + r.w);
+            minor = interval_gap(c.y, c.y + c.h, r.y, r.y + r.h);
+            drift = rcy - ccy;
+            break;
+        case UI_DIR_RIGHT:
+            ahead = (r.x >= c.x + c.w - UI_FOCUS_EDGE_SLACK);
+            major = r.x - (c.x + c.w);
+            minor = interval_gap(c.y, c.y + c.h, r.y, r.y + r.h);
+            drift = rcy - ccy;
+            break;
+        case UI_DIR_NONE:
+            break;
+        }
+        if (!ahead) continue;
+        if (major < 0.0f) major = 0.0f;
+        if (drift < 0.0f) drift = -drift;
+
+        // An item in the beam (overlapping across the travel) always beats one outside it, so RIGHT moves
+        // across a row before it ever climbs to a nearer item diagonally above. Within a tier, distance along
+        // the travel counts once, sideways distance three times, and the centre drift only breaks ties.
+        const int in_beam = (minor <= 0.0f);
+        const float score = major + 3.0f * minor + 0.05f * drift;
+        if (best == current || in_beam > best_in_beam || (in_beam == best_in_beam && score < best_score)) {
+            best = i;
+            best_in_beam = in_beam;
+            best_score = score;
+        }
+    }
+    return best;
+}
+
+int ui_focus_pointer(const UiFocusItem* items, int count, const PointerState* ptr, int* focus)
+{
+    if (!items || !ptr || !ptr->active) return -1;
+    for (int i = 0; i < count; i++) {
+        UiButtonResult res = ui_button_interact(items[i].rect, ptr, items[i].enabled);
+        if (res.hovered && ptr->moved && focus) {
+            *focus = i;
+        }
+        if (res.clicked) {
+            if (focus) *focus = i;
+            return i;
+        }
+    }
+    return -1;
+}
+
+int ui_scroll_pane_step(UiScrollState* state, float viewport_height, float content_height, UiDir dir, float step)
+{
+    if (!state || (dir != UI_DIR_UP && dir != UI_DIR_DOWN)) return 0;
+    const float before = state->scroll_y;
+    state->scroll_y += (dir == UI_DIR_DOWN) ? step : -step;
+    ui_scroll_clamp_height(state, content_height, viewport_height);
+    return (state->scroll_y != before) ? 1 : 0;
 }
 
 int ui_tab_strip_update(const UiTabStripSpec* spec, const PointerState* ptr)

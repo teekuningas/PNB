@@ -2,7 +2,7 @@
 #define TINY_XML_H
 
 // Minimal, self-contained read-only XML DOM parser for PNB's fixed-schema data files
-// (data/teams.xml and Cup save files). Zero third-party dependencies so Linux, Windows,
+// (data/teams.xml and Season save files). Zero third-party dependencies so Linux, Windows,
 // and WebAssembly share identical parsing and error handling.
 
 typedef struct XmlAttr {

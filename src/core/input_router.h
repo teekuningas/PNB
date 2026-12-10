@@ -37,7 +37,7 @@ typedef struct {
     unsigned char pressed[INPUT_SRC_COUNT][KEY_COUNT];
     unsigned char released[INPUT_SRC_COUNT][KEY_COUNT];
 
-    // When routing_active == 0 (menus / Cup / default):
+    // When routing_active == 0 (menus / Season / default):
     //   Pad 0 receives Keyboard 1 | Touch | first connected gamepad;
     //   Pad 1 receives Keyboard 2 | second connected gamepad.
     // When routing_active == 1 (set by Side Select for a match):

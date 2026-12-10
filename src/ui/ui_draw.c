@@ -44,6 +44,15 @@ void ui_draw_panel(UiRect r)
     draw_rect_border(r, 2.5f, 0.08f, 0.12f, 0.05f, 0.62f);
 }
 
+void ui_draw_focus_ring(UiRect r)
+{
+    // Deep forest ink outside, a sunlit line inside: legible on cream panels and on any kit colour.
+    UiRect outer = {r.x - 5.0f, r.y - 5.0f, r.w + 10.0f, r.h + 10.0f};
+    UiRect inner = {r.x - 2.0f, r.y - 2.0f, r.w + 4.0f, r.h + 4.0f};
+    draw_rect_border(outer, 3.0f, 0.07f, 0.11f, 0.04f, 0.92f);
+    draw_rect_border(inner, 2.0f, 0.98f, 0.90f, 0.42f, 0.96f);
+}
+
 int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled)
 {
     if (disabled) {
@@ -336,7 +345,8 @@ void ui_draw_scrollbar(
 }
 
 void ui_draw_tab_strip(
-    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, const PointerState* ptr
+    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, int focused,
+    const PointerState* ptr
 )
 {
     if (!spec || !labels || spec->count <= 0) return;
@@ -349,7 +359,11 @@ void ui_draw_tab_strip(
         if (is_active) {
             render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.22f);
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.95f);
-            draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
+            if (focused) {
+                draw_rect_border(r, 3.0f, 0.98f, 0.94f, 0.52f, 0.96f);
+            } else {
+                draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
+            }
             draw_centered_fit_rgba(
                 labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
             );

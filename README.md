@@ -1,6 +1,6 @@
 # PNB
 
-Suomalaista pesäpalloa tietokoneella, selaimessa ja mobiililaitteilla vuodesta 2013. Pelissä voi pelata yksittäisiä otteluita tekoälyä tai toista pelaajaa vastaan samalla näppäimistöllä. Pelissä on myös turnausmoodi.
+Suomalaista pesäpalloa tietokoneella, selaimessa ja mobiililaitteilla vuodesta 2013. Pelaa yksittäisiä otteluita tekoälyä tai kaveria vastaan näppäimistöllä, peliohjaimella tai kosketusnäytöllä, vie seurasi Superpesis-tyylisen sarjan läpi pudotuspeleihin tai ratkaise voittaja kotiutuskilpailussa. Seurojen peliasuja ja kokoonpanoja voi muokata pelin sisällä.
 
 **Pelaa selaimessa: <https://pesis.suvannossa.fi/>**
 
@@ -21,6 +21,8 @@ Pelin päävalikon **Ohjeet**-osiosta löydät ohjeet lyömiseen, etenemiseen, s
 | Sivuaskel (lyönnin suuntaus) | `,` / `.` | `Q` / `E` |
 | Tauko | `Esc` | `Esc` |
 
+Näppäimet voi vaihtaa päävalikon **Ohjaimet**-näkymässä. Valikoissa 1. toiminto valitsee, 2. toiminto tai `Esc` palaa takaisin.
+
 ### Joukkueet ja pelaajat
 
 Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.
@@ -29,7 +31,7 @@ Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kun
 
 ## English
 
-PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game for desktop, browser, and mobile, in development since 2013. Play single matches against the AI or a friend on the same keyboard, or enter an 8-team Cup tournament. The interface is available in Finnish and English.
+PNB ("Not Baseball") is a pesäpallo (Finnish baseball) game for desktop, browser, and mobile, in development since 2013. Play single matches against the AI or a friend on keyboard, gamepad, or touch screen, take your club through a Superpesis-style season and playoffs, or settle it in the home-run contest. Club kits and rosters can be edited in the game. The interface is available in Finnish and English.
 
 **Play in your browser: <https://pesis.suvannossa.fi/>**
 
@@ -45,10 +47,12 @@ Full instructions for batting, running, pitching, and fielding are built into th
 | Action | Player 1 | Player 2 |
 |---|---|---|
 | Directions / bases | Arrow keys | `W`, `A`, `S`, `D` |
-| Action | `Enter` | `Space` |
-| Second action | `Right Shift` | `Left Shift` |
+| Action 1 | `Enter` | `Space` |
+| Action 2 | `Right Shift` | `Left Shift` |
 | Strafe (batting aim) | `,` / `.` | `Q` / `E` |
 | Pause | `Esc` | `Esc` |
+
+Keys can be rebound in the **Controls** menu. In menus, Action 1 selects and Action 2 or `Esc` goes back.
 
 ### Teams and players
 

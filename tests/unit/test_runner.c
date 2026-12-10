@@ -42,11 +42,11 @@ int test_fixture_homerun_contest_setup(void)
     return TEST_PASSED;
 }
 
-int test_fixture_cup_final_super_inning_setup(void)
+int test_fixture_season_final_super_inning_setup(void)
 {
     GameSetup setup;
     memset(&setup, 0xA5, sizeof(setup));
-    fixture_create_cup_final_super_inning(&setup, 0, 1, 0, 1);
+    fixture_create_season_final_super_inning(&setup, 0, 1, 0, 1);
 
     ASSERT_EQ(GAME_MODE_SUPER_INNING, setup.game_mode, "Should be super inning mode");
     ASSERT_EQ(4, setup.half_innings_in_period, "Should have 4 half-innings per period");
@@ -108,7 +108,7 @@ int main(int argc, char* argv[])
     // Fixture tests
     RUN_TEST(test_fixture_super_inning_setup);
     RUN_TEST(test_fixture_homerun_contest_setup);
-    RUN_TEST(test_fixture_cup_final_super_inning_setup);
+    RUN_TEST(test_fixture_season_final_super_inning_setup);
     RUN_TEST(test_fixture_arg_parsing);
 
     // Superpesis Season & Playoffs tests
@@ -249,6 +249,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_render_surface_to_virtual_and_scissor_roundtrip);
     RUN_TEST(test_pointer_latching_drag_slop_and_focus_reset);
     RUN_TEST(test_ui_button_scroll_list_and_tab_strip);
+    RUN_TEST(test_ui_nav_and_spatial_focus);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

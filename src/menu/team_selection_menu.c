@@ -377,6 +377,7 @@ static MenuStage update_matchup_stage(
 
     if (pointer && pointer->active) {
         if (state->num_teams >= 2 && ui_button_interact(matchup_random_btn_rect(), pointer, 1).clicked) {
+            state->focus = MATCHUP_FOCUS_RANDOM;
             randomize_matchup(state, rng_seed);
             return MENU_STAGE_TEAM_SELECTION;
         }
@@ -398,58 +399,67 @@ static MenuStage update_matchup_stage(
         }
     }
 
-    // Keyboard / gamepad navigation (mutually exclusive):
-    // Team 1 -> Team 2 -> Rules bar -> Side Select (symmetric Back via KEY_1)
-    if (keyStates->released[0][KEY_1]) {
+    // Keyboard / gamepad: Action 1 walks Team 1 -> Team 2 -> Rules -> Side Select and Action 2 walks back;
+    // Left/Right cross Team 1 <-> Random <-> Team 2 -> Rules, where they change the rule.
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) {
         if (state->focus == MATCHUP_FOCUS_RULES) {
             state->focus = MATCHUP_FOCUS_TEAM_2;
-        } else if (state->focus == MATCHUP_FOCUS_TEAM_2) {
+        } else if (state->focus == MATCHUP_FOCUS_TEAM_2 || state->focus == MATCHUP_FOCUS_RANDOM) {
             state->focus = MATCHUP_FOCUS_TEAM_1;
         } else {
             return MENU_STAGE_FRONT;
         }
-    } else if (keyStates->released[0][KEY_2]) {
+    } else if (nav.confirm) {
         if (state->focus == MATCHUP_FOCUS_TEAM_1) {
             state->focus = MATCHUP_FOCUS_TEAM_2;
         } else if (state->focus == MATCHUP_FOCUS_TEAM_2) {
             state->focus = MATCHUP_FOCUS_RULES;
+        } else if (state->focus == MATCHUP_FOCUS_RANDOM) {
+            randomize_matchup(state, rng_seed);
         } else {
             state->state = TEAM_SELECTION_STAGE_SIDE_SELECT;
         }
-    } else if (keyStates->released[0][KEY_MINUS]) {
+    } else if (nav.prev_tab) {
         cycle_rule_option(state, -1);
-    } else if (keyStates->released[0][KEY_PLUS]) {
+    } else if (nav.next_tab) {
         cycle_rule_option(state, 1);
-    } else if (keyStates->released[0][KEY_DOWN]) {
+    } else if (nav.down) {
         if (state->focus == MATCHUP_FOCUS_TEAM_1) {
             state->team1 = (state->team1 + 1) % state->num_teams;
             ui_scroll_list_ensure_visible(&state->scroll1, &spec1, state->team1);
         } else if (state->focus == MATCHUP_FOCUS_TEAM_2) {
             state->team2 = (state->team2 + 1) % state->num_teams;
             ui_scroll_list_ensure_visible(&state->scroll2, &spec2, state->team2);
+        } else if (state->focus == MATCHUP_FOCUS_RANDOM) {
+            state->focus = MATCHUP_FOCUS_RULES;
         } else {
             state->focus = MATCHUP_FOCUS_TEAM_1;
         }
-    } else if (keyStates->released[0][KEY_UP]) {
+    } else if (nav.up) {
         if (state->focus == MATCHUP_FOCUS_TEAM_1) {
             state->team1 = (state->team1 - 1 + state->num_teams) % state->num_teams;
             ui_scroll_list_ensure_visible(&state->scroll1, &spec1, state->team1);
         } else if (state->focus == MATCHUP_FOCUS_TEAM_2) {
             state->team2 = (state->team2 - 1 + state->num_teams) % state->num_teams;
             ui_scroll_list_ensure_visible(&state->scroll2, &spec2, state->team2);
-        } else {
+        } else if (state->focus == MATCHUP_FOCUS_RULES) {
             state->focus = MATCHUP_FOCUS_TEAM_2;
         }
-    } else if (keyStates->released[0][KEY_RIGHT]) {
+    } else if (nav.right) {
         if (state->focus == MATCHUP_FOCUS_TEAM_1) {
+            state->focus = (state->num_teams >= 2) ? MATCHUP_FOCUS_RANDOM : MATCHUP_FOCUS_TEAM_2;
+        } else if (state->focus == MATCHUP_FOCUS_RANDOM) {
             state->focus = MATCHUP_FOCUS_TEAM_2;
         } else if (state->focus == MATCHUP_FOCUS_TEAM_2) {
             state->focus = MATCHUP_FOCUS_RULES;
         } else {
             cycle_rule_option(state, 1);
         }
-    } else if (keyStates->released[0][KEY_LEFT]) {
+    } else if (nav.left) {
         if (state->focus == MATCHUP_FOCUS_TEAM_2) {
+            state->focus = (state->num_teams >= 2) ? MATCHUP_FOCUS_RANDOM : MATCHUP_FOCUS_TEAM_1;
+        } else if (state->focus == MATCHUP_FOCUS_RANDOM) {
             state->focus = MATCHUP_FOCUS_TEAM_1;
         } else if (state->focus == MATCHUP_FOCUS_RULES) {
             cycle_rule_option(state, -1);
@@ -672,7 +682,10 @@ static void draw_matchup_stage(
     );
 
     if (state->num_teams >= 2) {
-        ui_draw_button(matchup_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), 26.0f, UI_BTN_SUBTLE, 0, 1, pointer);
+        ui_draw_button(
+            matchup_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), 26.0f, UI_BTN_SUBTLE,
+            state->focus == MATCHUP_FOCUS_RANDOM, 1, pointer
+        );
     }
 
     // Bottom Rules & Continue bar

@@ -21,7 +21,7 @@ void fixture_create_super_inning(GameSetup* setup, int team1, int team2, int tea
 
 // Creates a game setup for homerun contest scenario (period 4, tied 0-0)
 void fixture_create_homerun_contest(GameSetup* gameSetup, int team1, int team2, int team1_control, int team2_control);
-void fixture_create_cup_final_super_inning(
+void fixture_create_season_final_super_inning(
     GameSetup* gameSetup, int team1, int team2, int team1_control, int team2_control
 );
 

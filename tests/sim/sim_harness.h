@@ -72,7 +72,7 @@ SimGame* sim_create(const GameSetup* setup, unsigned int seed);
 /**
  * @brief Fill a GameSetup for a fresh normal game (sequential batting orders).
  *
- * The shared fixtures (src/core/fixtures.c) cover super-inning/homerun/cup but not
+ * The shared fixtures (src/core/fixtures.c) cover super-inning/homerun/season-final but not
  * a plain normal-game start, which the scenarios here need. Mirrors those factories.
  */
 void sim_make_normal_setup(GameSetup* setup, TeamID team1, TeamID team2, TeamControlMode c1, TeamControlMode c2);

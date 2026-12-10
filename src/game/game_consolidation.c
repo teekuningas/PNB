@@ -416,7 +416,7 @@ static void populate_game_conclusion(GameConclusion* game_conclusion, const Scor
     game_conclusion->winner = winner;
     game_conclusion->team_ids[0] = scoreboard->teams[0].value - 1;
     game_conclusion->team_ids[1] = scoreboard->teams[1].value - 1;
-    game_conclusion->is_cup_game = scoreboard->is_cup_game;
+    game_conclusion->is_season_match = scoreboard->is_season_match;
     game_conclusion->final_period = scoreboard->period;
     game_conclusion->standalone_contest = (scoreboard->mode == GAME_MODE_HOMERUN_CONTEST) ? 1 : 0;
     game_conclusion->period0_runs[0] = scoreboard->teams[0].period0_runs;

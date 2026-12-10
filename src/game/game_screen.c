@@ -1499,7 +1499,7 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
 
     draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 66.0f);
 
-    const char* exit_label = (sb->is_cup_game == 1) ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
+    const char* exit_label = (sb->is_season_match == 1) ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
     const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
     for (int i = 0; i < 2; i++) {

@@ -14,7 +14,7 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
     stateInfo->updated = 0;
 
     // A match starts here, so this is where its random streams are born. The caller's seed is the
-    // app-level stream (menus, cup simulation); the match gets two independent children of it:
+    // app-level stream (menus, season simulation); the match gets two independent children of it:
     // one for the engine (World state, snapshotted) and one for the AI controller (controller-
     // private, never synced). Both stay reproducible from the caller's seed alone, and the controller's whole
     // memory is born here with its stream: it lives exactly as long as the match.

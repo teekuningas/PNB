@@ -11,25 +11,41 @@
 #include "ui_draw.h"
 #include "ui_layout.h"
 
+// The screen's focus table: the three tabs, then every keyboard binding row (KeyBindSlot order, Pause
+// last), then Reset. Binding rows and Reset belong to the Keyboard tab and are disabled on the others.
 enum {
-    CONTROLS_FOCUS_RESET = KEY_BIND_SLOT_COUNT,
-    CONTROLS_FOCUS_COUNT = KEY_BIND_SLOT_COUNT + 1,
+    CONTROLS_FOCUS_TAB = 0,
+    CONTROLS_FOCUS_SLOT = CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT,
+    CONTROLS_FOCUS_RESET = CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT,
+    CONTROLS_FOCUS_COUNT,
 };
 
-static UiRect controls_reset_rect(void)
+#define CONTROLS_ROLE_ROWS 5
+
+static UiTabStripSpec controls_tab_spec(void)
 {
-    return (UiRect){1496.0f, 36.0f, 328.0f, 62.0f};
+    return (UiTabStripSpec){
+        .bounds = {420.0f, 36.0f, 1080.0f, 62.0f},
+        .count = CONTROLS_TAB_COUNT,
+        .gap = 12.0f,
+    };
 }
 
 static UiRect controls_kb_card_rect(int pad)
 {
-    return (pad == 0) ? (UiRect){96.0f, 134.0f, 840.0f, 650.0f} : (UiRect){984.0f, 134.0f, 840.0f, 650.0f};
+    return (pad == 0) ? (UiRect){96.0f, 126.0f, 840.0f, 650.0f} : (UiRect){984.0f, 126.0f, 840.0f, 650.0f};
+}
+
+static UiRect controls_bottom_card_rect(void)
+{
+    return (UiRect){96.0f, 800.0f, 1728.0f, 150.0f};
 }
 
 static UiRect controls_row_rect(KeyBindSlot slot)
 {
     if (slot == KEY_BIND_PAUSE) {
-        return (UiRect){120.0f, 856.0f, 520.0f, 66.0f};
+        UiRect bottom = controls_bottom_card_rect();
+        return (UiRect){bottom.x + 24.0f, bottom.y + 42.0f, 560.0f, 66.0f};
     }
     int pad = (slot >= KEY_BIND_P2_UP) ? 1 : 0;
     int row = (int)slot - pad * 8;
@@ -37,9 +53,22 @@ static UiRect controls_row_rect(KeyBindSlot slot)
     return (UiRect){card.x + 24.0f, card.y + 84.0f + (float)row * 68.0f, card.w - 48.0f, 60.0f};
 }
 
-static UiRect controls_bottom_card_rect(void)
+static UiRect controls_reset_rect(void)
 {
-    return (UiRect){96.0f, 808.0f, 1728.0f, 166.0f};
+    UiRect bottom = controls_bottom_card_rect();
+    return (UiRect){bottom.x + bottom.w - 352.0f, bottom.y + 42.0f, 328.0f, 66.0f};
+}
+
+// The Gamepad and Touch tabs: one card, the five roles on the left and notes on the right.
+static UiRect controls_device_card_rect(void)
+{
+    return (UiRect){96.0f, 126.0f, 1728.0f, 650.0f};
+}
+
+static UiRect controls_role_row_rect(int index)
+{
+    UiRect card = controls_device_card_rect();
+    return (UiRect){card.x + 32.0f, card.y + 96.0f + (float)index * 84.0f, 900.0f, 68.0f};
 }
 
 static StringId slot_label_id(KeyBindSlot slot)
@@ -76,10 +105,45 @@ static void persist_active_bindings(void)
     }
 }
 
+static void controls_focus_items(const ControlsMenuState* state, UiFocusItem items[CONTROLS_FOCUS_COUNT])
+{
+    const UiTabStripSpec tabs = controls_tab_spec();
+    const int keyboard = (state->tab == CONTROLS_TAB_KEYBOARD);
+    for (int t = 0; t < CONTROLS_TAB_COUNT; t++) {
+        items[CONTROLS_FOCUS_TAB + t] = (UiFocusItem){ui_tab_strip_item_rect(&tabs, t), 1};
+    }
+    for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
+        items[CONTROLS_FOCUS_SLOT + s] = (UiFocusItem){controls_row_rect((KeyBindSlot)s), keyboard};
+    }
+    items[CONTROLS_FOCUS_RESET] = (UiFocusItem){controls_reset_rect(), keyboard};
+}
+
+static void select_tab(ControlsMenuState* state, ControlsTab tab)
+{
+    state->tab = tab;
+}
+
+// One control acted on — by a click, or by Action 1 on the focused control.
+static void controls_activate(ControlsMenuState* state, int id)
+{
+    if (id >= CONTROLS_FOCUS_TAB && id < CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT) {
+        select_tab(state, (ControlsTab)(id - CONTROLS_FOCUS_TAB));
+    } else if (id >= CONTROLS_FOCUS_SLOT && id < CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT) {
+        state->rebinding_slot = id - CONTROLS_FOCUS_SLOT;
+    } else if (id == CONTROLS_FOCUS_RESET) {
+        KeyBindings defaults;
+        key_config_set_defaults(&defaults);
+        key_config_set_active(&defaults);
+        persist_active_bindings();
+        state->saved_flash = 90;
+    }
+}
+
 void init_controls_menu(ControlsMenuState* state)
 {
     if (!state) return;
-    state->focus_slot = 0;
+    state->tab = CONTROLS_TAB_KEYBOARD;
+    state->focus = CONTROLS_FOCUS_SLOT + KEY_BIND_P1_UP;
     state->rebinding_slot = -1;
     state->saved_flash = 0;
 }
@@ -95,10 +159,14 @@ MenuStage update_controls_menu(
 {
     if (!state || !keyStates) return MENU_STAGE_FRONT;
     if (state->saved_flash > 0) state->saved_flash--;
+    if (state->focus < 0 || state->focus >= CONTROLS_FOCUS_COUNT) state->focus = CONTROLS_FOCUS_TAB;
 
-    // Listening mode: capture the very next physical key press, ignoring normal menu navigation.
+    const UiNav nav = ui_nav_from_any(keyStates);
+
+    // Listening mode: the very next physical key becomes the binding. Escape, a click, or a pad's Action 2
+    // cancels — a gamepad that opened the row must always be able to close it again.
     if (state->rebinding_slot >= 0) {
-        if (pointer && pointer->active && pointer->released) {
+        if ((pointer && pointer->active && pointer->released) || nav.back) {
             state->rebinding_slot = -1;
             return MENU_STAGE_CONTROLS;
         }
@@ -117,113 +185,56 @@ MenuStage update_controls_menu(
         return MENU_STAGE_CONTROLS;
     }
 
+    UiFocusItem items[CONTROLS_FOCUS_COUNT];
+    controls_focus_items(state, items);
+
     if (pointer && pointer->active) {
         if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
             return MENU_STAGE_FRONT;
         }
-        UiButtonResult reset_res = ui_button_interact(controls_reset_rect(), pointer, 1);
-        if (reset_res.hovered && pointer->moved) {
-            state->focus_slot = CONTROLS_FOCUS_RESET;
-        }
-        if (reset_res.clicked) {
-            KeyBindings defaults;
-            key_config_set_defaults(&defaults);
-            key_config_set_active(&defaults);
-            persist_active_bindings();
-            state->saved_flash = 90;
+        const int clicked = ui_focus_pointer(items, CONTROLS_FOCUS_COUNT, pointer, &state->focus);
+        if (clicked >= 0) {
+            controls_activate(state, clicked);
             return MENU_STAGE_CONTROLS;
         }
-        for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
-            UiButtonResult r = ui_button_interact(controls_row_rect((KeyBindSlot)s), pointer, 1);
-            if (r.hovered && pointer->moved) {
-                state->focus_slot = s;
-            }
-            if (r.clicked) {
-                state->focus_slot = s;
-                state->rebinding_slot = s;
-                return MENU_STAGE_CONTROLS;
-            }
-        }
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    if (nav.back) {
         return MENU_STAGE_FRONT;
-    }
-
-    if (keyStates->released[0][KEY_2]) {
-        if (state->focus_slot == CONTROLS_FOCUS_RESET) {
-            KeyBindings defaults;
-            key_config_set_defaults(&defaults);
-            key_config_set_active(&defaults);
-            persist_active_bindings();
-            state->saved_flash = 90;
-        } else if (state->focus_slot >= 0 && state->focus_slot < KEY_BIND_SLOT_COUNT) {
-            state->rebinding_slot = state->focus_slot;
-        }
-        return MENU_STAGE_CONTROLS;
-    }
-
-    if (keyStates->released[0][KEY_DOWN]) {
-        if (state->focus_slot < 7) {
-            state->focus_slot++;
-        } else if (state->focus_slot == 7) {
-            state->focus_slot = KEY_BIND_PAUSE;
-        } else if (state->focus_slot >= 8 && state->focus_slot < 15) {
-            state->focus_slot++;
-        } else if (state->focus_slot == 15) {
-            state->focus_slot = CONTROLS_FOCUS_RESET;
-        } else if (state->focus_slot == KEY_BIND_PAUSE) {
-            state->focus_slot = 0;
-        } else {
-            state->focus_slot = 8;
-        }
-    } else if (keyStates->released[0][KEY_UP]) {
-        if (state->focus_slot > 0 && state->focus_slot <= 7) {
-            state->focus_slot--;
-        } else if (state->focus_slot == 0) {
-            state->focus_slot = KEY_BIND_PAUSE;
-        } else if (state->focus_slot > 8 && state->focus_slot <= 15) {
-            state->focus_slot--;
-        } else if (state->focus_slot == 8) {
-            state->focus_slot = CONTROLS_FOCUS_RESET;
-        } else if (state->focus_slot == KEY_BIND_PAUSE) {
-            state->focus_slot = 7;
-        } else {
-            state->focus_slot = 15;
-        }
-    } else if (keyStates->released[0][KEY_LEFT] || keyStates->released[0][KEY_RIGHT]) {
-        if (state->focus_slot < 8) {
-            state->focus_slot += 8;
-        } else if (state->focus_slot < 16) {
-            state->focus_slot -= 8;
-        } else if (state->focus_slot == KEY_BIND_PAUSE) {
-            state->focus_slot = CONTROLS_FOCUS_RESET;
-        } else {
-            state->focus_slot = KEY_BIND_PAUSE;
+    } else if (nav.confirm) {
+        controls_activate(state, state->focus);
+    } else if (nav.prev_tab || nav.next_tab) {
+        int step = nav.next_tab ? 1 : CONTROLS_TAB_COUNT - 1;
+        select_tab(state, (ControlsTab)(((int)state->tab + step) % CONTROLS_TAB_COUNT));
+        state->focus = CONTROLS_FOCUS_TAB + (int)state->tab;
+    } else {
+        state->focus = ui_focus_neighbor(items, CONTROLS_FOCUS_COUNT, state->focus, ui_nav_dir(&nav));
+        // A tab shows itself as soon as focus lands on it.
+        if (state->focus < CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT) {
+            select_tab(state, (ControlsTab)(state->focus - CONTROLS_FOCUS_TAB));
         }
     }
 
     return MENU_STAGE_CONTROLS;
 }
 
-static void draw_binding_row(
-    KeyBindSlot slot, const KeyBindings* bindings, Language lang, int focused, int listening,
+// A label on the left of a row and a value pill on its right — the shape every tab's rows share.
+static void draw_labelled_pill_row(
+    UiRect row, const char* label, const char* value, float pill_w, int focused, int listening,
     const PointerState* pointer
 )
 {
-    UiRect row = controls_row_rect(slot);
     UiButtonResult st = ui_button_interact(row, pointer, 1);
     int light = ui_draw_row_bg(row, focused, listening, st.hovered, st.pressed, 0);
     float tr = light ? 0.95f : 0.08f;
     float tg = light ? 0.99f : 0.12f;
     float tb = light ? 0.86f : 0.05f;
 
-    const char* action_name = i18n_get(slot_label_id(slot));
-    unsigned int alen = (unsigned int)strlen(action_name);
-    float afit = font_atlas_fit_size(get_font_atlas(), action_name, alen, row.w - 280.0f, 28.0f, 18.0f);
-    print_text_2d_rgba(action_name, alen, row.x + 18.0f, row.y + (row.h - afit) * 0.5f, afit, tr, tg, tb, 1.0f);
+    unsigned int alen = (unsigned int)strlen(label);
+    float afit = font_atlas_fit_size(get_font_atlas(), label, alen, row.w - pill_w - 48.0f, 28.0f, 18.0f);
+    print_text_2d_rgba(label, alen, row.x + 18.0f, row.y + (row.h - afit) * 0.5f, afit, tr, tg, tb, 1.0f);
 
-    UiRect pill = {row.x + row.w - 244.0f, row.y + 8.0f, 232.0f, row.h - 16.0f};
+    UiRect pill = {row.x + row.w - pill_w - 12.0f, row.y + 8.0f, pill_w, row.h - 16.0f};
     if (listening) {
         render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.12f, 0.24f, 0.09f, 0.95f);
         ui_draw_border_2d(pill, 2.5f, 0.96f, 0.96f, 0.72f, 1.0f);
@@ -232,57 +243,46 @@ static void draw_binding_row(
         ui_draw_border_2d(pill, 2.0f, 0.08f, 0.12f, 0.05f, 0.65f);
     }
 
-    const char* key_text =
-        listening ? i18n_get(STR_CONTROLS_PRESS_KEY) : key_config_key_label(key_config_get_slot(bindings, slot), lang);
-    unsigned int klen = (unsigned int)strlen(key_text);
-    float kfit = font_atlas_fit_size(get_font_atlas(), key_text, klen, pill.w - 20.0f, 26.0f, 16.0f);
-    float kw = get_text_width_2d(key_text, klen, kfit);
+    unsigned int klen = (unsigned int)strlen(value);
+    float kfit = font_atlas_fit_size(get_font_atlas(), value, klen, pill.w - 20.0f, 26.0f, 16.0f);
+    float kw = get_text_width_2d(value, klen, kfit);
     float kr = listening ? 0.96f : 0.06f;
     float kg = listening ? 0.98f : 0.10f;
     float kb = listening ? 0.86f : 0.04f;
     print_text_2d_rgba(
-        key_text, klen, pill.x + (pill.w - kw) * 0.5f, pill.y + (pill.h - kfit) * 0.5f, kfit, kr, kg, kb, 1.0f
+        value, klen, pill.x + (pill.w - kw) * 0.5f, pill.y + (pill.h - kfit) * 0.5f, kfit, kr, kg, kb, 1.0f
     );
 }
 
-void draw_controls_menu(
-    const ControlsMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+static void draw_binding_row(
+    KeyBindSlot slot, const KeyBindings* bindings, Language lang, int focused, int listening,
+    const PointerState* pointer
 )
 {
-    begin_2d_render(rs);
-    draw_menu_layout_2d(rm);
-
-    ui_draw_back_button(pointer);
-    draw_text_2d(i18n_get(STR_CONTROLS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
-
-    ui_draw_button(
-        controls_reset_rect(), i18n_get(STR_CONTROLS_RESET), 28.0f, UI_BTN_SUBTLE,
-        state->focus_slot == CONTROLS_FOCUS_RESET, 1, pointer
+    const char* key_text =
+        listening ? i18n_get(STR_CONTROLS_PRESS_KEY) : key_config_key_label(key_config_get_slot(bindings, slot), lang);
+    draw_labelled_pill_row(
+        controls_row_rect(slot), i18n_get(slot_label_id(slot)), key_text, 232.0f, focused, listening, pointer
     );
+}
 
-    if (state->saved_flash > 0) {
-        const char* saved = i18n_get(STR_CONTROLS_SAVED);
-        draw_text_2d(
-            saved, 1472.0f - get_text_width_2d(saved, (unsigned int)strlen(saved), 24.0f), 54.0f, 24.0f, TEXT_ALIGN_LEFT
-        );
-    }
-
+static void draw_keyboard_tab(const ControlsMenuState* state, const PointerState* pointer)
+{
     const KeyBindings* bindings = key_config_get_active();
     const Language lang = i18n_get_language();
     const StringId kb_titles[2] = {STR_CONTROLS_KB1, STR_CONTROLS_KB2};
-    const TeamControlMode kb_ids[2] = {CONTROL_PLAYER_1, CONTROL_PLAYER_2};
 
     for (int pad = 0; pad < 2; pad++) {
         UiRect card = controls_kb_card_rect(pad);
         ui_draw_panel(card);
-        ui_draw_player_badge((UiRect){card.x + 24.0f, card.y + 20.0f, 54.0f, 38.0f}, kb_ids[pad], 24.0f);
-        draw_text_2d(i18n_get(kb_titles[pad]), card.x + 92.0f, card.y + 18.0f, 40.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(i18n_get(kb_titles[pad]), card.x + 28.0f, card.y + 18.0f, 40.0f, TEXT_ALIGN_LEFT);
         render_draw_rect_2d(card.x + 24.0f, card.y + 70.0f, card.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
         for (int r = 0; r < 8; r++) {
             KeyBindSlot slot = (KeyBindSlot)(pad * 8 + r);
             draw_binding_row(
-                slot, bindings, lang, state->focus_slot == (int)slot, state->rebinding_slot == (int)slot, pointer
+                slot, bindings, lang, state->focus == CONTROLS_FOCUS_SLOT + (int)slot,
+                state->rebinding_slot == (int)slot, pointer
             );
         }
     }
@@ -290,15 +290,122 @@ void draw_controls_menu(
     UiRect bottom = controls_bottom_card_rect();
     ui_draw_panel(bottom);
     draw_binding_row(
-        KEY_BIND_PAUSE, bindings, lang, state->focus_slot == KEY_BIND_PAUSE, state->rebinding_slot == KEY_BIND_PAUSE,
-        pointer
+        KEY_BIND_PAUSE, bindings, lang, state->focus == CONTROLS_FOCUS_SLOT + KEY_BIND_PAUSE,
+        state->rebinding_slot == KEY_BIND_PAUSE, pointer
     );
 
-    // Subtle vertical divider between Pause binding and Gamepad/Touch reference.
-    render_draw_rect_2d(672.0f, bottom.y + 24.0f, 2.0f, bottom.h - 48.0f, 0.08f, 0.12f, 0.05f, 0.22f);
+    const UiRect reset = controls_reset_rect();
+    const char* hint =
+        (state->rebinding_slot >= 0) ? i18n_get(STR_CONTROLS_LISTEN_HINT) : i18n_get(STR_CONTROLS_REBIND_HINT);
+    const float hint_x = bottom.x + 24.0f + 560.0f + 40.0f;
+    const float hint_w = reset.x - 40.0f - hint_x;
+    if (state->saved_flash > 0 && state->rebinding_slot < 0) {
+        draw_text_2d_fit(i18n_get(STR_CONTROLS_SAVED), hint_x, reset.y + 18.0f, hint_w, 28.0f, TEXT_ALIGN_LEFT);
+    } else {
+        draw_text_2d_fit(hint, hint_x, reset.y + 18.0f, hint_w, 28.0f, TEXT_ALIGN_LEFT);
+    }
+    ui_draw_button(
+        reset, i18n_get(STR_CONTROLS_RESET), 28.0f, UI_BTN_SUBTLE, state->focus == CONTROLS_FOCUS_RESET, 1, pointer
+    );
+}
 
-    const float ref_x = 706.0f;
-    const float ref_w = 1094.0f;
-    draw_text_2d_fit(i18n_get(STR_CONTROLS_GAMEPAD_REF), ref_x, bottom.y + 42.0f, ref_w, 25.0f, TEXT_ALIGN_LEFT);
-    draw_text_2d_fit(i18n_get(STR_CONTROLS_TOUCH_REF), ref_x, bottom.y + 94.0f, ref_w, 25.0f, TEXT_ALIGN_LEFT);
+// The five roles every controller shares, each with how this device plays it.
+static void draw_role_rows(const StringId values[CONTROLS_ROLE_ROWS])
+{
+    const StringId roles[CONTROLS_ROLE_ROWS] = {
+        STR_CONTROLS_ROLE_DIRECTIONS, STR_CONTROLS_ROW_ACTION, STR_CONTROLS_ROW_SECOND,
+        STR_CONTROLS_ROLE_STRAFE,     STR_CONTROLS_ROW_PAUSE,
+    };
+    for (int i = 0; i < CONTROLS_ROLE_ROWS; i++) {
+        draw_labelled_pill_row(controls_role_row_rect(i), i18n_get(roles[i]), i18n_get(values[i]), 520.0f, 0, 0, NULL);
+    }
+}
+
+static void draw_gamepad_tab(const InputRouter* router)
+{
+    const UiRect card = controls_device_card_rect();
+    ui_draw_panel(card);
+    draw_text_2d(i18n_get(STR_CONTROLS_TAB_GAMEPAD), card.x + 32.0f, card.y + 24.0f, 40.0f, TEXT_ALIGN_LEFT);
+
+    const StringId values[CONTROLS_ROLE_ROWS] = {
+        STR_CONTROLS_GP_DIRECTIONS, STR_CONTROLS_GP_ACTION, STR_CONTROLS_GP_SECOND,
+        STR_CONTROLS_GP_STRAFE,     STR_CONTROLS_GP_PAUSE,
+    };
+    draw_role_rows(values);
+    const UiRect last = controls_role_row_rect(CONTROLS_ROLE_ROWS - 1);
+    draw_text_2d_fit(
+        i18n_get(STR_CONTROLS_GP_LAYOUT_NOTE), last.x + 8.0f, last.y + last.h + 28.0f, last.w, 26.0f, TEXT_ALIGN_LEFT
+    );
+    draw_text_2d_fit(
+        i18n_get(STR_CONTROLS_MENU_NOTE), last.x + 8.0f, last.y + last.h + 72.0f, last.w, 26.0f, TEXT_ALIGN_LEFT
+    );
+
+    // Live list of the gamepad slots, so a player sees their controller was recognised.
+    const float list_x = card.x + 1000.0f;
+    const float list_w = card.w - 1000.0f - 32.0f;
+    render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+    draw_text_2d_fit(i18n_get(STR_CONTROLS_GP_CONNECTED), list_x, card.y + 104.0f, list_w, 30.0f, TEXT_ALIGN_LEFT);
+    const Language lang = i18n_get_language();
+    for (int slot = 0; slot < 4; slot++) {
+        const InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + slot);
+        const int present = (router != NULL && router->present[src]) ? 1 : 0;
+        char name[48];
+        input_source_format_label(src, NULL, lang, name, sizeof(name));
+        UiRect row = {list_x, card.y + 160.0f + (float)slot * 84.0f, list_w, 68.0f};
+        draw_labelled_pill_row(
+            row, name, i18n_get(present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 260.0f, present, 0, NULL
+        );
+    }
+}
+
+static void draw_touch_tab(void)
+{
+    const UiRect card = controls_device_card_rect();
+    ui_draw_panel(card);
+    draw_text_2d(i18n_get(STR_CONTROLS_TAB_TOUCH), card.x + 32.0f, card.y + 24.0f, 40.0f, TEXT_ALIGN_LEFT);
+
+    const StringId values[CONTROLS_ROLE_ROWS] = {
+        STR_CONTROLS_TOUCH_DIRECTIONS, STR_CONTROLS_TOUCH_ACTION, STR_CONTROLS_TOUCH_SECOND,
+        STR_CONTROLS_TOUCH_STRAFE,     STR_CONTROLS_TOUCH_PAUSE,
+    };
+    draw_role_rows(values);
+
+    const float note_x = card.x + 1000.0f;
+    render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+    draw_text_block_2d(
+        i18n_get(STR_CONTROLS_TOUCH_NOTE), note_x, card.y + 104.0f, card.w - 1000.0f - 40.0f, 28.0f, 44.0f
+    );
+}
+
+void draw_controls_menu(
+    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer, const RenderState* rs,
+    ResourceManager* rm
+)
+{
+    begin_2d_render(rs);
+    draw_menu_layout_2d(rm);
+    ui_draw_back_button(pointer);
+
+    const char* tab_labels[CONTROLS_TAB_COUNT] = {
+        i18n_get(STR_CONTROLS_TAB_KEYBOARD),
+        i18n_get(STR_CONTROLS_TAB_GAMEPAD),
+        i18n_get(STR_CONTROLS_TAB_TOUCH),
+    };
+    const UiTabStripSpec tabs = controls_tab_spec();
+    ui_draw_tab_strip(
+        &tabs, tab_labels, (int)state->tab, 30.0f, state->focus < CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT, pointer
+    );
+
+    switch (state->tab) {
+    case CONTROLS_TAB_GAMEPAD:
+        draw_gamepad_tab(router);
+        break;
+    case CONTROLS_TAB_TOUCH:
+        draw_touch_tab();
+        break;
+    case CONTROLS_TAB_KEYBOARD:
+    default:
+        draw_keyboard_tab(state, pointer);
+        break;
+    }
 }

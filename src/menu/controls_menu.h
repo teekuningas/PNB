@@ -1,6 +1,7 @@
 #ifndef CONTROLS_MENU_H
 #define CONTROLS_MENU_H
 
+#include "input_router.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -16,7 +17,8 @@ MenuStage update_controls_menu(
 );
 
 void draw_controls_menu(
-    const ControlsMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer, const RenderState* rs,
+    ResourceManager* rm
 );
 
 #endif /* CONTROLS_MENU_H */

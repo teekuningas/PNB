@@ -76,7 +76,7 @@ int main(void)
     rules.half_inning.last_batter.regular_order_spent = 1;
     rules.between_pitch.catch_has_been_made = 1;
     rules.between_pitch.has_ball_hit_ground = 1;
-    rules.scoreboard.is_cup_game = 1;
+    rules.scoreboard.is_season_match = 1;
     print_semantic_hashes(&game);
     rules.scoreboard.teams[0].runs = 3;
     print_semantic_hashes(&game);

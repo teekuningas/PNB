@@ -77,11 +77,8 @@ RenderMesh resource_manager_get_model(ResourceManager* rm, const char* path)
 
 int resource_manager_load_all_menu_assets(ResourceManager* rm)
 {
-    add_texture_resource(rm, "data/textures/arrow.png");
     add_texture_resource(rm, "data/textures/catcher.png");
     add_texture_resource(rm, "data/textures/batter.png");
-    add_texture_resource(rm, "data/textures/cup_tree_slot.png");
-    add_texture_resource(rm, "data/textures/menu_trophy.png");
     add_texture_resource(rm, "data/textures/empty_background.png");
     add_texture_resource(rm, "data/textures/referee.png");
 
@@ -98,11 +95,6 @@ int resource_manager_load_all_game_assets(ResourceManager* rm)
     // Game screen and HUD textures
     add_texture_resource(rm, "data/textures/skybox.png");
     add_texture_resource(rm, "data/textures/meter.png");
-    add_texture_resource(rm, "data/textures/selectionBall1.png");
-    add_texture_resource(rm, "data/textures/selectionBall2.png");
-    add_texture_resource(rm, "data/textures/selectionBall3.png");
-    add_texture_resource(rm, "data/textures/bases.png");
-    add_texture_resource(rm, "data/textures/basesMarker.png");
 
     // Ball and stadium textures
     add_texture_resource(rm, "data/textures/pallo.png");

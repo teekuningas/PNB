@@ -108,7 +108,7 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
         menuData->pending_game_setup.team2_batting_order[i] = i;
     }
 
-    if (stateInfo->rules->scoreboard.is_cup_game != 1 || stateInfo->season == NULL) {
+    if (stateInfo->rules->scoreboard.is_season_match != 1 || stateInfo->season == NULL) {
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;
     } else {

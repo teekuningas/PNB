@@ -38,7 +38,7 @@ MenuStage
 update_game_over_menu(const GameConclusion* conclusion, const KeyStates* keyStates, const PointerState* pointer)
 {
     if (any_human_released(keyStates, KEY_2) || ui_button_interact(game_over_continue_rect(), pointer, 1).clicked) {
-        if (conclusion->is_cup_game) {
+        if (conclusion->is_season_match) {
             return MENU_STAGE_SEASON;
         }
         return MENU_STAGE_FRONT;

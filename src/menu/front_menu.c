@@ -76,34 +76,25 @@ static MenuStage activate_front_item(int index)
 void init_front_menu_state(FrontMenuState* state)
 {
     state->pointer = 0;
-    state->rem = FRONT_ITEM_COUNT;
 }
 
 MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
 {
-    if (pointer && pointer->active) {
-        for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
-            UiButtonResult res = ui_button_interact(front_menu_item_rect(i), pointer, 1);
-            if (res.hovered && pointer->moved) {
-                state->pointer = i;
-            }
-            if (res.clicked) {
-                state->pointer = i;
-                return activate_front_item(i);
-            }
-        }
+    UiFocusItem items[FRONT_ITEM_COUNT];
+    for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+        items[i] = (UiFocusItem){front_menu_item_rect(i), 1};
     }
 
-    if (keyStates->released[0][KEY_2]) {
-        return activate_front_item(state->pointer);
-    } else if (state->pointer == FRONT_ITEM_LANGUAGE &&
-               (keyStates->released[0][KEY_LEFT] || keyStates->released[0][KEY_RIGHT])) {
-        i18n_toggle_language();
-    } else if (keyStates->released[0][KEY_DOWN]) {
-        state->pointer = (state->pointer + 1) % state->rem;
-    } else if (keyStates->released[0][KEY_UP]) {
-        state->pointer = (state->pointer - 1 + state->rem) % state->rem;
+    const int clicked = ui_focus_pointer(items, FRONT_ITEM_COUNT, pointer, &state->pointer);
+    if (clicked >= 0) {
+        return activate_front_item(clicked);
     }
+
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.confirm) {
+        return activate_front_item(state->pointer);
+    }
+    state->pointer = ui_focus_neighbor(items, FRONT_ITEM_COUNT, state->pointer, ui_nav_dir(&nav));
     return MENU_STAGE_FRONT;
 }
 

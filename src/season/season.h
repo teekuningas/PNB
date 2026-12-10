@@ -34,6 +34,7 @@ typedef enum {
     SEASON_PRESET_SUPERPESIS = 2, // Authentic: 2x regular season, Top 8 playoffs, Bo5 (3 wins), 4 inn
     SEASON_PRESET_PLAYOFFS = 3, // Knockout-only: no regular season, 8 (or 4/2) clubs, Bo3, 2 inn
     SEASON_PRESET_CUSTOM = 4,
+    SEASON_PRESET_COUNT = 5,
 } SeasonPreset;
 
 typedef enum {

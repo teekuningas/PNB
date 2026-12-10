@@ -66,10 +66,10 @@ int test_front_menu_navigation_and_language_toggle(void)
     KeyStates ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)update_front_menu(&st, &ks, NULL), "Quick Match opens team selection");
 
-    // Step DOWN to Cup/Season (1) and Home-Run Contest (2)
+    // Step DOWN to Season (1) and Home-Run Contest (2)
     ks = release_key(0, KEY_DOWN);
     update_front_menu(&st, &ks, NULL);
-    ASSERT_EQ(1, st.pointer, "DOWN moves to Season/Cup");
+    ASSERT_EQ(1, st.pointer, "DOWN moves to Season");
     ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_SEASON, (int)update_front_menu(&st, &ks, NULL), "Season opens competition menu");
 
@@ -89,35 +89,46 @@ int test_front_menu_navigation_and_language_toggle(void)
     ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_CLUBS, (int)update_front_menu(&st, &ks, NULL), "Clubs opens clubs editor");
 
-    // Step back to 0 and wrap UP -> 7 (Quit)
+    // The menu is a 4 + 2x2 grid navigated spatially: nothing lies above Quick Match, so UP stays put.
     st.pointer = 0;
     ks = release_key(0, KEY_UP);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks, NULL), "UP keeps stage on front menu");
-    ASSERT_EQ(7, st.pointer, "UP wraps to Quit (index 7)");
+    ASSERT_EQ(0, st.pointer, "UP from the top item stays on Quick Match");
+
+    // From Clubs (3): DOWN reaches Controls (4), RIGHT crosses to Help (5), DOWN reaches Quit (7).
+    st.pointer = 3;
+    ks = release_key(0, KEY_DOWN);
+    update_front_menu(&st, &ks, NULL);
+    ASSERT_EQ(4, st.pointer, "DOWN from Clubs lands on Controls");
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(MENU_STAGE_CONTROLS, (int)update_front_menu(&st, &ks, NULL), "Controls opens controls screen");
+    ks = release_key(0, KEY_RIGHT);
+    update_front_menu(&st, &ks, NULL);
+    ASSERT_EQ(5, st.pointer, "RIGHT from Controls crosses to Help");
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(MENU_STAGE_HELP, (int)update_front_menu(&st, &ks, NULL), "Help opens help screen");
+    ks = release_key(0, KEY_DOWN);
+    update_front_menu(&st, &ks, NULL);
+    ASSERT_EQ(7, st.pointer, "DOWN from Help lands on Quit");
     ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_QUIT, (int)update_front_menu(&st, &ks, NULL), "selecting Quit returns MENU_STAGE_QUIT");
 
-    // Step UP to Language (index 6) and toggle with KEY_RIGHT and KEY_2
-    ks = release_key(0, KEY_UP);
+    // LEFT reaches Language (6); Action 1 toggles it both ways.
+    ks = release_key(0, KEY_LEFT);
     update_front_menu(&st, &ks, NULL);
-    ASSERT_EQ(6, st.pointer, "pointer moves to Language");
-    ks = release_key(0, KEY_RIGHT);
+    ASSERT_EQ(6, st.pointer, "LEFT from Quit moves to Language");
+    ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks, NULL), "Language toggle stays on front menu");
-    ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "KEY_RIGHT toggles FI -> EN");
+    ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "KEY_2 toggles FI -> EN");
     ks = release_key(0, KEY_2);
     update_front_menu(&st, &ks, NULL);
     ASSERT_EQ(LANG_FI, (int)i18n_get_language(), "KEY_2 toggles EN -> FI");
 
-    // Step UP to Help (5) and Controls (4)
-    ks = release_key(0, KEY_UP);
+    // Shared screens answer to every human pad: Keyboard 2 / a second gamepad drives the front menu too.
+    st.pointer = 0;
+    ks = release_key(1, KEY_DOWN);
     update_front_menu(&st, &ks, NULL);
-    ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_HELP, (int)update_front_menu(&st, &ks, NULL), "Help opens help screen");
-
-    ks = release_key(0, KEY_UP);
-    update_front_menu(&st, &ks, NULL);
-    ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_CONTROLS, (int)update_front_menu(&st, &ks, NULL), "Controls opens controls screen");
+    ASSERT_EQ(1, st.pointer, "pad 2's DOWN moves the shared front menu");
 
     i18n_set_language(original);
     return TEST_PASSED;
@@ -276,9 +287,9 @@ int test_batting_order_menu_swap_and_routing(void)
 
     // Back from unmarked pre-match batting order routes cleanly:
     //   - Single match -> TEAM_SELECTION
-    //   - Cup match -> CUP
+    //   - Season match -> SEASON
     //   - Team 2 with human Team 1 -> BATTING_ORDER_1
-    //   - Team 2 with AI Team 1 in Cup -> CUP (skips AI auto-advance loop)
+    //   - Team 2 with AI Team 1 in a Season -> SEASON (skips AI auto-advance loop)
     //   - Inter-period on Team 1 -> stays on BATTING_ORDER_1 (cannot back out of an active match)
     ks = release_key(0, KEY_1);
     ASSERT_EQ(
@@ -405,7 +416,7 @@ int test_batting_order_menu_swap_and_routing(void)
         unsigned int rng = 101u;
         memset(&md, 0, sizeof(md));
         ctx->state->change_screen = 0;
-        ctx->state->rules->scoreboard.is_cup_game = 0;
+        ctx->state->rules->scoreboard.is_season_match = 0;
         init_team_selection_state(&md.team_selection, 4, QUICK_MATCH_NORMAL);
         md.team_selection.state = TEAM_SELECTION_STAGE_SIDE_SELECT;
         md.team_selection.side_initialized = 1;
@@ -503,15 +514,15 @@ int test_homerun_contest_game_over_and_help_menus(void)
         }
     }
 
-    // 2. Game-over screen dismissal: normal -> FRONT, cup -> CUP, works from either pad
+    // 2. Game-over screen dismissal: normal -> FRONT, season -> SEASON, works from either pad
     GameConclusion conclusion;
     memset(&conclusion, 0, sizeof(conclusion));
-    conclusion.is_cup_game = 0;
+    conclusion.is_season_match = 0;
     KeyStates ks = release_key(1, KEY_2);
     ASSERT_EQ(
         MENU_STAGE_FRONT, (int)update_game_over_menu(&conclusion, &ks, NULL), "normal game-over returns to front menu"
     );
-    conclusion.is_cup_game = 1;
+    conclusion.is_season_match = 1;
     ks = release_key(0, KEY_2);
     ASSERT_EQ(
         MENU_STAGE_SEASON, (int)update_game_over_menu(&conclusion, &ks, NULL), "season game-over returns to season menu"
@@ -724,6 +735,8 @@ int test_season_menu_state_machines_and_safety(void)
     sm.setup_config.wins_to_advance = 1;
     sm.setup_user_club = 8; // Pataässät
     update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "confirming the club list moves focus on to Start");
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, (int)sm.screen, "Playoffs-only Setup advances to Pick Clubs");
     ASSERT_EQ(1, sm.picked_clubs[8], "user club 8 pre-selected in Pick Clubs");
 
@@ -895,7 +908,7 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     memset(&menu_data, 0, sizeof(menu_data));
     menu_info.mode = MENU_ENTRY_GAME_OVER;
     ctx->state->change_screen = 1;
-    ctx->state->game_conclusion->is_cup_game = 0;
+    ctx->state->game_conclusion->is_season_match = 0;
     ctx->state->game_conclusion->winner = 0;
 
     KeyStates ks = release_key(0, KEY_2);
@@ -943,14 +956,14 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     ctx->state->active_season_match_index = slot.index;
     ctx->state->active_season_club_a = slot.club_a;
     ctx->state->active_season_club_b = slot.club_b;
-    ctx->state->rules->scoreboard.is_cup_game = 1;
+    ctx->state->rules->scoreboard.is_season_match = 1;
     ctx->state->rules->scoreboard.teams[0].value = 1;
     ctx->state->rules->scoreboard.teams[1].value = 2;
     ctx->state->rules->scoreboard.teams[0].control = CONTROL_PLAYER_1;
     ctx->state->rules->scoreboard.teams[1].control = CONTROL_AI;
 
     memset(ctx->state->game_conclusion, 0, sizeof(GameConclusion));
-    ctx->state->game_conclusion->is_cup_game = 1;
+    ctx->state->game_conclusion->is_season_match = 1;
     ctx->state->game_conclusion->winner = 0;
     ctx->state->game_conclusion->final_period = 1;
     ctx->state->game_conclusion->period0_runs[0] = 4;
@@ -1283,15 +1296,15 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
         FrontMenuState fm;
         init_front_menu_state(&fm);
 
-        // Stationary mouse over Season/Cup (index 1: y = 286 + 80 + 33 = 399) must not steal focus when moved=0
+        // Stationary mouse over Season (index 1: y = 286 + 80 + 33 = 399) must not steal focus when moved=0
         PointerState hover_idle = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 0};
         update_front_menu(&fm, &empty, &hover_idle);
         ASSERT_EQ(0, fm.pointer, "stationary mouse does not hijack front menu cursor");
 
-        // Moving mouse over Season/Cup updates focus to 1
+        // Moving mouse over Season updates focus to 1
         PointerState hover_move = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 1};
         update_front_menu(&fm, &empty, &hover_move);
-        ASSERT_EQ(1, fm.pointer, "moving mouse hovers Season/Cup button");
+        ASSERT_EQ(1, fm.pointer, "moving mouse hovers Season button");
 
         // Clicking Language (index 6 -> 2x2 utility row 1, col 0: x = 700..952, y = 710..770) toggles FI -> EN
         PointerState click_lang = make_click(820.0f, 740.0f, POINTER_KIND_TOUCH);
@@ -1568,11 +1581,21 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     RawInputState raw;
     raw_input_clear(&raw);
 
-    // Move focus to P1 Action (KEY_BIND_P1_ACTION = 4) and start rebinding.
-    cm.focus_slot = KEY_BIND_P1_ACTION;
+    // Walk focus from Keyboard 1's Up row down to its Action row, as a player would, and start rebinding.
+    KeyStates down = release_key(0, KEY_DOWN);
+    for (int i = 0; i < KEY_BIND_P1_ACTION; i++) {
+        update_controls_menu(&cm, &down, NULL, &raw);
+    }
     update_controls_menu(&cm, &confirm, NULL, &raw);
     ASSERT_EQ(1, controls_menu_is_capturing(&cm), "confirming slot enters listening state");
     ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "listening on P1 action");
+
+    // A gamepad cannot type a key, so its Action 2 must close the listening row it may have opened.
+    KeyStates pad_back = release_key(1, KEY_1);
+    update_controls_menu(&cm, &pad_back, NULL, &raw);
+    ASSERT_EQ(0, controls_menu_is_capturing(&cm), "a pad's Action 2 cancels listening");
+    update_controls_menu(&cm, &confirm, NULL, &raw);
+    ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "focus stayed on P1 action, listening again");
 
     // Pressing Escape while listening on non-pause slot cancels cleanly without mutating bindings.
     raw_input_push_key(&raw, PHYS_KEY_ESCAPE);
@@ -1589,8 +1612,8 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     ASSERT_EQ(PHYS_KEY_SPACE, key_config_get_active()->pads[0].action, "P1 action rebound to Space");
     ASSERT_EQ(PHYS_KEY_ENTER, key_config_get_active()->pads[1].action, "P2 action auto-swapped to Enter");
 
-    // Click Reset Defaults button (1496..1824, 36..98) -> restores built-in defaults.
-    PointerState click_reset = make_click(1660.0f, 67.0f, POINTER_KIND_MOUSE);
+    // Click Reset Defaults in the keyboard tab's bottom card (1472..1800, 842..908) -> restores built-in defaults.
+    PointerState click_reset = make_click(1636.0f, 875.0f, POINTER_KIND_MOUSE);
     raw_input_clear(&raw);
     update_controls_menu(&cm, &empty, &click_reset, &raw);
     ASSERT_EQ(
@@ -1635,6 +1658,16 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     update_clubs_menu(&cm, ctx->state, &empty, NULL, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Enter commits club rename");
     ASSERT_STR_EQ("Pataässät!", ctx->state->team_data[8].name, "renamed club preserves Nordic UTF-8");
+
+    // A gamepad cannot type, so its Action 2 must close a name field it opened, leaving the name as it was.
+    KeyStates confirm = release_key(0, KEY_2);
+    KeyStates pad_back = release_key(1, KEY_1);
+    raw_input_clear(&raw);
+    update_clubs_menu(&cm, ctx->state, &confirm, NULL, &raw);
+    ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "the click left focus on the name field; Action 1 reopens it");
+    update_clubs_menu(&cm, ctx->state, &pad_back, NULL, &raw);
+    ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "a pad's Action 2 closes the name field");
+    ASSERT_STR_EQ("Pataässät!", ctx->state->team_data[8].name, "cancelling keeps the name");
 
     // 2. Click Wide Stripe pattern pill (idx=3: x=680 + 3*172 = 1196..1356, y=390..440) and swatch #4 (Crimson Red).
     PointerState click_pat = make_click(1260.0f, 415.0f, POINTER_KIND_MOUSE);
@@ -1764,5 +1797,158 @@ int test_multi_controller_routing_kb_gamepad_and_pointer_together(void)
     ASSERT_EQ(0, routed_ks.down[1][KEY_2], "unassigned KB2 Action does NOT leak to Match Pad 1");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// --- Every control a pointer can press is reachable with the arrows ---
+//
+// A breadth-first walk over the four arrows from a screen's opening focus, counting the distinct focus
+// values reached. Each count below is the number of controls the screen draws for the pointer, so a
+// control the arrows cannot reach — a dead end in the layout — turns the count short.
+
+typedef int (*MenuArrowStep)(void* menu_state, void* ctx, int arrow_key);
+
+static int reachable_focus_count(const void* start, size_t size, int start_focus, void* ctx, MenuArrowStep step)
+{
+    enum { MAX_FOCUS = 256 };
+    const int arrows[4] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT};
+    unsigned char seen[MAX_FOCUS] = {0};
+    char* queue = malloc(size * MAX_FOCUS);
+    char* scratch = malloc(size);
+    int head = 0;
+    int tail = 1;
+    int count = 1;
+    memcpy(queue, start, size);
+    seen[start_focus] = 1;
+    while (head < tail) {
+        for (int a = 0; a < 4; a++) {
+            memcpy(scratch, queue + (size_t)head * size, size);
+            const int focus = step(scratch, ctx, arrows[a]);
+            if (focus >= 0 && focus < MAX_FOCUS && !seen[focus]) {
+                seen[focus] = 1;
+                count++;
+                memcpy(queue + (size_t)tail * size, scratch, size);
+                tail++;
+            }
+        }
+        head++;
+    }
+    free(scratch);
+    free(queue);
+    return count;
+}
+
+static int front_arrow_step(void* menu_state, void* ctx, int arrow_key)
+{
+    (void)ctx;
+    FrontMenuState* st = menu_state;
+    KeyStates ks = release_key(0, arrow_key);
+    update_front_menu(st, &ks, NULL);
+    return st->pointer;
+}
+
+static int controls_arrow_step(void* menu_state, void* ctx, int arrow_key)
+{
+    (void)ctx;
+    ControlsMenuState* st = menu_state;
+    KeyStates ks = release_key(0, arrow_key);
+    RawInputState raw;
+    raw_input_clear(&raw);
+    update_controls_menu(st, &ks, NULL, &raw);
+    return st->focus;
+}
+
+static int clubs_arrow_step(void* menu_state, void* ctx, int arrow_key)
+{
+    ClubsMenuState* st = menu_state;
+    KeyStates ks = release_key(0, arrow_key);
+    RawInputState raw;
+    raw_input_clear(&raw);
+    update_clubs_menu(st, (StateInfo*)ctx, &ks, NULL, &raw);
+    return st->focus;
+}
+
+static int season_setup_arrow_step(void* menu_state, void* ctx, int arrow_key)
+{
+    SeasonMenuState* st = menu_state;
+    KeyStates ks = release_key(0, arrow_key);
+    SeasonMatchLaunch out;
+    unsigned int seed = 1u;
+    update_season_menu(st, (StateInfo*)ctx, &ks, NULL, &out, &seed);
+    return st->setup_focus;
+}
+
+static int season_hub_arrow_step(void* menu_state, void* ctx, int arrow_key)
+{
+    SeasonMenuState* st = menu_state;
+    KeyStates ks = release_key(0, arrow_key);
+    SeasonMatchLaunch out;
+    unsigned int seed = 1u;
+    update_season_menu(st, (StateInfo*)ctx, &ks, NULL, &out, &seed);
+    return st->hub_focus;
+}
+
+int test_every_pointer_control_is_reachable_with_arrows(void)
+{
+    const char* prev_home = getenv("HOME");
+    mkdir("/tmp/pnb_test_reachability_home", 0755);
+    setenv("HOME", "/tmp/pnb_test_reachability_home", 1);
+
+    ScenarioContext* ctx = create_scenario();
+    TeamData* orig_td = NULL;
+    int orig_nt = 0;
+    swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
+    ASSERT_EQ(12, ctx->state->num_teams, "the shipped catalog has 12 clubs");
+
+    // Front menu: four modes and the 2x2 utility grid.
+    FrontMenuState front;
+    init_front_menu_state(&front);
+    ASSERT_EQ(8, reachable_focus_count(&front, sizeof(front), front.pointer, NULL, front_arrow_step), "front menu");
+
+    // Controls: three tabs, sixteen pad rows and Pause, and Reset.
+    ControlsMenuState controls;
+    init_controls_menu(&controls);
+    ASSERT_EQ(
+        21, reachable_focus_count(&controls, sizeof(controls), controls.focus, NULL, controls_arrow_step),
+        "controls: tabs, every binding row, and Reset"
+    );
+
+    // Clubs: list, New, Delete, Reset, two tabs; the kit tab's 30 controls; the roster's 12 rows of 13
+    // controls, less the first row's Up and the last row's Down.
+    ClubsMenuState clubs;
+    init_clubs_menu(&clubs, ctx->state->num_teams);
+    ASSERT_EQ(
+        6 + 30 + 12 * 13 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow_step),
+        "clubs editor: every list, kit and roster control"
+    );
+
+    // Season setup: the club list, five presets, the five rule rows (2 + 2 + 3 + 3 + 3), and Start.
+    SeasonMenuState season;
+    init_season_menu(&season, ctx->state);
+    KeyStates confirm = release_key(0, KEY_2);
+    SeasonMatchLaunch out;
+    unsigned int seed = 7u;
+    update_season_menu(&season, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_SETUP, (int)season.screen, "New Season opens Setup");
+    ASSERT_EQ(
+        20, reachable_focus_count(&season, sizeof(season), season.setup_focus, ctx->state, season_setup_arrow_step),
+        "season setup: club list, presets, every rule pill, Start"
+    );
+
+    // Season hub: four tabs, Save, the scrolling stats body, round arrows, stat toggles, and the main action.
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_BALANCED, ctx->state->num_teams);
+    ctx->state->season = season_create(&cfg, ctx->state->team_data, ctx->state->num_teams, NULL, 0, 0, &seed);
+    ASSERT_NOT_NULL(ctx->state->season, "season created");
+    open_season_hub(&season, ctx->state->season);
+    ASSERT_EQ(
+        11, reachable_focus_count(&season, sizeof(season), season.hub_focus, ctx->state, season_hub_arrow_step),
+        "season hub: tabs, Save, body, round and stat toggles, main action"
+    );
+    season_destroy(ctx->state->season);
+    ctx->state->season = NULL;
+
+    restore_synth_catalog(ctx->state, orig_td, orig_nt);
+    cleanup_scenario(ctx);
+    if (prev_home) setenv("HOME", prev_home, 1);
     return TEST_PASSED;
 }

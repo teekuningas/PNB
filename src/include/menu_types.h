@@ -58,6 +58,7 @@ typedef enum {
     MATCHUP_FOCUS_TEAM_1 = 0,
     MATCHUP_FOCUS_TEAM_2 = 1,
     MATCHUP_FOCUS_RULES = 2,
+    MATCHUP_FOCUS_RANDOM = 3,
 } MatchupFocus;
 
 typedef enum {
@@ -142,7 +143,6 @@ typedef struct {
 // State for the main menu screen
 typedef struct {
     int pointer;
-    int rem;
 } FrontMenuState;
 
 // State for the help screen
@@ -151,9 +151,17 @@ typedef struct {
     UiScrollState scroll;
 } HelpMenuState;
 
-// State for the keyboard Controls & input reference screen
+// State for the Controls screen: one tab per kind of controller, keyboard keys rebindable
+typedef enum {
+    CONTROLS_TAB_KEYBOARD = 0,
+    CONTROLS_TAB_GAMEPAD = 1,
+    CONTROLS_TAB_TOUCH = 2,
+    CONTROLS_TAB_COUNT = 3,
+} ControlsTab;
+
 typedef struct {
-    int focus_slot;
+    ControlsTab tab;
+    int focus; // index into the screen's focus table (tabs, the binding rows, Reset)
     int rebinding_slot; // -1 when navigating, or 0..KEY_BIND_SLOT_COUNT-1 while listening for a key
     int saved_flash;
 } ControlsMenuState;
@@ -162,11 +170,9 @@ typedef struct {
 typedef struct {
     int selected_club;
     int active_tab; // 0 = Club & Kit, 1 = Roster (12)
-    int focus_pane; // 0 = club list, 1 = workspace
+    int focus; // index into the editor's focus table (club list, buttons, tabs, the active tab's controls)
     int kit_part; // 0=jersey, 1=stripe, 2=sleeves, 3=pants, 4=panel, 5=helmet
-    int palette_cursor; // 0..17 when navigating palette with keyboard
     int selected_player; // 0..11 on Roster tab
-    int roster_col; // 0=name, 1=speed, 2=power
     int editing_target; // 0=none, 1=club name, 2=player name
     char edit_buf[32];
     int confirm_delete;
@@ -240,11 +246,14 @@ typedef struct {
     SeasonPreset setup_preset;
     SeasonConfig setup_config;
     UiScrollState setup_club_scroll;
+    int setup_focus; // index into the Setup focus table (club list, rule pills, Start)
     unsigned char picked_clubs[MAX_LOADED_TEAMS];
-    int pick_cursor;
+    int pick_cursor; // 0..clubs-1 on a club card, then Random, then Start
+    UiScrollState pick_scroll;
 
     // Tabbed Season Hub
     SeasonHubTab hub_tab;
+    int hub_focus; // index into the Hub focus table (tabs, Save, body, round/stat toggles, main action)
     int schedule_round_view; // Displayed round index (regular 0..N-1)
     int stats_mode; // 0 = Batters (K+T), 1 = Runners (Tuodut)
     UiScrollState hub_scroll;

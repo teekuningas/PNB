@@ -93,7 +93,7 @@ int fixture_parse_args(int argc, char* argv[], FixtureRequest* request)
     return request->enabled;
 }
 
-void fixture_create_cup_final_super_inning(
+void fixture_create_season_final_super_inning(
     GameSetup* gameSetup, int team1, int team2, int team1_control, int team2_control
 )
 {

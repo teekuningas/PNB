@@ -34,7 +34,7 @@ int test_should_period_end_homerun_contest(void);
 // Fixtures (core/fixtures.c; defined in test_runner.c)
 int test_fixture_super_inning_setup(void);
 int test_fixture_homerun_contest_setup(void);
-int test_fixture_cup_final_super_inning_setup(void);
+int test_fixture_season_final_super_inning_setup(void);
 int test_fixture_arg_parsing(void);
 
 // Superpesis Season & Playoffs engine (season/season.c)
@@ -184,5 +184,6 @@ int test_load_obj_formats_and_error_paths(void);
 int test_render_surface_to_virtual_and_scissor_roundtrip(void);
 int test_pointer_latching_drag_slop_and_focus_reset(void);
 int test_ui_button_scroll_list_and_tab_strip(void);
+int test_ui_nav_and_spatial_focus(void);
 
 #endif /* ALL_UNIT_H */

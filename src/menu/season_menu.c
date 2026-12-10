@@ -12,6 +12,34 @@
 #include "ui_draw.h"
 #include "ui_layout.h"
 
+// Focus tables: one entry per control a pointer can press, so arrows and Action 1 reach the same set.
+enum {
+    SETUP_FOCUS_CLUB_LIST = 0,
+    SETUP_FOCUS_PRESET = 1, // five preset pills
+    SETUP_FOCUS_FORMAT = SETUP_FOCUS_PRESET + SEASON_PRESET_COUNT, // full season / playoffs only
+    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2, // 1x / 2x
+    SETUP_FOCUS_PLAYOFF = SETUP_FOCUS_ROUNDS + 2, // 2 / 4 / 8 clubs
+    SETUP_FOCUS_SERIES = SETUP_FOCUS_PLAYOFF + 3, // best of 1 / 3 / 5
+    SETUP_FOCUS_INNINGS = SETUP_FOCUS_SERIES + 3, // 1 / 2 / 4 innings
+    SETUP_FOCUS_START = SETUP_FOCUS_INNINGS + 3,
+    SETUP_FOCUS_COUNT,
+};
+
+enum {
+    HUB_FOCUS_TAB = 0,
+    HUB_FOCUS_TAB_SLOTS = SEASON_HUB_TAB_COUNT,
+    HUB_FOCUS_SAVE = HUB_FOCUS_TAB + HUB_FOCUS_TAB_SLOTS,
+    HUB_FOCUS_BODY,
+    HUB_FOCUS_ROUND_PREV,
+    HUB_FOCUS_ROUND_NEXT,
+    HUB_FOCUS_STATS_BATTERS,
+    HUB_FOCUS_STATS_RUNNERS,
+    HUB_FOCUS_MAIN,
+    HUB_FOCUS_COUNT,
+};
+
+#define HUB_SCROLL_STEP 138.0f // three table rows
+
 // =============================================================================
 // Shared 1920x1080 layout geometry (shared by update & draw so hitboxes never drift)
 // =============================================================================
@@ -100,16 +128,38 @@ static UiRect pick_panel_rect(void)
     return (UiRect){120.0f, 148.0f, 1680.0f, 700.0f};
 }
 
-static UiRect pick_club_card_rect(int idx)
+#define PICK_COLS 3
+#define PICK_CARD_H 74.0f
+#define PICK_GAP_X 18.0f
+#define PICK_GAP_Y 14.0f
+
+static UiRect pick_grid_viewport(void)
 {
     UiRect p = pick_panel_rect();
-    int col = idx % 3;
-    int row = idx / 3;
-    const float gap_x = 18.0f;
-    const float gap_y = 14.0f;
-    const float card_w = (p.w - 56.0f - 2.0f * gap_x) / 3.0f;
-    return (UiRect){p.x + 28.0f + (float)col * (card_w + gap_x), p.y + 28.0f + (float)row * (74.0f + gap_y), card_w,
-                    74.0f};
+    return (UiRect){p.x + 28.0f, p.y + 28.0f, p.w - 56.0f, p.h - 56.0f};
+}
+
+static float pick_grid_content_height(int count)
+{
+    int rows = (count + PICK_COLS - 1) / PICK_COLS;
+    return (rows > 0) ? (float)rows * (PICK_CARD_H + PICK_GAP_Y) - PICK_GAP_Y : 0.0f;
+}
+
+// A club card in the scrollable grid, offset by the grid's scroll.
+static UiRect pick_club_card_rect(int idx, float scroll_y)
+{
+    UiRect vp = pick_grid_viewport();
+    int col = idx % PICK_COLS;
+    int row = idx / PICK_COLS;
+    const float card_w = (vp.w - 24.0f - (PICK_COLS - 1) * PICK_GAP_X) / PICK_COLS;
+    return (UiRect){vp.x + (float)col * (card_w + PICK_GAP_X),
+                    vp.y + (float)row * (PICK_CARD_H + PICK_GAP_Y) - scroll_y, card_w, PICK_CARD_H};
+}
+
+static int pick_card_visible(UiRect card)
+{
+    UiRect vp = pick_grid_viewport();
+    return (card.y >= vp.y - 0.5f && card.y + card.h <= vp.y + vp.h + 0.5f) ? 1 : 0;
 }
 
 static UiRect pick_random_btn_rect(void)
@@ -240,7 +290,9 @@ static void init_picked_clubs(SeasonMenuState* state, int catalog_count, unsigne
     for (int i = 0; i < pool_n && count_picked_clubs(state, catalog_count) < need; i++) {
         state->picked_clubs[pool[i]] = 1;
     }
-    state->pick_cursor = 0;
+    // A full field opens with Start focused (cards first, then Random, then Start).
+    state->pick_cursor = (count_picked_clubs(state, catalog_count) == need) ? cap + 1 : 0;
+    memset(&state->pick_scroll, 0, sizeof(state->pick_scroll));
 }
 
 static const char* playoff_step_name(int step)
@@ -367,6 +419,7 @@ void open_season_hub(SeasonMenuState* state, const Season* season)
         (season->current_round < season->num_regular_rounds) ? season->current_round : (season->num_regular_rounds - 1);
     if (state->schedule_round_view < 0) state->schedule_round_view = 0;
     memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
+    state->hub_focus = HUB_FOCUS_MAIN;
 }
 
 void open_season_podium(SeasonMenuState* state)
@@ -403,13 +456,14 @@ static MenuStage update_entry(
         }
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) {
         return MENU_STAGE_FRONT;
-    } else if (keyStates->released[0][KEY_DOWN]) {
+    } else if (nav.down) {
         state->entry_pointer = (state->entry_pointer + 1) % count;
-    } else if (keyStates->released[0][KEY_UP]) {
+    } else if (nav.up) {
         state->entry_pointer = (state->entry_pointer - 1 + count) % count;
-    } else if (keyStates->released[0][KEY_2]) {
+    } else if (nav.confirm) {
         activate = state->entry_pointer;
     }
 
@@ -421,6 +475,7 @@ static MenuStage update_entry(
             state->setup_user_club = 0;
             state->setup_preset = SEASON_PRESET_BALANCED;
             state->setup_config = season_config_for_preset(SEASON_PRESET_BALANCED, avail);
+            state->setup_focus = SETUP_FOCUS_CLUB_LIST;
             memset(&state->setup_club_scroll, 0, sizeof(state->setup_club_scroll));
             state->screen = SEASON_SCREEN_SETUP;
         } else {
@@ -431,6 +486,85 @@ static MenuStage update_entry(
         }
     }
     return MENU_STAGE_SEASON;
+}
+
+// The chosen club's row, kept inside the list viewport: where the club list sits when it holds focus.
+static UiRect setup_club_focus_rect(const SeasonMenuState* state, const UiScrollListSpec* spec)
+{
+    UiRect row = ui_scroll_list_row_rect(spec, &state->setup_club_scroll, state->setup_user_club);
+    const UiRect vp = spec->viewport;
+    if (row.y < vp.y) row.y = vp.y;
+    if (row.y + row.h > vp.y + vp.h) row.y = vp.y + vp.h - row.h;
+    return row;
+}
+
+static int setup_focus_items(
+    const SeasonMenuState* state, const UiScrollListSpec* spec, int num_teams, UiFocusItem items[SETUP_FOCUS_COUNT]
+)
+{
+    const int regular = state->setup_config.has_regular_season;
+    const int po_vals[3] = {2, 4, 8};
+    items[SETUP_FOCUS_CLUB_LIST] = (UiFocusItem){setup_club_focus_rect(state, spec), 1};
+    for (int i = 0; i < SEASON_PRESET_COUNT; i++) {
+        items[SETUP_FOCUS_PRESET + i] = (UiFocusItem){setup_preset_pill_rect(i), 1};
+    }
+    for (int i = 0; i < 2; i++) {
+        items[SETUP_FOCUS_FORMAT + i] = (UiFocusItem){setup_format_pill_rect(i), 1};
+        items[SETUP_FOCUS_ROUNDS + i] = (UiFocusItem){setup_rounds_pill_rect(i), regular};
+    }
+    for (int i = 0; i < 3; i++) {
+        items[SETUP_FOCUS_PLAYOFF + i] = (UiFocusItem){setup_playoff_clubs_pill_rect(i), num_teams >= po_vals[i]};
+        items[SETUP_FOCUS_SERIES + i] = (UiFocusItem){setup_series_pill_rect(i), 1};
+        items[SETUP_FOCUS_INNINGS + i] = (UiFocusItem){setup_innings_pill_rect(i), 1};
+    }
+    items[SETUP_FOCUS_START] = (UiFocusItem){setup_start_btn_rect(), 1};
+    return SETUP_FOCUS_COUNT;
+}
+
+static void setup_apply_preset(SeasonMenuState* state, SeasonPreset preset, int num_teams)
+{
+    state->setup_preset = preset;
+    if (preset != SEASON_PRESET_CUSTOM) {
+        state->setup_config = season_config_for_preset(preset, num_teams);
+    }
+}
+
+// One setup control acted on — by a click, or by Action 1 on the focused control. Returns 1 to start.
+static int setup_activate(SeasonMenuState* state, int focus, int num_teams)
+{
+    SeasonConfig* cfg = &state->setup_config;
+    const int po_vals[3] = {2, 4, 8};
+    const int inn_vals[3] = {1, 2, 4};
+
+    if (focus == SETUP_FOCUS_CLUB_LIST) {
+        // The club is chosen by moving through the list; confirming it moves on to Start.
+        state->setup_focus = SETUP_FOCUS_START;
+        return 0;
+    }
+    if (focus == SETUP_FOCUS_START) {
+        return 1;
+    }
+    if (focus >= SETUP_FOCUS_PRESET && focus < SETUP_FOCUS_PRESET + SEASON_PRESET_COUNT) {
+        setup_apply_preset(state, (SeasonPreset)(focus - SETUP_FOCUS_PRESET), num_teams);
+        return 0;
+    }
+    if (focus >= SETUP_FOCUS_FORMAT && focus < SETUP_FOCUS_FORMAT + 2) {
+        cfg->has_regular_season = (focus == SETUP_FOCUS_FORMAT) ? 1 : 0;
+    } else if (focus >= SETUP_FOCUS_ROUNDS && focus < SETUP_FOCUS_ROUNDS + 2) {
+        if (!cfg->has_regular_season) return 0;
+        cfg->rounds_multiplier = focus - SETUP_FOCUS_ROUNDS + 1;
+    } else if (focus >= SETUP_FOCUS_PLAYOFF && focus < SETUP_FOCUS_PLAYOFF + 3) {
+        if (num_teams < po_vals[focus - SETUP_FOCUS_PLAYOFF]) return 0;
+        cfg->playoff_teams = po_vals[focus - SETUP_FOCUS_PLAYOFF];
+    } else if (focus >= SETUP_FOCUS_SERIES && focus < SETUP_FOCUS_SERIES + 3) {
+        cfg->wins_to_advance = focus - SETUP_FOCUS_SERIES + 1;
+    } else if (focus >= SETUP_FOCUS_INNINGS && focus < SETUP_FOCUS_INNINGS + 3) {
+        cfg->innings_per_period = inn_vals[focus - SETUP_FOCUS_INNINGS];
+    } else {
+        return 0;
+    }
+    state->setup_preset = SEASON_PRESET_CUSTOM;
+    return 0;
 }
 
 static MenuStage update_setup(
@@ -444,12 +578,17 @@ static MenuStage update_setup(
         return MENU_STAGE_SEASON;
     }
     if (state->setup_user_club >= num_teams) state->setup_user_club = 0;
+    if (state->setup_focus < 0 || state->setup_focus >= SETUP_FOCUS_COUNT) state->setup_focus = SETUP_FOCUS_CLUB_LIST;
 
     UiScrollListSpec spec = setup_club_list_spec(num_teams);
     UiScrollListResult list_res = ui_scroll_list_update(&state->setup_club_scroll, &spec, pointer);
     if (list_res.clicked_index >= 0 && list_res.clicked_index < num_teams) {
         state->setup_user_club = list_res.clicked_index;
+        state->setup_focus = SETUP_FOCUS_CLUB_LIST;
     }
+
+    UiFocusItem items[SETUP_FOCUS_COUNT];
+    setup_focus_items(state, &spec, num_teams, items);
 
     int trigger_start = 0;
     if (pointer && pointer->active) {
@@ -457,83 +596,34 @@ static MenuStage update_setup(
             state->screen = SEASON_SCREEN_ENTRY;
             return MENU_STAGE_SEASON;
         }
-
-        for (int p = 0; p < 5; p++) {
-            if (ui_button_interact(setup_preset_pill_rect(p), pointer, 1).clicked) {
-                state->setup_preset = (SeasonPreset)p;
-                if (p != (int)SEASON_PRESET_CUSTOM) {
-                    state->setup_config = season_config_for_preset((SeasonPreset)p, num_teams);
-                }
-            }
-        }
-
-        if (ui_button_interact(setup_format_pill_rect(0), pointer, 1).clicked) {
-            state->setup_config.has_regular_season = 1;
-            state->setup_preset = SEASON_PRESET_CUSTOM;
-        }
-        if (ui_button_interact(setup_format_pill_rect(1), pointer, 1).clicked) {
-            state->setup_config.has_regular_season = 0;
-            state->setup_preset = SEASON_PRESET_CUSTOM;
-        }
-
-        if (state->setup_config.has_regular_season) {
-            if (ui_button_interact(setup_rounds_pill_rect(0), pointer, 1).clicked) {
-                state->setup_config.rounds_multiplier = 1;
-                state->setup_preset = SEASON_PRESET_CUSTOM;
-            }
-            if (ui_button_interact(setup_rounds_pill_rect(1), pointer, 1).clicked) {
-                state->setup_config.rounds_multiplier = 2;
-                state->setup_preset = SEASON_PRESET_CUSTOM;
-            }
-        }
-
-        const int po_vals[3] = {2, 4, 8};
-        for (int i = 0; i < 3; i++) {
-            if (num_teams >= po_vals[i] && ui_button_interact(setup_playoff_clubs_pill_rect(i), pointer, 1).clicked) {
-                state->setup_config.playoff_teams = po_vals[i];
-                state->setup_preset = SEASON_PRESET_CUSTOM;
-            }
-        }
-
-        for (int i = 0; i < 3; i++) {
-            if (ui_button_interact(setup_series_pill_rect(i), pointer, 1).clicked) {
-                state->setup_config.wins_to_advance = i + 1;
-                state->setup_preset = SEASON_PRESET_CUSTOM;
-            }
-        }
-
-        const int inn_vals[3] = {1, 2, 4};
-        for (int i = 0; i < 3; i++) {
-            if (ui_button_interact(setup_innings_pill_rect(i), pointer, 1).clicked) {
-                state->setup_config.innings_per_period = inn_vals[i];
-                state->setup_preset = SEASON_PRESET_CUSTOM;
-            }
-        }
-
-        if (ui_button_interact(setup_start_btn_rect(), pointer, 1).clicked) {
-            trigger_start = 1;
+        // The list row is the list's own business (above); every other control acts on click.
+        const int clicked = ui_focus_pointer(items + 1, SETUP_FOCUS_COUNT - 1, pointer, NULL);
+        if (clicked >= 0) {
+            state->setup_focus = clicked + 1;
+            trigger_start = setup_activate(state, state->setup_focus, num_teams);
         }
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    const UiNav nav = ui_nav_from_any(keyStates);
+    const UiDir dir = ui_nav_dir(&nav);
+    if (nav.back) {
         state->screen = SEASON_SCREEN_ENTRY;
         return MENU_STAGE_SEASON;
-    } else if (keyStates->released[0][KEY_DOWN]) {
-        state->setup_user_club = (state->setup_user_club + 1) % num_teams;
+    } else if (nav.confirm) {
+        trigger_start = setup_activate(state, state->setup_focus, num_teams);
+    } else if (nav.prev_tab || nav.next_tab) {
+        // The tab keys step through the four ready-made presets from anywhere on the screen.
+        int preset = ((int)state->setup_preset + (nav.next_tab ? 1 : 3)) % SEASON_PRESET_CUSTOM;
+        setup_apply_preset(state, (SeasonPreset)preset, num_teams);
+    } else if (state->setup_focus == SETUP_FOCUS_CLUB_LIST && dir == UI_DIR_DOWN &&
+               state->setup_user_club + 1 < num_teams) {
+        state->setup_user_club++;
         ui_scroll_list_ensure_visible(&state->setup_club_scroll, &spec, state->setup_user_club);
-    } else if (keyStates->released[0][KEY_UP]) {
-        state->setup_user_club = (state->setup_user_club - 1 + num_teams) % num_teams;
+    } else if (state->setup_focus == SETUP_FOCUS_CLUB_LIST && dir == UI_DIR_UP && state->setup_user_club > 0) {
+        state->setup_user_club--;
         ui_scroll_list_ensure_visible(&state->setup_club_scroll, &spec, state->setup_user_club);
-    } else if (keyStates->released[0][KEY_LEFT]) {
-        int prev = ((int)state->setup_preset + 3) % 4;
-        state->setup_preset = (SeasonPreset)prev;
-        state->setup_config = season_config_for_preset(state->setup_preset, num_teams);
-    } else if (keyStates->released[0][KEY_RIGHT]) {
-        int next = ((int)state->setup_preset + 1) % 4;
-        state->setup_preset = (SeasonPreset)next;
-        state->setup_config = season_config_for_preset(state->setup_preset, num_teams);
-    } else if (keyStates->released[0][KEY_2]) {
-        trigger_start = 1;
+    } else {
+        state->setup_focus = ui_focus_neighbor(items, SETUP_FOCUS_COUNT, state->setup_focus, dir);
     }
 
     if (trigger_start) {
@@ -547,61 +637,161 @@ static MenuStage update_setup(
     return MENU_STAGE_SEASON;
 }
 
+static void pick_ensure_visible(SeasonMenuState* state, int count)
+{
+    if (state->pick_cursor < 0 || state->pick_cursor >= count) return;
+    const UiRect vp = pick_grid_viewport();
+    const int row = state->pick_cursor / PICK_COLS;
+    const float top = (float)row * (PICK_CARD_H + PICK_GAP_Y);
+    if (top < state->pick_scroll.scroll_y) {
+        state->pick_scroll.scroll_y = top;
+    } else if (top + PICK_CARD_H > state->pick_scroll.scroll_y + vp.h) {
+        state->pick_scroll.scroll_y = top + PICK_CARD_H - vp.h;
+    }
+}
+
+// Club cards answer to arrows row by row, so cards scrolled out of view stay reachable; at the grid's edge,
+// and from the two buttons, focus moves spatially among what is on screen.
+static void pick_move(SeasonMenuState* state, int count, UiDir dir)
+{
+    const int cur = state->pick_cursor;
+    if (cur < count) {
+        const int col = cur % PICK_COLS;
+        int next = -1;
+        if (dir == UI_DIR_LEFT && col > 0) next = cur - 1;
+        if (dir == UI_DIR_RIGHT && col + 1 < PICK_COLS && cur + 1 < count) next = cur + 1;
+        if (dir == UI_DIR_UP && cur >= PICK_COLS) next = cur - PICK_COLS;
+        if (dir == UI_DIR_DOWN && cur + PICK_COLS < count) next = cur + PICK_COLS;
+        if (next >= 0) {
+            state->pick_cursor = next;
+            pick_ensure_visible(state, count);
+            return;
+        }
+    }
+
+    UiFocusItem items[MAX_LOADED_TEAMS + 2];
+    for (int i = 0; i < count; i++) {
+        UiRect card = pick_club_card_rect(i, state->pick_scroll.scroll_y);
+        items[i] = (UiFocusItem){card, (i == cur) || pick_card_visible(card)};
+    }
+    items[count] = (UiFocusItem){pick_random_btn_rect(), 1};
+    items[count + 1] = (UiFocusItem){pick_start_btn_rect(), 1};
+    state->pick_cursor = ui_focus_neighbor(items, count + 2, cur, dir);
+}
+
+static void pick_toggle_club(SeasonMenuState* state, int club, int count, int need)
+{
+    if (club < 0 || club >= count || club == state->setup_user_club) return;
+    if (state->picked_clubs[club]) {
+        state->picked_clubs[club] = 0;
+    } else if (count_picked_clubs(state, count) < need) {
+        state->picked_clubs[club] = 1;
+        if (count_picked_clubs(state, count) == need) {
+            state->pick_cursor = count + 1; // the field is full: Start is the natural next step
+        }
+    }
+}
+
 static MenuStage update_pick_clubs(
     SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
     unsigned int* rng_seed
 )
 {
     int count = stateInfo->num_teams;
-    if (count > 21) count = 21; // Grid displays up to 21 clubs cleanly on screen.
-    int need = state->setup_config.playoff_teams;
-    int picked = count_picked_clubs(state, stateInfo->num_teams);
+    if (count > MAX_LOADED_TEAMS) count = MAX_LOADED_TEAMS;
+    const int need = state->setup_config.playoff_teams;
+    const int random_id = count;
+    const int start_id = count + 1;
+    if (state->pick_cursor < 0 || state->pick_cursor > start_id) state->pick_cursor = 0;
 
+    const UiRect vp = pick_grid_viewport();
+    ui_scroll_pane_update(&state->pick_scroll, vp, pick_grid_content_height(count), 16.0f, pointer);
+
+    int activate = -1;
     if (pointer && pointer->active) {
         if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
             state->screen = SEASON_SCREEN_SETUP;
             return MENU_STAGE_SEASON;
         }
-        if (ui_button_interact(pick_random_btn_rect(), pointer, 1).clicked) {
-            init_picked_clubs(state, stateInfo->num_teams, rng_seed);
-            return MENU_STAGE_SEASON;
-        }
-        if (picked == need && ui_button_interact(pick_start_btn_rect(), pointer, 1).clicked) {
-            launch_new_season(state, stateInfo, 1, rng_seed);
-            return MENU_STAGE_SEASON;
-        }
-        for (int i = 0; i < count; i++) {
-            UiButtonResult r = ui_button_interact(pick_club_card_rect(i), pointer, i != state->setup_user_club);
-            if (r.hovered && pointer->moved) state->pick_cursor = i;
-            if (r.clicked && i != state->setup_user_club) {
-                if (state->picked_clubs[i]) {
-                    state->picked_clubs[i] = 0;
-                } else if (picked < need) {
-                    state->picked_clubs[i] = 1;
-                }
-                return MENU_STAGE_SEASON;
+        UiButtonResult rnd = ui_button_interact(pick_random_btn_rect(), pointer, 1);
+        UiButtonResult start = ui_button_interact(pick_start_btn_rect(), pointer, 1);
+        if (rnd.hovered && pointer->moved) state->pick_cursor = random_id;
+        if (start.hovered && pointer->moved) state->pick_cursor = start_id;
+        if (rnd.clicked) activate = random_id;
+        if (start.clicked) activate = start_id;
+        if (!state->pick_scroll.thumb_drag && ui_rect_contains(vp, pointer->x, pointer->y)) {
+            for (int i = 0; i < count; i++) {
+                UiRect card = pick_club_card_rect(i, state->pick_scroll.scroll_y);
+                UiButtonResult r = ui_button_interact(card, pointer, i != state->setup_user_club);
+                if (r.hovered && pointer->moved) state->pick_cursor = i;
+                if (r.clicked) activate = i;
             }
         }
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) {
         state->screen = SEASON_SCREEN_SETUP;
-    } else if (keyStates->released[0][KEY_RIGHT]) {
-        state->pick_cursor = (state->pick_cursor + 1) % count;
-    } else if (keyStates->released[0][KEY_LEFT]) {
-        state->pick_cursor = (state->pick_cursor - 1 + count) % count;
-    } else if (keyStates->released[0][KEY_DOWN]) {
-        state->pick_cursor = (state->pick_cursor + 3) % count;
-    } else if (keyStates->released[0][KEY_UP]) {
-        state->pick_cursor = (state->pick_cursor - 3 + count) % count;
-    } else if (keyStates->released[0][KEY_2]) {
-        if (picked == need) {
+        return MENU_STAGE_SEASON;
+    } else if (nav.confirm) {
+        activate = state->pick_cursor;
+    } else {
+        pick_move(state, count, ui_nav_dir(&nav));
+    }
+
+    if (activate == random_id) {
+        init_picked_clubs(state, count, rng_seed);
+        state->pick_cursor = random_id;
+    } else if (activate == start_id) {
+        if (count_picked_clubs(state, count) == need) {
             launch_new_season(state, stateInfo, 1, rng_seed);
-        } else if (state->pick_cursor != state->setup_user_club) {
-            state->picked_clubs[state->pick_cursor] = state->picked_clubs[state->pick_cursor] ? 0 : 1;
         }
+    } else if (activate >= 0) {
+        state->pick_cursor = activate;
+        pick_toggle_club(state, activate, count, need);
     }
     return MENU_STAGE_SEASON;
+}
+
+static UiRect hub_body_viewport(void)
+{
+    UiRect card = hub_card_rect();
+    return (UiRect){card.x + 20.0f, card.y + 84.0f, card.w - 40.0f, card.h - 104.0f};
+}
+
+// Height of the scrolling body on the tabs that scroll (standings, stats); 0 on the others.
+static float hub_body_content_height(const SeasonMenuState* state, const Season* season)
+{
+    if (state->hub_tab == SEASON_HUB_TAB_STANDINGS) return (float)season->num_clubs * 46.0f + 16.0f;
+    if (state->hub_tab == SEASON_HUB_TAB_STATS) return 20.0f * 46.0f + 16.0f;
+    return 0.0f;
+}
+
+static int hub_focus_items(const SeasonMenuState* state, const Season* season, UiFocusItem items[HUB_FOCUS_COUNT])
+{
+    const int has_reg = season->config.has_regular_season;
+    const UiTabStripSpec tabs = hub_tab_spec(has_reg);
+    const UiRect body = hub_body_viewport();
+    for (int i = 0; i < HUB_FOCUS_TAB_SLOTS; i++) {
+        items[HUB_FOCUS_TAB + i] = (UiFocusItem){ui_tab_strip_item_rect(&tabs, i), i < tabs.count};
+    }
+    const int schedule = (state->hub_tab == SEASON_HUB_TAB_SCHEDULE && has_reg && season->num_regular_rounds > 0);
+    const int stats = (state->hub_tab == SEASON_HUB_TAB_STATS);
+    items[HUB_FOCUS_SAVE] = (UiFocusItem){hub_save_btn_rect(), 1};
+    items[HUB_FOCUS_BODY] =
+        (UiFocusItem){body, ui_scroll_max_offset(hub_body_content_height(state, season), body.h) > 0.0f};
+    items[HUB_FOCUS_ROUND_PREV] = (UiFocusItem){hub_sched_prev_rect(), schedule};
+    items[HUB_FOCUS_ROUND_NEXT] = (UiFocusItem){hub_sched_next_rect(), schedule};
+    items[HUB_FOCUS_STATS_BATTERS] = (UiFocusItem){hub_stats_toggle_rect(0), stats};
+    items[HUB_FOCUS_STATS_RUNNERS] = (UiFocusItem){hub_stats_toggle_rect(1), stats};
+    items[HUB_FOCUS_MAIN] = (UiFocusItem){hub_cta_btn_rect(), 1};
+    return HUB_FOCUS_COUNT;
+}
+
+static void hub_select_tab(SeasonMenuState* state, int has_reg, int visible_index)
+{
+    state->hub_tab = (SeasonHubTab)hub_visible_tab_to_enum(has_reg, visible_index);
+    memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
 }
 
 static MenuStage update_hub(
@@ -616,128 +806,112 @@ static MenuStage update_hub(
     }
 
     const int has_reg = season->config.has_regular_season;
-    UiTabStripSpec tabs = hub_tab_spec(has_reg);
+    const UiTabStripSpec tabs = hub_tab_spec(has_reg);
+    if (state->hub_focus < 0 || state->hub_focus >= HUB_FOCUS_COUNT) state->hub_focus = HUB_FOCUS_MAIN;
 
     // Scrollable standings/stats viewport inside the main hub card.
-    UiRect card = hub_card_rect();
-    UiRect scroll_vp = {card.x + 20.0f, card.y + 84.0f, card.w - 40.0f, card.h - 104.0f};
-    if (state->hub_tab == SEASON_HUB_TAB_STANDINGS) {
-        float ch = (float)season->num_clubs * 46.0f + 16.0f;
-        ui_scroll_pane_update(&state->hub_scroll, scroll_vp, ch, 16.0f, pointer);
-    } else if (state->hub_tab == SEASON_HUB_TAB_STATS) {
-        float ch = 20.0f * 46.0f + 16.0f;
-        ui_scroll_pane_update(&state->hub_scroll, scroll_vp, ch, 16.0f, pointer);
+    const UiRect body = hub_body_viewport();
+    const float body_h = hub_body_content_height(state, season);
+    if (body_h > 0.0f) {
+        ui_scroll_pane_update(&state->hub_scroll, body, body_h, 16.0f, pointer);
     }
 
-    int trigger_cta = 0;
+    UiFocusItem items[HUB_FOCUS_COUNT];
+    hub_focus_items(state, season, items);
+
+    int activate = -1;
     if (pointer && pointer->active) {
         if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
             return MENU_STAGE_FRONT;
         }
-        if (ui_button_interact(hub_save_btn_rect(), pointer, 1).clicked) {
-            scan_season_save_slots(state);
-            state->slot_pointer = 0;
-            state->save_failed = 0;
-            state->screen = SEASON_SCREEN_SAVE;
-            return MENU_STAGE_SEASON;
-        }
-        int clicked_tab = ui_tab_strip_update(&tabs, pointer);
-        if (clicked_tab >= 0 && clicked_tab < tabs.count) {
-            state->hub_tab = (SeasonHubTab)hub_visible_tab_to_enum(has_reg, clicked_tab);
-            memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
-            return MENU_STAGE_SEASON;
-        }
-
-        if (state->hub_tab == SEASON_HUB_TAB_SCHEDULE && has_reg && season->num_regular_rounds > 0) {
-            if (state->schedule_round_view > 0 && ui_button_interact(hub_sched_prev_rect(), pointer, 1).clicked) {
-                state->schedule_round_view--;
-                return MENU_STAGE_SEASON;
-            }
-            if (state->schedule_round_view + 1 < season->num_regular_rounds &&
-                ui_button_interact(hub_sched_next_rect(), pointer, 1).clicked) {
-                state->schedule_round_view++;
-                return MENU_STAGE_SEASON;
-            }
-        }
-        if (state->hub_tab == SEASON_HUB_TAB_STATS) {
-            if (ui_button_interact(hub_stats_toggle_rect(0), pointer, 1).clicked) {
-                state->stats_mode = 0;
-                memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
-                return MENU_STAGE_SEASON;
-            }
-            if (ui_button_interact(hub_stats_toggle_rect(1), pointer, 1).clicked) {
-                state->stats_mode = 1;
-                memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
-                return MENU_STAGE_SEASON;
-            }
-        }
-
-        if (ui_button_interact(hub_cta_btn_rect(), pointer, 1).clicked) {
-            trigger_cta = 1;
-        }
+        UiFocusItem clickable[HUB_FOCUS_COUNT];
+        memcpy(clickable, items, sizeof(clickable));
+        clickable[HUB_FOCUS_BODY].enabled = 0; // the body scrolls under the pointer; it is not a button
+        activate = ui_focus_pointer(clickable, HUB_FOCUS_COUNT, pointer, NULL);
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    const UiNav nav = ui_nav_from_any(keyStates);
+    const UiDir dir = ui_nav_dir(&nav);
+    if (nav.back) {
         return MENU_STAGE_FRONT;
-    } else if (keyStates->released[0][KEY_LEFT]) {
+    } else if (nav.confirm) {
+        activate = state->hub_focus;
+    } else if (nav.prev_tab || nav.next_tab) {
         int cur = hub_enum_to_visible_tab(has_reg, state->hub_tab);
-        int prev = (cur - 1 + tabs.count) % tabs.count;
-        state->hub_tab = (SeasonHubTab)hub_visible_tab_to_enum(has_reg, prev);
-        memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
-    } else if (keyStates->released[0][KEY_RIGHT]) {
-        int cur = hub_enum_to_visible_tab(has_reg, state->hub_tab);
-        int next = (cur + 1) % tabs.count;
-        state->hub_tab = (SeasonHubTab)hub_visible_tab_to_enum(has_reg, next);
-        memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
-    } else if (keyStates->released[0][KEY_UP]) {
-        if (state->hub_tab == SEASON_HUB_TAB_SCHEDULE && state->schedule_round_view > 0) {
-            state->schedule_round_view--;
-        } else if (state->hub_tab == SEASON_HUB_TAB_STATS) {
-            state->stats_mode = 1 - state->stats_mode;
-        }
-    } else if (keyStates->released[0][KEY_DOWN]) {
-        if (state->hub_tab == SEASON_HUB_TAB_SCHEDULE && state->schedule_round_view + 1 < season->num_regular_rounds) {
-            state->schedule_round_view++;
-        } else if (state->hub_tab == SEASON_HUB_TAB_STATS) {
-            state->stats_mode = 1 - state->stats_mode;
-        }
-    } else if (keyStates->released[0][KEY_2]) {
-        trigger_cta = 1;
-    }
-
-    if (trigger_cta) {
-        if (season_is_finished(season)) {
-            open_season_podium(state);
-            return MENU_STAGE_SEASON;
-        }
-
-        SeasonScheduledSlot user_slot;
-        if (season_find_user_match_today(season, &user_slot)) {
-            int user_is_a = (user_slot.club_a == season->user_club);
-            out_launch->team1 = user_slot.club_a;
-            out_launch->team2 = user_slot.club_b;
-            out_launch->team1_control = user_is_a ? CONTROL_PLAYER_1 : CONTROL_AI;
-            out_launch->team2_control = user_is_a ? CONTROL_AI : CONTROL_PLAYER_1;
-            out_launch->innings = season->config.innings_per_period;
-
-            stateInfo->active_season_is_playoff = user_slot.is_playoff;
-            stateInfo->active_season_match_index = user_slot.index;
-            stateInfo->active_season_club_a = user_slot.club_a;
-            stateInfo->active_season_club_b = user_slot.club_b;
-            return MENU_STAGE_BATTING_ORDER_1;
-        }
-
-        // User has a bye or was eliminated -> simulate today's matches and stay on Hub (or Podium if done!).
-        season_finish_day(season, rng_seed);
-        if (season_is_finished(season)) {
-            open_season_podium(state);
-        } else if (season->phase == SEASON_PHASE_REGULAR && season->current_round < season->num_regular_rounds) {
-            state->schedule_round_view = season->current_round;
-        } else if (season->phase == SEASON_PHASE_PLAYOFFS) {
-            state->hub_tab = SEASON_HUB_TAB_PLAYOFFS;
+        hub_select_tab(state, has_reg, (cur + (nav.next_tab ? 1 : tabs.count - 1)) % tabs.count);
+    } else if (state->hub_focus == HUB_FOCUS_BODY &&
+               ui_scroll_pane_step(&state->hub_scroll, body.h, body_h, dir, HUB_SCROLL_STEP)) {
+        // The body scrolled; focus leaves it only once it reaches its edge.
+    } else if (dir != UI_DIR_NONE) {
+        state->hub_focus = ui_focus_neighbor(items, HUB_FOCUS_COUNT, state->hub_focus, dir);
+        // A tab shows itself as soon as focus lands on it.
+        if (state->hub_focus < HUB_FOCUS_TAB + tabs.count) {
+            hub_select_tab(state, has_reg, state->hub_focus - HUB_FOCUS_TAB);
         }
     }
 
+    if (activate >= HUB_FOCUS_TAB && activate < HUB_FOCUS_TAB + tabs.count) {
+        state->hub_focus = activate;
+        hub_select_tab(state, has_reg, activate - HUB_FOCUS_TAB);
+        return MENU_STAGE_SEASON;
+    }
+    switch (activate) {
+    case HUB_FOCUS_SAVE:
+        scan_season_save_slots(state);
+        state->slot_pointer = 0;
+        state->save_failed = 0;
+        state->screen = SEASON_SCREEN_SAVE;
+        return MENU_STAGE_SEASON;
+    case HUB_FOCUS_ROUND_PREV:
+        state->hub_focus = activate;
+        if (state->schedule_round_view > 0) state->schedule_round_view--;
+        return MENU_STAGE_SEASON;
+    case HUB_FOCUS_ROUND_NEXT:
+        state->hub_focus = activate;
+        if (state->schedule_round_view + 1 < season->num_regular_rounds) state->schedule_round_view++;
+        return MENU_STAGE_SEASON;
+    case HUB_FOCUS_STATS_BATTERS:
+    case HUB_FOCUS_STATS_RUNNERS:
+        state->hub_focus = activate;
+        state->stats_mode = (activate == HUB_FOCUS_STATS_RUNNERS) ? 1 : 0;
+        memset(&state->hub_scroll, 0, sizeof(state->hub_scroll));
+        return MENU_STAGE_SEASON;
+    case HUB_FOCUS_MAIN:
+        break;
+    default:
+        return MENU_STAGE_SEASON;
+    }
+
+    if (season_is_finished(season)) {
+        open_season_podium(state);
+        return MENU_STAGE_SEASON;
+    }
+
+    SeasonScheduledSlot user_slot;
+    if (season_find_user_match_today(season, &user_slot)) {
+        int user_is_a = (user_slot.club_a == season->user_club);
+        out_launch->team1 = user_slot.club_a;
+        out_launch->team2 = user_slot.club_b;
+        out_launch->team1_control = user_is_a ? CONTROL_PLAYER_1 : CONTROL_AI;
+        out_launch->team2_control = user_is_a ? CONTROL_AI : CONTROL_PLAYER_1;
+        out_launch->innings = season->config.innings_per_period;
+
+        stateInfo->active_season_is_playoff = user_slot.is_playoff;
+        stateInfo->active_season_match_index = user_slot.index;
+        stateInfo->active_season_club_a = user_slot.club_a;
+        stateInfo->active_season_club_b = user_slot.club_b;
+        return MENU_STAGE_BATTING_ORDER_1;
+    }
+
+    // User has a bye or was eliminated -> simulate today's matches and stay on Hub (or Podium if done!).
+    season_finish_day(season, rng_seed);
+    if (season_is_finished(season)) {
+        open_season_podium(state);
+    } else if (season->phase == SEASON_PHASE_REGULAR && season->current_round < season->num_regular_rounds) {
+        state->schedule_round_view = season->current_round;
+    } else if (season->phase == SEASON_PHASE_PLAYOFFS) {
+        state->hub_tab = SEASON_HUB_TAB_PLAYOFFS;
+    }
     return MENU_STAGE_SEASON;
 }
 
@@ -749,8 +923,8 @@ update_podium(SeasonMenuState* state, const Season* season, const KeyStates* key
         state->credits_scroll_x = (float)VIRTUAL_WIDTH;
     }
 
-    if (keyStates->released[0][KEY_1] || keyStates->released[0][KEY_2] ||
-        ui_button_interact(podium_continue_rect(), pointer, 1).clicked ||
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back || nav.confirm || ui_button_interact(podium_continue_rect(), pointer, 1).clicked ||
         ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
         open_season_hub(state, season);
     }
@@ -783,14 +957,15 @@ update_load_save(SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* 
         }
     }
 
-    if (keyStates->released[0][KEY_1]) {
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) {
         state->screen = (is_save && stateInfo->season) ? SEASON_SCREEN_HUB : SEASON_SCREEN_ENTRY;
         return MENU_STAGE_SEASON;
-    } else if (keyStates->released[0][KEY_DOWN]) {
+    } else if (nav.down) {
         state->slot_pointer = (state->slot_pointer + 1) % 5;
-    } else if (keyStates->released[0][KEY_UP]) {
+    } else if (nav.up) {
         state->slot_pointer = (state->slot_pointer + 4) % 5;
-    } else if (keyStates->released[0][KEY_2]) {
+    } else if (nav.confirm) {
         activate = state->slot_pointer;
     }
 
@@ -873,6 +1048,9 @@ static void draw_setup(
     if (catalog && catalog_count > 0) {
         UiScrollListSpec spec = setup_club_list_spec(catalog_count);
         ui_draw_team_list(&spec, &state->setup_club_scroll, catalog, state->setup_user_club, pointer, rs);
+        if (state->setup_focus == SETUP_FOCUS_CLUB_LIST) {
+            ui_draw_focus_ring(setup_club_focus_rect(state, &spec));
+        }
         int idx = (state->setup_user_club >= 0 && state->setup_user_club < catalog_count) ? state->setup_user_club : 0;
         ui_draw_team_scout_card(setup_scout_rect(), &catalog[idx]);
     }
@@ -887,7 +1065,10 @@ static void draw_setup(
     };
     for (int p = 0; p < 5; p++) {
         UiButtonStyle st = ((int)state->setup_preset == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(setup_preset_pill_rect(p), i18n_get(preset_labels[p]), 26.0f, st, 0, 1, pointer);
+        ui_draw_button(
+            setup_preset_pill_rect(p), i18n_get(preset_labels[p]), 26.0f, st,
+            state->setup_focus == SETUP_FOCUS_PRESET + p, 1, pointer
+        );
     }
 
     render_draw_rect_2d(rp.x + 28.0f, rp.y + 112.0f, rp.w - 56.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
@@ -896,22 +1077,23 @@ static void draw_setup(
     draw_text_2d(i18n_get(STR_SEASON_FORMAT_LABEL), rp.x + 28.0f, rp.y + 156.0f, 30.0f, TEXT_ALIGN_LEFT);
     ui_draw_button(
         setup_format_pill_rect(0), i18n_get(STR_SEASON_FMT_FULL), 26.0f,
-        cfg->has_regular_season ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, 0, 1, pointer
+        cfg->has_regular_season ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->setup_focus == SETUP_FOCUS_FORMAT, 1, pointer
     );
     ui_draw_button(
         setup_format_pill_rect(1), i18n_get(STR_SEASON_FMT_PLAYOFFS), 26.0f,
-        !cfg->has_regular_season ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, 0, 1, pointer
+        !cfg->has_regular_season ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->setup_focus == SETUP_FOCUS_FORMAT + 1, 1,
+        pointer
     );
 
     if (cfg->has_regular_season) {
         draw_text_2d(i18n_get(STR_SEASON_ROUNDS_LABEL), rp.x + 28.0f, rp.y + 246.0f, 30.0f, TEXT_ALIGN_LEFT);
         ui_draw_button(
-            setup_rounds_pill_rect(0), "1x", 28.0f, (cfg->rounds_multiplier == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, 0,
-            1, pointer
+            setup_rounds_pill_rect(0), "1x", 28.0f, (cfg->rounds_multiplier == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+            state->setup_focus == SETUP_FOCUS_ROUNDS, 1, pointer
         );
         ui_draw_button(
-            setup_rounds_pill_rect(1), "2x", 28.0f, (cfg->rounds_multiplier == 2) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, 0,
-            1, pointer
+            setup_rounds_pill_rect(1), "2x", 28.0f, (cfg->rounds_multiplier == 2) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+            state->setup_focus == SETUP_FOCUS_ROUNDS + 1, 1, pointer
         );
     }
 
@@ -921,14 +1103,20 @@ static void draw_setup(
     for (int i = 0; i < 3; i++) {
         int en = (catalog_count >= po_vals[i]);
         UiButtonStyle st = (cfg->playoff_teams == po_vals[i]) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(setup_playoff_clubs_pill_rect(i), po_strs[i], 28.0f, st, 0, en, pointer);
+        ui_draw_button(
+            setup_playoff_clubs_pill_rect(i), po_strs[i], 28.0f, st, state->setup_focus == SETUP_FOCUS_PLAYOFF + i, en,
+            pointer
+        );
     }
 
     draw_text_2d(i18n_get(STR_SEASON_SERIES_LABEL), rp.x + 28.0f, rp.y + 426.0f, 30.0f, TEXT_ALIGN_LEFT);
     const StringId bo_strs[3] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
     for (int i = 0; i < 3; i++) {
         UiButtonStyle st = (cfg->wins_to_advance == i + 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(setup_series_pill_rect(i), i18n_get(bo_strs[i]), 26.0f, st, 0, 1, pointer);
+        ui_draw_button(
+            setup_series_pill_rect(i), i18n_get(bo_strs[i]), 26.0f, st, state->setup_focus == SETUP_FOCUS_SERIES + i, 1,
+            pointer
+        );
     }
 
     draw_text_2d(i18n_get(STR_INNINGS_PER_PERIOD), rp.x + 28.0f, rp.y + 516.0f, 30.0f, TEXT_ALIGN_LEFT);
@@ -936,7 +1124,10 @@ static void draw_setup(
     const char* inn_strs[3] = {"1", "2", "4"};
     for (int i = 0; i < 3; i++) {
         UiButtonStyle st = (cfg->innings_per_period == inn_vals[i]) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(setup_innings_pill_rect(i), inn_strs[i], 28.0f, st, 0, 1, pointer);
+        ui_draw_button(
+            setup_innings_pill_rect(i), inn_strs[i], 28.0f, st, state->setup_focus == SETUP_FOCUS_INNINGS + i, 1,
+            pointer
+        );
     }
 
     // Concise live summary card
@@ -961,11 +1152,15 @@ static void draw_setup(
 
     const char* cta = (!cfg->has_regular_season && catalog_count > cfg->playoff_teams) ? i18n_get(STR_SEASON_PICK_CLUBS)
                                                                                        : i18n_get(STR_SEASON_START);
-    ui_draw_button(setup_start_btn_rect(), cta, 34.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+    ui_draw_button(
+        setup_start_btn_rect(), cta, 34.0f, UI_BTN_PRIMARY, state->setup_focus == SETUP_FOCUS_START, 1, pointer
+    );
 }
 
-static void
-draw_pick_clubs(const SeasonMenuState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer)
+static void draw_pick_clubs(
+    const SeasonMenuState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
+    const RenderState* rs
+)
 {
     ui_draw_back_button(pointer);
     draw_text_2d(i18n_get(STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, 58.0f, TEXT_ALIGN_CENTER);
@@ -977,9 +1172,13 @@ draw_pick_clubs(const SeasonMenuState* state, const TeamData* catalog, int catal
     draw_text_2d(count_buf, VIRTUAL_WIDTH * 0.5f, 102.0f, 28.0f, TEXT_ALIGN_CENTER);
 
     ui_draw_panel(pick_panel_rect());
-    int show = (catalog_count > 21) ? 21 : catalog_count;
-    for (int i = 0; i < show; i++) {
-        UiRect r = pick_club_card_rect(i);
+    const int count = (catalog_count > MAX_LOADED_TEAMS) ? MAX_LOADED_TEAMS : catalog_count;
+    const UiRect vp = pick_grid_viewport();
+    const float content_h = pick_grid_content_height(count);
+    render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
+    for (int i = 0; i < count; i++) {
+        UiRect r = pick_club_card_rect(i, state->pick_scroll.scroll_y);
+        if (r.y + r.h < vp.y || r.y > vp.y + vp.h) continue;
         UiButtonResult st = ui_button_interact(r, pointer, i != state->setup_user_club);
         int is_picked = state->picked_clubs[i] ? 1 : 0;
         int is_user = (i == state->setup_user_club);
@@ -999,11 +1198,16 @@ draw_pick_clubs(const SeasonMenuState* state, const TeamData* catalog, int catal
             print_text_2d_rgba(tag, (unsigned int)strlen(tag), r.x + r.w - 58.0f, r.y + 22.0f, 26.0f, tr, tg, tb, 0.9f);
         }
     }
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(vp, content_h, 16.0f, &state->pick_scroll, pointer);
 
-    ui_draw_button(pick_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), 30.0f, UI_BTN_SUBTLE, 0, 1, pointer);
     ui_draw_button(
-        pick_start_btn_rect(), i18n_get(STR_SEASON_START), 34.0f, UI_BTN_PRIMARY, picked == need, picked == need,
+        pick_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), 30.0f, UI_BTN_SUBTLE, state->pick_cursor == count, 1,
         pointer
+    );
+    ui_draw_button(
+        pick_start_btn_rect(), i18n_get(STR_SEASON_START), 34.0f, UI_BTN_PRIMARY, state->pick_cursor == count + 1,
+        picked == need, pointer
     );
 }
 
@@ -1164,10 +1368,13 @@ static void draw_hub_schedule(const SeasonMenuState* state, const Season* season
     if (rnd < 0) rnd = 0;
     if (rnd >= season->num_regular_rounds) rnd = season->num_regular_rounds - 1;
 
-    ui_draw_button(hub_sched_prev_rect(), i18n_get(STR_UI_PREV), 26.0f, UI_BTN_SUBTLE, 0, rnd > 0, pointer);
     ui_draw_button(
-        hub_sched_next_rect(), i18n_get(STR_UI_NEXT), 26.0f, UI_BTN_SUBTLE, 0, rnd + 1 < season->num_regular_rounds,
-        pointer
+        hub_sched_prev_rect(), i18n_get(STR_UI_PREV), 26.0f, UI_BTN_SUBTLE, state->hub_focus == HUB_FOCUS_ROUND_PREV,
+        rnd > 0, pointer
+    );
+    ui_draw_button(
+        hub_sched_next_rect(), i18n_get(STR_UI_NEXT), 26.0f, UI_BTN_SUBTLE, state->hub_focus == HUB_FOCUS_ROUND_NEXT,
+        rnd + 1 < season->num_regular_rounds, pointer
     );
 
     char title[64];
@@ -1413,11 +1620,13 @@ draw_hub_stats(const SeasonMenuState* state, const Season* season, const RenderS
     UiRect c = hub_card_rect();
     ui_draw_button(
         hub_stats_toggle_rect(0), i18n_get(STR_SEASON_STATS_BATTERS), 25.0f,
-        (state->stats_mode == 0) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, 0, 1, pointer
+        (state->stats_mode == 0) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->hub_focus == HUB_FOCUS_STATS_BATTERS, 1,
+        pointer
     );
     ui_draw_button(
         hub_stats_toggle_rect(1), i18n_get(STR_SEASON_STATS_RUNNERS), 25.0f,
-        (state->stats_mode == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, 0, 1, pointer
+        (state->stats_mode == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->hub_focus == HUB_FOCUS_STATS_RUNNERS, 1,
+        pointer
     );
 
     SeasonLeaderboardEntry entries[20];
@@ -1489,7 +1698,10 @@ static void
 draw_hub(const SeasonMenuState* state, const Season* season, const PointerState* pointer, const RenderState* rs)
 {
     ui_draw_back_button(pointer);
-    ui_draw_button(hub_save_btn_rect(), i18n_get(STR_SEASON_SAVE), 28.0f, UI_BTN_SUBTLE, 0, 1, pointer);
+    ui_draw_button(
+        hub_save_btn_rect(), i18n_get(STR_SEASON_SAVE), 28.0f, UI_BTN_SUBTLE, state->hub_focus == HUB_FOCUS_SAVE, 1,
+        pointer
+    );
 
     const int has_reg = season->config.has_regular_season;
     UiTabStripSpec tabs = hub_tab_spec(has_reg);
@@ -1506,7 +1718,7 @@ draw_hub(const SeasonMenuState* state, const Season* season, const PointerState*
     };
     ui_draw_tab_strip(
         &tabs, has_reg ? tab_labels_full : tab_labels_po, hub_enum_to_visible_tab(has_reg, state->hub_tab), 27.0f,
-        pointer
+        state->hub_focus < HUB_FOCUS_TAB + tabs.count, pointer
     );
 
     ui_draw_panel(hub_card_rect());
@@ -1525,6 +1737,10 @@ draw_hub(const SeasonMenuState* state, const Season* season, const PointerState*
         draw_hub_stats(state, season, rs, pointer);
         break;
     }
+    if (state->hub_focus == HUB_FOCUS_BODY) {
+        ui_draw_focus_ring(hub_body_viewport());
+    }
+    const int main_focused = (state->hub_focus == HUB_FOCUS_MAIN);
 
     // Bottom Action Dock
     UiRect dock = hub_dock_rect();
@@ -1542,7 +1758,9 @@ draw_hub(const SeasonMenuState* state, const Season* season, const PointerState*
             );
         }
         draw_text_2d_fit(champ_buf, dock.x + 88.0f, dock.y + 40.0f, 1180.0f, 40.0f, TEXT_ALIGN_LEFT);
-        ui_draw_button(hub_cta_btn_rect(), i18n_get(STR_SEASON_PODIUM_BTN), 32.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+        ui_draw_button(
+            hub_cta_btn_rect(), i18n_get(STR_SEASON_PODIUM_BTN), 32.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
+        );
         return;
     }
 
@@ -1578,12 +1796,16 @@ draw_hub(const SeasonMenuState* state, const Season* season, const PointerState*
         ui_draw_kit_swatch((UiRect){swatch_b_x, dock.y + 56.0f, 30.0f, 44.0f}, &season->clubs[user_slot.club_b].kit);
         draw_text_2d_fit(name_b, swatch_b_x + 44.0f, dock.y + 58.0f, 540.0f, 36.0f, TEXT_ALIGN_LEFT);
 
-        ui_draw_button(hub_cta_btn_rect(), i18n_get(STR_SEASON_PLAY_MATCH), 34.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+        ui_draw_button(
+            hub_cta_btn_rect(), i18n_get(STR_SEASON_PLAY_MATCH), 34.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
+        );
     } else {
         const char* msg = (season->phase == SEASON_PHASE_REGULAR) ? i18n_get(STR_SEASON_BYE_DAY)
                                                                   : i18n_get(STR_SEASON_ELIMINATED_DAY);
         draw_text_2d_fit(msg, dock.x + 36.0f, dock.y + 44.0f, 1200.0f, 34.0f, TEXT_ALIGN_LEFT);
-        ui_draw_button(hub_cta_btn_rect(), i18n_get(STR_SEASON_SIM_ROUND), 32.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+        ui_draw_button(
+            hub_cta_btn_rect(), i18n_get(STR_SEASON_SIM_ROUND), 32.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
+        );
     }
 }
 
@@ -1728,7 +1950,7 @@ void draw_season_menu(
         draw_setup(state, catalog, catalog_count, pointer, rs);
         break;
     case SEASON_SCREEN_PICK_CLUBS:
-        draw_pick_clubs(state, catalog, catalog_count, pointer);
+        draw_pick_clubs(state, catalog, catalog_count, pointer, rs);
         break;
     case SEASON_SCREEN_HUB:
         if (season) draw_hub(state, season, pointer, rs);

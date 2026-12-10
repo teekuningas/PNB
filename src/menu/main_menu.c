@@ -95,11 +95,11 @@ void update_main_menu(
             init_season_menu(&menuData->season_menu, stateInfo);
         } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
             if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
-            stateInfo->rules->scoreboard.is_cup_game = 0;
+            stateInfo->rules->scoreboard.is_season_match = 0;
             init_team_selection_state(&menuData->team_selection, stateInfo->num_teams, QUICK_MATCH_NORMAL);
         } else if (next_stage == MENU_STAGE_CONTEST_SELECTION) {
             if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
-            stateInfo->rules->scoreboard.is_cup_game = 0;
+            stateInfo->rules->scoreboard.is_season_match = 0;
             init_team_selection_state(&menuData->team_selection, stateInfo->num_teams, QUICK_MATCH_HOMERUN_CONTEST);
             next_stage = MENU_STAGE_TEAM_SELECTION;
         } else if (next_stage == MENU_STAGE_CLUBS) {
@@ -148,7 +148,7 @@ void update_main_menu(
     case MENU_STAGE_BATTING_ORDER_1: {
         next_stage = update_batting_order_menu(
             &menuData->batting_order, keyStates, pointer, menuData->stage, menuInfo->mode,
-            stateInfo->rules->scoreboard.is_cup_game, &menuData->pending_game_setup
+            stateInfo->rules->scoreboard.is_season_match, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_2) {
@@ -177,7 +177,7 @@ void update_main_menu(
     case MENU_STAGE_BATTING_ORDER_2: {
         next_stage = update_batting_order_menu(
             &menuData->batting_order, keyStates, pointer, menuData->stage, menuInfo->mode,
-            stateInfo->rules->scoreboard.is_cup_game, &menuData->pending_game_setup
+            stateInfo->rules->scoreboard.is_season_match, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
@@ -272,7 +272,7 @@ void update_main_menu(
                 input_router_clear_match_routing(inputRouter);
             }
             if (next_stage == MENU_STAGE_SEASON) {
-                if (stateInfo->game_conclusion->is_cup_game && stateInfo->season != NULL) {
+                if (stateInfo->game_conclusion->is_season_match && stateInfo->season != NULL) {
                     SeasonScheduledSlot slot;
                     slot.is_playoff = stateInfo->active_season_is_playoff;
                     slot.index = stateInfo->active_season_match_index;
@@ -353,7 +353,7 @@ void update_main_menu(
             menuData->pending_game_setup.team2_control = launch.team2_control;
             menuData->pending_game_setup.half_innings_in_period = launch.innings;
             menuData->pending_game_setup.game_mode = GAME_MODE_NORMAL;
-            stateInfo->rules->scoreboard.is_cup_game = 1;
+            stateInfo->rules->scoreboard.is_season_match = 1;
             init_batting_order_state(
                 &menuData->batting_order, menuData->pending_game_setup.team1,
                 menuData->pending_game_setup.team1_control, stateInfo, NULL
@@ -361,7 +361,7 @@ void update_main_menu(
             menuData->batting_order.can_go_back = 1;
         } else if (next_stage == MENU_STAGE_FRONT) {
             state_use_catalog_teams(stateInfo);
-            stateInfo->rules->scoreboard.is_cup_game = 0;
+            stateInfo->rules->scoreboard.is_season_match = 0;
             init_front_menu_state(&menuData->front_menu);
         }
         menuData->stage = next_stage;
@@ -426,7 +426,7 @@ void draw_main_menu(
         draw_clubs_menu(&menuData->clubs_menu, team_data, num_teams, pointer, rs, rm);
         break;
     case MENU_STAGE_CONTROLS:
-        draw_controls_menu(&menuData->controls_menu, pointer, rs, rm);
+        draw_controls_menu(&menuData->controls_menu, inputRouter, pointer, rs, rm);
         break;
     case MENU_STAGE_HELP:
         draw_help_menu(&menuData->help_menu, pointer, rs, rm);

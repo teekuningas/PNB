@@ -96,7 +96,7 @@ typedef struct _GameConclusion {
     int period3_runs[2];
     int final_period; // The scoreboard period the match ended in; screens name it through match_phase_of
     int standalone_contest; // 1 when the match started directly as a standalone home-run contest
-    int is_cup_game;
+    int is_season_match;
     MatchPlayerStats player_stats;
 } GameConclusion;
 
