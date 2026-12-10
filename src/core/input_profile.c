@@ -160,41 +160,6 @@ const char* input_profile_control_label(
     return key_config_key_label(keyboard_key_for_role(active, kb_slot, role), lang);
 }
 
-void input_profile_format_directions(
-    const InputProfile* profile, const KeyBindings* bindings, int pad_index, Language lang, int compact, char* out,
-    size_t out_size
-)
-{
-    if (!out || out_size == 0) return;
-    if (pad_index < 0 || pad_index >= HUMAN_PAD_COUNT) pad_index = 0;
-
-    const InputDeviceKind device = profile ? sanitize_device(profile->pad_device[pad_index]) : INPUT_DEVICE_KEYBOARD;
-    if (device == INPUT_DEVICE_TOUCH) {
-        const char* label;
-        if (lang == LANG_EN) {
-            label = "D-pad";
-        } else {
-            label = compact ? "Ohjain" : "Ristiohjain";
-        }
-        snprintf(out, out_size, "%s", label);
-        return;
-    }
-    if (device == INPUT_DEVICE_GAMEPAD) {
-        const char* label;
-        if (lang == LANG_EN) {
-            label = compact ? "D-pad / Stick" : "D-pad / Left Stick";
-        } else {
-            label = compact ? "Ohjain / Sauva" : "Ristiohjain / vasen sauva";
-        }
-        snprintf(out, out_size, "%s", label);
-        return;
-    }
-
-    const KeyBindings* active = bindings ? bindings : key_config_get_active();
-    const int kb_slot = profile ? sanitize_kb_slot(profile->pad_kb_slot[pad_index], pad_index) : pad_index;
-    key_config_format_directions(&active->pads[kb_slot], lang, compact, out, out_size);
-}
-
 const InputProfile* input_profile_get_active(void)
 {
     if (!active_initialized) {

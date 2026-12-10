@@ -12,7 +12,7 @@
 // order messages arrived in, so which producer spoke first cannot change the simulation.
 void actualize(
     MatchSession* match, const GameRulesState* rules, const FieldPositions* fieldPositions,
-    const IngestedCommands* commands, int* playSoundEffect
+    const IngestedCommands* commands
 );
 
 void init_actualization(MatchSession* match);

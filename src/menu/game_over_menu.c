@@ -34,11 +34,10 @@ void game_over_format_headline(
     snprintf(out, out_size, i18n_get_for(lang, STR_GAME_OVER_TEAM_WINS_FMT), label);
 }
 
-MenuStage
-update_game_over_menu(const GameConclusion* conclusion, const KeyStates* keyStates, const PointerState* pointer)
+MenuStage update_game_over_menu(int season_fixture, const KeyStates* keyStates, const PointerState* pointer)
 {
     if (any_human_released(keyStates, KEY_2) || ui_button_interact(game_over_continue_rect(), pointer, 1).clicked) {
-        if (conclusion->is_season_match) {
+        if (season_fixture) {
             return MENU_STAGE_SEASON;
         }
         return MENU_STAGE_FRONT;

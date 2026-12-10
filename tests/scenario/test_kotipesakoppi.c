@@ -46,9 +46,15 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
     int lukkariCaught = 0;
     int catchFrame = -1;
     int ballWasHomeAtCatch = 0;
+    int caughtFacts = 0;
+    int caughtFactFrame = -1;
     for (int f = 0; f < 500; f++) {
         simulate_frames(ctx, 1);
         ASSERT_EQ(1, state_validator_check(ctx->state), "state must remain valid through kotipesäkoppi");
+        if (ctx->state->tick_facts.ball_caught) {
+            caughtFacts++;
+            caughtFactFrame = f;
+        }
         if (!lukkariCaught && r->between_pitch.catch_has_been_made == 1 && m->ball.holder == pitcher) {
             lukkariCaught = 1;
             catchFrame = f;
@@ -58,6 +64,8 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
     }
 
     ASSERT_EQ(1, lukkariCaught, "lukkari must catch the home-plate pop-up on the fly (kotipesäkoppi)");
+    ASSERT_EQ(1, caughtFacts, "the catch is one tick fact, the one the client sounds");
+    ASSERT_EQ(catchFrame, caughtFactFrame, "the fact falls on the catch's own tick");
     ASSERT(catchFrame >= BATTED_BALL_CATCH_DELAY_TICKS, "pop-up is caught on descent, never during reaction delay");
     ASSERT_EQ(1, ballWasHomeAtCatch, "kotipesäkoppi catch occurs with ball at home base");
     ASSERT_EQ(

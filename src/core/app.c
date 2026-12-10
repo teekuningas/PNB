@@ -103,19 +103,15 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     app->state_info.game_conclusion = &app->game_conclusion;
     app->state_info.key_states = &app->key_states;
     app->state_info.field_positions = &app->field_positions;
+    app->state_info.catalog = (TeamCatalog){NULL, 0};
     app->state_info.team_data = NULL;
+    app->state_info.num_teams = 0;
     app->state_info.play_sound_effect = 0;
     app->state_info.announcement = EVENT_NONE;
     app->state_info.stop_sound_effect = 0;
     app->state_info.sound_enabled = config->sound_enabled;
     app->state_info.season = NULL;
-    app->state_info.active_season_is_playoff = 0;
-    app->state_info.active_season_match_index = -1;
-    app->state_info.active_season_club_a = -1;
-    app->state_info.active_season_club_b = -1;
-    app->state_info.using_season_teams = 0;
-    app->state_info.catalog_teams = NULL;
-    app->state_info.catalog_num_teams = 0;
+    app->state_info.season_fixture = (SeasonFixture){0};
 
     app->resource_manager = resource_manager_init();
     if (app->resource_manager == NULL) {
@@ -126,10 +122,11 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     char user_teams_dir[PATH_MAX];
     const char* teams_dir =
         (platform_get_teams_dir(user_teams_dir, sizeof(user_teams_dir)) == 0) ? user_teams_dir : NULL;
-    if (fill_player_data_with_user_dir(&app->state_info, "data/teams.xml", teams_dir) != 0) {
+    if (fill_player_data_with_user_dir(&app->state_info.catalog, "data/teams.xml", teams_dir) != 0) {
         printf("Could not init team data. Exiting.\n");
         return -1;
     }
+    match_rosters_from_catalog(&app->state_info);
     if (init_main_menu(&app->menu_data, &app->menu_info, app->resource_manager) != 0) {
         printf("Could not init main menu. Exiting.\n");
         return -1;
@@ -317,10 +314,11 @@ int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_inp
 int app_shutdown(AppContext* app)
 {
     int retvalue = 0;
-    state_use_catalog_teams(&app->state_info);
     season_destroy(app->state_info.season);
     app->state_info.season = NULL;
-    if (clean_player_data(&app->state_info) != 0) {
+    app->state_info.team_data = NULL;
+    app->state_info.num_teams = 0;
+    if (clean_player_data(&app->state_info.catalog) != 0) {
         printf("Could not clean player data completely\n");
         retvalue = -1;
     }
@@ -385,15 +383,16 @@ static void app_draw(AppContext* app, double alpha)
             .input = app->state_info.client_input,
             .players = &app->players,
             .paused = app->state_info.paused,
+            .season_fixture = app->state_info.season_fixture.active,
         };
         draw_game_screen(&scene, &app->hud, &app->camera, alpha, &app->pointer_state, &app->render_state);
         break;
     }
     case SCREEN_MAIN_MENU:
         draw_main_menu(
-            &app->menu_data, app->state_info.team_data, app->state_info.num_teams, app->state_info.season,
-            app->state_info.game_conclusion, &app->pointer_state, &app->input_router, app->resource_manager,
-            &app->render_state
+            &app->menu_data, &app->state_info.catalog, app->state_info.team_data, app->state_info.num_teams,
+            app->state_info.season, app->state_info.game_conclusion, &app->pointer_state, &app->input_router,
+            app->resource_manager, &app->render_state
         );
         break;
     case SCREEN_LOADING:
@@ -431,7 +430,7 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         );
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
-        state_info->rules->scoreboard.is_season_match = 0;
+        state_info->season_fixture = (SeasonFixture){0};
         state_info->rules->scoreboard.period = 2;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;
         state_info->rules->scoreboard.teams[0].period0_runs = 0;
@@ -448,7 +447,7 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         );
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
-        state_info->rules->scoreboard.is_season_match = 0;
+        state_info->season_fixture = (SeasonFixture){0};
         state_info->rules->scoreboard.period = 4;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2 + 2;
         state_info->rules->scoreboard.teams[0].period0_runs = 0;
@@ -470,28 +469,24 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         cfg.innings_per_period = 4;
         int picked[2] = {request->team1, request->team2};
 
-        state_use_catalog_teams(state_info);
         if (state_info->season != NULL) {
             season_destroy(state_info->season);
         }
-        state_info->season = season_create(&cfg, state_info->team_data, state_info->num_teams, picked, 2, 0, rng_seed);
+        state_info->season =
+            season_create(&cfg, state_info->catalog.teams, state_info->catalog.count, picked, 2, 0, rng_seed);
         if (state_info->season == NULL) {
             fprintf(stderr, "Error: Failed to create season for fixture.\n");
             return -1;
         }
-        state_use_season_teams(state_info);
+        SeasonScheduledSlot slot;
+        if (!season_find_user_match_today(state_info->season, &slot)) {
+            fprintf(stderr, "Error: the fixture's season has no match for the user today.\n");
+            return -1;
+        }
+        begin_season_fixture(state_info, &slot);
 
         fixture_create_season_final_super_inning(&game_setup, 0, 1, request->team1_control, request->team2_control);
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
-
-        state_info->rules->scoreboard.is_season_match = 1;
-        SeasonScheduledSlot slot;
-        if (season_find_user_match_today(state_info->season, &slot)) {
-            state_info->active_season_is_playoff = slot.is_playoff;
-            state_info->active_season_match_index = slot.index;
-            state_info->active_season_club_a = slot.club_a;
-            state_info->active_season_club_b = slot.club_b;
-        }
 
         state_info->rules->scoreboard.period = 2;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;

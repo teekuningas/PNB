@@ -340,22 +340,24 @@ static int save_season_to_slot(const Season* season, int slot)
     return 0;
 }
 
-static int load_season_from_slot(StateInfo* stateInfo, int slot)
+static int load_season_from_slot(Season** season_ref, int slot)
 {
     char path[PATH_MAX];
     if (platform_get_save_path(path, sizeof(path), slot) != 0) return 1;
     Season* loaded = season_load(path);
     if (!loaded) return 1;
-    season_destroy(stateInfo->season);
-    stateInfo->season = loaded;
+    season_destroy((*season_ref));
+    (*season_ref) = loaded;
     return 0;
 }
 
-static int launch_new_season(SeasonMenuState* state, StateInfo* stateInfo, int use_picked, unsigned int* rng_seed)
+static int launch_new_season(
+    SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, int use_picked, unsigned int* rng_seed
+)
 {
-    const TeamData* catalog = stateInfo->using_season_teams ? stateInfo->catalog_teams : stateInfo->team_data;
-    int catalog_count = stateInfo->using_season_teams ? stateInfo->catalog_num_teams : stateInfo->num_teams;
-    if (!catalog || catalog_count < 2) return 0;
+    if (!catalog || catalog->teams == NULL || catalog->count < 2) return 0;
+    const TeamData* catalog_teams = catalog->teams;
+    int catalog_count = catalog->count;
 
     int selected[SEASON_MAX_CLUBS];
     int num_selected = 0;
@@ -382,11 +384,11 @@ static int launch_new_season(SeasonMenuState* state, StateInfo* stateInfo, int u
     }
 
     Season* created =
-        season_create(&state->setup_config, catalog, catalog_count, selected, num_selected, user_pos, rng_seed);
+        season_create(&state->setup_config, catalog_teams, catalog_count, selected, num_selected, user_pos, rng_seed);
     if (!created) return 0;
 
-    season_destroy(stateInfo->season);
-    stateInfo->season = created;
+    season_destroy((*season_ref));
+    (*season_ref) = created;
     open_season_hub(state, created);
     return 1;
 }
@@ -395,13 +397,13 @@ static int launch_new_season(SeasonMenuState* state, StateInfo* stateInfo, int u
 // Public init & navigation entry points
 // =============================================================================
 
-void init_season_menu(SeasonMenuState* state, const StateInfo* stateInfo)
+void init_season_menu(SeasonMenuState* state, const TeamCatalog* catalog)
 {
     if (!state) return;
     memset(state, 0, sizeof(*state));
     state->screen = SEASON_SCREEN_ENTRY;
     state->entry_pointer = 0;
-    int avail = (stateInfo && stateInfo->num_teams >= 2) ? stateInfo->num_teams : 2;
+    int avail = (catalog && catalog->count >= 2) ? catalog->count : 2;
     state->setup_preset = SEASON_PRESET_BALANCED;
     state->setup_config = season_config_for_preset(SEASON_PRESET_BALANCED, avail);
 }
@@ -434,10 +436,11 @@ void open_season_podium(SeasonMenuState* state)
 // =============================================================================
 
 static MenuStage update_entry(
-    SeasonMenuState* state, const StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer
+    SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
+    const PointerState* pointer
 )
 {
-    int has_active = (stateInfo->season != NULL) ? 1 : 0;
+    int has_active = ((*season_ref) != NULL) ? 1 : 0;
     int count = has_active ? 3 : 2;
     if (state->entry_pointer >= count) state->entry_pointer = 0;
 
@@ -469,9 +472,9 @@ static MenuStage update_entry(
 
     if (activate >= 0) {
         if (has_active && activate == 0) {
-            open_season_hub(state, stateInfo->season);
+            open_season_hub(state, (*season_ref));
         } else if (activate == (has_active ? 1 : 0)) {
-            int avail = stateInfo->num_teams;
+            int avail = catalog->count;
             state->setup_user_club = 0;
             state->setup_preset = SEASON_PRESET_BALANCED;
             state->setup_config = season_config_for_preset(SEASON_PRESET_BALANCED, avail);
@@ -568,11 +571,11 @@ static int setup_activate(SeasonMenuState* state, int focus, int num_teams)
 }
 
 static MenuStage update_setup(
-    SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
-    unsigned int* rng_seed
+    SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
+    const PointerState* pointer, unsigned int* rng_seed
 )
 {
-    int num_teams = stateInfo->num_teams;
+    int num_teams = catalog->count;
     if (num_teams < 2) {
         state->screen = SEASON_SCREEN_ENTRY;
         return MENU_STAGE_SEASON;
@@ -631,7 +634,7 @@ static MenuStage update_setup(
             init_picked_clubs(state, num_teams, rng_seed);
             state->screen = SEASON_SCREEN_PICK_CLUBS;
         } else {
-            launch_new_season(state, stateInfo, 0, rng_seed);
+            launch_new_season(state, season_ref, catalog, 0, rng_seed);
         }
     }
     return MENU_STAGE_SEASON;
@@ -693,11 +696,11 @@ static void pick_toggle_club(SeasonMenuState* state, int club, int count, int ne
 }
 
 static MenuStage update_pick_clubs(
-    SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
-    unsigned int* rng_seed
+    SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
+    const PointerState* pointer, unsigned int* rng_seed
 )
 {
-    int count = stateInfo->num_teams;
+    int count = catalog->count;
     if (count > MAX_LOADED_TEAMS) count = MAX_LOADED_TEAMS;
     const int need = state->setup_config.playoff_teams;
     const int random_id = count;
@@ -744,7 +747,7 @@ static MenuStage update_pick_clubs(
         state->pick_cursor = random_id;
     } else if (activate == start_id) {
         if (count_picked_clubs(state, count) == need) {
-            launch_new_season(state, stateInfo, 1, rng_seed);
+            launch_new_season(state, season_ref, catalog, 1, rng_seed);
         }
     } else if (activate >= 0) {
         state->pick_cursor = activate;
@@ -795,11 +798,11 @@ static void hub_select_tab(SeasonMenuState* state, int has_reg, int visible_inde
 }
 
 static MenuStage update_hub(
-    SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
+    SeasonMenuState* state, Season** season_ref, const KeyStates* keyStates, const PointerState* pointer,
     SeasonMatchLaunch* out_launch, unsigned int* rng_seed
 )
 {
-    Season* season = stateInfo->season;
+    Season* season = (*season_ref);
     if (!season) {
         state->screen = SEASON_SCREEN_ENTRY;
         return MENU_STAGE_SEASON;
@@ -896,10 +899,7 @@ static MenuStage update_hub(
         out_launch->team2_control = user_is_a ? CONTROL_AI : CONTROL_PLAYER_1;
         out_launch->innings = season->config.innings_per_period;
 
-        stateInfo->active_season_is_playoff = user_slot.is_playoff;
-        stateInfo->active_season_match_index = user_slot.index;
-        stateInfo->active_season_club_a = user_slot.club_a;
-        stateInfo->active_season_club_b = user_slot.club_b;
+        out_launch->slot = user_slot;
         return MENU_STAGE_BATTING_ORDER_1;
     }
 
@@ -932,14 +932,14 @@ update_podium(SeasonMenuState* state, const Season* season, const KeyStates* key
 }
 
 static MenuStage
-update_load_save(SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer)
+update_load_save(SeasonMenuState* state, Season** season_ref, const KeyStates* keyStates, const PointerState* pointer)
 {
     const int is_save = (state->screen == SEASON_SCREEN_SAVE);
     int activate = -1;
 
     if (pointer && pointer->active) {
         if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            if (is_save && stateInfo->season) {
+            if (is_save && (*season_ref)) {
                 state->screen = SEASON_SCREEN_HUB;
             } else {
                 state->screen = SEASON_SCREEN_ENTRY;
@@ -959,7 +959,7 @@ update_load_save(SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* 
 
     const UiNav nav = ui_nav_from_any(keyStates);
     if (nav.back) {
-        state->screen = (is_save && stateInfo->season) ? SEASON_SCREEN_HUB : SEASON_SCREEN_ENTRY;
+        state->screen = (is_save && (*season_ref)) ? SEASON_SCREEN_HUB : SEASON_SCREEN_ENTRY;
         return MENU_STAGE_SEASON;
     } else if (nav.down) {
         state->slot_pointer = (state->slot_pointer + 1) % 5;
@@ -971,15 +971,15 @@ update_load_save(SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* 
 
     if (activate >= 0) {
         if (is_save) {
-            if (save_season_to_slot(stateInfo->season, activate) == 0) {
+            if (save_season_to_slot((*season_ref), activate) == 0) {
                 state->save_failed = 0;
                 state->screen = SEASON_SCREEN_HUB;
             } else {
                 state->save_failed = 1;
             }
         } else if (state->save_slots[activate].exists) {
-            if (load_season_from_slot(stateInfo, activate) == 0) {
-                open_season_hub(state, stateInfo->season);
+            if (load_season_from_slot(season_ref, activate) == 0) {
+                open_season_hub(state, (*season_ref));
             }
         }
     }
@@ -987,25 +987,25 @@ update_load_save(SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* 
 }
 
 MenuStage update_season_menu(
-    SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
-    SeasonMatchLaunch* out_launch, unsigned int* rng_seed
+    SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
+    const PointerState* pointer, SeasonMatchLaunch* out_launch, unsigned int* rng_seed
 )
 {
-    if (!state || !stateInfo || !keyStates) return MENU_STAGE_FRONT;
+    if (!state || !season_ref || !catalog || !keyStates) return MENU_STAGE_FRONT;
     switch (state->screen) {
     case SEASON_SCREEN_ENTRY:
-        return update_entry(state, stateInfo, keyStates, pointer);
+        return update_entry(state, season_ref, catalog, keyStates, pointer);
     case SEASON_SCREEN_SETUP:
-        return update_setup(state, stateInfo, keyStates, pointer, rng_seed);
+        return update_setup(state, season_ref, catalog, keyStates, pointer, rng_seed);
     case SEASON_SCREEN_PICK_CLUBS:
-        return update_pick_clubs(state, stateInfo, keyStates, pointer, rng_seed);
+        return update_pick_clubs(state, season_ref, catalog, keyStates, pointer, rng_seed);
     case SEASON_SCREEN_HUB:
-        return update_hub(state, stateInfo, keyStates, pointer, out_launch, rng_seed);
+        return update_hub(state, season_ref, keyStates, pointer, out_launch, rng_seed);
     case SEASON_SCREEN_PODIUM:
-        return update_podium(state, stateInfo->season, keyStates, pointer);
+        return update_podium(state, (*season_ref), keyStates, pointer);
     case SEASON_SCREEN_LOAD:
     case SEASON_SCREEN_SAVE:
-        return update_load_save(state, stateInfo, keyStates, pointer);
+        return update_load_save(state, season_ref, keyStates, pointer);
     }
     return MENU_STAGE_SEASON;
 }

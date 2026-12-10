@@ -82,6 +82,7 @@ typedef struct _SceneView {
     const ClientInputState* input;
     const PlayerView* players;
     int paused;
+    int season_fixture; // 1 when the match is a Season fixture: the pause card's way out leads to the Season
 } SceneView;
 
 // The numbers the HUD strip shows this frame. Derived from the World, the rules and the human's batter

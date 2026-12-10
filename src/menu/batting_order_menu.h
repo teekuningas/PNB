@@ -16,7 +16,7 @@ void init_batting_order_state(
 );
 MenuStage update_batting_order_menu(
     BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer, MenuStage currentStage,
-    MenuMode menuMode, int is_season_match, GameSetup* gameSetup
+    MenuMode menuMode, int season_fixture, GameSetup* gameSetup
 );
 void draw_batting_order_menu(
     const BattingOrderState* state, MenuStage currentStage, const MatchTeams* teams, const PointerState* pointer,

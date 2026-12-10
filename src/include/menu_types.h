@@ -5,6 +5,7 @@
 #include "game_setup.h"
 #include "input_router.h"
 #include "season.h"
+#include "ui_keyboard.h"
 #include "ui_layout.h"
 
 #define DEFAULT_TEAM_1 0
@@ -175,6 +176,7 @@ typedef struct {
     int selected_player; // 0..11 on Roster tab
     int editing_target; // 0=none, 1=club name, 2=player name
     char edit_buf[32];
+    UiKeyboard keyboard; // the on-screen keyboard, up while a name opened by touch or a gamepad is edited
     int confirm_delete;
     int confirm_reset;
     int saved_flash;
@@ -199,10 +201,9 @@ typedef struct {
     TeamControlMode player_control;
     int pointer; // current menu cursor (0=Continue, 1+ = player slots)
     int rem; // total cursor positions = players+1
-    int can_go_back; // 1 when fresh standalone contest allows backing out before any picks
+    int can_go_back; // 1 when this line-up may step back to the screen before it
     int choice_count; // total picks per team (batters+runners)
-    int choice_counter; // how many picks made so far
-    int choices[2][MAX_HOMERUN_PAIRS]; // [0]=batters, [1]=runners
+    int choices[2][MAX_HOMERUN_PAIRS]; // [0]=batters, [1]=runners; -1 is a free slot
 } HomerunContestState;
 
 typedef enum {

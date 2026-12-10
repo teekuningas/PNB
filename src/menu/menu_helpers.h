@@ -9,8 +9,10 @@
 
 void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed);
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo);
-void state_use_season_teams(StateInfo* stateInfo);
-void state_use_catalog_teams(StateInfo* stateInfo);
+// The match being set up plays the catalog's clubs (a quick match, a contest).
+void match_rosters_from_catalog(StateInfo* stateInfo);
+// A season fixture's match is being set up: it plays the season's snapshot, and its result goes to `slot`.
+void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot);
 
 // Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
 void draw_menu_layout_2d(ResourceManager* rm);

@@ -2,11 +2,11 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "season.h"
 #include "display.h"
 #include "fill_player_data.h"
 #include "font.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "kit_atlas.h"
 #include "menu_helpers.h"
 #include "platform.h"
@@ -29,14 +29,16 @@ enum {
 };
 
 // The editor's focus table: one entry per control a pointer can press, so arrows and Action 1 reach the same
-// set. Entries of the tab not shown are disabled.
+// set. Entries of the tab not shown are disabled. The club list chooses which club the workspace edits, and
+// Up/Down move that choice, so nothing sits above or below the list: every action on the chosen club,
+// copying and deleting it included, lives in its workspace, where the arrows reach it without changing it.
 enum {
     CLUBS_FOCUS_LIST = 0,
-    CLUBS_FOCUS_NEW,
-    CLUBS_FOCUS_DELETE,
     CLUBS_FOCUS_RESET,
     CLUBS_FOCUS_TAB, // two tabs
     CLUBS_FOCUS_NAME = CLUBS_FOCUS_TAB + 2,
+    CLUBS_FOCUS_COPY,
+    CLUBS_FOCUS_DELETE,
     CLUBS_FOCUS_PATTERN, // four patterns
     CLUBS_FOCUS_PANTS_STRIPE = CLUBS_FOCUS_PATTERN + 4,
     CLUBS_FOCUS_PART, // six kit parts
@@ -80,24 +82,12 @@ static UiScrollListSpec clubs_list_spec(int num_teams)
 {
     UiRect p = clubs_left_panel_rect();
     return (UiScrollListSpec){
-        .viewport = {p.x + 18.0f, p.y + 18.0f, p.w - 36.0f, p.h - 110.0f},
+        .viewport = {p.x + 18.0f, p.y + 18.0f, p.w - 36.0f, p.h - 36.0f},
         .item_count = num_teams,
         .row_height = 56.0f,
         .row_gap = 6.0f,
         .scrollbar_w = 16.0f,
     };
-}
-
-static UiRect clubs_new_btn_rect(void)
-{
-    UiRect p = clubs_left_panel_rect();
-    return (UiRect){p.x + 18.0f, p.y + p.h - 74.0f, 316.0f, 56.0f};
-}
-
-static UiRect clubs_delete_btn_rect(void)
-{
-    UiRect p = clubs_left_panel_rect();
-    return (UiRect){p.x + 346.0f, p.y + p.h - 74.0f, 176.0f, 56.0f};
 }
 
 static UiTabStripSpec clubs_tab_spec(void)
@@ -118,6 +108,18 @@ static UiRect clubs_name_field_rect(void)
 {
     UiRect w = clubs_workspace_rect();
     return (UiRect){w.x + 28.0f, w.y + 62.0f, 540.0f, 58.0f};
+}
+
+static UiRect clubs_copy_btn_rect(void)
+{
+    UiRect w = clubs_workspace_rect();
+    return (UiRect){w.x + 600.0f, w.y + 62.0f, 264.0f, 58.0f};
+}
+
+static UiRect clubs_delete_btn_rect(void)
+{
+    UiRect w = clubs_workspace_rect();
+    return (UiRect){w.x + 880.0f, w.y + 62.0f, 264.0f, 58.0f};
 }
 
 static UiRect clubs_pattern_pill_rect(int idx)
@@ -216,14 +218,14 @@ static KitColor kit_part_value(const TeamKit* kit, int part)
     }
 }
 
-static void persist_catalog(const StateInfo* stateInfo, ClubsMenuState* state)
+static void persist_catalog(const TeamCatalog* catalog, ClubsMenuState* state)
 {
     char teams_dir[PATH_MAX];
     char save_path[PATH_MAX];
     if (platform_ensure_teams_dir() == 0 && platform_get_teams_dir(teams_dir, sizeof(teams_dir)) == 0) {
         int n = snprintf(save_path, sizeof(save_path), "%s/teams.xml", teams_dir);
         if (n > 0 && (size_t)n < sizeof(save_path)) {
-            if (save_teams_to_xml(stateInfo->team_data, stateInfo->num_teams, save_path) == 0) {
+            if (save_teams_to_xml(catalog->teams, catalog->count, save_path) == 0) {
                 platform_sync_saves();
                 state->saved_flash = 90;
             }
@@ -231,10 +233,10 @@ static void persist_catalog(const StateInfo* stateInfo, ClubsMenuState* state)
     }
 }
 
-static void commit_text_edit(ClubsMenuState* state, StateInfo* stateInfo)
+static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
 {
-    if (state->editing_target == 0 || !stateInfo || !stateInfo->team_data || state->selected_club < 0 ||
-        state->selected_club >= stateInfo->num_teams) {
+    if (state->editing_target == 0 || !catalog || !catalog->teams || state->selected_club < 0 ||
+        state->selected_club >= catalog->count) {
         state->editing_target = 0;
         return;
     }
@@ -250,29 +252,41 @@ static void commit_text_edit(ClubsMenuState* state, StateInfo* stateInfo)
         clean[--len] = '\0';
     }
 
-    TeamData* club = &stateInfo->team_data[state->selected_club];
+    TeamData* club = &catalog->teams[state->selected_club];
     if (len > 0u) {
         if (state->editing_target == 1) {
             if (team_catalog_set_club_name(club, clean) == 0) {
-                persist_catalog(stateInfo, state);
+                persist_catalog(catalog, state);
             }
         } else if (state->editing_target == 2 && state->selected_player >= 0 &&
                    state->selected_player < club->num_players) {
             if (team_catalog_set_player_name(&club->players[state->selected_player], clean) == 0) {
                 club->is_custom = 1;
-                persist_catalog(stateInfo, state);
+                persist_catalog(catalog, state);
             }
         }
     }
     state->editing_target = 0;
 }
 
-static void begin_text_edit(ClubsMenuState* state, int target, const char* initial)
+// A name field opens with the on-screen keyboard up when whoever opened it has no keys to type with.
+static void begin_text_edit(ClubsMenuState* state, int target, const char* initial, int keyless)
 {
     state->editing_target = target;
     snprintf(state->edit_buf, sizeof(state->edit_buf), "%s", initial ? initial : "");
+    ui_keyboard_open(&state->keyboard, keyless, state->edit_buf);
     state->confirm_delete = 0;
     state->confirm_reset = 0;
+}
+
+// Whether this tick's Action 1 came from a pad that cannot type: a gamepad, or the touch screen's pad.
+static int confirm_came_from_keyless_pad(const KeyStates* keyStates)
+{
+    const InputProfile* profile = input_profile_get_active();
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        if (keyStates->released[pad][KEY_2] && profile->pad_device[pad] != INPUT_DEVICE_KEYBOARD) return 1;
+    }
+    return 0;
 }
 
 static void swap_club_players(TeamData* club, int a, int b)
@@ -336,13 +350,13 @@ static void clubs_focus_items(
     const int pcount = club_player_count(club);
 
     items[CLUBS_FOCUS_LIST] = (UiFocusItem){clubs_list_focus_rect(state, list_spec), 1};
-    items[CLUBS_FOCUS_NEW] = (UiFocusItem){clubs_new_btn_rect(), num_teams < MAX_LOADED_TEAMS};
-    items[CLUBS_FOCUS_DELETE] = (UiFocusItem){clubs_delete_btn_rect(), num_teams > 2};
     items[CLUBS_FOCUS_RESET] = (UiFocusItem){clubs_reset_rect(), 1};
     for (int t = 0; t < 2; t++) {
         items[CLUBS_FOCUS_TAB + t] = (UiFocusItem){ui_tab_strip_item_rect(&tabs, t), 1};
     }
     items[CLUBS_FOCUS_NAME] = (UiFocusItem){clubs_name_field_rect(), kit};
+    items[CLUBS_FOCUS_COPY] = (UiFocusItem){clubs_copy_btn_rect(), kit && num_teams < MAX_LOADED_TEAMS};
+    items[CLUBS_FOCUS_DELETE] = (UiFocusItem){clubs_delete_btn_rect(), kit && num_teams > 2};
     for (int p = 0; p < 4; p++) {
         items[CLUBS_FOCUS_PATTERN + p] = (UiFocusItem){clubs_pattern_pill_rect(p), kit};
     }
@@ -370,34 +384,39 @@ static void select_club(ClubsMenuState* state, int club_index)
     state->confirm_reset = 0;
 }
 
-// One editor control acted on — by a click, or by Action 1 on the focused control.
-static void clubs_activate(ClubsMenuState* state, StateInfo* stateInfo, int id)
+// One editor control acted on — by a click, or by Action 1 on the focused control. `keyless` says the device
+// that did it cannot type.
+static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, int keyless)
 {
-    TeamData* club = &stateInfo->team_data[state->selected_club];
+    TeamData* club = &catalog->teams[state->selected_club];
     if (id != CLUBS_FOCUS_DELETE) state->confirm_delete = 0;
     if (id != CLUBS_FOCUS_RESET) state->confirm_reset = 0;
 
     if (id == CLUBS_FOCUS_LIST) {
         // The club is chosen by moving through the list; confirming it steps into its workspace.
         state->focus = (state->active_tab == 0) ? CLUBS_FOCUS_NAME : roster_focus_id(state->selected_player, 0);
-    } else if (id == CLUBS_FOCUS_NEW) {
-        if (stateInfo->num_teams >= MAX_LOADED_TEAMS) return;
-        int added = team_catalog_add_clone(stateInfo, state->selected_club);
+    } else if (id == CLUBS_FOCUS_COPY) {
+        if (catalog->count >= MAX_LOADED_TEAMS) return;
+        int added = team_catalog_add_clone(catalog, state->selected_club);
         if (added >= 0) {
             select_club(state, added);
-            UiScrollListSpec updated_spec = clubs_list_spec(stateInfo->num_teams);
+            UiScrollListSpec updated_spec = clubs_list_spec(catalog->count);
             ui_scroll_list_ensure_visible(&state->club_scroll, &updated_spec, added);
-            persist_catalog(stateInfo, state);
+            persist_catalog(catalog, state);
+            // The copy is the club now chosen; its name is what a player changes first.
+            state->focus = CLUBS_FOCUS_NAME;
         }
     } else if (id == CLUBS_FOCUS_DELETE) {
-        if (stateInfo->num_teams <= 2) return;
+        if (catalog->count <= 2) return;
         if (!state->confirm_delete) {
             state->confirm_delete = 1;
             return;
         }
-        if (team_catalog_remove_at(stateInfo, state->selected_club) == 0) {
-            if (state->selected_club >= stateInfo->num_teams) state->selected_club = stateInfo->num_teams - 1;
-            persist_catalog(stateInfo, state);
+        if (team_catalog_remove_at(catalog, state->selected_club) == 0) {
+            if (state->selected_club >= catalog->count) state->selected_club = catalog->count - 1;
+            persist_catalog(catalog, state);
+            // Focus leaves Delete, so a second press can never take the next club with it.
+            state->focus = CLUBS_FOCUS_LIST;
         }
         state->confirm_delete = 0;
     } else if (id == CLUBS_FOCUS_RESET) {
@@ -407,7 +426,7 @@ static void clubs_activate(ClubsMenuState* state, StateInfo* stateInfo, int id)
         }
         char teams_dir[PATH_MAX];
         const char* dir = (platform_get_teams_dir(teams_dir, sizeof(teams_dir)) == 0) ? teams_dir : NULL;
-        if (team_catalog_reset_defaults(stateInfo, "data/teams.xml", dir) == 0) {
+        if (team_catalog_reset_defaults(catalog, "data/teams.xml", dir) == 0) {
             platform_sync_saves();
             state->selected_club = 0;
             memset(&state->club_scroll, 0, sizeof(state->club_scroll));
@@ -417,15 +436,15 @@ static void clubs_activate(ClubsMenuState* state, StateInfo* stateInfo, int id)
     } else if (id >= CLUBS_FOCUS_TAB && id < CLUBS_FOCUS_TAB + 2) {
         state->active_tab = id - CLUBS_FOCUS_TAB;
     } else if (id == CLUBS_FOCUS_NAME) {
-        begin_text_edit(state, 1, club->name);
+        begin_text_edit(state, 1, club->name, keyless);
     } else if (id >= CLUBS_FOCUS_PATTERN && id < CLUBS_FOCUS_PATTERN + 4) {
         club->kit.pattern = (KitPattern)(id - CLUBS_FOCUS_PATTERN);
         club->is_custom = 1;
-        persist_catalog(stateInfo, state);
+        persist_catalog(catalog, state);
     } else if (id == CLUBS_FOCUS_PANTS_STRIPE) {
         club->kit.pants_pinstripe = club->kit.pants_pinstripe ? 0 : 1;
         club->is_custom = 1;
-        persist_catalog(stateInfo, state);
+        persist_catalog(catalog, state);
     } else if (id >= CLUBS_FOCUS_PART && id < CLUBS_FOCUS_PART + 6) {
         state->kit_part = id - CLUBS_FOCUS_PART;
     } else if (id >= CLUBS_FOCUS_SWATCH && id < CLUBS_FOCUS_SWATCH + CLUBS_PALETTE_COUNT) {
@@ -436,7 +455,7 @@ static void clubs_activate(ClubsMenuState* state, StateInfo* stateInfo, int id)
             club->kit.collar = color;
         }
         club->is_custom = 1;
-        persist_catalog(stateInfo, state);
+        persist_catalog(catalog, state);
     } else if (id >= CLUBS_FOCUS_ROSTER && id < CLUBS_FOCUS_COUNT) {
         const int row = (id - CLUBS_FOCUS_ROSTER) / ROSTER_COLS;
         const int col = (id - CLUBS_FOCUS_ROSTER) % ROSTER_COLS;
@@ -444,7 +463,7 @@ static void clubs_activate(ClubsMenuState* state, StateInfo* stateInfo, int id)
         if (row >= pcount) return;
         state->selected_player = row;
         if (col == ROSTER_COL_NAME) {
-            begin_text_edit(state, 2, club->players[row].name);
+            begin_text_edit(state, 2, club->players[row].name, keyless);
             return;
         }
         if (col == ROSTER_COL_UP || col == ROSTER_COL_DOWN) {
@@ -464,59 +483,91 @@ static void clubs_activate(ClubsMenuState* state, StateInfo* stateInfo, int id)
             club->players[row].speed = col - ROSTER_COL_SPEED + 1;
             club->is_custom = 1;
         }
-        persist_catalog(stateInfo, state);
+        persist_catalog(catalog, state);
+    }
+}
+
+// A name field is open. A physical keyboard types straight into it; the on-screen keyboard, while up, turns a
+// tap or a pad's Action 1 on one of its keys into the same keystroke, so both reach one editing path. Enter
+// or Done commits and Escape or Action 2 cancels, so whoever opened the field can always close it; a click
+// or tap outside the field (and outside the keyboard) commits too.
+static void update_text_edit(
+    ClubsMenuState* state, TeamCatalog* catalog, const UiNav* nav, const PointerState* pointer, const RawInputState* raw
+)
+{
+    UiKeyboard* kb = &state->keyboard;
+    RawInputState typed;
+    raw_input_clear(&typed);
+    if (raw) typed = *raw;
+    // Typing on a physical keyboard puts the on-screen one away: a keyboard is here after all.
+    if (kb->visible && (typed.text_utf8[0] != '\0' || typed.backspace_pressed)) kb->visible = 0;
+
+    int clicked_away = 0;
+    if (kb->visible) {
+        UiFocusItem keys[UI_KEYBOARD_KEY_COUNT];
+        ui_keyboard_focus_items(keys);
+        int pressed = ui_focus_pointer(keys, UI_KEYBOARD_KEY_COUNT, pointer, &kb->focus);
+        if (pressed < 0 && pointer && pointer->active && pointer->clicked) {
+            clicked_away = !ui_rect_contains(ui_keyboard_rect(), pointer->x, pointer->y);
+        }
+        const UiDir dir = ui_nav_dir(nav);
+        if (pressed < 0 && nav->confirm) {
+            pressed = kb->focus;
+        } else if (pressed < 0 && dir != UI_DIR_NONE) {
+            kb->focus = ui_focus_neighbor(keys, UI_KEYBOARD_KEY_COUNT, kb->focus, dir);
+        }
+        if (pressed >= 0) ui_keyboard_press(kb, pressed, &typed);
+    } else {
+        clicked_away = (pointer && pointer->active && pointer->released);
+    }
+
+    if (typed.cancel_pressed || nav->back) {
+        state->editing_target = 0;
+        return;
+    }
+    if (typed.confirm_pressed || (!kb->visible && nav->confirm) || clicked_away) {
+        commit_text_edit(state, catalog);
+        return;
+    }
+    if (raw_input_edit_text(state->edit_buf, sizeof(state->edit_buf), CLUBS_NAME_MAX_CHARS, &typed)) {
+        ui_keyboard_follow_text(kb, state->edit_buf);
     }
 }
 
 MenuStage update_clubs_menu(
-    ClubsMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
+    ClubsMenuState* state, TeamCatalog* catalog, const KeyStates* keyStates, const PointerState* pointer,
     const RawInputState* raw
 )
 {
-    if (!state || !stateInfo || !keyStates) return MENU_STAGE_FRONT;
+    if (!state || !catalog || !keyStates) return MENU_STAGE_FRONT;
     if (state->saved_flash > 0) state->saved_flash--;
 
-    if (stateInfo->num_teams <= 0 || !stateInfo->team_data) {
+    if (catalog->count <= 0 || !catalog->teams) {
         return MENU_STAGE_FRONT;
     }
-    if (state->selected_club >= stateInfo->num_teams) state->selected_club = stateInfo->num_teams - 1;
+    if (state->selected_club >= catalog->count) state->selected_club = catalog->count - 1;
     if (state->selected_club < 0) state->selected_club = 0;
     if (state->focus < 0 || state->focus >= CLUBS_FOCUS_COUNT) state->focus = CLUBS_FOCUS_LIST;
 
     const UiNav nav = ui_nav_from_any(keyStates);
 
-    // Active text editing captures raw typing; Enter or click commits, Escape cancels. A pad's Action 1 /
-    // Action 2 do the same, so a gamepad that opened the field can always close it again.
     if (state->editing_target != 0) {
-        if ((raw && raw->cancel_pressed) || nav.back) {
-            state->editing_target = 0;
-            return MENU_STAGE_CLUBS;
-        }
-        if ((raw && raw->confirm_pressed) || nav.confirm) {
-            commit_text_edit(state, stateInfo);
-            return MENU_STAGE_CLUBS;
-        }
-        if (raw) {
-            raw_input_edit_text(state->edit_buf, sizeof(state->edit_buf), CLUBS_NAME_MAX_CHARS, raw);
-        }
-        if (pointer && pointer->active && pointer->released) {
-            commit_text_edit(state, stateInfo);
-        }
+        update_text_edit(state, catalog, &nav, pointer, raw);
         return MENU_STAGE_CLUBS;
     }
 
     // Scrollable club list on the left.
-    UiScrollListSpec list_spec = clubs_list_spec(stateInfo->num_teams);
+    UiScrollListSpec list_spec = clubs_list_spec(catalog->count);
     UiScrollListResult list_res = ui_scroll_list_update(&state->club_scroll, &list_spec, pointer);
-    if (list_res.clicked_index >= 0 && list_res.clicked_index < stateInfo->num_teams) {
+    if (list_res.clicked_index >= 0 && list_res.clicked_index < catalog->count) {
         select_club(state, list_res.clicked_index);
         state->focus = CLUBS_FOCUS_LIST;
         return MENU_STAGE_CLUBS;
     }
 
-    const TeamData* club = &stateInfo->team_data[state->selected_club];
+    const TeamData* club = &catalog->teams[state->selected_club];
     UiFocusItem items[CLUBS_FOCUS_COUNT];
-    clubs_focus_items(state, club, stateInfo->num_teams, &list_spec, items);
+    clubs_focus_items(state, club, catalog->count, &list_spec, items);
 
     if (pointer && pointer->active) {
         if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
@@ -529,7 +580,7 @@ MenuStage update_clubs_menu(
         const int clicked = ui_focus_pointer(clickable, CLUBS_FOCUS_COUNT, pointer, NULL);
         if (clicked >= 0) {
             state->focus = clicked;
-            clubs_activate(state, stateInfo, clicked);
+            clubs_activate(state, catalog, clicked, pointer->kind == POINTER_KIND_TOUCH);
             return MENU_STAGE_CLUBS;
         }
     }
@@ -543,12 +594,11 @@ MenuStage update_clubs_menu(
         }
         return MENU_STAGE_FRONT;
     } else if (nav.confirm) {
-        clubs_activate(state, stateInfo, state->focus);
+        clubs_activate(state, catalog, state->focus, confirm_came_from_keyless_pad(keyStates));
     } else if (nav.prev_tab || nav.next_tab) {
         state->active_tab = 1 - state->active_tab;
         if (state->focus != CLUBS_FOCUS_LIST) state->focus = CLUBS_FOCUS_TAB + state->active_tab;
-    } else if (state->focus == CLUBS_FOCUS_LIST && dir == UI_DIR_DOWN &&
-               state->selected_club + 1 < stateInfo->num_teams) {
+    } else if (state->focus == CLUBS_FOCUS_LIST && dir == UI_DIR_DOWN && state->selected_club + 1 < catalog->count) {
         select_club(state, state->selected_club + 1);
         ui_scroll_list_ensure_visible(&state->club_scroll, &list_spec, state->selected_club);
     } else if (state->focus == CLUBS_FOCUS_LIST && dir == UI_DIR_UP && state->selected_club > 0) {
@@ -660,7 +710,8 @@ static void draw_kit_figure(UiRect area, const TeamKit* kit)
     ui_draw_border_2d(pr, 2.0f, 0.08f, 0.10f, 0.06f, 0.85f);
 }
 
-static void draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, const PointerState* pointer)
+static void
+draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_teams, const PointerState* pointer)
 {
     UiRect w = clubs_workspace_rect();
 
@@ -687,12 +738,15 @@ static void draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club
         ui_draw_focus_ring(name_box);
     }
 
-    float avg_spd = 0.0f;
-    float avg_pwr = 0.0f;
-    season_team_stat_averages(club, &avg_spd, &avg_pwr);
-    char rating_buf[64];
-    snprintf(rating_buf, sizeof(rating_buf), i18n_get(STR_TEAM_RATING_FMT), avg_spd, avg_pwr);
-    draw_text_2d_fit(rating_buf, w.x + 600.0f, w.y + 74.0f, 550.0f, 28.0f, TEXT_ALIGN_LEFT);
+    ui_draw_button(
+        clubs_copy_btn_rect(), i18n_get(STR_CLUBS_COPY), 26.0f, UI_BTN_NORMAL, state->focus == CLUBS_FOCUS_COPY,
+        num_teams < MAX_LOADED_TEAMS, pointer
+    );
+    const char* del_label = state->confirm_delete ? i18n_get(STR_CLUBS_CONFIRM_DELETE) : i18n_get(STR_CLUBS_DELETE);
+    ui_draw_button(
+        clubs_delete_btn_rect(), del_label, 26.0f, state->confirm_delete ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+        state->focus == CLUBS_FOCUS_DELETE, num_teams > 2, pointer
+    );
 
     // Pattern pills
     draw_text_2d(i18n_get(STR_CLUBS_PATTERN_LABEL), w.x + 28.0f, w.y + 148.0f, 26.0f, TEXT_ALIGN_LEFT);
@@ -781,7 +835,8 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
         UiRect row = clubs_roster_row_rect(i);
         const int row_focus = state->focus - (CLUBS_FOCUS_ROSTER + i * ROSTER_COLS);
         const int focused = (row_focus >= 0 && row_focus < ROSTER_COLS);
-        ui_draw_row_bg(row, focused, 0, 0, 0, 0);
+        // The focused control inside the row wears the ring; the row itself only lifts, to show which player.
+        ui_draw_row_bg(row, 0, 0, focused, 0, 0);
 
         char slot_str[8];
         if (i < PLAYERS_IN_TEAM) {
@@ -888,15 +943,6 @@ void draw_clubs_menu(
             ui_draw_focus_ring(clubs_list_focus_rect(state, &list_spec));
         }
     }
-    ui_draw_button(
-        clubs_new_btn_rect(), i18n_get(STR_CLUBS_NEW), 26.0f, UI_BTN_PRIMARY, state->focus == CLUBS_FOCUS_NEW,
-        num_teams < MAX_LOADED_TEAMS, pointer
-    );
-    const char* del_label = state->confirm_delete ? i18n_get(STR_CLUBS_CONFIRM_DELETE) : i18n_get(STR_CLUBS_DELETE);
-    ui_draw_button(
-        clubs_delete_btn_rect(), del_label, 26.0f, state->confirm_delete ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_DELETE, num_teams > 2, pointer
-    );
 
     // Right workspace tabs & active editor panel
     const char* tab_labels[2] = {i18n_get(STR_CLUBS_TAB_KIT), i18n_get(STR_CLUBS_TAB_ROSTER)};
@@ -910,13 +956,15 @@ void draw_clubs_menu(
     if (teams && state->selected_club >= 0 && state->selected_club < num_teams) {
         const TeamData* club = &teams[state->selected_club];
         if (state->active_tab == 0) {
-            draw_clubs_kit_tab(state, club, pointer);
+            draw_clubs_kit_tab(state, club, num_teams, pointer);
         } else {
             draw_clubs_roster_tab(state, club, pointer);
         }
     }
 
-    if (state->editing_target != 0) {
+    if (state->editing_target != 0 && state->keyboard.visible) {
+        ui_draw_keyboard(&state->keyboard, state->edit_buf, pointer);
+    } else if (state->editing_target != 0) {
         draw_text_2d_fit(
             i18n_get(STR_CLUBS_EDITING_HINT), VIRTUAL_WIDTH * 0.5f, 1002.0f, 1200.0f, 24.0f, TEXT_ALIGN_CENTER
         );

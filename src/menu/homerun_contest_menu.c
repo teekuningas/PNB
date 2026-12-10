@@ -29,59 +29,102 @@ static UiRect homerun_continue_rect(void)
     return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 842.0f, 440.0f, 68.0f};
 }
 
-static UiRect homerun_undo_rect(void)
+// The line-up as two rows of slots, batters then runners, where -1 is a free slot. A player holds at most
+// one slot. Picking a player who holds a slot frees it; picking anyone else fills the first free slot,
+// batters before runners, so changing one pick is two presses and never disturbs the others.
+static int find_player_slot(const HomerunContestState* state, int pair_count, int player, int* row, int* col)
 {
-    return (UiRect){48.0f, 36.0f, 240.0f, 62.0f};
-}
-
-static void undo_last_choice(HomerunContestState* state, int pair_count)
-{
-    if (state->choice_counter > 0 && pair_count > 0) {
-        int idx = state->choice_counter - 1;
-        int row = idx / pair_count;
-        int col = idx % pair_count;
-        state->choices[row][col] = -1;
-        state->choice_counter--;
-    }
-}
-
-static void pick_player_slot(HomerunContestState* state, int player_slot, int pair_count)
-{
-    if (state->choice_counter >= state->choice_count || pair_count <= 0) return;
     for (int r = 0; r < 2; r++) {
         for (int c = 0; c < pair_count; c++) {
-            if (state->choices[r][c] == player_slot) {
+            if (state->choices[r][c] == player) {
+                *row = r;
+                *col = c;
+                return 1;
+            }
+        }
+    }
+    return 0;
+}
+
+static int free_slot_count(const HomerunContestState* state, int pair_count)
+{
+    int free_slots = 0;
+    for (int r = 0; r < 2; r++) {
+        for (int c = 0; c < pair_count; c++) {
+            if (state->choices[r][c] < 0) free_slots++;
+        }
+    }
+    return free_slots;
+}
+
+static void toggle_player(HomerunContestState* state, int player, int pair_count)
+{
+    int row = 0;
+    int col = 0;
+    if (find_player_slot(state, pair_count, player, &row, &col)) {
+        state->choices[row][col] = -1;
+        return;
+    }
+    for (int r = 0; r < 2; r++) {
+        for (int c = 0; c < pair_count; c++) {
+            if (state->choices[r][c] < 0) {
+                state->choices[r][c] = player;
                 return;
             }
         }
     }
-    int idx = state->choice_counter;
-    int row = idx / pair_count;
-    int col = idx % pair_count;
-    state->choices[row][col] = player_slot;
-    state->choice_counter++;
 }
 
-void init_homerun_contest_state(
-    HomerunContestState* state, int team_index, TeamControlMode player_control, int choiceCount
-)
+// The strongest hitters bat and the fastest of the rest run: the AI's line-up, and the one a human starts
+// from, so a contest is one confirm away unless the player wants to change it.
+static void suggest_line_up(const TeamData* team, int pair_count, int choices[2][MAX_HOMERUN_PAIRS])
 {
-    state->team_index = team_index;
-    state->player_control = player_control;
-    state->pointer = 1; // start at first player slot
-    state->rem = PLAYERS_IN_TEAM + JOKER_COUNT + 1; // slots + Continue
-    state->can_go_back = 0;
-    state->choice_count = choiceCount;
-    state->choice_counter = 0;
-    int pair_count = choiceCount / 2;
-    for (int i = 0; i < 2; i++) {
-        for (int j = 0; j < pair_count; j++) {
-            state->choices[i][j] = -1;
+    const int total_players = PLAYERS_IN_TEAM + JOKER_COUNT;
+    int used[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
+    for (int r = 0; r < 2; r++) {
+        for (int c = 0; c < MAX_HOMERUN_PAIRS; c++)
+            choices[r][c] = -1;
+    }
+    if (team == NULL || team->players == NULL) return;
+    for (int r = 0; r < 2; r++) {
+        // Ties keep roster order.
+        for (int c = 0; c < pair_count; c++) {
+            int best = -1;
+            for (int p = 0; p < total_players; p++) {
+                if (used[p]) continue;
+                const int value = (r == 0) ? team->players[p].power : team->players[p].speed;
+                const int best_value = (best < 0) ? -1
+                                       : (r == 0) ? team->players[best].power
+                                                  : team->players[best].speed;
+                if (value > best_value) best = p;
+            }
+            if (best < 0) return;
+            choices[r][c] = best;
+            used[best] = 1;
         }
     }
 }
 
-static void
+static int clamped_pair_count(int choice_count)
+{
+    const int pair_count = choice_count / 2;
+    return (pair_count > MAX_HOMERUN_PAIRS) ? MAX_HOMERUN_PAIRS : pair_count;
+}
+
+void init_homerun_contest_state(
+    HomerunContestState* state, const TeamData* team, int team_index, TeamControlMode player_control, int choiceCount
+)
+{
+    state->team_index = team_index;
+    state->player_control = player_control;
+    state->pointer = 0; // Continue: the suggested line-up is ready to play
+    state->rem = PLAYERS_IN_TEAM + JOKER_COUNT + 1; // slots + Continue
+    state->can_go_back = 0;
+    state->choice_count = choiceCount;
+    suggest_line_up(team, clamped_pair_count(choiceCount), state->choices);
+}
+
+static MenuStage
 finish_homerun_selection(const HomerunContestState* state, MenuStage currentStage, GameSetup* gameSetup, int pair_count)
 {
     if (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) {
@@ -90,6 +133,13 @@ finish_homerun_selection(const HomerunContestState* state, MenuStage currentStag
         memcpy(gameSetup->homerun_choices2, state->choices, sizeof(state->choices));
     }
     gameSetup->homerun_choice_count = pair_count;
+    return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2 : MENU_STAGE_GO_TO_GAME;
+}
+
+static MenuStage step_back(const HomerunContestState* state, MenuStage currentStage)
+{
+    if (!state->can_go_back) return currentStage;
+    return (currentStage == MENU_STAGE_HOMERUN_CONTEST_2) ? MENU_STAGE_HOMERUN_CONTEST_1 : MENU_STAGE_TEAM_SELECTION;
 }
 
 // NOTE: This menu does NOT modify batter_order in gameSetup.
@@ -98,76 +148,30 @@ finish_homerun_selection(const HomerunContestState* state, MenuStage currentStag
 // batter_runner_indices, not their jersey numbers.
 MenuStage update_homerun_contest_menu(
     HomerunContestState* state, const KeyStates* keyStates, const PointerState* pointer, MenuStage currentStage,
-    GameSetup* gameSetup, const TeamData* teamData
+    GameSetup* gameSetup
 )
 {
-    int pair_count = state->choice_count / 2;
-    if (pair_count > MAX_HOMERUN_PAIRS) pair_count = MAX_HOMERUN_PAIRS;
+    const int pair_count = clamped_pair_count(state->choice_count);
 
-    // AI auto-selection
+    // The AI plays the suggested line-up it was given at init.
     if (team_is_ai(state->player_control)) {
-        const int total_players = PLAYERS_IN_TEAM + JOKER_COUNT;
-        int used[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
-
-        for (int i = 0; i < 2; i++)
-            for (int j = 0; j < MAX_HOMERUN_PAIRS; j++)
-                state->choices[i][j] = -1;
-
-        // Batters by descending power across full stat range (ties broken by roster order)
-        for (int slot = 0; slot < pair_count; slot++) {
-            int best = -1;
-            for (int p = 0; p < total_players; p++) {
-                if (used[p]) continue;
-                if (best == -1 ||
-                    teamData[state->team_index].players[p].power > teamData[state->team_index].players[best].power) {
-                    best = p;
-                }
-            }
-            if (best == -1) break;
-            state->choices[0][slot] = best;
-            used[best] = 1;
-        }
-
-        // Disjoint runners by descending speed across full stat range (ties broken by roster order)
-        for (int slot = 0; slot < pair_count; slot++) {
-            int best = -1;
-            for (int p = 0; p < total_players; p++) {
-                if (used[p]) continue;
-                if (best == -1 ||
-                    teamData[state->team_index].players[p].speed > teamData[state->team_index].players[best].speed) {
-                    best = p;
-                }
-            }
-            if (best == -1) break;
-            state->choices[1][slot] = best;
-            used[best] = 1;
-        }
-
-        finish_homerun_selection(state, currentStage, gameSetup, pair_count);
-        return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2 : MENU_STAGE_GO_TO_GAME;
+        return finish_homerun_selection(state, currentStage, gameSetup, pair_count);
     }
 
+    const int complete = (free_slot_count(state, pair_count) == 0);
+
     if (pointer && pointer->active) {
-        if (state->choice_counter > 0 && ui_button_interact(homerun_undo_rect(), pointer, 1).clicked) {
-            undo_last_choice(state, pair_count);
-            return currentStage;
-        }
-        if (state->choice_counter == 0 && state->can_go_back &&
-            ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            return (currentStage == MENU_STAGE_HOMERUN_CONTEST_2) ? MENU_STAGE_HOMERUN_CONTEST_1
-                                                                  : MENU_STAGE_TEAM_SELECTION;
+        if (state->can_go_back && ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
+            return step_back(state, currentStage);
         }
 
-        const int can_continue = (state->choice_counter >= state->choice_count);
-        UiButtonResult cont = ui_button_interact(homerun_continue_rect(), pointer, can_continue);
+        UiButtonResult cont = ui_button_interact(homerun_continue_rect(), pointer, complete);
         if (cont.hovered && pointer->moved) {
             state->pointer = 0;
         }
         if (cont.clicked) {
             state->pointer = 0;
-            finish_homerun_selection(state, currentStage, gameSetup, pair_count);
-            return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2
-                                                                  : MENU_STAGE_GO_TO_GAME;
+            return finish_homerun_selection(state, currentStage, gameSetup, pair_count);
         }
 
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -177,30 +181,24 @@ MenuStage update_homerun_contest_menu(
             }
             if (row_res.clicked) {
                 state->pointer = i + 1;
-                pick_player_slot(state, i, pair_count);
+                toggle_player(state, i, pair_count);
                 return currentStage;
             }
         }
     }
 
-    // Human keyboard selection: undo last pick (or go back when empty), select/continue, or move cursor
+    // Keyboard / gamepad: Up/Down walk the players and Continue, Action 1 picks or frees a player (or
+    // continues), Action 2 steps back.
     const UiNav nav = ui_nav_from_pad(keyStates, state->player_control);
     if (nav.back) {
-        if (state->choice_counter > 0) {
-            undo_last_choice(state, pair_count);
-        } else if (state->can_go_back) {
-            return (currentStage == MENU_STAGE_HOMERUN_CONTEST_2) ? MENU_STAGE_HOMERUN_CONTEST_1
-                                                                  : MENU_STAGE_TEAM_SELECTION;
-        }
+        return step_back(state, currentStage);
     } else if (nav.confirm) {
         if (state->pointer == 0) {
-            if (state->choice_counter >= state->choice_count) {
-                finish_homerun_selection(state, currentStage, gameSetup, pair_count);
-                return (currentStage == MENU_STAGE_HOMERUN_CONTEST_1) ? MENU_STAGE_HOMERUN_CONTEST_2
-                                                                      : MENU_STAGE_GO_TO_GAME;
-            }
+            if (complete) return finish_homerun_selection(state, currentStage, gameSetup, pair_count);
         } else {
-            pick_player_slot(state, state->pointer - 1, pair_count);
+            toggle_player(state, state->pointer - 1, pair_count);
+            // A finished line-up hands focus to Continue.
+            if (free_slot_count(state, pair_count) == 0) state->pointer = 0;
         }
     } else if (nav.down) {
         state->pointer = (state->pointer + 1) % state->rem;
@@ -221,9 +219,7 @@ void draw_homerun_contest_menu(
 
     if (team_is_ai(state->player_control)) return;
 
-    if (state->choice_counter > 0) {
-        ui_draw_button(homerun_undo_rect(), i18n_get(STR_UI_UNDO), 30.0f, UI_BTN_SUBTLE, 0, 1, pointer);
-    } else if (state->can_go_back) {
+    if (state->can_go_back) {
         ui_draw_back_button(pointer);
     }
 
@@ -319,14 +315,14 @@ void draw_homerun_contest_menu(
         }
     }
 
-    const int can_continue = (state->choice_counter >= state->choice_count);
+    const int can_continue = (free_slot_count(state, clamped_pair_count(state->choice_count)) == 0);
     ui_draw_button(
         homerun_continue_rect(), i18n_get(STR_CONTINUE), 40.0f, UI_BTN_PRIMARY, state->pointer == 0, can_continue,
         pointer
     );
 
     draw_text_2d_fit(
-        i18n_get(STR_UI_TOUCH_CONTEST_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
+        i18n_get(STR_CONTEST_LINE_UP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
         TEXT_ALIGN_CENTER
     );
 }

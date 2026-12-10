@@ -216,6 +216,7 @@ typedef struct {
     int batter_seat_ever_offered;
     int saw_next_pair_announcement;
     int saw_pair_detected;
+    int bat_contacts; // ticks whose facts say the bat met the ball: the ticks the client sounds the crack
 } ContestObserver;
 
 static void contest_observer_hook(const SimGame* game, void* ctx)
@@ -223,6 +224,7 @@ static void contest_observer_hook(const SimGame* game, void* ctx)
     ContestObserver* o = (ContestObserver*)ctx;
     home_run_view_after_tick(&o->home_run, &game->state->tick_facts);
     if (o->home_run.active) o->home_run_ever_active = 1;
+    if (game->state->tick_facts.bat_met_ball) o->bat_contacts++;
     if (game->state->match->offers.batter_seat != 0) o->batter_seat_ever_offered = 1;
     if (game->state->announcement == EVENT_NEXT_PAIR) o->saw_next_pair_announcement = 1;
     if (game->state->rules->referee.next_pair_state == HR_PAIR_STATE_DETECTED) o->saw_pair_detected = 1;
@@ -275,6 +277,7 @@ int test_scripted_homerun_contest_pair(void)
     }
     ASSERT(scored, "the third-base runner must score on the fair human hit");
     ASSERT_EQ((int)BAT_OUTCOME_HIT, (int)r->between_pitch.bat_outcome, "the human swing must have made contact");
+    ASSERT_EQ(1, obs.bat_contacts, "the contact is one tick fact, the one the client sounds as the bat's crack");
     ASSERT_EQ((int)FOUL_STATE_NONE, (int)r->referee.foul_state, "the scoring drive must be fair");
     ASSERT_EQ(1, obs.home_run_ever_active, "HomeRunView must engage when the third-base runner breaks for home");
 

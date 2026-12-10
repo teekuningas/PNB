@@ -23,6 +23,9 @@ StateInfo* setup_test_state()
 
     state->team_data = malloc(sizeof(TeamData) * 2);
     memset(state->team_data, 0, sizeof(TeamData) * 2);
+    // The two synthetic clubs are this machine's whole catalog, and the match plays from it.
+    state->num_teams = 2;
+    state->catalog = (TeamCatalog){state->team_data, 2};
 
     for (int i = 0; i < 2; ++i) {
         // Zeroed like everything else here: speed and power are read from the roster when a player is set

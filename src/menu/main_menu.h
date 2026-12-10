@@ -19,9 +19,9 @@ void update_main_menu(
     InputRouter* inputRouter, const RawInputState* rawInput, unsigned int* rng_seed
 );
 void draw_main_menu(
-    const MenuData* menuData, const TeamData* team_data, int num_teams, const Season* season,
-    const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
-    const RenderState* rs
+    const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
+    const Season* season, const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter,
+    ResourceManager* rm, const RenderState* rs
 );
 int clean_main_menu(void);
 

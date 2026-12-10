@@ -214,6 +214,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_text_layout_wrap_paragraphs_and_utf8_breaks);
     RUN_TEST(test_i18n_completeness_and_glyph_coverage);
     RUN_TEST(test_ui_layout_bounds_finnish_and_english);
+    RUN_TEST(test_ui_keyboard_types_names_like_a_physical_keyboard);
 
     printf("\n--- Matrix math & aspect-ratio viewport (core/mat4.c) ---\n");
     RUN_TEST(test_mat4_trs_and_multiplication_order);

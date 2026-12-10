@@ -91,26 +91,26 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     const char* path = "/tmp/pnb_test_season_roundtrip.xml";
     const char* teams_path = "/tmp/pnb_test_teams_save.xml";
 
-    StateInfo catalog;
+    TeamCatalog catalog;
     memset(&catalog, 0, sizeof(catalog));
     ASSERT_EQ(0, fill_player_data(&catalog, "data/teams.xml"), "default 12-club catalog loads");
-    ASSERT_EQ(12, catalog.num_teams, "12 clubs in catalog");
+    ASSERT_EQ(12, catalog.count, "12 clubs in catalog");
 
     // Mutate club 8 ("Pataässät") with XML special chars + Nordic UTF-8, save_teams_to_xml, reload and verify!
-    ASSERT_EQ(0, team_catalog_set_club_name(&catalog.team_data[8], "Pata & Ässät <1>"), "rename club 8");
-    ASSERT_EQ(0, team_catalog_set_player_name(&catalog.team_data[8].players[0], "Mäki & \"K\""), "rename player 0");
-    catalog.team_data[8].kit.pattern = KIT_PATTERN_HOOPS;
-    catalog.team_data[8].kit.pants_pinstripe = 1;
-    ASSERT_EQ(0, save_teams_to_xml(catalog.team_data, catalog.num_teams, teams_path), "save_teams_to_xml succeeds");
+    ASSERT_EQ(0, team_catalog_set_club_name(&catalog.teams[8], "Pata & Ässät <1>"), "rename club 8");
+    ASSERT_EQ(0, team_catalog_set_player_name(&catalog.teams[8].players[0], "Mäki & \"K\""), "rename player 0");
+    catalog.teams[8].kit.pattern = KIT_PATTERN_HOOPS;
+    catalog.teams[8].kit.pants_pinstripe = 1;
+    ASSERT_EQ(0, save_teams_to_xml(catalog.teams, catalog.count, teams_path), "save_teams_to_xml succeeds");
 
-    StateInfo reloaded_cat;
+    TeamCatalog reloaded_cat;
     memset(&reloaded_cat, 0, sizeof(reloaded_cat));
     ASSERT_EQ(0, fill_player_data(&reloaded_cat, teams_path), "saved teams.xml reloads cleanly");
-    ASSERT_EQ(12, reloaded_cat.num_teams, "12 clubs round-tripped");
-    ASSERT_STR_EQ("Pata & Ässät <1>", reloaded_cat.team_data[8].name, "XML-escaped club name round-trips");
-    ASSERT_STR_EQ("Mäki & \"K\"", reloaded_cat.team_data[8].players[0].name, "XML-escaped player name round-trips");
-    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)reloaded_cat.team_data[8].kit.pattern, "kit pattern round-trips");
-    ASSERT_EQ(1, reloaded_cat.team_data[8].kit.pants_pinstripe, "pants_pinstripe round-trips");
+    ASSERT_EQ(12, reloaded_cat.count, "12 clubs round-tripped");
+    ASSERT_STR_EQ("Pata & Ässät <1>", reloaded_cat.teams[8].name, "XML-escaped club name round-trips");
+    ASSERT_STR_EQ("Mäki & \"K\"", reloaded_cat.teams[8].players[0].name, "XML-escaped player name round-trips");
+    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)reloaded_cat.teams[8].kit.pattern, "kit pattern round-trips");
+    ASSERT_EQ(1, reloaded_cat.teams[8].kit.pants_pinstripe, "pants_pinstripe round-trips");
     clean_player_data(&reloaded_cat);
     remove(teams_path);
 
@@ -124,7 +124,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     cfg.innings_per_period = 2;
     int picked[4] = {0, 8, 9, 10};
     unsigned int seed = 55;
-    Season* s = season_create(&cfg, catalog.team_data, catalog.num_teams, picked, 4, 1, &seed);
+    Season* s = season_create(&cfg, catalog.teams, catalog.count, picked, 4, 1, &seed);
     ASSERT_NOT_NULL(s, "season created for save round-trip");
 
     // Simulate round 0 completely so stats and standings are populated.
@@ -164,11 +164,11 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fclose(fp);
     ASSERT(season_load(path) == NULL, "corrupt/truncated season XML rejected cleanly");
 
-    StateInfo state;
+    TeamCatalog state;
     memset(&state, 0, sizeof(state));
     ASSERT_EQ(-1, fill_player_data(&state, path), "wrong-schema teams XML rejected cleanly");
-    ASSERT_EQ(0, state.num_teams, "failed fill_player_data leaves num_teams == 0");
-    ASSERT(state.team_data == NULL, "failed fill_player_data leaves team_data == NULL");
+    ASSERT_EQ(0, state.count, "failed fill_player_data leaves num_teams == 0");
+    ASSERT(state.teams == NULL, "failed fill_player_data leaves team_data == NULL");
 
     // User-edited teams.xml with fewer than 12 players must be rejected to prevent match-start OOB reads.
     fp = fopen(path, "w");
@@ -181,8 +181,8 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     );
     fclose(fp);
     ASSERT_EQ(-1, fill_player_data(&state, path), "team with < 12 players rejected cleanly");
-    ASSERT_EQ(0, state.num_teams, "rejected short roster leaves num_teams == 0");
-    ASSERT(state.team_data == NULL, "rejected short roster leaves team_data == NULL");
+    ASSERT_EQ(0, state.count, "rejected short roster leaves num_teams == 0");
+    ASSERT(state.teams == NULL, "rejected short roster leaves team_data == NULL");
 
     // Non-8 team count (e.g. 6 full 12-player teams) is dynamically accepted.
     fp = fopen(path, "w");
@@ -207,12 +207,12 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fputs("</teams>", fp);
     fclose(fp);
     ASSERT_EQ(0, fill_player_data(&state, path), "6-team dynamic XML loads cleanly");
-    ASSERT_EQ(6, state.num_teams, "6 teams loaded");
-    ASSERT_EQ(0x11, (int)state.team_data[0].kit.jersey.r, "parsed kit jersey R");
-    ASSERT_EQ(0x22, (int)state.team_data[0].kit.jersey.g, "parsed kit jersey G");
-    ASSERT_EQ(0x33, (int)state.team_data[0].kit.jersey.b, "parsed kit jersey B");
-    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)state.team_data[0].kit.pattern, "parsed kit pattern hoops");
-    ASSERT_EQ(1, state.team_data[0].kit.pants_pinstripe, "parsed pants_pinstripe");
+    ASSERT_EQ(6, state.count, "6 teams loaded");
+    ASSERT_EQ(0x11, (int)state.teams[0].kit.jersey.r, "parsed kit jersey R");
+    ASSERT_EQ(0x22, (int)state.teams[0].kit.jersey.g, "parsed kit jersey G");
+    ASSERT_EQ(0x33, (int)state.teams[0].kit.jersey.b, "parsed kit jersey B");
+    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)state.teams[0].kit.pattern, "parsed kit pattern hoops");
+    ASSERT_EQ(1, state.teams[0].kit.pants_pinstripe, "parsed pants_pinstripe");
     clean_player_data(&state);
 
     // Duplicate team IDs and 0-team XML must both be rejected cleanly.
@@ -221,7 +221,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fputs("<teams></teams>", fp);
     fclose(fp);
     ASSERT_EQ(-1, fill_player_data(&state, path), "0-team XML rejected cleanly");
-    ASSERT_EQ(0, state.num_teams, "rejected 0-team XML leaves num_teams == 0");
+    ASSERT_EQ(0, state.count, "rejected 0-team XML leaves num_teams == 0");
 
     fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp dup-id XML opened");
@@ -236,7 +236,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fputs("</teams>", fp);
     fclose(fp);
     ASSERT_EQ(-1, fill_player_data(&state, path), "duplicate team IDs rejected cleanly");
-    ASSERT_EQ(0, state.num_teams, "rejected duplicate IDs leaves num_teams == 0");
+    ASSERT_EQ(0, state.count, "rejected duplicate IDs leaves num_teams == 0");
 
     // Valid 8-team XML with extreme stats must clamp every player's speed/power into [1, 5].
     fp = fopen(path, "w");
@@ -257,11 +257,11 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fputs("</teams>", fp);
     fclose(fp);
     ASSERT_EQ(0, fill_player_data(&state, path), "valid 8-team XML loads cleanly");
-    ASSERT_EQ(8, state.num_teams, "8 teams loaded");
-    ASSERT_EQ(1, state.team_data[0].players[0].speed, "negative speed clamped to 1");
-    ASSERT_EQ(1, state.team_data[0].players[0].power, "zero power clamped to 1");
-    ASSERT_EQ(5, state.team_data[0].players[1].speed, "excessive speed clamped to 5");
-    ASSERT_EQ(5, state.team_data[0].players[1].power, "excessive power clamped to 5");
+    ASSERT_EQ(8, state.count, "8 teams loaded");
+    ASSERT_EQ(1, state.teams[0].players[0].speed, "negative speed clamped to 1");
+    ASSERT_EQ(1, state.teams[0].players[0].power, "zero power clamped to 1");
+    ASSERT_EQ(5, state.teams[0].players[1].speed, "excessive speed clamped to 5");
+    ASSERT_EQ(5, state.teams[0].players[1].power, "excessive power clamped to 5");
     clean_player_data(&state);
 
     // Season save with < 2 clubs or out-of-range user_club must be rejected cleanly.
@@ -301,7 +301,7 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
     rmdir(dir);
     mkdir(dir, 0755);
 
-    StateInfo state;
+    TeamCatalog state;
     memset(&state, 0, sizeof(state));
 
     // 1. Merge mode: remove t2, override t1, add custom t99 + drop-in alpha.xml (while ignoring broken.xml)
@@ -325,15 +325,15 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
 
     ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "merge + drop-in loads cleanly");
     // 12 default - 1 removed (t2) + 1 added (t99) + 1 drop-in (drop1) = 13 clubs
-    ASSERT_EQ(13, state.num_teams, "12 - 1 + 1 + 1 = 13 clubs after merge + drop-in");
-    ASSERT_STR_EQ("Vankkurit Custom", state.team_data[0].name, "t1 overridden in-place");
-    ASSERT_EQ(1, state.team_data[0].is_custom, "overridden t1 marked is_custom");
-    ASSERT_EQ(0xff, (int)state.team_data[0].kit.jersey.r, "overridden t1 kit applied");
+    ASSERT_EQ(13, state.count, "12 - 1 + 1 + 1 = 13 clubs after merge + drop-in");
+    ASSERT_STR_EQ("Vankkurit Custom", state.teams[0].name, "t1 overridden in-place");
+    ASSERT_EQ(1, state.teams[0].is_custom, "overridden t1 marked is_custom");
+    ASSERT_EQ(0xff, (int)state.teams[0].kit.jersey.r, "overridden t1 kit applied");
     int found_t2 = 0, found_t99 = 0, found_drop1 = 0;
-    for (int i = 0; i < state.num_teams; i++) {
-        if (strcmp(state.team_data[i].id, "t2") == 0) found_t2 = 1;
-        if (strcmp(state.team_data[i].id, "t99") == 0) found_t99 = 1;
-        if (strcmp(state.team_data[i].id, "drop1") == 0) found_drop1 = 1;
+    for (int i = 0; i < state.count; i++) {
+        if (strcmp(state.teams[i].id, "t2") == 0) found_t2 = 1;
+        if (strcmp(state.teams[i].id, "t99") == 0) found_t99 = 1;
+        if (strcmp(state.teams[i].id, "drop1") == 0) found_drop1 = 1;
     }
     ASSERT_EQ(0, found_t2, "t2 removed via <remove id=\"t2\"/>");
     ASSERT_EQ(1, found_t99, "t99 added via merge");
@@ -349,9 +349,9 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
     fclose(fp);
 
     ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "replace mode loads cleanly");
-    ASSERT_EQ(2, state.num_teams, "replace (1) + drop-in (1) = 2 clubs");
-    ASSERT_STR_EQ("Only Club", state.team_data[0].name, "replaced club 0 is Only Club");
-    ASSERT_STR_EQ("DropIn Club", state.team_data[1].name, "drop-in club 1 appended");
+    ASSERT_EQ(2, state.count, "replace (1) + drop-in (1) = 2 clubs");
+    ASSERT_STR_EQ("Only Club", state.teams[0].name, "replaced club 0 is Only Club");
+    ASSERT_STR_EQ("DropIn Club", state.teams[1].name, "drop-in club 1 appended");
     clean_player_data(&state);
 
     // 3. Fail-safe: if user removes all clubs (and no drop-ins), fall back cleanly to built-in 12 clubs
@@ -366,7 +366,7 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
     fclose(fp);
 
     ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "empty result falls back to built-in");
-    ASSERT_EQ(12, state.num_teams, "fail-safe restores all 12 default clubs");
+    ASSERT_EQ(12, state.count, "fail-safe restores all 12 default clubs");
     clean_player_data(&state);
 
     remove(user_teams);

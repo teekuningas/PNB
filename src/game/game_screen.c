@@ -35,6 +35,7 @@
 #include "game_reset.h"
 #include "match_labels.h"
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
+#include "sound.h"
 
 #define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
 #define HINT_DURATION_TICKS 95
@@ -69,6 +70,15 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
 static const Vector3D CAMERA_UP = {0.0f, 1.0f, 0.0f};
 static const Vector3D SKYBOX_EYE = {0.0f, 0.0f, 0.0f};
 static const Vector3D LIGHT_POSITION = {LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z};
+
+// What a tick sounds like, chosen by the client from what happened in it. A catch outranks the bat's crack
+// when both fall on one tick.
+static int sound_for_tick(const TickFacts* facts)
+{
+    if (facts->ball_caught) return SOUND_CATCH;
+    if (facts->bat_met_ball) return SOUND_SWING;
+    return 0;
+}
 
 int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, ResourceManager* rm)
 {
@@ -126,15 +136,15 @@ PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates, const Po
         }
     }
 
-    if (any_human_released(keyStates, KEY_HOME) || any_human_released(keyStates, KEY_1)) {
+    // The menu grammar: Action 2 or Pause steps back into the match, Action 1 chooses, Up/Down move.
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) {
         return PAUSE_ACTION_RESUME;
     }
-
-    if (any_human_released(keyStates, KEY_UP) || any_human_released(keyStates, KEY_DOWN)) {
+    if (nav.up || nav.down) {
         *pointer = (*pointer == 0) ? 1 : 0;
     }
-
-    if (any_human_released(keyStates, KEY_2)) {
+    if (nav.confirm) {
         return (*pointer == 0) ? PAUSE_ACTION_RESUME : PAUSE_ACTION_MAIN_MENU;
     }
 
@@ -300,6 +310,8 @@ void update_game_screen(
     compute_camera_pose(ballInfo, &camera->home_run, &camera->eye, &camera->target);
 
     if (update_game_frame(stateInfo, menuInfo)) {
+        const int sound = sound_for_tick(&stateInfo->tick_facts);
+        if (sound != 0) stateInfo->play_sound_effect = sound;
         home_run_view_after_tick(&camera->home_run, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
@@ -1438,44 +1450,9 @@ static void draw_centered_text_fit(const char* text, float center_x, float y, fl
     print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
 }
 
-static void draw_pause_pad_controls(
-    const InputProfile* profile, const KeyBindings* bindings, int pad_index, const char* header, Language lang,
-    float center_x, float start_y, float max_width
-)
-{
-    char dir_buf[64];
-    char line[128];
-
-    draw_centered_text_fit(header, center_x, start_y, max_width, 36.0f);
-
-    input_profile_format_directions(profile, bindings, pad_index, lang, 1, dir_buf, sizeof(dir_buf));
-    snprintf(line, sizeof(line), i18n_get(STR_PAUSE_CTRL_MOVE_FMT), dir_buf);
-    draw_centered_text_fit(line, center_x, start_y + 50.0f, max_width, 32.0f);
-
-    snprintf(
-        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_ACTIONS_FMT),
-        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_ACTION, lang),
-        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_SECOND_ACTION, lang)
-    );
-    draw_centered_text_fit(line, center_x, start_y + 94.0f, max_width, 32.0f);
-
-    snprintf(
-        line, sizeof(line), i18n_get(STR_PAUSE_CTRL_STRAFE_FMT),
-        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_STRAFE_LEFT, lang),
-        input_profile_control_label(profile, bindings, pad_index, INPUT_CONTROL_STRAFE_RIGHT, lang)
-    );
-    draw_centered_text_fit(line, center_x, start_y + 138.0f, max_width, 32.0f);
-}
-
 static void
 draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const PointerState* pointer, const RenderState* rs)
 {
-    const Scoreboard* sb = &scene->rules->scoreboard;
-    const InputProfile* profile = input_profile_get_active();
-    const int show_two_pads = (sb->teams[0].control == CONTROL_PLAYER_2 || sb->teams[1].control == CONTROL_PLAYER_2) &&
-                              input_profile_pad_available(profile, 1);
-    const KeyBindings* bindings = key_config_get_active();
-    const Language lang = i18n_get_language();
 
     float aspect =
         render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
@@ -1486,8 +1463,9 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
     // Calm full-viewport dim over the frozen field and HUD.
     render_draw_rect_2d(0.0f, top_y, (float)VIRTUAL_WIDTH, bottom_y - top_y, 0.0f, 0.0f, 0.0f, 0.50f);
 
-    const float card_w = show_two_pads ? 1420.0f : 1040.0f;
-    const float card_h = 588.0f;
+    // A calm card: the title and the two ways out. The controls have their own screen in the main menu.
+    const float card_w = 760.0f;
+    const float card_h = 354.0f;
     const float card_x = ((float)VIRTUAL_WIDTH - card_w) * 0.5f;
     const float card_y = 180.0f;
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
@@ -1499,31 +1477,12 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
 
     draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 66.0f);
 
-    const char* exit_label = (sb->is_season_match == 1) ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
+    const char* exit_label = scene->season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
     const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
         UiButtonStyle style = (ptr == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
         ui_draw_button(pause_menu_item_rect(i), items[i], 42.0f, style, ptr == i, 1, pointer);
-    }
-
-    // Subtle black ink divider between menu actions and controls reminder.
-    render_draw_rect_2d(card_x + 60.0f, card_y + 324.0f, card_w - 120.0f, 2.0f, 0.0f, 0.0f, 0.0f, 0.22f);
-
-    const float controls_y = card_y + 354.0f;
-    if (show_two_pads) {
-        const float col_offset = card_w * 0.25f;
-        const float col_max_w = card_w * 0.45f;
-        draw_pause_pad_controls(
-            profile, bindings, 0, i18n_get(STR_PAD_1), lang, center_x - col_offset, controls_y, col_max_w
-        );
-        draw_pause_pad_controls(
-            profile, bindings, 1, i18n_get(STR_PAD_2), lang, center_x + col_offset, controls_y, col_max_w
-        );
-    } else {
-        const char* pad0_header =
-            (profile->pad_device[0] == INPUT_DEVICE_TOUCH) ? i18n_get(STR_TOUCH_CONTROLS) : i18n_get(STR_PAD_1);
-        draw_pause_pad_controls(profile, bindings, 0, pad0_header, lang, center_x, controls_y, card_w - 100.0f);
     }
 }
 

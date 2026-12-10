@@ -9,7 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-static void load_default_catalog(StateInfo* state)
+static void load_default_catalog(TeamCatalog* state)
 {
     memset(state, 0, sizeof(*state));
     int rc = fill_player_data(state, "data/teams.xml");
@@ -51,9 +51,9 @@ static SeasonMatchResult make_super_result(int p0_a, int p0_b, int p1_a, int p1_
 
 int test_season_presets_and_schedule_even_and_odd(void)
 {
-    StateInfo state;
+    TeamCatalog state;
     load_default_catalog(&state);
-    ASSERT_EQ(12, state.num_teams, "default catalog has 12 curated clubs");
+    ASSERT_EQ(12, state.count, "default catalog has 12 curated clubs");
 
     SeasonConfig bal = season_config_for_preset(SEASON_PRESET_BALANCED, 12);
     ASSERT_EQ(1, bal.has_regular_season, "Balanced has regular season");
@@ -70,7 +70,7 @@ int test_season_presets_and_schedule_even_and_odd(void)
 
     // 1. Even 12-club double round-robin: 22 rounds, 6 games/round = 132 matches, every ordered pair once.
     unsigned int seed = 101;
-    Season* s12 = season_create(&sup, state.team_data, state.num_teams, NULL, 0, 8, &seed);
+    Season* s12 = season_create(&sup, state.teams, state.count, NULL, 0, 8, &seed);
     ASSERT_NOT_NULL(s12, "12-club Superpesis season created");
     ASSERT_EQ(12, s12->num_clubs, "12 clubs snapshotted");
     ASSERT_EQ(22, s12->num_regular_rounds, "12 clubs x 2 = 22 regular rounds");
@@ -99,7 +99,7 @@ int test_season_presets_and_schedule_even_and_odd(void)
     // 2. Odd 5-club single round-robin: 5 rounds, 3 slots/round (2 real + 1 bye) = 10 real matches, 4 games each.
     SeasonConfig odd_cfg = season_config_for_preset(SEASON_PRESET_MINIMAL, 5);
     int five_clubs[5] = {0, 2, 4, 8, 10};
-    Season* s5 = season_create(&odd_cfg, state.team_data, state.num_teams, five_clubs, 5, 2, &seed);
+    Season* s5 = season_create(&odd_cfg, state.teams, state.count, five_clubs, 5, 2, &seed);
     ASSERT_NOT_NULL(s5, "5-club odd season created");
     ASSERT_EQ(5, s5->num_clubs, "5 clubs snapshotted");
     ASSERT_EQ(5, s5->num_regular_rounds, "5 clubs -> 5 regular rounds (with bye)");
@@ -141,7 +141,7 @@ int test_season_presets_and_schedule_even_and_odd(void)
 
 int test_season_superpesis_points_and_all_six_tiebreakers(void)
 {
-    StateInfo state;
+    TeamCatalog state;
     load_default_catalog(&state);
 
     SeasonConfig cfg;
@@ -158,7 +158,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     // Club 2: 6 pts (1x 3p, 1x 2p, 1x 1p) -> #2 (loses 3p tie-breaker to Club 3)
     // Club 1: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 0, won H2H 2-1s -> #3 (overcomes higher club_index!)
     // Club 0: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 1, lost H2H 1-2s -> #4
-    Season* s = season_create(&cfg, state.team_data, state.num_teams, clubs4, 4, 0, &seed);
+    Season* s = season_create(&cfg, state.teams, state.count, clubs4, 4, 0, &seed);
     ASSERT_NOT_NULL(s, "4-club season created");
 
     int total = s->num_regular_rounds * s->games_per_round;
@@ -205,7 +205,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     season_destroy(s);
 
     // Scenario B: Period difference (+2 from 2-0 vs +1 from 1-0 when P & 3p tied).
-    s = season_create(&cfg, state.team_data, state.num_teams, clubs4, 4, 0, &seed);
+    s = season_create(&cfg, state.teams, state.count, clubs4, 4, 0, &seed);
     SeasonScheduledSlot m0 = {0, 0, s->regular_matches[0].club_a, s->regular_matches[0].club_b, 0, 0, 0, 0, 0};
     SeasonScheduledSlot m1 = {0, 1, s->regular_matches[1].club_a, s->regular_matches[1].club_b, 0, 0, 0, 0, 0};
     SeasonMatchResult r0 = make_reg_result(8, 2, 7, 1);
@@ -219,7 +219,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     season_destroy(s);
 
     // Scenario C: Regulation run diff and runs scored (+E): 12-8 (diff +4, scored 12) vs 6-2 (diff +4, scored 6).
-    s = season_create(&cfg, state.team_data, state.num_teams, clubs4, 4, 0, &seed);
+    s = season_create(&cfg, state.teams, state.count, clubs4, 4, 0, &seed);
     m0 = (SeasonScheduledSlot){0, 0, s->regular_matches[0].club_a, s->regular_matches[0].club_b, 0, 0, 0, 0, 0};
     m1 = (SeasonScheduledSlot){0, 1, s->regular_matches[1].club_a, s->regular_matches[1].club_b, 0, 0, 0, 0, 0};
     r0 = make_reg_result(3, 1, 3, 1); // 6-2, diff +4, scored 6
@@ -238,7 +238,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
 
 int test_season_semifinal_reseeding_and_medals(void)
 {
-    StateInfo state;
+    TeamCatalog state;
     load_default_catalog(&state);
 
     SeasonConfig cfg;
@@ -249,7 +249,7 @@ int test_season_semifinal_reseeding_and_medals(void)
     cfg.innings_per_period = 2;
     int clubs8[8] = {0, 1, 2, 3, 4, 5, 6, 7};
     unsigned int seed = 42;
-    Season* s = season_create(&cfg, state.team_data, state.num_teams, clubs8, 8, 0, &seed);
+    Season* s = season_create(&cfg, state.teams, state.count, clubs8, 8, 0, &seed);
     ASSERT_NOT_NULL(s, "8-club season created");
 
     // Force exact regular season order 0 > 1 > 2 > 3 > 4 > 5 > 6 > 7 (lower club index always wins 2-0).
@@ -324,7 +324,7 @@ int test_season_semifinal_reseeding_and_medals(void)
 
 int test_season_playoffs_only_and_best_of_three(void)
 {
-    StateInfo state;
+    TeamCatalog state;
     load_default_catalog(&state);
 
     SeasonConfig cfg;
@@ -336,7 +336,7 @@ int test_season_playoffs_only_and_best_of_three(void)
     int picked[4] = {0, 8, 9, 10};
     unsigned int seed = 99;
 
-    Season* s = season_create(&cfg, state.team_data, state.num_teams, picked, 4, 1, &seed);
+    Season* s = season_create(&cfg, state.teams, state.count, picked, 4, 1, &seed);
     ASSERT_NOT_NULL(s, "4-club Playoffs-only Bo3 season created");
     ASSERT_EQ(SEASON_PHASE_PLAYOFFS, (int)s->phase, "Playoffs-only starts directly in playoffs");
     ASSERT_EQ(1, s->series[SEASON_SERIES_SF0].active, "SF0 active");
@@ -376,12 +376,12 @@ int test_season_playoffs_only_and_best_of_three(void)
 
 int test_season_full_12_club_simulation_and_leaderboards(void)
 {
-    StateInfo state;
+    TeamCatalog state;
     load_default_catalog(&state);
 
-    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SUPERPESIS, state.num_teams);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SUPERPESIS, state.count);
     unsigned int seed = 2026;
-    Season* s = season_create(&cfg, state.team_data, state.num_teams, NULL, 0, 8, &seed);
+    Season* s = season_create(&cfg, state.teams, state.count, NULL, 0, 8, &seed);
     ASSERT_NOT_NULL(s, "12-club Superpesis season created");
 
     int days = 0;

@@ -7,13 +7,13 @@
 #include "raw_input.h"
 #include "render.h"
 #include "resource_manager.h"
-#include "session.h"
+#include "team_data.h"
 
 void init_clubs_menu(ClubsMenuState* state, int num_teams);
 int clubs_menu_is_capturing(const ClubsMenuState* state);
 
 MenuStage update_clubs_menu(
-    ClubsMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
+    ClubsMenuState* state, TeamCatalog* catalog, const KeyStates* keyStates, const PointerState* pointer,
     const RawInputState* raw
 );
 

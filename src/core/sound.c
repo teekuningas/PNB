@@ -1,7 +1,6 @@
 #define MA_IMPLEMENTATION
 
 #include <stddef.h>
-#include "tick_outputs.h"
 #include "sound.h"
 #include "miniaudio.h"
 

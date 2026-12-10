@@ -75,31 +75,29 @@ void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, uns
     }
 }
 
-void state_use_season_teams(StateInfo* stateInfo)
+void match_rosters_from_catalog(StateInfo* stateInfo)
+{
+    if (stateInfo == NULL) return;
+    stateInfo->team_data = stateInfo->catalog.teams;
+    stateInfo->num_teams = stateInfo->catalog.count;
+}
+
+static void match_rosters_from_season(StateInfo* stateInfo)
 {
     if (stateInfo == NULL || stateInfo->season == NULL) return;
-    if (!stateInfo->using_season_teams) {
-        stateInfo->catalog_teams = stateInfo->team_data;
-        stateInfo->catalog_num_teams = stateInfo->num_teams;
-        stateInfo->using_season_teams = 1;
-    }
     stateInfo->team_data = stateInfo->season->clubs;
     stateInfo->num_teams = stateInfo->season->num_clubs;
 }
 
-void state_use_catalog_teams(StateInfo* stateInfo)
+void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot)
 {
-    if (stateInfo == NULL || !stateInfo->using_season_teams) return;
-    stateInfo->team_data = stateInfo->catalog_teams;
-    stateInfo->num_teams = stateInfo->catalog_num_teams;
-    stateInfo->catalog_teams = NULL;
-    stateInfo->catalog_num_teams = 0;
-    stateInfo->using_season_teams = 0;
+    if (stateInfo == NULL || slot == NULL) return;
+    match_rosters_from_season(stateInfo);
+    stateInfo->season_fixture = (SeasonFixture){1, slot->is_playoff, slot->index, slot->club_a, slot->club_b};
 }
 
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
 {
-    state_use_catalog_teams(stateInfo);
 
     // Reset the pending game setup to a clean state
     memset(&menuData->pending_game_setup, 0, sizeof(GameSetup));
@@ -108,11 +106,14 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
         menuData->pending_game_setup.team2_batting_order[i] = i;
     }
 
-    if (stateInfo->rules->scoreboard.is_season_match != 1 || stateInfo->season == NULL) {
+    // The match is over; a season fixture returns to its Season, anything else to the front menu.
+    const int was_fixture = stateInfo->season_fixture.active;
+    stateInfo->season_fixture = (SeasonFixture){0};
+    if (!was_fixture || stateInfo->season == NULL) {
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;
     } else {
-        init_season_menu(&menuData->season_menu, stateInfo);
+        init_season_menu(&menuData->season_menu, &stateInfo->catalog);
         menuData->stage = MENU_STAGE_SEASON;
         open_season_hub(&menuData->season_menu, stateInfo->season);
     }

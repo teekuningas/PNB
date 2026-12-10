@@ -4,6 +4,7 @@
 #include "session.h"
 #include "rng.h"
 #include "ai/ai_controller.h"
+#include "sound.h"
 #include <string.h>
 
 void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed)

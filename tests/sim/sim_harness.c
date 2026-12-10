@@ -50,9 +50,12 @@ SimGame* sim_create(const GameSetup* setup, unsigned int seed)
     }
     free(g->state->team_data);
     g->state->team_data = NULL;
-    if (fill_player_data(g->state, "data/teams.xml") != 0) {
+    g->state->catalog = (TeamCatalog){NULL, 0};
+    if (fill_player_data(&g->state->catalog, "data/teams.xml") != 0) {
         printf("[sim] FATAL: could not load data/teams.xml (run from the PNB dir)\n");
     }
+    g->state->team_data = g->state->catalog.teams;
+    g->state->num_teams = g->state->catalog.count;
 
     // Render-free engine init (mirrors init_game_screen -> init_game_frame at startup;
     // init_player/init_ball are no-ops under -DNO_RENDER, so the ResourceManager is unused).
@@ -268,7 +271,7 @@ void sim_destroy(SimGame* g)
         // remaining setup_test_state allocations explicitly here.
         free(g->state->key_states);
         free(g->state->game_conclusion);
-        clean_player_data(g->state); // frees real team_data
+        clean_player_data(&g->state->catalog); // frees the real rosters team_data points into
         free(g->state->rules);
         free(g->state->client_input);
         free(g->state->ai_controller);

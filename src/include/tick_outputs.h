@@ -44,6 +44,8 @@ typedef enum { THIRD_NO_CONTROLLER, THIRD_CONTROLLER_ON_BASE, THIRD_CONTROLLER_O
 // can start another route after game flow has advanced. No view state or rendering commands.
 typedef struct _TickFacts {
     bool pitch_released;
+    bool bat_met_ball; // the swing made contact this tick
+    bool ball_caught; // a fielder took the ball into his glove this tick
     bool homeward_run_started;
     bool ball_home;
     ThirdBaseControl third_base_control;
@@ -68,12 +70,6 @@ typedef enum {
     EVENT_DECISIVE_RUN = 10
 } GameEventType;
 
-// soundcodes
-
-#define SOUND_MENU 1
-#define SOUND_SWING 2
-#define SOUND_CATCH 3
-
 // Which screen the program is on; the tick may ask for another (a period or the match ending).
 typedef enum { SCREEN_LOADING, SCREEN_MAIN_MENU, SCREEN_GAME } ScreenState;
 
@@ -96,7 +92,6 @@ typedef struct _GameConclusion {
     int period3_runs[2];
     int final_period; // The scoreboard period the match ended in; screens name it through match_phase_of
     int standalone_contest; // 1 when the match started directly as a standalone home-run contest
-    int is_season_match;
     MatchPlayerStats player_stats;
 } GameConclusion;
 

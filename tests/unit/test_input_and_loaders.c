@@ -241,14 +241,6 @@ int test_input_profile_pads_and_localized_labels(void)
         "touch pause label EN"
     );
 
-    char dir_buf[64];
-    input_profile_format_directions(&profile, &bindings, 0, LANG_FI, 1, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "Ohjain") == 0, "compact touch directions FI");
-    input_profile_format_directions(&profile, &bindings, 0, LANG_FI, 0, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "Ristiohjain") == 0, "full touch directions FI");
-    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 0, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "D-pad") == 0, "touch directions EN");
-
     // Keyboard labels delegate to KeyBindings
     input_profile_set_defaults(&profile);
     ASSERT(
@@ -259,8 +251,6 @@ int test_input_profile_pads_and_localized_labels(void)
         strcmp(input_profile_control_label(&profile, &bindings, 1, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,
         "keyboard pad 1 action is Space"
     );
-    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 1, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "Arrows") == 0, "keyboard compact directions EN");
 
     // Gamepad labels (FI & EN) and per-pad independent device switching
     input_profile_set_defaults(&profile);
@@ -283,10 +273,6 @@ int test_input_profile_pads_and_localized_labels(void)
         strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_FI), "Start") == 0,
         "gamepad pause is Start"
     );
-    input_profile_format_directions(&profile, &bindings, 0, LANG_FI, 1, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "Ohjain / Sauva") == 0, "compact gamepad directions FI");
-    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 0, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "D-pad / Left Stick") == 0, "full gamepad directions EN");
 
     // Active global roundtrip + restore defaults
     InputProfile saved = *input_profile_get_active();
@@ -450,9 +436,10 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
         strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,
         "Pad 0 action label reflects Keyboard 2 Space"
     );
-    char dir_buf[64];
-    input_profile_format_directions(&profile, &bindings, 0, LANG_EN, 1, dir_buf, sizeof(dir_buf));
-    ASSERT(strcmp(dir_buf, "W, A, S, D") == 0, "Pad 0 directions label reflects Keyboard 2 W, A, S, D");
+    ASSERT(
+        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_UP, LANG_EN), "W") == 0,
+        "Pad 0 direction labels reflect Keyboard 2 W, A, S, D"
+    );
 
     // 4. Localized source labels
     char lbl[96];

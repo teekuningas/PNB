@@ -16,10 +16,10 @@
 #include "body_step.h"
 #include "actions/throwing_system.h"
 
-void simulate(MatchSession* match, const FieldPositions* field_positions, int* play_sound_effect)
+void simulate(MatchSession* match, const FieldPositions* field_positions)
 {
     update_ball_status(match); // the loose ball flies one step, meets the fence and the ground
-    check_if_ball_can_be_caught(match, play_sound_effect); // a fielder meets the ball
+    check_if_ball_can_be_caught(match); // a fielder meets the ball
     check_if_near_home_location(match);
     basemen_replacements(match);
     move_idling_players_to_home_location(match);

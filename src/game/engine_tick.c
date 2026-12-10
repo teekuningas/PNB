@@ -50,14 +50,16 @@ void engine_tick(
     outputs->refusals = commands.refusals;
 
     // 3. ACTUALIZE — the engine's own order, whatever order the messages arrived in.
-    actualize(match, rules, field_positions, &commands, &outputs->play_sound_effect);
+    actualize(match, rules, field_positions, &commands);
 
     // 4. SIMULATE — the physical world takes its step.
-    simulate(match, field_positions, &outputs->play_sound_effect);
+    simulate(match, field_positions);
 
     int homeward_runs = match->events.homeward_runs_started;
     TickFacts facts = {
         .pitch_released = match->events.pitch_released,
+        .bat_met_ball = match->events.ball_hit_by_bat,
+        .ball_caught = match->events.catch_made,
         .homeward_run_started = homeward_runs != 0,
         .ball_home = ball_is_home(match, field_positions),
         .third_base_control = observe_third_base_control(match, &rules->referee)

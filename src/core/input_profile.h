@@ -60,13 +60,6 @@ const char* input_profile_control_label(
     const InputProfile* profile, const KeyBindings* bindings, int pad_index, InputControlRole role, Language lang
 );
 
-// Pure localized direction-group formatter ("Nuolet"/"Arrows" or "W, A, S, D" on keyboard;
-// "Ohjain"/"Ristiohjain" or "D-pad" on touch).
-void input_profile_format_directions(
-    const InputProfile* profile, const KeyBindings* bindings, int pad_index, Language lang, int compact, char* out,
-    size_t out_size
-);
-
 // Query or update the active client profile (lazily initialized to desktop defaults).
 const InputProfile* input_profile_get_active(void);
 void input_profile_set_active(const InputProfile* profile);

@@ -84,7 +84,7 @@ int test_ai_declares_and_executes_tactical_drop(void)
     {
         IngestedCommands ingested =
             ingest_intents(match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
-        actualize(match, ctx->state->rules, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect);
+        actualize(match, ctx->state->rules, ctx->state->field_positions, &ingested);
     }
 
     ASSERT_EQ(-1, match->ball.holder, "drop must release the ball (ball.holder → -1)");

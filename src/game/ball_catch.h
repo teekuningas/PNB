@@ -10,7 +10,7 @@
 #define BATTED_BALL_CATCH_DELAY_TICKS 18
 
 // If a fielder is within reach of the loose ball and may take it, he catches it; catch_made is raised here.
-void check_if_ball_can_be_caught(MatchSession* match, int* play_sound_effect);
+void check_if_ball_can_be_caught(MatchSession* match);
 
 // Decrement the batted-ball reaction-time lock at the end of SIMULATE.
 void advance_ball_catch_delay(BallInfo* ball);

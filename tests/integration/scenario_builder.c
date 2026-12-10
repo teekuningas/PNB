@@ -299,9 +299,6 @@ int simulate_frames(ScenarioContext* ctx, int maxFrames)
             &ctx->state->channels, ctx->state->game_conclusion, &outputs
         );
         ctx->state->announcement = outputs.announcement;
-        if (outputs.play_sound_effect != 0) {
-            ctx->state->play_sound_effect = outputs.play_sound_effect;
-        }
         ctx->state->tick_facts = outputs.facts;
 
         // Handle screen transition in test context

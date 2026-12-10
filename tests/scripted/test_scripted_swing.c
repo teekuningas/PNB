@@ -222,6 +222,7 @@ int test_scripted_swing_silence_is_not_a_miss(void)
             break;
         }
         scripted_tick(g); // press nothing at all
+        ASSERT(!scripted_state(g)->tick_facts.bat_met_ball, "a bat that never swung never meets the ball");
     }
 
     ASSERT_EQ(0, m->at_bat.swing.power_active, "pressing nothing must declare nothing");

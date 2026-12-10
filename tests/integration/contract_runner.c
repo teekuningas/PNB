@@ -202,6 +202,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_menus_pointer_click_hover_scroll_and_pause_overlay);
     RUN_TEST(test_every_pointer_control_is_reachable_with_arrows);
     RUN_TEST(test_standalone_homerun_contest_full_menu_and_match_flow);
+    RUN_TEST(test_contest_line_up_opens_suggested_and_changes_by_toggling);
+    RUN_TEST(test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard);
     RUN_TEST(test_controls_menu_rebinding_conflict_swap_and_reset);
     RUN_TEST(test_clubs_editor_rename_kit_roster_clone_delete_reset);
     RUN_TEST(test_multi_controller_routing_kb_gamepad_and_pointer_together);

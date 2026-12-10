@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "season.h"
+#include "display.h"
 #include "font.h"
 #include "i18n.h"
 #include "render.h"
@@ -61,35 +62,35 @@ int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, 
         return 0;
     }
 
+    // The body shows what the row is (pressed, marked, under the pointer); focus is the shared ring on top,
+    // so a marked row that holds focus still shows where the arrows are.
+    int light_ink = 0;
     if (pressed) {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.16f, 0.08f, 0.94f);
         draw_rect_border(r, 2.5f, 0.06f, 0.09f, 0.04f, 0.98f);
-        return 1;
-    }
-
-    if (marked) {
+        light_ink = 1;
+    } else if (marked) {
         render_draw_rect_2d(r.x + 2.0f, r.y + 2.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.14f);
-        render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.91f, 0.42f, 0.94f);
-        draw_rect_border(r, 2.5f, 0.08f, 0.11f, 0.05f, 0.90f);
-        return 0;
-    }
-
-    if (focused) {
+        // Focus deepens the amber: the ring's sunlit line alone would vanish into a marked row.
+        if (focused) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.96f, 0.76f, 0.22f, 0.96f);
+        } else {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.91f, 0.42f, 0.94f);
+        }
+        draw_rect_border(r, hovered ? 3.0f : 2.5f, 0.08f, 0.11f, 0.05f, hovered ? 1.0f : 0.90f);
+    } else if (focused) {
         render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.14f);
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.98f, 0.72f, 0.92f);
         draw_rect_border(r, 2.5f, 0.07f, 0.11f, 0.04f, 0.88f);
-        return 0;
-    }
-
-    if (hovered) {
+    } else if (hovered) {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.98f, 1.0f, 0.88f, 0.76f);
         draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.56f);
-        return 0;
+    } else {
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.97f, 1.0f, 0.88f, 0.36f);
+        draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.24f);
     }
-
-    render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.97f, 1.0f, 0.88f, 0.36f);
-    draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.24f);
-    return 0;
+    if (focused) ui_draw_focus_ring(r);
+    return light_ink;
 }
 
 void ui_draw_button(
@@ -155,6 +156,8 @@ void ui_draw_button(
     }
 
     draw_centered_fit_rgba(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 32.0f, font_size, tr, tg, tb, ta);
+    // Focus wears one mark on every control, whatever its style, so the arrows' position is never a guess.
+    if (focused && enabled) ui_draw_focus_ring(r);
 }
 
 void ui_draw_back_button(const PointerState* ptr)
@@ -344,6 +347,28 @@ void ui_draw_scrollbar(
     render_draw_rect_2d(thumb.x + 2.0f, thumb.y + 2.0f, thumb.w - 4.0f, thumb.h - 4.0f, 0.10f, 0.15f, 0.07f, alpha);
 }
 
+void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr)
+{
+    if (kb == NULL || !kb->visible) return;
+    render_draw_rect_2d(0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, 0.0f, 0.0f, 0.35f);
+    // Opaque meadow under the card: the keys must read cleanly over whatever screen they cover.
+    const UiRect panel = ui_keyboard_rect();
+    render_draw_rect_2d(panel.x, panel.y, panel.w, panel.h, 0.72f, 0.93f, 0.32f, 1.0f);
+    ui_draw_panel(panel);
+
+    const UiRect line = ui_keyboard_text_rect();
+    render_draw_rect_2d(line.x, line.y, line.w, line.h, 0.99f, 1.0f, 0.92f, 0.96f);
+    draw_rect_border(line, 3.0f, 0.12f, 0.34f, 0.06f, 0.95f);
+    char shown[64];
+    snprintf(shown, sizeof(shown), "%s_", text ? text : "");
+    draw_left_fit_rgba(shown, line.x + 18.0f, line.y + line.h * 0.5f, line.w - 36.0f, 42.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+
+    for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
+        const UiButtonStyle style = ui_keyboard_key_is_ok(k) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
+        ui_draw_button(ui_keyboard_key_rect(k), ui_keyboard_key_label(kb, k), 34.0f, style, kb->focus == k, 1, ptr);
+    }
+}
+
 void ui_draw_tab_strip(
     const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, int focused,
     const PointerState* ptr
@@ -359,14 +384,11 @@ void ui_draw_tab_strip(
         if (is_active) {
             render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.22f);
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.95f);
-            if (focused) {
-                draw_rect_border(r, 3.0f, 0.98f, 0.94f, 0.52f, 0.96f);
-            } else {
-                draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
-            }
+            draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
             draw_centered_fit_rgba(
                 labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
             );
+            if (focused) ui_draw_focus_ring(r);
         } else if (st.pressed) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.16f, 0.24f, 0.12f, 0.88f);
             draw_rect_border(r, 2.0f, 0.06f, 0.09f, 0.04f, 0.92f);

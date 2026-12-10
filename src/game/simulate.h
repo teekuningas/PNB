@@ -9,6 +9,6 @@
 // arrive, the held ball follows its holder, and a thrower's recovery clock runs down. Three of the
 // frame's events are born here (ball_hit_ground, catch_made, player_arrived_at_base), each inside the
 // step that makes it.
-void simulate(MatchSession* match, const FieldPositions* field_positions, int* play_sound_effect);
+void simulate(MatchSession* match, const FieldPositions* field_positions);
 
 #endif /* SIMULATE_H */

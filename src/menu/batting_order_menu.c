@@ -80,7 +80,7 @@ confirm_batting_order(const BattingOrderState* state, MenuStage currentStage, Me
 }
 
 static MenuStage handle_batting_order_back(
-    BattingOrderState* state, MenuStage currentStage, MenuMode menuMode, int is_season_match, const GameSetup* gameSetup
+    BattingOrderState* state, MenuStage currentStage, MenuMode menuMode, int season_fixture, const GameSetup* gameSetup
 )
 {
     if (state->mark != 0) {
@@ -88,7 +88,7 @@ static MenuStage handle_batting_order_back(
     } else if (currentStage == MENU_STAGE_BATTING_ORDER_2 && !team_is_ai(gameSetup->team1_control)) {
         return MENU_STAGE_BATTING_ORDER_1;
     } else if (menuMode == MENU_ENTRY_NORMAL) {
-        return is_season_match ? MENU_STAGE_SEASON : MENU_STAGE_TEAM_SELECTION;
+        return season_fixture ? MENU_STAGE_SEASON : MENU_STAGE_TEAM_SELECTION;
     }
     return currentStage;
 }
@@ -131,7 +131,7 @@ void init_batting_order_state(
 
 MenuStage update_batting_order_menu(
     BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer, MenuStage currentStage,
-    MenuMode menuMode, int is_season_match, GameSetup* gameSetup
+    MenuMode menuMode, int season_fixture, GameSetup* gameSetup
 )
 {
     if (team_is_ai(state->player_control)) {
@@ -140,7 +140,7 @@ MenuStage update_batting_order_menu(
 
     if (pointer && pointer->active) {
         if ((state->can_go_back || state->mark != 0) && ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            return handle_batting_order_back(state, currentStage, menuMode, is_season_match, gameSetup);
+            return handle_batting_order_back(state, currentStage, menuMode, season_fixture, gameSetup);
         }
 
         UiButtonResult cont = ui_button_interact(batting_order_continue_rect(), pointer, 1);
@@ -167,7 +167,7 @@ MenuStage update_batting_order_menu(
 
     const UiNav nav = ui_nav_from_pad(keyStates, state->player_control);
     if (nav.back) {
-        return handle_batting_order_back(state, currentStage, menuMode, is_season_match, gameSetup);
+        return handle_batting_order_back(state, currentStage, menuMode, season_fixture, gameSetup);
     } else if (nav.confirm) {
         if (state->pointer == 0) {
             return confirm_batting_order(state, currentStage, menuMode, gameSetup);

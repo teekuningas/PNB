@@ -19,7 +19,7 @@
 
 // so the goal is check if ball is close enough to any of the players and if so, do all the work needed
 // to move game to post-catch state.
-void check_if_ball_can_be_caught(MatchSession* match, int* play_sound_effect)
+void check_if_ball_can_be_caught(MatchSession* match)
 {
     int i;
     // so to go to do checking we should first confirm that it even is possible by checking that no one has ball
@@ -93,8 +93,6 @@ void check_if_ball_can_be_caught(MatchSession* match, int* play_sound_effect)
                         // Emit catch event (referee will evaluate if it's a wounding catch)
                         match->events.catch_made = 1;
 
-                        // make sound
-                        *play_sound_effect = SOUND_CATCH;
                         match->ball.thrown_to = BASE_NONE;
                         match->ball.dropped_in_flight = 0;
                         match->ball.catch_delay_ticks = 0;

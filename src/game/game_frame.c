@@ -118,9 +118,6 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
         &outputs
     );
     stateInfo->announcement = outputs.announcement;
-    if (outputs.play_sound_effect != 0) {
-        stateInfo->play_sound_effect = outputs.play_sound_effect;
-    }
     stateInfo->tick_facts = outputs.facts;
     stateInfo->tick_refusals = outputs.refusals;
 

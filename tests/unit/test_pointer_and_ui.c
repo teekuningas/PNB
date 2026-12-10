@@ -3,6 +3,7 @@
 #include "display.h"
 #include "mat4.h"
 #include "pointer.h"
+#include "ui_keyboard.h"
 #include "ui_layout.h"
 
 #include <math.h>
@@ -370,5 +371,65 @@ int test_ui_nav_and_spatial_focus(void)
     moved = ui_scroll_pane_step(&fits, 100.0f, 80.0f, UI_DIR_DOWN, 60.0f);
     ASSERT_EQ(0, moved, "content that fits never scrolls");
 
+    return TEST_PASSED;
+}
+
+// --- The on-screen keyboard types a name the way a physical keyboard would ---
+
+static int keyboard_key_for(const UiKeyboard* kb, const char* label)
+{
+    for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
+        if (strcmp(ui_keyboard_key_label(kb, k), label) == 0) return k;
+    }
+    return -1;
+}
+
+static void keyboard_type(UiKeyboard* kb, int key, char* buf, size_t size)
+{
+    RawInputState out;
+    ui_keyboard_press(kb, key, &out);
+    if (raw_input_edit_text(buf, size, 18, &out)) ui_keyboard_follow_text(kb, buf);
+}
+
+int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
+{
+    UiKeyboard kb;
+    char name[32] = "";
+    ui_keyboard_open(&kb, 1, name);
+    ASSERT_EQ(1, kb.visible, "the keyboard comes up");
+    ASSERT(ui_keyboard_key_is_ok(kb.focus), "focus opens on Done, so an unchanged name is one press away");
+    ASSERT_EQ(1, kb.shift, "an empty name starts with a capital");
+
+    // Every key sits on the panel and no two overlap, so the arrows and a finger find each one.
+    const UiRect panel = ui_keyboard_rect();
+    for (int a = 0; a < UI_KEYBOARD_KEY_COUNT; a++) {
+        const UiRect r = ui_keyboard_key_rect(a);
+        ASSERT(r.x >= panel.x && r.y >= panel.y && r.x + r.w <= panel.x + panel.w, "key inside the panel");
+        ASSERT(r.y + r.h <= panel.y + panel.h, "key inside the panel's height");
+        for (int b = a + 1; b < UI_KEYBOARD_KEY_COUNT; b++) {
+            const UiRect q = ui_keyboard_key_rect(b);
+            const int apart = r.x + r.w <= q.x || q.x + q.w <= r.x || r.y + r.h <= q.y || q.y + q.h <= r.y;
+            ASSERT(apart, "keys never overlap");
+        }
+    }
+
+    // "Ähtäri-Ö": a capital to start, lower case after it, a capital again after the hyphen.
+    keyboard_type(&kb, keyboard_key_for(&kb, "\xC3\x84"), name, sizeof(name));
+    ASSERT_STR_EQ("\xC3\x84", name, "the first letter is a capital");
+    ASSERT_EQ(0, kb.shift, "Shift is one letter long");
+    const char* rest[] = {"h", "t", "\xC3\xA4", "r", "i", "-"};
+    for (size_t i = 0; i < sizeof(rest) / sizeof(rest[0]); i++) {
+        keyboard_type(&kb, keyboard_key_for(&kb, rest[i]), name, sizeof(name));
+    }
+    ASSERT_EQ(1, kb.shift, "a hyphen starts a new word");
+    keyboard_type(&kb, keyboard_key_for(&kb, "\xC3\x96"), name, sizeof(name));
+    ASSERT_STR_EQ("\xC3\x84ht\xC3\xA4ri-\xC3\x96", name, "Nordic letters and the hyphen type as written");
+
+    // Erase takes a whole Nordic letter; Done is Enter.
+    keyboard_type(&kb, keyboard_key_for(&kb, i18n_get(STR_KEYBOARD_ERASE)), name, sizeof(name));
+    ASSERT_STR_EQ("\xC3\x84ht\xC3\xA4ri-", name, "Erase removes the last letter, whole");
+    RawInputState out;
+    ui_keyboard_press(&kb, keyboard_key_for(&kb, i18n_get(STR_KEYBOARD_DONE)), &out);
+    ASSERT_EQ(1, out.confirm_pressed, "Done confirms the name like Enter");
     return TEST_PASSED;
 }

@@ -59,7 +59,7 @@ int swing_may_be_declared(const MatchSession* match);
 // the gate into at_bat.swing, exactly as a destination or a declaration is.
 void update_batting(
     MatchSession* match, const RefereeState* referee, const FieldPositions* fieldPositions, int aimDeclared, float aim,
-    int passDeclared, int* playSoundEffect
+    int passDeclared
 );
 
 // The batter has reached the ready spot: he takes the ready pose, and a batting cycle opens if none is.

@@ -65,9 +65,7 @@ static void ingest_and_actualize(ScenarioContext* ctx)
     {
         IngestedCommands ingested =
             ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
-        actualize(
-            ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect
-        );
+        actualize(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ingested);
     }
 }
 

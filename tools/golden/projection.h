@@ -85,7 +85,6 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->scoreboard.pair_count);
     RULE_VALUE(r->scoreboard.plays_first);
     RULE_VALUE(r->scoreboard.hutunkeitto_winner);
-    RULE_VALUE(r->scoreboard.is_season_match);
 #undef RULE_VALUE
     return h;
 }
@@ -232,6 +231,7 @@ static void project(const StateInfo* st, const HomeRunView* home_run, const Play
     V(10, ai->last_declared_move_target);
     put(10, "%d,%d,%d", ai->has_declared_move_target, ai->frames_since_move_declared, ai->last_steered_fielder);
 
-    put(11, "ann=%d snd=%d stop=%d rng=%u", (int)st->announcement, st->play_sound_effect, st->stop_sound_effect,
-        m->rng_seed);
+    // The two facts the client chooses sounds from (the engine names no sound).
+    put(11, "ann=%d bat=%d caught=%d stop=%d rng=%u", (int)st->announcement, (int)st->tick_facts.bat_met_ball,
+        (int)st->tick_facts.ball_caught, st->stop_sound_effect, m->rng_seed);
 }

@@ -560,6 +560,11 @@ static MenuStage update_side_select_stage(
         }
     }
 
+    // Pause is one shared key, not a device's own: like Action 2, it steps back.
+    if (keyStates != NULL && keyStates->released[0][KEY_HOME]) {
+        any_back = 1;
+    }
+
     if (any_back) {
         state->state = TEAM_SELECTION_STAGE_MATCHUP;
         return MENU_STAGE_TEAM_SELECTION;

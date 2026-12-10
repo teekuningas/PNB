@@ -237,13 +237,13 @@ int test_i18n_completeness_and_glyph_coverage(void)
     }
 
     // Verify all team and player names in data/teams.xml are valid UTF-8 and 100% covered by the font atlas
-    StateInfo state;
+    TeamCatalog state;
     memset(&state, 0, sizeof(state));
     ASSERT_EQ(0, fill_player_data(&state, "data/teams.xml"), "data/teams.xml should parse cleanly with UTF-8");
-    ASSERT(state.num_teams >= 8, "expected at least 8 teams in data/teams.xml");
+    ASSERT(state.count >= 8, "expected at least 8 teams in data/teams.xml");
 
-    for (int t = 0; t < state.num_teams; t++) {
-        const char* tname = state.team_data[t].name;
+    for (int t = 0; t < state.count; t++) {
+        const char* tname = state.teams[t].name;
         ASSERT_EQ(1, utf8_is_valid(tname), "team name must be valid UTF-8");
         unsigned int tlen = (unsigned int)strlen(tname);
         unsigned int tpos = 0;
@@ -251,8 +251,8 @@ int test_i18n_completeness_and_glyph_coverage(void)
             uint32_t cp = utf8_next_codepoint(tname, tlen, &tpos);
             ASSERT_EQ(1, font_atlas_has_codepoint(&atlas, cp), "every team name glyph must exist in atlas");
         }
-        for (int p = 0; p < state.team_data[t].num_players; p++) {
-            const char* pname = state.team_data[t].players[p].name;
+        for (int p = 0; p < state.teams[t].num_players; p++) {
+            const char* pname = state.teams[t].players[p].name;
             ASSERT_EQ(1, utf8_is_valid(pname), "player name must be valid UTF-8");
             unsigned int plen = (unsigned int)strlen(pname);
             unsigned int ppos = 0;
@@ -272,25 +272,24 @@ int test_ui_layout_bounds_finnish_and_english(void)
     FontAtlas atlas;
     ASSERT_EQ(0, load_test_atlas(&atlas), "atlas loads for layout proof");
 
-    StateInfo state;
+    TeamCatalog state;
     memset(&state, 0, sizeof(state));
     ASSERT_EQ(0, fill_player_data(&state, "data/teams.xml"), "teams.xml loads for worst-case name measurements");
 
     // Find widest team name and widest player name across the real roster
-    const char* widest_team = state.team_data[0].name;
+    const char* widest_team = state.teams[0].name;
     float widest_team_w = 0.0f;
-    const char* widest_player = state.team_data[0].players[0].name;
+    const char* widest_player = state.teams[0].players[0].name;
     float widest_player_w = 0.0f;
-    for (int t = 0; t < state.num_teams; t++) {
-        float tw = font_atlas_measure_width(
-            &atlas, state.team_data[t].name, (unsigned int)strlen(state.team_data[t].name), 40.0f
-        );
+    for (int t = 0; t < state.count; t++) {
+        float tw =
+            font_atlas_measure_width(&atlas, state.teams[t].name, (unsigned int)strlen(state.teams[t].name), 40.0f);
         if (tw > widest_team_w) {
             widest_team_w = tw;
-            widest_team = state.team_data[t].name;
+            widest_team = state.teams[t].name;
         }
-        for (int p = 0; p < state.team_data[t].num_players; p++) {
-            const char* pn = state.team_data[t].players[p].name;
+        for (int p = 0; p < state.teams[t].num_players; p++) {
+            const char* pn = state.teams[t].players[p].name;
             float pw = font_atlas_measure_width(&atlas, pn, (unsigned int)strlen(pn), 40.0f);
             if (pw > widest_player_w) {
                 widest_player_w = pw;
@@ -319,7 +318,6 @@ int test_ui_layout_bounds_finnish_and_english(void)
 
         KeyBindings defaults;
         key_config_set_defaults(&defaults);
-        char dir_buf[64];
 
         // 2. Help menu: controls page (page 0) and all 5 prose pages fit above footer (y < 970)
         float ctrl_y = VIRTUAL_HEIGHT * 0.08f + 48.0f + 55.0f;
@@ -507,32 +505,14 @@ int test_ui_layout_bounds_finnish_and_english(void)
             );
         }
 
-        // 8. Pause overlay, Game Over headlines, and Season champion banners fit cleanly without overflow
-        const float pause_col_w = 1340.0f * 0.45f;
-        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-            key_config_format_directions(&defaults.pads[pad], L, 1, dir_buf, sizeof(dir_buf));
-            snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PAUSE_CTRL_MOVE_FMT), dir_buf);
+        // 8. The on-screen keyboard's named keys, Game Over headlines, and Season champion banners fit cleanly
+        const StringId key_names[3] = {STR_KEYBOARD_SPACE, STR_KEYBOARD_ERASE, STR_KEYBOARD_DONE};
+        const float key_widths[3] = {626.0f, 202.0f, 308.0f}; // Space, Erase, Done in ui_keyboard.c
+        for (int k = 0; k < 3; k++) {
+            const char* s = i18n_get_for(L, key_names[k]);
             ASSERT(
-                font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f) <= pause_col_w,
-                "pause overlay move reminder fits 2-pad column"
-            );
-            snprintf(
-                buf, sizeof(buf), i18n_get_for(L, STR_PAUSE_CTRL_ACTIONS_FMT),
-                key_config_key_label(defaults.pads[pad].action, L),
-                key_config_key_label(defaults.pads[pad].second_action, L)
-            );
-            ASSERT(
-                font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f) <= pause_col_w,
-                "pause overlay actions reminder fits 2-pad column"
-            );
-            snprintf(
-                buf, sizeof(buf), i18n_get_for(L, STR_PAUSE_CTRL_STRAFE_FMT),
-                key_config_key_label(defaults.pads[pad].strafe_left, L),
-                key_config_key_label(defaults.pads[pad].strafe_right, L)
-            );
-            ASSERT(
-                font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f) <= pause_col_w,
-                "pause overlay strafe reminder fits 2-pad column"
+                font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 34.0f) <= key_widths[k] - 32.0f,
+                "on-screen keyboard key name fits its key at full size"
             );
         }
 

@@ -110,9 +110,6 @@ static void live_record_one_frame(SimGame* live, ReplayLog* log, TickOutputs* ou
     engine_tick(game, rules, st->field_positions, st->team_data, &st->channels, st->game_conclusion, &outputs);
 
     st->announcement = outputs.announcement;
-    if (outputs.play_sound_effect != 0) {
-        st->play_sound_effect = outputs.play_sound_effect;
-    }
     st->tick_facts = outputs.facts;
     if (outputs.consolidation.request_screen_change) {
         live->menu.mode = transition_to_menu_mode(outputs.consolidation.period_transition);
@@ -136,7 +133,7 @@ static void live_record_one_frame(SimGame* live, ReplayLog* log, TickOutputs* ou
 
 static int outputs_equal(const TickOutputs* a, const TickOutputs* b)
 {
-    return a->announcement == b->announcement && a->play_sound_effect == b->play_sound_effect &&
+    return a->announcement == b->announcement &&
            a->consolidation.request_screen_change == b->consolidation.request_screen_change &&
            a->consolidation.target_screen == b->consolidation.target_screen &&
            a->consolidation.period_transition == b->consolidation.period_transition &&

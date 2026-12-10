@@ -53,4 +53,12 @@ typedef struct _TeamData {
     PlayerData* players;
 } TeamData;
 
+// The clubs on this machine: the shipped catalog with the player's edits. Matchup, Season setup and the
+// Clubs editor list it, and only the Clubs editor changes it. A match plays from a view of it, or from a
+// season's own snapshot, never from a catalog swapped in and out.
+typedef struct {
+    TeamData* teams;
+    int count;
+} TeamCatalog;
+
 #endif /* TEAM_DATA_H */

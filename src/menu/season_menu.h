@@ -7,7 +7,7 @@
 #include "render.h"
 #include "resource_manager.h"
 #include "season.h"
-#include "session.h"
+#include "team_data.h"
 
 typedef struct {
     int team1;
@@ -15,15 +15,16 @@ typedef struct {
     TeamControlMode team1_control;
     TeamControlMode team2_control;
     int innings;
+    SeasonScheduledSlot slot; // which fixture this is, so its result is recorded where it belongs
 } SeasonMatchLaunch;
 
-void init_season_menu(SeasonMenuState* state, const StateInfo* stateInfo);
+void init_season_menu(SeasonMenuState* state, const TeamCatalog* catalog);
 void open_season_hub(SeasonMenuState* state, const Season* season);
 void open_season_podium(SeasonMenuState* state);
 
 MenuStage update_season_menu(
-    SeasonMenuState* state, StateInfo* stateInfo, const KeyStates* keyStates, const PointerState* pointer,
-    SeasonMatchLaunch* out_launch, unsigned int* rng_seed
+    SeasonMenuState* state, Season** season, const TeamCatalog* catalog, const KeyStates* keyStates,
+    const PointerState* pointer, SeasonMatchLaunch* out_launch, unsigned int* rng_seed
 );
 
 void draw_season_menu(

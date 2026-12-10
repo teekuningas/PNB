@@ -8,6 +8,7 @@
 #include "pointer_state.h"
 #include "render.h"
 #include "team_data.h"
+#include "ui_keyboard.h"
 #include "ui_layout.h"
 
 typedef enum {
@@ -55,6 +56,9 @@ void ui_draw_scrollbar(
 
 // Horizontal tab strip with active dark-forest tab and hoverable meadow tabs; `focused` rings the active
 // tab in sunlight when keyboard/gamepad focus rests on the strip.
+// The on-screen keyboard over a dimmed screen, with `text` (the name being typed) on its top line.
+void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr);
+
 void ui_draw_tab_strip(
     const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, int focused,
     const PointerState* ptr

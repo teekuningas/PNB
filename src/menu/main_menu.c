@@ -25,6 +25,7 @@
 #include "input.h"
 #include "pointer.h"
 #include "player_utils.h"
+#include "sound.h"
 
 // §11: the match opens with a hutunkeitto toss; before a super inning its winner chooses the batting
 // side again, without a new toss.
@@ -91,19 +92,20 @@ void update_main_menu(
         next_stage = update_front_menu(&menuData->front_menu, keyStates, pointer);
         if (next_stage == MENU_STAGE_SEASON) {
             if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
-            state_use_catalog_teams(stateInfo);
-            init_season_menu(&menuData->season_menu, stateInfo);
+            init_season_menu(&menuData->season_menu, &stateInfo->catalog);
         } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
             if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
-            stateInfo->rules->scoreboard.is_season_match = 0;
+            stateInfo->season_fixture = (SeasonFixture){0};
+            match_rosters_from_catalog(stateInfo);
             init_team_selection_state(&menuData->team_selection, stateInfo->num_teams, QUICK_MATCH_NORMAL);
         } else if (next_stage == MENU_STAGE_CONTEST_SELECTION) {
             if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
-            stateInfo->rules->scoreboard.is_season_match = 0;
+            stateInfo->season_fixture = (SeasonFixture){0};
+            match_rosters_from_catalog(stateInfo);
             init_team_selection_state(&menuData->team_selection, stateInfo->num_teams, QUICK_MATCH_HOMERUN_CONTEST);
             next_stage = MENU_STAGE_TEAM_SELECTION;
         } else if (next_stage == MENU_STAGE_CLUBS) {
-            init_clubs_menu(&menuData->clubs_menu, stateInfo->num_teams);
+            init_clubs_menu(&menuData->clubs_menu, stateInfo->catalog.count);
         } else if (next_stage == MENU_STAGE_CONTROLS) {
             init_controls_menu(&menuData->controls_menu);
         } else if (next_stage == MENU_STAGE_HELP) {
@@ -127,12 +129,13 @@ void update_main_menu(
                 menuData->batting_order.can_go_back = 1;
             } else if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
                 int total_picks = menuData->pending_game_setup.homerun_choice_count * 2;
+                const GameSetup* setup = &menuData->pending_game_setup;
                 init_homerun_contest_state(
-                    &menuData->homerun1, menuData->pending_game_setup.team1, menuData->pending_game_setup.team1_control,
+                    &menuData->homerun1, &stateInfo->team_data[setup->team1], setup->team1, setup->team1_control,
                     total_picks
                 );
                 init_homerun_contest_state(
-                    &menuData->homerun2, menuData->pending_game_setup.team2, menuData->pending_game_setup.team2_control,
+                    &menuData->homerun2, &stateInfo->team_data[setup->team2], setup->team2, setup->team2_control,
                     total_picks
                 );
                 menuData->homerun1.can_go_back = 1;
@@ -148,7 +151,7 @@ void update_main_menu(
     case MENU_STAGE_BATTING_ORDER_1: {
         next_stage = update_batting_order_menu(
             &menuData->batting_order, keyStates, pointer, menuData->stage, menuInfo->mode,
-            stateInfo->rules->scoreboard.is_season_match, &menuData->pending_game_setup
+            stateInfo->season_fixture.active, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_2) {
@@ -167,7 +170,8 @@ void update_main_menu(
             } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
                 if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
             } else if (next_stage == MENU_STAGE_SEASON) {
-                state_use_catalog_teams(stateInfo);
+                // Backing out before the first pitch: the fixture is not played.
+                stateInfo->season_fixture = (SeasonFixture){0};
                 open_season_hub(&menuData->season_menu, stateInfo->season);
             }
         }
@@ -177,7 +181,7 @@ void update_main_menu(
     case MENU_STAGE_BATTING_ORDER_2: {
         next_stage = update_batting_order_menu(
             &menuData->batting_order, keyStates, pointer, menuData->stage, menuInfo->mode,
-            stateInfo->rules->scoreboard.is_season_match, &menuData->pending_game_setup
+            stateInfo->season_fixture.active, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
@@ -190,7 +194,8 @@ void update_main_menu(
             } else if (next_stage == MENU_STAGE_TEAM_SELECTION) {
                 if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
             } else if (next_stage == MENU_STAGE_SEASON) {
-                state_use_catalog_teams(stateInfo);
+                // Backing out before the first pitch: the fixture is not played.
+                stateInfo->season_fixture = (SeasonFixture){0};
                 open_season_hub(&menuData->season_menu, stateInfo->season);
             } else if (next_stage == MENU_STAGE_HUTUNKEITTO) {
                 start_hutunkeitto(&menuData->hutunkeitto, menuInfo->mode, &stateInfo->rules->scoreboard);
@@ -256,15 +261,21 @@ void update_main_menu(
                 );
             } else if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
                 int total_picks = (sb->period == 4) ? 10 : 6;
-                init_homerun_contest_state(&menuData->homerun1, team1_index, sb->teams[0].control, total_picks);
-                init_homerun_contest_state(&menuData->homerun2, team2_index, sb->teams[1].control, total_picks);
+                init_homerun_contest_state(
+                    &menuData->homerun1, &stateInfo->team_data[team1_index], team1_index, sb->teams[0].control,
+                    total_picks
+                );
+                init_homerun_contest_state(
+                    &menuData->homerun2, &stateInfo->team_data[team2_index], team2_index, sb->teams[1].control,
+                    total_picks
+                );
             }
             menuData->stage = next_stage;
         }
         break;
     }
     case MENU_STAGE_GAME_OVER: {
-        next_stage = update_game_over_menu(stateInfo->game_conclusion, keyStates, pointer);
+        next_stage = update_game_over_menu(stateInfo->season_fixture.active, keyStates, pointer);
         if (next_stage != menuData->stage) {
             stateInfo->play_sound_effect = SOUND_MENU;
             menuInfo->mode = MENU_ENTRY_NORMAL;
@@ -272,12 +283,13 @@ void update_main_menu(
                 input_router_clear_match_routing(inputRouter);
             }
             if (next_stage == MENU_STAGE_SEASON) {
-                if (stateInfo->game_conclusion->is_season_match && stateInfo->season != NULL) {
+                if (stateInfo->season_fixture.active && stateInfo->season != NULL) {
                     SeasonScheduledSlot slot;
-                    slot.is_playoff = stateInfo->active_season_is_playoff;
-                    slot.index = stateInfo->active_season_match_index;
-                    slot.club_a = stateInfo->active_season_club_a;
-                    slot.club_b = stateInfo->active_season_club_b;
+                    memset(&slot, 0, sizeof(slot));
+                    slot.is_playoff = stateInfo->season_fixture.is_playoff;
+                    slot.index = stateInfo->season_fixture.match_index;
+                    slot.club_a = stateInfo->season_fixture.club_a;
+                    slot.club_b = stateInfo->season_fixture.club_b;
                     SeasonMatchResult res = season_result_from_conclusion(stateInfo->game_conclusion, 0);
                     season_record_match(stateInfo->season, &slot, &res, &stateInfo->game_conclusion->player_stats);
                     season_finish_day(stateInfo->season, rng_seed);
@@ -297,8 +309,7 @@ void update_main_menu(
     }
     case MENU_STAGE_HOMERUN_CONTEST_1: {
         next_stage = update_homerun_contest_menu(
-            &menuData->homerun1, keyStates, pointer, menuData->stage, &menuData->pending_game_setup,
-            stateInfo->team_data
+            &menuData->homerun1, keyStates, pointer, menuData->stage, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_TEAM_SELECTION && inputRouter != NULL) {
@@ -310,8 +321,7 @@ void update_main_menu(
     }
     case MENU_STAGE_HOMERUN_CONTEST_2: {
         next_stage = update_homerun_contest_menu(
-            &menuData->homerun2, keyStates, pointer, menuData->stage, &menuData->pending_game_setup,
-            stateInfo->team_data
+            &menuData->homerun2, keyStates, pointer, menuData->stage, &menuData->pending_game_setup
         );
         if (next_stage != menuData->stage) {
             if (next_stage == MENU_STAGE_HOMERUN_CONTEST_1) {
@@ -320,9 +330,10 @@ void update_main_menu(
                     next_stage = MENU_STAGE_TEAM_SELECTION;
                 } else {
                     int total_picks = menuData->pending_game_setup.homerun_choice_count * 2;
+                    const GameSetup* setup = &menuData->pending_game_setup;
                     init_homerun_contest_state(
-                        &menuData->homerun1, menuData->pending_game_setup.team1,
-                        menuData->pending_game_setup.team1_control, total_picks
+                        &menuData->homerun1, &stateInfo->team_data[setup->team1], setup->team1, setup->team1_control,
+                        total_picks
                     );
                     menuData->homerun1.can_go_back = (menuInfo->mode == MENU_ENTRY_NORMAL);
                 }
@@ -344,32 +355,34 @@ void update_main_menu(
     case MENU_STAGE_SEASON: {
         SeasonMatchLaunch launch;
         memset(&launch, 0, sizeof(launch));
-        next_stage = update_season_menu(&menuData->season_menu, stateInfo, keyStates, pointer, &launch, rng_seed);
+        next_stage = update_season_menu(
+            &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, &launch, rng_seed
+        );
         if (next_stage == MENU_STAGE_BATTING_ORDER_1) {
-            state_use_season_teams(stateInfo);
+            begin_season_fixture(stateInfo, &launch.slot);
             menuData->pending_game_setup.team1 = launch.team1;
             menuData->pending_game_setup.team2 = launch.team2;
             menuData->pending_game_setup.team1_control = launch.team1_control;
             menuData->pending_game_setup.team2_control = launch.team2_control;
             menuData->pending_game_setup.half_innings_in_period = launch.innings;
             menuData->pending_game_setup.game_mode = GAME_MODE_NORMAL;
-            stateInfo->rules->scoreboard.is_season_match = 1;
             init_batting_order_state(
                 &menuData->batting_order, menuData->pending_game_setup.team1,
                 menuData->pending_game_setup.team1_control, stateInfo, NULL
             );
             menuData->batting_order.can_go_back = 1;
         } else if (next_stage == MENU_STAGE_FRONT) {
-            state_use_catalog_teams(stateInfo);
-            stateInfo->rules->scoreboard.is_season_match = 0;
+            stateInfo->season_fixture = (SeasonFixture){0};
             init_front_menu_state(&menuData->front_menu);
         }
         menuData->stage = next_stage;
         break;
     }
     case MENU_STAGE_CLUBS: {
-        next_stage = update_clubs_menu(&menuData->clubs_menu, stateInfo, keyStates, pointer, rawInput);
+        next_stage = update_clubs_menu(&menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, rawInput);
         if (next_stage != menuData->stage) {
+            // Copying or deleting a club moves the catalog; the match view follows it.
+            match_rosters_from_catalog(stateInfo);
             if (next_stage == MENU_STAGE_FRONT) {
                 init_front_menu_state(&menuData->front_menu);
             }
@@ -410,9 +423,9 @@ void update_main_menu(
 }
 
 void draw_main_menu(
-    const MenuData* menuData, const TeamData* team_data, int num_teams, const Season* season,
-    const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
-    const RenderState* rs
+    const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
+    const Season* season, const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter,
+    ResourceManager* rm, const RenderState* rs
 )
 {
     const MatchTeams teams = {
@@ -423,7 +436,7 @@ void draw_main_menu(
         draw_front_menu(&menuData->front_menu, pointer, rs, rm);
         break;
     case MENU_STAGE_CLUBS:
-        draw_clubs_menu(&menuData->clubs_menu, team_data, num_teams, pointer, rs, rm);
+        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, rs, rm);
         break;
     case MENU_STAGE_CONTROLS:
         draw_controls_menu(&menuData->controls_menu, inputRouter, pointer, rs, rm);
@@ -457,7 +470,7 @@ void draw_main_menu(
         draw_homerun_contest_menu(&menuData->homerun2, 1, &teams, pointer, rs, rm);
         break;
     case MENU_STAGE_SEASON:
-        draw_season_menu(&menuData->season_menu, season, team_data, num_teams, pointer, rs, rm);
+        draw_season_menu(&menuData->season_menu, season, catalog->teams, catalog->count, pointer, rs, rm);
         break;
     case MENU_STAGE_CONTEST_SELECTION:
     case MENU_STAGE_GO_TO_GAME:

@@ -33,7 +33,7 @@ void init_actualization(MatchSession* match)
 
 void actualize(
     MatchSession* match, const GameRulesState* rules, const FieldPositions* fieldPositions,
-    const IngestedCommands* commands, int* playSoundEffect
+    const IngestedCommands* commands
 )
 {
     int i;
@@ -109,7 +109,7 @@ void actualize(
     // HAPPEN; a power and an elevation are things that ARE.
     update_batting(
         match, &rules->referee, fieldPositions, commands->swing_angle_declared, commands->swing_angle,
-        commands->swing_pass, playSoundEffect
+        commands->swing_pass
     );
 }
 

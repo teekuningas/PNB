@@ -210,7 +210,6 @@ typedef struct _Scoreboard {
     int pair_count;
     int plays_first;
     int hutunkeitto_winner; // §11: team slot whose captain won the opening toss; chooses the super inning's side
-    int is_season_match; // 1 when the match is a fixture of the active Season, recorded there when it ends
 } Scoreboard;
 
 // GameRulesState — Referee-owned state, structurally separated from physical/action state.

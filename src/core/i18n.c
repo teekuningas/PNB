@@ -44,7 +44,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SIDE_SELECT_SUMMARY_CONTEST_FMT] = "Kotiutuskilpailu · %d paria",
                 [STR_INPUT_SRC_KB_FMT] = "Näppäimistö %d (%s)",
                 [STR_INPUT_SRC_GAMEPAD_FMT] = "Peliohjain %d",
-                [STR_TEAM_RATING_FMT] = "Nopeus %.1f  ·  Voima %.1f",
 
                 [STR_BATTING_ORDER_TITLE] = "Lyöntijärjestys",
                 [STR_HOMERUN_CONTEST_TITLE] = "Kotiutuskilpailu",
@@ -194,8 +193,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_TITLE] = "Seurat",
                 [STR_CLUBS_TAB_KIT] = "Seura & peliasu",
                 [STR_CLUBS_TAB_ROSTER] = "Kokoonpano (12)",
-                [STR_CLUBS_NEW] = "+ Uusi seura",
-                [STR_CLUBS_DELETE] = "Poista",
+                [STR_CLUBS_COPY] = "Kopioi seura",
+                [STR_CLUBS_DELETE] = "Poista seura",
                 [STR_CLUBS_CONFIRM_DELETE] = "Vahvista?",
                 [STR_CLUBS_CONFIRM_RESET] = "Vahvista palautus?",
                 [STR_CLUBS_NAME_LABEL] = "Seuran nimi",
@@ -214,6 +213,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_PREVIEW_HOME] = "Kotiasu",
                 [STR_CLUBS_PREVIEW_AWAY] = "Vierasasu",
                 [STR_CLUBS_EDITING_HINT] = "Kirjoita nimi  ·  Enter: vahvista  ·  Esc: peru",
+                [STR_KEYBOARD_SPACE] = "välilyönti",
+                [STR_KEYBOARD_ERASE] = "Pyyhi",
+                [STR_KEYBOARD_DONE] = "Valmis",
 
                 [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
                 [STR_HELP_CONTROLS_TITLE] = "Ohjaus",
@@ -224,7 +226,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "- 1. toiminto: vahvista, lyö, syötä, heitä ja vaihda ulkopelaajaa.\n"
                     "- 2. toiminto: takaisin, peru lyönti, selaa lyöjiä/jokereita ja pudota koppi.\n"
                     "- Sivuaskel (vasen / oikea): suuntaa lyöntiä sivusuunnassa; valikoissa vaihtaa välilehteä.\n"
-                    "- Tauko: keskeyttää ottelun ja näyttää ohjaimet; valikoissa palaa takaisin.\n\n"
+                    "- Tauko: keskeyttää ottelun; valikoissa palaa takaisin.\n\n"
                     "Voit muokata näppäimistön 1 ja 2 sidontoja päävalikon Ohjaimet-näkymässä. Paikallisessa "
                     "moninpelissä voit yhdistää näppäimistön ja peliohjaimet vapaasti puolten valinnassa.",
                 [STR_HELP_BATTING_TITLE] = "Lyöminen",
@@ -282,20 +284,16 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_PAUSE_TITLE] = "TAUKO",
                 [STR_PAUSE_RESUME] = "Jatka",
                 [STR_MAIN_MENU] = "Päävalikko",
-                [STR_PAUSE_CTRL_MOVE_FMT] = "Liiku / pesät: %s",
-                [STR_PAUSE_CTRL_ACTIONS_FMT] = "1. toiminto: %s  ·  2. toiminto: %s",
-                [STR_PAUSE_CTRL_STRAFE_FMT] = "Sivuaskel: %s / %s",
 
                 [STR_UI_BACK] = "< Takaisin",
                 [STR_UI_PREV] = "< Edellinen",
                 [STR_UI_NEXT] = "Seuraava >",
-                [STR_UI_UNDO] = "Peru",
                 [STR_UI_READY] = "Valmis",
                 [STR_UI_SWAPPING] = "Merkitty vaihtoon",
                 [STR_UI_SCOUT_FASTEST_FMT] = "Nopein: %s (%d)",
                 [STR_UI_SCOUT_STRONGEST_FMT] = "Voimakkain: %s (%d)",
                 [STR_UI_TOUCH_SWAP_HINT] = "Valitse kaksi pelaajaa vaihtaaksesi järjestystä",
-                [STR_UI_TOUCH_CONTEST_HINT] = "Valitse lyöjät ja etenijät pareittain",
+                [STR_CONTEST_LINE_UP_HINT] = "Valitse pelaaja vapauttaaksesi paikan ja sitten tilalle tuleva",
                 [STR_UI_TOUCH_GRIP_HINT] = "Säädä otetta ja napauta Valmis",
                 [STR_UI_TOUCH_CHOOSE_HINT] = "Napauta aloittavaa joukkuetta",
 
@@ -372,7 +370,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SIDE_SELECT_SUMMARY_CONTEST_FMT] = "Home-Run Contest · %d pairs",
             [STR_INPUT_SRC_KB_FMT] = "Keyboard %d (%s)",
             [STR_INPUT_SRC_GAMEPAD_FMT] = "Gamepad %d",
-            [STR_TEAM_RATING_FMT] = "Speed %.1f  ·  Power %.1f",
 
             [STR_BATTING_ORDER_TITLE] = "Batting Order",
             [STR_HOMERUN_CONTEST_TITLE] = "Home-Run Contest",
@@ -521,8 +518,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_TITLE] = "Clubs",
             [STR_CLUBS_TAB_KIT] = "Club & Kit",
             [STR_CLUBS_TAB_ROSTER] = "Roster (12)",
-            [STR_CLUBS_NEW] = "+ New Club",
-            [STR_CLUBS_DELETE] = "Delete",
+            [STR_CLUBS_COPY] = "Copy club",
+            [STR_CLUBS_DELETE] = "Delete club",
             [STR_CLUBS_CONFIRM_DELETE] = "Confirm?",
             [STR_CLUBS_CONFIRM_RESET] = "Confirm Reset?",
             [STR_CLUBS_NAME_LABEL] = "Club Name",
@@ -541,6 +538,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_PREVIEW_HOME] = "Home Kit",
             [STR_CLUBS_PREVIEW_AWAY] = "Away Kit",
             [STR_CLUBS_EDITING_HINT] = "Type name  ·  Enter: confirm  ·  Esc: cancel",
+            [STR_KEYBOARD_SPACE] = "space",
+            [STR_KEYBOARD_ERASE] = "Erase",
+            [STR_KEYBOARD_DONE] = "Done",
 
             [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
             [STR_HELP_CONTROLS_TITLE] = "Controls",
@@ -551,7 +551,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "- Action 1: confirm, swing, pitch, throw, and switch fielder.\n"
                 "- Action 2: back, cancel swing, browse batters/jokers, and drop fly balls.\n"
                 "- Strafe (left / right): aim the batting angle sideways; in menus, turn tabs.\n"
-                "- Pause: pause the match and show the controls; in menus, go back.\n\n"
+                "- Pause: pause the match; in menus, go back.\n\n"
                 "Customize Keyboard 1 and Keyboard 2 bindings in the Controls menu. For local multiplayer, "
                 "mix keyboards and gamepads freely on Side Select.",
             [STR_HELP_BATTING_TITLE] = "Batting",
@@ -613,20 +613,16 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_PAUSE_TITLE] = "PAUSED",
             [STR_PAUSE_RESUME] = "Resume",
             [STR_MAIN_MENU] = "Main menu",
-            [STR_PAUSE_CTRL_MOVE_FMT] = "Move / bases: %s",
-            [STR_PAUSE_CTRL_ACTIONS_FMT] = "Action 1: %s  ·  Action 2: %s",
-            [STR_PAUSE_CTRL_STRAFE_FMT] = "Strafe: %s / %s",
 
             [STR_UI_BACK] = "< Back",
             [STR_UI_PREV] = "< Previous",
             [STR_UI_NEXT] = "Next >",
-            [STR_UI_UNDO] = "Undo",
             [STR_UI_READY] = "Ready",
             [STR_UI_SWAPPING] = "Marked to swap",
             [STR_UI_SCOUT_FASTEST_FMT] = "Fastest: %s (%d)",
             [STR_UI_SCOUT_STRONGEST_FMT] = "Strongest: %s (%d)",
             [STR_UI_TOUCH_SWAP_HINT] = "Select two players to swap batting order",
-            [STR_UI_TOUCH_CONTEST_HINT] = "Select batters and runners in pairs",
+            [STR_CONTEST_LINE_UP_HINT] = "Select a chosen player to free the slot, then pick who takes it",
             [STR_UI_TOUCH_GRIP_HINT] = "Adjust grip and tap Ready",
             [STR_UI_TOUCH_CHOOSE_HINT] = "Tap the team to bat first",
 

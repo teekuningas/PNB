@@ -27,9 +27,7 @@ static void tick(ScenarioContext* ctx)
     {
         IngestedCommands ingested =
             ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
-        actualize(
-            ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect
-        );
+        actualize(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ingested);
     }
 }
 
@@ -129,7 +127,7 @@ int test_batter_cannot_commit_before_first_pitch_but_may_arm(void)
     run_command(ctx, BASE_HOME, RUN_COMMIT);
     IngestedCommands ingested = ingest_intents(m, r, ctx->state->field_positions, &ctx->state->channels);
     ASSERT_EQ(RUN_NONE, (int)ingested.base_run[BASE_HOME], "gate refuses RUN_COMMIT from BASE_HOME before first pitch");
-    actualize(m, r, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect);
+    actualize(m, r, ctx->state->field_positions, &ingested);
     ASSERT(memcmp(&before, m, sizeof(MatchSession)) == 0, "refused home commit changes nothing in MatchSession");
 
     // 2. RUN_FORWARD while settled at bat still arms the batter without leaving home.
@@ -149,7 +147,7 @@ int test_batter_cannot_commit_before_first_pitch_but_may_arm(void)
     run_command(ctx, BASE_HOME, RUN_COMMIT);
     ingested = ingest_intents(m, r, ctx->state->field_positions, &ctx->state->channels);
     ASSERT_EQ(RUN_COMMIT, (int)ingested.base_run[BASE_HOME], "gate admits RUN_COMMIT once batter_may_leave_home == 1");
-    actualize(m, r, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect);
+    actualize(m, r, ctx->state->field_positions, &ingested);
     ASSERT_EQ(PLAYER_STATE_RUNNING, (int)m->players[0].batting.presence.state, "batter leaves home in RUNNING");
     ASSERT_EQ(1, m->players[0].path.going_forward, "batter runs forward toward first");
     ASSERT_EQ(BATTING_CYCLE_CLOSED, (int)m->at_bat.cycle, "leaving home closes the batting cycle");
@@ -183,7 +181,7 @@ int test_batter_commit_on_pitch_release_tick_is_refused_at_frame_top(void)
     run_command(ctx, BASE_HOME, RUN_COMMIT);
     IngestedCommands ingested = ingest_intents(m, r, ctx->state->field_positions, &ctx->state->channels);
     ASSERT_EQ(RUN_NONE, (int)ingested.base_run[BASE_HOME], "gate reads frame-top batter_may_leave_home == 0");
-    actualize(m, r, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect);
+    actualize(m, r, ctx->state->field_positions, &ingested);
     ASSERT_EQ(1, m->events.pitch_released, "actualize releases the pitch on frame T");
     ASSERT_EQ(PLAYER_STATE_AT_BAT, (int)m->players[0].batting.presence.state, "batter does not break on release frame");
 
@@ -320,7 +318,7 @@ int test_strike_three_strips_home_safety_blocks_retreat_and_allows_first_base_bu
         run_command(ctx, BASE_HOME, RUN_BACK);
         IngestedCommands ingested = ingest_intents(m, r, ctx->state->field_positions, &ctx->state->channels);
         ASSERT_EQ(RUN_NONE, (int)ingested.base_run[BASE_HOME], "§18(1)/§34: gate refuses RUN_BACK on strike-3 batter");
-        actualize(m, r, ctx->state->field_positions, &ingested, &ctx->state->play_sound_effect);
+        actualize(m, r, ctx->state->field_positions, &ingested);
         ASSERT_EQ(1, m->players[0].path.going_forward, "batter continues forward after refused RUN_BACK");
 
         cleanup_scenario(ctx);

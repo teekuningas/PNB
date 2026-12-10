@@ -209,7 +209,7 @@ static void stop_the_swing(MatchSession* match)
 
 void update_batting(
     MatchSession* match, const RefereeState* referee, const FieldPositions* fieldPositions, int aimDeclared, float aim,
-    int passDeclared, int* playSoundEffect
+    int passDeclared
 )
 {
     int batterIndex = get_active_batter_index(match);
@@ -490,8 +490,6 @@ void update_batting(
                             launch_batted_ball(&(match->ball), velocity, BATTED_BALL_CATCH_DELAY_TICKS);
                             // Trigger fielder selection update after ball is hit
                             request_chase_replan(match, CHASE_REPLAN_AND_HAND_OVER);
-                            // and the sound
-                            *playSoundEffect = SOUND_SWING;
                             // bat hits — event for referee to promote
                             match->events.ball_hit_by_bat = 1;
 

@@ -203,6 +203,8 @@ int test_app_get_ui_context_covers_all_phases(void);
 int test_menus_pointer_click_hover_scroll_and_pause_overlay(void);
 int test_every_pointer_control_is_reachable_with_arrows(void);
 int test_standalone_homerun_contest_full_menu_and_match_flow(void);
+int test_contest_line_up_opens_suggested_and_changes_by_toggling(void);
+int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void);
 int test_controls_menu_rebinding_conflict_swap_and_reset(void);
 int test_clubs_editor_rename_kit_roster_clone_delete_reset(void);
 int test_multi_controller_routing_kb_gamepad_and_pointer_together(void);

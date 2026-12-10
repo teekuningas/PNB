@@ -1,0 +1,13 @@
+# The match screen: a few moments of AI-vs-AI play, then the pause card.
+#   tools/visual/play.sh tools/visual/match_tour.txt OUTDIR -- --fixture super-inning --control1 2 --control2 2
+wait 2
+shot 01_match_start
+wait 3
+shot 02_match_play
+wait 3
+shot 03_match_play
+wait 3
+shot 04_match_play
+key Escape
+wait 0.4
+shot 05_pause

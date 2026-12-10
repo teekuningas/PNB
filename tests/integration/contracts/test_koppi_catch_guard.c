@@ -100,13 +100,13 @@ int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield
         m->chase_replan = CHASE_REPLAN_NONE;
 
         for (int t = 0; t < BATTED_BALL_CATCH_DELAY_TICKS; t++) {
-            simulate(m, ctx->state->field_positions, &ctx->state->play_sound_effect);
+            simulate(m, ctx->state->field_positions);
             ASSERT_EQ(-1, m->ball.holder, "lukkari must not catch during catch_delay_ticks");
             ASSERT_EQ(0, m->events.catch_made, "no catch event during catch_delay_ticks");
         }
         ASSERT_EQ(0, m->ball.catch_delay_ticks, "delay must expire after BATTED_BALL_CATCH_DELAY_TICKS ticks");
 
-        simulate(m, ctx->state->field_positions, &ctx->state->play_sound_effect);
+        simulate(m, ctx->state->field_positions);
         ASSERT_EQ(pitcher, m->ball.holder, "lukkari catches the batted ball as soon as catch_delay_ticks expires");
         ASSERT_EQ(1, m->events.catch_made, "catch_made event raised on lukkari's kotipesäkoppi");
 
@@ -137,7 +137,7 @@ int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield
         m->ball.moving = 0;
         m->chase_replan = CHASE_REPLAN_NONE;
 
-        simulate(m, ctx->state->field_positions, &ctx->state->play_sound_effect);
+        simulate(m, ctx->state->field_positions);
         ASSERT_EQ(infielder, m->ball.holder, "close infielder (<15u from lukkari) must catch batted fly ball");
         ASSERT_EQ(1, m->events.catch_made, "close infielder catch raises catch_made");
 

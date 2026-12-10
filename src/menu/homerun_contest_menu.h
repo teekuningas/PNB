@@ -9,15 +9,16 @@
 #include "match_labels.h"
 #include "render.h"
 
-// Initialize or reset a home-run contest state for one team
+// Initialize a home-run contest line-up for one team (`team` is its roster, at `team_index` in the match's
+// rosters), already holding the suggested picks: the strongest hitters bat, the fastest of the rest run.
 void init_homerun_contest_state(
-    HomerunContestState* state, int team_index, TeamControlMode player_control, int choiceCount
+    HomerunContestState* state, const TeamData* team, int team_index, TeamControlMode player_control, int choiceCount
 );
 
 // Update function for a home-run contest stage. Returns next MenuStage.
 MenuStage update_homerun_contest_menu(
     HomerunContestState* state, const KeyStates* keyStates, const PointerState* pointer, MenuStage currentStage,
-    GameSetup* gameSetup, const TeamData* teamData
+    GameSetup* gameSetup
 );
 
 // Draw function for a home-run contest stage
