@@ -17,11 +17,13 @@
 #include "key_config.h"
 #include "platform.h"
 #include "pointer.h"
+#include "raw_input.h"
 #include "render.h"
 #include "version.h"
 
 static AppContext app_context;
 static PointerInputBuffer glfw_pointer_buf;
+static RawInputState glfw_raw_buf;
 
 static int physical_key_to_glfw(PhysicalKey key)
 {
@@ -110,11 +112,103 @@ static void on_framebuffer_size(GLFWwindow* window, int width, int height)
     app_on_resize(&app_context, width, height);
 }
 
+static PhysicalKey glfw_to_physical_key(int key)
+{
+    if (key >= GLFW_KEY_A && key <= GLFW_KEY_Z) {
+        return (PhysicalKey)(PHYS_KEY_A + (key - GLFW_KEY_A));
+    }
+    if (key >= GLFW_KEY_0 && key <= GLFW_KEY_9) {
+        return (PhysicalKey)(PHYS_KEY_0 + (key - GLFW_KEY_0));
+    }
+    if (key >= GLFW_KEY_F1 && key <= GLFW_KEY_F12) {
+        return (PhysicalKey)(PHYS_KEY_F1 + (key - GLFW_KEY_F1));
+    }
+    switch (key) {
+    case GLFW_KEY_UP:
+        return PHYS_KEY_UP;
+    case GLFW_KEY_DOWN:
+        return PHYS_KEY_DOWN;
+    case GLFW_KEY_LEFT:
+        return PHYS_KEY_LEFT;
+    case GLFW_KEY_RIGHT:
+        return PHYS_KEY_RIGHT;
+    case GLFW_KEY_ENTER:
+    case GLFW_KEY_KP_ENTER:
+        return PHYS_KEY_ENTER;
+    case GLFW_KEY_SPACE:
+        return PHYS_KEY_SPACE;
+    case GLFW_KEY_TAB:
+        return PHYS_KEY_TAB;
+    case GLFW_KEY_BACKSPACE:
+        return PHYS_KEY_BACKSPACE;
+    case GLFW_KEY_ESCAPE:
+        return PHYS_KEY_ESCAPE;
+    case GLFW_KEY_LEFT_SHIFT:
+        return PHYS_KEY_LEFT_SHIFT;
+    case GLFW_KEY_RIGHT_SHIFT:
+        return PHYS_KEY_RIGHT_SHIFT;
+    case GLFW_KEY_LEFT_CONTROL:
+        return PHYS_KEY_LEFT_CTRL;
+    case GLFW_KEY_RIGHT_CONTROL:
+        return PHYS_KEY_RIGHT_CTRL;
+    case GLFW_KEY_LEFT_ALT:
+        return PHYS_KEY_LEFT_ALT;
+    case GLFW_KEY_RIGHT_ALT:
+        return PHYS_KEY_RIGHT_ALT;
+    case GLFW_KEY_COMMA:
+        return PHYS_KEY_COMMA;
+    case GLFW_KEY_PERIOD:
+        return PHYS_KEY_PERIOD;
+    case GLFW_KEY_SLASH:
+        return PHYS_KEY_SLASH;
+    case GLFW_KEY_SEMICOLON:
+        return PHYS_KEY_SEMICOLON;
+    case GLFW_KEY_APOSTROPHE:
+        return PHYS_KEY_APOSTROPHE;
+    case GLFW_KEY_MINUS:
+        return PHYS_KEY_MINUS;
+    case GLFW_KEY_EQUAL:
+        return PHYS_KEY_EQUAL;
+    case GLFW_KEY_LEFT_BRACKET:
+        return PHYS_KEY_LEFT_BRACKET;
+    case GLFW_KEY_RIGHT_BRACKET:
+        return PHYS_KEY_RIGHT_BRACKET;
+    case GLFW_KEY_BACKSLASH:
+        return PHYS_KEY_BACKSLASH;
+    case GLFW_KEY_GRAVE_ACCENT:
+        return PHYS_KEY_GRAVE;
+    default:
+        return PHYS_KEY_NONE;
+    }
+}
+
+static void on_glfw_key(GLFWwindow* window, int key, int scancode, int action, int mods)
+{
+    (void)window;
+    (void)scancode;
+    (void)mods;
+    if (action == GLFW_PRESS || action == GLFW_REPEAT) {
+        PhysicalKey pk = glfw_to_physical_key(key);
+        if (action == GLFW_PRESS) {
+            raw_input_push_key(&glfw_raw_buf, pk);
+        } else if (pk == PHYS_KEY_BACKSPACE) {
+            glfw_raw_buf.backspace_pressed = 1;
+        }
+    }
+}
+
+static void on_glfw_char(GLFWwindow* window, unsigned int codepoint)
+{
+    (void)window;
+    raw_input_push_codepoint(&glfw_raw_buf, codepoint);
+}
+
 static void on_window_focus(GLFWwindow* window, int focused)
 {
     (void)window;
     if (focused == GLFW_FALSE) {
         pointer_buffer_reset(&glfw_pointer_buf);
+        raw_input_clear(&glfw_raw_buf);
         app_on_focus_lost(&app_context);
     }
 }
@@ -206,25 +300,29 @@ static int poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
     return count;
 }
 
-static void
-poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, void* user_data)
+static void poll_glfw_input(
+    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, RawInputState* raw_input,
+    void* user_data
+)
 {
     GLFWwindow* window = user_data;
     const KeyBindings* bindings = key_config_get_active();
     unsigned char phys_down[PHYS_KEY_COUNT] = {0};
 
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        const PadBindings* b = &bindings->pads[pad];
-        sample_glfw_key(window, b->up, phys_down);
-        sample_glfw_key(window, b->down, phys_down);
-        sample_glfw_key(window, b->left, phys_down);
-        sample_glfw_key(window, b->right, phys_down);
-        sample_glfw_key(window, b->action, phys_down);
-        sample_glfw_key(window, b->second_action, phys_down);
-        sample_glfw_key(window, b->strafe_left, phys_down);
-        sample_glfw_key(window, b->strafe_right, phys_down);
+    if (!app_is_capturing_raw_input(&app_context)) {
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            const PadBindings* b = &bindings->pads[pad];
+            sample_glfw_key(window, b->up, phys_down);
+            sample_glfw_key(window, b->down, phys_down);
+            sample_glfw_key(window, b->left, phys_down);
+            sample_glfw_key(window, b->right, phys_down);
+            sample_glfw_key(window, b->action, phys_down);
+            sample_glfw_key(window, b->second_action, phys_down);
+            sample_glfw_key(window, b->strafe_left, phys_down);
+            sample_glfw_key(window, b->strafe_right, phys_down);
+        }
+        sample_glfw_key(window, bindings->pause, phys_down);
     }
-    sample_glfw_key(window, bindings->pause, phys_down);
 
     unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
     input_sample_keyboard(phys_down, bindings, kb_down);
@@ -262,6 +360,10 @@ poll_glfw_input(KeyStates* key_states, PointerState* pointer_state, InputRouter*
         pointer_state, &glfw_pointer_buf, app_context.render_state.framebuffer_width,
         app_context.render_state.framebuffer_height
     );
+    if (raw_input != NULL) {
+        *raw_input = glfw_raw_buf;
+    }
+    raw_input_clear(&glfw_raw_buf);
 }
 
 static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refresh_rate)
@@ -314,7 +416,10 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, int* out
     glfwSetCursorEnterCallback(window, on_cursor_enter);
     glfwSetMouseButtonCallback(window, on_mouse_button);
     glfwSetScrollCallback(window, on_scroll);
+    glfwSetKeyCallback(window, on_glfw_key);
+    glfwSetCharCallback(window, on_glfw_char);
     pointer_buffer_reset(&glfw_pointer_buf);
+    raw_input_clear(&glfw_raw_buf);
 
     if (render_init() != 0) {
         fprintf(stderr, "Failed to initialize render backend\n");

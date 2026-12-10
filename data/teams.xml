@@ -10,7 +10,7 @@
 <teams>
 	<team id="t1">
 		<team_name>Vankkurit</team_name>
-		<kit jersey="#f0f01e" stripe="#16489a" sleeves="#16489a" pants="#16489a" pants_panel="#f0f01e" helmet="#f8f8f8" collar="#f8f8f8" pattern="pinstripe" />
+		<kit jersey="#f0e222" stripe="#16489a" sleeves="#16489a" pants="#16489a" pants_panel="#f0e222" helmet="#f8f8f8" collar="#f8f8f8" pattern="pinstripe" />
 		<players>
 			<player id="p101">
 				<name>Saukko</name>
@@ -340,7 +340,7 @@
 	</team>
 	<team id="t6">
 		<team_name>Kallo</team_name>
-		<kit jersey="#c11a1a" stripe="#181818" sleeves="#f8f8f8" pants="#141414" pants_panel="#141414" helmet="#2c2c2c" collar="#f8f8f8" pattern="solid" />
+		<kit jersey="#b81818" stripe="#e8b824" sleeves="#18181a" pants="#161618" pants_panel="#e8b824" helmet="#18181a" collar="#e8b824" pattern="pinstripe" />
 		<players>
 			<player id="p601">
 				<name>Purmonen</name>
@@ -472,7 +472,7 @@
 	</team>
 	<team id="t8">
 		<team_name>Hippo</team_name>
-		<kit jersey="#3337cb" stripe="#f8f8f8" sleeves="#f8f8f8" pants="#3337cb" pants_panel="#3337cb" helmet="#f8f8f8" collar="#f8f8f8" pattern="solid" />
+		<kit jersey="#1d62d8" stripe="#f4cc24" sleeves="#f8f8f8" pants="#1d62d8" pants_panel="#f4cc24" helmet="#f8f8f8" collar="#f4cc24" pattern="solid" />
 		<players>
 			<player id="p801">
 				<name>Kemilä</name>
@@ -537,266 +537,266 @@
 		</players>
 	</team>
 	<team id="t9">
-		<team_name>Kopla</team_name>
-		<kit jersey="#1c1c1e" stripe="#f0c419" sleeves="#f0c419" pants="#1c1c1e" pants_panel="#f0c419" helmet="#1c1c1e" collar="#f0c419" pattern="pinstripe" />
+		<team_name>Pataässät</team_name>
+		<kit jersey="#1a1a1e" stripe="#d41c2c" sleeves="#d41c2c" pants="#1a1a1e" pants_panel="#d41c2c" helmet="#1a1a1e" collar="#d41c2c" pattern="hoops" />
 		<players>
 			<player id="p901">
-				<name>Mäentausta</name>
+				<name>Heinimäki</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p902">
-				<name>Lammila</name>
+				<name>Salminen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p903">
-				<name>Hacklin</name>
+				<name>Hakala</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p904">
-				<name>Latvala</name>
+				<name>Venäläinen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p905">
-				<name>Kivipelto</name>
+				<name>Heikkilä</name>
 				<speed>3</speed>
 				<power>4</power>
 			</player>
 			<player id="p906">
-				<name>Luoma</name>
-				<speed>4</speed>
-				<power>3</power>
+				<name>Musto</name>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 			<player id="p907">
-				<name>Nokkala</name>
+				<name>Lehto</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
 			<player id="p908">
-				<name>Pesu</name>
+				<name>Mäkelä</name>
 				<speed>3</speed>
-				<power>3</power>
+				<power>4</power>
 			</player>
 			<player id="p909">
-				<name>Pitkänen</name>
+				<name>Järvinen</name>
 				<speed>3</speed>
-				<power>3</power>
+				<power>2</power>
 			</player>
 			<player id="p910">
-				<name>Wahlsten</name>
+				<name>Kostiainen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p911">
-				<name>Toikka</name>
-				<speed>4</speed>
-				<power>4</power>
-			</player>
-			<player id="p912">
-				<name>Saukko</name>
+				<name>Koskinen</name>
 				<speed>5</speed>
 				<power>2</power>
+			</player>
+			<player id="p912">
+				<name>Peltola</name>
+				<speed>3</speed>
+				<power>4</power>
 			</player>
 		</players>
 	</team>
 	<team id="t10">
-		<team_name>Pisto</team_name>
-		<kit jersey="#15783c" stripe="#f8f8f8" sleeves="#f8f8f8" pants="#f8f8f8" pants_panel="#15783c" helmet="#15783c" collar="#f8f8f8" pattern="pinstripe" />
+		<team_name>Kupla</team_name>
+		<kit jersey="#1c1c1e" stripe="#f0c419" sleeves="#f0c419" pants="#1c1c1e" pants_panel="#f0c419" helmet="#1c1c1e" collar="#f0c419" pattern="pinstripe" />
 		<players>
 			<player id="p1001">
-				<name>Vainikainen</name>
+				<name>Luoma</name>
 				<speed>5</speed>
-				<power>2</power>
+				<power>3</power>
 			</player>
 			<player id="p1002">
-				<name>Varis</name>
+				<name>Pitkänen</name>
+				<speed>5</speed>
+				<power>3</power>
+			</player>
+			<player id="p1003">
+				<name>Kauppinen</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
-			<player id="p1003">
-				<name>Eskelinen</name>
-				<speed>4</speed>
-				<power>3</power>
-			</player>
 			<player id="p1004">
-				<name>Pippola</name>
-				<speed>2</speed>
+				<name>Latvala</name>
+				<speed>3</speed>
 				<power>5</power>
 			</player>
 			<player id="p1005">
-				<name>Kaksonen</name>
+				<name>Vesala</name>
 				<speed>3</speed>
-				<power>4</power>
+				<power>5</power>
 			</player>
 			<player id="p1006">
-				<name>Lehtinen</name>
+				<name>Salonen</name>
 				<speed>4</speed>
-				<power>2</power>
+				<power>3</power>
 			</player>
 			<player id="p1007">
-				<name>Kettunen</name>
+				<name>Toikka</name>
 				<speed>4</speed>
-				<power>3</power>
-			</player>
-			<player id="p1008">
-				<name>Vasara</name>
-				<speed>3</speed>
 				<power>4</power>
 			</player>
-			<player id="p1009">
-				<name>Laukkanen</name>
-				<speed>2</speed>
+			<player id="p1008">
+				<name>Lonka</name>
+				<speed>3</speed>
 				<power>3</power>
 			</player>
+			<player id="p1009">
+				<name>Mikkola</name>
+				<speed>3</speed>
+				<power>2</power>
+			</player>
 			<player id="p1010">
-				<name>Kortelainen</name>
+				<name>Nokkala</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p1011">
-				<name>Pekkinen</name>
-				<speed>4</speed>
-				<power>4</power>
-			</player>
-			<player id="p1012">
-				<name>Kauppinen</name>
+				<name>Pesu</name>
 				<speed>5</speed>
 				<power>2</power>
+			</player>
+			<player id="p1012">
+				<name>Lammila</name>
+				<speed>3</speed>
+				<power>4</power>
 			</player>
 		</players>
 	</team>
 	<team id="t11">
-		<team_name>Tähti</team_name>
-		<kit jersey="#7c1428" stripe="#e8b824" sleeves="#e8b824" pants="#7c1428" pants_panel="#e8b824" helmet="#7c1428" collar="#e8b824" pattern="hoops" />
+		<team_name>Keila</team_name>
+		<kit jersey="#e86414" stripe="#162d5a" sleeves="#162d5a" pants="#f8f8f8" pants_panel="#e86414" helmet="#e86414" collar="#f8f8f8" pattern="wide_stripe" />
 		<players>
 			<player id="p1101">
-				<name>Myllyniemi</name>
+				<name>Pajunen</name>
 				<speed>5</speed>
-				<power>3</power>
+				<power>2</power>
 			</player>
 			<player id="p1102">
-				<name>Tikkakoski</name>
-				<speed>5</speed>
-				<power>3</power>
+				<name>Itävalo</name>
+				<speed>4</speed>
+				<power>4</power>
 			</player>
 			<player id="p1103">
-				<name>Puputti</name>
-				<speed>3</speed>
-				<power>5</power>
+				<name>Vuosjoki</name>
+				<speed>4</speed>
+				<power>4</power>
 			</player>
 			<player id="p1104">
-				<name>Ruuska</name>
+				<name>Uusi-Oukari</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p1105">
-				<name>Puhtimäki</name>
+				<name>Tuominen</name>
 				<speed>3</speed>
 				<power>4</power>
 			</player>
 			<player id="p1106">
 				<name>Lilja</name>
-				<speed>4</speed>
-				<power>3</power>
+				<speed>5</speed>
+				<power>2</power>
 			</player>
 			<player id="p1107">
-				<name>Torppa</name>
+				<name>Rantamäki</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
 			<player id="p1108">
-				<name>Lehtola</name>
+				<name>Kulmala</name>
 				<speed>3</speed>
 				<power>3</power>
 			</player>
 			<player id="p1109">
-				<name>Huusko</name>
-				<speed>3</speed>
+				<name>Rajala</name>
+				<speed>2</speed>
 				<power>3</power>
 			</player>
 			<player id="p1110">
-				<name>Vainionpää</name>
+				<name>Kortelainen</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p1111">
-				<name>Kivinen</name>
-				<speed>3</speed>
-				<power>4</power>
+				<name>Paavola</name>
+				<speed>4</speed>
+				<power>3</power>
 			</player>
 			<player id="p1112">
-				<name>Hokkanen</name>
-				<speed>5</speed>
-				<power>2</power>
+				<name>Autio</name>
+				<speed>3</speed>
+				<power>4</power>
 			</player>
 		</players>
 	</team>
 	<team id="t12">
-		<team_name>Lento</team_name>
-		<kit jersey="#1888b8" stripe="#102a54" sleeves="#102a54" pants="#102a54" pants_panel="#1888b8" helmet="#f8f8f8" collar="#102a54" pattern="wide_stripe" />
+		<team_name>Loimi</team_name>
+		<kit jersey="#15783c" stripe="#f2c828" sleeves="#f8f8f8" pants="#15783c" pants_panel="#f2c828" helmet="#15783c" collar="#f2c828" pattern="pinstripe" />
 		<players>
 			<player id="p1201">
-				<name>Hollanti</name>
+				<name>Heinonen</name>
 				<speed>5</speed>
 				<power>2</power>
 			</player>
 			<player id="p1202">
-				<name>Saastamoinen</name>
+				<name>Vilevaara</name>
 				<speed>4</speed>
-				<power>3</power>
+				<power>4</power>
 			</player>
 			<player id="p1203">
-				<name>Lassila</name>
+				<name>Häyry</name>
 				<speed>4</speed>
 				<power>4</power>
 			</player>
 			<player id="p1204">
-				<name>Määttä</name>
+				<name>Suonpää</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p1205">
-				<name>Korpela</name>
+				<name>Haapanen</name>
 				<speed>3</speed>
 				<power>4</power>
 			</player>
 			<player id="p1206">
-				<name>Olli</name>
+				<name>Lehto</name>
 				<speed>4</speed>
 				<power>3</power>
 			</player>
 			<player id="p1207">
-				<name>Jussila</name>
+				<name>Raunio</name>
 				<speed>4</speed>
-				<power>4</power>
+				<power>3</power>
 			</player>
 			<player id="p1208">
-				<name>Keski-Petäjä</name>
+				<name>Perho</name>
 				<speed>3</speed>
 				<power>3</power>
 			</player>
 			<player id="p1209">
-				<name>Savikoski</name>
+				<name>Nurminen</name>
 				<speed>2</speed>
 				<power>3</power>
 			</player>
 			<player id="p1210">
-				<name>Meriläinen</name>
+				<name>Laakso</name>
 				<speed>2</speed>
 				<power>5</power>
 			</player>
 			<player id="p1211">
-				<name>Haapakoski</name>
+				<name>Lehtonen</name>
 				<speed>4</speed>
-				<power>4</power>
+				<power>2</power>
 			</player>
 			<player id="p1212">
-				<name>Kallio</name>
-				<speed>5</speed>
-				<power>2</power>
+				<name>Kuusisto</name>
+				<speed>3</speed>
+				<power>3</power>
 			</player>
 		</players>
 	</team>

@@ -1,12 +1,9 @@
 #include "front_menu.h"
-#include <stdio.h>
 #include <string.h>
 #include "render.h"
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
-#include "input_profile.h"
-#include "key_config.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "resource_manager.h"
@@ -17,21 +14,38 @@
 
 enum {
     FRONT_ITEM_PLAY = 0,
-    FRONT_ITEM_CONTEST = 1,
-    FRONT_ITEM_CUP = 2,
-    FRONT_ITEM_HELP = 3,
-    FRONT_ITEM_LANGUAGE = 4,
-    FRONT_ITEM_QUIT = 5,
-    FRONT_ITEM_COUNT = 6
+    FRONT_ITEM_SEASON = 1,
+    FRONT_ITEM_CONTEST = 2,
+    FRONT_ITEM_CLUBS = 3,
+    FRONT_ITEM_CONTROLS = 4,
+    FRONT_ITEM_HELP = 5,
+    FRONT_ITEM_LANGUAGE = 6,
+    FRONT_ITEM_QUIT = 7,
+    FRONT_ITEM_COUNT = 8
 };
 
 static UiRect front_menu_item_rect(int index)
 {
-    const float btn_w = 520.0f;
-    const float btn_h = 68.0f;
-    const float spacing = 84.0f;
-    const float start_y = 310.0f;
-    return (UiRect){((float)VIRTUAL_WIDTH - btn_w) * 0.5f, start_y + (float)index * spacing, btn_w, btn_h};
+    const float hero_w = 520.0f;
+    const float hero_h = 66.0f;
+    const float hero_gap = 14.0f;
+    const float hero_x = ((float)VIRTUAL_WIDTH - hero_w) * 0.5f;
+    const float hero_y0 = 286.0f;
+
+    if (index < 4) {
+        return (UiRect){hero_x, hero_y0 + (float)index * (hero_h + hero_gap), hero_w, hero_h};
+    }
+
+    // Compact 2x2 utility grid aligned directly beneath the primary mode stack.
+    const int util = index - 4;
+    const int row = util / 2;
+    const int col = util % 2;
+    const float util_gap = 16.0f;
+    const float util_w = (hero_w - util_gap) * 0.5f;
+    const float util_h = 60.0f;
+    const float util_y0 = hero_y0 + 4.0f * (hero_h + hero_gap) + 28.0f;
+    return (UiRect){hero_x + (float)col * (util_w + util_gap), util_y0 + (float)row * (util_h + util_gap), util_w,
+                    util_h};
 }
 
 static MenuStage activate_front_item(int index)
@@ -39,10 +53,14 @@ static MenuStage activate_front_item(int index)
     switch (index) {
     case FRONT_ITEM_PLAY:
         return MENU_STAGE_TEAM_SELECTION;
+    case FRONT_ITEM_SEASON:
+        return MENU_STAGE_SEASON;
     case FRONT_ITEM_CONTEST:
         return MENU_STAGE_CONTEST_SELECTION;
-    case FRONT_ITEM_CUP:
-        return MENU_STAGE_CUP;
+    case FRONT_ITEM_CLUBS:
+        return MENU_STAGE_CLUBS;
+    case FRONT_ITEM_CONTROLS:
+        return MENU_STAGE_CONTROLS;
     case FRONT_ITEM_HELP:
         return MENU_STAGE_HELP;
     case FRONT_ITEM_LANGUAGE:
@@ -95,7 +113,6 @@ void draw_front_menu(
 {
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
     const float title_fontsize = 110.0f;
-    const float menu_fontsize = 44.0f;
     const float hint_fontsize = 28.0f;
 
     begin_2d_render(rs);
@@ -121,34 +138,18 @@ void draw_front_menu(
     draw_text_2d(i18n_get(STR_GAME_TITLE), center_x, title_y, title_fontsize, TEXT_ALIGN_CENTER);
 
     const char* items[FRONT_ITEM_COUNT] = {
-        i18n_get(STR_MENU_PLAY), i18n_get(STR_MENU_HOMERUN_CONTEST), i18n_get(STR_MENU_CUP),
-        i18n_get(STR_MENU_HELP), i18n_get(STR_MENU_LANGUAGE),        i18n_get(STR_MENU_QUIT),
+        i18n_get(STR_MENU_PLAY),     i18n_get(STR_MENU_SEASON),   i18n_get(STR_MENU_HOMERUN_CONTEST),
+        i18n_get(STR_MENU_CLUBS),    i18n_get(STR_MENU_CONTROLS), i18n_get(STR_MENU_HELP),
+        i18n_get(STR_MENU_LANGUAGE), i18n_get(STR_MENU_QUIT),
     };
 
-    for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
-        UiButtonStyle style = (state->pointer == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
-        ui_draw_button(front_menu_item_rect(i), items[i], menu_fontsize, style, state->pointer == i, 1, pointer);
-    }
+    // Subtle divider between primary game modes and utility actions.
+    render_draw_rect_2d(((float)VIRTUAL_WIDTH - 520.0f) * 0.5f, 614.0f, 520.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
-    const InputProfile* profile = input_profile_get_active();
-    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
-        draw_text_2d_fit(
-            i18n_get(STR_UI_TOUCH_TAP_HINT), center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 240.0f, hint_fontsize,
-            TEXT_ALIGN_CENTER
-        );
-    } else {
-        const KeyBindings* bindings = key_config_get_active();
-        const Language lang = i18n_get_language();
-        char dir_buf[64];
-        char hint[160];
-        input_profile_format_directions(profile, bindings, 0, lang, 1, dir_buf, sizeof(dir_buf));
-        snprintf(
-            hint, sizeof(hint), i18n_get(STR_FRONT_MENU_KEY_HINT_FMT), dir_buf,
-            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
-        );
-        draw_text_2d_fit(
-            hint, center_x, VIRTUAL_HEIGHT * 0.93f, VIRTUAL_WIDTH - 240.0f, hint_fontsize, TEXT_ALIGN_CENTER
-        );
+    for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+        UiButtonStyle style = (state->pointer == i) ? UI_BTN_PRIMARY : ((i < 4) ? UI_BTN_NORMAL : UI_BTN_SUBTLE);
+        float fsize = (i < 4) ? 40.0f : 30.0f;
+        ui_draw_button(front_menu_item_rect(i), items[i], fsize, style, state->pointer == i, 1, pointer);
     }
 
     const char* version_label = "v" PNB_VERSION;

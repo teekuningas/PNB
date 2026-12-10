@@ -15,6 +15,7 @@
 #include "menu_types.h"
 #include "player_view.h"
 #include "pointer_state.h"
+#include "raw_input.h"
 #include "render.h"
 #include "resource_manager.h"
 #include "rules_state.h"
@@ -46,6 +47,7 @@ typedef struct {
     KeyStates key_states;
     PointerState pointer_state;
     InputRouter input_router;
+    RawInputState raw_input;
     FieldPositions field_positions;
     RenderState render_state;
     ResourceManager* resource_manager;
@@ -57,7 +59,8 @@ typedef struct {
 } AppContext;
 
 typedef void (*AppInputPollFn)(
-    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, void* user_data
+    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, RawInputState* raw_input,
+    void* user_data
 );
 
 // Read-only presentation context derived from AppContext for host shells (e.g. mobile touch overlay)
@@ -86,6 +89,7 @@ void app_on_resize(AppContext* app, int fb_width, int fb_height);
 void app_on_focus_lost(AppContext* app);
 AppUiContext app_get_ui_context(const AppContext* app);
 int app_pad_prefers_cardinal(const AppContext* app, int pad_index);
+int app_is_capturing_raw_input(const AppContext* app);
 
 // Advance simulation at fixed 50 Hz (clamping frame-time spikes) and render once.
 // Sets *out_rendered = 1 if a frame was drawn. Returns 1 to continue running, 0 to quit.

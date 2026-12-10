@@ -7,13 +7,11 @@
 #include "render.h"
 #include "font.h"
 #include "i18n.h"
-#include "input_profile.h"
-#include "key_config.h"
 #include "text_layout.h"
 #include "front_menu.h"
-#include "cup_menu.h"
+#include "season_menu.h"
 #include "game_setup.h"
-#include "cup.h"
+#include "season.h"
 #include "match_labels.h"
 
 #define TEXT_WRAP_MAX_LINES 64
@@ -77,8 +75,32 @@ void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, uns
     }
 }
 
+void state_use_season_teams(StateInfo* stateInfo)
+{
+    if (stateInfo == NULL || stateInfo->season == NULL) return;
+    if (!stateInfo->using_season_teams) {
+        stateInfo->catalog_teams = stateInfo->team_data;
+        stateInfo->catalog_num_teams = stateInfo->num_teams;
+        stateInfo->using_season_teams = 1;
+    }
+    stateInfo->team_data = stateInfo->season->clubs;
+    stateInfo->num_teams = stateInfo->season->num_clubs;
+}
+
+void state_use_catalog_teams(StateInfo* stateInfo)
+{
+    if (stateInfo == NULL || !stateInfo->using_season_teams) return;
+    stateInfo->team_data = stateInfo->catalog_teams;
+    stateInfo->num_teams = stateInfo->catalog_num_teams;
+    stateInfo->catalog_teams = NULL;
+    stateInfo->catalog_num_teams = 0;
+    stateInfo->using_season_teams = 0;
+}
+
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
 {
+    state_use_catalog_teams(stateInfo);
+
     // Reset the pending game setup to a clean state
     memset(&menuData->pending_game_setup, 0, sizeof(GameSetup));
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -86,13 +108,13 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
         menuData->pending_game_setup.team2_batting_order[i] = i;
     }
 
-    if (stateInfo->rules->scoreboard.is_cup_game != 1 || stateInfo->cup == NULL) {
+    if (stateInfo->rules->scoreboard.is_cup_game != 1 || stateInfo->season == NULL) {
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;
     } else {
-        init_cup_menu(&menuData->cup_menu, stateInfo);
-        menuData->stage = MENU_STAGE_CUP;
-        open_cup_ongoing_menu(&menuData->cup_menu, stateInfo->cup);
+        init_season_menu(&menuData->season_menu, stateInfo);
+        menuData->stage = MENU_STAGE_SEASON;
+        open_season_hub(&menuData->season_menu, stateInfo->season);
     }
 }
 
@@ -144,46 +166,6 @@ void draw_text_block_2d(const char* text, float x, float y, float width, float s
             print_text_2d(text + lines[i].start, lines[i].length, x, y + (float)i * line_spacing, size);
         }
     }
-}
-
-void draw_menu_key_hint_2d(float y)
-{
-    const InputProfile* profile = input_profile_get_active();
-    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
-        draw_text_2d_fit(
-            i18n_get(STR_UI_TOUCH_TAP_HINT), VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 160.0f, 28.0f, TEXT_ALIGN_CENTER
-        );
-        return;
-    }
-    const KeyBindings* bindings = key_config_get_active();
-    const Language lang = i18n_get_language();
-    char dir_buf[64];
-    char hint[192];
-
-    input_profile_format_directions(profile, bindings, 0, lang, 1, dir_buf, sizeof(dir_buf));
-    snprintf(
-        hint, sizeof(hint), i18n_get(STR_MENU_KEY_HINT_FMT), dir_buf,
-        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang),
-        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_SECOND_ACTION, lang)
-    );
-    draw_text_2d_fit(hint, VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 160.0f, 28.0f, TEXT_ALIGN_CENTER);
-}
-
-void draw_continue_key_hint_2d(float y)
-{
-    const InputProfile* profile = input_profile_get_active();
-    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
-        return;
-    }
-    const KeyBindings* bindings = key_config_get_active();
-    const Language lang = i18n_get_language();
-    char hint[128];
-
-    snprintf(
-        hint, sizeof(hint), i18n_get(STR_GAME_OVER_CONTINUE_HINT_FMT),
-        input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
-    );
-    draw_text_2d_fit(hint, VIRTUAL_WIDTH * 0.5f, y, VIRTUAL_WIDTH - 120.0f, 30.0f, TEXT_ALIGN_CENTER);
 }
 
 void draw_phase_score_lines(

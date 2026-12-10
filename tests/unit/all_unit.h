@@ -37,16 +37,13 @@ int test_fixture_homerun_contest_setup(void);
 int test_fixture_cup_final_super_inning_setup(void);
 int test_fixture_arg_parsing(void);
 
-// Cup logic (cup/cup.c)
-int test_cup_creation(void);
-int test_cup_progression(void);
-int test_cup_best_of_three(void);
-int test_cup_save_load(void);
-int test_cup_day_progression(void);
-int test_cup_day_progression_best_of_three(void);
-int test_cup_team_ratings_and_weighted_simulation(void);
-int test_cup_hardening_and_unbiased_roll(void);
-int test_cup_finish_day_simulates_only_other_matches_and_advances(void);
+// Superpesis Season & Playoffs engine (season/season.c)
+int test_season_presets_and_schedule_even_and_odd(void);
+int test_season_superpesis_points_and_all_six_tiebreakers(void);
+int test_season_semifinal_reseeding_and_medals(void);
+int test_season_playoffs_only_and_best_of_three(void);
+int test_season_full_12_club_simulation_and_leaderboards(void);
+int test_season_result_from_conclusion_all_outcomes(void);
 
 // Match phase and on-screen labels (rules_pure/match_phase.c, core/match_labels.c)
 int test_match_phase_decodes_periods_super_inning_and_contest_rounds(void);
@@ -164,17 +161,18 @@ int test_render_adaptive_aspect_and_hor_plus_fov(void);
 int test_key_config_defaults_and_file_match(void);
 int test_key_config_parse_overrides_and_fallbacks(void);
 int test_key_config_labels_and_directions_format(void);
+int test_key_config_rebind_swap_and_save_overlay_roundtrip(void);
 
-// Minimal XML parser & roster/cup persistence hardening (core/tiny_xml.c, fill_player_data.c)
+// Minimal XML parser & roster/season persistence hardening (core/tiny_xml.c, fill_player_data.c, season.c)
 int test_tiny_xml_parses_elements_attrs_entities_and_comments(void);
 int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void);
-int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void);
+int test_season_save_load_and_catalog_xml_roundtrip(void);
 int test_dynamic_team_catalog_user_overrides_and_fallbacks(void);
 
-// Input edge detection, input profile, platform paths, kit atlas, and OBJ loader (core/input.c, input_profile.c,
-// platform.c, kit_atlas.c, loadobj.c)
+// Input edge detection, raw input, input profile, platform paths, kit atlas, and OBJ loader
 int test_input_rapid_release_repress_clears_released(void);
 int test_input_logical_composes_keyboard_and_virtual_sources(void);
+int test_raw_input_utf8_text_editing_and_xml_filtering(void);
 int test_input_profile_pads_and_localized_labels(void);
 int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void);
 int test_input_router_mixed_devices_kb_slot_and_edges(void);

@@ -324,24 +324,8 @@ void draw_homerun_contest_menu(
         pointer
     );
 
-    const InputProfile* profile = input_profile_get_active();
-    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
-        draw_text_2d_fit(
-            i18n_get(STR_UI_TOUCH_CONTEST_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
-            TEXT_ALIGN_CENTER
-        );
-    } else {
-        const KeyBindings* bindings = key_config_get_active();
-        const Language lang = i18n_get_language();
-        const int pad_idx = (state->player_control == CONTROL_PLAYER_2) ? 1 : 0;
-        char dir_buf[64];
-        char hint[192];
-        input_profile_format_directions(profile, bindings, pad_idx, lang, 1, dir_buf, sizeof(dir_buf));
-        snprintf(
-            hint, sizeof(hint), i18n_get(STR_HOMERUN_CONTEST_HINT_FMT), dir_buf,
-            input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang),
-            input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang)
-        );
-        draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
-    }
+    draw_text_2d_fit(
+        i18n_get(STR_UI_TOUCH_CONTEST_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
+        TEXT_ALIGN_CENTER
+    );
 }

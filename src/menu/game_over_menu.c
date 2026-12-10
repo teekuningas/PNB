@@ -39,7 +39,7 @@ update_game_over_menu(const GameConclusion* conclusion, const KeyStates* keyStat
 {
     if (any_human_released(keyStates, KEY_2) || ui_button_interact(game_over_continue_rect(), pointer, 1).clicked) {
         if (conclusion->is_cup_game) {
-            return MENU_STAGE_CUP;
+            return MENU_STAGE_SEASON;
         }
         return MENU_STAGE_FRONT;
     }
@@ -89,5 +89,4 @@ void draw_game_over_menu(
     draw_phase_score_lines(phase_runs, first, last, 396.0f, 68.0f);
 
     ui_draw_button(game_over_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
-    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.91f);
 }

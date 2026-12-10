@@ -193,15 +193,18 @@ int test_homerun_contest_game_over_and_help_menus(void);
 int test_pause_overlay_navigation_and_safe_escape(void);
 int test_game_over_headline_normal_and_mirror(void);
 int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void);
-int test_cup_menu_state_machines_and_safety(void);
+int test_season_menu_state_machines_and_safety(void);
 int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods(void);
-int test_game_over_resets_menu_mode_for_second_match_and_cup(void);
+int test_game_over_resets_menu_mode_for_second_match_and_season(void);
 int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void);
 int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void);
 int test_team_selection_single_pad_profile_and_live_switch(void);
 int test_app_get_ui_context_covers_all_phases(void);
 int test_menus_pointer_click_hover_scroll_and_pause_overlay(void);
 int test_standalone_homerun_contest_full_menu_and_match_flow(void);
+int test_controls_menu_rebinding_conflict_swap_and_reset(void);
+int test_clubs_editor_rename_kit_roster_clone_delete_reset(void);
+int test_multi_controller_routing_kb_gamepad_and_pointer_together(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

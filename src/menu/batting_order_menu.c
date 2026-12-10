@@ -88,7 +88,7 @@ static MenuStage handle_batting_order_back(
     } else if (currentStage == MENU_STAGE_BATTING_ORDER_2 && !team_is_ai(gameSetup->team1_control)) {
         return MENU_STAGE_BATTING_ORDER_1;
     } else if (menuMode == MENU_ENTRY_NORMAL) {
-        return is_cup_game ? MENU_STAGE_CUP : MENU_STAGE_TEAM_SELECTION;
+        return is_cup_game ? MENU_STAGE_SEASON : MENU_STAGE_TEAM_SELECTION;
     }
     return currentStage;
 }
@@ -281,31 +281,8 @@ void draw_batting_order_menu(
         batting_order_continue_rect(), i18n_get(STR_CONTINUE), 40.0f, UI_BTN_PRIMARY, state->pointer == 0, 1, pointer
     );
 
-    const InputProfile* profile = input_profile_get_active();
-    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
-        draw_text_2d_fit(
-            i18n_get(STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
-            TEXT_ALIGN_CENTER
-        );
-    } else {
-        const KeyBindings* bindings = key_config_get_active();
-        const Language lang = i18n_get_language();
-        const int pad_idx = (state->player_control == CONTROL_PLAYER_2) ? 1 : 0;
-        char dir_buf[64];
-        char hint[192];
-        input_profile_format_directions(profile, bindings, pad_idx, lang, 1, dir_buf, sizeof(dir_buf));
-        if (state->can_go_back) {
-            snprintf(
-                hint, sizeof(hint), i18n_get(STR_BATTING_ORDER_BACK_HINT_FMT), dir_buf,
-                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang),
-                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang)
-            );
-        } else {
-            snprintf(
-                hint, sizeof(hint), i18n_get(STR_BATTING_ORDER_HINT_FMT), dir_buf,
-                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
-            );
-        }
-        draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER);
-    }
+    draw_text_2d_fit(
+        i18n_get(STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
+        TEXT_ALIGN_CENTER
+    );
 }

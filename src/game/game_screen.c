@@ -183,6 +183,69 @@ static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, 
     }
 }
 
+static void hud_reset_stats_half_inning(MatchStatsObserver* obs, const Scoreboard* sb)
+{
+    int bat_team = get_batting_team_index(sb);
+    obs->prev_bat_team = bat_team;
+    obs->prev_inning = sb->inning;
+    obs->prev_runs = sb->teams[bat_team].runs;
+    obs->last_batter_roster = -1;
+    memset(obs->prev_scored, 0, sizeof(obs->prev_scored));
+    memset(obs->prev_roh, 0, sizeof(obs->prev_roh));
+}
+
+static int batting_slot_to_roster(const Scoreboard* sb, int bat_team, int slot)
+{
+    if (slot < 0 || slot >= PLAYERS_IN_TEAM + JOKER_COUNT) return -1;
+    int r = sb->teams[bat_team].batter_order[slot];
+    if (r < 0 || r >= PLAYERS_IN_TEAM + JOKER_COUNT) return slot;
+    return r;
+}
+
+static void hud_observe_match_stats(HudState* hud, const MatchSession* match, const GameRulesState* rules)
+{
+    MatchStatsObserver* obs = &hud->stats_observer;
+    const Scoreboard* sb = &rules->scoreboard;
+    if (sb->period >= 4) return; // Home-run contest runs do not count toward season player stats.
+
+    int bat_team = get_batting_team_index(sb);
+    if (bat_team != obs->prev_bat_team || sb->inning != obs->prev_inning) {
+        hud_reset_stats_half_inning(obs, sb);
+        return;
+    }
+
+    int active_batter = get_active_batter_index(match);
+    if (active_batter >= 0 && active_batter < PLAYERS_IN_TEAM + JOKER_COUNT) {
+        obs->last_batter_roster = batting_slot_to_roster(sb, bat_team, active_batter);
+    }
+
+    int runs_delta = sb->teams[bat_team].runs - obs->prev_runs;
+    obs->prev_runs = sb->teams[bat_team].runs;
+
+    int credited_runs = 0;
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        int roh = rules->referee.batting_players[i].run_of_honor_scored;
+        int scored = rules->referee.batting_players[i].has_scored;
+        int roster_idx = batting_slot_to_roster(sb, bat_team, i);
+
+        if (roh && !obs->prev_roh[i] && runs_delta > credited_runs && roster_idx >= 0) {
+            obs->totals.kunnarit[bat_team][roster_idx]++;
+            obs->totals.tuodut[bat_team][roster_idx]++;
+            credited_runs++;
+        }
+        if (scored && !obs->prev_scored[i] && runs_delta > credited_runs && roster_idx >= 0) {
+            obs->totals.tuodut[bat_team][roster_idx]++;
+            if (rules->between_pitch.bat_outcome == BAT_OUTCOME_HIT && obs->last_batter_roster >= 0) {
+                obs->totals.tavalliset[bat_team][obs->last_batter_roster]++;
+            }
+            credited_runs++;
+        }
+
+        obs->prev_roh[i] = roh;
+        obs->prev_scored[i] = scored;
+    }
+}
+
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
     PointerState* pointer
@@ -244,6 +307,10 @@ void update_game_screen(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
         );
         hud_sample_meters(hud, stateInfo->client_input);
+        hud_observe_match_stats(hud, stateInfo->match, stateInfo->rules);
+        if (stateInfo->change_screen == 1 && menuInfo->mode == MENU_ENTRY_GAME_OVER && stateInfo->game_conclusion) {
+            stateInfo->game_conclusion->player_stats = hud->stats_observer.totals;
+        }
     }
 }
 
@@ -1420,7 +1487,7 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
     render_draw_rect_2d(0.0f, top_y, (float)VIRTUAL_WIDTH, bottom_y - top_y, 0.0f, 0.0f, 0.0f, 0.50f);
 
     const float card_w = show_two_pads ? 1420.0f : 1040.0f;
-    const float card_h = 680.0f;
+    const float card_h = 588.0f;
     const float card_x = ((float)VIRTUAL_WIDTH - card_w) * 0.5f;
     const float card_y = 180.0f;
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
@@ -1430,9 +1497,9 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
     render_draw_rect_2d(card_x - 3.0f, card_y - 3.0f, card_w + 6.0f, card_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
     draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);
 
-    draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 42.0f, card_w - 80.0f, 66.0f);
+    draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 66.0f);
 
-    const char* exit_label = (sb->is_cup_game == 1) ? i18n_get(STR_CUP_MENU_TITLE) : i18n_get(STR_MAIN_MENU);
+    const char* exit_label = (sb->is_cup_game == 1) ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
     const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
@@ -1457,20 +1524,6 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
         const char* pad0_header =
             (profile->pad_device[0] == INPUT_DEVICE_TOUCH) ? i18n_get(STR_TOUCH_CONTROLS) : i18n_get(STR_PAD_1);
         draw_pause_pad_controls(profile, bindings, 0, pad0_header, lang, center_x, controls_y, card_w - 100.0f);
-    }
-
-    if (profile->pad_device[0] == INPUT_DEVICE_TOUCH) {
-        draw_centered_text_fit(
-            i18n_get(STR_UI_TOUCH_TAP_HINT), center_x, card_y + card_h - 64.0f, card_w - 80.0f, 28.0f
-        );
-    } else {
-        char hint[128];
-        snprintf(
-            hint, sizeof(hint), i18n_get(STR_PAUSE_HINT_FMT),
-            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_PAUSE, lang),
-            input_profile_control_label(profile, bindings, 0, INPUT_CONTROL_ACTION, lang)
-        );
-        draw_centered_text_fit(hint, center_x, card_y + card_h - 64.0f, card_w - 80.0f, 28.0f);
     }
 }
 
@@ -1525,6 +1578,10 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     );
     // Scan physical world to establish initial legal tracking
     initialize_referee(stateInfo->match, &stateInfo->rules->scoreboard, &stateInfo->rules->referee);
+    if (stateInfo->rules->scoreboard.period == 0 && stateInfo->rules->scoreboard.inning == 0) {
+        memset(&hud->stats_observer.totals, 0, sizeof(hud->stats_observer.totals));
+    }
+    hud_reset_stats_half_inning(&hud->stats_observer, &stateInfo->rules->scoreboard);
 }
 
 static void compute_camera_pose(const BallInfo* ballInfo, const HomeRunView* home_run, Vector3D* eye, Vector3D* target)

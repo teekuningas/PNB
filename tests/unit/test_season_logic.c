@@ -1,0 +1,489 @@
+#include "test_helpers.h"
+#include "all_unit.h"
+#include "fill_player_data.h"
+#include "season.h"
+#include "session.h"
+
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void load_default_catalog(StateInfo* state)
+{
+    memset(state, 0, sizeof(*state));
+    int rc = fill_player_data(state, "data/teams.xml");
+    if (rc != 0) {
+        fprintf(stderr, "Failed to load data/teams.xml in test_season_logic.c\n");
+        exit(1);
+    }
+}
+
+static SeasonMatchResult make_reg_result(int p0_a, int p0_b, int p1_a, int p1_b)
+{
+    SeasonMatchResult r;
+    memset(&r, 0, sizeof(r));
+    r.p0_runs[0] = p0_a;
+    r.p0_runs[1] = p0_b;
+    r.p1_runs[0] = p1_a;
+    r.p1_runs[1] = p1_b;
+    int pa = (p0_a > p0_b ? 1 : 0) + (p1_a > p1_b ? 1 : 0);
+    int pb = (p0_b > p0_a ? 1 : 0) + (p1_b > p1_a ? 1 : 0);
+    r.decided_in = SEASON_DECIDED_REGULATION;
+    r.winner = (pa > pb) ? 0 : 1;
+    return r;
+}
+
+static SeasonMatchResult make_super_result(int p0_a, int p0_b, int p1_a, int p1_b, int sup_a, int sup_b)
+{
+    SeasonMatchResult r;
+    memset(&r, 0, sizeof(r));
+    r.p0_runs[0] = p0_a;
+    r.p0_runs[1] = p0_b;
+    r.p1_runs[0] = p1_a;
+    r.p1_runs[1] = p1_b;
+    r.super_runs[0] = sup_a;
+    r.super_runs[1] = sup_b;
+    r.decided_in = SEASON_DECIDED_SUPER;
+    r.winner = (sup_a > sup_b) ? 0 : 1;
+    return r;
+}
+
+int test_season_presets_and_schedule_even_and_odd(void)
+{
+    StateInfo state;
+    load_default_catalog(&state);
+    ASSERT_EQ(12, state.num_teams, "default catalog has 12 curated clubs");
+
+    SeasonConfig bal = season_config_for_preset(SEASON_PRESET_BALANCED, 12);
+    ASSERT_EQ(1, bal.has_regular_season, "Balanced has regular season");
+    ASSERT_EQ(1, bal.rounds_multiplier, "Balanced is single round-robin");
+    ASSERT_EQ(4, bal.playoff_teams, "Balanced has 4 playoff clubs");
+    ASSERT_EQ(2, bal.wins_to_advance, "Balanced is best of 3");
+    ASSERT_EQ(2, bal.innings_per_period, "Balanced has 2 innings/period");
+
+    SeasonConfig sup = season_config_for_preset(SEASON_PRESET_SUPERPESIS, 12);
+    ASSERT_EQ(2, sup.rounds_multiplier, "Superpesis is double round-robin");
+    ASSERT_EQ(8, sup.playoff_teams, "Superpesis has 8 playoff clubs");
+    ASSERT_EQ(3, sup.wins_to_advance, "Superpesis is best of 5");
+    ASSERT_EQ(4, sup.innings_per_period, "Superpesis has 4 innings/period");
+
+    // 1. Even 12-club double round-robin: 22 rounds, 6 games/round = 132 matches, every ordered pair once.
+    unsigned int seed = 101;
+    Season* s12 = season_create(&sup, state.team_data, state.num_teams, NULL, 0, 8, &seed);
+    ASSERT_NOT_NULL(s12, "12-club Superpesis season created");
+    ASSERT_EQ(12, s12->num_clubs, "12 clubs snapshotted");
+    ASSERT_EQ(22, s12->num_regular_rounds, "12 clubs x 2 = 22 regular rounds");
+    ASSERT_EQ(6, s12->games_per_round, "12 clubs -> 6 games per round");
+    ASSERT_EQ(8, s12->user_club, "user club preserved (Pataässät index 8)");
+
+    int ordered_pair[12][12];
+    memset(ordered_pair, 0, sizeof(ordered_pair));
+    int total_12 = s12->num_regular_rounds * s12->games_per_round;
+    ASSERT_EQ(132, total_12, "132 regular matches");
+    for (int i = 0; i < total_12; i++) {
+        int a = s12->regular_matches[i].club_a;
+        int b = s12->regular_matches[i].club_b;
+        ASSERT(a >= 0 && a < 12 && b >= 0 && b < 12 && a != b, "valid non-self match pairing");
+        ordered_pair[a][b]++;
+    }
+    for (int a = 0; a < 12; a++) {
+        for (int b = 0; b < 12; b++) {
+            if (a != b) {
+                ASSERT_EQ(1, ordered_pair[a][b], "every ordered home/away pair occurs once in 2x round-robin");
+            }
+        }
+    }
+    season_destroy(s12);
+
+    // 2. Odd 5-club single round-robin: 5 rounds, 3 slots/round (2 real + 1 bye) = 10 real matches, 4 games each.
+    SeasonConfig odd_cfg = season_config_for_preset(SEASON_PRESET_MINIMAL, 5);
+    int five_clubs[5] = {0, 2, 4, 8, 10};
+    Season* s5 = season_create(&odd_cfg, state.team_data, state.num_teams, five_clubs, 5, 2, &seed);
+    ASSERT_NOT_NULL(s5, "5-club odd season created");
+    ASSERT_EQ(5, s5->num_clubs, "5 clubs snapshotted");
+    ASSERT_EQ(5, s5->num_regular_rounds, "5 clubs -> 5 regular rounds (with bye)");
+    ASSERT_EQ(3, s5->games_per_round, "5 clubs -> 3 slots per round (2 real + 1 bye)");
+
+    int games_played[5] = {0};
+    int pair_seen[5][5];
+    memset(pair_seen, 0, sizeof(pair_seen));
+    int total_5_slots = s5->num_regular_rounds * s5->games_per_round;
+    int real_5 = 0;
+    int bye_5 = 0;
+    for (int i = 0; i < total_5_slots; i++) {
+        int a = s5->regular_matches[i].club_a;
+        int b = s5->regular_matches[i].club_b;
+        if (a < 0 || b < 0) {
+            bye_5++;
+            continue;
+        }
+        real_5++;
+        ASSERT(a >= 0 && a < 5 && b >= 0 && b < 5 && a != b, "no self-matches in odd schedule");
+        games_played[a]++;
+        games_played[b]++;
+        pair_seen[a][b]++;
+        pair_seen[b][a]++;
+    }
+    ASSERT_EQ(10, real_5, "5 clubs 1x -> 10 real matches");
+    ASSERT_EQ(5, bye_5, "5 clubs 1x -> 5 bye slots (1 per round)");
+    for (int i = 0; i < 5; i++) {
+        ASSERT_EQ(4, games_played[i], "each club plays 4 matches in 5-club 1x round-robin");
+        for (int j = i + 1; j < 5; j++) {
+            ASSERT_EQ(1, pair_seen[i][j], "every unordered pair meets once");
+        }
+    }
+    season_destroy(s5);
+
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_superpesis_points_and_all_six_tiebreakers(void)
+{
+    StateInfo state;
+    load_default_catalog(&state);
+
+    SeasonConfig cfg;
+    cfg.has_regular_season = 1;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 2;
+    cfg.wins_to_advance = 1;
+    cfg.innings_per_period = 2;
+    int clubs4[4] = {0, 1, 2, 3};
+    unsigned int seed = 7;
+
+    // Scenario A: Points (P), 3-point wins (3p), and Head-to-Head (H2H).
+    // Club 3: 6 pts (2x 3p) -> #1
+    // Club 2: 6 pts (1x 3p, 1x 2p, 1x 1p) -> #2 (loses 3p tie-breaker to Club 3)
+    // Club 1: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 0, won H2H 2-1s -> #3 (overcomes higher club_index!)
+    // Club 0: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 1, lost H2H 1-2s -> #4
+    Season* s = season_create(&cfg, state.team_data, state.num_teams, clubs4, 4, 0, &seed);
+    ASSERT_NOT_NULL(s, "4-club season created");
+
+    int total = s->num_regular_rounds * s->games_per_round;
+    for (int i = 0; i < total; i++) {
+        SeasonScheduledSlot slot;
+        memset(&slot, 0, sizeof(slot));
+        slot.is_playoff = 0;
+        slot.index = i;
+        slot.club_a = s->regular_matches[i].club_a;
+        slot.club_b = s->regular_matches[i].club_b;
+        int lo = (slot.club_a < slot.club_b) ? slot.club_a : slot.club_b;
+        int hi = (slot.club_a < slot.club_b) ? slot.club_b : slot.club_a;
+        int swapped = (slot.club_a != lo);
+        SeasonMatchResult r;
+        if (lo == 0 && hi == 1) {
+            // Club 1 wins H2H over Club 0 (2-1s) so H2H must override lower club_index 0 < 1!
+            r = swapped ? make_super_result(1, 3, 3, 1, 1, 0) : make_super_result(3, 1, 1, 3, 0, 1);
+        } else if (lo == 0 && hi == 2) {
+            // Club 0 beats Club 2 (2-1s) so Club 0 still has 3 pts (1x 2p, 1x 1p)
+            r = swapped ? make_super_result(1, 3, 3, 1, 0, 1) : make_super_result(3, 1, 1, 3, 1, 0);
+        } else if (lo == 0 && hi == 3) {
+            r = swapped ? make_reg_result(3, 1, 3, 1) : make_reg_result(1, 3, 1, 3);
+        } else if (lo == 1 && hi == 2) {
+            // Club 2 beats Club 1 (2-1s) so Club 2 has 6 pts (1x 3p, 1x 2p, 1x 1p) and Club 1 has 3 pts (1x 2p, 1x 1p)
+            r = swapped ? make_super_result(1, 3, 3, 1, 1, 0) : make_super_result(3, 1, 1, 3, 0, 1);
+        } else if (lo == 1 && hi == 3) {
+            r = swapped ? make_reg_result(3, 1, 3, 1) : make_reg_result(1, 3, 1, 3);
+        } else {
+            r = swapped ? make_reg_result(1, 3, 1, 3) : make_reg_result(3, 1, 3, 1);
+        }
+        season_record_match(s, &slot, &r, NULL);
+    }
+
+    SeasonStandingRow rows[4];
+    season_compute_standings(s, rows);
+    ASSERT_EQ(3, rows[0].club_index, "#1 is Club 3 (6 pts, 2x 3p)");
+    ASSERT_EQ(6, rows[0].points, "Club 3 has 6 pts");
+    ASSERT_EQ(2, rows[0].wins_3p, "Club 3 has 2 three-point wins");
+    ASSERT_EQ(2, rows[1].club_index, "#2 is Club 2 (6 pts, 1x 3p — loses 3p tie-breaker)");
+    ASSERT_EQ(6, rows[1].points, "Club 2 has 6 pts");
+    ASSERT_EQ(1, rows[1].wins_3p, "Club 2 has 1 three-point win");
+    ASSERT_EQ(1, rows[2].club_index, "#3 is Club 1 (3 pts, identical J & E to Club 0, wins H2H!)");
+    ASSERT_EQ(0, rows[3].club_index, "#4 is Club 0 (3 pts, loses H2H to Club 1)");
+    season_destroy(s);
+
+    // Scenario B: Period difference (+2 from 2-0 vs +1 from 1-0 when P & 3p tied).
+    s = season_create(&cfg, state.team_data, state.num_teams, clubs4, 4, 0, &seed);
+    SeasonScheduledSlot m0 = {0, 0, s->regular_matches[0].club_a, s->regular_matches[0].club_b, 0, 0, 0, 0, 0};
+    SeasonScheduledSlot m1 = {0, 1, s->regular_matches[1].club_a, s->regular_matches[1].club_b, 0, 0, 0, 0, 0};
+    SeasonMatchResult r0 = make_reg_result(8, 2, 7, 1);
+    SeasonMatchResult r1 = make_reg_result(2, 2, 5, 4);
+    season_record_match(s, &m0, &r0, NULL);
+    season_record_match(s, &m1, &r1, NULL);
+
+    season_compute_standings(s, rows);
+    ASSERT_EQ(m0.club_a, rows[0].club_index, "2-0 winner beats 1-0 winner on period diff (+2 vs +1)");
+    ASSERT_EQ(m1.club_a, rows[1].club_index, "1-0 winner ranks #2");
+    season_destroy(s);
+
+    // Scenario C: Regulation run diff and runs scored (+E): 12-8 (diff +4, scored 12) vs 6-2 (diff +4, scored 6).
+    s = season_create(&cfg, state.team_data, state.num_teams, clubs4, 4, 0, &seed);
+    m0 = (SeasonScheduledSlot){0, 0, s->regular_matches[0].club_a, s->regular_matches[0].club_b, 0, 0, 0, 0, 0};
+    m1 = (SeasonScheduledSlot){0, 1, s->regular_matches[1].club_a, s->regular_matches[1].club_b, 0, 0, 0, 0, 0};
+    r0 = make_reg_result(3, 1, 3, 1); // 6-2, diff +4, scored 6
+    r1 = make_reg_result(6, 4, 6, 4); // 12-8, diff +4, scored 12
+    season_record_match(s, &m0, &r0, NULL);
+    season_record_match(s, &m1, &r1, NULL);
+
+    season_compute_standings(s, rows);
+    ASSERT_EQ(m1.club_a, rows[0].club_index, "12-8 beats 6-2 on runs scored when P, 3p, J, and run diff tie");
+    ASSERT_EQ(m0.club_a, rows[1].club_index, "6-2 ranks #2");
+    season_destroy(s);
+
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_semifinal_reseeding_and_medals(void)
+{
+    StateInfo state;
+    load_default_catalog(&state);
+
+    SeasonConfig cfg;
+    cfg.has_regular_season = 1;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 8;
+    cfg.wins_to_advance = 1;
+    cfg.innings_per_period = 2;
+    int clubs8[8] = {0, 1, 2, 3, 4, 5, 6, 7};
+    unsigned int seed = 42;
+    Season* s = season_create(&cfg, state.team_data, state.num_teams, clubs8, 8, 0, &seed);
+    ASSERT_NOT_NULL(s, "8-club season created");
+
+    // Force exact regular season order 0 > 1 > 2 > 3 > 4 > 5 > 6 > 7 (lower club index always wins 2-0).
+    int total = s->num_regular_rounds * s->games_per_round;
+    for (int i = 0; i < total; i++) {
+        SeasonScheduledSlot slot = {0, i, s->regular_matches[i].club_a, s->regular_matches[i].club_b, 0, 0, 0, 0, 0};
+        SeasonMatchResult r = (slot.club_a < slot.club_b) ? make_reg_result(4, 1, 4, 1) : make_reg_result(1, 4, 1, 4);
+        season_record_match(s, &slot, &r, NULL);
+    }
+    // Advance regular rounds until playoffs start.
+    int guard = 0;
+    while (s->phase == SEASON_PHASE_REGULAR && guard++ < 20) {
+        season_finish_day(s, &seed);
+    }
+    ASSERT_EQ(SEASON_PHASE_PLAYOFFS, (int)s->phase, "advanced to playoffs after regular season");
+
+    // Verify QF pairings: 0v7, 1v6, 2v5, 3v4.
+    ASSERT_EQ(0, s->series[SEASON_SERIES_QF0].club_a, "QF1 seed #1 = club 0");
+    ASSERT_EQ(7, s->series[SEASON_SERIES_QF0].club_b, "QF1 seed #8 = club 7");
+    ASSERT_EQ(1, s->series[SEASON_SERIES_QF1].club_a, "QF2 seed #2 = club 1");
+    ASSERT_EQ(6, s->series[SEASON_SERIES_QF1].club_b, "QF2 seed #7 = club 6");
+
+    // Upset! Seed #8 (club 7) beats #1 (club 0). Favorites #2 (1), #3 (2), #4 (3) win.
+    SeasonMatchResult b_wins = make_reg_result(1, 4, 1, 4);
+    SeasonMatchResult a_wins = make_reg_result(4, 1, 4, 1);
+    SeasonScheduledSlot qf0 = {1, SEASON_SERIES_QF0, 0, 7, 1, 8, 0, 0, 1};
+    SeasonScheduledSlot qf1 = {1, SEASON_SERIES_QF1, 1, 6, 2, 7, 0, 0, 1};
+    SeasonScheduledSlot qf2 = {1, SEASON_SERIES_QF2, 2, 5, 3, 6, 0, 0, 1};
+    SeasonScheduledSlot qf3 = {1, SEASON_SERIES_QF3, 3, 4, 4, 5, 0, 0, 1};
+    season_record_match(s, &qf0, &b_wins, NULL);
+    season_record_match(s, &qf1, &a_wins, NULL);
+    season_record_match(s, &qf2, &a_wins, NULL);
+    season_record_match(s, &qf3, &a_wins, NULL);
+    season_finish_day(s, &seed);
+
+    // Authentic Superpesis re-seeding: remaining seeds are #2 (1), #3 (2), #4 (3), #8 (7).
+    // Semifinal 1 MUST be #2 vs #8 (club 1 vs club 7), Semifinal 2 MUST be #3 vs #4 (club 2 vs club 3)!
+    ASSERT_EQ(1, s->series[SEASON_SERIES_SF0].club_a, "SF1 re-seeded highest remaining (#2 = club 1)");
+    ASSERT_EQ(7, s->series[SEASON_SERIES_SF0].club_b, "SF1 re-seeded lowest remaining (#8 = club 7)");
+    ASSERT_EQ(2, s->series[SEASON_SERIES_SF1].club_a, "SF2 re-seeded #3 = club 2");
+    ASSERT_EQ(3, s->series[SEASON_SERIES_SF1].club_b, "SF2 re-seeded #4 = club 3");
+
+    // Finish Semifinals: club 7 upsets club 1 too, club 2 beats club 3.
+    SeasonScheduledSlot sf0 = {1, SEASON_SERIES_SF0, 1, 7, 2, 8, 0, 0, 1};
+    SeasonScheduledSlot sf1 = {1, SEASON_SERIES_SF1, 2, 3, 3, 4, 0, 0, 1};
+    season_record_match(s, &sf0, &b_wins, NULL);
+    season_record_match(s, &sf1, &a_wins, NULL);
+    season_finish_day(s, &seed);
+
+    // Bronze match = SF losers (club 1 vs club 3), Final = SF winners (#3 club 2 vs #8 club 7).
+    ASSERT_EQ(1, s->series[SEASON_SERIES_BRONZE].club_a, "Bronze club_a is higher seed loser (club 1)");
+    ASSERT_EQ(3, s->series[SEASON_SERIES_BRONZE].club_b, "Bronze club_b is lower seed loser (club 3)");
+    ASSERT_EQ(2, s->series[SEASON_SERIES_FINAL].club_a, "Final club_a is higher seed winner (#3 = club 2)");
+    ASSERT_EQ(7, s->series[SEASON_SERIES_FINAL].club_b, "Final club_b is lower seed winner (#8 = club 7)");
+
+    // Finish Bronze (club 3 wins) and Final (club 7 wins Gold!).
+    SeasonScheduledSlot br = {1, SEASON_SERIES_BRONZE, 1, 3, 2, 4, 0, 0, 1};
+    SeasonScheduledSlot fn = {1, SEASON_SERIES_FINAL, 2, 7, 3, 8, 0, 0, 1};
+    season_record_match(s, &br, &b_wins, NULL);
+    season_record_match(s, &fn, &b_wins, NULL);
+    season_finish_day(s, &seed);
+
+    ASSERT_EQ(1, season_is_finished(s), "season finished after Final + Bronze");
+    ASSERT_EQ(7, s->gold_club, "Gold medalist = club 7 (Cinderella #8!)");
+    ASSERT_EQ(2, s->silver_club, "Silver medalist = club 2");
+    ASSERT_EQ(3, s->bronze_club, "Bronze medalist = club 3");
+
+    season_destroy(s);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_playoffs_only_and_best_of_three(void)
+{
+    StateInfo state;
+    load_default_catalog(&state);
+
+    SeasonConfig cfg;
+    cfg.has_regular_season = 0;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 4;
+    cfg.wins_to_advance = 2; // Best of 3
+    cfg.innings_per_period = 2;
+    int picked[4] = {0, 8, 9, 10};
+    unsigned int seed = 99;
+
+    Season* s = season_create(&cfg, state.team_data, state.num_teams, picked, 4, 1, &seed);
+    ASSERT_NOT_NULL(s, "4-club Playoffs-only Bo3 season created");
+    ASSERT_EQ(SEASON_PHASE_PLAYOFFS, (int)s->phase, "Playoffs-only starts directly in playoffs");
+    ASSERT_EQ(1, s->series[SEASON_SERIES_SF0].active, "SF0 active");
+    ASSERT_EQ(1, s->series[SEASON_SERIES_SF1].active, "SF1 active");
+    ASSERT_EQ(0, s->series[SEASON_SERIES_QF0].active, "QFs inactive for 4-club playoffs");
+
+    // SF 0: 1-0, 1-1, 2-1 -> club A advances only on 2nd win.
+    SeasonMatchResult a_wins = make_reg_result(3, 1, 3, 1);
+    SeasonMatchResult b_wins = make_reg_result(1, 3, 1, 3);
+    SeasonScheduledSlot sf0 = {
+        1, SEASON_SERIES_SF0, s->series[SEASON_SERIES_SF0].club_a, s->series[SEASON_SERIES_SF0].club_b, 0, 0, 0, 0, 2
+    };
+
+    season_record_match(s, &sf0, &a_wins, NULL);
+    ASSERT_EQ(-1, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: no winner at 1-0");
+    season_record_match(s, &sf0, &b_wins, NULL);
+    ASSERT_EQ(-1, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: no winner at 1-1");
+    season_record_match(s, &sf0, &a_wins, NULL);
+    ASSERT_EQ(sf0.club_a, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: club A wins series 2-1");
+
+    // Simulate remaining days to completion.
+    int guard = 0;
+    while (!season_is_finished(s) && guard++ < 40) {
+        season_finish_day(s, &seed);
+    }
+    ASSERT_EQ(1, season_is_finished(s), "Playoffs-only Bo3 finishes cleanly");
+    ASSERT(s->gold_club >= 0 && s->silver_club >= 0 && s->bronze_club >= 0, "all 3 medals awarded");
+    ASSERT(
+        s->gold_club != s->silver_club && s->silver_club != s->bronze_club && s->gold_club != s->bronze_club,
+        "Gold, Silver, Bronze are 3 distinct clubs"
+    );
+
+    season_destroy(s);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_full_12_club_simulation_and_leaderboards(void)
+{
+    StateInfo state;
+    load_default_catalog(&state);
+
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SUPERPESIS, state.num_teams);
+    unsigned int seed = 2026;
+    Season* s = season_create(&cfg, state.team_data, state.num_teams, NULL, 0, 8, &seed);
+    ASSERT_NOT_NULL(s, "12-club Superpesis season created");
+
+    int days = 0;
+    while (!season_is_finished(s) && days < 200) {
+        season_finish_day(s, &seed);
+        days++;
+    }
+
+    ASSERT_EQ(1, season_is_finished(s), "12-club Superpesis season simulated to completion");
+    ASSERT(days < 200, "completed well within bounded day budget");
+    int total = s->num_regular_rounds * s->games_per_round;
+    for (int i = 0; i < total; i++) {
+        ASSERT_EQ(1, s->regular_matches[i].played, "every regular season match played");
+    }
+
+    // Verify standings sum to 22 games played per club.
+    SeasonStandingRow rows[12];
+    season_compute_standings(s, rows);
+    for (int i = 0; i < 12; i++) {
+        ASSERT_EQ(22, rows[i].played, "every club played 22 regular season matches");
+        ASSERT_EQ(
+            rows[i].wins_3p * 3 + rows[i].wins_2p * 2 + rows[i].losses_1p, rows[i].points,
+            "3-2-1-0 points arithmetic exact"
+        );
+    }
+
+    // Verify lyödyt & tuodut leaderboards are populated and sorted descending.
+    SeasonLeaderboardEntry rbi[20];
+    int n_rbi = season_get_top_batters(s, rbi, 20);
+    ASSERT_EQ(20, n_rbi, "top-20 RBI leaders returned");
+    ASSERT(rbi[0].kunnarit + rbi[0].tavalliset > 0, "top RBI leader has non-zero runs batted in");
+    for (int i = 1; i < n_rbi; i++) {
+        int prev = rbi[i - 1].kunnarit + rbi[i - 1].tavalliset;
+        int cur = rbi[i].kunnarit + rbi[i].tavalliset;
+        ASSERT(prev >= cur, "RBI leaderboard sorted descending");
+    }
+
+    SeasonLeaderboardEntry runs[20];
+    int n_runs = season_get_top_runners(s, runs, 20);
+    ASSERT_EQ(20, n_runs, "top-20 runs scored leaders returned");
+    ASSERT(runs[0].tuodut > 0, "top runner has non-zero runs scored");
+    for (int i = 1; i < n_runs; i++) {
+        ASSERT(runs[i - 1].tuodut >= runs[i].tuodut, "runs scored leaderboard sorted descending");
+    }
+
+    ASSERT(s->gold_club >= 0 && s->silver_club >= 0 && s->bronze_club >= 0, "all medals awarded");
+
+    season_destroy(s);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_result_from_conclusion_all_outcomes(void)
+{
+    GameConclusion c;
+
+    // 1. Regulation 2-0 (team 0 wins both periods, final_period = 1)
+    memset(&c, 0, sizeof(c));
+    c.winner = 0;
+    c.final_period = 1;
+    c.period0_runs[0] = 5;
+    c.period0_runs[1] = 2;
+    c.period1_runs[0] = 3;
+    c.period1_runs[1] = 1;
+    SeasonMatchResult r = season_result_from_conclusion(&c, 0);
+    ASSERT_EQ(0, r.winner, "2-0 winner is 0");
+    ASSERT_EQ(5, r.p0_runs[0], "2-0 p0_runs[0]");
+    ASSERT_EQ(1, r.p1_runs[1], "2-0 p1_runs[1]");
+    ASSERT_EQ(SEASON_DECIDED_REGULATION, (int)r.decided_in, "2-0 decided in regulation");
+
+    // 2. Super inning 2-1s (team 1 wins super inning, final_period = 2)
+    memset(&c, 0, sizeof(c));
+    c.winner = 1;
+    c.final_period = 2;
+    c.period0_runs[0] = 4;
+    c.period0_runs[1] = 2;
+    c.period1_runs[0] = 1;
+    c.period1_runs[1] = 3;
+    c.period2_runs[0] = 0;
+    c.period2_runs[1] = 2;
+    r = season_result_from_conclusion(&c, 0);
+    ASSERT_EQ(1, r.winner, "2-1s winner is 1");
+    ASSERT_EQ(2, r.super_runs[1], "2-1s super_runs[1]");
+    ASSERT_EQ(SEASON_DECIDED_SUPER, (int)r.decided_in, "2-1s decided in super inning");
+
+    // 3. Home-run contest 2-1k (final_period = 4) with swap_sides = 1
+    memset(&c, 0, sizeof(c));
+    c.winner = 0;
+    c.final_period = 4;
+    c.period0_runs[0] = 2;
+    c.period0_runs[1] = 2;
+    c.period1_runs[0] = 1;
+    c.period1_runs[1] = 1;
+    c.period2_runs[0] = 1;
+    c.period2_runs[1] = 1;
+    c.period3_runs[0] = 3;
+    c.period3_runs[1] = 2;
+    r = season_result_from_conclusion(&c, 1);
+    ASSERT_EQ(1, r.winner, "swapped 2-1k winner flipped to 1");
+    ASSERT_EQ(2, r.contest_runs[0], "swapped contest_runs[0]");
+    ASSERT_EQ(3, r.contest_runs[1], "swapped contest_runs[1]");
+    ASSERT_EQ(SEASON_DECIDED_CONTEST, (int)r.decided_in, "decided in contest");
+
+    return TEST_PASSED;
+}

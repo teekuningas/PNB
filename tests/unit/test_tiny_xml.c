@@ -1,7 +1,7 @@
 #include "test_helpers.h"
 #include "all_unit.h"
-#include "cup.h"
 #include "fill_player_data.h"
+#include "season.h"
 #include "session.h"
 #include "tiny_xml.h"
 
@@ -86,41 +86,83 @@ int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void)
     return TEST_PASSED;
 }
 
-int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
+int test_season_save_load_and_catalog_xml_roundtrip(void)
 {
-    const char* path = "/tmp/pnb_test_cup_roundtrip.xml";
-    TeamID ids[8] = {0, 1, 2, 3, 4, 5, 6, 7};
-    Cup* cup = cup_create(8, 2, 3, 4, ids);
-    ASSERT_NOT_NULL(cup, "cup created for save round-trip");
+    const char* path = "/tmp/pnb_test_season_roundtrip.xml";
+    const char* teams_path = "/tmp/pnb_test_teams_save.xml";
 
-    cup_update_match_result(cup, 3, 0);
-    cup_update_match_result(cup, 3, 0);
-    cup->current_day = 2;
+    StateInfo catalog;
+    memset(&catalog, 0, sizeof(catalog));
+    ASSERT_EQ(0, fill_player_data(&catalog, "data/teams.xml"), "default 12-club catalog loads");
+    ASSERT_EQ(12, catalog.num_teams, "12 clubs in catalog");
 
-    ASSERT_EQ(0, cup_save(cup, path), "cup_save writes XML cleanly");
-    Cup* loaded = cup_load(path);
-    ASSERT_NOT_NULL(loaded, "cup_load parses saved XML cleanly");
-    ASSERT_EQ(cup->num_teams, loaded->num_teams, "num_teams matches");
-    ASSERT_EQ(cup->wins_to_advance, loaded->wins_to_advance, "wins_to_advance matches");
-    ASSERT_EQ(cup->user_team_id, loaded->user_team_id, "user_team_id matches");
-    ASSERT_EQ(cup->innings_per_period, loaded->innings_per_period, "innings_per_period matches");
-    ASSERT_EQ(cup->current_day, loaded->current_day, "current_day matches");
-    for (int i = 0; i < cup->num_matches; i++) {
-        ASSERT_EQ(cup->matches[i].team_a_id, loaded->matches[i].team_a_id, "match team_a_id matches");
-        ASSERT_EQ(cup->matches[i].team_b_id, loaded->matches[i].team_b_id, "match team_b_id matches");
-        ASSERT_EQ(cup->matches[i].wins_a, loaded->matches[i].wins_a, "match wins_a matches");
-        ASSERT_EQ(cup->matches[i].wins_b, loaded->matches[i].wins_b, "match wins_b matches");
-        ASSERT_EQ(cup->matches[i].winner_id, loaded->matches[i].winner_id, "match winner_id matches");
+    // Mutate club 8 ("Pataässät") with XML special chars + Nordic UTF-8, save_teams_to_xml, reload and verify!
+    ASSERT_EQ(0, team_catalog_set_club_name(&catalog.team_data[8], "Pata & Ässät <1>"), "rename club 8");
+    ASSERT_EQ(0, team_catalog_set_player_name(&catalog.team_data[8].players[0], "Mäki & \"K\""), "rename player 0");
+    catalog.team_data[8].kit.pattern = KIT_PATTERN_HOOPS;
+    catalog.team_data[8].kit.pants_pinstripe = 1;
+    ASSERT_EQ(0, save_teams_to_xml(catalog.team_data, catalog.num_teams, teams_path), "save_teams_to_xml succeeds");
+
+    StateInfo reloaded_cat;
+    memset(&reloaded_cat, 0, sizeof(reloaded_cat));
+    ASSERT_EQ(0, fill_player_data(&reloaded_cat, teams_path), "saved teams.xml reloads cleanly");
+    ASSERT_EQ(12, reloaded_cat.num_teams, "12 clubs round-tripped");
+    ASSERT_STR_EQ("Pata & Ässät <1>", reloaded_cat.team_data[8].name, "XML-escaped club name round-trips");
+    ASSERT_STR_EQ("Mäki & \"K\"", reloaded_cat.team_data[8].players[0].name, "XML-escaped player name round-trips");
+    ASSERT_EQ(KIT_PATTERN_HOOPS, (int)reloaded_cat.team_data[8].kit.pattern, "kit pattern round-trips");
+    ASSERT_EQ(1, reloaded_cat.team_data[8].kit.pants_pinstripe, "pants_pinstripe round-trips");
+    clean_player_data(&reloaded_cat);
+    remove(teams_path);
+
+    // Create a 4-club season, play a round, save XML, destroy catalog, load Season back and verify self-contained
+    // snapshot!
+    SeasonConfig cfg;
+    cfg.has_regular_season = 1;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 4;
+    cfg.wins_to_advance = 2;
+    cfg.innings_per_period = 2;
+    int picked[4] = {0, 8, 9, 10};
+    unsigned int seed = 55;
+    Season* s = season_create(&cfg, catalog.team_data, catalog.num_teams, picked, 4, 1, &seed);
+    ASSERT_NOT_NULL(s, "season created for save round-trip");
+
+    // Simulate round 0 completely so stats and standings are populated.
+    season_finish_day(s, &seed);
+
+    ASSERT_EQ(0, season_save(s, path), "season_save writes XML cleanly");
+    clean_player_data(&catalog); // Catalog gone — loaded Season must still hold full club snapshots!
+
+    Season* loaded = season_load(path);
+    ASSERT_NOT_NULL(loaded, "season_load parses saved XML cleanly");
+    ASSERT_EQ(s->num_clubs, loaded->num_clubs, "num_clubs matches");
+    ASSERT_EQ(s->user_club, loaded->user_club, "user_club matches");
+    ASSERT_EQ(s->current_round, loaded->current_round, "current_round matches");
+    ASSERT_EQ((int)s->phase, (int)loaded->phase, "phase matches");
+    ASSERT_STR_EQ("Pata & Ässät <1>", loaded->clubs[1].name, "snapshotted club name survived XML round-trip");
+    ASSERT_STR_EQ("Mäki & \"K\"", loaded->clubs[1].players[0].name, "snapshotted player name survived XML round-trip");
+    int total_reg = s->num_regular_rounds * s->games_per_round;
+    for (int i = 0; i < total_reg; i++) {
+        ASSERT_EQ(s->regular_matches[i].played, loaded->regular_matches[i].played, "match played flag matches");
+        ASSERT_EQ(s->regular_matches[i].p0_runs[0], loaded->regular_matches[i].p0_runs[0], "match p0_runs[0] matches");
+        ASSERT_EQ(s->regular_matches[i].p1_runs[1], loaded->regular_matches[i].p1_runs[1], "match p1_runs[1] matches");
     }
-    cup_destroy(cup);
-    cup_destroy(loaded);
+    for (int c = 0; c < s->num_clubs; c++) {
+        for (int p = 0; p < 12; p++) {
+            ASSERT_EQ(s->stats[c][p].kunnarit, loaded->stats[c][p].kunnarit, "kunnarit round-trip");
+            ASSERT_EQ(s->stats[c][p].tavalliset, loaded->stats[c][p].tavalliset, "tavalliset round-trip");
+            ASSERT_EQ(s->stats[c][p].tuodut, loaded->stats[c][p].tuodut, "tuodut round-trip");
+        }
+    }
+    season_destroy(s);
+    season_destroy(loaded);
 
-    // Corrupt Cup save and corrupt teams XML must return errors without leaking.
+    // Corrupt Season save and corrupt teams XML must return errors without leaking.
     FILE* fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp corrupt file opened");
-    fputs("<tournament num_teams=\"8\" wins_to_advance=\"-1\"><matches><match ", fp);
+    fputs("<season version=\"1\" user_club=\"99\"><clubs><team ", fp);
     fclose(fp);
-    ASSERT(cup_load(path) == NULL, "corrupt/truncated cup XML rejected cleanly");
+    ASSERT(season_load(path) == NULL, "corrupt/truncated season XML rejected cleanly");
 
     StateInfo state;
     memset(&state, 0, sizeof(state));
@@ -138,11 +180,11 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
         fp
     );
     fclose(fp);
-    ASSERT_EQ(-1, fill_player_data(&state, path), "team with < 12 players / != 8 teams rejected cleanly");
+    ASSERT_EQ(-1, fill_player_data(&state, path), "team with < 12 players rejected cleanly");
     ASSERT_EQ(0, state.num_teams, "rejected short roster leaves num_teams == 0");
     ASSERT(state.team_data == NULL, "rejected short roster leaves team_data == NULL");
 
-    // Non-8 team count (e.g. 6 full 12-player teams) is now dynamically accepted!
+    // Non-8 team count (e.g. 6 full 12-player teams) is dynamically accepted.
     fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp 6-team XML opened");
     fputs("<teams>", fp);
@@ -222,44 +264,12 @@ int test_cup_save_load_roundtrip_and_corrupt_xml_hardening(void)
     ASSERT_EQ(5, state.team_data[0].players[1].power, "excessive power clamped to 5");
     clean_player_data(&state);
 
-    // Truncated Cup save missing <match> entries must be rejected (prevents Next-day soft-lock).
+    // Season save with < 2 clubs or out-of-range user_club must be rejected cleanly.
     fp = fopen(path, "w");
-    ASSERT_NOT_NULL(fp, "temp truncated-matches Cup XML opened");
-    fputs(
-        "<tournament num_teams=\"4\" wins_to_advance=\"2\" user_team_id=\"0\" innings_per_period=\"2\" "
-        "current_day=\"0\"><matches>"
-        "<match index=\"0\" team_a_id=\"-1\" team_b_id=\"-1\" wins_a=\"0\" wins_b=\"0\" winner_id=\"-1\"/>"
-        "</matches></tournament>",
-        fp
-    );
+    ASSERT_NOT_NULL(fp, "temp invalid-season XML opened");
+    fputs("<season version=\"1\" user_club=\"5\"><config has_regular_season=\"1\"/><clubs/></season>", fp);
     fclose(fp);
-    ASSERT(cup_load(path) == NULL, "Cup XML missing matches rejected cleanly");
-
-    // Cup save with current_day == max_days (off-by-one) must be rejected.
-    fp = fopen(path, "w");
-    ASSERT_NOT_NULL(fp, "temp bad-day Cup XML opened");
-    fputs(
-        "<tournament num_teams=\"2\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"2\" "
-        "current_day=\"1\"><matches>"
-        "<match index=\"0\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"0\" wins_b=\"0\" winner_id=\"-1\"/>"
-        "</matches></tournament>",
-        fp
-    );
-    fclose(fp);
-    ASSERT(cup_load(path) == NULL, "Cup XML with current_day == max_days rejected cleanly");
-
-    // Cup save with winning score but winner_id == -1 must be rejected.
-    fp = fopen(path, "w");
-    ASSERT_NOT_NULL(fp, "temp inconsistent-winner Cup XML opened");
-    fputs(
-        "<tournament num_teams=\"2\" wins_to_advance=\"1\" user_team_id=\"0\" innings_per_period=\"2\" "
-        "current_day=\"0\"><matches>"
-        "<match index=\"0\" team_a_id=\"0\" team_b_id=\"1\" wins_a=\"1\" wins_b=\"0\" winner_id=\"-1\"/>"
-        "</matches></tournament>",
-        fp
-    );
-    fclose(fp);
-    ASSERT(cup_load(path) == NULL, "Cup XML with winning score and no winner_id rejected cleanly");
+    ASSERT(season_load(path) == NULL, "Season XML with < 2 clubs rejected cleanly");
 
     remove(path);
     return TEST_PASSED;

@@ -1,8 +1,9 @@
 #include "all_contracts.h"
 #include "app.h"
 #include "batting_order_menu.h"
-#include "cup.h"
-#include "cup_menu.h"
+#include "clubs_menu.h"
+#include "controls_menu.h"
+#include "fill_player_data.h"
 #include "front_menu.h"
 #include "game_over_menu.h"
 #include "game_reset.h"
@@ -13,15 +14,37 @@
 #include "i18n.h"
 #include "input_profile.h"
 #include "input_router.h"
+#include "key_config.h"
 #include "main_menu.h"
 #include "menu_helpers.h"
 #include "menu_types.h"
+#include "raw_input.h"
 #include "rules_state.h"
 #include "scenario_builder.h"
+#include "season.h"
+#include "season_menu.h"
 #include "team_selection_menu.h"
 #include "test_helpers.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+
+static void swap_to_real_catalog(StateInfo* st, TeamData** out_orig_td, int* out_orig_nt)
+{
+    *out_orig_td = st->team_data;
+    *out_orig_nt = st->num_teams;
+    st->team_data = NULL;
+    st->num_teams = 0;
+    fill_player_data(st, "data/teams.xml");
+}
+
+static void restore_synth_catalog(StateInfo* st, TeamData* orig_td, int orig_nt)
+{
+    clean_player_data(st);
+    st->team_data = orig_td;
+    st->num_teams = orig_nt;
+}
 
 static KeyStates release_key(int pad, int key)
 {
@@ -43,29 +66,41 @@ int test_front_menu_navigation_and_language_toggle(void)
     KeyStates ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)update_front_menu(&st, &ks, NULL), "Quick Match opens team selection");
 
-    // Step DOWN to Home-Run Contest (index 1)
+    // Step DOWN to Cup/Season (1) and Home-Run Contest (2)
     ks = release_key(0, KEY_DOWN);
     update_front_menu(&st, &ks, NULL);
-    ASSERT_EQ(1, st.pointer, "DOWN moves to Home-Run Contest");
+    ASSERT_EQ(1, st.pointer, "DOWN moves to Season/Cup");
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(MENU_STAGE_SEASON, (int)update_front_menu(&st, &ks, NULL), "Season opens competition menu");
+
+    ks = release_key(0, KEY_DOWN);
+    update_front_menu(&st, &ks, NULL);
+    ASSERT_EQ(2, st.pointer, "DOWN moves to Home-Run Contest");
     ks = release_key(0, KEY_2);
     ASSERT_EQ(
         MENU_STAGE_CONTEST_SELECTION, (int)update_front_menu(&st, &ks, NULL),
         "Home-Run Contest returns MENU_STAGE_CONTEST_SELECTION"
     );
 
-    // Wrap UP from 0 -> 5 (Quit)
-    ks = release_key(0, KEY_UP);
-    update_front_menu(&st, &ks, NULL); // back to 0
+    // Step DOWN to Clubs (3)
+    ks = release_key(0, KEY_DOWN);
+    update_front_menu(&st, &ks, NULL);
+    ASSERT_EQ(3, st.pointer, "DOWN moves to Clubs");
+    ks = release_key(0, KEY_2);
+    ASSERT_EQ(MENU_STAGE_CLUBS, (int)update_front_menu(&st, &ks, NULL), "Clubs opens clubs editor");
+
+    // Step back to 0 and wrap UP -> 7 (Quit)
+    st.pointer = 0;
     ks = release_key(0, KEY_UP);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks, NULL), "UP keeps stage on front menu");
-    ASSERT_EQ(5, st.pointer, "UP wraps to Quit (index 5)");
+    ASSERT_EQ(7, st.pointer, "UP wraps to Quit (index 7)");
     ks = release_key(0, KEY_2);
     ASSERT_EQ(MENU_STAGE_QUIT, (int)update_front_menu(&st, &ks, NULL), "selecting Quit returns MENU_STAGE_QUIT");
 
-    // Step UP to Language (index 4) and toggle with KEY_RIGHT and KEY_2
+    // Step UP to Language (index 6) and toggle with KEY_RIGHT and KEY_2
     ks = release_key(0, KEY_UP);
     update_front_menu(&st, &ks, NULL);
-    ASSERT_EQ(4, st.pointer, "pointer moves to Language");
+    ASSERT_EQ(6, st.pointer, "pointer moves to Language");
     ks = release_key(0, KEY_RIGHT);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&st, &ks, NULL), "Language toggle stays on front menu");
     ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "KEY_RIGHT toggles FI -> EN");
@@ -73,7 +108,7 @@ int test_front_menu_navigation_and_language_toggle(void)
     update_front_menu(&st, &ks, NULL);
     ASSERT_EQ(LANG_FI, (int)i18n_get_language(), "KEY_2 toggles EN -> FI");
 
-    // Step UP to Help (3) and Cup (2)
+    // Step UP to Help (5) and Controls (4)
     ks = release_key(0, KEY_UP);
     update_front_menu(&st, &ks, NULL);
     ks = release_key(0, KEY_2);
@@ -82,7 +117,7 @@ int test_front_menu_navigation_and_language_toggle(void)
     ks = release_key(0, KEY_UP);
     update_front_menu(&st, &ks, NULL);
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_CUP, (int)update_front_menu(&st, &ks, NULL), "Cup opens cup menu");
+    ASSERT_EQ(MENU_STAGE_CONTROLS, (int)update_front_menu(&st, &ks, NULL), "Controls opens controls screen");
 
     i18n_set_language(original);
     return TEST_PASSED;
@@ -252,9 +287,9 @@ int test_batting_order_menu_swap_and_routing(void)
         "KEY_1 in pre-match single batting order returns to team selection"
     );
     ASSERT_EQ(
-        MENU_STAGE_CUP,
+        MENU_STAGE_SEASON,
         (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_1, MENU_ENTRY_NORMAL, 1, &setup),
-        "KEY_1 in pre-match cup batting order returns to cup menu"
+        "KEY_1 in pre-match season batting order returns to season menu"
     );
     ASSERT_EQ(
         MENU_STAGE_BATTING_ORDER_1,
@@ -269,9 +304,9 @@ int test_batting_order_menu_swap_and_routing(void)
     );
     setup.team1_control = CONTROL_AI;
     ASSERT_EQ(
-        MENU_STAGE_CUP,
+        MENU_STAGE_SEASON,
         (int)update_batting_order_menu(&bo, &ks, NULL, MENU_STAGE_BATTING_ORDER_2, MENU_ENTRY_NORMAL, 1, &setup),
-        "KEY_1 on team 2 with AI team 1 in Cup returns directly to cup menu"
+        "KEY_1 on team 2 with AI team 1 in Season returns directly to season menu"
     );
     ASSERT_EQ(
         MENU_STAGE_TEAM_SELECTION,
@@ -314,35 +349,52 @@ int test_batting_order_menu_swap_and_routing(void)
         "AI team 2 in INTER_PERIOD skips hutunkeitto and launches game"
     );
 
-    // End-to-end update_main_menu round-trip: Cup (user as team 2) -> auto-advance to BATTING_ORDER_2 -> KEY_1 -> CUP
+    // End-to-end update_main_menu round-trip: Season (user as team 2) -> auto-advance to BATTING_ORDER_2 -> KEY_1 ->
+    // SEASON
     {
+        TeamData* orig_td = NULL;
+        int orig_nt = 0;
+        swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
+
         MenuData md;
         MenuInfo mi = {.mode = MENU_ENTRY_NORMAL};
         unsigned int rng = 99u;
         memset(&md, 0, sizeof(md));
         ctx->state->change_screen = 0;
-        TeamID t_ids[4] = {0, 1, 2, 3};
-        ctx->state->cup = cup_create(4, 1, 1, 2, t_ids); // user is team 1 (team_b in match 1: 0 vs 1)
-        ASSERT_NOT_NULL(ctx->state->cup, "cup created for batting-order back test");
-        init_cup_menu(&md.cup_menu, ctx->state);
-        open_cup_ongoing_menu(&md.cup_menu, ctx->state->cup);
-        md.stage = MENU_STAGE_CUP;
+        SeasonConfig cfg = {
+            .has_regular_season = 0,
+            .rounds_multiplier = 1,
+            .playoff_teams = 2,
+            .wins_to_advance = 1,
+            .innings_per_period = 2
+        };
+        int t_ids[2] = {0, 1};
+        ctx->state->season = season_create(&cfg, ctx->state->team_data, ctx->state->num_teams, t_ids, 2, 1, &rng);
+        ASSERT_NOT_NULL(ctx->state->season, "season created for batting-order back test");
+        // Ensure user (club 1) is club_b so Team 1 is AI and auto-advances to BATTING_ORDER_2.
+        ctx->state->season->series[SEASON_SERIES_FINAL].club_a = 0;
+        ctx->state->season->series[SEASON_SERIES_FINAL].club_b = 1;
+        init_season_menu(&md.season_menu, ctx->state);
+        open_season_hub(&md.season_menu, ctx->state->season);
+        md.stage = MENU_STAGE_SEASON;
 
-        ks = release_key(0, KEY_2); // Next day -> enters BATTING_ORDER_1 (AI team 0)
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
-        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Cup Next day opens BATTING_ORDER_1");
+        ks = release_key(0, KEY_2); // Play Match -> enters BATTING_ORDER_1 (AI team 0)
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Season Play Match opens BATTING_ORDER_1");
         ks = empty; // AI team 0 auto-advances to BATTING_ORDER_2 (human team 1)
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "AI team 1 auto-advances to BATTING_ORDER_2");
-        ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match cup BATTING_ORDER_2 advertises back");
+        ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match season BATTING_ORDER_2 advertises back");
 
-        ks = release_key(0, KEY_1); // Back -> returns cleanly to Cup ongoing menu
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
-        ASSERT_EQ(MENU_STAGE_CUP, (int)md.stage, "KEY_1 from Cup BATTING_ORDER_2 returns to Cup menu");
-        ASSERT_EQ(CUP_MENU_SCREEN_ONGOING, (int)md.cup_menu.screen, "Cup menu resumes on ongoing screen");
+        ks = release_key(0, KEY_1); // Back -> returns cleanly to Season Hub and restores catalog!
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
+        ASSERT_EQ(MENU_STAGE_SEASON, (int)md.stage, "KEY_1 from Season BATTING_ORDER_2 returns to Season menu");
+        ASSERT_EQ(SEASON_SCREEN_HUB, (int)md.season_menu.screen, "Season menu resumes on Hub");
+        ASSERT_EQ(0, ctx->state->using_season_teams, "catalog teams restored on Back");
 
-        cup_destroy(ctx->state->cup);
-        ctx->state->cup = NULL;
+        season_destroy(ctx->state->season);
+        ctx->state->season = NULL;
+        restore_synth_catalog(ctx->state, orig_td, orig_nt);
     }
 
     // End-to-end 2P single match: BATTING_ORDER_1 swap -> BATTING_ORDER_2 -> Pad 1 KEY_1 preserves swap -> Pad 0 KEY_1
@@ -364,37 +416,37 @@ int test_batting_order_menu_swap_and_routing(void)
         md.stage = MENU_STAGE_TEAM_SELECTION;
 
         ks = release_key(0, KEY_2); // Confirm Side Select -> BATTING_ORDER_1
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Side Select confirm enters BATTING_ORDER_1");
         ASSERT_EQ(1, md.batting_order.can_go_back, "pre-match BATTING_ORDER_1 advertises back");
 
         // Swap slot 0 and slot 1, then Continue to BATTING_ORDER_2
         ks = release_key(0, KEY_DOWN);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ks = release_key(0, KEY_2);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ks = release_key(0, KEY_DOWN);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ks = release_key(0, KEY_2);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ks = release_key(0, KEY_UP);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ks = release_key(0, KEY_UP);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ks = release_key(0, KEY_2);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "Team 1 Continue enters BATTING_ORDER_2");
 
         // Pad 1 presses KEY_1 -> returns to Team 1 with swap preserved
         ks = release_key(1, KEY_1);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Pad 1 KEY_1 returns to Team 1 batting order");
         ASSERT_EQ(1, md.batting_order.batting_order[0], "Team 1 swapped slot 0 preserved on back");
         ASSERT_EQ(0, md.batting_order.batting_order[1], "Team 1 swapped slot 1 preserved on back");
 
         // Pad 0 presses KEY_1 -> returns to TEAM_SELECTION_STAGE_SIDE_SELECT
         ks = release_key(0, KEY_1);
-        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, &rng);
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &rng);
         ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)md.stage, "Pad 0 KEY_1 returns to team selection");
         ASSERT_EQ(
             TEAM_SELECTION_STAGE_SIDE_SELECT, (int)md.team_selection.state,
@@ -461,7 +513,9 @@ int test_homerun_contest_game_over_and_help_menus(void)
     );
     conclusion.is_cup_game = 1;
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(MENU_STAGE_CUP, (int)update_game_over_menu(&conclusion, &ks, NULL), "cup game-over returns to cup menu");
+    ASSERT_EQ(
+        MENU_STAGE_SEASON, (int)update_game_over_menu(&conclusion, &ks, NULL), "season game-over returns to season menu"
+    );
 
     // 3. Help menu pagination and back exit
     HelpMenuState help;
@@ -630,89 +684,122 @@ int test_team_selection_simultaneous_keys_never_corrupt_control_mode(void)
     return TEST_PASSED;
 }
 
-int test_cup_menu_state_machines_and_safety(void)
+int test_season_menu_state_machines_and_safety(void)
 {
     ScenarioContext* ctx = create_scenario();
-    CupMenuState cm;
-    CupMenuOutput out;
+    TeamData* orig_td = NULL;
+    int orig_nt = 0;
+    swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
+
+    SeasonMenuState sm;
+    SeasonMatchLaunch out;
     memset(&out, 0, sizeof(out));
     unsigned int seed = 0x123456u;
-
-    // 1. CUP_MENU_SCREEN_ONGOING with cup == NULL falls back safely to INITIAL
-    ctx->state->cup = NULL;
-    init_cup_menu(&cm, ctx->state);
-    cm.screen = CUP_MENU_SCREEN_ONGOING;
-    cm.ongoing.rem = 5;
-    KeyStates empty;
-    memset(&empty, 0, sizeof(empty));
-    update_cup_menu(&cm, ctx->state, &empty, NULL, &out, &seed);
-    ASSERT_EQ(CUP_MENU_SCREEN_INITIAL, (int)cm.screen, "ongoing cup with NULL cup falls back to INITIAL");
-
-    // 2. AI final simulation updates ongoing.rem from 5 to 3 and resets pointer to 0
-    int teams4[] = {0, 1, 2, 3};
-    Cup* cup = cup_create(4, 1, 0, 4, teams4);
-    ASSERT_NOT_NULL(cup, "4-team cup created");
-    // Eliminate user (team 0) in SF1 (team 1 advances), team 2 wins SF2; advance to day 1 (Final: 1 vs 2)
-    cup_update_match_result(cup, 1, 1);
-    cup_update_match_result(cup, 2, 2);
-    cup_advance_to_next_match_day(cup);
-    ASSERT_EQ(1, cup->current_day, "final is on day 1");
-    ctx->state->cup = cup;
-    init_cup_menu(&cm, ctx->state);
-    cm.screen = CUP_MENU_SCREEN_ONGOING;
-    cm.ongoing.pointer = 0; // Next day
-    cm.ongoing.rem = 5;
-
+    KeyStates empty = {0};
     KeyStates confirm = release_key(0, KEY_2);
-    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
-    ASSERT_NE(CUP_MATCH_NO_WINNER, cup->matches[0].winner_id, "AI final was simulated");
-    ASSERT_EQ(3, cm.ongoing.rem, "finished AI final updates ongoing.rem from 5 to 3");
-    ASSERT_EQ(0, cm.ongoing.pointer, "finished AI final resets ongoing.pointer to 0");
-
-    // 3. KEY_1 on CUP_MENU_SCREEN_ONGOING returns cleanly to CUP_MENU_SCREEN_INITIAL
     KeyStates back = release_key(0, KEY_1);
-    update_cup_menu(&cm, ctx->state, &back, NULL, &out, &seed);
-    ASSERT_EQ(CUP_MENU_SCREEN_INITIAL, (int)cm.screen, "KEY_1 on ongoing cup returns to cup initial screen");
-    ASSERT_EQ(3, cm.initial.rem, "cup initial screen shows Resume/New/Load when cup exists");
 
-    // 4. Failed load (empty slot) must NOT jump to ONGOING even when an existing cup is active
-    cm.screen = CUP_MENU_SCREEN_LOAD_CUP;
-    cm.load_save.rem = 5;
-    cm.load_save.pointer = 4; // empty slot in test HOME
+    // Isolate save directory to temp HOME so tests never touch real user saves.
     const char* prev_home = getenv("HOME");
-    setenv("HOME", "/tmp/pnb_empty_save_home_test", 1);
-    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
+    mkdir("/tmp/pnb_test_season_menu_home", 0755);
+    setenv("HOME", "/tmp/pnb_test_season_menu_home", 1);
+
+    // 1. SEASON_SCREEN_HUB with season == NULL falls back safely to ENTRY.
+    ctx->state->season = NULL;
+    init_season_menu(&sm, ctx->state);
+    sm.screen = SEASON_SCREEN_HUB;
+    update_season_menu(&sm, ctx->state, &empty, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "hub with NULL season falls back safely to ENTRY");
+
+    // 2. Create a 4-club Playoffs-only season through Setup -> Pick Clubs -> Hub, verify snapshot & tabs.
+    // On Entry with no active season: index 0 = New Season -> Setup.
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "New Season enters Setup screen");
+    ASSERT_EQ(SEASON_PRESET_BALANCED, (int)sm.setup_preset, "default preset is Balanced");
+
+    // Switch to Playoffs preset (4 clubs, Bo1) via setup state and press Confirm -> enters Pick Clubs.
+    sm.setup_preset = SEASON_PRESET_PLAYOFFS;
+    sm.setup_config = season_config_for_preset(SEASON_PRESET_PLAYOFFS, ctx->state->num_teams);
+    sm.setup_config.playoff_teams = 4;
+    sm.setup_config.wins_to_advance = 1;
+    sm.setup_user_club = 8; // Pataässät
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, (int)sm.screen, "Playoffs-only Setup advances to Pick Clubs");
+    ASSERT_EQ(1, sm.picked_clubs[8], "user club 8 pre-selected in Pick Clubs");
+
+    // Confirm Pick Clubs -> launches Playoffs-only Season & opens Hub on Playoffs tab!
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_NOT_NULL(ctx->state->season, "Playoffs-only season created");
+    ASSERT_EQ(4, ctx->state->season->num_clubs, "4 clubs snapshotted in Playoffs-only season");
+    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "successful Start enters Season Hub");
+    ASSERT_EQ(SEASON_HUB_TAB_PLAYOFFS, (int)sm.hub_tab, "Playoffs-only Hub opens directly on Playoffs tab");
+
+    // 3. Play user match via update_main_menu: verifies snapshot team swap -> Batting Order -> Back restores catalog!
+    MenuData md;
+    MenuInfo mi = {.mode = MENU_ENTRY_NORMAL};
+    memset(&md, 0, sizeof(md));
+    md.stage = MENU_STAGE_SEASON;
+    md.season_menu = sm;
+    ctx->state->screen = SCREEN_MAIN_MENU;
+    ctx->state->change_screen = 0;
+
+    KeyStates ks = release_key(0, KEY_2);
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &seed);
+    ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)md.stage, "Play Match from Season Hub enters BATTING_ORDER_1");
+    ASSERT_EQ(1, ctx->state->using_season_teams, "entering season match swaps team_data to snapshotted season clubs");
+    ASSERT_EQ(4, ctx->state->num_teams, "active num_teams equals season club count (4)");
+
+    // If user is Team 2 (club_b), Team 1 is AI and auto-advances to BATTING_ORDER_2 first.
+    if (md.pending_game_setup.team1_control == CONTROL_AI) {
+        ks = empty;
+        update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &seed);
+        ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)md.stage, "AI Team 1 auto-advances to user's BATTING_ORDER_2");
+    }
+
+    // Backing out of the human's Batting Order screen returns to Season Hub AND restores full 12-club catalog!
+    ks = release_key(0, KEY_1);
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, NULL, NULL, &seed);
+    ASSERT_EQ(MENU_STAGE_SEASON, (int)md.stage, "Back from Batting Order returns to Season Hub");
+    ASSERT_EQ(0, ctx->state->using_season_teams, "returning to Season Hub restores catalog teams");
+    ASSERT_EQ(12, ctx->state->num_teams, "full 12-club catalog restored");
+
+    // 4. Failed Load on empty slot 4 must stay on LOAD screen and preserve active season.
+    Season* existing = ctx->state->season;
+    sm = md.season_menu;
+    sm.screen = SEASON_SCREEN_LOAD;
+    sm.slot_pointer = 4;
+    sm.save_slots[4].exists = 0;
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_LOAD, (int)sm.screen, "failed load on empty slot stays on LOAD screen");
+    ASSERT(ctx->state->season == existing, "failed load preserves existing active season");
+
+    // 5. Save to slot 0, destroy active season, load from slot 0 -> restores cleanly!
+    sm.screen = SEASON_SCREEN_SAVE;
+    sm.slot_pointer = 0;
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "saving to slot 0 returns to Season Hub");
+    ASSERT_EQ(0, sm.save_failed, "save succeeded");
+
+    season_destroy(ctx->state->season);
+    ctx->state->season = NULL;
+    init_season_menu(&sm, ctx->state);
+    sm.screen = SEASON_SCREEN_LOAD;
+    sm.slot_pointer = 0;
+    sm.save_slots[0].exists = 1;
+    update_season_menu(&sm, ctx->state, &confirm, NULL, &out, &seed);
+    ASSERT_NOT_NULL(ctx->state->season, "loading slot 0 restores season");
+    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "loading slot 0 opens Season Hub");
+
+    // 6. KEY_1 on Season Hub returns to Front Menu.
+    ASSERT_EQ(
+        MENU_STAGE_FRONT, (int)update_season_menu(&sm, ctx->state, &back, NULL, &out, &seed),
+        "KEY_1 on Season Hub returns to Front menu"
+    );
+
     if (prev_home) setenv("HOME", prev_home, 1);
-    ASSERT_EQ(CUP_MENU_SCREEN_LOAD_CUP, (int)cm.screen, "failed load_cup stays on LOAD_CUP screen");
-    ASSERT(ctx->state->cup == cup, "failed load_cup preserves existing active cup");
-
-    // 5. New Cup creates before destroying old cup AND advances rng_seed on shuffle
-    int orig_num_teams = ctx->state->num_teams;
-    ctx->state->num_teams = 1; // insufficient clubs (< 2) -> cup creation cleanly refused
-    cm.screen = CUP_MENU_SCREEN_NEW_CUP;
-    cm.new_cup.new_cup_stage = NEW_CUP_STAGE_INNINGS;
-    cm.new_cup.wins_to_advance = 1;
-    cm.new_cup.team_selection = 0;
-    cm.new_cup.pointer = 0;
-    cm.new_cup.rem = 3;
-    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
-    ASSERT(ctx->state->cup == cup, "failed cup_create in New Cup must not destroy existing cup");
-
-    // With 12 clubs and user picking club 11, creates an 8-team cup guaranteed to include club 11
-    ctx->state->num_teams = 12;
-    cm.new_cup.team_selection = 11;
-    unsigned int seed_before = seed;
-    update_cup_menu(&cm, ctx->state, &confirm, NULL, &out, &seed);
-    ASSERT(ctx->state->cup != NULL && ctx->state->cup != cup, "valid New Cup replaces old cup");
-    ASSERT_EQ(8, ctx->state->cup->num_teams, "12-club catalog creates an 8-team bracket");
-    ASSERT_EQ(11, ctx->state->cup->user_team_id, "user club 11 preserved in bracket");
-    ASSERT(cup_get_user_match_index(ctx->state->cup) >= 0, "user club 11 is placed in an initial quarterfinal");
-    ASSERT_NE((int)seed_before, (int)seed, "New Cup advances rng_seed for fresh bracket shuffle");
-    ASSERT_EQ(CUP_MENU_SCREEN_ONGOING, (int)cm.screen, "successful New Cup enters ongoing screen");
-
-    cup_destroy(ctx->state->cup);
-    ctx->state->cup = NULL;
-    ctx->state->num_teams = orig_num_teams;
+    season_destroy(ctx->state->season);
+    ctx->state->season = NULL;
+    restore_synth_catalog(ctx->state, orig_td, orig_nt);
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
@@ -770,7 +857,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
     unsigned int rng = 42u;
     KeyStates ks = release_key(0, KEY_2);
     // Tick 1: enters PERIOD_SUMMARY and swallows the stale release edge so it renders at least once
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(
         MENU_STAGE_PERIOD_SUMMARY, (int)menu_data.stage,
         "stale KEY_2 release on transition tick must not dismiss period summary unseen"
@@ -779,7 +866,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
 
     // Tick 2: deliberate KEY_2 release dismisses PERIOD_SUMMARY -> BATTING_ORDER_1
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menu_data.stage, "period summary advances to BATTING_ORDER_1");
     for (int i = 0; i < 12; i++) {
         ASSERT_EQ(custom_t1[i], menu_data.batting_order.batting_order[i], "Team 1 custom Period 1 order preserved");
@@ -787,7 +874,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
 
     // Tick 3: Pad 0 presses Continue (pointer == 0) -> BATTING_ORDER_2
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER_2, (int)menu_data.stage, "Team 1 Continue advances to BATTING_ORDER_2");
     for (int i = 0; i < 12; i++) {
         ASSERT_EQ(custom_t2[i], menu_data.batting_order.batting_order[i], "Team 2 custom Period 1 order preserved");
@@ -797,7 +884,7 @@ int test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_pe
     return TEST_PASSED;
 }
 
-int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
+int test_game_over_resets_menu_mode_for_second_match_and_season(void)
 {
     ScenarioContext* ctx = create_scenario();
     MenuData menu_data;
@@ -812,11 +899,11 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
     ctx->state->game_conclusion->winner = 0;
 
     KeyStates ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "frame 0 of GAME_OVER must not dismiss unseen");
 
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)menu_data.stage, "GAME_OVER exits to Front menu");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Quick Match GAME_OVER resets menuInfo.mode");
 
@@ -832,18 +919,47 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
         "Match #2 must enter HUTUNKEITTO after GAME_OVER reset"
     );
 
-    // 2. Cup Match GAME_OVER exit resets menuInfo.mode, clears stale plays_first, and initializes bracket coords.
-    TeamID team_ids[8] = {0, 1, 2, 3, 4, 5, 6, 7};
-    ctx->state->cup = cup_create(8, 2, 0, 2, team_ids);
-    ASSERT_NOT_NULL(ctx->state->cup, "cup created");
+    // 2. Season Final GAME_OVER records result + stats, finishes season, restores catalog teams, and opens Podium!
+    TeamData* orig_td = NULL;
+    int orig_nt = 0;
+    swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
+
+    SeasonConfig cfg = {
+        .has_regular_season = 0,
+        .rounds_multiplier = 1,
+        .playoff_teams = 2,
+        .wins_to_advance = 1,
+        .innings_per_period = 2
+    };
+    int picked[2] = {0, 8};
+    ctx->state->season = season_create(&cfg, ctx->state->team_data, ctx->state->num_teams, picked, 2, 0, &rng);
+    ASSERT_NOT_NULL(ctx->state->season, "2-club Playoffs final created");
+    state_use_season_teams(ctx->state);
+    ASSERT_EQ(1, ctx->state->using_season_teams, "using snapshotted season teams during match");
+
+    SeasonScheduledSlot slot;
+    ASSERT_EQ(1, season_find_user_match_today(ctx->state->season, &slot), "found user final slot");
+    ctx->state->active_season_is_playoff = slot.is_playoff;
+    ctx->state->active_season_match_index = slot.index;
+    ctx->state->active_season_club_a = slot.club_a;
+    ctx->state->active_season_club_b = slot.club_b;
     ctx->state->rules->scoreboard.is_cup_game = 1;
     ctx->state->rules->scoreboard.teams[0].value = 1;
     ctx->state->rules->scoreboard.teams[1].value = 2;
     ctx->state->rules->scoreboard.teams[0].control = CONTROL_PLAYER_1;
     ctx->state->rules->scoreboard.teams[1].control = CONTROL_AI;
-    ctx->state->currently_played_cup_match_index = cup_get_user_match_index(ctx->state->cup);
+
+    memset(ctx->state->game_conclusion, 0, sizeof(GameConclusion));
     ctx->state->game_conclusion->is_cup_game = 1;
     ctx->state->game_conclusion->winner = 0;
+    ctx->state->game_conclusion->final_period = 1;
+    ctx->state->game_conclusion->period0_runs[0] = 4;
+    ctx->state->game_conclusion->period0_runs[1] = 1;
+    ctx->state->game_conclusion->period1_runs[0] = 3;
+    ctx->state->game_conclusion->period1_runs[1] = 2;
+    ctx->state->game_conclusion->player_stats.kunnarit[0][2] = 1;
+    ctx->state->game_conclusion->player_stats.tavalliset[0][2] = 3;
+    ctx->state->game_conclusion->player_stats.tuodut[0][0] = 2;
 
     memset(&menu_data, 0, sizeof(menu_data));
     menu_data.pending_game_setup.plays_first = 1;
@@ -851,21 +967,27 @@ int test_game_over_resets_menu_mode_for_second_match_and_cup(void)
     ctx->state->change_screen = 1;
 
     ks = (KeyStates){0};
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
-    ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "Cup GAME_OVER entered");
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
+    ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)menu_data.stage, "Season GAME_OVER entered");
 
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
-    ASSERT_EQ(MENU_STAGE_CUP, (int)menu_data.stage, "Cup GAME_OVER exits to Cup menu");
-    ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Cup GAME_OVER resets menuInfo.mode");
-    ASSERT_EQ(0, menu_data.pending_game_setup.plays_first, "stale plays_first cleared on Cup GAME_OVER exit");
-    ASSERT(
-        menu_data.cup_menu.view_tree.tree_coordinates[0].x != 0.0f,
-        "reset_menu_for_new_game initializes Cup bracket coordinates"
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
+    ASSERT_EQ(MENU_STAGE_SEASON, (int)menu_data.stage, "Season GAME_OVER exits to Season menu");
+    ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "exiting Season GAME_OVER resets menuInfo.mode");
+    ASSERT_EQ(0, menu_data.pending_game_setup.plays_first, "stale plays_first cleared");
+    ASSERT_EQ(0, ctx->state->using_season_teams, "catalog teams restored after Season GAME_OVER");
+    ASSERT_EQ(1, season_is_finished(ctx->state->season), "Final conclusion finished the season");
+    ASSERT_EQ(SEASON_SCREEN_PODIUM, (int)menu_data.season_menu.screen, "finished season opens Medal Podium");
+    ASSERT_EQ(slot.club_a, ctx->state->season->gold_club, "Gold medalist matches Final winner");
+    ASSERT_EQ(1, ctx->state->season->stats[slot.club_a][2].kunnarit, "real match kunnari recorded in season stats");
+    ASSERT_EQ(
+        3, ctx->state->season->stats[slot.club_a][2].tavalliset, "real match tavalliset recorded in season stats"
     );
+    ASSERT_EQ(2, ctx->state->season->stats[slot.club_a][0].tuodut, "real match tuodut recorded in season stats");
 
-    cup_destroy(ctx->state->cup);
-    ctx->state->cup = NULL;
+    season_destroy(ctx->state->season);
+    ctx->state->season = NULL;
+    restore_synth_catalog(ctx->state, orig_td, orig_nt);
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
@@ -958,7 +1080,7 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
     menu_data.pending_game_setup.team2_control = CONTROL_PLAYER_2;
     init_batting_order_state(&menu_data.batting_order, 1, CONTROL_PLAYER_2, ctx->state, NULL);
     KeyStates ks = release_key(1, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)menu_data.stage, "the super inning's batting orders lead to the choice");
     const HutunkeittoState* hk = &menu_data.hutunkeitto;
     ASSERT_EQ(HUTUNKEITTO_CHOICE, hk->phase, "no new toss: the super inning opens at the choice");
@@ -967,13 +1089,13 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
 
     // The loser's pad cannot choose; the winner's can.
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)menu_data.stage, "the toss's loser cannot make the choice");
     ks = release_key(1, KEY_RIGHT);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(1, menu_data.hutunkeitto.pointer, "the winner moves the choice");
     ks = release_key(1, KEY_2);
-    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, &rng);
+    update_main_menu(ctx->state, &menu_data, &menu_info, &ks, NULL, NULL, NULL, &rng);
     ASSERT_EQ(1, ctx->state->rules->scoreboard.plays_first, "the winner's choice decides who bats first");
     ASSERT_EQ(1, ctx->state->rules->scoreboard.hutunkeitto_winner, "the super inning does not change the winner");
 
@@ -1161,23 +1283,23 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
         FrontMenuState fm;
         init_front_menu_state(&fm);
 
-        // Stationary mouse over Home-Run Contest (index 1: y = 310 + 84 + 34 = 428) must not steal focus when moved=0
-        PointerState hover_idle = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 428.0f, .moved = 0};
+        // Stationary mouse over Season/Cup (index 1: y = 286 + 80 + 33 = 399) must not steal focus when moved=0
+        PointerState hover_idle = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 0};
         update_front_menu(&fm, &empty, &hover_idle);
         ASSERT_EQ(0, fm.pointer, "stationary mouse does not hijack front menu cursor");
 
-        // Moving mouse over Home-Run Contest updates focus to 1
-        PointerState hover_move = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 428.0f, .moved = 1};
+        // Moving mouse over Season/Cup updates focus to 1
+        PointerState hover_move = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 1};
         update_front_menu(&fm, &empty, &hover_move);
-        ASSERT_EQ(1, fm.pointer, "moving mouse hovers Home-Run Contest button");
+        ASSERT_EQ(1, fm.pointer, "moving mouse hovers Season/Cup button");
 
-        // Clicking Language (index 4 -> y = 310 + 4*84 + 34 = 680) toggles FI -> EN
-        PointerState click_lang = make_click(960.0f, 680.0f, POINTER_KIND_TOUCH);
+        // Clicking Language (index 6 -> 2x2 utility row 1, col 0: x = 700..952, y = 710..770) toggles FI -> EN
+        PointerState click_lang = make_click(820.0f, 740.0f, POINTER_KIND_TOUCH);
         ASSERT_EQ(MENU_STAGE_FRONT, (int)update_front_menu(&fm, &empty, &click_lang), "Language click stays on front");
         ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "clicking Language toggles locale");
 
-        // Clicking Quick Match (index 0 -> y = 310 + 34 = 344) enters Team Selection
-        PointerState click_play = make_click(960.0f, 344.0f, POINTER_KIND_TOUCH);
+        // Clicking Quick Match (index 0 -> y = 286 + 33 = 319) enters Team Selection
+        PointerState click_play = make_click(960.0f, 319.0f, POINTER_KIND_TOUCH);
         ASSERT_EQ(
             MENU_STAGE_TEAM_SELECTION, (int)update_front_menu(&fm, &empty, &click_play),
             "clicking Quick Match enters team selection"
@@ -1352,47 +1474,50 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void)
     ctx->state->screen = SCREEN_MAIN_MENU;
     ctx->state->change_screen = 0;
 
-    // 1. Front menu: DOWN to Home-Run Contest (index 1) -> Confirm opens Matchup in QUICK_MATCH_HOMERUN_CONTEST mode
+    // 1. Front menu: DOWN twice to Home-Run Contest (index 2) -> Confirm opens Matchup in QUICK_MATCH_HOMERUN_CONTEST
+    // mode
     KeyStates ks = release_key(0, KEY_DOWN);
-    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng);
+    ks = release_key(0, KEY_DOWN);
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng);
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_TEAM_SELECTION, (int)md.stage, "Home-Run Contest enters Matchup screen");
     ASSERT_EQ(QUICK_MATCH_HOMERUN_CONTEST, (int)md.team_selection.match_kind, "Matchup set to Home-Run Contest");
     ASSERT_EQ(5, md.team_selection.contest_pairs, "default pairs is 5");
 
     // 2. Keyboard-only flow: Team 1 -> Team 2 -> Rules bar -> LEFT toggles pairs 5 -> 3 -> Enter enters Side Select
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, &rng); // focus -> Team 2
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng); // focus -> Team 2
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, &rng); // focus -> Rules bar
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng); // focus -> Rules bar
     ASSERT_EQ(MATCHUP_FOCUS_RULES, (int)md.team_selection.focus, "KEY_2 on Team 2 focuses Contest Rules bar");
     ks = release_key(0, KEY_LEFT);
-    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng);
     ASSERT_EQ(3, md.team_selection.contest_pairs, "LEFT on Rules bar toggles pairs to 3");
     ks = release_key(0, KEY_2);
-    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, &rng); // -> Side Select
+    update_main_menu(ctx->state, &md, &mi, &ks, NULL, &router, NULL, &rng); // -> Side Select
     ASSERT_EQ(TEAM_SELECTION_STAGE_SIDE_SELECT, (int)md.team_selection.state, "entered Side Select");
 
     // 3. Slide Keyboard 1 from Left -> Center so both teams are AI, then confirm
-    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, &rng); // init pre-slot
+    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, NULL, &rng); // init pre-slot
     router_release_src(&router, INPUT_SRC_KEYBOARD_1, KEY_RIGHT);
-    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, NULL, &rng);
     router_release_src(&router, INPUT_SRC_KEYBOARD_1, KEY_2);
-    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HOMERUN_CONTEST_1, (int)md.stage, "Side Select advances to pair picker 1");
     ASSERT_EQ(6, md.homerun1.choice_count, "3 pairs = 6 picks per team");
 
     // 4. Both AI teams auto-pick pairs -> MUST enter opening HUTUNKEITTO (match start always runs hutunkeitto)
-    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HOMERUN_CONTEST_2, (int)md.stage, "AI Team 1 auto-picks pairs");
-    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, &rng);
+    update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, NULL, &rng);
     ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)md.stage, "fresh standalone contest opens with Hutunkeitto");
     ASSERT_EQ(1, md.hutunkeitto.toss_held, "opening toss is held for standalone contest");
 
     // 5. Run Hutunkeitto until it launches SCREEN_GAME in standalone Home-Run Contest mode
     for (int tick = 0; tick < 600 && ctx->state->screen != SCREEN_GAME; tick++) {
-        update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, &rng);
+        update_main_menu(ctx->state, &md, &mi, &empty, NULL, &router, NULL, &rng);
     }
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "Hutunkeitto launched standalone contest game");
     ASSERT_EQ(GAME_MODE_HOMERUN_CONTEST, (int)ctx->state->rules->scoreboard.mode, "Scoreboard records contest mode");
@@ -1418,6 +1543,225 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void)
     ASSERT_EQ(0, ctx->state->game_conclusion->winner, "GameConclusion records Team 1 as winner");
     ASSERT_EQ(1, ctx->state->game_conclusion->standalone_contest, "GameConclusion marks standalone contest");
     ASSERT_EQ(2, ctx->state->game_conclusion->period3_runs[0], "GameConclusion records contest runs");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_controls_menu_rebinding_conflict_swap_and_reset(void)
+{
+    const char* prev_home = getenv("HOME");
+    mkdir("/tmp/pnb_test_controls_menu_home", 0755);
+    setenv("HOME", "/tmp/pnb_test_controls_menu_home", 1);
+
+    KeyBindings orig = *key_config_get_active();
+    KeyBindings defaults;
+    key_config_set_defaults(&defaults);
+    key_config_set_active(&defaults);
+
+    ControlsMenuState cm;
+    init_controls_menu(&cm);
+    ASSERT_EQ(0, controls_menu_is_capturing(&cm), "not capturing initially");
+
+    KeyStates empty = {0};
+    KeyStates confirm = release_key(0, KEY_2);
+    RawInputState raw;
+    raw_input_clear(&raw);
+
+    // Move focus to P1 Action (KEY_BIND_P1_ACTION = 4) and start rebinding.
+    cm.focus_slot = KEY_BIND_P1_ACTION;
+    update_controls_menu(&cm, &confirm, NULL, &raw);
+    ASSERT_EQ(1, controls_menu_is_capturing(&cm), "confirming slot enters listening state");
+    ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "listening on P1 action");
+
+    // Pressing Escape while listening on non-pause slot cancels cleanly without mutating bindings.
+    raw_input_push_key(&raw, PHYS_KEY_ESCAPE);
+    update_controls_menu(&cm, &empty, NULL, &raw);
+    ASSERT_EQ(0, controls_menu_is_capturing(&cm), "Escape cancels listening");
+    ASSERT_EQ(PHYS_KEY_ENTER, key_config_get_active()->pads[0].action, "P1 action unchanged after cancel");
+
+    // Start listening again and press Space (currently bound to P2 action) -> swaps!
+    raw_input_clear(&raw);
+    update_controls_menu(&cm, &confirm, NULL, &raw);
+    raw_input_push_key(&raw, PHYS_KEY_SPACE);
+    update_controls_menu(&cm, &empty, NULL, &raw);
+    ASSERT_EQ(0, controls_menu_is_capturing(&cm), "key capture finishes listening");
+    ASSERT_EQ(PHYS_KEY_SPACE, key_config_get_active()->pads[0].action, "P1 action rebound to Space");
+    ASSERT_EQ(PHYS_KEY_ENTER, key_config_get_active()->pads[1].action, "P2 action auto-swapped to Enter");
+
+    // Click Reset Defaults button (1496..1824, 36..98) -> restores built-in defaults.
+    PointerState click_reset = make_click(1660.0f, 67.0f, POINTER_KIND_MOUSE);
+    raw_input_clear(&raw);
+    update_controls_menu(&cm, &empty, &click_reset, &raw);
+    ASSERT_EQ(
+        0, memcmp(&defaults, key_config_get_active(), sizeof(KeyBindings)),
+        "Reset Defaults restores all built-in keybindings"
+    );
+
+    key_config_set_active(&orig);
+    if (prev_home) setenv("HOME", prev_home, 1);
+    return TEST_PASSED;
+}
+
+int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
+{
+    const char* prev_home = getenv("HOME");
+    mkdir("/tmp/pnb_test_clubs_editor_home", 0755);
+    setenv("HOME", "/tmp/pnb_test_clubs_editor_home", 1);
+
+    ScenarioContext* ctx = create_scenario();
+    TeamData* orig_td = NULL;
+    int orig_nt = 0;
+    swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
+    ASSERT_EQ(12, ctx->state->num_teams, "starts with 12 default clubs");
+
+    ClubsMenuState cm;
+    init_clubs_menu(&cm, ctx->state->num_teams);
+    KeyStates empty = {0};
+    RawInputState raw;
+    raw_input_clear(&raw);
+
+    // 1. Select club 8 (Pataässät), click Club Name field (x=680..1220, y=266..324), type Nordic text, commit with
+    // Enter!
+    cm.selected_club = 8;
+    PointerState click_name = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_name, &raw);
+    ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "clicking club name enters text-edit mode");
+
+    raw_input_push_codepoint(&raw, '!');
+    update_clubs_menu(&cm, ctx->state, &empty, NULL, &raw);
+    raw_input_clear(&raw);
+    raw_input_push_key(&raw, PHYS_KEY_ENTER);
+    update_clubs_menu(&cm, ctx->state, &empty, NULL, &raw);
+    ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Enter commits club rename");
+    ASSERT_STR_EQ("Pataässät!", ctx->state->team_data[8].name, "renamed club preserves Nordic UTF-8");
+
+    // 2. Click Wide Stripe pattern pill (idx=3: x=680 + 3*172 = 1196..1356, y=390..440) and swatch #4 (Crimson Red).
+    PointerState click_pat = make_click(1260.0f, 415.0f, POINTER_KIND_MOUSE);
+    raw_input_clear(&raw);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_pat, &raw);
+    ASSERT_EQ(KIT_PATTERN_WIDE_STRIPE, (int)ctx->state->team_data[8].kit.pattern, "pattern pill updates kit pattern");
+
+    // Swatch 4 (row 0, col 4): x = 680 + 4*114 = 1136..1234, y = 696..764
+    PointerState click_swatch = make_click(1180.0f, 730.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_swatch, &raw);
+    ASSERT_EQ(212, (int)ctx->state->team_data[8].kit.jersey.r, "swatch click updates jersey R to Crimson");
+
+    // 3. Switch to Roster tab (tab 1: x ~ 1540, y = 161), set player 0 speed to 5 and move player 0 down to slot 1.
+    PointerState click_roster = make_click(1540.0f, 161.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_roster, &raw);
+    ASSERT_EQ(1, cm.active_tab, "switched to Roster tab");
+
+    // Row 0 speed pip 5: r.x = 676, base_x = 676 + 448 = 1124, val 5 -> 1124 + 4*48 = 1316..1358, y = 270+9..303
+    PointerState click_spd5 = make_click(1335.0f, 295.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_spd5, &raw);
+    ASSERT_EQ(5, ctx->state->team_data[8].players[0].speed, "clicking speed pip 5 updates player 0 speed");
+
+    char p0_before[64];
+    snprintf(p0_before, sizeof(p0_before), "%s", ctx->state->team_data[8].players[0].name);
+    // Row 0 Move Down button: r.x + r.w - 52 = 676 + 1136 - 52 = 1760..1804, y = 277..314
+    PointerState click_down = make_click(1780.0f, 295.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_down, &raw);
+    ASSERT_STR_EQ(p0_before, ctx->state->team_data[8].players[1].name, "Move Down swaps player 0 into slot 1");
+
+    // 4. Clone via "+ New Club" button (x = 102..418, y = 906..962) -> 13 clubs.
+    PointerState click_new = make_click(250.0f, 934.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_new, &raw);
+    ASSERT_EQ(13, ctx->state->num_teams, "+ New Club clones selected club to 13 total");
+    ASSERT_EQ(12, cm.selected_club, "newly cloned club selected");
+
+    // 5. Two-click Delete safety (x = 430..606, y = 906..962): 1st click arms confirm, 2nd click deletes.
+    PointerState click_del = make_click(518.0f, 934.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_del, &raw);
+    ASSERT_EQ(1, cm.confirm_delete, "1st Delete click arms confirmation without deleting");
+    ASSERT_EQ(13, ctx->state->num_teams, "1st Delete click preserves club count");
+    update_clubs_menu(&cm, ctx->state, &empty, &click_del, &raw);
+    ASSERT_EQ(0, cm.confirm_delete, "2nd Delete click clears confirmation");
+    ASSERT_EQ(12, ctx->state->num_teams, "2nd Delete click removes cloned club");
+
+    // 6. Two-click Reset Defaults (x = 1496..1824, y = 36..98) restores original Pataässät name!
+    PointerState click_reset = make_click(1660.0f, 67.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, ctx->state, &empty, &click_reset, &raw);
+    ASSERT_EQ(1, cm.confirm_reset, "1st Reset click arms confirmation");
+    update_clubs_menu(&cm, ctx->state, &empty, &click_reset, &raw);
+    ASSERT_EQ(0, cm.confirm_reset, "2nd Reset click completes restore");
+    ASSERT_STR_EQ("Pataässät", ctx->state->team_data[8].name, "Reset Defaults restores shipped club name");
+
+    restore_synth_catalog(ctx->state, orig_td, orig_nt);
+    cleanup_scenario(ctx);
+    if (prev_home) setenv("HOME", prev_home, 1);
+    return TEST_PASSED;
+}
+
+int test_multi_controller_routing_kb_gamepad_and_pointer_together(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    InputRouter router;
+    input_router_init(&router);
+
+    // Simulate Keyboard 1 + Keyboard 2 + Gamepad 0 all connected simultaneously via InputSourceFrame.
+    InputSourceFrame frame;
+    memset(&frame, 0, sizeof(frame));
+    frame.present[INPUT_SRC_KEYBOARD_1] = 1;
+    frame.present[INPUT_SRC_KEYBOARD_2] = 1;
+    frame.present[INPUT_SRC_GAMEPAD_0] = 1;
+
+    KeyStates routed_ks;
+    memset(&routed_ks, 0, sizeof(routed_ks));
+    InputProfile profile;
+    input_profile_set_defaults(&profile);
+
+    input_router_step(&router, &frame, &routed_ks, &profile);
+    ASSERT_EQ(1, router.present[INPUT_SRC_KEYBOARD_1], "KB1 present");
+    ASSERT_EQ(1, router.present[INPUT_SRC_KEYBOARD_2], "KB2 present");
+    ASSERT_EQ(1, router.present[INPUT_SRC_GAMEPAD_0], "Gamepad 0 present");
+
+    // Side Select with KB1 + KB2 + Gamepad 0: slide KB1 to Team 1 (left) and Gamepad 0 to Team 2 (right)!
+    TeamSelectionState ts;
+    GameSetup setup;
+    memset(&setup, 0, sizeof(setup));
+    unsigned int rng = 77u;
+    init_team_selection_state(&ts, ctx->state->num_teams, QUICK_MATCH_NORMAL);
+    ts.state = TEAM_SELECTION_STAGE_SIDE_SELECT;
+
+    KeyStates empty = {0};
+    // Tick 1: initialize Side Select (KB1 auto-placed on left, others center)
+    update_team_selection_menu(&ts, &empty, NULL, &router, &setup, &rng);
+    ASSERT_EQ(-1, ts.source_side[INPUT_SRC_KEYBOARD_1], "KB1 starts on Team 1 (left)");
+    ASSERT_EQ(0, ts.source_side[INPUT_SRC_GAMEPAD_0], "Gamepad 0 starts in Center (AI)");
+
+    // Tick 2: Gamepad 0 presses Right -> moves to Team 2 (right), while KB2 stays in Center!
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_RIGHT] = 1;
+    input_router_step(&router, &frame, &routed_ks, &profile);
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_RIGHT] = 0;
+    input_router_step(&router, &frame, &routed_ks, &profile);
+    update_team_selection_menu(&ts, &empty, NULL, &router, &setup, &rng);
+    ASSERT_EQ(1, ts.source_side[INPUT_SRC_GAMEPAD_0], "Gamepad 0 slides onto Team 2 (right)");
+    ASSERT_EQ(-1, ts.source_side[INPUT_SRC_KEYBOARD_1], "KB1 remains on Team 1 (left)");
+
+    // Tick 3: Gamepad 0 confirms Side Select -> assigns KB1 to match pad 0 and Gamepad 0 to match pad 1!
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_2] = 1;
+    input_router_step(&router, &frame, &routed_ks, &profile);
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_2] = 0;
+    input_router_step(&router, &frame, &routed_ks, &profile);
+    MenuStage next = update_team_selection_menu(&ts, &empty, NULL, &router, &setup, &rng);
+    ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)next, "mixed KB1 + Gamepad 0 confirms Side Select");
+    ASSERT_EQ(CONTROL_PLAYER_1, (int)setup.team1_control, "Team 1 controlled by Player 1");
+    ASSERT_EQ(CONTROL_PLAYER_2, (int)setup.team2_control, "Team 2 controlled by Player 2");
+    ASSERT_EQ(1, router.routing_active, "match routing activated");
+    ASSERT_EQ(INPUT_SRC_KEYBOARD_1, (int)router.pad_source[0], "Match Pad 0 routed to Keyboard 1");
+    ASSERT_EQ(INPUT_SRC_GAMEPAD_0, (int)router.pad_source[1], "Match Pad 1 routed to Gamepad 0");
+
+    // Verify zero cross-talk during match: KB1 holds Action + Gamepad 0 holds Up + unassigned KB2 holds Action
+    // (ignored!)
+    frame.down[INPUT_SRC_KEYBOARD_1][KEY_2] = 1;
+    frame.down[INPUT_SRC_KEYBOARD_2][KEY_2] = 1; // unassigned KB2 — must NOT leak to Pad 0 or Pad 1!
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_UP] = 1;
+    input_router_step(&router, &frame, &routed_ks, &profile);
+    ASSERT_EQ(1, routed_ks.down[0][KEY_2], "KB1 Action reaches Match Pad 0");
+    ASSERT_EQ(0, routed_ks.down[0][KEY_UP], "Gamepad 0 Up does NOT leak to Match Pad 0");
+    ASSERT_EQ(1, routed_ks.down[1][KEY_UP], "Gamepad 0 Up reaches Match Pad 1");
+    ASSERT_EQ(0, routed_ks.down[1][KEY_2], "unassigned KB2 Action does NOT leak to Match Pad 1");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

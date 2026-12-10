@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "cup.h"
+#include "season.h"
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
@@ -580,7 +580,7 @@ static void draw_compact_scout_footer(UiRect r, const TeamData* team)
 
     float avg_speed = 0.0f;
     float avg_power = 0.0f;
-    cup_team_stat_averages(team, &avg_speed, &avg_power);
+    season_team_stat_averages(team, &avg_speed, &avg_power);
 
     const float bar_y = r.y + 10.0f;
     const float col2_x = r.x + r.w * 0.52f;
@@ -764,7 +764,7 @@ static void draw_side_team_card(
         // Speed & Power bars
         float avg_speed = 0.0f;
         float avg_power = 0.0f;
-        cup_team_stat_averages(team, &avg_speed, &avg_power);
+        season_team_stat_averages(team, &avg_speed, &avg_power);
 
         const float bx = card.x + 32.0f;
         const float bw = card.w - 64.0f;

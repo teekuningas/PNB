@@ -9,6 +9,8 @@
 
 void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed);
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo);
+void state_use_season_teams(StateInfo* stateInfo);
+void state_use_catalog_teams(StateInfo* stateInfo);
 
 // Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
 void draw_menu_layout_2d(ResourceManager* rm);
@@ -29,9 +31,5 @@ void draw_text_block_2d(const char* text, float x, float y, float width, float s
 void draw_phase_score_lines(
     const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing
 );
-
-// Draws standard localized footer key hints formatted dynamically from active keybindings.
-void draw_menu_key_hint_2d(float y);
-void draw_continue_key_hint_2d(float y);
 
 #endif /* MENU_HELPERS_H */

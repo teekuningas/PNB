@@ -5,7 +5,8 @@
 #include <string.h>
 #include <time.h>
 
-#include "cup.h"
+#include "clubs_menu.h"
+#include "controls_menu.h"
 #include "fill_player_data.h"
 #include "font.h"
 #include "game_setup.h"
@@ -14,9 +15,11 @@
 #include "key_config.h"
 #include "loading_screen_menu.h"
 #include "main_menu.h"
+#include "menu_helpers.h"
 #include "platform.h"
 #include "pointer.h"
 #include "rules_pure/player_utils.h"
+#include "season.h"
 #include "sound.h"
 #include "state_validator.h"
 #include "version.h"
@@ -68,7 +71,7 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     app->render_state.framebuffer_width = fb_width;
     app->render_state.framebuffer_height = fb_height;
 
-    // App-level RNG stream: menus, hutunkeitto, and cup simulation draw from it directly, and
+    // App-level RNG stream: menus, hutunkeitto, and season simulation draw from it directly, and
     // starting a match splits independent children off it for the engine and AI controller.
     app->rng_seed = (unsigned int)time(NULL);
 
@@ -88,7 +91,10 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         }
     }
     printf("PNB %s\n", PNB_VERSION);
-    key_config_load_active("data/controls.cfg");
+    char user_controls_path[PATH_MAX];
+    const char* controls_override =
+        (platform_get_controls_path(user_controls_path, sizeof(user_controls_path)) == 0) ? user_controls_path : NULL;
+    key_config_load_active_with_user_file("data/controls.cfg", controls_override);
 
     app->state_info.match = &app->match;
     app->state_info.client_input = &app->client_input;
@@ -102,8 +108,14 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     app->state_info.announcement = EVENT_NONE;
     app->state_info.stop_sound_effect = 0;
     app->state_info.sound_enabled = config->sound_enabled;
-    app->state_info.cup = NULL;
-    app->state_info.currently_played_cup_match_index = -1;
+    app->state_info.season = NULL;
+    app->state_info.active_season_is_playoff = 0;
+    app->state_info.active_season_match_index = -1;
+    app->state_info.active_season_club_a = -1;
+    app->state_info.active_season_club_b = -1;
+    app->state_info.using_season_teams = 0;
+    app->state_info.catalog_teams = NULL;
+    app->state_info.catalog_num_teams = 0;
 
     app->resource_manager = resource_manager_init();
     if (app->resource_manager == NULL) {
@@ -128,6 +140,7 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     }
     input_router_init(&app->input_router);
     pointer_reset(&app->pointer_state);
+    raw_input_clear(&app->raw_input);
     if (init_sound(app->state_info.sound_enabled) != 0) {
         printf("Warning: sound system unavailable; continuing without audio.\n");
         app->state_info.sound_enabled = 0;
@@ -180,6 +193,7 @@ void app_on_focus_lost(AppContext* app)
     reset_input_state(&app->key_states);
     input_router_reset_input(&app->input_router);
     pointer_reset(&app->pointer_state);
+    raw_input_clear(&app->raw_input);
 }
 
 AppUiContext app_get_ui_context(const AppContext* app)
@@ -248,6 +262,18 @@ int app_pad_prefers_cardinal(const AppContext* app, int pad_index)
     return (sb->teams[catch_idx].control == (TeamControlMode)pad_index) ? 0 : 1;
 }
 
+int app_is_capturing_raw_input(const AppContext* app)
+{
+    if (!app || app->state_info.screen != SCREEN_MAIN_MENU) return 0;
+    if (app->menu_data.stage == MENU_STAGE_CONTROLS) {
+        return controls_menu_is_capturing(&app->menu_data.controls_menu);
+    }
+    if (app->menu_data.stage == MENU_STAGE_CLUBS) {
+        return clubs_menu_is_capturing(&app->menu_data.clubs_menu);
+    }
+    return 0;
+}
+
 int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)
 {
     if (out_rendered != NULL) {
@@ -291,8 +317,9 @@ int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_inp
 int app_shutdown(AppContext* app)
 {
     int retvalue = 0;
-    cup_destroy(app->state_info.cup);
-    app->state_info.cup = NULL;
+    state_use_catalog_teams(&app->state_info);
+    season_destroy(app->state_info.season);
+    app->state_info.season = NULL;
     if (clean_player_data(&app->state_info) != 0) {
         printf("Could not clean player data completely\n");
         retvalue = -1;
@@ -317,8 +344,9 @@ int app_shutdown(AppContext* app)
 
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
+    raw_input_clear(&app->raw_input);
     if (poll_input != NULL) {
-        poll_input(&app->key_states, &app->pointer_state, &app->input_router, user_data);
+        poll_input(&app->key_states, &app->pointer_state, &app->input_router, &app->raw_input, user_data);
     }
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
@@ -332,12 +360,13 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     case SCREEN_MAIN_MENU:
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,
-            &app->input_router, &app->rng_seed
+            &app->input_router, &app->raw_input, &app->rng_seed
         );
         break;
     default:
         return 1;
     }
+    raw_input_clear(&app->raw_input);
     return 0;
 }
 
@@ -362,7 +391,7 @@ static void app_draw(AppContext* app, double alpha)
     }
     case SCREEN_MAIN_MENU:
         draw_main_menu(
-            &app->menu_data, app->state_info.team_data, app->state_info.num_teams, app->state_info.cup,
+            &app->menu_data, app->state_info.team_data, app->state_info.num_teams, app->state_info.season,
             app->state_info.game_conclusion, &app->pointer_state, &app->input_router, app->resource_manager,
             &app->render_state
         );
@@ -433,29 +462,36 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         state_info->rules->scoreboard.teams[0].runs = 0;
         state_info->rules->scoreboard.teams[1].runs = 0;
     } else if (strcmp(request->name, "cup-final-super-inning") == 0) {
-        fixture_create_cup_final_super_inning(
-            &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
-        );
+        SeasonConfig cfg;
+        cfg.has_regular_season = 0;
+        cfg.rounds_multiplier = 1;
+        cfg.playoff_teams = 2;
+        cfg.wins_to_advance = 1;
+        cfg.innings_per_period = 4;
+        int picked[2] = {request->team1, request->team2};
+
+        state_use_catalog_teams(state_info);
+        if (state_info->season != NULL) {
+            season_destroy(state_info->season);
+        }
+        state_info->season = season_create(&cfg, state_info->team_data, state_info->num_teams, picked, 2, 0, rng_seed);
+        if (state_info->season == NULL) {
+            fprintf(stderr, "Error: Failed to create season for fixture.\n");
+            return -1;
+        }
+        state_use_season_teams(state_info);
+
+        fixture_create_cup_final_super_inning(&game_setup, 0, 1, request->team1_control, request->team2_control);
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
         state_info->rules->scoreboard.is_cup_game = 1;
-        TeamID initial_teams[] = {0, 2, 4, 6, 1, 3, 5, 7};
-        if (state_info->cup != NULL) {
-            cup_destroy(state_info->cup);
+        SeasonScheduledSlot slot;
+        if (season_find_user_match_today(state_info->season, &slot)) {
+            state_info->active_season_is_playoff = slot.is_playoff;
+            state_info->active_season_match_index = slot.index;
+            state_info->active_season_club_a = slot.club_a;
+            state_info->active_season_club_b = slot.club_b;
         }
-        state_info->cup = cup_create(8, 1, request->team1, 4, initial_teams);
-        if (state_info->cup == NULL) {
-            fprintf(stderr, "Error: Failed to create cup for fixture.\n");
-            return -1;
-        }
-
-        cup_update_match_result(state_info->cup, 3, 0);
-        cup_update_match_result(state_info->cup, 4, 4);
-        cup_update_match_result(state_info->cup, 5, 1);
-        cup_update_match_result(state_info->cup, 6, 5);
-        cup_update_match_result(state_info->cup, 1, 0);
-        cup_update_match_result(state_info->cup, 2, 1);
-        state_info->currently_played_cup_match_index = 0;
 
         state_info->rules->scoreboard.period = 2;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;

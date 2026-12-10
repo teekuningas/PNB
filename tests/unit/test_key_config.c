@@ -158,3 +158,34 @@ int test_key_config_labels_and_directions_format(void)
 
     return TEST_PASSED;
 }
+
+int test_key_config_rebind_swap_and_save_overlay_roundtrip(void)
+{
+    KeyBindings cfg;
+    key_config_set_defaults(&cfg);
+
+    // 1. Rebind P1 action (Enter) to an unbound key (F)
+    key_config_rebind_slot(&cfg, KEY_BIND_P1_ACTION, PHYS_KEY_F);
+    ASSERT_EQ(PHYS_KEY_F, key_config_get_slot(&cfg, KEY_BIND_P1_ACTION), "P1 action updated to F");
+
+    // 2. Rebind P1 action (F) to Space (already bound to P2 action) -> auto-swaps P2 action to F!
+    key_config_rebind_slot(&cfg, KEY_BIND_P1_ACTION, PHYS_KEY_SPACE);
+    ASSERT_EQ(PHYS_KEY_SPACE, key_config_get_slot(&cfg, KEY_BIND_P1_ACTION), "P1 action becomes Space");
+    ASSERT_EQ(PHYS_KEY_F, key_config_get_slot(&cfg, KEY_BIND_P2_ACTION), "P2 action auto-swapped to previous key F");
+
+    // 3. Rebind Pause to P
+    key_config_rebind_slot(&cfg, KEY_BIND_PAUSE, PHYS_KEY_P);
+    ASSERT_EQ(PHYS_KEY_P, cfg.pause, "pause updated to P");
+
+    // 4. Save to temp file and overlay onto defaults -> exact match!
+    const char* path = "/tmp/pnb_test_controls_roundtrip.cfg";
+    ASSERT_EQ(0, key_config_save_file(path, &cfg), "key_config_save_file succeeds");
+
+    KeyBindings loaded;
+    key_config_set_defaults(&loaded);
+    ASSERT_EQ(0, key_config_load_overlay_file(path, &loaded), "key_config_load_overlay_file parses 0 errors");
+    ASSERT_EQ(0, memcmp(&cfg, &loaded, sizeof(KeyBindings)), "saved controls round-trip identically");
+
+    remove(path);
+    return TEST_PASSED;
+}

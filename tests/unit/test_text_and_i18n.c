@@ -302,37 +302,24 @@ int test_ui_layout_bounds_finnish_and_english(void)
     for (int lang = 0; lang < LANG_COUNT; lang++) {
         Language L = (Language)lang;
 
-        // 1. Front menu: all 5 items + dynamic arrow must stay clear of the Batter (x<=624) and Catcher (x>=1324.8) art
-        const StringId front_ids[5] = {STR_MENU_PLAY, STR_MENU_CUP, STR_MENU_HELP, STR_MENU_LANGUAGE, STR_MENU_QUIT};
-        const float front_size = 52.0f;
-        const float center_x = VIRTUAL_WIDTH * 0.5f;
-        float max_front_w = 0.0f;
-        for (int i = 0; i < 5; i++) {
-            const char* s = i18n_get_for(L, front_ids[i]);
-            float w = font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), front_size);
-            if (w > max_front_w) max_front_w = w;
+        // 1. Front menu: all 4 primary hero items and 4 utility items fit cleanly inside their pill widths
+        //    and stay clear of the Batter (x<=624) and Catcher (x>=1324.8) artwork.
+        const StringId hero_ids[4] = {STR_MENU_PLAY, STR_MENU_SEASON, STR_MENU_HOMERUN_CONTEST, STR_MENU_CLUBS};
+        for (int i = 0; i < 4; i++) {
+            const char* s = i18n_get_for(L, hero_ids[i]);
+            float w = font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 44.0f);
+            ASSERT(w <= 540.0f, "front menu hero label fits inside 600px button");
         }
-        float front_left = center_x - max_front_w * 0.5f;
-        float front_arrow_right = center_x + max_front_w * 0.5f + 30.0f + 70.0f;
-        ASSERT(front_left >= 624.0f, "front menu text must clear left batter artwork");
-        ASSERT(front_arrow_right <= 1324.8f, "front menu arrow must clear right catcher artwork");
+        const StringId util_ids[4] = {STR_MENU_CONTROLS, STR_MENU_HELP, STR_MENU_LANGUAGE, STR_MENU_QUIT};
+        for (int i = 0; i < 4; i++) {
+            const char* s = i18n_get_for(L, util_ids[i]);
+            float w = font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 30.0f);
+            ASSERT(w <= 270.0f, "front menu utility label fits inside 292px button");
+        }
 
         KeyBindings defaults;
         key_config_set_defaults(&defaults);
         char dir_buf[64];
-        char hint_buf[192];
-        key_config_format_directions(&defaults.pads[0], L, 1, dir_buf, sizeof(dir_buf));
-        snprintf(
-            hint_buf, sizeof(hint_buf), i18n_get_for(L, STR_MENU_KEY_HINT_FMT), dir_buf,
-            key_config_key_label(defaults.pads[0].action, L), key_config_key_label(defaults.pads[0].second_action, L)
-        );
-        float hint_w = font_atlas_measure_width(&atlas, hint_buf, (unsigned int)strlen(hint_buf), 24.0f);
-        const char* ver_label = "v" PNB_VERSION;
-        float ver_w = font_atlas_measure_width(&atlas, ver_label, (unsigned int)strlen(ver_label), 24.0f);
-        ASSERT(
-            center_x + hint_w * 0.5f + 40.0f <= VIRTUAL_WIDTH - 40.0f - ver_w,
-            "front menu key hint clears bottom-right version badge"
-        );
 
         // 2. Help menu: controls page (page 0) and all 5 prose pages fit above footer (y < 970)
         float ctrl_y = VIRTUAL_HEIGHT * 0.08f + 48.0f + 55.0f;
@@ -465,18 +452,15 @@ int test_ui_layout_bounds_finnish_and_english(void)
         float runs_end = runs_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
         ASSERT(runs_end + 16.0f <= meter_x, "HUD 2-digit runs score must clear meter");
 
-        // 4. Cup bracket slot & save slot details fit without overflow
-        float bracket_slot_name_max = (VIRTUAL_WIDTH * 0.22f) * 0.65f;
+        // 4. Season bracket card & save slot details fit without overflow
+        float bracket_slot_name_max = 260.0f;
         float widest_team_bracket_w =
             font_atlas_measure_width(&atlas, widest_team, (unsigned int)strlen(widest_team), 24.0f);
-        ASSERT(widest_team_bracket_w <= bracket_slot_name_max, "widest team name fits inside cup bracket slot");
+        ASSERT(widest_team_bracket_w <= bracket_slot_name_max, "widest team name fits inside playoff series card");
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_CUP_SLOT_NEXT_FMT), 9, widest_team);
-        float slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 28.0f);
-        ASSERT(
-            center_x + slot_detail_w * 0.5f + 40.0f + 58.0f < VIRTUAL_WIDTH - 40.0f,
-            "cup save slot detail + dynamic arrow stay inside screen bounds"
-        );
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_SLOT_REG_FMT), widest_team, 12, 22);
+        float slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 26.0f);
+        ASSERT(slot_detail_w < 1040.0f, "season save slot detail fits inside save slot card");
 
         // 5. Homerun contest role column clears right-hand selection arrow at 0.87 * VIRTUAL_WIDTH
         snprintf(buf, sizeof(buf), "5. %s", i18n_get_for(L, STR_ROLE_RUNNER));
@@ -557,17 +541,11 @@ int test_ui_layout_bounds_finnish_and_english(void)
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 64.0f) < VIRTUAL_WIDTH - 120.0f,
             "game over mirror headline fits screen width"
         );
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_CUP_CHAMPION_BANNER_FMT), widest_team);
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_FINISHED_BANNER_FMT), widest_team);
         ASSERT(
-            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 40.0f) <= 520.0f,
-            "cup bracket champion banner fits inside banner width"
+            font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 46.0f) < VIRTUAL_WIDTH - 160.0f,
+            "season finished champion banner fits inside screen width"
         );
-        // Verify champion banner (y=847.8..935.8, x=680..1240) clears lower SF slots (bottom 826.8) and QF slots
-        // (553..1367)
-        float sf_bottom_with_frame = (1.0f - (-0.4f)) / 2.0f * VIRTUAL_HEIGHT + (VIRTUAL_HEIGHT * 0.12f) * 0.5f + 6.0f;
-        float banner_top_with_frame = VIRTUAL_HEIGHT * 0.785f - 3.0f;
-        ASSERT(banner_top_with_frame > sf_bottom_with_frame, "cup champion banner clears semi-final slots vertically");
-        ASSERT(VIRTUAL_HEIGHT * 0.785f + 88.0f + 3.0f < VIRTUAL_HEIGHT * 0.93f, "cup champion banner clears footer");
     }
 
     clean_player_data(&state);

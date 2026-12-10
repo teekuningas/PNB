@@ -1,0 +1,22 @@
+#ifndef CONTROLS_MENU_H
+#define CONTROLS_MENU_H
+
+#include "key_states.h"
+#include "menu_types.h"
+#include "pointer_state.h"
+#include "raw_input.h"
+#include "render.h"
+#include "resource_manager.h"
+
+void init_controls_menu(ControlsMenuState* state);
+int controls_menu_is_capturing(const ControlsMenuState* state);
+
+MenuStage update_controls_menu(
+    ControlsMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const RawInputState* raw
+);
+
+void draw_controls_menu(
+    const ControlsMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+);
+
+#endif /* CONTROLS_MENU_H */

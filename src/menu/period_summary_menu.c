@@ -119,5 +119,4 @@ void draw_period_summary_menu(
     draw_phase_score_lines(phase_runs, first, period_summary_last_completed(state), 406.0f, 68.0f);
 
     ui_draw_button(period_summary_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
-    draw_continue_key_hint_2d(VIRTUAL_HEIGHT * 0.91f);
 }

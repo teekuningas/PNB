@@ -14,8 +14,8 @@
 #include "key_states.h"
 #include "team_data.h"
 
-// Held by pointer and defined by their owners: the cup (src/cup), and the two controllers' memories.
-typedef struct _Cup Cup;
+// Held by pointer and defined by their owners: the season (src/season), and the two controllers' memories.
+typedef struct _Season Season;
 typedef struct _ClientInputState ClientInputState;
 typedef struct _AIControllerState AIControllerState;
 
@@ -28,7 +28,13 @@ typedef struct _StateInfo {
     int play_sound_effect;
     int stop_sound_effect;
     int sound_enabled;
-    int currently_played_cup_match_index; // Used to pass match context to/from game screen
+    int active_season_is_playoff; // 0 = regular match, 1 = playoff series game
+    int active_season_match_index; // flat regular match index or playoff series slot (0..7)
+    int active_season_club_a; // club index in Season.clubs for home side
+    int active_season_club_b; // club index in Season.clubs for away side
+    int using_season_teams; // 1 while team_data/num_teams temporarily point at season->clubs
+    int catalog_num_teams; // saved catalog count while using_season_teams == 1
+    TeamData* catalog_teams; // saved catalog pointer while using_season_teams == 1
     // Whether the match is paused: SESSION control, which decides whether a tick runs at all, so it is not
     // game state and lives with whoever runs the session rather than in the World. The player pauses it
     // from the screen, the state validator pauses it on a failed check, and starting the game screen
@@ -54,7 +60,7 @@ typedef struct _StateInfo {
     TickFacts tick_facts; // complete tick observations, read-only to their client consumers
     TickRefusals tick_refusals; // gate refusals from the latest tick, read-only to client hints
     GameRulesState* rules;
-    Cup* cup; // New dynamic tournament state
+    Season* season; // Active unified Season / Playoffs competition state
     GameConclusion* game_conclusion;
 } StateInfo;
 

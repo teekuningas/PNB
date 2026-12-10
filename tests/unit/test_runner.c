@@ -1,6 +1,5 @@
 #include "test_helpers.h"
 #include "all_unit.h"
-#include "cup.h" // Cup API used by the fixture tests below
 #include "fixtures.h"
 #include <stdio.h>
 #include "rules_state.h"
@@ -112,16 +111,13 @@ int main(int argc, char* argv[])
     RUN_TEST(test_fixture_cup_final_super_inning_setup);
     RUN_TEST(test_fixture_arg_parsing);
 
-    // New Cup logic tests
-    RUN_TEST(test_cup_creation);
-    RUN_TEST(test_cup_progression);
-    RUN_TEST(test_cup_best_of_three);
-    RUN_TEST(test_cup_save_load);
-    RUN_TEST(test_cup_day_progression);
-    RUN_TEST(test_cup_day_progression_best_of_three);
-    RUN_TEST(test_cup_team_ratings_and_weighted_simulation);
-    RUN_TEST(test_cup_hardening_and_unbiased_roll);
-    RUN_TEST(test_cup_finish_day_simulates_only_other_matches_and_advances);
+    // Superpesis Season & Playoffs tests
+    RUN_TEST(test_season_presets_and_schedule_even_and_odd);
+    RUN_TEST(test_season_superpesis_points_and_all_six_tiebreakers);
+    RUN_TEST(test_season_semifinal_reseeding_and_medals);
+    RUN_TEST(test_season_playoffs_only_and_best_of_three);
+    RUN_TEST(test_season_full_12_club_simulation_and_leaderboards);
+    RUN_TEST(test_season_result_from_conclusion_all_outcomes);
 
     // Match phase and on-screen labels
     RUN_TEST(test_match_phase_decodes_periods_super_inning_and_contest_rounds);
@@ -230,16 +226,18 @@ int main(int argc, char* argv[])
     RUN_TEST(test_key_config_defaults_and_file_match);
     RUN_TEST(test_key_config_parse_overrides_and_fallbacks);
     RUN_TEST(test_key_config_labels_and_directions_format);
+    RUN_TEST(test_key_config_rebind_swap_and_save_overlay_roundtrip);
 
     printf("\n--- Minimal XML parser & persistence hardening (core/tiny_xml.c) ---\n");
     RUN_TEST(test_tiny_xml_parses_elements_attrs_entities_and_comments);
     RUN_TEST(test_tiny_xml_rejects_malformed_and_corrupt_inputs);
-    RUN_TEST(test_cup_save_load_roundtrip_and_corrupt_xml_hardening);
+    RUN_TEST(test_season_save_load_and_catalog_xml_roundtrip);
     RUN_TEST(test_dynamic_team_catalog_user_overrides_and_fallbacks);
 
-    printf("\n--- Input edge detection, input profile, kit atlas, platform paths, and OBJ loader ---\n");
+    printf("\n--- Input edge detection, raw input, input profile, kit atlas, platform paths, and OBJ loader ---\n");
     RUN_TEST(test_input_rapid_release_repress_clears_released);
     RUN_TEST(test_input_logical_composes_keyboard_and_virtual_sources);
+    RUN_TEST(test_raw_input_utf8_text_editing_and_xml_filtering);
     RUN_TEST(test_input_profile_pads_and_localized_labels);
     RUN_TEST(test_gamepad_deadzone_snapping_and_multi_pad_compaction);
     RUN_TEST(test_input_router_mixed_devices_kb_slot_and_edges);

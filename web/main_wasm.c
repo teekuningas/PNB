@@ -22,6 +22,7 @@
 #include "input_profile.h"
 #include "key_config.h"
 #include "pointer.h"
+#include "raw_input.h"
 #include "render.h"
 #include "sound.h"
 
@@ -37,6 +38,7 @@ static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
 static unsigned char wasm_virtual_down[KEY_COUNT];
 static unsigned char wasm_virtual_latch[KEY_COUNT];
 static PointerInputBuffer wasm_pointer_buf;
+static RawInputState wasm_raw_buf;
 static int last_fb_width = 0;
 static int last_fb_height = 0;
 static int last_notified_ui_ctx = -1;
@@ -182,11 +184,27 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     unlock_web_audio();
 
     PhysicalKey key = dom_code_to_physical_key(e->code);
-    if (key == PHYS_KEY_NONE) return EM_FALSE;
+    int capturing = app_is_capturing_raw_input(&app_context);
 
     if (is_browser_shortcut(e)) {
         return EM_FALSE;
     }
+
+    if (capturing) {
+        if (key != PHYS_KEY_NONE) {
+            if (!e->repeat) {
+                raw_input_push_key(&wasm_raw_buf, key);
+            } else if (key == PHYS_KEY_BACKSPACE) {
+                wasm_raw_buf.backspace_pressed = 1;
+            }
+        }
+        if (!e->ctrlKey && !e->metaKey && !e->altKey) {
+            raw_input_push_utf8(&wasm_raw_buf, e->key);
+        }
+        return EM_TRUE;
+    }
+
+    if (key == PHYS_KEY_NONE) return EM_FALSE;
 
     int bound = is_bound_game_key(key);
     if (bound) {
@@ -202,6 +220,15 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
             if (window.pnbOnPhysicalKeyboard) window.pnbOnPhysicalKeyboard();
         });
         /* clang-format on */
+    }
+
+    if (!e->repeat) {
+        raw_input_push_key(&wasm_raw_buf, key);
+    } else if (key == PHYS_KEY_BACKSPACE) {
+        wasm_raw_buf.backspace_pressed = 1;
+    }
+    if (!e->ctrlKey && !e->metaKey && !e->altKey) {
+        raw_input_push_utf8(&wasm_raw_buf, e->key);
     }
 
     wasm_phys_down[key] = 1;
@@ -247,6 +274,7 @@ static void clear_focus_state(void)
     memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
     memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
     pointer_buffer_reset(&wasm_pointer_buf);
+    raw_input_clear(&wasm_raw_buf);
     app_on_focus_lost(&app_context);
 }
 
@@ -524,8 +552,10 @@ static int poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
     return count;
 }
 
-static void
-poll_wasm_input(KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, void* user_data)
+static void poll_wasm_input(
+    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, RawInputState* raw_input,
+    void* user_data
+)
 {
     (void)user_data;
     unsigned char effective_phys[PHYS_KEY_COUNT];
@@ -591,6 +621,10 @@ poll_wasm_input(KeyStates* key_states, PointerState* pointer_state, InputRouter*
     }
 
     pointer_update(pointer_state, &wasm_pointer_buf, last_fb_width, last_fb_height);
+    if (raw_input != NULL) {
+        *raw_input = wasm_raw_buf;
+    }
+    raw_input_clear(&wasm_raw_buf);
 }
 
 static void wasm_frame(void)

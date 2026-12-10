@@ -1,6 +1,7 @@
 #include "kit_atlas.h"
 
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -33,6 +34,12 @@ int kit_parse_hex_color(const char* hex, KitColor* out_color)
     return 1;
 }
 
+void kit_format_hex_color(KitColor color, char out[8])
+{
+    if (!out) return;
+    snprintf(out, 8u, "#%02x%02x%02x", (unsigned int)color.r, (unsigned int)color.g, (unsigned int)color.b);
+}
+
 static int str_eq_ci(const char* a, const char* b)
 {
     if (!a || !b) return 0;
@@ -52,16 +59,31 @@ KitPattern kit_parse_pattern(const char* name)
     return KIT_PATTERN_SOLID;
 }
 
+const char* kit_pattern_name(KitPattern pattern)
+{
+    switch (pattern) {
+    case KIT_PATTERN_PINSTRIPE:
+        return "pinstripe";
+    case KIT_PATTERN_HOOPS:
+        return "hoops";
+    case KIT_PATTERN_WIDE_STRIPE:
+        return "wide_stripe";
+    case KIT_PATTERN_SOLID:
+    default:
+        return "solid";
+    }
+}
+
 TeamKit kit_default_for_index(int index)
 {
     // 12 distinct Finnish pesäpallo-inspired palettes (first 8 faithfully match the original 2013 clubs).
     static const TeamKit PALETTES[12] = {
-        // 0: Vankkurit (yellow + royal blue pinstripes)
-        {{240, 240, 30},
+        // 0: Vankkurit (warm yellow + royal blue pinstripes)
+        {{240, 226, 34},
          {22, 72, 154},
          {22, 72, 154},
          {22, 72, 154},
-         {240, 240, 30},
+         {240, 226, 34},
          {248, 248, 248},
          {248, 248, 248},
          KIT_PATTERN_PINSTRIPE,
@@ -106,15 +128,15 @@ TeamKit kit_default_for_index(int index)
          {248, 248, 248},
          KIT_PATTERN_SOLID,
          0},
-        // 5: Kallo (crimson red + white sleeves + black pants)
-        {{193, 26, 26},
-         {24, 24, 24},
-         {248, 248, 248},
-         {20, 20, 20},
-         {20, 20, 20},
-         {44, 44, 44},
-         {248, 248, 248},
-         KIT_PATTERN_SOLID,
+        // 5: Kallo (crimson red + gold pinstripes + black sleeves & pants)
+        {{184, 24, 24},
+         {232, 184, 36},
+         {24, 24, 26},
+         {22, 22, 24},
+         {232, 184, 36},
+         {24, 24, 26},
+         {232, 184, 36},
+         KIT_PATTERN_PINSTRIPE,
          0},
         // 6: Särmä (gold-yellow + dark bronze pinstripes)
         {{234, 204, 40},
@@ -126,17 +148,27 @@ TeamKit kit_default_for_index(int index)
          {248, 248, 248},
          KIT_PATTERN_PINSTRIPE,
          1},
-        // 7: Hippo (vivid cobalt-indigo + white sleeves)
-        {{51, 55, 203},
+        // 7: Hippo (cobalt blue + white sleeves + yellow accents)
+        {{29, 98, 216},
+         {244, 204, 36},
          {248, 248, 248},
+         {29, 98, 216},
+         {244, 204, 36},
          {248, 248, 248},
-         {51, 55, 203},
-         {51, 55, 203},
-         {248, 248, 248},
-         {248, 248, 248},
+         {244, 204, 36},
          KIT_PATTERN_SOLID,
          0},
-        // 8: Kopla (black + gold pinstripes)
+        // 8: Pataässät (jet black + crimson red hoops)
+        {{26, 26, 30},
+         {212, 28, 44},
+         {212, 28, 44},
+         {26, 26, 30},
+         {212, 28, 44},
+         {26, 26, 30},
+         {212, 28, 44},
+         KIT_PATTERN_HOOPS,
+         0},
+        // 9: Kupla (charcoal black + bright gold pinstripes)
         {{28, 28, 30},
          {240, 196, 25},
          {240, 196, 25},
@@ -146,35 +178,25 @@ TeamKit kit_default_for_index(int index)
          {240, 196, 25},
          KIT_PATTERN_PINSTRIPE,
          0},
-        // 9: Pisto (forest green + white wide stripe)
-        {{21, 120, 60},
+        // 10: Keila (vibrant orange + deep navy wide stripe)
+        {{232, 100, 20},
+         {22, 45, 90},
+         {22, 45, 90},
          {248, 248, 248},
+         {232, 100, 20},
+         {232, 100, 20},
          {248, 248, 248},
-         {248, 248, 248},
-         {21, 120, 60},
-         {21, 120, 60},
-         {248, 248, 248},
-         KIT_PATTERN_PINSTRIPE,
-         0},
-        // 10: Tähti (burgundy + warm gold hoops)
-        {{124, 20, 40},
-         {232, 184, 36},
-         {232, 184, 36},
-         {124, 20, 40},
-         {232, 184, 36},
-         {124, 20, 40},
-         {232, 184, 36},
-         KIT_PATTERN_HOOPS,
-         0},
-        // 11: Lento (sky-teal + deep navy)
-        {{24, 136, 184},
-         {16, 42, 84},
-         {16, 42, 84},
-         {16, 42, 84},
-         {24, 136, 184},
-         {248, 248, 248},
-         {16, 42, 84},
          KIT_PATTERN_WIDE_STRIPE,
+         0},
+        // 11: Loimi (forest green + warm gold pinstripes + white sleeves)
+        {{21, 120, 60},
+         {242, 200, 40},
+         {248, 248, 248},
+         {21, 120, 60},
+         {242, 200, 40},
+         {21, 120, 60},
+         {242, 200, 40},
+         KIT_PATTERN_PINSTRIPE,
          0},
     };
     int slot = index % 12;

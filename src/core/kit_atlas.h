@@ -13,11 +13,11 @@
 // Deterministic fallback kit palette for a club index when an XML roster omits <kit>.
 TeamKit kit_default_for_index(int index);
 
-// Parse a "#RRGGBB" (or "RRGGBB") hex color string. Returns 1 on success, 0 on failure.
+// Parse/format a "#RRGGBB" hex color string and kit pattern name.
 int kit_parse_hex_color(const char* hex, KitColor* out_color);
-
-// Parse a kit pattern name ("solid", "pinstripe", "hoops", "wide_stripe"). Defaults to KIT_PATTERN_SOLID.
+void kit_format_hex_color(KitColor color, char out[8]);
 KitPattern kit_parse_pattern(const char* name);
+const char* kit_pattern_name(KitPattern pattern);
 
 // True if two teams' primary jerseys are visually too close and Team 2 should wear an away variant.
 int kit_colors_clash(const TeamKit* a, const TeamKit* b);

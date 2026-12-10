@@ -3,12 +3,9 @@
 
 #include "foundation.h"
 #include "game_setup.h"
-#include "cup.h"
 #include "input_router.h"
+#include "season.h"
 #include "ui_layout.h"
-
-// The menus' layout slots.
-#define SLOT_COUNT 14
 
 #define DEFAULT_TEAM_1 0
 #define DEFAULT_TEAM_2 1
@@ -38,7 +35,9 @@ typedef enum {
     MENU_STAGE_GAME_OVER,
     MENU_STAGE_HOMERUN_CONTEST_1,
     MENU_STAGE_HOMERUN_CONTEST_2,
-    MENU_STAGE_CUP,
+    MENU_STAGE_SEASON,
+    MENU_STAGE_CLUBS,
+    MENU_STAGE_CONTROLS,
     MENU_STAGE_HELP,
     MENU_STAGE_GO_TO_GAME,
     // Special stage for quitting the application
@@ -152,6 +151,30 @@ typedef struct {
     UiScrollState scroll;
 } HelpMenuState;
 
+// State for the keyboard Controls & input reference screen
+typedef struct {
+    int focus_slot;
+    int rebinding_slot; // -1 when navigating, or 0..KEY_BIND_SLOT_COUNT-1 while listening for a key
+    int saved_flash;
+} ControlsMenuState;
+
+// State for the minimal in-game Clubs & Kit Editor
+typedef struct {
+    int selected_club;
+    int active_tab; // 0 = Club & Kit, 1 = Roster (12)
+    int focus_pane; // 0 = club list, 1 = workspace
+    int kit_part; // 0=jersey, 1=stripe, 2=sleeves, 3=pants, 4=panel, 5=helmet
+    int palette_cursor; // 0..17 when navigating palette with keyboard
+    int selected_player; // 0..11 on Roster tab
+    int roster_col; // 0=name, 1=speed, 2=power
+    int editing_target; // 0=none, 1=club name, 2=player name
+    char edit_buf[32];
+    int confirm_delete;
+    int confirm_reset;
+    int saved_flash;
+    UiScrollState club_scroll;
+} ClubsMenuState;
+
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
 typedef struct {
     MenuMode entry_mode; // MENU_ENTRY_INTER_PERIOD, MENU_ENTRY_SUPER_INNING, or MENU_ENTRY_HOMERUN_CONTEST
@@ -177,76 +200,63 @@ typedef struct {
 } HomerunContestState;
 
 typedef enum {
-    CUP_MENU_SCREEN_INITIAL,
-    CUP_MENU_SCREEN_ONGOING,
-    CUP_MENU_SCREEN_NEW_CUP,
-    CUP_MENU_SCREEN_LOAD_CUP,
-    CUP_MENU_SCREEN_VIEW_SCHEDULE,
-    CUP_MENU_SCREEN_VIEW_TREE,
-    CUP_MENU_SCREEN_SAVE_CUP,
-    CUP_MENU_SCREEN_END_CREDITS
-} CupMenuScreen;
+    SEASON_SCREEN_ENTRY = 0,
+    SEASON_SCREEN_SETUP = 1,
+    SEASON_SCREEN_PICK_CLUBS = 2,
+    SEASON_SCREEN_HUB = 3,
+    SEASON_SCREEN_PODIUM = 4,
+    SEASON_SCREEN_LOAD = 5,
+    SEASON_SCREEN_SAVE = 6,
+} SeasonMenuScreen;
 
-typedef enum { NEW_CUP_STAGE_TEAM_SELECTION, NEW_CUP_STAGE_WINS_TO_ADVANCE, NEW_CUP_STAGE_INNINGS } NewCupStage;
-
-typedef struct {
-    float x;
-    float y;
-} TreeCoordinates;
-
-typedef struct {
-    float credits_scroll_x;
-} CreditsMenuState;
-
-typedef struct {
-    int pointer;
-    int rem;
-} CupInitialState;
-
-typedef struct {
-    int pointer;
-    int rem;
-} CupOngoingState;
-
-typedef struct {
-    int pointer;
-    int rem;
-    NewCupStage new_cup_stage;
-    TeamID team_selection;
-    int wins_to_advance;
-    UiScrollState scroll;
-} CupNewState;
-
-typedef struct {
-    int pointer;
-    int rem;
-    int save_failed;
-} CupLoadSaveState;
+typedef enum {
+    SEASON_HUB_TAB_STANDINGS = 0,
+    SEASON_HUB_TAB_SCHEDULE = 1,
+    SEASON_HUB_TAB_PLAYOFFS = 2,
+    SEASON_HUB_TAB_STATS = 3,
+    SEASON_HUB_TAB_COUNT = 4,
+} SeasonHubTab;
 
 typedef struct {
     int exists;
-    TeamID user_team_id;
-    TeamID opponent_team_id;
-    int is_finished;
-    int current_day;
-} SaveSlotInfo;
+    int has_regular_season;
+    SeasonPhase phase;
+    int current_round;
+    int num_regular_rounds;
+    int playoff_step;
+    char user_club_name[40];
+    TeamKit user_club_kit;
+    char champion_name[40];
+} SeasonSaveSlotInfo;
 
 typedef struct {
-    TreeCoordinates tree_coordinates[SLOT_COUNT];
-} CupViewTreeState;
+    SeasonMenuScreen screen;
 
-typedef struct {
-    CupMenuScreen screen;
+    // Entry screen
+    int entry_pointer;
 
-    CupInitialState initial;
-    CupOngoingState ongoing;
-    CupNewState new_cup;
-    CupLoadSaveState load_save;
-    CupViewTreeState view_tree;
-    CreditsMenuState credits_menu;
+    // Setup screen
+    int setup_user_club;
+    SeasonPreset setup_preset;
+    SeasonConfig setup_config;
+    UiScrollState setup_club_scroll;
+    unsigned char picked_clubs[MAX_LOADED_TEAMS];
+    int pick_cursor;
 
-    SaveSlotInfo save_slots[5]; // Cached information about save files
-} CupMenuState;
+    // Tabbed Season Hub
+    SeasonHubTab hub_tab;
+    int schedule_round_view; // Displayed round index (regular 0..N-1)
+    int stats_mode; // 0 = Batters (K+T), 1 = Runners (Tuodut)
+    UiScrollState hub_scroll;
+
+    // Podium / credits
+    float credits_scroll_x;
+
+    // Load / Save slots
+    int slot_pointer;
+    int save_failed;
+    SeasonSaveSlotInfo save_slots[5];
+} SeasonMenuState;
 
 typedef struct MenuData {
     // Game Setup Data
@@ -260,7 +270,9 @@ typedef struct MenuData {
     HutunkeittoState hutunkeitto;
     HomerunContestState homerun1;
     HomerunContestState homerun2;
-    CupMenuState cup_menu;
+    SeasonMenuState season_menu;
+    ClubsMenuState clubs_menu;
+    ControlsMenuState controls_menu;
     HelpMenuState help_menu;
     PeriodSummaryState period_summary;
 } MenuData;

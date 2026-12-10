@@ -3,7 +3,7 @@
 
 #include "rules_state.h"
 #include "session.h"
-#include "cup.h"
+#include "team_data.h"
 
 // Enum to represent the game mode, decoupling game logic from menu specifics.
 typedef GamePeriodMode GameMode;

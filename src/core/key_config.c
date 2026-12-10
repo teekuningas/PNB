@@ -472,11 +472,9 @@ int key_config_parse_string(const char* text, KeyBindings* bindings)
     return bad_lines;
 }
 
-int key_config_load_file(const char* path, KeyBindings* bindings)
+int key_config_load_overlay_file(const char* path, KeyBindings* bindings)
 {
-    if (!bindings) return 0;
-    key_config_set_defaults(bindings);
-    if (!path || path[0] == '\0') return 0;
+    if (!bindings || !path || path[0] == '\0') return 0;
 
     FILE* fp = fopen(path, "r");
     if (!fp) {
@@ -509,6 +507,231 @@ int key_config_load_file(const char* path, KeyBindings* bindings)
 
     fclose(fp);
     return bad_lines;
+}
+
+int key_config_load_file(const char* path, KeyBindings* bindings)
+{
+    if (!bindings) return 0;
+    key_config_set_defaults(bindings);
+    return key_config_load_overlay_file(path, bindings);
+}
+
+static const char* key_config_token(PhysicalKey key)
+{
+    static const char* const KEY_TOKENS[PHYS_KEY_COUNT] = {
+        [PHYS_KEY_NONE] = "",
+        [PHYS_KEY_A] = "A",
+        [PHYS_KEY_B] = "B",
+        [PHYS_KEY_C] = "C",
+        [PHYS_KEY_D] = "D",
+        [PHYS_KEY_E] = "E",
+        [PHYS_KEY_F] = "F",
+        [PHYS_KEY_G] = "G",
+        [PHYS_KEY_H] = "H",
+        [PHYS_KEY_I] = "I",
+        [PHYS_KEY_J] = "J",
+        [PHYS_KEY_K] = "K",
+        [PHYS_KEY_L] = "L",
+        [PHYS_KEY_M] = "M",
+        [PHYS_KEY_N] = "N",
+        [PHYS_KEY_O] = "O",
+        [PHYS_KEY_P] = "P",
+        [PHYS_KEY_Q] = "Q",
+        [PHYS_KEY_R] = "R",
+        [PHYS_KEY_S] = "S",
+        [PHYS_KEY_T] = "T",
+        [PHYS_KEY_U] = "U",
+        [PHYS_KEY_V] = "V",
+        [PHYS_KEY_W] = "W",
+        [PHYS_KEY_X] = "X",
+        [PHYS_KEY_Y] = "Y",
+        [PHYS_KEY_Z] = "Z",
+        [PHYS_KEY_0] = "0",
+        [PHYS_KEY_1] = "1",
+        [PHYS_KEY_2] = "2",
+        [PHYS_KEY_3] = "3",
+        [PHYS_KEY_4] = "4",
+        [PHYS_KEY_5] = "5",
+        [PHYS_KEY_6] = "6",
+        [PHYS_KEY_7] = "7",
+        [PHYS_KEY_8] = "8",
+        [PHYS_KEY_9] = "9",
+        [PHYS_KEY_UP] = "Up",
+        [PHYS_KEY_DOWN] = "Down",
+        [PHYS_KEY_LEFT] = "Left",
+        [PHYS_KEY_RIGHT] = "Right",
+        [PHYS_KEY_ENTER] = "Enter",
+        [PHYS_KEY_SPACE] = "Space",
+        [PHYS_KEY_TAB] = "Tab",
+        [PHYS_KEY_BACKSPACE] = "Backspace",
+        [PHYS_KEY_ESCAPE] = "Escape",
+        [PHYS_KEY_LEFT_SHIFT] = "LeftShift",
+        [PHYS_KEY_RIGHT_SHIFT] = "RightShift",
+        [PHYS_KEY_LEFT_CTRL] = "LeftCtrl",
+        [PHYS_KEY_RIGHT_CTRL] = "RightCtrl",
+        [PHYS_KEY_LEFT_ALT] = "LeftAlt",
+        [PHYS_KEY_RIGHT_ALT] = "RightAlt",
+        [PHYS_KEY_COMMA] = "Comma",
+        [PHYS_KEY_PERIOD] = "Period",
+        [PHYS_KEY_SLASH] = "Slash",
+        [PHYS_KEY_SEMICOLON] = "Semicolon",
+        [PHYS_KEY_APOSTROPHE] = "Apostrophe",
+        [PHYS_KEY_MINUS] = "Minus",
+        [PHYS_KEY_EQUAL] = "Equal",
+        [PHYS_KEY_LEFT_BRACKET] = "LeftBracket",
+        [PHYS_KEY_RIGHT_BRACKET] = "RightBracket",
+        [PHYS_KEY_BACKSLASH] = "Backslash",
+        [PHYS_KEY_GRAVE] = "Grave",
+        [PHYS_KEY_F1] = "F1",
+        [PHYS_KEY_F2] = "F2",
+        [PHYS_KEY_F3] = "F3",
+        [PHYS_KEY_F4] = "F4",
+        [PHYS_KEY_F5] = "F5",
+        [PHYS_KEY_F6] = "F6",
+        [PHYS_KEY_F7] = "F7",
+        [PHYS_KEY_F8] = "F8",
+        [PHYS_KEY_F9] = "F9",
+        [PHYS_KEY_F10] = "F10",
+        [PHYS_KEY_F11] = "F11",
+        [PHYS_KEY_F12] = "F12",
+    };
+    if (key <= PHYS_KEY_NONE || key >= PHYS_KEY_COUNT) return "";
+    return KEY_TOKENS[key] ? KEY_TOKENS[key] : "";
+}
+
+int key_config_save_file(const char* path, const KeyBindings* bindings)
+{
+    if (!path || path[0] == '\0' || !bindings) return -1;
+
+    FILE* fp = fopen(path, "w");
+    if (!fp) return -1;
+
+    fprintf(fp, "# PNB keyboard bindings (saved by Controls menu)\n\n");
+    for (int p = 0; p < HUMAN_PAD_COUNT; p++) {
+        const PadBindings* b = &bindings->pads[p];
+        fprintf(fp, "[player%d]\n", p + 1);
+        fprintf(fp, "up = %s\n", key_config_token(b->up));
+        fprintf(fp, "down = %s\n", key_config_token(b->down));
+        fprintf(fp, "left = %s\n", key_config_token(b->left));
+        fprintf(fp, "right = %s\n", key_config_token(b->right));
+        fprintf(fp, "action = %s\n", key_config_token(b->action));
+        fprintf(fp, "second_action = %s\n", key_config_token(b->second_action));
+        fprintf(fp, "strafe_left = %s\n", key_config_token(b->strafe_left));
+        fprintf(fp, "strafe_right = %s\n\n", key_config_token(b->strafe_right));
+    }
+    fprintf(fp, "[global]\n");
+    fprintf(fp, "pause = %s\n", key_config_token(bindings->pause));
+
+    int had_err = ferror(fp);
+    if (fclose(fp) != 0 || had_err) return -1;
+    return 0;
+}
+
+static PhysicalKey* slot_ptr(KeyBindings* bindings, KeyBindSlot slot)
+{
+    if (!bindings) return NULL;
+    switch (slot) {
+    case KEY_BIND_P1_UP:
+        return &bindings->pads[0].up;
+    case KEY_BIND_P1_DOWN:
+        return &bindings->pads[0].down;
+    case KEY_BIND_P1_LEFT:
+        return &bindings->pads[0].left;
+    case KEY_BIND_P1_RIGHT:
+        return &bindings->pads[0].right;
+    case KEY_BIND_P1_ACTION:
+        return &bindings->pads[0].action;
+    case KEY_BIND_P1_SECOND_ACTION:
+        return &bindings->pads[0].second_action;
+    case KEY_BIND_P1_STRAFE_LEFT:
+        return &bindings->pads[0].strafe_left;
+    case KEY_BIND_P1_STRAFE_RIGHT:
+        return &bindings->pads[0].strafe_right;
+    case KEY_BIND_P2_UP:
+        return &bindings->pads[1].up;
+    case KEY_BIND_P2_DOWN:
+        return &bindings->pads[1].down;
+    case KEY_BIND_P2_LEFT:
+        return &bindings->pads[1].left;
+    case KEY_BIND_P2_RIGHT:
+        return &bindings->pads[1].right;
+    case KEY_BIND_P2_ACTION:
+        return &bindings->pads[1].action;
+    case KEY_BIND_P2_SECOND_ACTION:
+        return &bindings->pads[1].second_action;
+    case KEY_BIND_P2_STRAFE_LEFT:
+        return &bindings->pads[1].strafe_left;
+    case KEY_BIND_P2_STRAFE_RIGHT:
+        return &bindings->pads[1].strafe_right;
+    case KEY_BIND_PAUSE:
+        return &bindings->pause;
+    case KEY_BIND_SLOT_COUNT:
+        break;
+    }
+    return NULL;
+}
+
+PhysicalKey key_config_get_slot(const KeyBindings* bindings, KeyBindSlot slot)
+{
+    if (!bindings) return PHYS_KEY_NONE;
+    switch (slot) {
+    case KEY_BIND_P1_UP:
+        return bindings->pads[0].up;
+    case KEY_BIND_P1_DOWN:
+        return bindings->pads[0].down;
+    case KEY_BIND_P1_LEFT:
+        return bindings->pads[0].left;
+    case KEY_BIND_P1_RIGHT:
+        return bindings->pads[0].right;
+    case KEY_BIND_P1_ACTION:
+        return bindings->pads[0].action;
+    case KEY_BIND_P1_SECOND_ACTION:
+        return bindings->pads[0].second_action;
+    case KEY_BIND_P1_STRAFE_LEFT:
+        return bindings->pads[0].strafe_left;
+    case KEY_BIND_P1_STRAFE_RIGHT:
+        return bindings->pads[0].strafe_right;
+    case KEY_BIND_P2_UP:
+        return bindings->pads[1].up;
+    case KEY_BIND_P2_DOWN:
+        return bindings->pads[1].down;
+    case KEY_BIND_P2_LEFT:
+        return bindings->pads[1].left;
+    case KEY_BIND_P2_RIGHT:
+        return bindings->pads[1].right;
+    case KEY_BIND_P2_ACTION:
+        return bindings->pads[1].action;
+    case KEY_BIND_P2_SECOND_ACTION:
+        return bindings->pads[1].second_action;
+    case KEY_BIND_P2_STRAFE_LEFT:
+        return bindings->pads[1].strafe_left;
+    case KEY_BIND_P2_STRAFE_RIGHT:
+        return bindings->pads[1].strafe_right;
+    case KEY_BIND_PAUSE:
+        return bindings->pause;
+    case KEY_BIND_SLOT_COUNT:
+        break;
+    }
+    return PHYS_KEY_NONE;
+}
+
+void key_config_rebind_slot(KeyBindings* bindings, KeyBindSlot slot, PhysicalKey new_key)
+{
+    if (!bindings || new_key <= PHYS_KEY_NONE || new_key >= PHYS_KEY_COUNT) return;
+    PhysicalKey* target = slot_ptr(bindings, slot);
+    if (!target) return;
+    PhysicalKey old_key = *target;
+    if (old_key == new_key) return;
+
+    // If another slot already holds `new_key`, swap keys so no action is left unbound.
+    for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
+        if ((KeyBindSlot)s == slot) continue;
+        PhysicalKey* other = slot_ptr(bindings, (KeyBindSlot)s);
+        if (other && *other == new_key) {
+            *other = old_key;
+        }
+    }
+    *target = new_key;
 }
 
 const char* key_config_key_label(PhysicalKey key, Language lang)
@@ -551,6 +774,24 @@ void key_config_load_active(const char* path)
     if (bad_lines > 0) {
         printf("Warning: ignored %d unrecognized line(s) in %s.\n", bad_lines, path);
     }
+}
+
+void key_config_load_active_with_user_file(const char* base_path, const char* user_path)
+{
+    key_config_load_active(base_path);
+    if (user_path && user_path[0] != '\0') {
+        int bad_lines = key_config_load_overlay_file(user_path, &active_bindings);
+        if (bad_lines > 0) {
+            printf("Warning: ignored %d unrecognized line(s) in %s.\n", bad_lines, user_path);
+        }
+    }
+}
+
+void key_config_set_active(const KeyBindings* bindings)
+{
+    if (!bindings) return;
+    active_bindings = *bindings;
+    active_initialized = 1;
 }
 
 const KeyBindings* key_config_get_active(void)

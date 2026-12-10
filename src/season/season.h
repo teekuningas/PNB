@@ -1,0 +1,212 @@
+#ifndef SEASON_H
+#define SEASON_H
+
+// Pure, GL-free unified competition engine supporting both Superpesis Season (regular season
+// with 3-2-1-0 points, official tie-breakers, authentic semifinal re-seeding, bronze match, and
+// lyödyt/tuodut stats) and fast Playoffs-only knockout brackets (2, 4, or 8 clubs).
+// Snapshots participating clubs inside the Season and its XML save file so editing clubs in the
+// catalog never corrupts an ongoing competition.
+
+#include "team_data.h"
+#include "tick_outputs.h"
+
+#define SEASON_MAX_CLUBS 32
+#define SEASON_MAX_PLAYERS (PLAYERS_IN_TEAM + JOKER_COUNT)
+#define SEASON_MAX_PLAYOFF_SERIES 8
+#define SEASON_MAX_SERIES_GAMES 5
+#define SEASON_MAX_DAY_MATCHES (SEASON_MAX_CLUBS / 2)
+
+// Fixed named slots in Season.series[SEASON_MAX_PLAYOFF_SERIES]
+enum {
+    SEASON_SERIES_QF0 = 0,
+    SEASON_SERIES_QF1 = 1,
+    SEASON_SERIES_QF2 = 2,
+    SEASON_SERIES_QF3 = 3,
+    SEASON_SERIES_SF0 = 4,
+    SEASON_SERIES_SF1 = 5,
+    SEASON_SERIES_BRONZE = 6,
+    SEASON_SERIES_FINAL = 7,
+};
+
+typedef enum {
+    SEASON_PRESET_BALANCED = 0, // Default: 1x regular season, Top 4 playoffs, Bo3 (2 wins), 2 inn
+    SEASON_PRESET_MINIMAL = 1, // Fast: 1x regular season, Top 4 playoffs, Bo1 (1 win), 1 inn
+    SEASON_PRESET_SUPERPESIS = 2, // Authentic: 2x regular season, Top 8 playoffs, Bo5 (3 wins), 4 inn
+    SEASON_PRESET_PLAYOFFS = 3, // Knockout-only: no regular season, 8 (or 4/2) clubs, Bo3, 2 inn
+    SEASON_PRESET_CUSTOM = 4,
+} SeasonPreset;
+
+typedef enum {
+    SEASON_PHASE_REGULAR = 0,
+    SEASON_PHASE_PLAYOFFS = 1,
+    SEASON_PHASE_FINISHED = 2,
+} SeasonPhase;
+
+typedef enum {
+    SEASON_DECIDED_REGULATION = 0, // 2-0 or 1-0 in periods (3 pts / 0 pts)
+    SEASON_DECIDED_SUPER = 1, // 2-1s super inning (2 pts / 1 pt)
+    SEASON_DECIDED_CONTEST = 2, // 2-1k home-run contest (2 pts / 1 pt)
+} SeasonDecidedIn;
+
+typedef struct {
+    int has_regular_season; // 1 = Season + Playoffs, 0 = Playoffs-only knockout
+    int rounds_multiplier; // 1 (single) or 2 (double round-robin)
+    int playoff_teams; // 2, 4, or 8
+    int wins_to_advance; // 1 (Bo1), 2 (Bo3), or 3 (Bo5)
+    int innings_per_period; // 1, 2, or 4
+} SeasonConfig;
+
+typedef struct {
+    int club_a; // Index into Season.clubs (home), or -1 if bye/TBD
+    int club_b; // Index into Season.clubs (away), or -1 if bye/TBD
+    int played; // 0 = upcoming, 1 = finished
+    int p0_runs[2];
+    int p1_runs[2];
+    int super_runs[2];
+    int contest_runs[2];
+    int periods_won[2]; // Regulation+extra period tally (2-0, 1-0, 2-1, 0-2, 0-1, 1-2)
+    int winner; // 0 (club_a) or 1 (club_b), -1 if unplayed
+    SeasonDecidedIn decided_in;
+} SeasonMatch;
+
+typedef struct {
+    int p0_runs[2];
+    int p1_runs[2];
+    int super_runs[2];
+    int contest_runs[2];
+    int winner; // 0 or 1
+    SeasonDecidedIn decided_in;
+} SeasonMatchResult;
+
+typedef struct {
+    int active; // 1 if this series exists in the current bracket
+    int club_a; // Higher-seeded club index (or -1 while TBD)
+    int club_b; // Lower-seeded club index (or -1 while TBD)
+    int seed_a; // 1-based seed (0 if unseeded)
+    int seed_b; // 1-based seed (0 if unseeded)
+    int wins_needed; // wins_to_advance for QF/SF/Final; 1 for Bronze match
+    int wins_a;
+    int wins_b;
+    int winner_club; // club index or -1
+    int loser_club; // club index or -1
+    int num_games; // games played so far in this series (0..SEASON_MAX_SERIES_GAMES)
+    SeasonMatch games[SEASON_MAX_SERIES_GAMES];
+} PlayoffSeries;
+
+typedef struct {
+    int kunnarit; // K (runs of honor)
+    int tavalliset; // T (regular runs driven in)
+    int tuodut; // Runs scored
+    int matches;
+} SeasonPlayerStat;
+
+typedef struct {
+    int club_index;
+    int played; // O
+    int wins; // V
+    int losses; // H
+    int wins_3p; // 3p
+    int wins_2p; // 2p
+    int losses_1p; // 1p
+    int losses_0p; // 0p
+    int periods_for;
+    int periods_against;
+    int runs_for; // Regulation periods 0+1 runs scored
+    int runs_against; // Regulation periods 0+1 runs conceded
+    int points; // P
+} SeasonStandingRow;
+
+typedef struct {
+    int is_playoff; // 0 = regular season match, 1 = playoff series game
+    int index; // regular match flat index OR series slot (0..7)
+    int club_a;
+    int club_b;
+    int seed_a;
+    int seed_b;
+    int wins_a;
+    int wins_b;
+    int wins_needed;
+} SeasonScheduledSlot;
+
+typedef struct {
+    int club_index;
+    int player_index;
+    int kunnarit;
+    int tavalliset;
+    int tuodut;
+    int matches;
+} SeasonLeaderboardEntry;
+
+typedef struct _Season {
+    SeasonConfig config;
+    int num_clubs;
+    int user_club; // Index into Season.clubs
+    TeamData* clubs; // Deep-copied club snapshots [0..num_clubs-1]
+
+    SeasonPhase phase;
+    int current_round; // 0..num_regular_rounds-1 while in regular season
+    int num_regular_rounds;
+    int games_per_round;
+    SeasonMatch* regular_matches; // [num_regular_rounds * games_per_round]
+
+    int playoff_seeds[8]; // 1..playoff_teams club indices (-1 before playoffs start)
+    PlayoffSeries series[SEASON_MAX_PLAYOFF_SERIES];
+    int playoff_round_step; // Current playoff stage index: 0=QF, 1=SF, 2=Finals+Bronze
+
+    int gold_club;
+    int silver_club;
+    int bronze_club;
+
+    SeasonPlayerStat stats[SEASON_MAX_CLUBS][SEASON_MAX_PLAYERS];
+} Season;
+
+// Build a validated preset configuration adapted to `available_clubs`.
+SeasonConfig season_config_for_preset(SeasonPreset preset, int available_clubs);
+
+// Create a new Season or Playoffs-only competition, snapshotting the selected clubs.
+// `selected_indices`: array of `num_selected` indices into `catalog`. If NULL, uses all clubs (up to SEASON_MAX_CLUBS).
+// `user_selected_pos`: index into `selected_indices` (0..num_selected-1) identifying the user's club.
+Season* season_create(
+    const SeasonConfig* config, const TeamData* catalog, int catalog_count, const int* selected_indices,
+    int num_selected, int user_selected_pos, unsigned int* rng_seed
+);
+
+void season_destroy(Season* season);
+
+int season_is_finished(const Season* season);
+
+// Compute regular-season standings sorted by official Superpesis tie-breakers:
+// P -> 3p -> period diff -> regulation run diff -> runs scored -> head-to-head -> club index.
+void season_compute_standings(const Season* season, SeasonStandingRow* out_rows);
+
+// List all unplayed matches scheduled for the current matchday (regular round or active playoff stage).
+int season_get_todays_matches(const Season* season, SeasonScheduledSlot* out_slots, int max_out);
+
+// Locate the user's unplayed match for today, if any. Returns 1 if found, 0 otherwise.
+int season_find_user_match_today(const Season* season, SeasonScheduledSlot* out_slot);
+
+// Record a completed match result (real played or simulated) and accumulate player stats.
+void season_record_match(
+    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result,
+    const MatchPlayerStats* player_stats
+);
+
+// Simulate all remaining unplayed matches of today (realistic period scores + player stats) and advance.
+void season_finish_day(Season* season, unsigned int* rng_seed);
+
+// Convert a real played match's GameConclusion into a SeasonMatchResult.
+// Set `swap_sides = 1` when slot club_a was match team2 and club_b was match team1.
+SeasonMatchResult season_result_from_conclusion(const GameConclusion* conclusion, int swap_sides);
+
+// Top batters (sorted by K+T desc, then K desc) and top runners (sorted by Tuodut desc).
+int season_get_top_batters(const Season* season, SeasonLeaderboardEntry* out, int max_out);
+int season_get_top_runners(const Season* season, SeasonLeaderboardEntry* out, int max_out);
+
+// Self-contained XML save/load (includes snapshotted club rosters & kits, schedule, playoffs, and stats).
+int season_save(const Season* season, const char* filename);
+Season* season_load(const char* filename);
+
+// Pure team rating helper (shared with UI scout cards & AI match simulation).
+void season_team_stat_averages(const TeamData* team, float* out_avg_speed, float* out_avg_power);
+
+#endif /* SEASON_H */

@@ -9,6 +9,7 @@
 #include "key_config.h"
 #include "loadobj.h"
 #include "platform.h"
+#include "raw_input.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,7 +86,11 @@ int test_platform_save_path_bounds(void)
     ASSERT_EQ(1, platform_get_save_path(buf, 4, 0), "undersized buffer rejected cleanly");
 
     ASSERT_EQ(0, platform_get_save_path(buf, sizeof(buf), 2), "normal buffer succeeds");
-    ASSERT(strstr(buf, "cup_2.xml") != NULL, "save path names slot file");
+    ASSERT(strstr(buf, "season_2.xml") != NULL, "save path names season slot file");
+
+    ASSERT_EQ(1, platform_get_controls_path(NULL, sizeof(buf)), "NULL controls path buffer rejected");
+    ASSERT_EQ(0, platform_get_controls_path(buf, sizeof(buf)), "controls path succeeds");
+    ASSERT(strstr(buf, "controls.cfg") != NULL, "controls path names controls.cfg in user dir");
 
     ASSERT_EQ(1, platform_get_debug_log_path(NULL, sizeof(buf)), "NULL debug log buffer rejected");
     ASSERT_EQ(1, platform_get_debug_log_path(buf, 0), "zero-length debug log buffer rejected");
@@ -571,5 +576,53 @@ int test_kit_atlas_parsing_clash_and_uv_islands(void)
 
 #undef SAMPLE_PX
     free(rgba);
+
+    // Format hex color & pattern name round-trip helpers used by Clubs Editor / XML writer.
+    char hex[8];
+    kit_format_hex_color((KitColor){0x1A, 0x05, 0xFF}, hex);
+    ASSERT_STR_EQ("#1a05ff", hex, "kit_format_hex_color formats lowercase #rrggbb");
+    ASSERT_STR_EQ("pinstripe", kit_pattern_name(KIT_PATTERN_PINSTRIPE), "pinstripe pattern name");
+    ASSERT_STR_EQ("hoops", kit_pattern_name(KIT_PATTERN_HOOPS), "hoops pattern name");
+    ASSERT_STR_EQ("wide_stripe", kit_pattern_name(KIT_PATTERN_WIDE_STRIPE), "wide_stripe pattern name");
+    ASSERT_STR_EQ("solid", kit_pattern_name(KIT_PATTERN_SOLID), "solid pattern name");
+
+    return TEST_PASSED;
+}
+
+int test_raw_input_utf8_text_editing_and_xml_filtering(void)
+{
+    RawInputState raw;
+    raw_input_clear(&raw);
+
+    char buf[64] = "Pata";
+    // Append Nordic UTF-8 'ä' (0xE4), 's', XML '<' (must be rejected), and 'ä' again.
+    raw_input_push_codepoint(&raw, 0x00E4u);
+    raw_input_push_codepoint(&raw, 's');
+    raw_input_push_codepoint(&raw, '<');
+    raw_input_push_codepoint(&raw, '>');
+    raw_input_push_codepoint(&raw, 0x00E4u);
+    ASSERT_EQ(1, raw_input_edit_text(buf, sizeof(buf), 18, &raw), "text modified");
+    ASSERT_STR_EQ("Pataäsä", buf, "Nordic UTF-8 appended and XML delimiters filtered");
+
+    // Backspace deletes the full 2-byte UTF-8 'ä' cleanly (not half a byte sequence!).
+    raw_input_clear(&raw);
+    raw_input_push_key(&raw, PHYS_KEY_BACKSPACE);
+    ASSERT_EQ(1, raw_input_edit_text(buf, sizeof(buf), 18, &raw), "backspace modifies text");
+    ASSERT_STR_EQ("Pataäs", buf, "UTF-8 backspace removes whole multibyte codepoint");
+
+    // Respect max_codepoints limit.
+    raw_input_clear(&raw);
+    raw_input_push_codepoint(&raw, 'X');
+    raw_input_push_codepoint(&raw, 'Y');
+    ASSERT_EQ(0, raw_input_edit_text(buf, sizeof(buf), 6, &raw), "max_codepoints cap prevents overflow");
+    ASSERT_STR_EQ("Pataäs", buf, "buffer unchanged when at max_codepoints");
+
+    // WASM DOM e->key UTF-8 string helper pushes single multibyte Nordic character cleanly and ignores key names.
+    raw_input_clear(&raw);
+    raw_input_push_utf8(&raw, "Enter"); // multi-char key name -> ignored
+    raw_input_push_utf8(&raw, "Ö"); // single 2-byte UTF-8 codepoint -> accepted
+    ASSERT_EQ(1, raw_input_edit_text(buf, sizeof(buf), 18, &raw), "raw_input_push_utf8 appends Ö");
+    ASSERT_STR_EQ("PataäsÖ", buf, "DOM UTF-8 helper appends single Nordic character and ignores key names");
+
     return TEST_PASSED;
 }

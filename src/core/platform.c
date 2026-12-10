@@ -128,11 +128,11 @@ int platform_get_save_path(char* result, size_t max_len, int slot)
     }
 
     snprintf_result = snprintf(
-        result, max_len, "%s%sAppData%sLocal%sPNB%ssaves%scup_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR,
+        result, max_len, "%s%sAppData%sLocal%sPNB%ssaves%sseason_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR,
         SEPARATOR, SEPARATOR, slot
     );
 #elif defined(__EMSCRIPTEN__)
-    snprintf_result = snprintf(result, max_len, "/saves/cup_%d.xml", slot);
+    snprintf_result = snprintf(result, max_len, "/saves/season_%d.xml", slot);
 #else
     char* homedir = getenv("HOME");
     if (homedir == NULL) {
@@ -141,7 +141,7 @@ int platform_get_save_path(char* result, size_t max_len, int slot)
     }
 
     snprintf_result =
-        snprintf(result, max_len, "%s%s.pnb%ssaves%scup_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR, slot);
+        snprintf(result, max_len, "%s%s.pnb%ssaves%sseason_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR, slot);
 #endif
 
     if (snprintf_result < 0 || (size_t)snprintf_result >= max_len) {
@@ -206,6 +206,60 @@ int platform_get_teams_dir(char* result, size_t max_len)
     char* homedir = getenv("HOME");
     if (homedir == NULL) return 1;
     n = snprintf(result, max_len, "%s%s.pnb%steams", homedir, SEPARATOR, SEPARATOR);
+#endif
+    if (n < 0 || (size_t)n >= max_len) {
+        return 1;
+    }
+    return 0;
+}
+
+int platform_ensure_teams_dir(void)
+{
+    if (platform_ensure_save_dir() != 0) {
+        return 1;
+    }
+    char teams_dir[PATH_MAX_LENGTH];
+    if (platform_get_teams_dir(teams_dir, sizeof(teams_dir)) != 0) {
+        return 1;
+    }
+#ifdef _WIN32
+    if (!CreateDirectory(teams_dir, NULL)) {
+        DWORD err = GetLastError();
+        if (err != ERROR_ALREADY_EXISTS) {
+            fprintf(stderr, "Failed to create teams directory %s: %lu\n", teams_dir, err);
+            return 1;
+        }
+    }
+#else
+    if (mkdir(teams_dir, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
+        if (errno != EEXIST) {
+            fprintf(stderr, "Failed to create teams directory %s: %s\n", teams_dir, strerror(errno));
+            return 1;
+        }
+    }
+#endif
+    return 0;
+}
+
+int platform_get_controls_path(char* result, size_t max_len)
+{
+    if (result == NULL || max_len == 0) {
+        return 1;
+    }
+
+    int n;
+#ifdef _WIN32
+    char* homedir = getenv("USERPROFILE");
+    if (homedir == NULL) return 1;
+    n = snprintf(
+        result, max_len, "%s%sAppData%sLocal%sPNB%scontrols.cfg", homedir, SEPARATOR, SEPARATOR, SEPARATOR, SEPARATOR
+    );
+#elif defined(__EMSCRIPTEN__)
+    n = snprintf(result, max_len, "/saves/controls.cfg");
+#else
+    char* homedir = getenv("HOME");
+    if (homedir == NULL) return 1;
+    n = snprintf(result, max_len, "%s%s.pnb%scontrols.cfg", homedir, SEPARATOR, SEPARATOR);
 #endif
     if (n < 0 || (size_t)n >= max_len) {
         return 1;

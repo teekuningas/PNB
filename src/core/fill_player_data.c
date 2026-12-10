@@ -43,7 +43,7 @@ static int parse_stat_value(const char* raw, int* out_val)
     return 1;
 }
 
-static void free_team(TeamData* team_data)
+void team_data_free_single(TeamData* team_data)
 {
     if (team_data == NULL) return;
     for (int i = 0; i < team_data->num_players; i++) {
@@ -60,7 +60,7 @@ static void free_team_array(TeamData* teams, int count)
 {
     if (teams == NULL) return;
     for (int i = 0; i < count; i++) {
-        free_team(&teams[i]);
+        team_data_free_single(&teams[i]);
     }
     free(teams);
 }
@@ -68,6 +68,13 @@ static void free_team_array(TeamData* teams, int count)
 int clean_player_data(StateInfo* stateInfo)
 {
     if (stateInfo == NULL) return 0;
+    if (stateInfo->using_season_teams) {
+        stateInfo->team_data = stateInfo->catalog_teams;
+        stateInfo->num_teams = stateInfo->catalog_num_teams;
+        stateInfo->catalog_teams = NULL;
+        stateInfo->catalog_num_teams = 0;
+        stateInfo->using_season_teams = 0;
+    }
     free_team_array(stateInfo->team_data, stateInfo->num_teams);
     stateInfo->team_data = NULL;
     stateInfo->num_teams = 0;
@@ -102,8 +109,9 @@ static TeamKit parse_team_kit(const XmlNode* team_node, int fallback_index)
     return kit;
 }
 
-static int parse_team_node(const XmlNode* team_node, int fallback_index, int is_custom, TeamData* out_team)
+int team_data_parse_xml_node(const XmlNode* team_node, int fallback_index, int is_custom, TeamData* out_team)
 {
+    if (!team_node || !out_team) return -1;
     memset(out_team, 0, sizeof(*out_team));
     const char* team_id = xml_attr(team_node, "id");
     const char* team_name = xml_child_text(team_node, "team_name");
@@ -123,7 +131,7 @@ static int parse_team_node(const XmlNode* team_node, int fallback_index, int is_
     out_team->is_custom = is_custom;
     out_team->players = (PlayerData*)calloc((size_t)num_players, sizeof(PlayerData));
     if (out_team->id == NULL || out_team->name == NULL || out_team->players == NULL) {
-        free_team(out_team);
+        team_data_free_single(out_team);
         return -1;
     }
     out_team->num_players = num_players;
@@ -140,14 +148,14 @@ static int parse_team_node(const XmlNode* team_node, int fallback_index, int is_
         int power = 0;
         if (player_id == NULL || player_id[0] == '\0' || player_name == NULL || player_name[0] == '\0' ||
             !parse_stat_value(speed_str, &speed) || !parse_stat_value(power_str, &power)) {
-            free_team(out_team);
+            team_data_free_single(out_team);
             return -1;
         }
 
         out_team->players[player_index].id = dup_string(player_id);
         out_team->players[player_index].name = dup_string(player_name);
         if (out_team->players[player_index].id == NULL || out_team->players[player_index].name == NULL) {
-            free_team(out_team);
+            team_data_free_single(out_team);
             return -1;
         }
         out_team->players[player_index].speed = clamp_stat(speed);
@@ -201,7 +209,7 @@ static int load_teams_from_xml(const char* filename, int is_custom, TeamData** o
     int loaded = 0;
     for (const XmlNode* team_node = xml_find_child(root, "team"); team_node != NULL;
          team_node = xml_next_sibling(team_node, "team")) {
-        if (parse_team_node(team_node, loaded, is_custom, &teams[loaded]) != 0) {
+        if (team_data_parse_xml_node(team_node, loaded, is_custom, &teams[loaded]) != 0) {
             printf("Failed to read team data in %s\n", filename);
             free_team_array(teams, loaded);
             xml_free(root);
@@ -245,7 +253,7 @@ static void catalog_remove_id(TeamData* catalog, int* count, const char* id)
 {
     int idx = find_team_by_id(catalog, *count, id);
     if (idx < 0) return;
-    free_team(&catalog[idx]);
+    team_data_free_single(&catalog[idx]);
     for (int i = idx; i + 1 < *count; i++) {
         catalog[i] = catalog[i + 1];
     }
@@ -257,7 +265,7 @@ static void catalog_upsert(TeamData* catalog, int* count, TeamData* incoming)
 {
     int existing = find_team_by_id(catalog, *count, incoming->id);
     if (existing >= 0) {
-        free_team(&catalog[existing]);
+        team_data_free_single(&catalog[existing]);
         catalog[existing] = *incoming;
         memset(incoming, 0, sizeof(*incoming));
     } else if (*count < MAX_LOADED_TEAMS) {
@@ -265,7 +273,7 @@ static void catalog_upsert(TeamData* catalog, int* count, TeamData* incoming)
         (*count)++;
         memset(incoming, 0, sizeof(*incoming));
     } else {
-        free_team(incoming);
+        team_data_free_single(incoming);
     }
 }
 
@@ -273,7 +281,7 @@ static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* co
 {
     if (strcmp(root->tag, "team") == 0) {
         TeamData parsed;
-        if (parse_team_node(root, *count, 1, &parsed) == 0) {
+        if (team_data_parse_xml_node(root, *count, 1, &parsed) == 0) {
             catalog_upsert(catalog, count, &parsed);
         }
         return;
@@ -291,7 +299,7 @@ static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* co
     for (const XmlNode* team_node = xml_find_child(root, "team"); team_node != NULL;
          team_node = xml_next_sibling(team_node, "team")) {
         TeamData parsed;
-        if (parse_team_node(team_node, *count, 1, &parsed) == 0) {
+        if (team_data_parse_xml_node(team_node, *count, 1, &parsed) == 0) {
             catalog_upsert(catalog, count, &parsed);
         }
     }
@@ -333,7 +341,7 @@ int fill_player_data_with_user_dir(StateInfo* stateInfo, const char* base_filena
                     int replaced_count = 0;
                     if (load_teams_from_xml(override_path, 1, &replaced, &replaced_count) == 0 && replaced_count >= 1) {
                         for (int i = 0; i < count; i++)
-                            free_team(&catalog[i]);
+                            team_data_free_single(&catalog[i]);
                         memset(catalog, 0, sizeof(TeamData) * MAX_LOADED_TEAMS);
                         memcpy(catalog, replaced, sizeof(TeamData) * (size_t)replaced_count);
                         free(replaced);
@@ -378,4 +386,242 @@ int fill_player_data_with_user_dir(StateInfo* stateInfo, const char* base_filena
     stateInfo->team_data = final_teams;
     stateInfo->num_teams = count;
     return 0;
+}
+
+static void write_xml_escaped(FILE* fp, const char* s)
+{
+    if (!fp || !s) return;
+    for (const char* p = s; *p != '\0'; p++) {
+        switch (*p) {
+        case '&':
+            fputs("&amp;", fp);
+            break;
+        case '<':
+            fputs("&lt;", fp);
+            break;
+        case '>':
+            fputs("&gt;", fp);
+            break;
+        case '"':
+            fputs("&quot;", fp);
+            break;
+        case '\'':
+            fputs("&apos;", fp);
+            break;
+        default:
+            fputc(*p, fp);
+            break;
+        }
+    }
+}
+
+static void write_indent(FILE* fp, int spaces)
+{
+    for (int i = 0; i < spaces; i++) {
+        fputc(' ', fp);
+    }
+}
+
+int team_data_clone(const TeamData* src, TeamData* dst)
+{
+    if (!src || !dst || src->num_players < PLAYERS_IN_TEAM + JOKER_COUNT || !src->players) return -1;
+    memset(dst, 0, sizeof(*dst));
+    dst->id = dup_string(src->id ? src->id : "t0");
+    dst->name = dup_string(src->name ? src->name : "Club");
+    dst->kit = src->kit;
+    dst->is_custom = src->is_custom;
+    dst->players = (PlayerData*)calloc((size_t)src->num_players, sizeof(PlayerData));
+    if (!dst->id || !dst->name || !dst->players) {
+        team_data_free_single(dst);
+        return -1;
+    }
+    dst->num_players = src->num_players;
+    for (int i = 0; i < src->num_players; i++) {
+        dst->players[i].id = dup_string(src->players[i].id ? src->players[i].id : "p0");
+        dst->players[i].name = dup_string(src->players[i].name ? src->players[i].name : "Player");
+        if (!dst->players[i].id || !dst->players[i].name) {
+            team_data_free_single(dst);
+            return -1;
+        }
+        dst->players[i].speed = clamp_stat(src->players[i].speed);
+        dst->players[i].power = clamp_stat(src->players[i].power);
+    }
+    return 0;
+}
+
+int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces)
+{
+    if (!fp || !team || !team->id || !team->name || !team->players ||
+        team->num_players < PLAYERS_IN_TEAM + JOKER_COUNT) {
+        return -1;
+    }
+
+    char c_jersey[8], c_stripe[8], c_sleeves[8], c_pants[8], c_panel[8], c_helmet[8], c_collar[8];
+    kit_format_hex_color(team->kit.jersey, c_jersey);
+    kit_format_hex_color(team->kit.jersey_stripe, c_stripe);
+    kit_format_hex_color(team->kit.sleeves, c_sleeves);
+    kit_format_hex_color(team->kit.pants, c_pants);
+    kit_format_hex_color(team->kit.pants_panel, c_panel);
+    kit_format_hex_color(team->kit.helmet, c_helmet);
+    kit_format_hex_color(team->kit.collar, c_collar);
+
+    write_indent(fp, indent_spaces);
+    fputs("<team id=\"", fp);
+    write_xml_escaped(fp, team->id);
+    fputs("\">\n", fp);
+
+    write_indent(fp, indent_spaces + 2);
+    fputs("<team_name>", fp);
+    write_xml_escaped(fp, team->name);
+    fputs("</team_name>\n", fp);
+
+    write_indent(fp, indent_spaces + 2);
+    fprintf(
+        fp,
+        "<kit jersey=\"%s\" stripe=\"%s\" sleeves=\"%s\" pants=\"%s\" pants_panel=\"%s\" helmet=\"%s\" "
+        "collar=\"%s\" pattern=\"%s\"%s />\n",
+        c_jersey, c_stripe, c_sleeves, c_pants, c_panel, c_helmet, c_collar, kit_pattern_name(team->kit.pattern),
+        team->kit.pants_pinstripe ? " pants_pinstripe=\"1\"" : ""
+    );
+
+    write_indent(fp, indent_spaces + 2);
+    fputs("<players>\n", fp);
+    for (int i = 0; i < team->num_players; i++) {
+        const PlayerData* p = &team->players[i];
+        write_indent(fp, indent_spaces + 4);
+        fputs("<player id=\"", fp);
+        write_xml_escaped(fp, p->id ? p->id : "p0");
+        fputs("\"><name>", fp);
+        write_xml_escaped(fp, p->name ? p->name : "Player");
+        fprintf(fp, "</name><speed>%d</speed><power>%d</power></player>\n", clamp_stat(p->speed), clamp_stat(p->power));
+    }
+    write_indent(fp, indent_spaces + 2);
+    fputs("</players>\n", fp);
+
+    write_indent(fp, indent_spaces);
+    fputs("</team>\n", fp);
+    return ferror(fp) ? -1 : 0;
+}
+
+int save_teams_to_xml(const TeamData* teams, int num_teams, const char* filename)
+{
+    if (!teams || num_teams < 1 || num_teams > MAX_LOADED_TEAMS || !filename || filename[0] == '\0') {
+        return -1;
+    }
+
+    FILE* fp = fopen(filename, "w");
+    if (!fp) return -1;
+
+    fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<teams>\n");
+    for (int i = 0; i < num_teams; i++) {
+        if (team_data_write_xml(fp, &teams[i], 2) != 0) {
+            fclose(fp);
+            return -1;
+        }
+    }
+    fprintf(fp, "</teams>\n");
+
+    int had_err = ferror(fp);
+    if (fclose(fp) != 0 || had_err) return -1;
+    return 0;
+}
+
+int team_catalog_set_club_name(TeamData* team, const char* name)
+{
+    if (!team || !name || name[0] == '\0') return -1;
+    char* copy = dup_string(name);
+    if (!copy) return -1;
+    free(team->name);
+    team->name = copy;
+    team->is_custom = 1;
+    return 0;
+}
+
+int team_catalog_set_player_name(PlayerData* player, const char* name)
+{
+    if (!player || !name || name[0] == '\0') return -1;
+    char* copy = dup_string(name);
+    if (!copy) return -1;
+    free(player->name);
+    player->name = copy;
+    return 0;
+}
+
+int team_catalog_add_clone(StateInfo* stateInfo, int source_index)
+{
+    if (!stateInfo || !stateInfo->team_data || stateInfo->num_teams < 1 || stateInfo->num_teams >= MAX_LOADED_TEAMS) {
+        return -1;
+    }
+    if (source_index < 0 || source_index >= stateInfo->num_teams) {
+        source_index = 0;
+    }
+
+    TeamData cloned;
+    if (team_data_clone(&stateInfo->team_data[source_index], &cloned) != 0) {
+        return -1;
+    }
+
+    // Generate a unique id (c1, c2, ...) that does not collide with any existing club.
+    char new_id[32];
+    int seq = stateInfo->num_teams + 1;
+    do {
+        snprintf(new_id, sizeof(new_id), "c%d", seq++);
+    } while (find_team_by_id(stateInfo->team_data, stateInfo->num_teams, new_id) >= 0);
+
+    char new_name[64];
+    snprintf(new_name, sizeof(new_name), "%s II", cloned.name ? cloned.name : "Club");
+    char* id_copy = dup_string(new_id);
+    char* name_copy = dup_string(new_name);
+    if (!id_copy || !name_copy) {
+        free(id_copy);
+        free(name_copy);
+        team_data_free_single(&cloned);
+        return -1;
+    }
+    free(cloned.id);
+    free(cloned.name);
+    cloned.id = id_copy;
+    cloned.name = name_copy;
+    cloned.is_custom = 1;
+    cloned.kit = kit_default_for_index(stateInfo->num_teams);
+
+    int new_count = stateInfo->num_teams + 1;
+    TeamData* grown = (TeamData*)calloc((size_t)new_count, sizeof(TeamData));
+    if (!grown) {
+        team_data_free_single(&cloned);
+        return -1;
+    }
+    memcpy(grown, stateInfo->team_data, sizeof(TeamData) * (size_t)stateInfo->num_teams);
+    grown[stateInfo->num_teams] = cloned;
+    free(stateInfo->team_data);
+    stateInfo->team_data = grown;
+    stateInfo->num_teams = new_count;
+    return new_count - 1;
+}
+
+int team_catalog_remove_at(StateInfo* stateInfo, int index)
+{
+    if (!stateInfo || !stateInfo->team_data || stateInfo->num_teams <= 2) return -1;
+    if (index < 0 || index >= stateInfo->num_teams) return -1;
+
+    team_data_free_single(&stateInfo->team_data[index]);
+    for (int i = index; i + 1 < stateInfo->num_teams; i++) {
+        stateInfo->team_data[i] = stateInfo->team_data[i + 1];
+    }
+    stateInfo->num_teams--;
+    memset(&stateInfo->team_data[stateInfo->num_teams], 0, sizeof(TeamData));
+    return 0;
+}
+
+int team_catalog_reset_defaults(StateInfo* stateInfo, const char* base_filename, const char* user_teams_dir)
+{
+    if (!stateInfo || !base_filename) return -1;
+    if (user_teams_dir && user_teams_dir[0] != '\0') {
+        char override_path[PATH_MAX];
+        int n = snprintf(override_path, sizeof(override_path), "%s/teams.xml", user_teams_dir);
+        if (n > 0 && (size_t)n < sizeof(override_path)) {
+            remove(override_path);
+        }
+    }
+    return fill_player_data_with_user_dir(stateInfo, base_filename, user_teams_dir);
 }

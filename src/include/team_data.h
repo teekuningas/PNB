@@ -6,6 +6,8 @@
 
 #define MAX_LOADED_TEAMS 256
 
+typedef int TeamID;
+
 typedef enum {
     KIT_PATTERN_SOLID = 0,
     KIT_PATTERN_PINSTRIPE = 1,

@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "cup.h"
+#include "season.h"
 #include "font.h"
 #include "i18n.h"
 #include "render.h"
@@ -215,7 +215,7 @@ void ui_draw_team_scout_card(UiRect r, const TeamData* team)
 
     float avg_speed = 0.0f;
     float avg_power = 0.0f;
-    cup_team_stat_averages(team, &avg_speed, &avg_power);
+    season_team_stat_averages(team, &avg_speed, &avg_power);
 
     const float bar_w = inner_w - 84.0f;
     const float bar_h = 26.0f;
@@ -300,7 +300,7 @@ void ui_draw_team_list(
 
         float avg_speed = 0.0f;
         float avg_power = 0.0f;
-        cup_team_stat_averages(&teams[i], &avg_speed, &avg_power);
+        season_team_stat_averages(&teams[i], &avg_speed, &avg_power);
         float bx = row.x + row.w - bars_w - 14.0f;
         ui_draw_rating_bar(bx, row.y + 15.0f, 88.0f, 13.0f, avg_speed, 5.0f, 0);
         ui_draw_rating_bar(bx + 100.0f, row.y + 15.0f, 88.0f, 13.0f, avg_power, 5.0f, 1);

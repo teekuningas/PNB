@@ -27,6 +27,16 @@ typedef enum {
 // interpolation, the info line's current message and how long it has been up, and the pause-overlay
 // menu cursor. Client-local render memory, owned by whoever runs the screen — never in the World,
 // never on the wire, never reached by the engine.
+typedef struct _MatchStatsObserver {
+    MatchPlayerStats totals;
+    int prev_bat_team;
+    int prev_inning;
+    int prev_runs;
+    int last_batter_roster;
+    int prev_scored[PLAYERS_IN_TEAM + JOKER_COUNT];
+    int prev_roh[PLAYERS_IN_TEAM + JOKER_COUNT];
+} MatchStatsObserver;
+
 typedef struct _HudState {
     float prev_catching_meter; // catching marker [0, 1] at previous tick
     float curr_catching_meter; // catching marker [0, 1] at current tick
@@ -44,6 +54,7 @@ typedef struct _HudState {
     float viewport_top_y; // cached 2D ortho bounds for matching pointer hitboxes on HUD offers
     float viewport_bottom_y;
     int pause_pointer; // 0 = Resume, 1 = Main menu
+    MatchStatsObserver stats_observer;
 } HudState;
 
 // The screen's camera: where it looks from and where it looks at, this tick and last, so the draw can
