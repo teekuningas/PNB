@@ -139,22 +139,21 @@ int test_the_info_line_holds_its_message_while_paused(void)
     SimGame* g = sim_create(&setup, 0x9A05Eu);
     ASSERT_NOT_NULL(g, "sim_create returned NULL");
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-    CameraView camera = {.home_run = {.hold_ticks = -1}};
+    CameraView camera = {0};
     PlayerView players;
     player_view_init(&players, g->state->match);
     ASSERT(an_announcement_is_on_the_line(&hud, &camera, &players, g), "the referee never announced anything");
     const GameEventType shown = hud.info_event;
 
     g->state->paused = 1;
-    camera.home_run = (HomeRunView){.active = 1, .hold_ticks = 7};
+    const CameraView paused_camera = camera;
     PlayerView paused_players = players;
     for (int i = 0; i < 500; i++) {
         update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
     }
     ASSERT_EQ((int)shown, (int)hud.info_event, "the paused screen still shows the message");
     ASSERT_EQ(0, hud.info_event_timer, "and its clock has not moved: 500 screen frames, no game time");
-    ASSERT_EQ(1, camera.home_run.active, "the paused screen holds its homeward framing");
-    ASSERT_EQ(7, camera.home_run.hold_ticks, "screen updates without ticks cannot advance the camera hold");
+    ASSERT(memcmp(&paused_camera, &camera, sizeof(camera)) == 0, "screen updates without ticks cannot move the camera");
     ASSERT(
         memcmp(&paused_players, &players, sizeof(players)) == 0, "paused screen updates cannot advance player clips"
     );

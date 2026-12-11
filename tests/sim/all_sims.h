@@ -30,6 +30,7 @@ int test_the_info_line_holds_its_message_while_paused(void);
 
 // The screen writes nothing into the World, and the World holds no pointers: screened and bare, the same bytes.
 int test_the_screen_writes_nothing_into_the_world(void);
+int test_the_camera_frames_every_play_without_a_jump(void);
 
 // Whole-match coverage across period boundaries (Period 0 -> Period 1 -> Super Inning -> Contest -> GAME_OVER).
 int test_whole_match_crosses_all_period_boundaries(void);

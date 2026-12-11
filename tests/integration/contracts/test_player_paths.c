@@ -63,7 +63,6 @@ int test_third_home_route_visits_flag_before_physical_arrival(void)
     }
     ASSERT_EQ(1, passed_flag, "the complete route crosses its intermediate waypoint");
     ASSERT_EQ(1, arrivals, "there is exactly one physical base arrival");
-    ASSERT_EQ(1, m->events.homeward_runs_started, "the second leg does not start another camera cue");
     ASSERT_EQ(0, p->motion.moving, "the runner finishes the walk to its own home place");
     ASSERT_EQ(0, p->motion.running, "the final walk releases the running facing lock");
     ASSERT(

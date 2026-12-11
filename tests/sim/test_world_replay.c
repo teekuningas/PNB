@@ -138,7 +138,6 @@ static int outputs_equal(const TickOutputs* a, const TickOutputs* b)
            a->consolidation.target_screen == b->consolidation.target_screen &&
            a->consolidation.period_transition == b->consolidation.period_transition &&
            a->consolidation.world_reset == b->consolidation.world_reset &&
-           a->consolidation.enforcement_completed == b->consolidation.enforcement_completed &&
            memcmp(&a->facts, &b->facts, sizeof(TickFacts)) == 0;
 }
 

@@ -17,16 +17,6 @@
 #include "simulate.h"
 #include "referee.h"
 #include "frame_events.h"
-#include "base_control.h"
-#include "rules_pure/player_utils.h"
-
-static ThirdBaseControl observe_third_base_control(const MatchSession* match, const RefereeState* referee)
-{
-    int runner = get_base_controller(match, referee, BASE_THIRD);
-    if (runner == -1) return THIRD_NO_CONTROLLER;
-    return match->players[runner].batting.presence.state == PLAYER_STATE_ON_BASE ? THIRD_CONTROLLER_ON_BASE
-                                                                                 : THIRD_CONTROLLER_OFF_BASE;
-}
 
 static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
 {
@@ -55,14 +45,10 @@ void engine_tick(
     // 4. SIMULATE — the physical world takes its step.
     simulate(match, field_positions);
 
-    int homeward_runs = match->events.homeward_runs_started;
     TickFacts facts = {
         .pitch_released = match->events.pitch_released,
         .bat_met_ball = match->events.ball_hit_by_bat,
         .ball_caught = match->events.catch_made,
-        .homeward_run_started = homeward_runs != 0,
-        .ball_home = ball_is_home(match, field_positions),
-        .third_base_control = observe_third_base_control(match, &rules->referee)
     };
     collect_player_facts(match, facts.simulated_players);
 
@@ -75,8 +61,6 @@ void engine_tick(
     // 6. ENFORCE — legal decisions made physical, flow offers, and reset recipes.
     consolidation_update(match, field_positions, team_data, game_conclusion, rules, &outputs->consolidation);
     facts.world_reset = outputs->consolidation.world_reset;
-    facts.enforcement_completed = outputs->consolidation.enforcement_completed;
-    facts.homeward_run_started_in_enforcement = match->events.homeward_runs_started > homeward_runs;
     collect_player_facts(match, facts.enforced_players);
     outputs->facts = facts;
 

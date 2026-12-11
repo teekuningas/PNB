@@ -37,6 +37,7 @@ int main(void)
     RUN_TEST(test_announcements_do_not_depend_on_the_screen);
     RUN_TEST(test_the_info_line_holds_its_message_while_paused);
     RUN_TEST(test_the_screen_writes_nothing_into_the_world);
+    RUN_TEST(test_the_camera_frames_every_play_without_a_jump);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

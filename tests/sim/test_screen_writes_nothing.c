@@ -35,19 +35,23 @@ int test_the_screen_writes_nothing_into_the_world(void)
     );
 
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-    CameraView camera = {.home_run = {.hold_ticks = -1}};
+    CameraView camera = {0};
     PlayerView players;
     player_view_init(&players, screened->state->match);
     PlayerView replayed_players = players;
     PlayerView noisy_players = players;
     static TickFacts facts[SCREEN_TEST_FRAMES];
     static PlayerView player_views[SCREEN_TEST_FRAMES];
-    HomeRunView views[SCREEN_TEST_FRAMES];
+    static CameraSubjects subjects[SCREEN_TEST_FRAMES];
+    static CameraPose poses[SCREEN_TEST_FRAMES];
+    CameraView first_camera = camera;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
         update_game_screen(screened->state, &hud, &camera, &players, &screened->menu, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
-        views[frame] = camera.home_run;
+        subjects[frame] = camera_subjects(bare->state->match);
+        poses[frame] = camera.pose;
+        if (frame == 0) first_camera = camera;
         player_views[frame] = players;
         noisy_players.players[frame % (PLAYERS_IN_TEAM * 2 + JOKER_COUNT)] =
             (PlayerAnimation){.model = PLAYER_ANIM_BAT_SWING_2, .frame_count = 1, .ticks_per_frame = 1};
@@ -63,14 +67,16 @@ int test_the_screen_writes_nothing_into_the_world(void)
             ASSERT(0, "the screen must not change the legal world");
         }
     }
-    ASSERT(camera.target.x != 0.0f || camera.target.z != -1.0f, "and the screen really did run: its camera moved");
+    ASSERT(camera.pose.eye.y != 0.0f, "and the screen really did run: its camera stands somewhere");
 
-    HomeRunView replayed = {.hold_ticks = -1};
+    CameraView replayed = first_camera;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
-        home_run_view_after_tick(&replayed, &facts[frame]);
+        if (frame > 0) camera_view_after_tick(&replayed, subjects[frame], &facts[frame]);
         player_view_after_tick(&replayed_players, &facts[frame]);
-        ASSERT_EQ(views[frame].active, replayed.active, "delayed tick-fact replay reproduces the screen's framing");
-        ASSERT_EQ(views[frame].hold_ticks, replayed.hold_ticks, "replay needs no camera state in the World");
+        ASSERT(
+            memcmp(&poses[frame], &replayed.pose, sizeof(CameraPose)) == 0,
+            "a delayed replay of the bare game's subjects and facts reproduces the screen's camera without a World"
+        );
         ASSERT(
             memcmp(&player_views[frame], &replayed_players, sizeof(PlayerView)) == 0,
             "delayed replay reproduces every player's clip and clock without a World"

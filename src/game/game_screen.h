@@ -13,7 +13,7 @@
 #include "client_input.h"
 #include "menu_types.h"
 #include "resource_manager.h"
-#include "home_run_view.h"
+#include "camera_view.h"
 #include "player_view.h"
 #include "rules_pure/match_phase.h"
 
@@ -56,18 +56,6 @@ typedef struct _HudState {
     int pause_focus; // 0 = Resume, 1 = Main menu
     MatchStatsObserver stats_observer;
 } HudState;
-
-// The screen's camera: where it looks from and where it looks at, this tick and last, so the draw can
-// interpolate between them. Client-local render memory like HudState — the screen moves it after each tick,
-// nothing in the engine reads it, and it is in no snapshot. (It lived in the World, where the screen wrote
-// it between ticks, so a rendered World and a headless one differed for the same seed.)
-typedef struct _CameraView {
-    Vector3D eye;
-    Vector3D last_eye;
-    Vector3D target;
-    Vector3D last_target;
-    HomeRunView home_run;
-} CameraView;
 
 // What the screen draws from, const all the way down: the two worlds, the field's geometry, the rosters, this
 // machine's widgets and player presentation, and whether the session is paused. A const StateInfo

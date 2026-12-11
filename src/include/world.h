@@ -180,8 +180,8 @@ typedef struct _FieldingPosts {
     int cover[BASE_COUNT];
 } FieldingPosts;
 
-// One-tick physical facts, drained by CLEAR. ACTUALIZE and SIMULATE produce them; ENFORCE can also
-// start runner routes. Read by the referee and the tick's output assembly, never by controllers.
+// One-tick physical facts, drained by CLEAR. Read by the referee and the tick's output assembly, never by
+// controllers.
 typedef struct _GameEvents {
     // Event flags (cleared each frame)
     int catch_made; // Fly ball was caught
@@ -193,7 +193,6 @@ typedef struct _GameEvents {
     int ball_hit_ground; // Ball touched the ground this frame
     int free_walk_accepted; // Player accepted free walk
     int batter_entered; // New: Signal that new batter is ready
-    int homeward_runs_started; // Number of third-to-home routes begun this tick, before CLEAR.
 } GameEvents;
 
 // The two questions the engine puts to the batting side and waits on: who takes the bat next (§27), and

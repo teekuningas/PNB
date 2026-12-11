@@ -1,0 +1,121 @@
+#include <math.h>
+#include <stdio.h>
+#include "test_helpers.h"
+#include "all_sims.h"
+#include "sim_harness.h"
+#include "game_screen.h"
+#include "display.h"
+
+// The camera over a real AI-vs-AI game, every tick of it: a reset is a clean cut; between resets the eye
+// never jumps; and the play stays in the picture — the ball, and the batters running the bases. "In the
+// picture" is the screen inside the HUD on the renderer's 16:9 perspective. "A jump" is a change in the
+// eye's velocity from one tick to the next that no spring of the camera's makes — the camera this replaced
+// changed it by tens of units across a reset and by two to ten on a catch, a hit or a homeward run — or a
+// whip of the view's direction.
+
+#define CAMERA_SIM_FRAMES 15000 // two side changes and plenty of running, on this seed
+#define CAMERA_LARGEST_SWERVE 1.5f // the springs change the eye's velocity by about one unit a tick at most
+#define CAMERA_LARGEST_TURN_DEGREES 5.0f // the view turns two degrees a tick at most; the old camera whipped 69
+#define CAMERA_BALL_FRAMED_SHARE 0.99 // without its lead, the focus lets the ball out one tick in twelve
+#define CAMERA_RUNNERS_FRAMED_SHARE 0.9 // the batting view alone loses them half the time
+
+static Vector3D minus(Vector3D a, Vector3D b)
+{
+    return (Vector3D){a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+static float dot(Vector3D a, Vector3D b)
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+static float length(Vector3D a)
+{
+    return sqrtf(dot(a, a));
+}
+
+static Vector3D unit(Vector3D a)
+{
+    const float l = length(a);
+    return (Vector3D){a.x / l, a.y / l, a.z / l};
+}
+
+// Whether the pose shows the point inside the HUD's frame: clear of the bottom bar and the top edge.
+static int pose_frames(CameraPose pose, Vector3D point)
+{
+    const Vector3D forward = unit(minus(pose.target, pose.eye));
+    const Vector3D right = unit((Vector3D){-forward.z, 0.0f, forward.x});
+    const Vector3D up = {
+        right.y * forward.z - right.z * forward.y, right.z * forward.x - right.x * forward.z,
+        right.x * forward.y - right.y * forward.x
+    };
+    const Vector3D to_point = minus(point, pose.eye);
+    const float depth = dot(to_point, forward);
+    if (depth <= 0.1f) return 0;
+    const float half_height = depth * tanf(PERSPECTIVE_FOV_Y_DEGREES * PI / 360.0f);
+    const float across = dot(to_point, right) / (half_height * PERSPECTIVE_ASPECT_RATIO);
+    const float upward = dot(to_point, up) / half_height;
+    return fabsf(across) < 0.95f && upward > -0.75f && upward < 0.9f;
+}
+
+int test_the_camera_frames_every_play_without_a_jump(void)
+{
+    GameSetup setup;
+    sim_make_normal_setup(&setup, 0, 1, CONTROL_AI, CONTROL_AI);
+    SimGame* g = sim_create(&setup, 43690u);
+    ASSERT_NOT_NULL(g, "sim_create returned NULL");
+
+    HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
+    CameraView camera;
+    camera_view_snap(&camera, camera_subjects(g->state->match));
+    PlayerView players;
+    player_view_init(&players, g->state->match);
+
+    int resets = 0, ball_framed = 0, ball_shown = 0, runners_framed = 0, runners_running = 0;
+    float largest_swerve = 0.0f, largest_turn = 0.0f;
+    Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
+    int velocity_known = 0;
+    for (int frame = 0; frame < CAMERA_SIM_FRAMES && g->state->screen == SCREEN_GAME; frame++) {
+        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        const Vector3D velocity = minus(camera.pose.eye, camera.last_pose.eye);
+        if (g->state->tick_facts.world_reset) {
+            resets++;
+            ASSERT(length(velocity) == 0.0f, "a reset is a cut: nothing is interpolated across it");
+            velocity_known = 0;
+        } else {
+            const float swerve = length(minus(velocity, last_velocity));
+            if (velocity_known && swerve > largest_swerve) largest_swerve = swerve;
+            const Vector3D was = unit(minus(camera.last_pose.target, camera.last_pose.eye));
+            const Vector3D is = unit(minus(camera.pose.target, camera.pose.eye));
+            const float turn = acosf(fminf(1.0f, dot(was, is))) * 180.0f / (float)PI;
+            if (turn > largest_turn) largest_turn = turn;
+            last_velocity = velocity;
+            velocity_known = 1;
+        }
+        if (g->state->match->ball.visible) {
+            ball_shown++;
+            ball_framed += pose_frames(camera.pose, g->state->match->ball.location);
+        }
+        const CameraSubjects subjects = camera_subjects(g->state->match);
+        for (int i = 0; i < subjects.runner_count; i++) {
+            runners_running++;
+            runners_framed += pose_frames(camera.pose, subjects.runners[i].location);
+        }
+    }
+    printf(
+        "    resets=%d largest swerve=%.2f turn=%.1f deg, ball framed %d of %d, runners framed %d of %d\n", resets,
+        largest_swerve, largest_turn, ball_framed, ball_shown, runners_framed, runners_running
+    );
+    ASSERT(resets > 0, "the game crossed a side change, so the cut was seen");
+    ASSERT(largest_swerve < CAMERA_LARGEST_SWERVE, "between resets the eye never jumps");
+    ASSERT(largest_turn < CAMERA_LARGEST_TURN_DEGREES, "and the view never whips round");
+    ASSERT((double)ball_framed >= CAMERA_BALL_FRAMED_SHARE * ball_shown, "the ball stays in the picture");
+    ASSERT(runners_running > 1000, "batters ran the bases, so the framing of a play was seen");
+    ASSERT(
+        (double)runners_framed >= CAMERA_RUNNERS_FRAMED_SHARE * runners_running,
+        "the running batters stay in the picture"
+    );
+
+    sim_destroy(g);
+    return TEST_PASSED;
+}

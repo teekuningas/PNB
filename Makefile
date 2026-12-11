@@ -44,7 +44,7 @@ _OBJ_SCENARIOS = tests/scenario/test_runner_scores_from_third.o \
 
 # Contract test objects (1-frame pipeline tests, live in tests/integration/contracts/)
 _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
-                 tests/integration/contracts/test_home_run_view.o \
+                 tests/integration/contracts/test_camera_view.o \
                  tests/integration/contracts/test_player_view.o \
                  tests/integration/contracts/test_player_motion.o \
                  tests/integration/contracts/test_batting_lifetimes.o \
@@ -92,6 +92,7 @@ _OBJ_SIMS = tests/sim/sim_harness.o \
             tests/sim/test_ai_swing_plan_lifecycle.o \
             tests/sim/test_announcements.o \
             tests/sim/test_screen_writes_nothing.o \
+            tests/sim/test_camera_frames_the_play.o \
             tests/sim/test_whole_match.o \
             tests/sim/test_world_replay.o
 

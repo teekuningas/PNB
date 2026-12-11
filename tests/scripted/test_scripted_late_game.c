@@ -6,7 +6,7 @@
 #include "rules_state.h"
 #include "world.h"
 #include "client_input.h"
-#include "home_run_view.h"
+#include "camera_view.h"
 #include "scripted_harness.h"
 #include "all_scripted.h"
 #include "actions/batting_system.h"
@@ -22,8 +22,8 @@
  * exercising two paths previously reached only by AI-vs-AI and fuzzed golden runs:
  *
  *   1. Home-run-contest pair: no batter-selection offer ever opens; a human pitch, human swing, and
- *      human third-base run score a run, engage HomeRunView, return the ball home to end the pair,
- *      advance pair_index 0 -> 1, seat the next pair, and leave widgets clean for pair 1's pitch.
+ *      human third-base run score a run while the camera opens its shot to hold him, return the ball home to
+ *      end the pair, advance pair_index 0 -> 1, seat the next pair, and leave widgets clean for pair 1's pitch.
  *   2. Super-inning walk-off: real human keys play a scoreless top half (3 outs) into the bottom
  *      half, where the batting team scores the winning run with < 3 outs and immediately walks off
  *      into MENU_ENTRY_GAME_OVER with winner and period2_runs populated.
@@ -211,8 +211,8 @@ static int play_human_pitch(ScriptedGame* g, int bat_pad, int catch_pad, int swi
 }
 
 typedef struct {
-    HomeRunView home_run;
-    int home_run_ever_active;
+    CameraView camera;
+    float widest_shot;
     int batter_seat_ever_offered;
     int saw_next_pair_announcement;
     int saw_pair_detected;
@@ -222,8 +222,8 @@ typedef struct {
 static void contest_observer_hook(const SimGame* game, void* ctx)
 {
     ContestObserver* o = (ContestObserver*)ctx;
-    home_run_view_after_tick(&o->home_run, &game->state->tick_facts);
-    if (o->home_run.active) o->home_run_ever_active = 1;
+    camera_view_after_tick(&o->camera, camera_subjects(game->state->match), &game->state->tick_facts);
+    if (o->camera.width > o->widest_shot) o->widest_shot = o->camera.width;
     if (game->state->tick_facts.bat_met_ball) o->bat_contacts++;
     if (game->state->match->offers.batter_seat != 0) o->batter_seat_ever_offered = 1;
     if (game->state->announcement == EVENT_NEXT_PAIR) o->saw_next_pair_announcement = 1;
@@ -237,7 +237,8 @@ int test_scripted_homerun_contest_pair(void)
     ScriptedGame* g = scripted_create_from_setup(&setup, 0x48520001u);
     ASSERT_NOT_NULL(g, "scripted_create_from_setup returned NULL");
 
-    ContestObserver obs = {.home_run = {.hold_ticks = -1}};
+    ContestObserver obs = {0};
+    camera_view_snap(&obs.camera, camera_subjects(scripted_match(g)));
     scripted_attach(g, contest_observer_hook, &obs);
 
     StateInfo* st = scripted_state(g);
@@ -279,7 +280,7 @@ int test_scripted_homerun_contest_pair(void)
     ASSERT_EQ((int)BAT_OUTCOME_HIT, (int)r->between_pitch.bat_outcome, "the human swing must have made contact");
     ASSERT_EQ(1, obs.bat_contacts, "the contact is one tick fact, the one the client sounds as the bat's crack");
     ASSERT_EQ((int)FOUL_STATE_NONE, (int)r->referee.foul_state, "the scoring drive must be fair");
-    ASSERT_EQ(1, obs.home_run_ever_active, "HomeRunView must engage when the third-base runner breaks for home");
+    ASSERT(obs.widest_shot > 0.1f, "the camera opens its shot to hold the third-base runner breaking for home");
 
     // Field the ball and return it home so the referee ends pair 0 and transitions to pair 1.
     ASSERT(field_and_return_ball_home(g, TEAM1_PAD, 1500), "human catching side could not return the ball home");

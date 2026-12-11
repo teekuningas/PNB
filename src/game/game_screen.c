@@ -60,9 +60,6 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
 static void init_hud(HudState* hud);
 static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void hud_offer_button_rects(float top_y, int compact, UiRect* out_primary, UiRect* out_secondary);
-static void init_camera(CameraView* camera);
-static void compute_camera_pose(const BallInfo* ballInfo, const HomeRunView* home_run, Vector3D* eye, Vector3D* target);
-static void snap_camera_to_ball(CameraView* camera, const BallInfo* ballInfo);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
 // The view's fixed parts: which way is up, where the skybox is seen from, and the light — a point so far
@@ -91,7 +88,6 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     screen_assets.hud_background = resource_manager_get_texture(rm, "data/textures/empty_background.png");
     screen_assets.meter_texture = resource_manager_get_texture(rm, "data/textures/meter.png");
 
-    init_camera(camera);
     init_hud(hud);
 
     result = init_immutable_world(stateInfo, rm);
@@ -106,6 +102,7 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
         return -1;
     }
 
+    camera_view_snap(camera, camera_subjects(stateInfo->match));
     player_view_init(players, stateInfo->match);
     return 0;
 }
@@ -242,7 +239,6 @@ void update_game_screen(
     PointerState* pointer
 )
 {
-    const BallInfo* ballInfo = &(stateInfo->match->ball);
     // if we just changed here, load basic settings.
     if (stateInfo->change_screen == 1) {
         stateInfo->change_screen = 0;
@@ -285,15 +281,10 @@ void update_game_screen(
         pointer_clear_edges(pointer);
         return;
     }
-    // update camera
-    camera->last_target = camera->target;
-    camera->last_eye = camera->eye;
-    compute_camera_pose(ballInfo, &camera->home_run, &camera->eye, &camera->target);
-
     if (update_game_frame(stateInfo, menuInfo)) {
         const int sound = sound_for_tick(&stateInfo->tick_facts);
         if (sound != 0) stateInfo->play_sound_effect = sound;
-        home_run_view_after_tick(&camera->home_run, &stateInfo->tick_facts);
+        camera_view_after_tick(camera, camera_subjects(stateInfo->match), &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
@@ -407,18 +398,11 @@ void draw_game_screen(
 
     // Ensure the 3D rendering state is correctly set up before drawing the game screen.
     begin_3d_render(rs);
-    Vector3D look, cam, skyBoxLook;
-
-    look.x = (float)(effective_alpha * camera->target.x + (1.0 - effective_alpha) * camera->last_target.x);
-    look.y = (float)(effective_alpha * camera->target.y + (1.0 - effective_alpha) * camera->last_target.y);
-    look.z = (float)(effective_alpha * camera->target.z + (1.0 - effective_alpha) * camera->last_target.z);
-    cam.y = (float)(effective_alpha * camera->eye.y + (1.0 - effective_alpha) * camera->last_eye.y);
-    cam.z = (float)(effective_alpha * camera->eye.z + (1.0 - effective_alpha) * camera->last_eye.z);
-    cam.x = (float)(effective_alpha * camera->eye.x + (1.0 - effective_alpha) * camera->last_eye.x);
+    const CameraPose pose = camera_view_pose_at(camera, effective_alpha);
+    const Vector3D cam = pose.eye;
+    const Vector3D look = pose.target;
     // with skybox we move to origin
-    skyBoxLook.x = look.x - cam.x;
-    skyBoxLook.y = look.y - cam.y;
-    skyBoxLook.z = look.z - cam.z;
+    const Vector3D skyBoxLook = {look.x - cam.x, look.y - cam.y, look.z - cam.z};
     // first we draw the skybox. It should not be lit or write to the depth buffer.
     render_set_depth_write(0);
     render_set_3d_camera(SKYBOX_EYE, skyBoxLook, CAMERA_UP);
@@ -1510,8 +1494,8 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     init_hud(hud);
     // Physical world + flow + team setup
     reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->match_rosters, stateInfo->rules);
-    // Snap camera directly to the reset ball pose so the first rendered frame never interpolates from origin
-    snap_camera_to_ball(camera, &stateInfo->match->ball);
+    // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
+    camera_view_snap(camera, camera_subjects(stateInfo->match));
     // Referee initialization (from-menu only — no state machine active, full clean slate)
     referee_reset_for_new_inning(
         &stateInfo->rules->referee, &stateInfo->rules->half_inning, &stateInfo->rules->between_pitch
@@ -1522,44 +1506,6 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
         memset(&hud->stats_observer.totals, 0, sizeof(hud->stats_observer.totals));
     }
     hud_reset_stats_half_inning(&hud->stats_observer, &stateInfo->rules->scoreboard);
-}
-
-static void compute_camera_pose(const BallInfo* ballInfo, const HomeRunView* home_run, Vector3D* eye, Vector3D* target)
-{
-    // Follow the ball with the camera
-    target->x = ballInfo->location.x;
-    target->y = ballInfo->location.y * 0.5f;
-    target->z = ballInfo->location.z;
-
-    // Move the eye with the ball, pulling back behind home or for a homeward run from third
-    eye->x = 0.1f * target->x;
-    if (ballInfo->location.z > HOME_RADIUS) {
-        eye->y = target->y - target->z * 0.1f + 3.0f + 5.0f + (float)fabs(target->x) / 3;
-        eye->z = target->z - 0.3f * target->z + 12.0f + 15.0f + (float)fabs(target->x) / 2;
-    } else if (home_run->active == 0) {
-        eye->y = target->y - target->z * 0.1f + 3.0f;
-        eye->z = target->z - 0.3f * target->z + 12.0f;
-    } else {
-        eye->y = target->y - target->z * 0.1f + 3.0f + 5.0f;
-        eye->z = target->z - 0.3f * target->z + 12.0f + 8.0f;
-    }
-}
-
-static void snap_camera_to_ball(CameraView* camera, const BallInfo* ballInfo)
-{
-    camera->home_run = (HomeRunView){.hold_ticks = -1};
-    compute_camera_pose(ballInfo, &camera->home_run, &camera->eye, &camera->target);
-    camera->last_eye = camera->eye;
-    camera->last_target = camera->target;
-}
-
-static void init_camera(CameraView* camera)
-{
-    camera->home_run = (HomeRunView){.hold_ticks = -1};
-    camera->last_target = (Vector3D){0.0f, 0.0f, 0.0f};
-    camera->target = (Vector3D){0.0f, 0.0f, -1.0f};
-    camera->last_eye = (Vector3D){0.0f, 0.0f, 0.0f};
-    camera->eye = (Vector3D){0.0f, 0.0f, 0.0f};
 }
 
 int clean_game_screen(void)

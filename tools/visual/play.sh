@@ -15,6 +15,7 @@
 #   click X Y         left-click at window pixel X,Y
 #   wait SECONDS      let the game run
 #   shot NAME         save the game window as OUTDIR/NAME.png
+#   record NAME SECONDS  film the game window for SECONDS as OUTDIR/NAME.mp4, at 25 frames a second
 #
 # OUTDIR must be outside the repository. GEOMETRY (default 1600x900) sizes the virtual screen; the game
 # opens its window at its own default size inside it.
@@ -35,7 +36,7 @@ case "$OUT/" in "$REPO"/*) echo "play.sh: OUTDIR must be outside the repository"
 
 # The tools come from the repo's pinned nixpkgs, so every machine draws with the same Mesa.
 TOOLS="$(nix build --no-link --print-out-paths --inputs-from "$REPO" \
-    nixpkgs#xorg.xorgserver nixpkgs#xdotool nixpkgs#imagemagick nixpkgs#mesa)"
+    nixpkgs#xorg.xorgserver nixpkgs#xdotool nixpkgs#imagemagick nixpkgs#mesa nixpkgs#ffmpeg-full)"
 for p in $TOOLS; do
     export PATH="$p/bin:$PATH"
     [ -d "$p/lib/dri" ] && MESA="$p"
@@ -75,6 +76,13 @@ while IFS= read -r line || [ -n "$line" ]; do
         click) read -r x y <<<"$rest"; xdotool mousemove --window "$WINDOW" "$x" "$y" click 1; sleep 0.2 ;;
         wait) sleep "$rest" ;;
         shot) import -window "$WINDOW" "$OUT/$rest.png" ;;
+        record)
+            read -r name secs <<<"$rest"
+            geometry="$(xdotool getwindowgeometry --shell "$WINDOW")"
+            at_x="$(sed -n 's/^X=//p' <<<"$geometry")"; at_y="$(sed -n 's/^Y=//p' <<<"$geometry")"
+            width="$(sed -n 's/^WIDTH=//p' <<<"$geometry")"; height="$(sed -n 's/^HEIGHT=//p' <<<"$geometry")"
+            ffmpeg -nostdin -loglevel error -y -f x11grab -framerate 25 -video_size "${width}x${height}" -i "$DISPLAY+$at_x,$at_y" \
+                -t "$secs" -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -pix_fmt yuv420p "$OUT/$name.mp4" ;;
         *) echo "play.sh: unknown command '$cmd'" >&2; exit 2 ;;
     esac
     kill -0 "$GAME" 2>/dev/null || { echo "play.sh: the game exited (see $OUT/game.log)" >&2; exit 1; }

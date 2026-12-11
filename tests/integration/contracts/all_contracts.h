@@ -3,10 +3,10 @@
 
 // Lifecycle contract tests
 int test_clear_frame_events_completeness(void);
-int test_home_run_view_preserves_phase_and_hold_boundaries(void);
-int test_home_run_view_ignores_aborted_break_and_drops_on_retreat(void);
-int test_homeward_run_facts_survive_clear_and_legal_enforcement(void);
-int test_camera_facts_distinguish_resets_from_flow_short_circuits(void);
+int test_camera_eases_into_a_ball_that_teleports(void);
+int test_camera_cuts_cleanly_on_a_reset(void);
+int test_camera_keeps_up_with_a_ball_at_steady_speed(void);
+int test_camera_opens_for_a_runner_and_closes_after(void);
 int test_player_view_preserves_phase_and_restart_boundaries(void);
 int test_player_activity_facts_survive_same_tick_arrival(void);
 int test_player_view_resets_before_batter_readiness(void);

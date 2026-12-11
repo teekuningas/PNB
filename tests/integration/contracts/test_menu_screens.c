@@ -541,7 +541,7 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     // The game screen opens the card on Resume, and a second Esc never leaves the match.
     ScenarioContext* ctx = create_scenario();
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1, .pause_focus = 1};
-    CameraView camera = {.home_run = {.hold_ticks = -1}};
+    CameraView camera = {0};
     PlayerView players;
     player_view_init(&players, ctx->state->match);
     MenuInfo menu_info = {.mode = MENU_ENTRY_INTER_PERIOD};

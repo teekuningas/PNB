@@ -3,7 +3,6 @@
 #include "session.h"
 #include "client_input.h"
 #include "ai/ai_memory.h"
-#include "home_run_view.h"
 #include "player_view.h"
 #include <stdint.h>
 // The version-specific half of the golden projection: how this tree's structs answer the semantic
@@ -132,7 +131,7 @@ static void project_widget(const char* name, const InputWidget* w)
     put(9, "%s=%d,%d,%d,%d;", name, w->counter, w->counter_max, w->dir, (int)w->mode);
 }
 
-static void project(const StateInfo* st, const HomeRunView* home_run, const PlayerView* players)
+static void project(const StateInfo* st, const PlayerView* players)
 {
     const MatchSession* m = st->match;
     const GameRulesState* r = st->rules;
@@ -185,8 +184,7 @@ static void project(const StateInfo* st, const HomeRunView* home_run, const Play
 
     put(4, "pause=%d wbd=%d wfw=%d fwi=%d fwb=%d;", st->paused, m->offers.batter_seat,
         m->offers.free_walk, m->free_walk.runner, (int)m->free_walk.from);
-    put(4, "gfs=%d,%d;", home_run->hold_ticks, ball_is_home(m, st->field_positions));
-    put(4, "cam=%d;", home_run->active);
+    put(4, "bh=%d;", ball_is_home(m, st->field_positions));
     V(4, m->catching.controlled_move_target);
     put(4, "%d,%d;", m->catching.controlled_move_target_active, m->catching.controlled_move_target_for);
     V(4, m->catching.ball_target_point);

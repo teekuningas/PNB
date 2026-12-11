@@ -69,8 +69,6 @@ void run_to_next_base(MatchSession* match, const FieldPositions* field_positions
             if (match->players[index].path.waypoint == 0) {
                 target.x = field_positions->run_left_point.x;
                 target.z = field_positions->run_left_point.z;
-
-                match->events.homeward_runs_started++;
             } else if (match->players[index].path.waypoint == 1) {
                 target.x = field_positions->home_run_point.x;
                 target.z = field_positions->home_run_point.z;

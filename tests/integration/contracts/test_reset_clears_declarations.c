@@ -170,8 +170,8 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     ASSERT_FLOAT_EQ(0.0f, hud.curr_catching_meter, 1e-5f, "screen entry resets catching meter");
     ASSERT_FLOAT_EQ(-1.0f, hud.curr_swing_meter, 1e-5f, "screen entry clears swing meter sentinel");
     // Camera must have snapped on entry rather than interpolating from origin (0,0,0) on Frame 1.
-    ASSERT(fabsf(camera.last_eye.z) > 5.0f, "entry frame snaps camera.last_eye to ball pose, not origin");
-    ASSERT(fabsf(camera.last_eye.y) > 1.0f, "entry frame snaps camera.last_eye.y above ground");
+    ASSERT(fabsf(camera.last_pose.eye.z) > 5.0f, "entry frame snaps the previous pose to the ball, not origin");
+    ASSERT(fabsf(camera.last_pose.eye.y) > 1.0f, "entry frame snaps the previous eye above ground");
 
     // Tick-side meter sampling advances prev -> curr once per tick while a real catching widget runs.
     st->rules->scoreboard.teams[0].control = CONTROL_AI;

@@ -7,4 +7,4 @@ _OBJ_COMMON += game/intent_channel.o game/ingest.o game/actualize.o game/action_
 _OBJ_COMMON += menu/main_menu.o menu/match_flow.o menu/menu_helpers.o menu/front_menu.o menu/matchup_menu.o menu/side_select_menu.o menu/batting_order_menu.o menu/contest_line_up_menu.o menu/hutunkeitto_menu.o menu/period_summary_menu.o menu/game_over_menu.o menu/clubs_menu.o menu/controls_menu.o menu/help_menu.o menu/loading_screen_menu.o
 _OBJ_COMMON += menu/season_menu.o menu/season_entry_menu.o menu/season_setup_menu.o menu/season_pick_menu.o menu/season_hub_menu.o menu/season_podium_menu.o menu/season_slots_menu.o
 _OBJ_COMMON += season/season.o
-_OBJ_COMMON += game/home_run_view.o
+_OBJ_COMMON += game/camera_view.o

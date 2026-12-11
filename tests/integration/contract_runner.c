@@ -13,10 +13,10 @@ static void run_contract_tests(void)
 
     printf("\n--- 1. Lifecycles, Resets, Motion & Client Views ---\n");
     RUN_TEST(test_clear_frame_events_completeness);
-    RUN_TEST(test_home_run_view_preserves_phase_and_hold_boundaries);
-    RUN_TEST(test_home_run_view_ignores_aborted_break_and_drops_on_retreat);
-    RUN_TEST(test_homeward_run_facts_survive_clear_and_legal_enforcement);
-    RUN_TEST(test_camera_facts_distinguish_resets_from_flow_short_circuits);
+    RUN_TEST(test_camera_eases_into_a_ball_that_teleports);
+    RUN_TEST(test_camera_cuts_cleanly_on_a_reset);
+    RUN_TEST(test_camera_keeps_up_with_a_ball_at_steady_speed);
+    RUN_TEST(test_camera_opens_for_a_runner_and_closes_after);
     RUN_TEST(test_player_view_preserves_phase_and_restart_boundaries);
     RUN_TEST(test_player_activity_facts_survive_same_tick_arrival);
     RUN_TEST(test_player_view_resets_before_batter_readiness);

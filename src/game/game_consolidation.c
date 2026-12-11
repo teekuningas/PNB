@@ -64,7 +64,6 @@ void consolidation_update(
     output->target_screen = SCREEN_GAME;
     output->period_transition = PERIOD_TRANSITION_NONE;
     output->world_reset = 0;
-    output->enforcement_completed = 0;
 
     // 0. Check for Physical Resets FIRST (these reset the world)
     // If any reset happens, abort all further processing for this frame
@@ -92,7 +91,6 @@ void consolidation_update(
     // 2. Game Flow Analysis (The Game Master)
     // Opens/closes batting offers and forces §18(1) runs against the reconciled world.
     update_game_flow(match, field_positions, rules, ball_pitch_resolved);
-    output->enforcement_completed = 1;
 }
 
 // ===============================================================================================

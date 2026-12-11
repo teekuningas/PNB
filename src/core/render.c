@@ -438,7 +438,7 @@ static void apply_viewport(const RenderState* rs)
         rb.viewport = vp;
     }
     if (aspect != rb.effective_aspect) {
-        float fovy = render_fovy_for_aspect(45.0f, PERSPECTIVE_ASPECT_RATIO, aspect);
+        float fovy = render_fovy_for_aspect(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, aspect);
         float top = 0.0f;
         float bottom = (float)VIRTUAL_HEIGHT;
         render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top, &bottom);
@@ -654,7 +654,7 @@ int render_init(void)
     // Initial projection matrices (updated lazily in apply_viewport if framebuffer aspect changes).
     rb.effective_aspect = PERSPECTIVE_ASPECT_RATIO;
     rb.proj_2d_dirty = 0;
-    rb.proj_3d = mat4_perspective(45.0f, PERSPECTIVE_ASPECT_RATIO, 0.1f, 250.0f);
+    rb.proj_3d = mat4_perspective(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, 0.1f, 250.0f);
     rb.view_3d = mat4_identity();
     rb.view_proj_3d = rb.proj_3d;
     rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, -1.0f, 1.0f);
