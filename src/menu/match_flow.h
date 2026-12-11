@@ -21,12 +21,11 @@ typedef struct {
 
 typedef struct {
     MatchFlowStep steps[MATCH_FLOW_MAX_STEPS];
-    int count;
-    int can_leave; // 1: Back from the first played step leaves the flow, for `leave_to`
-    MenuStage leave_to;
+    int count; // counted by the compiler from `steps`
     int toss; // 1: its hutunkeitto tosses the bat; 0: the opening toss's winner chooses again (§11)
     GameMode game_mode; // how a match this flow starts is played
     GameLaunchType launch; // what the last step starts: a new match, or the rest of the one in progress
+    MenuStage leave_to; // a new match's flow only: where Back from its first played step leads
 } MatchFlowSpec;
 
 const MatchFlowSpec* match_flow_spec(MatchFlow flow);
@@ -36,6 +35,10 @@ int match_flow_step_is_played(MatchFlowStep step, const GameSetup* setup);
 
 // The nearest played step before `step`, or -1 when no step before it is played.
 int match_flow_played_before(MatchFlow flow, int step, const GameSetup* setup);
+
+// Whether Back from the first played step leaves the flow: a new match can be backed out of before its first
+// pitch; a match under way cannot be unplayed.
+int match_flow_can_leave(MatchFlow flow);
 
 // Whether Back from `step` goes somewhere: to a played step before it, or out of the flow.
 int match_flow_has_back(MatchFlow flow, int step, const GameSetup* setup);

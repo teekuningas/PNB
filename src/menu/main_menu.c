@@ -213,7 +213,7 @@ static void step_back_in_flow(MenuData* menuData, StateInfo* stateInfo, InputRou
     if (before >= 0) {
         menuData->flow_step = before;
         enter_flow_step(menuData, stateInfo, inputRouter);
-    } else if (spec->can_leave) {
+    } else if (match_flow_can_leave(menuData->flow)) {
         show_screen(menuData, spec->leave_to, stateInfo, inputRouter);
     }
 }

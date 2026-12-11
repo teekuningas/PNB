@@ -5,99 +5,63 @@
 
 #define SHARED -1
 
+// A row's steps, counted by the compiler so the count can never disagree with them.
+#define STEPS(...)                                                                                                     \
+    .steps = {__VA_ARGS__}, .count = (int)(sizeof((MatchFlowStep[]){__VA_ARGS__}) / sizeof(MatchFlowStep))
+
 // The match setup flows. Read a row left to right: the screens a match passes through before its first pitch
-// (or before play resumes), where Back from the first of them leads, and what the last one starts.
+// (or before play resumes), what the last one starts, and, for a new match, where Back from the first of them
+// leads. A flow that resumes a match under way names no way out: the match cannot be unplayed.
 static const MatchFlowSpec FLOWS[MATCH_FLOW_COUNT] = {
     [MATCH_FLOW_QUICK_MATCH] =
         {
-            .steps =
-                {
-                    {MENU_STAGE_MATCHUP, SHARED},
-                    {MENU_STAGE_SIDE_SELECT, SHARED},
-                    {MENU_STAGE_BATTING_ORDER, 0},
-                    {MENU_STAGE_BATTING_ORDER, 1},
-                    {MENU_STAGE_HUTUNKEITTO, SHARED},
-                },
-            .count = 5,
-            .can_leave = 1,
-            .leave_to = MENU_STAGE_FRONT,
+            STEPS(
+                {MENU_STAGE_MATCHUP, SHARED}, {MENU_STAGE_SIDE_SELECT, SHARED}, {MENU_STAGE_BATTING_ORDER, 0},
+                {MENU_STAGE_BATTING_ORDER, 1}, {MENU_STAGE_HUTUNKEITTO, SHARED}
+            ),
             .toss = 1,
             .game_mode = GAME_MODE_NORMAL,
             .launch = GAME_LAUNCH_NEW,
+            .leave_to = MENU_STAGE_FRONT,
         },
     [MATCH_FLOW_CONTEST] =
         {
-            .steps =
-                {
-                    {MENU_STAGE_MATCHUP, SHARED},
-                    {MENU_STAGE_SIDE_SELECT, SHARED},
-                    {MENU_STAGE_CONTEST_LINE_UP, 0},
-                    {MENU_STAGE_CONTEST_LINE_UP, 1},
-                    {MENU_STAGE_HUTUNKEITTO, SHARED},
-                },
-            .count = 5,
-            .can_leave = 1,
-            .leave_to = MENU_STAGE_FRONT,
+            STEPS(
+                {MENU_STAGE_MATCHUP, SHARED}, {MENU_STAGE_SIDE_SELECT, SHARED}, {MENU_STAGE_CONTEST_LINE_UP, 0},
+                {MENU_STAGE_CONTEST_LINE_UP, 1}, {MENU_STAGE_HUTUNKEITTO, SHARED}
+            ),
             .toss = 1,
             .game_mode = GAME_MODE_HOMERUN_CONTEST,
             .launch = GAME_LAUNCH_NEW,
+            .leave_to = MENU_STAGE_FRONT,
         },
     [MATCH_FLOW_SEASON_FIXTURE] =
         {
-            .steps =
-                {
-                    {MENU_STAGE_BATTING_ORDER, 0},
-                    {MENU_STAGE_BATTING_ORDER, 1},
-                    {MENU_STAGE_HUTUNKEITTO, SHARED},
-                },
-            .count = 3,
-            .can_leave = 1,
-            .leave_to = MENU_STAGE_SEASON,
+            STEPS({MENU_STAGE_BATTING_ORDER, 0}, {MENU_STAGE_BATTING_ORDER, 1}, {MENU_STAGE_HUTUNKEITTO, SHARED}),
             .toss = 1,
             .game_mode = GAME_MODE_NORMAL,
             .launch = GAME_LAUNCH_NEW,
+            .leave_to = MENU_STAGE_SEASON,
         },
     [MATCH_FLOW_BETWEEN_PERIODS] =
         {
-            .steps =
-                {
-                    {MENU_STAGE_PERIOD_SUMMARY, SHARED},
-                    {MENU_STAGE_BATTING_ORDER, 0},
-                    {MENU_STAGE_BATTING_ORDER, 1},
-                },
-            .count = 3,
-            .can_leave = 0,
-            .leave_to = MENU_STAGE_FRONT,
+            STEPS({MENU_STAGE_PERIOD_SUMMARY, SHARED}, {MENU_STAGE_BATTING_ORDER, 0}, {MENU_STAGE_BATTING_ORDER, 1}),
             .toss = 0,
             .game_mode = GAME_MODE_NORMAL,
             .launch = GAME_LAUNCH_RETURN_INTER_PERIOD,
         },
     [MATCH_FLOW_SUPER_INNING] =
         {
-            .steps =
-                {
-                    {MENU_STAGE_PERIOD_SUMMARY, SHARED},
-                    {MENU_STAGE_BATTING_ORDER, 0},
-                    {MENU_STAGE_BATTING_ORDER, 1},
-                    {MENU_STAGE_HUTUNKEITTO, SHARED},
-                },
-            .count = 4,
-            .can_leave = 0,
-            .leave_to = MENU_STAGE_FRONT,
+            STEPS(
+                {MENU_STAGE_PERIOD_SUMMARY, SHARED}, {MENU_STAGE_BATTING_ORDER, 0}, {MENU_STAGE_BATTING_ORDER, 1},
+                {MENU_STAGE_HUTUNKEITTO, SHARED}
+            ),
             .toss = 0,
             .game_mode = GAME_MODE_SUPER_INNING,
             .launch = GAME_LAUNCH_RETURN_SUPER_INNING,
         },
     [MATCH_FLOW_CONTEST_ROUND] = {
-        .steps =
-            {
-                {MENU_STAGE_PERIOD_SUMMARY, SHARED},
-                {MENU_STAGE_CONTEST_LINE_UP, 0},
-                {MENU_STAGE_CONTEST_LINE_UP, 1},
-            },
-        .count = 3,
-        .can_leave = 0,
-        .leave_to = MENU_STAGE_FRONT,
+        STEPS({MENU_STAGE_PERIOD_SUMMARY, SHARED}, {MENU_STAGE_CONTEST_LINE_UP, 0}, {MENU_STAGE_CONTEST_LINE_UP, 1}),
         .toss = 0,
         .game_mode = GAME_MODE_HOMERUN_CONTEST,
         .launch = GAME_LAUNCH_RETURN_HOMERUN_CONTEST,
@@ -125,7 +89,12 @@ int match_flow_played_before(MatchFlow flow, int step, const GameSetup* setup)
     return -1;
 }
 
+int match_flow_can_leave(MatchFlow flow)
+{
+    return match_flow_spec(flow)->launch == GAME_LAUNCH_NEW;
+}
+
 int match_flow_has_back(MatchFlow flow, int step, const GameSetup* setup)
 {
-    return match_flow_played_before(flow, step, setup) >= 0 || match_flow_spec(flow)->can_leave;
+    return match_flow_played_before(flow, step, setup) >= 0 || match_flow_can_leave(flow);
 }
