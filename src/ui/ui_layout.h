@@ -5,6 +5,7 @@
 // Shared by both 50 Hz menu updates and const 2D drawing so hitboxes and visuals never drift,
 // and compiled directly into the headless unit test suite.
 
+#include "input_router.h"
 #include "key_states.h"
 #include "pointer_state.h"
 
@@ -16,8 +17,8 @@ typedef struct {
 } UiRect;
 
 // One tick of menu commands. Every keyboard, gamepad and touch pad speaks the same roles, so a menu
-// reads these instead of keys: directions move focus, Action 1 confirms, Action 2 steps back (the
-// pause key too, so Esc and Start leave a screen), and the strafe pair turns tabs and pages.
+// reads these instead of keys: directions move focus, Action 1 chooses, Action 2 steps back (the shared
+// pause key too, so Esc and Start step back on every screen), and the strafe pair turns tabs and pages.
 typedef struct {
     int up;
     int down;
@@ -68,6 +69,7 @@ typedef struct {
     int hovered_index; // -1 if none (only set on desktop mouse move)
     int pressed_index; // -1 if none
     int clicked_index; // -1 if none
+    int took_click; // a click landed inside the list (on a row, between rows, on its scrollbar): it is the list's
 } UiScrollListResult;
 
 typedef struct {
@@ -98,20 +100,46 @@ UiScrollListResult ui_scroll_list_update(UiScrollState* state, const UiScrollLis
 UiRect ui_tab_strip_item_rect(const UiTabStripSpec* spec, int index);
 int ui_tab_strip_update(const UiTabStripSpec* spec, const PointerState* ptr);
 
-// Menu commands from one human pad, or from every human pad (shared screens: any controller drives them).
+// Menu commands from one human pad, from every human pad (a shared screen: any controller drives it), or from
+// one physical device (Side Select, where each device claims a team for itself).
 UiNav ui_nav_from_pad(const KeyStates* keys, int pad);
 UiNav ui_nav_from_any(const KeyStates* keys);
+UiNav ui_nav_from_source(const InputRouter* router, InputSource src);
 // The direction this tick asks for (vertical before horizontal), or UI_DIR_NONE.
 UiDir ui_nav_dir(const UiNav* nav);
 
+// Every menu screen is the same short sentence over its focus table, the controls it offers now:
+//
+//     const UiNav nav = ui_nav_from_pad(keys, pad);          // or ui_nav_from_any on a shared screen
+//     if (nav.back) return foo_back(state);                  // out of the innermost layer, or the screen
+//     const int chosen = ui_focus_chosen(items, N, pointer, &nav, &state->focus);
+//     if (chosen >= 0) return foo_activate(state, chosen);
+//     if (!a list or pane took the direction) state->focus = ui_focus_neighbor(items, N, state->focus, dir);
+//
+// The verbs below answer one question each.
+
+// The control chosen this tick: the one a click hits, else the focused one on Action 1; -1 when none. Hovering
+// moves focus and a click lands it, so the pointer and the pads always agree on where focus is. A disabled
+// control is never chosen.
+int ui_focus_chosen(const UiFocusItem* items, int count, const PointerState* ptr, const UiNav* nav, int* focus);
+
 // Spatial focus: the nearest enabled item lying in `dir` from `items[current]`, preferring items that
-// overlap it across the direction of travel. Returns `current` when nothing lies that way.
+// overlap it across the direction of travel. Returns `current` when nothing lies that way: focus never wraps.
 int ui_focus_neighbor(const UiFocusItem* items, int count, int current, UiDir dir);
 
-// Pointer half of a focus table: hovering moves `*focus`, and a click returns the clicked index (else -1).
-int ui_focus_pointer(const UiFocusItem* items, int count, const PointerState* ptr, int* focus);
+// A control that chooses along one axis is one focus item: its value is its choice, its place in the focus table
+// is the whole control (where the focus ring goes), and it keeps the arrows along its axis, which move `*selected`
+// through [0, count) and do nothing at either end. The other axis moves focus. Each returns 1 when the direction
+// was the control's, so focus stays.
+//   A list keeps Up and Down; its rect is its viewport.
+//   A tab strip keeps Left and Right; its rect is the strip, and its choice is the page shown.
+int ui_list_step(int* selected, int count, UiDir dir);
+int ui_tabs_step(int* selected, int count, UiDir dir);
 
 // Steps a scroll pane by `step` for an UP/DOWN; returns 1 if it moved, 0 at its edge (focus may leave).
 int ui_scroll_pane_step(UiScrollState* state, float viewport_height, float content_height, UiDir dir, float step);
+
+// Whether the top-left back button was clicked this tick. The router draws the button and acts on it.
+int ui_back_clicked(const PointerState* ptr);
 
 #endif /* UI_LAYOUT_H */

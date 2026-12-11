@@ -9,7 +9,7 @@ int input_source_is_valid(InputSource src)
     return (src >= INPUT_SRC_KEYBOARD_1 && src < INPUT_SRC_COUNT) ? 1 : 0;
 }
 
-static InputDeviceKind input_source_device_kind(InputSource src)
+InputDeviceKind input_source_device_kind(InputSource src)
 {
     if (src == INPUT_SRC_TOUCH) return INPUT_DEVICE_TOUCH;
     if (src >= INPUT_SRC_GAMEPAD_0 && src <= INPUT_SRC_GAMEPAD_3) return INPUT_DEVICE_GAMEPAD;
@@ -64,18 +64,13 @@ static void apply_routed_profile(const InputRouter* router, InputProfile* profil
     }
 }
 
-void input_router_set_match_routing(
-    InputRouter* router, InputSource pad0_source, InputSource pad1_source, InputProfile* profile
-)
+void input_router_set_match_routing(InputRouter* router, InputSource pad0_source, InputSource pad1_source)
 {
     if (!router) return;
     router->pad_source[0] = input_source_is_valid(pad0_source) ? pad0_source : INPUT_SRC_NONE;
     router->pad_source[1] = input_source_is_valid(pad1_source) ? pad1_source : INPUT_SRC_NONE;
     router->routing_active =
         (router->pad_source[0] != INPUT_SRC_NONE || router->pad_source[1] != INPUT_SRC_NONE) ? 1 : 0;
-    if (router->routing_active && profile) {
-        apply_routed_profile(router, profile);
-    }
 }
 
 void input_router_clear_match_routing(InputRouter* router)

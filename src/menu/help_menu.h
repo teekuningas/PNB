@@ -10,7 +10,8 @@
 #define HELP_PAGE_COUNT 6
 
 void init_help_menu(HelpMenuState* state);
-MenuStage update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer);
+// Reading: Next (where focus opens) reads on, the tabs and the strafe pair turn pages, and the page scrolls.
+ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_help_menu(
     const HelpMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 );

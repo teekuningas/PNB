@@ -34,10 +34,10 @@ ScenarioContext* create_scenario(void)
     GameSetup setup = {0};
     setup.launch_type = GAME_LAUNCH_NEW;
     setup.game_mode = GAME_MODE_NORMAL;
-    setup.team1 = 0;
-    setup.team2 = 1;
-    setup.team1_control = 0;
-    setup.team2_control = 2;
+    setup.teams[0].club = 0;
+    setup.teams[1].club = 1;
+    setup.teams[0].control = 0;
+    setup.teams[1].control = 2;
     setup.half_innings_in_period = 4;
     setup.plays_first = 0;
     // The batting order is not decoration: it is what gives players their jersey numbers and their
@@ -47,8 +47,8 @@ ScenarioContext* create_scenario(void)
     // say anything true about the order. The sim and the fixture factories have always used this identity
     // order; the scenario tier now matches them.
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        setup.team1_batting_order[i] = i;
-        setup.team2_batting_order[i] = i;
+        setup.teams[0].batting_order[i] = i;
+        setup.teams[1].batting_order[i] = i;
     }
 
     initialize_game_from_menu(ctx->state, &setup, &ctx->seed);
@@ -56,7 +56,9 @@ ScenarioContext* create_scenario(void)
     // In tests, we don't have a game loop that responds to change_screen=1,
     // so manually call reset_for_new_half_inning to initialize physical+flow+team,
     // then referee_reset_for_new_inning to clear all referee state (from-menu init).
-    reset_for_new_half_inning(ctx->state->match, ctx->state->field_positions, ctx->state->team_data, ctx->state->rules);
+    reset_for_new_half_inning(
+        ctx->state->match, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->rules
+    );
     referee_reset_for_new_inning(
         &ctx->state->rules->referee, &ctx->state->rules->half_inning, &ctx->state->rules->between_pitch
     );
@@ -295,7 +297,7 @@ int simulate_frames(ScenarioContext* ctx, int maxFrames)
         // production INGEST -> ACTUALIZE -> SIMULATE -> ADJUDICATE -> ENFORCE -> SETTLE -> CLEAR stages.
         TickOutputs outputs;
         engine_tick(
-            ctx->state->match, ctx->state->rules, ctx->state->field_positions, ctx->state->team_data,
+            ctx->state->match, ctx->state->rules, ctx->state->field_positions, ctx->state->match_rosters,
             &ctx->state->channels, ctx->state->game_conclusion, &outputs
         );
         ctx->state->announcement = outputs.announcement;

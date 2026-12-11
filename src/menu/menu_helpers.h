@@ -23,9 +23,6 @@ typedef enum { TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER } TextAlign;
 
 void draw_text_2d(const char* text, float x, float y, float size, TextAlign align);
 void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align);
-void draw_text_2d_fit_alpha(
-    const char* text, float x, float y, float max_width, float size, TextAlign align, float alpha
-);
 void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing);
 
 // Draws one centered "phase   a - b" line per match phase, from `first` up to and including `last`.

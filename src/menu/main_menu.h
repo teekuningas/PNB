@@ -23,6 +23,8 @@ void draw_main_menu(
     const Season* season, const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter,
     ResourceManager* rm, const RenderState* rs
 );
+// Whether the screen shown has somewhere to go back to: the router draws the back button exactly then.
+int menu_screen_has_back(const MenuData* menuData);
 int clean_main_menu(void);
 
 #endif /* MAIN_MENU_H */

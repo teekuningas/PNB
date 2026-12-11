@@ -60,7 +60,7 @@ static void hud_observer_hook(const SimGame* g, void* ctx)
         .match = g->state->match,
         .rules = g->state->rules,
         .field = g->state->field_positions,
-        .teams = g->state->team_data,
+        .teams = g->state->match_rosters,
         .input = g->state->client_input,
         .players = NULL,
         .paused = 0,

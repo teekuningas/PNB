@@ -1,6 +1,6 @@
 # Every menu screen once, by keyboard alone: run it after a UI change and look at the pictures.
-# Escape walks a flow screen's focus back before it leaves the screen, and does nothing on the front menu,
-# so "home" is a generous run of Escapes; the front menu opens on its first item every time.
+# Escape steps out one layer at a time and does nothing on the front menu, so "home" is a generous run of Escapes;
+# the front menu comes back with focus on the item that was chosen, so each visit is one step on from the last.
 wait 1
 shot 01_front
 key Return
@@ -12,34 +12,45 @@ shot 03_side_select
 key Return
 wait 0.4
 shot 04_batting_order
-key Escape Escape Escape Escape Escape Escape Escape
+key Return
+wait 1.5
+shot 04b_hutunkeitto
+key Escape
+wait 0.4
+key Up Return
+wait 0.2
+shot 05_batting_order_marked
+key Escape Escape Escape Escape Escape Escape
 wait 0.4
 key Down Return
 wait 0.4
-shot 05_season_entry
+shot 06_season_entry
 key Return
 wait 0.4
-shot 06_season_setup
-key Escape Escape Escape Escape
-wait 0.4
-key Down Down Return
-wait 0.4
-shot 07_contest_matchup
-key Escape Escape Escape Escape
-wait 0.4
-key Down Down Down Return
-wait 0.4
-shot 08_clubs
-key Right Right Right
-wait 0.2
-shot 09_clubs_focus_moved
+shot 07_season_setup
 key Escape Escape Escape
 wait 0.4
-key Down Down Down Down Return
+key Down Return
 wait 0.4
-shot 10_controls
+shot 08_contest_matchup
 key Escape Escape
 wait 0.4
-key Down Down Down Down Right Return
+key Down Return
 wait 0.4
-shot 11_help
+shot 09_clubs
+key Right Right Right
+wait 0.2
+shot 10_clubs_focus_moved
+key Escape Escape Escape
+wait 0.4
+key Down Return
+wait 0.4
+shot 11_controls
+key Escape Escape
+wait 0.4
+key Right Return
+wait 0.4
+shot 12_help
+key Up
+wait 0.2
+shot 13_help_tabs

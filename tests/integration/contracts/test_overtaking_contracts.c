@@ -286,7 +286,9 @@ int test_retreating_runner_who_loses_safety_on_field_base_is_redirected_forward(
     r->referee.batting_players[2].status = PLAYER_STATUS_ACTIVE;
     r->referee.batting_players[2].current_safety_base = BASE_FIRST;
 
-    consolidation_update(m, ctx->state->field_positions, ctx->state->team_data, ctx->state->game_conclusion, r, &out);
+    consolidation_update(
+        m, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->game_conclusion, r, &out
+    );
 
     ASSERT_EQ(
         1, m->players[1].path.going_forward,

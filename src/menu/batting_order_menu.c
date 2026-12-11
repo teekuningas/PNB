@@ -1,18 +1,14 @@
 #include "batting_order_menu.h"
 #include <stdio.h>
 #include <string.h>
-#include "render.h"
 #include "display.h"
 #include "font.h"
-#include "player_utils.h"
-#include "i18n.h"
-#include "input_profile.h"
-#include "key_config.h"
-#include "key_states.h"
-#include "session.h"
-#include "menu_types.h"
 #include "menu_helpers.h"
 #include "ui_draw.h"
+#include "render.h"
+#include "i18n.h"
+#include "key_states.h"
+#include "menu_types.h"
 #include "ui_layout.h"
 
 static UiRect batting_order_panel_rect(void)
@@ -28,6 +24,18 @@ static UiRect batting_order_row_rect(int index)
 static UiRect batting_order_continue_rect(void)
 {
     return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 842.0f, 440.0f, 68.0f};
+}
+
+static UiRect batting_order_item_rect(int item)
+{
+    return (item == BATTING_ORDER_FOCUS_CONTINUE) ? batting_order_continue_rect() : batting_order_row_rect(item);
+}
+
+static void batting_order_focus_items(UiFocusItem items[BATTING_ORDER_FOCUS_COUNT])
+{
+    for (int i = 0; i < BATTING_ORDER_FOCUS_COUNT; i++) {
+        items[i] = (UiFocusItem){batting_order_item_rect(i), 1};
+    }
 }
 
 static int is_valid_batting_order(const int* order)
@@ -65,138 +73,81 @@ static void copy_utf8_safe(char* dst, size_t dst_size, const char* src)
     dst[cut] = '\0';
 }
 
-static MenuStage
-confirm_batting_order(const BattingOrderState* state, MenuStage currentStage, MenuMode menuMode, GameSetup* gameSetup)
+void enter_batting_order(BattingOrderState* state, int team, const GameSetup* setup, const TeamData* rosters)
 {
-    if (currentStage == MENU_STAGE_BATTING_ORDER_1) {
-        memcpy(gameSetup->team1_batting_order, state->batting_order, sizeof(state->batting_order));
-        return MENU_STAGE_BATTING_ORDER_2;
-    }
-    memcpy(gameSetup->team2_batting_order, state->batting_order, sizeof(state->batting_order));
-    if (menuMode == MENU_ENTRY_NORMAL || menuMode == MENU_ENTRY_SUPER_INNING) {
-        return MENU_STAGE_HUTUNKEITTO;
-    }
-    return MENU_STAGE_GO_TO_GAME;
-}
-
-static MenuStage handle_batting_order_back(
-    BattingOrderState* state, MenuStage currentStage, MenuMode menuMode, int season_fixture, const GameSetup* gameSetup
-)
-{
-    if (state->mark != 0) {
-        state->mark = 0;
-    } else if (currentStage == MENU_STAGE_BATTING_ORDER_2 && !team_is_ai(gameSetup->team1_control)) {
-        return MENU_STAGE_BATTING_ORDER_1;
-    } else if (menuMode == MENU_ENTRY_NORMAL) {
-        return season_fixture ? MENU_STAGE_SEASON : MENU_STAGE_TEAM_SELECTION;
-    }
-    return currentStage;
-}
-
-static void toggle_or_swap_slot(BattingOrderState* state, int slot_one_based)
-{
-    if (state->mark == 0) {
-        state->mark = slot_one_based;
-    } else if (state->mark == slot_one_based) {
-        state->mark = 0;
-    } else {
-        int temp = state->batting_order[slot_one_based - 1];
-        state->batting_order[slot_one_based - 1] = state->batting_order[state->mark - 1];
-        state->batting_order[state->mark - 1] = temp;
-        state->mark = 0;
-    }
-}
-
-void init_batting_order_state(
-    BattingOrderState* state, int team_index, TeamControlMode player_control, const StateInfo* stateInfo,
-    const int* initial_order
-)
-{
-    state->pointer = 0;
-    state->rem = 13; // 12 players + "Continue"
-    state->mark = 0;
-    state->can_go_back = 0;
-    state->team_index = team_index;
-    state->player_control = player_control;
-    int use_custom = is_valid_batting_order(initial_order);
+    const GameSetupTeam* side = &setup->teams[team];
+    const TeamData* club = &rosters[side->club];
+    state->focus = BATTING_ORDER_FOCUS_CONTINUE; // the order the team brings is ready to play
+    state->mark = -1;
+    state->team = team;
+    state->control = side->control;
+    const int use_setup = is_valid_batting_order(side->batting_order);
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        state->batting_order[i] = use_custom ? initial_order[i] : i;
-        copy_utf8_safe(
-            state->players[i].name, sizeof(state->players[i].name), stateInfo->team_data[team_index].players[i].name
-        );
-        state->players[i].speed = stateInfo->team_data[team_index].players[i].speed;
-        state->players[i].power = stateInfo->team_data[team_index].players[i].power;
+        state->batting_order[i] = use_setup ? side->batting_order[i] : i;
+        copy_utf8_safe(state->players[i].name, sizeof(state->players[i].name), club->players[i].name);
+        state->players[i].speed = club->players[i].speed;
+        state->players[i].power = club->players[i].power;
     }
 }
 
-MenuStage update_batting_order_menu(
-    BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer, MenuStage currentStage,
-    MenuMode menuMode, int season_fixture, GameSetup* gameSetup
-)
+void finish_batting_order(const BattingOrderState* state, GameSetup* setup)
 {
-    if (team_is_ai(state->player_control)) {
-        return confirm_batting_order(state, currentStage, menuMode, gameSetup);
+    memcpy(setup->teams[state->team].batting_order, state->batting_order, sizeof(state->batting_order));
+}
+
+// Choosing a row marks it; choosing another row swaps the two, and choosing the marked row again unmarks it.
+static void mark_or_swap(BattingOrderState* state, int row)
+{
+    if (state->mark < 0) {
+        state->mark = row;
+    } else if (state->mark == row) {
+        state->mark = -1;
+    } else {
+        const int temp = state->batting_order[row];
+        state->batting_order[row] = state->batting_order[state->mark];
+        state->batting_order[state->mark] = temp;
+        state->mark = -1;
     }
+}
 
-    if (pointer && pointer->active) {
-        if ((state->can_go_back || state->mark != 0) && ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            return handle_batting_order_back(state, currentStage, menuMode, season_fixture, gameSetup);
-        }
+static ScreenResult batting_order_activate(BattingOrderState* state, int item)
+{
+    if (item == BATTING_ORDER_FOCUS_CONTINUE) return SCREEN_DONE;
+    mark_or_swap(state, item);
+    return SCREEN_STAY;
+}
 
-        UiButtonResult cont = ui_button_interact(batting_order_continue_rect(), pointer, 1);
-        if (cont.hovered && pointer->moved) {
-            state->pointer = 0;
-        }
-        if (cont.clicked) {
-            state->pointer = 0;
-            return confirm_batting_order(state, currentStage, menuMode, gameSetup);
-        }
-
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            UiButtonResult row_res = ui_button_interact(batting_order_row_rect(i), pointer, 1);
-            if (row_res.hovered && pointer->moved) {
-                state->pointer = i + 1;
-            }
-            if (row_res.clicked) {
-                state->pointer = i + 1;
-                toggle_or_swap_slot(state, i + 1);
-                return currentStage;
-            }
-        }
+// A marked row is the layer Back closes first.
+static ScreenResult batting_order_back(BattingOrderState* state)
+{
+    if (state->mark >= 0) {
+        state->mark = -1;
+        return SCREEN_STAY;
     }
+    return SCREEN_BACK;
+}
 
-    const UiNav nav = ui_nav_from_pad(keyStates, state->player_control);
-    if (nav.back) {
-        return handle_batting_order_back(state, currentStage, menuMode, season_fixture, gameSetup);
-    } else if (nav.confirm) {
-        if (state->pointer == 0) {
-            return confirm_batting_order(state, currentStage, menuMode, gameSetup);
-        }
-        toggle_or_swap_slot(state, state->pointer);
-    } else if (nav.down) {
-        state->pointer = (state->pointer + 1) % state->rem;
-    } else if (nav.up) {
-        state->pointer = (state->pointer + state->rem - 1) % state->rem;
-    }
+ScreenResult
+update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer)
+{
+    UiFocusItem items[BATTING_ORDER_FOCUS_COUNT];
+    batting_order_focus_items(items);
 
-    return currentStage;
+    const UiNav nav = ui_nav_from_pad(keyStates, state->control);
+    if (nav.back) return batting_order_back(state);
+    const int chosen = ui_focus_chosen(items, BATTING_ORDER_FOCUS_COUNT, pointer, &nav, &state->focus);
+    if (chosen >= 0) return batting_order_activate(state, chosen);
+    state->focus = ui_focus_neighbor(items, BATTING_ORDER_FOCUS_COUNT, state->focus, ui_nav_dir(&nav));
+    return SCREEN_STAY;
 }
 
 void draw_batting_order_menu(
-    const BattingOrderState* state, MenuStage currentStage, const MatchTeams* teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const RenderState* rs,
+    ResourceManager* rm
 )
 {
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
-
-    if (team_is_ai(state->player_control)) {
-        return;
-    }
-
-    if (state->can_go_back || state->mark != 0) {
-        ui_draw_back_button(pointer);
-    }
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float title_y = 44.0f;
@@ -217,8 +168,7 @@ void draw_batting_order_menu(
     draw_text_2d(i18n_get(STR_BATTING_ORDER_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
 
     char subtitle[128];
-    const int slot = (currentStage == MENU_STAGE_BATTING_ORDER_1) ? 0 : 1;
-    format_team_label(teams, slot, i18n_get_language(), subtitle, sizeof(subtitle));
+    format_team_label(teams, state->team, i18n_get_language(), subtitle, sizeof(subtitle));
     draw_text_2d_fit(subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, subtitle_size, TEXT_ALIGN_CENTER);
 
     ui_draw_panel(batting_order_panel_rect());
@@ -230,8 +180,8 @@ void draw_batting_order_menu(
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         UiRect row = batting_order_row_rect(i);
         UiButtonResult st = ui_button_interact(row, pointer, 1);
-        int is_focused = (state->pointer == i + 1);
-        int is_marked = (state->mark == i + 1);
+        int is_focused = (state->focus == i);
+        int is_marked = (state->mark == i);
         int light = ui_draw_row_bg(row, is_focused, is_marked, st.hovered, st.pressed, 0);
         float tr = light ? 0.95f : 0.0f;
         float tg = light ? 0.99f : 0.0f;
@@ -279,7 +229,8 @@ void draw_batting_order_menu(
     }
 
     ui_draw_button(
-        batting_order_continue_rect(), i18n_get(STR_CONTINUE), 40.0f, UI_BTN_PRIMARY, state->pointer == 0, 1, pointer
+        batting_order_continue_rect(), i18n_get(STR_CONTINUE), 40.0f, UI_BTN_PRIMARY,
+        state->focus == BATTING_ORDER_FOCUS_CONTINUE, 1, pointer
     );
 
     draw_text_2d_fit(

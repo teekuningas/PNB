@@ -75,6 +75,7 @@ _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
                  tests/integration/contracts/test_overtaking_contracts.o \
                  tests/integration/contracts/test_period_summary_menu.o \
                  tests/integration/contracts/test_state_validator_invariants.o \
+                 tests/integration/contracts/test_menu_screens.o \
                  tests/integration/contracts/test_menu_flows.o
 
 # Simulation test objects (headless AI-vs-AI, drive the real pipeline, live in tests/sim/)

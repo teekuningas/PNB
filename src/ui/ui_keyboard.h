@@ -7,6 +7,8 @@
 // whichever device types into it. Pure and GL-free; ui_draw draws it.
 
 #include <stddef.h>
+#include "input_profile.h"
+#include "pointer_state.h"
 #include "raw_input.h"
 #include "ui_layout.h"
 
@@ -19,7 +21,14 @@ typedef struct {
     int shift; // the next letter is a capital
 } UiKeyboard;
 
+// Who types a name is whoever opened its field. A mouse click or a keyboard's Action 1 comes from someone at a
+// physical keyboard, who types on it; a tap, a gamepad or the touch screen's pad has none, and this keyboard comes
+// up. `pointer` is this tick's pointer (a click on it opened the field when it clicked); `pad_device` is the
+// device that pressed Action 1 otherwise.
+int ui_keyboard_wanted(const PointerState* pointer, InputDeviceKind pad_device);
+
 // Bring the keyboard up (`visible` 1) or keep it down for a physical keyboard (`visible` 0), for editing `text`.
+// Typing on a physical keyboard puts it away again.
 void ui_keyboard_open(UiKeyboard* kb, int visible, const char* text);
 
 // The panel, the line that shows the text being typed, and one key's rect.

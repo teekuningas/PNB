@@ -14,20 +14,20 @@ void fixture_create_super_inning(GameSetup* setup, int team1, int team2, int tea
     memset(setup, 0, sizeof(GameSetup));
 
     setup->game_mode = GAME_MODE_SUPER_INNING;
-    setup->team1 = team1;
-    setup->team2 = team2;
-    setup->team1_control = team1_control;
-    setup->team2_control = team2_control;
+    setup->teams[0].club = team1;
+    setup->teams[1].club = team2;
+    setup->teams[0].control = team1_control;
+    setup->teams[1].control = team2_control;
     setup->half_innings_in_period = 4; // Standard
     setup->plays_first = 0; // Team 1 bats first
 
     // Initialize batting orders (default sequential)
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        setup->team1_batting_order[i] = i;
-        setup->team2_batting_order[i] = i;
+        setup->teams[0].batting_order[i] = i;
+        setup->teams[1].batting_order[i] = i;
     }
 
-    setup->homerun_choice_count = 0;
+    setup->contest_pairs = 0;
 }
 
 void fixture_create_homerun_contest(GameSetup* setup, int team1, int team2, int team1_control, int team2_control)
@@ -35,29 +35,29 @@ void fixture_create_homerun_contest(GameSetup* setup, int team1, int team2, int 
     memset(setup, 0, sizeof(GameSetup));
 
     setup->game_mode = GAME_MODE_HOMERUN_CONTEST;
-    setup->team1 = team1;
-    setup->team2 = team2;
-    setup->team1_control = team1_control;
-    setup->team2_control = team2_control;
+    setup->teams[0].club = team1;
+    setup->teams[1].club = team2;
+    setup->teams[0].control = team1_control;
+    setup->teams[1].control = team2_control;
     setup->half_innings_in_period = 4;
     setup->plays_first = 0;
 
     // Initialize batting orders
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        setup->team1_batting_order[i] = i;
-        setup->team2_batting_order[i] = i;
+        setup->teams[0].batting_order[i] = i;
+        setup->teams[1].batting_order[i] = i;
     }
 
     // Homerun contest needs player selections
     // First round: 5 batters + 5 runners = 10 total picks
-    setup->homerun_choice_count = 5;
+    setup->contest_pairs = 5;
 
     // Default selections (indices 0-4 for batters, 5-9 for runners)
     for (int i = 0; i < 5; i++) {
-        setup->homerun_choices1[0][i] = i; // Team 1 batters (0-4)
-        setup->homerun_choices1[1][i] = i + 5; // Team 1 runners (5-9)
-        setup->homerun_choices2[0][i] = i; // Team 2 batters (0-4)
-        setup->homerun_choices2[1][i] = i + 5; // Team 2 runners (5-9)
+        setup->teams[0].contest_line_up[0][i] = i; // Team 1 batters (0-4)
+        setup->teams[0].contest_line_up[1][i] = i + 5; // Team 1 runners (5-9)
+        setup->teams[1].contest_line_up[0][i] = i; // Team 2 batters (0-4)
+        setup->teams[1].contest_line_up[1][i] = i + 5; // Team 2 runners (5-9)
     }
 }
 
@@ -101,15 +101,15 @@ void fixture_create_season_final_super_inning(
 
     gameSetup->game_mode = GAME_MODE_SUPER_INNING;
     gameSetup->launch_type = GAME_LAUNCH_NEW;
-    gameSetup->team1 = team1;
-    gameSetup->team2 = team2;
-    gameSetup->team1_control = team1_control;
-    gameSetup->team2_control = team2_control;
+    gameSetup->teams[0].club = team1;
+    gameSetup->teams[1].club = team2;
+    gameSetup->teams[0].control = team1_control;
+    gameSetup->teams[1].control = team2_control;
     gameSetup->plays_first = 0;
     gameSetup->half_innings_in_period = 4; // Standard innings for periods 0 and 1
 
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        gameSetup->team1_batting_order[i] = i;
-        gameSetup->team2_batting_order[i] = i;
+        gameSetup->teams[0].batting_order[i] = i;
+        gameSetup->teams[1].batting_order[i] = i;
     }
 }

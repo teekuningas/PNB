@@ -1,0 +1,27 @@
+#ifndef SEASON_ENTRY_MENU_H
+#define SEASON_ENTRY_MENU_H
+
+// The Season's front door: Continue the season under way, start a New one, or Load one.
+
+#include "key_states.h"
+#include "menu_types.h"
+#include "pointer_state.h"
+#include "render.h"
+#include "season.h"
+#include "team_data.h"
+
+typedef enum {
+    SEASON_ENTRY_CONTINUE = 0, // only while a season is under way
+    SEASON_ENTRY_NEW = 1,
+    SEASON_ENTRY_LOAD = 2,
+    SEASON_ENTRY_COUNT = 3,
+} SeasonEntryItem;
+
+void enter_season_entry(SeasonEntryState* state, const Season* season);
+// SCREEN_DONE when an item is chosen; its focus says which.
+ScreenResult update_season_entry(
+    SeasonEntryState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer
+);
+void draw_season_entry(const SeasonEntryState* state, const Season* season, const PointerState* pointer);
+
+#endif /* SEASON_ENTRY_MENU_H */

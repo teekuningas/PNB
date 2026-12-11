@@ -186,5 +186,6 @@ int test_render_surface_to_virtual_and_scissor_roundtrip(void);
 int test_pointer_latching_drag_slop_and_focus_reset(void);
 int test_ui_button_scroll_list_and_tab_strip(void);
 int test_ui_nav_and_spatial_focus(void);
+int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void);
 
 #endif /* ALL_UNIT_H */

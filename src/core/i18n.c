@@ -27,8 +27,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SETUP_CONTEST_TITLE] = "Kotiutuskilpailu",
                 [STR_TEAM_1] = "Joukkue 1",
                 [STR_TEAM_2] = "Joukkue 2",
-                [STR_PAD_1] = "Pelaaja 1",
-                [STR_PAD_2] = "Pelaaja 2",
                 [STR_TOUCH_CONTROLS] = "Kosketusohjaus",
                 [STR_AI] = "Tekoäly",
                 [STR_INNINGS_PER_PERIOD] = "Vuoropareja jaksossa",
@@ -57,8 +55,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_JOKER_SHORT] = "J",
 
                 [STR_HUTUNKEITTO_WHO_BATS_FIRST] = "Kumpi aloittaa sisällä?",
-                [STR_HUTUNKEITTO_GRIP_HINT_FMT] = "%s / %s: säädä otetta  ·  %s: valmis",
-                [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: valitse joukkue  ·  %s: vahvista",
                 [STR_HUTUNKEITTO_WINNER_CHOOSES_FMT] = "%s voitti ottelun alun hutunkeiton ja valitsee.",
 
                 [STR_GAME_OVER_TEAM_WINS_FMT] = "%s voitti!",
@@ -294,8 +290,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_UI_SCOUT_STRONGEST_FMT] = "Voimakkain: %s (%d)",
                 [STR_UI_TOUCH_SWAP_HINT] = "Valitse kaksi pelaajaa vaihtaaksesi järjestystä",
                 [STR_CONTEST_LINE_UP_HINT] = "Valitse pelaaja vapauttaaksesi paikan ja sitten tilalle tuleva",
-                [STR_UI_TOUCH_GRIP_HINT] = "Säädä otetta ja napauta Valmis",
-                [STR_UI_TOUCH_CHOOSE_HINT] = "Napauta aloittavaa joukkuetta",
 
                 [STR_HUD_OUT] = "PALO",
                 [STR_HUD_WOUNDED] = "HAAVA",
@@ -353,8 +347,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SETUP_CONTEST_TITLE] = "Home-Run Contest",
             [STR_TEAM_1] = "Team 1",
             [STR_TEAM_2] = "Team 2",
-            [STR_PAD_1] = "Player 1",
-            [STR_PAD_2] = "Player 2",
             [STR_TOUCH_CONTROLS] = "Touch controls",
             [STR_AI] = "AI",
             [STR_INNINGS_PER_PERIOD] = "Innings per period",
@@ -383,8 +375,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_JOKER_SHORT] = "J",
 
             [STR_HUTUNKEITTO_WHO_BATS_FIRST] = "Who bats first?",
-            [STR_HUTUNKEITTO_GRIP_HINT_FMT] = "%s / %s: adjust grip  ·  %s: ready",
-            [STR_HUTUNKEITTO_CHOOSE_HINT_FMT] = "%s / %s: choose team  ·  %s: confirm",
             [STR_HUTUNKEITTO_WINNER_CHOOSES_FMT] = "%s won the opening hutunkeitto and chooses.",
 
             [STR_GAME_OVER_TEAM_WINS_FMT] = "%s wins!",
@@ -623,8 +613,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_UI_SCOUT_STRONGEST_FMT] = "Strongest: %s (%d)",
             [STR_UI_TOUCH_SWAP_HINT] = "Select two players to swap batting order",
             [STR_CONTEST_LINE_UP_HINT] = "Select a chosen player to free the slot, then pick who takes it",
-            [STR_UI_TOUCH_GRIP_HINT] = "Adjust grip and tap Ready",
-            [STR_UI_TOUCH_CHOOSE_HINT] = "Tap the team to bat first",
 
             [STR_HUD_OUT] = "OUT",
             [STR_HUD_WOUNDED] = "WOUNDED",

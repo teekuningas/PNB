@@ -1,28 +1,16 @@
 #include "front_menu.h"
 #include <string.h>
-#include "render.h"
 #include "display.h"
 #include "font.h"
+#include "menu_helpers.h"
+#include "ui_draw.h"
+#include "version.h"
+#include "render.h"
 #include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "resource_manager.h"
-#include "menu_helpers.h"
-#include "ui_draw.h"
 #include "ui_layout.h"
-#include "version.h"
-
-enum {
-    FRONT_ITEM_PLAY = 0,
-    FRONT_ITEM_SEASON = 1,
-    FRONT_ITEM_CONTEST = 2,
-    FRONT_ITEM_CLUBS = 3,
-    FRONT_ITEM_CONTROLS = 4,
-    FRONT_ITEM_HELP = 5,
-    FRONT_ITEM_LANGUAGE = 6,
-    FRONT_ITEM_QUIT = 7,
-    FRONT_ITEM_COUNT = 8
-};
 
 static UiRect front_menu_item_rect(int index)
 {
@@ -48,54 +36,44 @@ static UiRect front_menu_item_rect(int index)
                     util_h};
 }
 
-static MenuStage activate_front_item(int index)
+static void front_focus_items(UiFocusItem items[FRONT_ITEM_COUNT])
 {
-    switch (index) {
-    case FRONT_ITEM_PLAY:
-        return MENU_STAGE_TEAM_SELECTION;
-    case FRONT_ITEM_SEASON:
-        return MENU_STAGE_SEASON;
-    case FRONT_ITEM_CONTEST:
-        return MENU_STAGE_CONTEST_SELECTION;
-    case FRONT_ITEM_CLUBS:
-        return MENU_STAGE_CLUBS;
-    case FRONT_ITEM_CONTROLS:
-        return MENU_STAGE_CONTROLS;
-    case FRONT_ITEM_HELP:
-        return MENU_STAGE_HELP;
-    case FRONT_ITEM_LANGUAGE:
-        i18n_toggle_language();
-        return MENU_STAGE_FRONT;
-    case FRONT_ITEM_QUIT:
-        return MENU_STAGE_QUIT;
-    default:
-        return MENU_STAGE_FRONT;
+    for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+        items[i] = (UiFocusItem){front_menu_item_rect(i), 1};
     }
 }
 
 void init_front_menu_state(FrontMenuState* state)
 {
-    state->pointer = 0;
+    state->focus = FRONT_ITEM_PLAY;
 }
 
-MenuStage update_front_menu(FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
+FrontItem front_menu_chosen(const FrontMenuState* state)
+{
+    return (FrontItem)state->focus;
+}
+
+// The language changes in place; every other item is the router's to open.
+static ScreenResult front_activate(int item)
+{
+    if (item == FRONT_ITEM_LANGUAGE) {
+        i18n_toggle_language();
+        return SCREEN_STAY;
+    }
+    return SCREEN_DONE;
+}
+
+ScreenResult update_front_menu(FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
 {
     UiFocusItem items[FRONT_ITEM_COUNT];
-    for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
-        items[i] = (UiFocusItem){front_menu_item_rect(i), 1};
-    }
-
-    const int clicked = ui_focus_pointer(items, FRONT_ITEM_COUNT, pointer, &state->pointer);
-    if (clicked >= 0) {
-        return activate_front_item(clicked);
-    }
+    front_focus_items(items);
 
     const UiNav nav = ui_nav_from_any(keyStates);
-    if (nav.confirm) {
-        return activate_front_item(state->pointer);
-    }
-    state->pointer = ui_focus_neighbor(items, FRONT_ITEM_COUNT, state->pointer, ui_nav_dir(&nav));
-    return MENU_STAGE_FRONT;
+    if (nav.back) return SCREEN_BACK;
+    const int chosen = ui_focus_chosen(items, FRONT_ITEM_COUNT, pointer, &nav, &state->focus);
+    if (chosen >= 0) return front_activate(chosen);
+    state->focus = ui_focus_neighbor(items, FRONT_ITEM_COUNT, state->focus, ui_nav_dir(&nav));
+    return SCREEN_STAY;
 }
 
 void draw_front_menu(
@@ -138,9 +116,9 @@ void draw_front_menu(
     render_draw_rect_2d(((float)VIRTUAL_WIDTH - 520.0f) * 0.5f, 614.0f, 520.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
     for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
-        UiButtonStyle style = (state->pointer == i) ? UI_BTN_PRIMARY : ((i < 4) ? UI_BTN_NORMAL : UI_BTN_SUBTLE);
+        UiButtonStyle style = (state->focus == i) ? UI_BTN_PRIMARY : ((i < 4) ? UI_BTN_NORMAL : UI_BTN_SUBTLE);
         float fsize = (i < 4) ? 40.0f : 30.0f;
-        ui_draw_button(front_menu_item_rect(i), items[i], fsize, style, state->pointer == i, 1, pointer);
+        ui_draw_button(front_menu_item_rect(i), items[i], fsize, style, state->focus == i, 1, pointer);
     }
 
     const char* version_label = "v" PNB_VERSION;

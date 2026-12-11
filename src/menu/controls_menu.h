@@ -12,7 +12,8 @@
 void init_controls_menu(ControlsMenuState* state);
 int controls_menu_is_capturing(const ControlsMenuState* state);
 
-MenuStage update_controls_menu(
+// Three tabs over the same five roles. Choosing a keyboard row listens for the key that rebinds it.
+ScreenResult update_controls_menu(
     ControlsMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const RawInputState* raw
 );
 

@@ -51,8 +51,8 @@ typedef struct _StateInfo {
     // the season's snapshot for a season match, so editing a club never changes a season under way. Set
     // where a match's setup begins (match_rosters_from_catalog / begin_season_fixture); the
     // engine reads it, nothing edits through it.
-    TeamData* team_data;
-    int num_teams;
+    TeamData* match_rosters;
+    int match_roster_count;
     FieldPositions* field_positions;
     MatchSession* match;
     ClientInputState* client_input; // client-local input memory — NOT synced (see ClientInputState)

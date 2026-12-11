@@ -114,8 +114,8 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
     // config, channels, and per-tick outputs — never controller memory, keys, pause, or menus.
     TickOutputs outputs;
     engine_tick(
-        game, rules, stateInfo->field_positions, stateInfo->team_data, &stateInfo->channels, stateInfo->game_conclusion,
-        &outputs
+        game, rules, stateInfo->field_positions, stateInfo->match_rosters, &stateInfo->channels,
+        stateInfo->game_conclusion, &outputs
     );
     stateInfo->announcement = outputs.announcement;
     stateInfo->tick_facts = outputs.facts;

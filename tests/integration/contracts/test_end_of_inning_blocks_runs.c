@@ -117,14 +117,18 @@ int test_normal_play_free_walk_offer_closes_on_end_of_inning(void)
     r->scoreboard.period = 0;
     r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
     ConsolidationOutput out;
-    consolidation_update(m, ctx->state->field_positions, ctx->state->team_data, ctx->state->game_conclusion, r, &out);
+    consolidation_update(
+        m, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->game_conclusion, r, &out
+    );
     ASSERT_EQ(0, m->offers.free_walk, "open normal-play free-walk offer must close once end_of_inning_state fires");
 
     // 2. A BALL resolving during end_of_inning_state must not open a new normal-play offer either.
     r->half_inning.balls = 2;
     r->between_pitch.pitch_result = PITCH_RESULT_BALL;
     m->ball.pitch_in_flight = 1;
-    consolidation_update(m, ctx->state->field_positions, ctx->state->team_data, ctx->state->game_conclusion, r, &out);
+    consolidation_update(
+        m, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->game_conclusion, r, &out
+    );
     ASSERT_EQ(0, m->offers.free_walk, "BALL resolving during normal-play end-of-inning must not open a free walk");
 
     cleanup_scenario(ctx);

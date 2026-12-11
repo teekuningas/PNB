@@ -61,23 +61,21 @@ int test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots(void)
     GameSetup setup;
     memset(&setup, 0, sizeof(setup));
     setup.game_mode = GAME_MODE_HOMERUN_CONTEST;
-    setup.team1 = 0;
-    setup.team2 = 1;
-    setup.team1_control = CONTROL_AI;
-    setup.team2_control = CONTROL_AI;
+    setup.teams[0].club = 0;
+    setup.teams[1].club = 1;
+    setup.teams[0].control = CONTROL_AI;
+    setup.teams[1].control = CONTROL_AI;
     setup.half_innings_in_period = 4;
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        setup.team1_batting_order[i] = i;
-        setup.team2_batting_order[i] = i;
+        setup.teams[0].batting_order[i] = i;
+        setup.teams[1].batting_order[i] = i;
     }
 
-    // 1. Out-of-range homerun_choice_count must clamp to MAX_HOMERUN_PAIRS without OOB write.
-    setup.homerun_choice_count = 99;
+    // 1. Out-of-range contest_pairs must clamp to MAX_HOMERUN_PAIRS without OOB write.
+    setup.contest_pairs = 99;
     ctx->state->rules->scoreboard.period = 4;
     initialize_game_from_menu(ctx->state, &setup, &ctx->seed);
-    ASSERT_EQ(
-        MAX_HOMERUN_PAIRS, ctx->state->rules->scoreboard.pair_count, "oversized homerun_choice_count clamps to max"
-    );
+    ASSERT_EQ(MAX_HOMERUN_PAIRS, ctx->state->rules->scoreboard.pair_count, "oversized contest_pairs clamps to max");
 
     // 2. Partial count (e.g. 3 pairs even at period == 4) must clear trailing slots [3..4] to -1.
     for (int i = 0; i < 2; i++) {
@@ -86,12 +84,12 @@ int test_game_setup_clamps_homerun_pairs_and_clears_trailing_slots(void)
             ctx->state->rules->scoreboard.teams[1].batter_runner_indices[i][j] = 7;
         }
     }
-    setup.homerun_choice_count = 3;
+    setup.contest_pairs = 3;
     for (int j = 0; j < 3; j++) {
-        setup.homerun_choices1[0][j] = j;
-        setup.homerun_choices1[1][j] = j + 3;
-        setup.homerun_choices2[0][j] = j;
-        setup.homerun_choices2[1][j] = j + 3;
+        setup.teams[0].contest_line_up[0][j] = j;
+        setup.teams[0].contest_line_up[1][j] = j + 3;
+        setup.teams[1].contest_line_up[0][j] = j;
+        setup.teams[1].contest_line_up[1][j] = j + 3;
     }
     initialize_game_from_menu(ctx->state, &setup, &ctx->seed);
     ASSERT_EQ(3, ctx->state->rules->scoreboard.pair_count, "pair_count matches clamped choice count");
@@ -153,7 +151,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
         .curr_swing_meter = 0.4f,
         .info_event = EVENT_OUT,
         .info_event_timer = 12,
-        .pause_pointer = 1
+        .pause_focus = 1
     };
     CameraView camera = {0};
     PlayerView players;
@@ -168,7 +166,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     ASSERT_EQ(0, st->client_input->run_press_window[0], "screen entry resets run press windows");
     ASSERT_EQ(EVENT_NONE, hud.info_event, "screen entry clears stale HUD announcement");
     ASSERT_EQ(-1, hud.info_event_timer, "screen entry resets HUD announcement timer");
-    ASSERT_EQ(0, hud.pause_pointer, "screen entry resets pause pointer");
+    ASSERT_EQ(0, hud.pause_focus, "screen entry resets pause pointer");
     ASSERT_FLOAT_EQ(0.0f, hud.curr_catching_meter, 1e-5f, "screen entry resets catching meter");
     ASSERT_FLOAT_EQ(-1.0f, hud.curr_swing_meter, 1e-5f, "screen entry clears swing meter sentinel");
     // Camera must have snapped on entry rather than interpolating from origin (0,0,0) on Frame 1.

@@ -104,8 +104,8 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     app->state_info.key_states = &app->key_states;
     app->state_info.field_positions = &app->field_positions;
     app->state_info.catalog = (TeamCatalog){NULL, 0};
-    app->state_info.team_data = NULL;
-    app->state_info.num_teams = 0;
+    app->state_info.match_rosters = NULL;
+    app->state_info.match_roster_count = 0;
     app->state_info.play_sound_effect = 0;
     app->state_info.announcement = EVENT_NONE;
     app->state_info.stop_sound_effect = 0;
@@ -316,8 +316,8 @@ int app_shutdown(AppContext* app)
     int retvalue = 0;
     season_destroy(app->state_info.season);
     app->state_info.season = NULL;
-    app->state_info.team_data = NULL;
-    app->state_info.num_teams = 0;
+    app->state_info.match_rosters = NULL;
+    app->state_info.match_roster_count = 0;
     if (clean_player_data(&app->state_info.catalog) != 0) {
         printf("Could not clean player data completely\n");
         retvalue = -1;
@@ -378,8 +378,8 @@ static void app_draw(AppContext* app, double alpha)
             .match = app->state_info.match,
             .rules = app->state_info.rules,
             .field = app->state_info.field_positions,
-            .teams = app->state_info.team_data,
-            .num_teams = app->state_info.num_teams,
+            .teams = app->state_info.match_rosters,
+            .num_teams = app->state_info.match_roster_count,
             .input = app->state_info.client_input,
             .players = &app->players,
             .paused = app->state_info.paused,
@@ -390,9 +390,9 @@ static void app_draw(AppContext* app, double alpha)
     }
     case SCREEN_MAIN_MENU:
         draw_main_menu(
-            &app->menu_data, &app->state_info.catalog, app->state_info.team_data, app->state_info.num_teams,
-            app->state_info.season, app->state_info.game_conclusion, &app->pointer_state, &app->input_router,
-            app->resource_manager, &app->render_state
+            &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
+            app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
+            &app->pointer_state, &app->input_router, app->resource_manager, &app->render_state
         );
         break;
     case SCREEN_LOADING:
@@ -407,11 +407,11 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
     printf("Applying fixture: %s\n", request->name);
     GameSetup game_setup;
 
-    if (request->team1 < 0 || request->team1 >= state_info->num_teams || request->team2 < 0 ||
-        request->team2 >= state_info->num_teams) {
+    if (request->team1 < 0 || request->team1 >= state_info->match_roster_count || request->team2 < 0 ||
+        request->team2 >= state_info->match_roster_count) {
         printf(
             "Invalid fixture team index (team1=%d, team2=%d, available=0..%d)\n", request->team1, request->team2,
-            state_info->num_teams - 1
+            state_info->match_roster_count - 1
         );
         return -1;
     }

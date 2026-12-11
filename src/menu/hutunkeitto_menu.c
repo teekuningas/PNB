@@ -1,17 +1,15 @@
 #include "hutunkeitto_menu.h"
 #include <stdio.h>
-#include "render.h"
 #include "display.h"
-#include "i18n.h"
-#include "input_profile.h"
-#include "key_config.h"
-#include "key_states.h"
-#include "menu_types.h"
 #include "menu_helpers.h"
 #include "player_renderer.h"
 #include "rng.h"
 #include "player_utils.h"
 #include "ui_draw.h"
+#include "render.h"
+#include "i18n.h"
+#include "key_states.h"
+#include "menu_types.h"
 #include "ui_layout.h"
 
 #define BAT_DEFAULT_HEIGHT -1.0f
@@ -49,7 +47,7 @@ static UiRect hutunkeitto_choice_card_rect(int side)
     return (side == 0) ? (UiRect){180.0f, 294.0f, 600.0f, 88.0f} : (UiRect){1140.0f, 294.0f, 600.0f, 88.0f};
 }
 
-void init_hutunkeitto_state(HutunkeittoState* state)
+static void init_hutunkeitto_state(HutunkeittoState* state)
 {
     state->bat_timer = 0;
     state->bat_timer_limit = 0;
@@ -72,11 +70,10 @@ void init_hutunkeitto_state(HutunkeittoState* state)
     state->plays_first = 0;
     state->chooser = 0;
     state->toss_held = 1;
-    state->pointer = 0;
-    state->rem = 2;
+    state->focus = 0;
 }
 
-void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot)
+static void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot)
 {
     init_hutunkeitto_state(state);
     state->toss_held = 0;
@@ -84,11 +81,31 @@ void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot)
     state->phase = HUTUNKEITTO_CHOICE;
 }
 
-MenuStage update_hutunkeitto_menu(
-    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, TeamControlMode team1_control,
-    TeamControlMode team2_control, GameSetup* gameSetup, unsigned int* rng_seed
+void enter_hutunkeitto(HutunkeittoState* state, int toss, const GameSetup* setup)
+{
+    if (toss) {
+        init_hutunkeitto_state(state);
+    } else {
+        init_hutunkeitto_winner_choice(state, setup->hutunkeitto_winner);
+    }
+}
+
+void finish_hutunkeitto(const HutunkeittoState* state, GameSetup* setup)
+{
+    setup->hutunkeitto_winner = state->chooser;
+    setup->plays_first = state->plays_first;
+}
+
+ScreenResult update_hutunkeitto_menu(
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
+    unsigned int* rng_seed
 )
 {
+    const TeamControlMode team1_control = setup->teams[0].control;
+    const TeamControlMode team2_control = setup->teams[1].control;
+    // Both captains share the screen, so either one (or the pause key) steps back, until the choice is made.
+    if (ui_nav_from_any(keyStates).back) return SCREEN_BACK;
+
     if (state->phase == HUTUNKEITTO_TOSS) {
         state->bat_timer_limit = 30 + seeded_rand(rng_seed, 15);
         state->bat_timer = 0;
@@ -208,39 +225,22 @@ MenuStage update_hutunkeitto_menu(
         state->hands_z = 1.0f - (float)state->bat_timer * MOVING_AWAY_SPEED / 2.0f;
     } else if (state->phase == HUTUNKEITTO_CHOICE) {
         const TeamControlMode control = (state->chooser == 0) ? team1_control : team2_control;
-        gameSetup->hutunkeitto_winner = state->chooser;
-        if (!team_is_ai(control)) {
-            if (pointer && pointer->active) {
-                for (int side = 0; side < 2; side++) {
-                    UiButtonResult res = ui_button_interact(hutunkeitto_choice_card_rect(side), pointer, 1);
-                    if (res.hovered && pointer->moved) {
-                        state->pointer = side;
-                    }
-                    if (res.clicked) {
-                        state->pointer = side;
-                        state->plays_first = side;
-                        gameSetup->plays_first = state->plays_first;
-                        return MENU_STAGE_GO_TO_GAME;
-                    }
-                }
-            }
-            if (keyStates->released[control][KEY_2]) {
-                state->plays_first = (state->pointer == 0) ? 0 : 1;
-                gameSetup->plays_first = state->plays_first;
-                return MENU_STAGE_GO_TO_GAME;
-            } else if (keyStates->released[control][KEY_RIGHT]) {
-                state->pointer = (state->pointer + 1) % state->rem;
-            } else if (keyStates->released[control][KEY_LEFT]) {
-                state->pointer = (state->pointer - 1 + state->rem) % state->rem;
-            }
-        } else {
-            // AI always selects to field first
+        if (team_is_ai(control)) {
+            // The AI always chooses to field first.
             state->plays_first = (state->chooser == 0) ? 1 : 0;
-            gameSetup->plays_first = state->plays_first;
-            return MENU_STAGE_GO_TO_GAME;
+            return SCREEN_DONE;
         }
+        // The winning captain's pad chooses: who bats first, Team 1 or Team 2.
+        const UiFocusItem items[2] = {{hutunkeitto_choice_card_rect(0), 1}, {hutunkeitto_choice_card_rect(1), 1}};
+        const UiNav nav = ui_nav_from_pad(keyStates, control);
+        const int chosen = ui_focus_chosen(items, 2, pointer, &nav, &state->focus);
+        if (chosen >= 0) {
+            state->plays_first = chosen;
+            return SCREEN_DONE;
+        }
+        state->focus = ui_focus_neighbor(items, 2, state->focus, ui_nav_dir(&nav));
     }
-    return MENU_STAGE_HUTUNKEITTO;
+    return SCREEN_STAY;
 }
 
 // The opening toss in 3D: the bat, the referee's striped hand and both captains' hands.
@@ -339,12 +339,9 @@ void draw_hutunkeitto_menu(
     const float team1_x = VIRTUAL_WIDTH * 0.25f;
     const float team2_x = VIRTUAL_WIDTH * 0.75f;
     const float team_size = 38.0f;
-    const KeyBindings* bindings = key_config_get_active();
-    const InputProfile* profile = input_profile_get_active();
     const Language lang = i18n_get_language();
     const int human1 = !team_is_ai(team1_control);
     const int human2 = !team_is_ai(team2_control);
-    const int is_touch = (profile->pad_device[0] == INPUT_DEVICE_TOUCH);
 
     // Each side's name stands over its own arm (team 1 grips from the left, team 2 from the right) from
     // the toss to the choice, so it is always clear whose hand is whose.
@@ -356,16 +353,6 @@ void draw_hutunkeitto_menu(
     if (state->phase != HUTUNKEITTO_CHOICE) {
         draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
         draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
-    }
-
-    // A meadow-lime strip under the key hints, the same height in every phase so it never pops in or out
-    // and black hint text never meets the black bat barrel. Two stacked hints need a taller strip.
-    if (human1 || human2) {
-        const float strip_y = (human1 && human2) ? (VIRTUAL_HEIGHT * 0.865f) : (VIRTUAL_HEIGHT * 0.905f);
-        draw_texture_2d(
-            resource_manager_get_texture(rm, "data/textures/empty_background.png"), 0.0f, strip_y, VIRTUAL_WIDTH,
-            (VIRTUAL_HEIGHT + 400.0f) - strip_y
-        );
     }
 
     if (state->phase == HUTUNKEITTO_GRIP) {
@@ -382,44 +369,6 @@ void draw_hutunkeitto_menu(
                 hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, pointer
             );
             ui_draw_button(hutunkeitto_grip_plus_rect(1), "+", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
-        }
-
-        char hint[256];
-        if (is_touch) {
-            draw_text_2d_fit(
-                i18n_get(STR_UI_TOUCH_GRIP_HINT), center_x, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f, 28.0f,
-                TEXT_ALIGN_CENTER
-            );
-        } else if (human1 && human2) {
-            const int pads[2] = {
-                (team1_control == CONTROL_PLAYER_2) ? 1 : 0, (team2_control == CONTROL_PLAYER_2) ? 1 : 0
-            };
-            const int ready[2] = {state->left_ready, state->right_ready};
-            const float hint_y[2] = {VIRTUAL_HEIGHT * 0.885f, VIRTUAL_HEIGHT * 0.935f};
-            for (int side = 0; side < 2; side++) {
-                char sub[192];
-                snprintf(
-                    sub, sizeof(sub), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
-                    input_profile_control_label(profile, bindings, pads[side], INPUT_CONTROL_UP, lang),
-                    input_profile_control_label(profile, bindings, pads[side], INPUT_CONTROL_DOWN, lang),
-                    input_profile_control_label(profile, bindings, pads[side], INPUT_CONTROL_ACTION, lang)
-                );
-                snprintf(hint, sizeof(hint), "%s:  %s", i18n_get(pads[side] == 0 ? STR_PAD_1 : STR_PAD_2), sub);
-                draw_text_2d_fit_alpha(
-                    hint, center_x, hint_y[side], VIRTUAL_WIDTH - 120.0f, 24.0f, TEXT_ALIGN_CENTER,
-                    ready[side] ? 0.35f : 1.0f
-                );
-            }
-        } else if (human1 || human2) {
-            const TeamControlMode ctrl = human1 ? team1_control : team2_control;
-            const int pad_idx = (ctrl == CONTROL_PLAYER_2) ? 1 : 0;
-            snprintf(
-                hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_GRIP_HINT_FMT),
-                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_UP, lang),
-                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_DOWN, lang),
-                input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
-            );
-            draw_text_2d_fit(hint, center_x, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f, 28.0f, TEXT_ALIGN_CENTER);
         }
     } else if (state->phase == HUTUNKEITTO_CHOICE) {
         const float title_y = VIRTUAL_HEIGHT * 0.16f;
@@ -442,34 +391,12 @@ void draw_hutunkeitto_menu(
         }
 
         ui_draw_button(
-            hutunkeitto_choice_card_rect(0), team1_label, 40.0f, (state->pointer == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->pointer == 0, 1, pointer
+            hutunkeitto_choice_card_rect(0), team1_label, 40.0f, (state->focus == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
+            state->focus == 0, 1, pointer
         );
         ui_draw_button(
-            hutunkeitto_choice_card_rect(1), team2_label, 40.0f, (state->pointer == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->pointer == 1, 1, pointer
+            hutunkeitto_choice_card_rect(1), team2_label, 40.0f, (state->focus == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
+            state->focus == 1, 1, pointer
         );
-
-        TeamControlMode control = (state->chooser == 0) ? team1_control : team2_control;
-        if (!team_is_ai(control)) {
-            if (is_touch) {
-                draw_text_2d_fit(
-                    i18n_get(STR_UI_TOUCH_CHOOSE_HINT), center_x, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f,
-                    28.0f, TEXT_ALIGN_CENTER
-                );
-            } else {
-                const int pad_idx = (control == CONTROL_PLAYER_2) ? 1 : 0;
-                char hint[192];
-                snprintf(
-                    hint, sizeof(hint), i18n_get(STR_HUTUNKEITTO_CHOOSE_HINT_FMT),
-                    input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_LEFT, lang),
-                    input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_RIGHT, lang),
-                    input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang)
-                );
-                draw_text_2d_fit(
-                    hint, center_x, VIRTUAL_HEIGHT * 0.925f, VIRTUAL_WIDTH - 120.0f, 28.0f, TEXT_ALIGN_CENTER
-                );
-            }
-        }
     }
 }

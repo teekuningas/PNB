@@ -15,10 +15,10 @@ int test_fixture_super_inning_setup(void)
     fixture_create_super_inning(&setup, 0, 1, 0, 1);
 
     ASSERT_EQ(GAME_MODE_SUPER_INNING, setup.game_mode, "Should be super inning mode");
-    ASSERT_EQ(0, setup.team1, "Team 1 should be 0");
-    ASSERT_EQ(1, setup.team2, "Team 2 should be 1");
-    ASSERT_EQ(0, setup.team1_control, "Team 1 should be player 1");
-    ASSERT_EQ(1, setup.team2_control, "Team 2 should be player 2");
+    ASSERT_EQ(0, setup.teams[0].club, "Team 1 should be 0");
+    ASSERT_EQ(1, setup.teams[1].club, "Team 2 should be 1");
+    ASSERT_EQ(0, setup.teams[0].control, "Team 1 should be player 1");
+    ASSERT_EQ(1, setup.teams[1].control, "Team 2 should be player 2");
     ASSERT_EQ(4, setup.half_innings_in_period, "Should have 4 half-innings per period (2 full innings)");
 
     return TEST_PASSED;
@@ -30,14 +30,14 @@ int test_fixture_homerun_contest_setup(void)
     fixture_create_homerun_contest(&setup, 0, 1, 0, 1);
 
     ASSERT_EQ(GAME_MODE_HOMERUN_CONTEST, setup.game_mode, "Should be homerun contest mode");
-    ASSERT_EQ(5, setup.homerun_choice_count, "Should have 5 batter/runner pairs (first round)");
+    ASSERT_EQ(5, setup.contest_pairs, "Should have 5 batter/runner pairs (first round)");
 
     // Check that batters and runners are set correctly
     // Batters: indices 0-4, Runners: indices 5-9
-    ASSERT_EQ(0, setup.homerun_choices1[0][0], "First team batter 0");
-    ASSERT_EQ(5, setup.homerun_choices1[1][0], "First team runner 5");
-    ASSERT_EQ(4, setup.homerun_choices1[0][4], "First team batter 4 (last)");
-    ASSERT_EQ(9, setup.homerun_choices1[1][4], "First team runner 9 (last)");
+    ASSERT_EQ(0, setup.teams[0].contest_line_up[0][0], "First team batter 0");
+    ASSERT_EQ(5, setup.teams[0].contest_line_up[1][0], "First team runner 5");
+    ASSERT_EQ(4, setup.teams[0].contest_line_up[0][4], "First team batter 4 (last)");
+    ASSERT_EQ(9, setup.teams[0].contest_line_up[1][4], "First team runner 9 (last)");
 
     return TEST_PASSED;
 }
@@ -50,8 +50,8 @@ int test_fixture_season_final_super_inning_setup(void)
 
     ASSERT_EQ(GAME_MODE_SUPER_INNING, setup.game_mode, "Should be super inning mode");
     ASSERT_EQ(4, setup.half_innings_in_period, "Should have 4 half-innings per period");
-    ASSERT_EQ(0, setup.homerun_choice_count, "Zero-init must clear homerun_choice_count");
-    ASSERT_EQ(0, setup.homerun_choices1[0][0], "Zero-init must clear homerun_choices1");
+    ASSERT_EQ(0, setup.contest_pairs, "Zero-init must clear contest_pairs");
+    ASSERT_EQ(0, setup.teams[0].contest_line_up[0][0], "Zero-init must clear the contest line-ups");
 
     return TEST_PASSED;
 }
@@ -251,6 +251,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_pointer_latching_drag_slop_and_focus_reset);
     RUN_TEST(test_ui_button_scroll_list_and_tab_strip);
     RUN_TEST(test_ui_nav_and_spatial_focus);
+    RUN_TEST(test_ui_screen_verbs_choose_step_lists_and_name_the_typist);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

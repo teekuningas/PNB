@@ -9,15 +9,16 @@
 #include "resource_manager.h"
 #include "render.h"
 
-void init_hutunkeitto_state(HutunkeittoState* state);
-// §11: before a super inning the opening toss's winner chooses again, without a new toss.
-void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot);
-
-MenuStage update_hutunkeitto_menu(
-    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, TeamControlMode team1_control,
-    TeamControlMode team2_control, GameSetup* gameSetup, unsigned int* rng_seed
+// Sets the toss up: a new toss of the bat, or (§11, before a super inning) the opening toss's winner choosing
+// again, without a new toss.
+void enter_hutunkeitto(HutunkeittoState* state, int toss, const GameSetup* setup);
+// Leaves the winner and the side that bats first in the setup.
+void finish_hutunkeitto(const HutunkeittoState* state, GameSetup* setup);
+// The captains' own pads grip the bat and the winner's chooses; the toss is a minigame with its own controls.
+ScreenResult update_hutunkeitto_menu(
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
+    unsigned int* rng_seed
 );
-
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
     TeamControlMode team2_control, const PointerState* pointer, const RenderState* rs, ResourceManager* rm

@@ -15,23 +15,23 @@ typedef enum {
     GAME_LAUNCH_RETURN_HOMERUN_CONTEST
 } GameLaunchType;
 
-// This struct holds all the parameters needed to initialize a a game.
-// It is populated from the menu and used to set up the game state.
+// One side of the match being set up: its club, who plays it, and the line-ups chosen for it.
+typedef struct {
+    TeamID club;
+    TeamControlMode control;
+    int batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
+    int contest_line_up[2][MAX_HOMERUN_PAIRS]; // [0] batters, [1] runners; -1 is a free slot
+} GameSetupTeam;
+
+// Everything a match needs from the menus: why it starts, its two sides, and how it is played.
 typedef struct GameSetup {
     GameLaunchType launch_type;
     GameMode game_mode;
-    TeamID team1;
-    TeamID team2;
-    TeamControlMode team1_control;
-    TeamControlMode team2_control;
+    GameSetupTeam teams[2];
     int half_innings_in_period;
     int plays_first;
     int hutunkeitto_winner; // team slot (0 or 1) whose captain won the opening hutunkeitto
-    int team1_batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
-    int team2_batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
-    int homerun_choices1[2][MAX_HOMERUN_PAIRS];
-    int homerun_choices2[2][MAX_HOMERUN_PAIRS];
-    int homerun_choice_count;
+    int contest_pairs; // batter-runner pairs per team in a home-run contest round
 } GameSetup;
 
 void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed);

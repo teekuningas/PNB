@@ -17,10 +17,8 @@ void game_over_format_headline(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, Language lang, char* out, size_t out_size
 );
 
-// Updates the game over menu. Any human pad or pointer click can dismiss the result screen,
-// independent of team control — so an AI-vs-AI game a human is watching is not
-// trapped here.
-MenuStage update_game_over_menu(int season_fixture, const KeyStates* keyStates, const PointerState* pointer);
+// Any human pad, or the pointer, continues: an AI-vs-AI match a human is watching is never trapped here.
+ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerState* pointer);
 
 void draw_game_over_menu(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,

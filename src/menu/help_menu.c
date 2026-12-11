@@ -1,16 +1,16 @@
 #include "help_menu.h"
 #include <stdio.h>
 #include <string.h>
-#include "menu_types.h"
 #include "display.h"
 #include "font.h"
+#include "menu_helpers.h"
+#include "ui_draw.h"
+#include "menu_types.h"
 #include "i18n.h"
 #include "key_states.h"
 #include "render.h"
 #include "resource_manager.h"
-#include "menu_helpers.h"
 #include "text_layout.h"
-#include "ui_draw.h"
 #include "ui_layout.h"
 
 #define HELP_MAX_WRAP_LINES 64
@@ -74,64 +74,92 @@ static float help_body_content_height(int page)
     return (float)count * 42.0f + 16.0f;
 }
 
-void init_help_menu(HelpMenuState* state)
+enum {
+    HELP_FOCUS_TABS = 0, // the tab strip: one control, whose choice is the page shown
+    HELP_FOCUS_BODY,
+    HELP_FOCUS_PREV,
+    HELP_FOCUS_NEXT,
+    HELP_FOCUS_COUNT
+};
+
+static void help_focus_items(const HelpMenuState* state, UiFocusItem items[HELP_FOCUS_COUNT])
 {
-    state->page = 0;
+    const UiTabStripSpec tabs = help_tab_spec();
+    const UiRect vp = help_body_viewport();
+    items[HELP_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
+    // The page takes focus only when it has something to scroll.
+    items[HELP_FOCUS_BODY] =
+        (UiFocusItem){vp, ui_scroll_max_offset(help_body_content_height(state->page), vp.h) > 0.0f};
+    items[HELP_FOCUS_PREV] = (UiFocusItem){help_prev_rect(), state->page > 0};
+    items[HELP_FOCUS_NEXT] = (UiFocusItem){help_next_rect(), 1};
+}
+
+static void help_show_page(HelpMenuState* state, int page)
+{
+    if (page < 0 || page >= HELP_PAGE_COUNT || page == state->page) return;
+    state->page = page;
     memset(&state->scroll, 0, sizeof(state->scroll));
 }
 
-MenuStage update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
+void init_help_menu(HelpMenuState* state)
 {
-    UiTabStripSpec tabs = help_tab_spec();
-    UiRect vp = help_body_viewport();
-    ui_scroll_pane_update(&state->scroll, vp, help_body_content_height(state->page), 18.0f, pointer);
+    state->page = 0;
+    state->focus = HELP_FOCUS_NEXT; // Action 1 reads on
+    memset(&state->scroll, 0, sizeof(state->scroll));
+}
 
-    if (pointer && pointer->active) {
-        if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            return MENU_STAGE_FRONT;
-        }
-        int clicked_tab = ui_tab_strip_update(&tabs, pointer);
-        if (clicked_tab >= 0 && clicked_tab < HELP_PAGE_COUNT) {
-            state->page = clicked_tab;
-            memset(&state->scroll, 0, sizeof(state->scroll));
-            return MENU_STAGE_HELP;
-        }
-        if (state->page > 0 && ui_button_interact(help_prev_rect(), pointer, 1).clicked) {
-            state->page--;
-            memset(&state->scroll, 0, sizeof(state->scroll));
-            return MENU_STAGE_HELP;
-        }
-        if (ui_button_interact(help_next_rect(), pointer, 1).clicked) {
-            state->page++;
-            memset(&state->scroll, 0, sizeof(state->scroll));
-            if (state->page >= HELP_PAGE_COUNT) {
-                return MENU_STAGE_FRONT;
-            }
-            return MENU_STAGE_HELP;
-        }
+// Next on the last page is "Main menu": reading is done.
+static ScreenResult help_activate(HelpMenuState* state, int item)
+{
+    if (item == HELP_FOCUS_PREV) {
+        help_show_page(state, state->page - 1);
+        if (state->page == 0) state->focus = HELP_FOCUS_NEXT;
+    } else if (item == HELP_FOCUS_NEXT) {
+        if (state->page + 1 >= HELP_PAGE_COUNT) return SCREEN_DONE;
+        help_show_page(state, state->page + 1);
     }
+    return SCREEN_STAY;
+}
 
-    // Reading screen: Up/Down scroll the page, Left/Right (or the tab keys) turn it, Action 1 reads on.
+ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
+{
+    const UiRect vp = help_body_viewport();
+    const float content_h = help_body_content_height(state->page);
+    ui_scroll_pane_update(&state->scroll, vp, content_h, 18.0f, pointer);
+
+    UiFocusItem items[HELP_FOCUS_COUNT];
+    help_focus_items(state, items);
+
     const UiNav nav = ui_nav_from_any(keyStates);
-    const UiDir dir = ui_nav_dir(&nav);
-    if (nav.back) {
-        return MENU_STAGE_FRONT;
-    } else if (dir == UI_DIR_UP || dir == UI_DIR_DOWN) {
-        ui_scroll_pane_step(&state->scroll, vp.h, help_body_content_height(state->page), dir, HELP_SCROLL_STEP);
-    } else if (dir == UI_DIR_LEFT || nav.prev_tab) {
-        if (state->page > 0) {
-            state->page--;
-            memset(&state->scroll, 0, sizeof(state->scroll));
-        }
-    } else if (nav.confirm || dir == UI_DIR_RIGHT || nav.next_tab) {
-        state->page++;
-        memset(&state->scroll, 0, sizeof(state->scroll));
-        if (state->page >= HELP_PAGE_COUNT) {
-            return MENU_STAGE_FRONT;
-        }
+    if (nav.back) return SCREEN_BACK;
+
+    // A click on a tab is the strip's own: it shows that page.
+    const UiTabStripSpec tabs = help_tab_spec();
+    const int clicked_tab = ui_tab_strip_update(&tabs, pointer);
+    if (clicked_tab >= 0) {
+        help_show_page(state, clicked_tab);
+        state->focus = HELP_FOCUS_TABS;
+        return SCREEN_STAY;
     }
 
-    return MENU_STAGE_HELP;
+    const int chosen = ui_focus_chosen(items, HELP_FOCUS_COUNT, pointer, &nav, &state->focus);
+    if (chosen >= 0) return help_activate(state, chosen);
+
+    const UiDir dir = ui_nav_dir(&nav);
+    int page = state->page;
+    if (nav.prev_tab || nav.next_tab) {
+        // The tab keys turn the page from anywhere on the screen.
+        ui_tabs_step(&page, HELP_PAGE_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
+        help_show_page(state, page);
+    } else if (state->focus == HELP_FOCUS_TABS && ui_tabs_step(&page, HELP_PAGE_COUNT, dir)) {
+        help_show_page(state, page);
+    } else if (state->focus == HELP_FOCUS_BODY &&
+               ui_scroll_pane_step(&state->scroll, vp.h, content_h, dir, HELP_SCROLL_STEP)) {
+        // The page scrolled; focus leaves it only at its edge.
+    } else {
+        state->focus = ui_focus_neighbor(items, HELP_FOCUS_COUNT, state->focus, dir);
+    }
+    return SCREEN_STAY;
 }
 
 void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm)
@@ -139,14 +167,13 @@ void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, con
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
-    ui_draw_back_button(pointer);
-
     const char* tab_labels[HELP_PAGE_COUNT] = {
         i18n_get(STR_HELP_CONTROLS_TITLE), i18n_get(STR_HELP_BATTING_TITLE),  i18n_get(STR_HELP_RUNNING_TITLE),
         i18n_get(STR_HELP_PITCHING_TITLE), i18n_get(STR_HELP_FIELDING_TITLE), i18n_get(STR_HELP_ABOUT_TITLE),
     };
     UiTabStripSpec tabs = help_tab_spec();
-    ui_draw_tab_strip(&tabs, tab_labels, state->page, 26.0f, 0, pointer);
+    const int tab_focused = (state->focus == HELP_FOCUS_TABS);
+    ui_draw_tab_strip(&tabs, tab_labels, state->page, 26.0f, tab_focused, pointer);
 
     UiRect card = help_card_rect();
     ui_draw_panel(card);
@@ -169,10 +196,14 @@ void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, con
     render_clear_scissor_2d();
 
     ui_draw_scrollbar(vp, content_h, 18.0f, &state->scroll, pointer);
+    if (state->focus == HELP_FOCUS_BODY) ui_draw_focus_ring(vp);
 
-    ui_draw_button(help_prev_rect(), i18n_get(STR_UI_PREV), 30.0f, UI_BTN_SUBTLE, 0, state->page > 0, pointer);
+    ui_draw_button(
+        help_prev_rect(), i18n_get(STR_UI_PREV), 30.0f, UI_BTN_SUBTLE, state->focus == HELP_FOCUS_PREV, state->page > 0,
+        pointer
+    );
     const char* next_label = (state->page + 1 < HELP_PAGE_COUNT) ? i18n_get(STR_UI_NEXT) : i18n_get(STR_MAIN_MENU);
-    ui_draw_button(help_next_rect(), next_label, 30.0f, UI_BTN_PRIMARY, 0, 1, pointer);
+    ui_draw_button(help_next_rect(), next_label, 30.0f, UI_BTN_PRIMARY, state->focus == HELP_FOCUS_NEXT, 1, pointer);
 
     char page_num[32];
     snprintf(page_num, sizeof(page_num), i18n_get(STR_HELP_PAGE_NUM_FMT), state->page + 1, HELP_PAGE_COUNT);

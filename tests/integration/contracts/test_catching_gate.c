@@ -604,8 +604,8 @@ int test_gate_refusals_surface_through_tick_outputs(void)
     intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}});
     TickOutputs out;
     engine_tick(
-        m, r, ctx->state->field_positions, ctx->state->team_data, &ctx->state->channels, ctx->state->game_conclusion,
-        &out
+        m, r, ctx->state->field_positions, ctx->state->match_rosters, &ctx->state->channels,
+        ctx->state->game_conclusion, &out
     );
     ASSERT(
         refusals_contain(&out.refusals, RULE_PITCH_NEEDS_PITCH_RIGHTS, REFUSAL_SIDE_CATCHING),
@@ -618,8 +618,8 @@ int test_gate_refusals_surface_through_tick_outputs(void)
         &ctx->state->channels.catching, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_HOME}}
     );
     engine_tick(
-        m, r, ctx->state->field_positions, ctx->state->team_data, &ctx->state->channels, ctx->state->game_conclusion,
-        &out
+        m, r, ctx->state->field_positions, ctx->state->match_rosters, &ctx->state->channels,
+        ctx->state->game_conclusion, &out
     );
     ASSERT(
         refusals_contain(&out.refusals, RULE_THROW_TARGET_TOO_CLOSE, REFUSAL_SIDE_CATCHING),
@@ -635,8 +635,8 @@ int test_gate_refusals_surface_through_tick_outputs(void)
         (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
     );
     engine_tick(
-        m, r, ctx->state->field_positions, ctx->state->team_data, &ctx->state->channels, ctx->state->game_conclusion,
-        &out
+        m, r, ctx->state->field_positions, ctx->state->match_rosters, &ctx->state->channels,
+        ctx->state->game_conclusion, &out
     );
     ASSERT(
         refusals_contain(&out.refusals, RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, REFUSAL_SIDE_BATTING),

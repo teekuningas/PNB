@@ -30,16 +30,13 @@ void draw_menu_layout_2d(ResourceManager* rm)
 // in-progress game rather than starting a fresh one.
 static void apply_batting_orders(StateInfo* stateInfo, const GameSetup* gameSetup)
 {
-    memcpy(
-        stateInfo->rules->scoreboard.teams[0].batter_order, gameSetup->team1_batting_order,
-        sizeof(gameSetup->team1_batting_order)
-    );
-    memcpy(
-        stateInfo->rules->scoreboard.teams[1].batter_order, gameSetup->team2_batting_order,
-        sizeof(gameSetup->team2_batting_order)
-    );
-    stateInfo->rules->scoreboard.teams[0].batter_order_index = 0;
-    stateInfo->rules->scoreboard.teams[1].batter_order_index = 0;
+    for (int t = 0; t < 2; t++) {
+        memcpy(
+            stateInfo->rules->scoreboard.teams[t].batter_order, gameSetup->teams[t].batting_order,
+            sizeof(gameSetup->teams[t].batting_order)
+        );
+        stateInfo->rules->scoreboard.teams[t].batter_order_index = 0;
+    }
 }
 
 void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed)
@@ -61,11 +58,13 @@ void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, uns
         return_to_game(stateInfo);
         break;
     case GAME_LAUNCH_RETURN_HOMERUN_CONTEST: {
-        int pairCount = gameSetup->homerun_choice_count;
-        for (int i = 0; i < 2; i++) {
-            for (int j = 0; j < pairCount; j++) {
-                stateInfo->rules->scoreboard.teams[0].batter_runner_indices[i][j] = gameSetup->homerun_choices1[i][j];
-                stateInfo->rules->scoreboard.teams[1].batter_runner_indices[i][j] = gameSetup->homerun_choices2[i][j];
+        int pairCount = gameSetup->contest_pairs;
+        for (int t = 0; t < 2; t++) {
+            for (int i = 0; i < 2; i++) {
+                for (int j = 0; j < pairCount; j++) {
+                    stateInfo->rules->scoreboard.teams[t].batter_runner_indices[i][j] =
+                        gameSetup->teams[t].contest_line_up[i][j];
+                }
             }
         }
         stateInfo->rules->scoreboard.pair_count = pairCount;
@@ -78,15 +77,15 @@ void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, uns
 void match_rosters_from_catalog(StateInfo* stateInfo)
 {
     if (stateInfo == NULL) return;
-    stateInfo->team_data = stateInfo->catalog.teams;
-    stateInfo->num_teams = stateInfo->catalog.count;
+    stateInfo->match_rosters = stateInfo->catalog.teams;
+    stateInfo->match_roster_count = stateInfo->catalog.count;
 }
 
 static void match_rosters_from_season(StateInfo* stateInfo)
 {
     if (stateInfo == NULL || stateInfo->season == NULL) return;
-    stateInfo->team_data = stateInfo->season->clubs;
-    stateInfo->num_teams = stateInfo->season->num_clubs;
+    stateInfo->match_rosters = stateInfo->season->clubs;
+    stateInfo->match_roster_count = stateInfo->season->num_clubs;
 }
 
 void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot)
@@ -98,13 +97,7 @@ void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot)
 
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
 {
-
-    // Reset the pending game setup to a clean state
-    memset(&menuData->pending_game_setup, 0, sizeof(GameSetup));
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        menuData->pending_game_setup.team1_batting_order[i] = i;
-        menuData->pending_game_setup.team2_batting_order[i] = i;
-    }
+    memset(&menuData->setup, 0, sizeof(menuData->setup));
 
     // The match is over; a season fixture returns to its Season, anything else to the front menu.
     const int was_fixture = stateInfo->season_fixture.active;
@@ -113,9 +106,9 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;
     } else {
-        init_season_menu(&menuData->season_menu, &stateInfo->catalog);
-        menuData->stage = MENU_STAGE_SEASON;
+        init_season_menu(&menuData->season_menu, stateInfo->season);
         open_season_hub(&menuData->season_menu, stateInfo->season);
+        menuData->stage = MENU_STAGE_SEASON;
     }
 }
 
@@ -139,9 +132,8 @@ void draw_text_2d(const char* text, float x, float y, float size, TextAlign alig
     draw_text_2d_alpha(text, x, y, size, align, 1.0f);
 }
 
-void draw_text_2d_fit_alpha(
-    const char* text, float x, float y, float max_width, float size, TextAlign align, float alpha
-)
+static void
+draw_text_2d_fit_alpha(const char* text, float x, float y, float max_width, float size, TextAlign align, float alpha)
 {
     if (!text) return;
 

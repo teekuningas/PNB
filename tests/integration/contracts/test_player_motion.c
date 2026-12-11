@@ -107,7 +107,7 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
             }
         }
         if (recipe == 0) {
-            reset_for_new_half_inning(m, &positions, ctx->state->team_data, ctx->state->rules);
+            reset_for_new_half_inning(m, &positions, ctx->state->match_rosters, ctx->state->rules);
         } else if (recipe == 1) {
             reset_for_foul_play(m, &positions, ctx->state->rules);
         } else {

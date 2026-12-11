@@ -1,16 +1,16 @@
 #include "clubs_menu.h"
 
-#include <stdio.h>
 #include <string.h>
 #include "display.h"
 #include "fill_player_data.h"
 #include "font.h"
-#include "i18n.h"
-#include "input_profile.h"
 #include "kit_atlas.h"
 #include "menu_helpers.h"
 #include "platform.h"
 #include "ui_draw.h"
+#include <stdio.h>
+#include "i18n.h"
+#include "input_profile.h"
 #include "ui_layout.h"
 
 #define CLUBS_PALETTE_COUNT 18
@@ -35,8 +35,8 @@ enum {
 enum {
     CLUBS_FOCUS_LIST = 0,
     CLUBS_FOCUS_RESET,
-    CLUBS_FOCUS_TAB, // two tabs
-    CLUBS_FOCUS_NAME = CLUBS_FOCUS_TAB + 2,
+    CLUBS_FOCUS_TABS, // the tab strip: one control, whose choice is the tab shown
+    CLUBS_FOCUS_NAME,
     CLUBS_FOCUS_COPY,
     CLUBS_FOCUS_DELETE,
     CLUBS_FOCUS_PATTERN, // four patterns
@@ -270,23 +270,13 @@ static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
 }
 
 // A name field opens with the on-screen keyboard up when whoever opened it has no keys to type with.
-static void begin_text_edit(ClubsMenuState* state, int target, const char* initial, int keyless)
+static void begin_text_edit(ClubsMenuState* state, int target, const char* initial, int on_screen_keyboard)
 {
     state->editing_target = target;
     snprintf(state->edit_buf, sizeof(state->edit_buf), "%s", initial ? initial : "");
-    ui_keyboard_open(&state->keyboard, keyless, state->edit_buf);
+    ui_keyboard_open(&state->keyboard, on_screen_keyboard, state->edit_buf);
     state->confirm_delete = 0;
     state->confirm_reset = 0;
-}
-
-// Whether this tick's Action 1 came from a pad that cannot type: a gamepad, or the touch screen's pad.
-static int confirm_came_from_keyless_pad(const KeyStates* keyStates)
-{
-    const InputProfile* profile = input_profile_get_active();
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        if (keyStates->released[pad][KEY_2] && profile->pad_device[pad] != INPUT_DEVICE_KEYBOARD) return 1;
-    }
-    return 0;
 }
 
 static void swap_club_players(TeamData* club, int a, int b)
@@ -330,16 +320,6 @@ static int club_player_count(const TeamData* club)
     return (pcount > PLAYERS_IN_TEAM + JOKER_COUNT) ? PLAYERS_IN_TEAM + JOKER_COUNT : pcount;
 }
 
-// The chosen club's row, kept inside the list viewport: where the club list sits when it holds focus.
-static UiRect clubs_list_focus_rect(const ClubsMenuState* state, const UiScrollListSpec* spec)
-{
-    UiRect row = ui_scroll_list_row_rect(spec, &state->club_scroll, state->selected_club);
-    const UiRect vp = spec->viewport;
-    if (row.y < vp.y) row.y = vp.y;
-    if (row.y + row.h > vp.y + vp.h) row.y = vp.y + vp.h - row.h;
-    return row;
-}
-
 static void clubs_focus_items(
     const ClubsMenuState* state, const TeamData* club, int num_teams, const UiScrollListSpec* list_spec,
     UiFocusItem items[CLUBS_FOCUS_COUNT]
@@ -349,11 +329,9 @@ static void clubs_focus_items(
     const int kit = (state->active_tab == 0);
     const int pcount = club_player_count(club);
 
-    items[CLUBS_FOCUS_LIST] = (UiFocusItem){clubs_list_focus_rect(state, list_spec), 1};
+    items[CLUBS_FOCUS_LIST] = (UiFocusItem){list_spec->viewport, 1};
     items[CLUBS_FOCUS_RESET] = (UiFocusItem){clubs_reset_rect(), 1};
-    for (int t = 0; t < 2; t++) {
-        items[CLUBS_FOCUS_TAB + t] = (UiFocusItem){ui_tab_strip_item_rect(&tabs, t), 1};
-    }
+    items[CLUBS_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
     items[CLUBS_FOCUS_NAME] = (UiFocusItem){clubs_name_field_rect(), kit};
     items[CLUBS_FOCUS_COPY] = (UiFocusItem){clubs_copy_btn_rect(), kit && num_teams < MAX_LOADED_TEAMS};
     items[CLUBS_FOCUS_DELETE] = (UiFocusItem){clubs_delete_btn_rect(), kit && num_teams > 2};
@@ -384,9 +362,9 @@ static void select_club(ClubsMenuState* state, int club_index)
     state->confirm_reset = 0;
 }
 
-// One editor control acted on — by a click, or by Action 1 on the focused control. `keyless` says the device
-// that did it cannot type.
-static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, int keyless)
+// One editor control acted on — by a click, or by Action 1 on the focused control. `on_screen_keyboard` says a
+// name field it opens is typed on the on-screen keyboard.
+static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, int on_screen_keyboard)
 {
     TeamData* club = &catalog->teams[state->selected_club];
     if (id != CLUBS_FOCUS_DELETE) state->confirm_delete = 0;
@@ -433,10 +411,8 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
             state->saved_flash = 90;
         }
         state->confirm_reset = 0;
-    } else if (id >= CLUBS_FOCUS_TAB && id < CLUBS_FOCUS_TAB + 2) {
-        state->active_tab = id - CLUBS_FOCUS_TAB;
     } else if (id == CLUBS_FOCUS_NAME) {
-        begin_text_edit(state, 1, club->name, keyless);
+        begin_text_edit(state, 1, club->name, on_screen_keyboard);
     } else if (id >= CLUBS_FOCUS_PATTERN && id < CLUBS_FOCUS_PATTERN + 4) {
         club->kit.pattern = (KitPattern)(id - CLUBS_FOCUS_PATTERN);
         club->is_custom = 1;
@@ -463,7 +439,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
         if (row >= pcount) return;
         state->selected_player = row;
         if (col == ROSTER_COL_NAME) {
-            begin_text_edit(state, 2, club->players[row].name, keyless);
+            begin_text_edit(state, 2, club->players[row].name, on_screen_keyboard);
             return;
         }
         if (col == ROSTER_COL_UP || col == ROSTER_COL_DOWN) {
@@ -506,17 +482,14 @@ static void update_text_edit(
     if (kb->visible) {
         UiFocusItem keys[UI_KEYBOARD_KEY_COUNT];
         ui_keyboard_focus_items(keys);
-        int pressed = ui_focus_pointer(keys, UI_KEYBOARD_KEY_COUNT, pointer, &kb->focus);
-        if (pressed < 0 && pointer && pointer->active && pointer->clicked) {
+        const int pressed = ui_focus_chosen(keys, UI_KEYBOARD_KEY_COUNT, pointer, nav, &kb->focus);
+        if (pressed >= 0) {
+            ui_keyboard_press(kb, pressed, &typed);
+        } else if (pointer && pointer->active && pointer->clicked) {
             clicked_away = !ui_rect_contains(ui_keyboard_rect(), pointer->x, pointer->y);
+        } else {
+            kb->focus = ui_focus_neighbor(keys, UI_KEYBOARD_KEY_COUNT, kb->focus, ui_nav_dir(nav));
         }
-        const UiDir dir = ui_nav_dir(nav);
-        if (pressed < 0 && nav->confirm) {
-            pressed = kb->focus;
-        } else if (pressed < 0 && dir != UI_DIR_NONE) {
-            kb->focus = ui_focus_neighbor(keys, UI_KEYBOARD_KEY_COUNT, kb->focus, dir);
-        }
-        if (pressed >= 0) ui_keyboard_press(kb, pressed, &typed);
     } else {
         clicked_away = (pointer && pointer->active && pointer->released);
     }
@@ -534,85 +507,86 @@ static void update_text_edit(
     }
 }
 
-MenuStage update_clubs_menu(
+// Back steps out one layer at a time: an armed Delete or Reset, then the chosen club's workspace (back to its
+// list), then the screen.
+static ScreenResult clubs_back(ClubsMenuState* state)
+{
+    if (state->confirm_delete || state->confirm_reset) {
+        state->confirm_delete = 0;
+        state->confirm_reset = 0;
+        return SCREEN_STAY;
+    }
+    if (state->focus != CLUBS_FOCUS_LIST) {
+        state->focus = CLUBS_FOCUS_LIST;
+        return SCREEN_STAY;
+    }
+    return SCREEN_BACK;
+}
+
+ScreenResult update_clubs_menu(
     ClubsMenuState* state, TeamCatalog* catalog, const KeyStates* keyStates, const PointerState* pointer,
-    const RawInputState* raw
+    const RawInputState* raw, InputDeviceKind pad_device
 )
 {
-    if (!state || !catalog || !keyStates) return MENU_STAGE_FRONT;
+    if (!state || !catalog || !keyStates) return SCREEN_BACK;
     if (state->saved_flash > 0) state->saved_flash--;
 
-    if (catalog->count <= 0 || !catalog->teams) {
-        return MENU_STAGE_FRONT;
-    }
+    if (catalog->count <= 0 || !catalog->teams) return SCREEN_BACK;
     if (state->selected_club >= catalog->count) state->selected_club = catalog->count - 1;
     if (state->selected_club < 0) state->selected_club = 0;
     if (state->focus < 0 || state->focus >= CLUBS_FOCUS_COUNT) state->focus = CLUBS_FOCUS_LIST;
 
     const UiNav nav = ui_nav_from_any(keyStates);
 
+    // An open name field is the innermost layer: it takes every key until it is committed or cancelled.
     if (state->editing_target != 0) {
         update_text_edit(state, catalog, &nav, pointer, raw);
-        return MENU_STAGE_CLUBS;
+        return SCREEN_STAY;
     }
+    if (nav.back) return clubs_back(state);
 
-    // Scrollable club list on the left.
-    UiScrollListSpec list_spec = clubs_list_spec(catalog->count);
-    UiScrollListResult list_res = ui_scroll_list_update(&state->club_scroll, &list_spec, pointer);
-    if (list_res.clicked_index >= 0 && list_res.clicked_index < catalog->count) {
-        select_club(state, list_res.clicked_index);
+    // A click inside the club list is the list's own: a row chooses that club.
+    const UiScrollListSpec list_spec = clubs_list_spec(catalog->count);
+    const UiScrollListResult list_res = ui_scroll_list_update(&state->club_scroll, &list_spec, pointer);
+    if (list_res.took_click) {
+        if (list_res.clicked_index >= 0 && list_res.clicked_index < catalog->count) {
+            select_club(state, list_res.clicked_index);
+        }
         state->focus = CLUBS_FOCUS_LIST;
-        return MENU_STAGE_CLUBS;
+        return SCREEN_STAY;
     }
 
-    const TeamData* club = &catalog->teams[state->selected_club];
+    // A click on a tab is the strip's own: it shows that tab.
+    const UiTabStripSpec tabs = clubs_tab_spec();
+    const int clicked_tab = ui_tab_strip_update(&tabs, pointer);
+    if (clicked_tab >= 0) {
+        state->active_tab = clicked_tab;
+        state->focus = CLUBS_FOCUS_TABS;
+        return SCREEN_STAY;
+    }
+
     UiFocusItem items[CLUBS_FOCUS_COUNT];
-    clubs_focus_items(state, club, catalog->count, &list_spec, items);
-
-    if (pointer && pointer->active) {
-        if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            return MENU_STAGE_FRONT;
-        }
-        // The list row is the list's own business (above); every other control acts on click.
-        UiFocusItem clickable[CLUBS_FOCUS_COUNT];
-        memcpy(clickable, items, sizeof(clickable));
-        clickable[CLUBS_FOCUS_LIST].enabled = 0;
-        const int clicked = ui_focus_pointer(clickable, CLUBS_FOCUS_COUNT, pointer, NULL);
-        if (clicked >= 0) {
-            state->focus = clicked;
-            clubs_activate(state, catalog, clicked, pointer->kind == POINTER_KIND_TOUCH);
-            return MENU_STAGE_CLUBS;
-        }
+    clubs_focus_items(state, &catalog->teams[state->selected_club], catalog->count, &list_spec, items);
+    const int chosen = ui_focus_chosen(items, CLUBS_FOCUS_COUNT, pointer, &nav, &state->focus);
+    if (chosen >= 0) {
+        clubs_activate(state, catalog, chosen, ui_keyboard_wanted(pointer, pad_device));
+        return SCREEN_STAY;
     }
 
-    // Keyboard & gamepad: the club list, then its workspace. Action 2 steps back out of the workspace first.
     const UiDir dir = ui_nav_dir(&nav);
-    if (nav.back) {
-        if (state->focus != CLUBS_FOCUS_LIST) {
-            state->focus = CLUBS_FOCUS_LIST;
-            return MENU_STAGE_CLUBS;
-        }
-        return MENU_STAGE_FRONT;
-    } else if (nav.confirm) {
-        clubs_activate(state, catalog, state->focus, confirm_came_from_keyless_pad(keyStates));
-    } else if (nav.prev_tab || nav.next_tab) {
-        state->active_tab = 1 - state->active_tab;
-        if (state->focus != CLUBS_FOCUS_LIST) state->focus = CLUBS_FOCUS_TAB + state->active_tab;
-    } else if (state->focus == CLUBS_FOCUS_LIST && dir == UI_DIR_DOWN && state->selected_club + 1 < catalog->count) {
-        select_club(state, state->selected_club + 1);
+    if (nav.prev_tab || nav.next_tab) {
+        // The tab keys turn the tab from anywhere; in the workspace, focus goes with them to the strip.
+        ui_tabs_step(&state->active_tab, 2, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
+        if (state->focus != CLUBS_FOCUS_LIST) state->focus = CLUBS_FOCUS_TABS;
+    } else if (state->focus == CLUBS_FOCUS_LIST && ui_list_step(&state->selected_club, catalog->count, dir)) {
+        select_club(state, state->selected_club);
         ui_scroll_list_ensure_visible(&state->club_scroll, &list_spec, state->selected_club);
-    } else if (state->focus == CLUBS_FOCUS_LIST && dir == UI_DIR_UP && state->selected_club > 0) {
-        select_club(state, state->selected_club - 1);
-        ui_scroll_list_ensure_visible(&state->club_scroll, &list_spec, state->selected_club);
-    } else if (dir != UI_DIR_NONE) {
+    } else if (state->focus == CLUBS_FOCUS_TABS && ui_tabs_step(&state->active_tab, 2, dir)) {
+        // The strip turned to the other tab.
+    } else {
         state->focus = ui_focus_neighbor(items, CLUBS_FOCUS_COUNT, state->focus, dir);
-        // A tab shows itself as soon as focus lands on it.
-        if (state->focus >= CLUBS_FOCUS_TAB && state->focus < CLUBS_FOCUS_TAB + 2) {
-            state->active_tab = state->focus - CLUBS_FOCUS_TAB;
-        }
     }
-
-    return MENU_STAGE_CLUBS;
+    return SCREEN_STAY;
 }
 
 static void draw_kit_figure(UiRect area, const TeamKit* kit)
@@ -918,7 +892,6 @@ void draw_clubs_menu(
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
-    ui_draw_back_button(pointer);
     draw_text_2d(i18n_get(STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
 
     const char* reset_label = state->confirm_reset ? i18n_get(STR_CLUBS_CONFIRM_RESET) : i18n_get(STR_CONTROLS_RESET);
@@ -940,17 +913,14 @@ void draw_clubs_menu(
         UiScrollListSpec list_spec = clubs_list_spec(num_teams);
         ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, pointer, rs);
         if (state->focus == CLUBS_FOCUS_LIST) {
-            ui_draw_focus_ring(clubs_list_focus_rect(state, &list_spec));
+            ui_draw_focus_ring(list_spec.viewport);
         }
     }
 
     // Right workspace tabs & active editor panel
     const char* tab_labels[2] = {i18n_get(STR_CLUBS_TAB_KIT), i18n_get(STR_CLUBS_TAB_ROSTER)};
     UiTabStripSpec tabs = clubs_tab_spec();
-    ui_draw_tab_strip(
-        &tabs, tab_labels, state->active_tab, 28.0f,
-        state->focus >= CLUBS_FOCUS_TAB && state->focus < CLUBS_FOCUS_TAB + 2, pointer
-    );
+    ui_draw_tab_strip(&tabs, tab_labels, state->active_tab, 28.0f, state->focus == CLUBS_FOCUS_TABS, pointer);
     ui_draw_panel(clubs_workspace_rect());
 
     if (teams && state->selected_club >= 0 && state->selected_club < num_teams) {

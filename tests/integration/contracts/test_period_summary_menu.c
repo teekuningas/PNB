@@ -6,9 +6,9 @@
 #include "test_helpers.h"
 #include <string.h>
 
-// CONTRACT: every between-period transition (INTER_PERIOD, SUPER_INNING, HOMERUN_CONTEST) opens
-// MENU_STAGE_PERIOD_SUMMARY with a snapshot of the completed periods, holds until KEY_2, and then
-// advances into batting-order or homerun-contest selection with the teams initialized from Scoreboard.
+// CONTRACT: every pause inside a match (between periods, before a super inning, before a contest round) opens
+// the period summary with a snapshot of the periods played, holds until Action 1, and then opens the first
+// line-up the flow shows, its teams from the scoreboard. Team 2 is the AI's here, so only Team 1's screen shows.
 int test_period_summary_menu_transitions(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -32,7 +32,7 @@ int test_period_summary_menu_transitions(void)
     KeyStates keys;
     unsigned int rng_seed = 42u;
 
-    // 1. INTER_PERIOD -> MENU_STAGE_PERIOD_SUMMARY -> MENU_STAGE_BATTING_ORDER_1
+    // 1. Between periods: the summary, then the first batting order
     memset(&menuData, 0, sizeof(menuData));
     memset(&keys, 0, sizeof(keys));
     sb->period = 1;
@@ -41,24 +41,24 @@ int test_period_summary_menu_transitions(void)
 
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "INTER_PERIOD opens period summary first");
-    ASSERT_EQ(MENU_ENTRY_INTER_PERIOD, (int)menuData.period_summary.entry_mode, "summary records INTER_PERIOD mode");
+    ASSERT_EQ(MATCH_FLOW_BETWEEN_PERIODS, (int)menuData.period_summary.flow, "the summary knows what comes next");
     ASSERT_EQ(3, menuData.period_summary.period0_runs[0], "summary snapshots team 0 period 1 runs");
     ASSERT_EQ(1, menuData.period_summary.period0_runs[1], "summary snapshots team 1 period 1 runs");
     ASSERT_EQ(0, menuData.period_summary.team_ids[0], "summary snapshots team 0 roster index");
     ASSERT_EQ(1, menuData.period_summary.team_ids[1], "summary snapshots team 1 roster index");
 
-    // Without KEY_2, stays on summary screen
+    // Without Action 1, the summary stays
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "summary holds until KEY_2 is released");
 
-    // Releasing KEY_2 advances to batting order 1
+    // Action 1 opens the first batting order
     keys.released[0][KEY_2] = 1;
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
-    ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menuData.stage, "KEY_2 advances INTER_PERIOD to batting order 1");
-    ASSERT_EQ(0, menuData.batting_order.team_index, "batting order 1 targets team 0");
-    ASSERT_EQ(1, menuData.pending_game_setup.team2, "pending setup carries team 1 index for batting order 2");
+    ASSERT_EQ(MENU_STAGE_BATTING_ORDER, (int)menuData.stage, "Action 1 opens the first batting order");
+    ASSERT_EQ(0, menuData.batting_order.team, "Team 1's");
+    ASSERT_EQ(1, menuData.setup.teams[1].club, "the setup carries Team 2's club from the scoreboard");
 
-    // 2. SUPER_INNING -> MENU_STAGE_PERIOD_SUMMARY -> MENU_STAGE_BATTING_ORDER_1
+    // 2. Before a super inning: the summary, then the first batting order
     memset(&menuData, 0, sizeof(menuData));
     memset(&keys, 0, sizeof(keys));
     sb->period = 2;
@@ -71,11 +71,11 @@ int test_period_summary_menu_transitions(void)
 
     keys.released[1][KEY_2] = 1; // Pad 2 can also dismiss
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
-    ASSERT_EQ(MENU_STAGE_BATTING_ORDER_1, (int)menuData.stage, "KEY_2 advances SUPER_INNING to batting order 1");
+    ASSERT_EQ(MENU_STAGE_BATTING_ORDER, (int)menuData.stage, "Action 1 opens the super inning's first order");
 
-    // 3. HOMERUN_CONTEST (period 4: 10 picks; extra rounds period 5 & 6: 6 picks) -> MENU_STAGE_HOMERUN_CONTEST_1
+    // 3. A contest round (period 4: five pairs; the extra rounds, periods 5 and 6: three) opens Team 1's line-up.
     const int contest_periods[3] = {4, 5, 6};
-    const int expected_picks[3] = {10, 6, 6};
+    const int expected_pairs[3] = {5, 3, 3};
     for (int c = 0; c < 3; c++) {
         memset(&menuData, 0, sizeof(menuData));
         memset(&keys, 0, sizeof(keys));
@@ -89,12 +89,9 @@ int test_period_summary_menu_transitions(void)
 
         keys.released[0][KEY_2] = 1;
         update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
-        ASSERT_EQ(
-            MENU_STAGE_HOMERUN_CONTEST_1, (int)menuData.stage,
-            "KEY_2 advances HOMERUN_CONTEST to homerun contest setup 1"
-        );
-        ASSERT_EQ(expected_picks[c], menuData.homerun1.choice_count, "contest 1 pick count matches round");
-        ASSERT_EQ(expected_picks[c], menuData.homerun2.choice_count, "contest 2 pick count matches round");
+        ASSERT_EQ(MENU_STAGE_CONTEST_LINE_UP, (int)menuData.stage, "Action 1 opens Team 1's contest line-up");
+        ASSERT_EQ(expected_pairs[c], menuData.contest_line_up.pairs, "its pairs match the round");
+        ASSERT_EQ(expected_pairs[c], menuData.setup.contest_pairs, "and the setup's");
     }
 
     cleanup_scenario(ctx);

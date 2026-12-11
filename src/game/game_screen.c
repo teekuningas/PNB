@@ -119,35 +119,16 @@ static UiRect pause_menu_item_rect(int index)
     return (UiRect){((float)VIRTUAL_WIDTH - btn_w) * 0.5f, 326.0f + (float)index * 84.0f, btn_w, btn_h};
 }
 
-PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates, const PointerState* mouse)
+// The pause card: Resume and Main menu. Back (Action 2 or the pause key) resumes, like choosing Resume.
+PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse)
 {
-    if (!pointer || !keyStates) return PAUSE_ACTION_NONE;
-
-    if (mouse && mouse->active) {
-        for (int i = 0; i < 2; i++) {
-            UiButtonResult res = ui_button_interact(pause_menu_item_rect(i), mouse, 1);
-            if (res.hovered && mouse->moved) {
-                *pointer = i;
-            }
-            if (res.clicked) {
-                *pointer = i;
-                return (i == 0) ? PAUSE_ACTION_RESUME : PAUSE_ACTION_MAIN_MENU;
-            }
-        }
-    }
-
-    // The menu grammar: Action 2 or Pause steps back into the match, Action 1 chooses, Up/Down move.
+    if (!focus || !keyStates) return PAUSE_ACTION_NONE;
+    const UiFocusItem items[2] = {{pause_menu_item_rect(0), 1}, {pause_menu_item_rect(1), 1}};
     const UiNav nav = ui_nav_from_any(keyStates);
-    if (nav.back) {
-        return PAUSE_ACTION_RESUME;
-    }
-    if (nav.up || nav.down) {
-        *pointer = (*pointer == 0) ? 1 : 0;
-    }
-    if (nav.confirm) {
-        return (*pointer == 0) ? PAUSE_ACTION_RESUME : PAUSE_ACTION_MAIN_MENU;
-    }
-
+    if (nav.back) return PAUSE_ACTION_RESUME;
+    const int chosen = ui_focus_chosen(items, 2, mouse, &nav, focus);
+    if (chosen >= 0) return (chosen == 0) ? PAUSE_ACTION_RESUME : PAUSE_ACTION_MAIN_MENU;
+    *focus = ui_focus_neighbor(items, 2, *focus, ui_nav_dir(&nav));
     return PAUSE_ACTION_NONE;
 }
 
@@ -273,7 +254,7 @@ void update_game_screen(
     if (stateInfo->paused == 0) {
         if (any_human_released(stateInfo->key_states, KEY_HOME)) {
             stateInfo->paused = 1;
-            hud->pause_pointer = 0;
+            hud->pause_focus = 0;
             state_validator_dump(stateInfo, "Manual Pause");
             clear_released_keys(stateInfo->key_states);
             pointer_clear_edges(pointer);
@@ -281,17 +262,17 @@ void update_game_screen(
         }
         handle_hud_offer_pointer(stateInfo, hud, pointer);
     } else {
-        PauseAction action = update_pause_menu(&hud->pause_pointer, stateInfo->key_states, pointer);
+        PauseAction action = update_pause_menu(&hud->pause_focus, stateInfo->key_states, pointer);
         if (action == PAUSE_ACTION_RESUME) {
             stateInfo->paused = 0;
-            hud->pause_pointer = 0;
+            hud->pause_focus = 0;
             clear_released_keys(stateInfo->key_states);
             pointer_clear_edges(pointer);
             return;
         }
         if (action == PAUSE_ACTION_MAIN_MENU) {
             stateInfo->paused = 0;
-            hud->pause_pointer = 0;
+            hud->pause_focus = 0;
             stateInfo->change_screen = 1;
             stateInfo->updated = 0;
             stateInfo->screen = SCREEN_MAIN_MENU;
@@ -1479,7 +1460,7 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
 
     const char* exit_label = scene->season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
-    const int ptr = (hud->pause_pointer == 1) ? 1 : 0;
+    const int ptr = (hud->pause_focus == 1) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
         UiButtonStyle style = (ptr == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
         ui_draw_button(pause_menu_item_rect(i), items[i], 42.0f, style, ptr == i, 1, pointer);
@@ -1500,7 +1481,7 @@ static void init_hud(HudState* hud)
     hud->hint_cooldown = 0;
     hud->viewport_top_y = 0.0f;
     hud->viewport_bottom_y = (float)VIRTUAL_HEIGHT;
-    hud->pause_pointer = 0;
+    hud->pause_focus = 0;
 }
 
 static void hud_sample_meters(HudState* hud, const ClientInputState* input)
@@ -1528,7 +1509,7 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     init_client_input(stateInfo->client_input);
     init_hud(hud);
     // Physical world + flow + team setup
-    reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->team_data, stateInfo->rules);
+    reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->match_rosters, stateInfo->rules);
     // Snap camera directly to the reset ball pose so the first rendered frame never interpolates from origin
     snap_camera_to_ball(camera, &stateInfo->match->ball);
     // Referee initialization (from-menu only — no state machine active, full clean slate)

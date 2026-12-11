@@ -30,7 +30,8 @@ int test_the_screen_writes_nothing_into_the_world(void)
     ASSERT_NOT_NULL(screened, "sim_create returned NULL");
     ASSERT_NOT_NULL(bare, "sim_create returned NULL");
     ASSERT(
-        screened->state->team_data != bare->state->team_data, "the two rosters must live apart for this to see pointers"
+        screened->state->match_rosters != bare->state->match_rosters,
+        "the two rosters must live apart for this to see pointers"
     );
 
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};

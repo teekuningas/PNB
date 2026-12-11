@@ -8,9 +8,6 @@
 #include "ui_keyboard.h"
 #include "ui_layout.h"
 
-#define DEFAULT_TEAM_1 0
-#define DEFAULT_TEAM_2 1
-
 // Describes the reason the menu is being entered, usually from the game screen.
 // This determines the menu's starting screen.
 typedef enum {
@@ -25,42 +22,40 @@ typedef struct _MenuInfo {
     MenuMode mode;
 } MenuInfo;
 
+// The menu screens. A screen that serves a team (a line-up) takes the team from the step of the match setup
+// flow it is shown for, so one screen serves both teams.
 typedef enum {
     MENU_STAGE_FRONT,
-    MENU_STAGE_TEAM_SELECTION,
-    MENU_STAGE_CONTEST_SELECTION, // Front-menu trigger for standalone home-run contest setup
-    MENU_STAGE_BATTING_ORDER_1,
-    MENU_STAGE_BATTING_ORDER_2,
+    MENU_STAGE_MATCHUP,
+    MENU_STAGE_SIDE_SELECT,
+    MENU_STAGE_BATTING_ORDER,
+    MENU_STAGE_CONTEST_LINE_UP,
     MENU_STAGE_HUTUNKEITTO,
     MENU_STAGE_PERIOD_SUMMARY,
     MENU_STAGE_GAME_OVER,
-    MENU_STAGE_HOMERUN_CONTEST_1,
-    MENU_STAGE_HOMERUN_CONTEST_2,
     MENU_STAGE_SEASON,
     MENU_STAGE_CLUBS,
     MENU_STAGE_CONTROLS,
     MENU_STAGE_HELP,
-    MENU_STAGE_GO_TO_GAME,
-    // Special stage for quitting the application
-    MENU_STAGE_QUIT
 } MenuStage;
 
+// What a screen's update asks of the router this tick.
 typedef enum {
-    QUICK_MATCH_NORMAL = 0,
-    QUICK_MATCH_HOMERUN_CONTEST = 1,
-} QuickMatchKind;
+    SCREEN_STAY, // still at work
+    SCREEN_DONE, // its work is finished: the router moves on
+    SCREEN_BACK, // Back went past the screen's own layers: the router steps back to what came before it
+} ScreenResult;
 
+// Why a match is being set up, which decides the screens it passes through (match_flow.c has the table).
 typedef enum {
-    TEAM_SELECTION_STAGE_MATCHUP = 0,
-    TEAM_SELECTION_STAGE_SIDE_SELECT = 1,
-} TeamSelectionStage;
-
-typedef enum {
-    MATCHUP_FOCUS_TEAM_1 = 0,
-    MATCHUP_FOCUS_TEAM_2 = 1,
-    MATCHUP_FOCUS_RULES = 2,
-    MATCHUP_FOCUS_RANDOM = 3,
-} MatchupFocus;
+    MATCH_FLOW_QUICK_MATCH,
+    MATCH_FLOW_CONTEST,
+    MATCH_FLOW_SEASON_FIXTURE,
+    MATCH_FLOW_BETWEEN_PERIODS,
+    MATCH_FLOW_SUPER_INNING,
+    MATCH_FLOW_CONTEST_ROUND,
+    MATCH_FLOW_COUNT,
+} MatchFlow;
 
 typedef enum {
     SIDE_SELECT_LEFT = -1,
@@ -68,39 +63,38 @@ typedef enum {
     SIDE_SELECT_RIGHT = 1,
 } SideSelectSide;
 
+// Matchup: the two clubs and how long the match is.
+typedef struct {
+    int focus; // index into the Matchup focus table (the two lists, Random, the rule pills, Side Select)
+    int contest; // 1 when setting up a home-run contest: the rule is pairs per round, not innings per period
+    int clubs[2]; // the club chosen in each team's list
+    int innings; // 1, 2 or 4 full innings per period (a match)
+    int contest_pairs; // 3 or 5 pairs per round (a contest)
+    int num_clubs;
+    UiScrollState scroll[2];
+} MatchupState;
+
+// Side Select: every physical controller slides itself onto a team, or stays in the middle for the AI.
+typedef struct {
+    SideSelectSide source_side[INPUT_SRC_COUNT];
+    int seated; // 1 once the device that opened the screen has been seated on Team 1
+} SideSelectState;
+
 typedef struct {
     char name[32];
     int speed;
     int power;
 } BattingOrderPlayer;
 
-// State for batting order screen
+// A team's batting order: twelve rows and Continue. Choosing a row marks it; choosing another swaps the two.
 typedef struct {
-    int pointer;
-    int rem;
-    int mark;
-    int can_go_back;
+    int focus; // a row 0..11, or BATTING_ORDER_FOCUS_CONTINUE
+    int mark; // the row marked to swap, or -1
+    int team; // the team slot (0 or 1) this order is for
+    TeamControlMode control;
     int batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
-    int team_index;
-    TeamControlMode player_control;
     BattingOrderPlayer players[PLAYERS_IN_TEAM + JOKER_COUNT];
 } BattingOrderState;
-
-// State specific to the 2-screen Quick Match / Home-Run Contest setup flow (Matchup & Side Select)
-typedef struct {
-    QuickMatchKind match_kind;
-    TeamSelectionStage state;
-    MatchupFocus focus;
-    int team1;
-    int team2;
-    int innings; // 1, 2, or 4 full innings per period (normal match)
-    int contest_pairs; // 3 or 5 pairs per round (standalone home-run contest)
-    int num_teams;
-    UiScrollState scroll1;
-    UiScrollState scroll2;
-    SideSelectSide source_side[INPUT_SRC_COUNT];
-    int side_initialized;
-} TeamSelectionState;
 
 // Hutunkeitto (§11): at the start of the match the referee tosses the bat, the two captains take it hand
 // over hand, and the one whose hand ends on top chooses who bats first. The same captain chooses again
@@ -137,18 +131,18 @@ typedef struct {
     int plays_first;
     int chooser; // team slot (0 or 1) whose captain chooses the batting side
     int toss_held; // 1: the opening toss is played out; 0: the super inning's choice, made without a toss
-    int pointer;
-    int rem;
+    int focus; // the choice card focus rests on: 0 bats first, 1 fields first
 } HutunkeittoState;
 
 // State for the main menu screen
 typedef struct {
-    int pointer;
+    int focus;
 } FrontMenuState;
 
-// State for the help screen
+// State for the help screen: a tab per page over a scrolling page, Previous and Next.
 typedef struct {
     int page;
+    int focus; // index into the Help focus table (the tabs, the page, Previous, Next)
     UiScrollState scroll;
 } HelpMenuState;
 
@@ -185,26 +179,25 @@ typedef struct {
 
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
 typedef struct {
-    MenuMode entry_mode; // MENU_ENTRY_INTER_PERIOD, MENU_ENTRY_SUPER_INNING, or MENU_ENTRY_HOMERUN_CONTEST
+    MatchFlow flow; // what comes next: the second period, the super inning, or a home-run contest round
     int period; // Next period about to begin (1, 2, 4, 6, ...)
     int standalone_contest; // 1 when match started directly as a standalone home-run contest
-    int team_ids[2]; // Roster indices into StateInfo.team_data (value - 1)
+    int team_ids[2]; // Roster indices into StateInfo.match_rosters (value - 1)
     int period0_runs[2];
     int period1_runs[2];
     int period2_runs[2];
     int period3_runs[2];
 } PeriodSummaryState;
 
-// State for the home-run contest stages (one per team)
+// A team's home-run contest line-up: who bats and who runs in each pair.
 typedef struct {
-    int team_index; // index into StateInfo.team_data
-    TeamControlMode player_control;
-    int pointer; // current menu cursor (0=Continue, 1+ = player slots)
-    int rem; // total cursor positions = players+1
-    int can_go_back; // 1 when this line-up may step back to the screen before it
-    int choice_count; // total picks per team (batters+runners)
+    int focus; // a player row 0..11, or CONTEST_LINE_UP_FOCUS_CONTINUE
+    int team; // the team slot (0 or 1) this line-up is for
+    int club; // index into StateInfo.match_rosters
+    TeamControlMode control;
+    int pairs; // batter-runner pairs to fill
     int choices[2][MAX_HOMERUN_PAIRS]; // [0]=batters, [1]=runners; -1 is a free slot
-} HomerunContestState;
+} ContestLineUpState;
 
 typedef enum {
     SEASON_SCREEN_ENTRY = 0,
@@ -236,55 +229,79 @@ typedef struct {
     char champion_name[40];
 } SeasonSaveSlotInfo;
 
+// The Season's front door: Continue (when a season is under way), New season, Load.
+typedef struct {
+    int focus;
+} SeasonEntryState;
+
+// A new season's settings: your club, a preset, and the rules a preset sets (each may be changed).
+typedef struct {
+    int focus; // index into the Setup focus table (club list, presets, rule pills, Start)
+    int user_club;
+    SeasonPreset preset;
+    SeasonConfig config;
+    UiScrollState club_scroll;
+} SeasonSetupState;
+
+// A playoffs-only season with more clubs than places: which clubs play.
+typedef struct {
+    int focus; // a club card, then Random, then Start
+    unsigned char picked[MAX_LOADED_TEAMS];
+    UiScrollState scroll;
+} SeasonPickState;
+
+// The season under way: standings, schedule, playoffs and stats, Save, and the day's match.
+typedef struct {
+    int focus; // index into the Hub focus table (tabs, Save, body, round/stat toggles, main action)
+    SeasonHubTab tab;
+    int round_view; // the regular-season round the schedule shows (0..N-1)
+    int stats_mode; // 0 = Batters (K+T), 1 = Runners (Tuodut)
+    UiScrollState scroll;
+} SeasonHubState;
+
+// The finished season's medals, and the credits rolling beneath them.
+typedef struct {
+    float credits_x;
+} SeasonPodiumState;
+
+// The save slots, for saving the season under way or loading one.
+#define SEASON_SLOT_COUNT 5
+
+typedef struct {
+    int focus;
+    int failed; // the last save could not be written
+    SeasonSaveSlotInfo info[SEASON_SLOT_COUNT];
+} SeasonSlotsState;
+
+// The Season area: one page at a time, each with its own state.
 typedef struct {
     SeasonMenuScreen screen;
-
-    // Entry screen
-    int entry_pointer;
-
-    // Setup screen
-    int setup_user_club;
-    SeasonPreset setup_preset;
-    SeasonConfig setup_config;
-    UiScrollState setup_club_scroll;
-    int setup_focus; // index into the Setup focus table (club list, rule pills, Start)
-    unsigned char picked_clubs[MAX_LOADED_TEAMS];
-    int pick_cursor; // 0..clubs-1 on a club card, then Random, then Start
-    UiScrollState pick_scroll;
-
-    // Tabbed Season Hub
-    SeasonHubTab hub_tab;
-    int hub_focus; // index into the Hub focus table (tabs, Save, body, round/stat toggles, main action)
-    int schedule_round_view; // Displayed round index (regular 0..N-1)
-    int stats_mode; // 0 = Batters (K+T), 1 = Runners (Tuodut)
-    UiScrollState hub_scroll;
-
-    // Podium / credits
-    float credits_scroll_x;
-
-    // Load / Save slots
-    int slot_pointer;
-    int save_failed;
-    SeasonSaveSlotInfo save_slots[5];
+    SeasonEntryState entry;
+    SeasonSetupState setup;
+    SeasonPickState pick;
+    SeasonHubState hub;
+    SeasonPodiumState podium;
+    SeasonSlotsState slots;
 } SeasonMenuState;
 
 typedef struct MenuData {
-    // Game Setup Data
-    GameSetup pending_game_setup;
+    // The match being set up: each screen of its flow starts from it and writes its choice back into it.
+    GameSetup setup;
+    MatchFlow flow;
+    int flow_step; // index into the flow's steps while a screen of it is shown
 
-    // Menu State
     MenuStage stage;
     FrontMenuState front_menu;
-    TeamSelectionState team_selection;
+    MatchupState matchup;
+    SideSelectState side_select;
     BattingOrderState batting_order;
+    ContestLineUpState contest_line_up;
     HutunkeittoState hutunkeitto;
-    HomerunContestState homerun1;
-    HomerunContestState homerun2;
+    PeriodSummaryState period_summary;
     SeasonMenuState season_menu;
     ClubsMenuState clubs_menu;
     ControlsMenuState controls_menu;
     HelpMenuState help_menu;
-    PeriodSummaryState period_summary;
 } MenuData;
 
 #endif /* MENU_TYPES_H */

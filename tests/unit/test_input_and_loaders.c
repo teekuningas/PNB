@@ -404,10 +404,8 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
     ASSERT_EQ(1, keys.released[0][KEY_RIGHT], "logical Pad 0 sees released edge");
 
     // 2. Explicit mixed-device 2P routing: Keyboard 1 -> Pad 0 (P1), Gamepad 0 -> Pad 1 (P2)!
-    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_1, INPUT_SRC_GAMEPAD_0, &profile);
+    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_1, INPUT_SRC_GAMEPAD_0);
     ASSERT_EQ(1, router.routing_active, "match routing active");
-    ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[0], "routed Pad 0 is keyboard");
-    ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[1], "routed Pad 1 is gamepad");
 
     memset(&frame, 0, sizeof(frame));
     frame.present[INPUT_SRC_KEYBOARD_1] = 1;
@@ -421,6 +419,8 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
     ASSERT_EQ(0, keys.down[0][KEY_2], "Gamepad 0 no longer collides with Pad 0");
     ASSERT_EQ(1, keys.down[1][KEY_2], "Gamepad 0 drives Pad 1 cleanly in mixed 2P");
     ASSERT_EQ(0, keys.down[1][KEY_DOWN], "unassigned Keyboard 2 does not bleed into Pad 1");
+    ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[0], "the step derives routed Pad 0: keyboard");
+    ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[1], "and routed Pad 1: gamepad");
 
     // Cardinal preference follows routed pad (Pad 0 cardinal=1 batting, Pad 1 cardinal=0 fielding -> Gamepad 0 gets 0!)
     const int pad_cardinal[HUMAN_PAD_COUNT] = {1, 0};
@@ -430,7 +430,8 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
     ASSERT_EQ(1, input_router_gamepad_cardinal(&router, 1, pad_cardinal), "unassigned Gamepad 1 defaults to cardinal");
 
     // 3. Routing Keyboard 2 (WASD) onto Pad 0 (P1) updates pad_kb_slot[0] so HUD labels show WASD/Space!
-    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_2, INPUT_SRC_NONE, &profile);
+    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_2, INPUT_SRC_NONE);
+    input_router_step(&router, &frame, &keys, &profile);
     ASSERT_EQ(1, profile.pad_kb_slot[0], "Pad 0 records keyboard slot 1 (WASD)");
     ASSERT(
         strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,

@@ -17,6 +17,11 @@ UiRect ui_back_button_rect(void)
     return (UiRect){48.0f, 36.0f, 240.0f, 62.0f};
 }
 
+int ui_back_clicked(const PointerState* ptr)
+{
+    return ui_button_interact(ui_back_button_rect(), ptr, 1).clicked;
+}
+
 UiButtonResult ui_button_interact(UiRect rect, const PointerState* ptr, int enabled)
 {
     UiButtonResult res = {0, 0, 0};
@@ -186,7 +191,7 @@ UiRect ui_scroll_list_row_rect(const UiScrollListSpec* spec, const UiScrollState
 
 UiScrollListResult ui_scroll_list_update(UiScrollState* state, const UiScrollListSpec* spec, const PointerState* ptr)
 {
-    UiScrollListResult res = {-1, -1, -1};
+    UiScrollListResult res = {-1, -1, -1, 0};
     if (!state || !spec) return res;
 
     float content_h = ui_scroll_list_content_height(spec);
@@ -196,6 +201,7 @@ UiScrollListResult ui_scroll_list_update(UiScrollState* state, const UiScrollLis
     if (!ptr || !ptr->active || spec->item_count <= 0) {
         return res;
     }
+    res.took_click = ptr->clicked && ui_rect_contains(spec->viewport, ptr->start_x, ptr->start_y);
 
     int has_bar = (ui_scroll_max_offset(content_h, spec->viewport.h) > 0.0f && spec->scrollbar_w > 0.0f);
     UiRect clip = spec->viewport;
@@ -263,7 +269,8 @@ UiNav ui_nav_from_pad(const KeyStates* keys, int pad)
     nav.left = r[KEY_LEFT];
     nav.right = r[KEY_RIGHT];
     nav.confirm = r[KEY_2];
-    nav.back = r[KEY_1] | r[KEY_HOME];
+    // The pause key is one shared key, recorded on pad 0: it steps back on every pad's screen.
+    nav.back = r[KEY_1] | keys->released[0][KEY_HOME];
     nav.prev_tab = r[KEY_MINUS];
     nav.next_tab = r[KEY_PLUS];
     return nav;
@@ -275,6 +282,22 @@ UiNav ui_nav_from_any(const KeyStates* keys)
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
         nav = nav_or(nav, ui_nav_from_pad(keys, pad));
     }
+    return nav;
+}
+
+UiNav ui_nav_from_source(const InputRouter* router, InputSource src)
+{
+    UiNav nav = {0};
+    if (!router || !input_source_is_valid(src) || !router->present[src]) return nav;
+    const unsigned char* r = router->released[src];
+    nav.up = r[KEY_UP];
+    nav.down = r[KEY_DOWN];
+    nav.left = r[KEY_LEFT];
+    nav.right = r[KEY_RIGHT];
+    nav.confirm = r[KEY_2];
+    nav.back = r[KEY_1] | r[KEY_HOME];
+    nav.prev_tab = r[KEY_MINUS];
+    nav.next_tab = r[KEY_PLUS];
     return nav;
 }
 
@@ -367,20 +390,44 @@ int ui_focus_neighbor(const UiFocusItem* items, int count, int current, UiDir di
     return best;
 }
 
-int ui_focus_pointer(const UiFocusItem* items, int count, const PointerState* ptr, int* focus)
+int ui_focus_chosen(const UiFocusItem* items, int count, const PointerState* ptr, const UiNav* nav, int* focus)
 {
-    if (!items || !ptr || !ptr->active) return -1;
-    for (int i = 0; i < count; i++) {
-        UiButtonResult res = ui_button_interact(items[i].rect, ptr, items[i].enabled);
-        if (res.hovered && ptr->moved && focus) {
-            *focus = i;
-        }
-        if (res.clicked) {
-            if (focus) *focus = i;
-            return i;
+    if (!items || !focus) return -1;
+    if (ptr && ptr->active) {
+        for (int i = 0; i < count; i++) {
+            const UiButtonResult res = ui_button_interact(items[i].rect, ptr, items[i].enabled);
+            if (res.hovered && ptr->moved) *focus = i;
+            if (res.clicked) {
+                *focus = i;
+                return i;
+            }
         }
     }
+    if (nav && nav->confirm && *focus >= 0 && *focus < count && items[*focus].enabled) {
+        return *focus;
+    }
     return -1;
+}
+
+// One step along a choosing control's axis: `back` steps toward the first choice, `forward` toward the last.
+static int choice_step(int* selected, int count, UiDir dir, UiDir back, UiDir forward)
+{
+    if (dir != back && dir != forward) return 0;
+    if (selected && count > 0) {
+        const int next = *selected + ((dir == forward) ? 1 : -1);
+        if (next >= 0 && next < count) *selected = next;
+    }
+    return 1;
+}
+
+int ui_list_step(int* selected, int count, UiDir dir)
+{
+    return choice_step(selected, count, dir, UI_DIR_UP, UI_DIR_DOWN);
+}
+
+int ui_tabs_step(int* selected, int count, UiDir dir)
+{
+    return choice_step(selected, count, dir, UI_DIR_LEFT, UI_DIR_RIGHT);
 }
 
 int ui_scroll_pane_step(UiScrollState* state, float viewport_height, float content_height, UiDir dir, float step)

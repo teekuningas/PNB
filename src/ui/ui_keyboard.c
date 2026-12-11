@@ -111,6 +111,12 @@ void ui_keyboard_follow_text(UiKeyboard* kb, const char* text)
     kb->shift = (len == 0u || text[len - 1u] == ' ' || text[len - 1u] == '-') ? 1 : 0;
 }
 
+int ui_keyboard_wanted(const PointerState* pointer, InputDeviceKind pad_device)
+{
+    if (pointer != NULL && pointer->active && pointer->clicked) return pointer->kind == POINTER_KIND_TOUCH;
+    return pad_device != INPUT_DEVICE_KEYBOARD;
+}
+
 void ui_keyboard_open(UiKeyboard* kb, int visible, const char* text)
 {
     if (kb == NULL) return;

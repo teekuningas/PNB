@@ -35,8 +35,8 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
     Scoreboard* scoreboard = &ctx->state->rules->scoreboard;
     for (int team = 0; team < 2; team++) {
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            ctx->state->team_data[team].players[i].speed = 1 + (i + team * 2) % 5;
-            ctx->state->team_data[team].players[i].power = 1 + (i + team) % 5;
+            ctx->state->match_rosters[team].players[i].speed = 1 + (i + team * 2) % 5;
+            ctx->state->match_rosters[team].players[i].power = 1 + (i + team) % 5;
             scoreboard->teams[team].batter_order[i] = (i * 5 + team + 2) % (PLAYERS_IN_TEAM + JOKER_COUNT);
         }
     }
@@ -44,7 +44,7 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
         scoreboard->inning = turn;
         const int side = get_batting_team_index(scoreboard);
         const TeamInfo* team = &scoreboard->teams[side];
-        TeamData* roster = &ctx->state->team_data[team->value - 1];
+        TeamData* roster = &ctx->state->match_rosters[team->value - 1];
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             match->players[i].attributes.speed = -1;
             match->players[i].attributes.power = -1;
@@ -53,7 +53,7 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
             match->players[i].batting.presence.base_id = BASE_SECOND;
         }
 
-        reset_for_new_half_inning(match, ctx->state->field_positions, ctx->state->team_data, ctx->state->rules);
+        reset_for_new_half_inning(match, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->rules);
 
         for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             PlayerInfo* p = &match->players[i];

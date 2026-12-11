@@ -185,27 +185,33 @@ static void run_contract_tests(void)
     printf("\n--- 4. State Validator Liveness & Menu State Machines ---\n");
     RUN_TEST(test_state_validator_rejects_every_resting_invariant_violation);
     RUN_TEST(test_period_summary_menu_transitions);
+    // The menu screens, one at a time (test_menu_screens.c)
     RUN_TEST(test_front_menu_navigation_and_language_toggle);
-    RUN_TEST(test_team_selection_menu_flow_and_pad_conflict_guard);
-    RUN_TEST(test_batting_order_menu_swap_and_routing);
-    RUN_TEST(test_homerun_contest_game_over_and_help_menus);
+    RUN_TEST(test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select);
+    RUN_TEST(test_side_select_seats_each_device_and_routes_the_match);
+    RUN_TEST(test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out);
+    RUN_TEST(test_batting_order_marks_swaps_and_steps_back_one_layer_at_a_time);
+    RUN_TEST(test_contest_line_up_opens_suggested_and_changes_by_toggling);
+    RUN_TEST(test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice);
     RUN_TEST(test_pause_overlay_navigation_and_safe_escape);
     RUN_TEST(test_game_over_headline_normal_and_mirror);
-    RUN_TEST(test_team_selection_simultaneous_keys_never_corrupt_control_mode);
-    RUN_TEST(test_season_menu_state_machines_and_safety);
-    RUN_TEST(test_homerun_contest_ai_scans_low_stats_and_batting_order_persists_across_periods);
-    RUN_TEST(test_game_over_resets_menu_mode_for_second_match_and_season);
-    RUN_TEST(test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice);
-    RUN_TEST(test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner);
-    RUN_TEST(test_team_selection_single_pad_profile_and_live_switch);
-    RUN_TEST(test_app_get_ui_context_covers_all_phases);
-    RUN_TEST(test_menus_pointer_click_hover_scroll_and_pause_overlay);
-    RUN_TEST(test_every_pointer_control_is_reachable_with_arrows);
-    RUN_TEST(test_standalone_homerun_contest_full_menu_and_match_flow);
-    RUN_TEST(test_contest_line_up_opens_suggested_and_changes_by_toggling);
-    RUN_TEST(test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard);
+    RUN_TEST(test_help_reads_on_from_next_and_turns_pages_by_tabs);
+    RUN_TEST(test_season_pages_open_from_their_choices_and_step_back_to_their_parents);
     RUN_TEST(test_controls_menu_rebinding_conflict_swap_and_reset);
     RUN_TEST(test_clubs_editor_rename_kit_roster_clone_delete_reset);
+    RUN_TEST(test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard);
+    RUN_TEST(test_menus_pointer_click_hover_scroll_and_pause_overlay);
+    RUN_TEST(test_every_screen_speaks_one_grammar);
+    RUN_TEST(test_every_pointer_control_is_reachable_with_arrows);
+    // The router and the match setup flows (test_menu_flows.c)
+    RUN_TEST(test_every_match_setup_flow_walks_its_table_forward_and_back);
+    RUN_TEST(test_line_ups_keep_their_edits_across_back_and_forward);
+    RUN_TEST(test_between_periods_line_ups_open_as_the_last_period_left_them);
+    RUN_TEST(test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner);
+    RUN_TEST(test_game_over_resets_menu_mode_for_second_match_and_season);
+    RUN_TEST(test_standalone_homerun_contest_full_menu_and_match_flow);
+    RUN_TEST(test_back_button_is_shown_exactly_where_back_leads_and_leaves_the_screen);
+    RUN_TEST(test_app_get_ui_context_covers_all_phases);
     RUN_TEST(test_multi_controller_routing_kb_gamepad_and_pointer_together);
 }
 

@@ -58,11 +58,9 @@ void input_router_reset_input(InputRouter* router);
 // Drop pressed/released edges across all sources without touching held levels (used on menu transitions).
 void input_router_clear_edges(InputRouter* router);
 
-// Activate explicit per-pad source routing for a match (pad_source[p] == INPUT_SRC_NONE leaves pad unmapped).
-// Immediately refreshes `profile` if non-NULL.
-void input_router_set_match_routing(
-    InputRouter* router, InputSource pad0_source, InputSource pad1_source, InputProfile* profile
-);
+// Activate explicit per-pad source routing for a match (pad_source[p] == INPUT_SRC_NONE leaves pad unmapped). The
+// InputProfile follows on the next input_router_step, which derives it from the routing every tick.
+void input_router_set_match_routing(InputRouter* router, InputSource pad0_source, InputSource pad1_source);
 
 // Return to unrouted menu/default mode where all connected sources compose onto Pad 0 / Pad 1.
 void input_router_clear_match_routing(InputRouter* router);
@@ -75,6 +73,9 @@ void input_router_step(
 // Determine whether physical gamepad slot `gp_slot` (0..3) should snap its left stick to strict 4-way
 // based on `pad_cardinal[0..HUMAN_PAD_COUNT-1]` and the current routing state.
 int input_router_gamepad_cardinal(const InputRouter* router, int gp_slot, const int pad_cardinal[HUMAN_PAD_COUNT]);
+
+// The kind of device a source is: a keyboard half, a gamepad, or the touch screen's pad.
+InputDeviceKind input_source_device_kind(InputSource src);
 
 // True if `src` is a valid source enum value in [0, INPUT_SRC_COUNT).
 int input_source_is_valid(InputSource src);

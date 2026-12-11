@@ -25,16 +25,17 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
     }
 
     // Set teams and controls for all game modes (clamped defensively when roster count is known)
-    int team1 = gameSetup->team1;
-    int team2 = gameSetup->team2;
-    if (stateInfo->num_teams > 0) {
-        if (team1 < 0 || team1 >= stateInfo->num_teams) team1 = 0;
-        if (team2 < 0 || team2 >= stateInfo->num_teams) team2 = (stateInfo->num_teams > 1) ? 1 : 0;
+    int team1 = gameSetup->teams[0].club;
+    int team2 = gameSetup->teams[1].club;
+    if (stateInfo->match_roster_count > 0) {
+        if (team1 < 0 || team1 >= stateInfo->match_roster_count) team1 = 0;
+        if (team2 < 0 || team2 >= stateInfo->match_roster_count) team2 = (stateInfo->match_roster_count > 1) ? 1 : 0;
     }
     stateInfo->rules->scoreboard.teams[0].value = team1 + 1;
     stateInfo->rules->scoreboard.teams[1].value = team2 + 1;
-    stateInfo->rules->scoreboard.teams[0].control = gameSetup->team1_control;
-    stateInfo->rules->scoreboard.teams[1].control = gameSetup->team2_control;
+    for (int t = 0; t < 2; t++) {
+        stateInfo->rules->scoreboard.teams[t].control = gameSetup->teams[t].control;
+    }
     stateInfo->rules->scoreboard.half_innings_in_period = gameSetup->half_innings_in_period;
 
     if (gameSetup->game_mode == GAME_MODE_NORMAL) {
@@ -80,29 +81,24 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
     //
     // In GAME_MODE_HOMERUN_CONTEST, who bats comes from batter_runner_indices instead; fixtures that
     // start directly in the contest use the default order [0,1,2,...,11].
-    stateInfo->rules->scoreboard.teams[0].batter_order_index = 0;
-    stateInfo->rules->scoreboard.teams[1].batter_order_index = 0;
-    memcpy(
-        stateInfo->rules->scoreboard.teams[0].batter_order, gameSetup->team1_batting_order,
-        sizeof(gameSetup->team1_batting_order)
-    );
-    memcpy(
-        stateInfo->rules->scoreboard.teams[1].batter_order, gameSetup->team2_batting_order,
-        sizeof(gameSetup->team2_batting_order)
-    );
+    for (int t = 0; t < 2; t++) {
+        stateInfo->rules->scoreboard.teams[t].batter_order_index = 0;
+        memcpy(
+            stateInfo->rules->scoreboard.teams[t].batter_order, gameSetup->teams[t].batting_order,
+            sizeof(gameSetup->teams[t].batting_order)
+        );
+    }
 
     if (gameSetup->game_mode == GAME_MODE_HOMERUN_CONTEST) {
-        int half = gameSetup->homerun_choice_count;
+        int half = gameSetup->contest_pairs;
         if (half < 0) half = 0;
         if (half > MAX_HOMERUN_PAIRS) half = MAX_HOMERUN_PAIRS;
-        for (int i = 0; i < 2; i++) {
-            for (int j = 0; j < half; j++) {
-                stateInfo->rules->scoreboard.teams[0].batter_runner_indices[i][j] = gameSetup->homerun_choices1[i][j];
-                stateInfo->rules->scoreboard.teams[1].batter_runner_indices[i][j] = gameSetup->homerun_choices2[i][j];
-            }
-            for (int j = half; j < MAX_HOMERUN_PAIRS; j++) {
-                stateInfo->rules->scoreboard.teams[0].batter_runner_indices[i][j] = -1;
-                stateInfo->rules->scoreboard.teams[1].batter_runner_indices[i][j] = -1;
+        for (int t = 0; t < 2; t++) {
+            for (int i = 0; i < 2; i++) {
+                for (int j = 0; j < MAX_HOMERUN_PAIRS; j++) {
+                    stateInfo->rules->scoreboard.teams[t].batter_runner_indices[i][j] =
+                        (j < half) ? gameSetup->teams[t].contest_line_up[i][j] : -1;
+                }
             }
         }
         stateInfo->rules->scoreboard.pair_count = half;

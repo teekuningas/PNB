@@ -44,18 +44,18 @@ SimGame* sim_create(const GameSetup* setup, unsigned int seed)
     // allocated by setup_test_state), then load the real data over it.
     for (int t = 0; t < 2; t++) {
         for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
-            free(g->state->team_data[t].players[j].name);
+            free(g->state->match_rosters[t].players[j].name);
         }
-        free(g->state->team_data[t].players);
+        free(g->state->match_rosters[t].players);
     }
-    free(g->state->team_data);
-    g->state->team_data = NULL;
+    free(g->state->match_rosters);
+    g->state->match_rosters = NULL;
     g->state->catalog = (TeamCatalog){NULL, 0};
     if (fill_player_data(&g->state->catalog, "data/teams.xml") != 0) {
         printf("[sim] FATAL: could not load data/teams.xml (run from the PNB dir)\n");
     }
-    g->state->team_data = g->state->catalog.teams;
-    g->state->num_teams = g->state->catalog.count;
+    g->state->match_rosters = g->state->catalog.teams;
+    g->state->match_roster_count = g->state->catalog.count;
 
     // Render-free engine init (mirrors init_game_screen -> init_game_frame at startup;
     // init_player/init_ball are no-ops under -DNO_RENDER, so the ResourceManager is unused).
@@ -81,7 +81,7 @@ SimGame* sim_create(const GameSetup* setup, unsigned int seed)
 
     // Perform the half-inning setup that load_game_screen_settings does on entering
     // SCREEN_GAME (initialize_game_from_menu set change_screen=1 to request it).
-    reset_for_new_half_inning(g->state->match, g->state->field_positions, g->state->team_data, g->state->rules);
+    reset_for_new_half_inning(g->state->match, g->state->field_positions, g->state->match_rosters, g->state->rules);
     referee_reset_for_new_inning(
         &g->state->rules->referee, &g->state->rules->half_inning, &g->state->rules->between_pitch
     );
@@ -108,15 +108,15 @@ void sim_make_normal_setup(GameSetup* setup, TeamID team1, TeamID team2, TeamCon
     memset(setup, 0, sizeof(*setup));
     setup->launch_type = GAME_LAUNCH_NEW;
     setup->game_mode = GAME_MODE_NORMAL;
-    setup->team1 = team1;
-    setup->team2 = team2;
-    setup->team1_control = c1;
-    setup->team2_control = c2;
+    setup->teams[0].club = team1;
+    setup->teams[1].club = team2;
+    setup->teams[0].control = c1;
+    setup->teams[1].control = c2;
     setup->half_innings_in_period = 4;
     setup->plays_first = 0;
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        setup->team1_batting_order[i] = i;
-        setup->team2_batting_order[i] = i;
+        setup->teams[0].batting_order[i] = i;
+        setup->teams[1].batting_order[i] = i;
     }
 }
 
@@ -248,7 +248,7 @@ int sim_advance_period(SimGame* g)
 
     int super_plays_first = (g->menu.mode == MENU_ENTRY_SUPER_INNING) ? seeded_rand(&g->seed, 2) : 0;
     sim_apply_period_transition(
-        g->state->match, g->state->rules, g->state->field_positions, g->state->team_data, g->menu.mode,
+        g->state->match, g->state->rules, g->state->field_positions, g->state->match_rosters, g->menu.mode,
         super_plays_first
     );
 

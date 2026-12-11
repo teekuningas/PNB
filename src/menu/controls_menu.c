@@ -14,8 +14,8 @@
 // The screen's focus table: the three tabs, then every keyboard binding row (KeyBindSlot order, Pause
 // last), then Reset. Binding rows and Reset belong to the Keyboard tab and are disabled on the others.
 enum {
-    CONTROLS_FOCUS_TAB = 0,
-    CONTROLS_FOCUS_SLOT = CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT,
+    CONTROLS_FOCUS_TABS = 0, // the tab strip: one control, whose choice is the tab shown
+    CONTROLS_FOCUS_SLOT,
     CONTROLS_FOCUS_RESET = CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT,
     CONTROLS_FOCUS_COUNT,
 };
@@ -109,9 +109,7 @@ static void controls_focus_items(const ControlsMenuState* state, UiFocusItem ite
 {
     const UiTabStripSpec tabs = controls_tab_spec();
     const int keyboard = (state->tab == CONTROLS_TAB_KEYBOARD);
-    for (int t = 0; t < CONTROLS_TAB_COUNT; t++) {
-        items[CONTROLS_FOCUS_TAB + t] = (UiFocusItem){ui_tab_strip_item_rect(&tabs, t), 1};
-    }
+    items[CONTROLS_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
     for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
         items[CONTROLS_FOCUS_SLOT + s] = (UiFocusItem){controls_row_rect((KeyBindSlot)s), keyboard};
     }
@@ -126,9 +124,7 @@ static void select_tab(ControlsMenuState* state, ControlsTab tab)
 // One control acted on — by a click, or by Action 1 on the focused control.
 static void controls_activate(ControlsMenuState* state, int id)
 {
-    if (id >= CONTROLS_FOCUS_TAB && id < CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT) {
-        select_tab(state, (ControlsTab)(id - CONTROLS_FOCUS_TAB));
-    } else if (id >= CONTROLS_FOCUS_SLOT && id < CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT) {
+    if (id >= CONTROLS_FOCUS_SLOT && id < CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT) {
         state->rebinding_slot = id - CONTROLS_FOCUS_SLOT;
     } else if (id == CONTROLS_FOCUS_RESET) {
         KeyBindings defaults;
@@ -153,13 +149,13 @@ int controls_menu_is_capturing(const ControlsMenuState* state)
     return (state != NULL && state->rebinding_slot >= 0) ? 1 : 0;
 }
 
-MenuStage update_controls_menu(
+ScreenResult update_controls_menu(
     ControlsMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const RawInputState* raw
 )
 {
-    if (!state || !keyStates) return MENU_STAGE_FRONT;
+    if (!state || !keyStates) return SCREEN_BACK;
     if (state->saved_flash > 0) state->saved_flash--;
-    if (state->focus < 0 || state->focus >= CONTROLS_FOCUS_COUNT) state->focus = CONTROLS_FOCUS_TAB;
+    if (state->focus < 0 || state->focus >= CONTROLS_FOCUS_COUNT) state->focus = CONTROLS_FOCUS_TABS;
 
     const UiNav nav = ui_nav_from_any(keyStates);
 
@@ -168,12 +164,12 @@ MenuStage update_controls_menu(
     if (state->rebinding_slot >= 0) {
         if ((pointer && pointer->active && pointer->released) || nav.back) {
             state->rebinding_slot = -1;
-            return MENU_STAGE_CONTROLS;
+            return SCREEN_STAY;
         }
         if (raw && raw->pressed_key != PHYS_KEY_NONE) {
             if (raw->pressed_key == PHYS_KEY_ESCAPE && state->rebinding_slot != KEY_BIND_PAUSE) {
                 state->rebinding_slot = -1;
-                return MENU_STAGE_CONTROLS;
+                return SCREEN_STAY;
             }
             KeyBindings updated = *key_config_get_active();
             key_config_rebind_slot(&updated, (KeyBindSlot)state->rebinding_slot, raw->pressed_key);
@@ -182,40 +178,41 @@ MenuStage update_controls_menu(
             state->rebinding_slot = -1;
             state->saved_flash = 90;
         }
-        return MENU_STAGE_CONTROLS;
+        return SCREEN_STAY;
+    }
+
+    if (nav.back) return SCREEN_BACK;
+
+    // A click on a tab is the strip's own: it shows that tab.
+    const UiTabStripSpec tabs = controls_tab_spec();
+    const int clicked_tab = ui_tab_strip_update(&tabs, pointer);
+    if (clicked_tab >= 0) {
+        select_tab(state, (ControlsTab)clicked_tab);
+        state->focus = CONTROLS_FOCUS_TABS;
+        return SCREEN_STAY;
     }
 
     UiFocusItem items[CONTROLS_FOCUS_COUNT];
     controls_focus_items(state, items);
-
-    if (pointer && pointer->active) {
-        if (ui_button_interact(ui_back_button_rect(), pointer, 1).clicked) {
-            return MENU_STAGE_FRONT;
-        }
-        const int clicked = ui_focus_pointer(items, CONTROLS_FOCUS_COUNT, pointer, &state->focus);
-        if (clicked >= 0) {
-            controls_activate(state, clicked);
-            return MENU_STAGE_CONTROLS;
-        }
+    const int chosen = ui_focus_chosen(items, CONTROLS_FOCUS_COUNT, pointer, &nav, &state->focus);
+    if (chosen >= 0) {
+        controls_activate(state, chosen);
+        return SCREEN_STAY;
     }
 
-    if (nav.back) {
-        return MENU_STAGE_FRONT;
-    } else if (nav.confirm) {
-        controls_activate(state, state->focus);
-    } else if (nav.prev_tab || nav.next_tab) {
-        int step = nav.next_tab ? 1 : CONTROLS_TAB_COUNT - 1;
-        select_tab(state, (ControlsTab)(((int)state->tab + step) % CONTROLS_TAB_COUNT));
-        state->focus = CONTROLS_FOCUS_TAB + (int)state->tab;
+    int tab = (int)state->tab;
+    const UiDir dir = ui_nav_dir(&nav);
+    if (nav.prev_tab || nav.next_tab) {
+        // The tab keys turn the tab from anywhere; the rows of the tab left behind go with it.
+        ui_tabs_step(&tab, CONTROLS_TAB_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
+        select_tab(state, (ControlsTab)tab);
+        state->focus = CONTROLS_FOCUS_TABS;
+    } else if (state->focus == CONTROLS_FOCUS_TABS && ui_tabs_step(&tab, CONTROLS_TAB_COUNT, dir)) {
+        select_tab(state, (ControlsTab)tab);
     } else {
-        state->focus = ui_focus_neighbor(items, CONTROLS_FOCUS_COUNT, state->focus, ui_nav_dir(&nav));
-        // A tab shows itself as soon as focus lands on it.
-        if (state->focus < CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT) {
-            select_tab(state, (ControlsTab)(state->focus - CONTROLS_FOCUS_TAB));
-        }
+        state->focus = ui_focus_neighbor(items, CONTROLS_FOCUS_COUNT, state->focus, dir);
     }
-
-    return MENU_STAGE_CONTROLS;
+    return SCREEN_STAY;
 }
 
 // A label on the left of a row and a value pill on its right — the shape every tab's rows share.
@@ -384,7 +381,6 @@ void draw_controls_menu(
 {
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
-    ui_draw_back_button(pointer);
 
     const char* tab_labels[CONTROLS_TAB_COUNT] = {
         i18n_get(STR_CONTROLS_TAB_KEYBOARD),
@@ -392,9 +388,7 @@ void draw_controls_menu(
         i18n_get(STR_CONTROLS_TAB_TOUCH),
     };
     const UiTabStripSpec tabs = controls_tab_spec();
-    ui_draw_tab_strip(
-        &tabs, tab_labels, (int)state->tab, 30.0f, state->focus < CONTROLS_FOCUS_TAB + CONTROLS_TAB_COUNT, pointer
-    );
+    ui_draw_tab_strip(&tabs, tab_labels, (int)state->tab, 30.0f, state->focus == CONTROLS_FOCUS_TABS, pointer);
 
     switch (state->tab) {
     case CONTROLS_TAB_GAMEPAD:

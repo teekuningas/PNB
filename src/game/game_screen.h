@@ -53,7 +53,7 @@ typedef struct _HudState {
     int hint_cooldown; // ticks remaining before last_hint_rule may re-trigger
     float viewport_top_y; // cached 2D ortho bounds for matching pointer hitboxes on HUD offers
     float viewport_bottom_y;
-    int pause_pointer; // 0 = Resume, 1 = Main menu
+    int pause_focus; // 0 = Resume, 1 = Main menu
     MatchStatsObserver stats_observer;
 } HudState;
 
@@ -113,7 +113,7 @@ void draw_game_screen(
     const RenderState* rs
 );
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
-PauseAction update_pause_menu(int* pointer, const KeyStates* keyStates, const PointerState* mouse);
+PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse);
 
 // The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
 // is shown and consumed.

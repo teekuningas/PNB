@@ -21,20 +21,20 @@ StateInfo* setup_test_state()
     StateInfo* state = malloc(sizeof(StateInfo));
     memset(state, 0, sizeof(StateInfo));
 
-    state->team_data = malloc(sizeof(TeamData) * 2);
-    memset(state->team_data, 0, sizeof(TeamData) * 2);
+    state->match_rosters = malloc(sizeof(TeamData) * 2);
+    memset(state->match_rosters, 0, sizeof(TeamData) * 2);
     // The two synthetic clubs are this machine's whole catalog, and the match plays from it.
-    state->num_teams = 2;
-    state->catalog = (TeamCatalog){state->team_data, 2};
+    state->match_roster_count = 2;
+    state->catalog = (TeamCatalog){state->match_rosters, 2};
 
     for (int i = 0; i < 2; ++i) {
         // Zeroed like everything else here: speed and power are read from the roster when a player is set
         // up, and a malloc'd roster holds whatever the allocator left — zero on a fresh page, garbage under
         // a sanitizer, where every runner came out too slow to move.
-        state->team_data[i].players = calloc(12, sizeof(PlayerData));
+        state->match_rosters[i].players = calloc(12, sizeof(PlayerData));
         for (int j = 0; j < 12; ++j) {
-            state->team_data[i].players[j].name = malloc(sizeof(char) * 10);
-            sprintf(state->team_data[i].players[j].name, "Player %d", j + 1);
+            state->match_rosters[i].players[j].name = malloc(sizeof(char) * 10);
+            sprintf(state->match_rosters[i].players[j].name, "Player %d", j + 1);
         }
     }
 
@@ -89,9 +89,9 @@ void cleanup_test_state(StateInfo* state)
 {
     for (int i = 0; i < 2; ++i) {
         for (int j = 0; j < 12; ++j) {
-            free(state->team_data[i].players[j].name);
+            free(state->match_rosters[i].players[j].name);
         }
-        free(state->team_data[i].players);
+        free(state->match_rosters[i].players);
     }
     free(state->rules);
     free(state->key_states);
@@ -100,7 +100,7 @@ void cleanup_test_state(StateInfo* state)
     free(state->ai_controller);
     free(state->match);
     free(state->field_positions);
-    free(state->team_data);
+    free(state->match_rosters);
     free(state);
 }
 

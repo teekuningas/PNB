@@ -107,7 +107,7 @@ static void live_record_one_frame(SimGame* live, ReplayLog* log, TickOutputs* ou
 
     IntentChannels recorded = st->channels;
     TickOutputs outputs;
-    engine_tick(game, rules, st->field_positions, st->team_data, &st->channels, st->game_conclusion, &outputs);
+    engine_tick(game, rules, st->field_positions, st->match_rosters, &st->channels, st->game_conclusion, &outputs);
 
     st->announcement = outputs.announcement;
     st->tick_facts = outputs.facts;
@@ -250,7 +250,7 @@ int test_world_only_replay_matches_live_play_byte_for_byte(void)
         ASSERT(
             verify_bare_world_replay(
                 &init_match, &init_rules, live->state->match, live->state->rules, NULL, live_hash,
-                live->state->field_positions, live->state->team_data, &log
+                live->state->field_positions, live->state->match_rosters, &log
             ),
             "mid-play normal stretch must replay byte-for-byte into a bare World with zero controllers"
         );
@@ -287,7 +287,7 @@ int test_world_only_replay_matches_live_play_byte_for_byte(void)
         ASSERT(
             verify_bare_world_replay(
                 &init_match, &init_rules, live->state->match, live->state->rules, expected_c, live_hash,
-                live->state->field_positions, live->state->team_data, &log
+                live->state->field_positions, live->state->match_rosters, &log
             ),
             "homerun contest must replay byte-for-byte into a bare World with zero controllers"
         );
@@ -335,8 +335,8 @@ int test_world_only_replay_matches_live_play_byte_for_byte(void)
                                                                               .super_plays_first = super_plays_first};
 
                 sim_apply_period_transition(
-                    live->state->match, live->state->rules, live->state->field_positions, live->state->team_data, mode,
-                    super_plays_first
+                    live->state->match, live->state->rules, live->state->field_positions, live->state->match_rosters,
+                    mode, super_plays_first
                 );
                 live->state->screen = SCREEN_GAME;
                 live->state->change_screen = 0;
@@ -350,7 +350,7 @@ int test_world_only_replay_matches_live_play_byte_for_byte(void)
                 ASSERT(
                     verify_bare_world_replay(
                         &init_match, &init_rules, live->state->match, live->state->rules, live->state->game_conclusion,
-                        live_hash, live->state->field_positions, live->state->team_data, &log
+                        live_hash, live->state->field_positions, live->state->match_rosters, &log
                     ),
                     "whole match must replay byte-for-byte across all period boundaries into a bare World"
                 );
@@ -443,7 +443,7 @@ int test_world_only_replay_diverges_when_an_intent_is_perturbed(void)
                 }
             }
             TickOutputs out;
-            engine_tick(&rm, &rr, live->state->field_positions, live->state->team_data, &ch, &rc, &out);
+            engine_tick(&rm, &rr, live->state->field_positions, live->state->match_rosters, &ch, &rc, &out);
         }
         int diverged = (memcmp(&rm, live->state->match, sizeof(MatchSession)) != 0) ||
                        (memcmp(&rr, live->state->rules, sizeof(GameRulesState)) != 0);
@@ -463,7 +463,7 @@ int test_world_only_replay_diverges_when_an_intent_is_perturbed(void)
                 ch.batting.message[0] = (IntentMessage){.kind = INTENT_SWING_PASS};
             }
             TickOutputs out;
-            engine_tick(&rm, &rr, live->state->field_positions, live->state->team_data, &ch, &rc, &out);
+            engine_tick(&rm, &rr, live->state->field_positions, live->state->match_rosters, &ch, &rc, &out);
         }
         int diverged = (memcmp(&rm, live->state->match, sizeof(MatchSession)) != 0) ||
                        (memcmp(&rr, live->state->rules, sizeof(GameRulesState)) != 0);

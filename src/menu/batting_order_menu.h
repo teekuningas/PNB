@@ -5,22 +5,25 @@
 #include "match_labels.h"
 #include "key_states.h"
 #include "pointer_state.h"
-#include "session.h"
+#include "game_setup.h"
 #include "team_data.h"
 #include "resource_manager.h"
 #include "render.h"
 
-void init_batting_order_state(
-    BattingOrderState* state, int team_index, TeamControlMode player_control, const StateInfo* stateInfo,
-    const int* initial_order
-);
-MenuStage update_batting_order_menu(
-    BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer, MenuStage currentStage,
-    MenuMode menuMode, int season_fixture, GameSetup* gameSetup
-);
+#define BATTING_ORDER_FOCUS_CONTINUE (PLAYERS_IN_TEAM + JOKER_COUNT)
+#define BATTING_ORDER_FOCUS_COUNT (BATTING_ORDER_FOCUS_CONTINUE + 1)
+
+// Sets the screen up for one team of the match being set up: its players from `rosters`, and the order the
+// setup holds for it (the order played so far, or the roster's own order).
+void enter_batting_order(BattingOrderState* state, int team, const GameSetup* setup, const TeamData* rosters);
+// Leaves the order in the setup, whichever way the screen is left.
+void finish_batting_order(const BattingOrderState* state, GameSetup* setup);
+// The team's own pad drives the screen; the pointer chooses rows and Continue.
+ScreenResult
+update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_batting_order_menu(
-    const BattingOrderState* state, MenuStage currentStage, const MatchTeams* teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const RenderState* rs,
+    ResourceManager* rm
 );
 
 #endif /* BATTING_ORDER_MENU_H */

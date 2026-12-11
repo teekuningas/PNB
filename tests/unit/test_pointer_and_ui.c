@@ -433,3 +433,110 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
     ASSERT_EQ(1, out.confirm_pressed, "Done confirms the name like Enter");
     return TEST_PASSED;
 }
+
+// --- The verbs every menu screen composes ---
+
+int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void)
+{
+    // 1. The shared pause key steps back on every pad's screen, though it is recorded on pad 0 alone.
+    KeyStates keys = {0};
+    keys.released[0][KEY_HOME] = 1;
+    ASSERT_EQ(1, ui_nav_from_pad(&keys, 1).back, "pad 2's screen hears the pause key as Back");
+    keys.released[0][KEY_HOME] = 0;
+    keys.released[0][KEY_1] = 1;
+    ASSERT_EQ(0, ui_nav_from_pad(&keys, 1).back, "pad 1's Action 2 is not pad 2's");
+
+    // 2. One physical device's commands, from its own row in the router; a device not present says nothing.
+    InputRouter router;
+    input_router_init(&router);
+    router.present[INPUT_SRC_GAMEPAD_0] = 1;
+    router.released[INPUT_SRC_GAMEPAD_0][KEY_RIGHT] = 1;
+    router.released[INPUT_SRC_GAMEPAD_0][KEY_HOME] = 1;
+    router.released[INPUT_SRC_GAMEPAD_1][KEY_2] = 1;
+    const UiNav gp = ui_nav_from_source(&router, INPUT_SRC_GAMEPAD_0);
+    ASSERT_EQ(1, gp.right, "the gamepad's own Right");
+    ASSERT_EQ(1, gp.back, "its Start steps back");
+    ASSERT_EQ(0, ui_nav_from_source(&router, INPUT_SRC_GAMEPAD_1).confirm, "an absent device says nothing");
+
+    // 3. The chosen control: what a click hits, else the focused one on Action 1; never a disabled one.
+    const UiFocusItem items[3] = {
+        {{100.0f, 100.0f, 200.0f, 60.0f}, 1},
+        {{100.0f, 200.0f, 200.0f, 60.0f}, 1},
+        {{100.0f, 300.0f, 200.0f, 60.0f}, 0},
+    };
+    int focus = 0;
+    PointerState hover = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 150.0f, .y = 230.0f, .moved = 1};
+    ASSERT_EQ(-1, ui_focus_chosen(items, 3, &hover, NULL, &focus), "hovering chooses nothing");
+    ASSERT_EQ(1, focus, "hovering moves focus");
+    PointerState click = {
+        .active = 1,
+        .kind = POINTER_KIND_TOUCH,
+        .x = 150.0f,
+        .y = 130.0f,
+        .start_x = 150.0f,
+        .start_y = 130.0f,
+        .clicked = 1,
+        .released = 1
+    };
+    ASSERT_EQ(0, ui_focus_chosen(items, 3, &click, NULL, &focus), "a click chooses what it hits");
+    ASSERT_EQ(0, focus, "and lands focus there");
+    const UiNav confirm = {.confirm = 1};
+    focus = 1;
+    ASSERT_EQ(1, ui_focus_chosen(items, 3, NULL, &confirm, &focus), "Action 1 chooses the focused control");
+    focus = 2;
+    ASSERT_EQ(-1, ui_focus_chosen(items, 3, NULL, &confirm, &focus), "a disabled control is never chosen");
+    PointerState click_disabled = click;
+    click_disabled.y = click_disabled.start_y = 330.0f;
+    focus = 0;
+    ASSERT_EQ(-1, ui_focus_chosen(items, 3, &click_disabled, NULL, &focus), "nor clicked");
+
+    // 4. A list that chooses keeps Up and Down, and never wraps.
+    int selected = 0;
+    ASSERT_EQ(1, ui_list_step(&selected, 3, UI_DIR_UP), "Up is the list's even at its top");
+    ASSERT_EQ(0, selected, "and does nothing there");
+    ui_list_step(&selected, 3, UI_DIR_DOWN);
+    ui_list_step(&selected, 3, UI_DIR_DOWN);
+    ASSERT_EQ(1, ui_list_step(&selected, 3, UI_DIR_DOWN), "Down is the list's at its end");
+    ASSERT_EQ(2, selected, "and stays on the last row");
+    ASSERT_EQ(0, ui_list_step(&selected, 3, UI_DIR_LEFT), "Left and Right move focus off the list");
+
+    // 5. A list takes every click inside it, a click between its rows too; one outside is not its.
+    const UiScrollListSpec spec = {
+        .viewport = {0.0f, 100.0f, 300.0f, 100.0f}, .item_count = 2, .row_height = 30.0f, .row_gap = 10.0f
+    };
+    UiScrollState list_scroll = {0};
+    PointerState gap = click;
+    gap.x = gap.start_x = 50.0f;
+    gap.y = gap.start_y = 135.0f; // between the rows
+    UiScrollListResult res = ui_scroll_list_update(&list_scroll, &spec, &gap);
+    ASSERT_EQ(1, res.took_click, "a click between the rows is the list's");
+    ASSERT_EQ(-1, res.clicked_index, "and chooses no row");
+    gap.y = gap.start_y = 115.0f;
+    ASSERT_EQ(0, ui_scroll_list_update(&list_scroll, &spec, &gap).clicked_index, "a click on a row chooses it");
+    gap.y = gap.start_y = 230.0f;
+    ASSERT_EQ(0, ui_scroll_list_update(&list_scroll, &spec, &gap).took_click, "a click below the list is not its");
+
+    // 6. Whoever opens a name field types into it: the on-screen keyboard is for those without a keyboard.
+    PointerState mouse_click = click;
+    mouse_click.kind = POINTER_KIND_MOUSE;
+    ASSERT_EQ(0, ui_keyboard_wanted(&mouse_click, INPUT_DEVICE_GAMEPAD), "a mouse click types on the keyboard");
+    ASSERT_EQ(1, ui_keyboard_wanted(&click, INPUT_DEVICE_KEYBOARD), "a tap brings up the on-screen keyboard");
+    ASSERT_EQ(0, ui_keyboard_wanted(NULL, INPUT_DEVICE_KEYBOARD), "a keyboard's Action 1 types on it");
+    ASSERT_EQ(1, ui_keyboard_wanted(NULL, INPUT_DEVICE_GAMEPAD), "a gamepad's Action 1 brings it up");
+    ASSERT_EQ(1, ui_keyboard_wanted(&hover, INPUT_DEVICE_TOUCH), "the touch pad's Action 1 brings it up");
+
+    // 7. The back button, at its one place.
+    ASSERT_EQ(
+        1,
+        ui_back_clicked(&(PointerState){.active = 1,
+                                        .kind = POINTER_KIND_TOUCH,
+                                        .x = 100.0f,
+                                        .y = 60.0f,
+                                        .start_x = 100.0f,
+                                        .start_y = 60.0f,
+                                        .clicked = 1}),
+        "a click on the back button"
+    );
+    ASSERT_EQ(0, ui_back_clicked(&click), "a click elsewhere");
+    return TEST_PASSED;
+}

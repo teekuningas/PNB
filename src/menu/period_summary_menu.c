@@ -1,12 +1,11 @@
 #include "period_summary_menu.h"
 #include <stdio.h>
 #include "display.h"
-#include "i18n.h"
-#include "input.h"
 #include "match_labels.h"
 #include "menu_helpers.h"
-#include "render.h"
 #include "ui_draw.h"
+#include "i18n.h"
+#include "render.h"
 #include "ui_layout.h"
 
 static UiRect period_summary_continue_rect(void)
@@ -14,9 +13,9 @@ static UiRect period_summary_continue_rect(void)
     return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 790.0f, 440.0f, 72.0f};
 }
 
-void init_period_summary_state(PeriodSummaryState* state, MenuMode entry_mode, const Scoreboard* scoreboard)
+void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const Scoreboard* scoreboard)
 {
-    state->entry_mode = entry_mode;
+    state->flow = flow;
     state->period = scoreboard->period;
     state->standalone_contest = (scoreboard->mode == GAME_MODE_HOMERUN_CONTEST) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
@@ -28,27 +27,23 @@ void init_period_summary_state(PeriodSummaryState* state, MenuMode entry_mode, c
     }
 }
 
-MenuStage
-update_period_summary_menu(const PeriodSummaryState* state, const KeyStates* keyStates, const PointerState* pointer)
+// One control, Continue. Back reaches the router, which has nowhere to go: the period cannot be unplayed.
+ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer)
 {
-    if (any_human_released(keyStates, KEY_2) ||
-        ui_button_interact(period_summary_continue_rect(), pointer, 1).clicked) {
-        if (state->entry_mode == MENU_ENTRY_HOMERUN_CONTEST) {
-            return MENU_STAGE_HOMERUN_CONTEST_1;
-        }
-        return MENU_STAGE_BATTING_ORDER_1;
-    }
-
-    return MENU_STAGE_PERIOD_SUMMARY;
+    const UiFocusItem items[1] = {{period_summary_continue_rect(), 1}};
+    int focus = 0;
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) return SCREEN_BACK;
+    return (ui_focus_chosen(items, 1, pointer, &nav, &focus) >= 0) ? SCREEN_DONE : SCREEN_STAY;
 }
 
 // The phase that has just been completed, whose score is the last line on the summary.
 static MatchPhaseKind period_summary_last_completed(const PeriodSummaryState* state)
 {
-    switch (state->entry_mode) {
-    case MENU_ENTRY_SUPER_INNING:
+    switch (state->flow) {
+    case MATCH_FLOW_SUPER_INNING:
         return MATCH_PHASE_SECOND_PERIOD;
-    case MENU_ENTRY_HOMERUN_CONTEST:
+    case MATCH_FLOW_CONTEST_ROUND:
         // Before the first round the super inning was last; before a later round, the contest so far.
         return (match_phase_of(state->period, 0, 0).contest_round > 1) ? MATCH_PHASE_HOMERUN_CONTEST
                                                                        : MATCH_PHASE_SUPER_INNING;
@@ -59,14 +54,14 @@ static MatchPhaseKind period_summary_last_completed(const PeriodSummaryState* st
 
 static void period_summary_title(const PeriodSummaryState* state, char* out, size_t out_size)
 {
-    switch (state->entry_mode) {
-    case MENU_ENTRY_INTER_PERIOD:
+    switch (state->flow) {
+    case MATCH_FLOW_BETWEEN_PERIODS:
         snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_P1_TITLE));
         return;
-    case MENU_ENTRY_SUPER_INNING:
+    case MATCH_FLOW_SUPER_INNING:
         snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_SUPER_TITLE));
         return;
-    case MENU_ENTRY_HOMERUN_CONTEST: {
+    case MATCH_FLOW_CONTEST_ROUND: {
         int round = match_phase_of(state->period, 0, 0).contest_round;
         if (round > 1) {
             snprintf(out, out_size, i18n_get(STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), round);

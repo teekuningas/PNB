@@ -1,15 +1,14 @@
 #include "game_over_menu.h"
 #include <stdio.h>
-#include "render.h"
-#include "tick_outputs.h"
-#include "i18n.h"
 #include "match_labels.h"
 #include "menu_helpers.h"
 #include "display.h"
+#include "ui_draw.h"
+#include "render.h"
+#include "tick_outputs.h"
+#include "i18n.h"
 #include "key_states.h"
 #include "team_data.h"
-#include "input.h"
-#include "ui_draw.h"
 #include "ui_layout.h"
 
 static UiRect game_over_continue_rect(void)
@@ -34,16 +33,15 @@ void game_over_format_headline(
     snprintf(out, out_size, i18n_get_for(lang, STR_GAME_OVER_TEAM_WINS_FMT), label);
 }
 
-MenuStage update_game_over_menu(int season_fixture, const KeyStates* keyStates, const PointerState* pointer)
+// One control, Continue: the router knows where the match was played from. Back reaches the router too, which
+// has nowhere to go: a finished match cannot be unplayed.
+ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerState* pointer)
 {
-    if (any_human_released(keyStates, KEY_2) || ui_button_interact(game_over_continue_rect(), pointer, 1).clicked) {
-        if (season_fixture) {
-            return MENU_STAGE_SEASON;
-        }
-        return MENU_STAGE_FRONT;
-    }
-
-    return MENU_STAGE_GAME_OVER;
+    const UiFocusItem items[1] = {{game_over_continue_rect(), 1}};
+    int focus = 0;
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) return SCREEN_BACK;
+    return (ui_focus_chosen(items, 1, pointer, &nav, &focus) >= 0) ? SCREEN_DONE : SCREEN_STAY;
 }
 
 void draw_game_over_menu(
