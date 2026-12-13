@@ -102,7 +102,7 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
         return -1;
     }
 
-    camera_view_snap(camera, camera_subjects(stateInfo->match));
+    camera_view_snap(camera, camera_subject(stateInfo->match));
     player_view_init(players, stateInfo->match);
     return 0;
 }
@@ -284,7 +284,7 @@ void update_game_screen(
     if (update_game_frame(stateInfo, menuInfo)) {
         const int sound = sound_for_tick(&stateInfo->tick_facts);
         if (sound != 0) stateInfo->play_sound_effect = sound;
-        camera_view_after_tick(camera, camera_subjects(stateInfo->match), &stateInfo->tick_facts);
+        camera_view_after_tick(camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
@@ -1495,7 +1495,7 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     // Physical world + flow + team setup
     reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->match_rosters, stateInfo->rules);
     // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
-    camera_view_snap(camera, camera_subjects(stateInfo->match));
+    camera_view_snap(camera, camera_subject(stateInfo->match));
     // Referee initialization (from-menu only — no state machine active, full clean slate)
     referee_reset_for_new_inning(
         &stateInfo->rules->referee, &stateInfo->rules->half_inning, &stateInfo->rules->between_pitch

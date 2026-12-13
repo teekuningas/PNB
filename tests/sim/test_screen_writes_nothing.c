@@ -42,14 +42,14 @@ int test_the_screen_writes_nothing_into_the_world(void)
     PlayerView noisy_players = players;
     static TickFacts facts[SCREEN_TEST_FRAMES];
     static PlayerView player_views[SCREEN_TEST_FRAMES];
-    static CameraSubjects subjects[SCREEN_TEST_FRAMES];
+    static CameraSubject subjects[SCREEN_TEST_FRAMES];
     static CameraPose poses[SCREEN_TEST_FRAMES];
     CameraView first_camera = camera;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
         update_game_screen(screened->state, &hud, &camera, &players, &screened->menu, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
-        subjects[frame] = camera_subjects(bare->state->match);
+        subjects[frame] = camera_subject(bare->state->match);
         poses[frame] = camera.pose;
         if (frame == 0) first_camera = camera;
         player_views[frame] = players;
