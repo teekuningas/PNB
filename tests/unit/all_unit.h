@@ -160,6 +160,12 @@ int test_render_adaptive_aspect_and_hor_plus_fov(void);
 int test_scene_light_sun_dir_and_summer_evening(void);
 int test_scene_light_eval_and_planar_shadow(void);
 
+// Procedural stadium layout, clear-view guarantee, textures, meshes, and crowd mood (stadium/)
+int test_stadium_clear_view_across_entire_field(void);
+int test_stadium_seats_and_crowd_mood(void);
+int test_stadium_procedural_textures_and_scoreboard(void);
+int test_stadium_meshes_and_crowd_vertices_integrity(void);
+
 // Keybinding configuration & labels (core/key_config.c)
 int test_key_config_defaults_and_file_match(void);
 int test_key_config_parse_overrides_and_fallbacks(void);

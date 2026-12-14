@@ -14,9 +14,11 @@
 
 typedef uint32_t RenderTexture;
 typedef uint32_t RenderMesh;
+typedef uint32_t RenderCrowdMesh;
 
 #define RENDER_INVALID_TEXTURE 0u
 #define RENDER_INVALID_MESH 0u
+#define RENDER_INVALID_CROWD_MESH 0u
 
 typedef struct {
     int framebuffer_width;
@@ -42,7 +44,29 @@ typedef enum {
     RENDER_SHADING_LIT = 0,
     RENDER_SHADING_UNLIT = 1,
     RENDER_SHADING_SHADOW = 2,
+    RENDER_SHADING_LIT_DECAL = 3,
 } RenderShadingMode;
+
+// One vertex of the static GPU-animated stadium crowd mesh.
+// anim = (seed [0..1], part_weight {0=static, 0.5=torso/head, 1=left arm, 2=right arm},
+//         section_allegiance {-1=away, 0=neutral, +1=home}, color_role {0=literal, 1..4=team palette}).
+typedef struct {
+    float pos[3];
+    float normal[3];
+    float color[3];
+    float anim[4];
+} RenderCrowdVertex;
+
+typedef struct {
+    float time_seconds;
+    float excitement; // [0, 1]
+    float cheer_bias; // [-1 away, +1 home]
+    float taputus; // [0, 1] rhythmic clap intensity
+    float home_primary[3];
+    float home_accent[3];
+    float away_primary[3];
+    float away_accent[3];
+} RenderCrowdParams;
 
 // Backend lifecycle (call after creating the GL context, and before destroying it).
 int render_init(void);
@@ -57,11 +81,17 @@ void render_clear_depth(void);
 RenderTexture render_create_texture(
     int width, int height, RenderTextureFormat format, const unsigned char* pixels, RenderTextureParams params
 );
+void render_update_texture(
+    RenderTexture texture, int width, int height, RenderTextureFormat format, const unsigned char* pixels,
+    int generate_mipmaps
+);
 void render_destroy_texture(RenderTexture texture);
 
 RenderMesh render_create_mesh(const MeshObject* mesh);
-RenderMesh render_create_batched_mesh(const MeshObject* mesh, const Mat4* transforms, int count);
 void render_destroy_mesh(RenderMesh mesh);
+
+RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int vertex_count);
+void render_destroy_crowd_mesh(RenderCrowdMesh mesh);
 
 // 3D pass.
 void begin_3d_render(const RenderState* rs);
@@ -71,6 +101,7 @@ void render_draw_sky_dome(float time_seconds);
 void render_set_depth_write(int enabled);
 void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, RenderShadingMode shading);
 void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a);
+void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params);
 
 // 2D pass (virtual 1920x1080 coordinates, top-left origin, Y down).
 void begin_2d_render(const RenderState* rs);

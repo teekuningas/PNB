@@ -160,7 +160,9 @@ void app_draw_loading(AppContext* app)
 
 int app_init_game(AppContext* app, const AppConfig* config)
 {
-    if (init_game_screen(&app->state_info, &app->hud, &app->camera, &app->players, app->resource_manager) != 0) {
+    if (init_game_screen(
+            &app->state_info, &app->hud, &app->camera, &app->players, &app->stadium, app->resource_manager
+        ) != 0) {
         printf("Could not init game screen. Exiting.\n");
         return -1;
     }
@@ -322,7 +324,7 @@ int app_shutdown(AppContext* app)
         printf("Could not clean player data completely\n");
         retvalue = -1;
     }
-    if (clean_game_screen() != 0) {
+    if (clean_game_screen(&app->stadium) != 0) {
         printf("Could not clean game screen completely\n");
         retvalue = -1;
     }
@@ -385,7 +387,9 @@ static void app_draw(AppContext* app, double alpha)
             .paused = app->state_info.paused,
             .season_fixture = app->state_info.season_fixture.active,
         };
-        draw_game_screen(&scene, &app->hud, &app->camera, alpha, &app->pointer_state, &app->render_state);
+        draw_game_screen(
+            &scene, &app->hud, &app->camera, &app->stadium, alpha, &app->pointer_state, &app->render_state
+        );
         break;
     }
     case SCREEN_MAIN_MENU:

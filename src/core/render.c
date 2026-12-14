@@ -36,6 +36,19 @@ RenderTexture render_create_texture(
     return RENDER_INVALID_TEXTURE;
 }
 
+void render_update_texture(
+    RenderTexture texture, int width, int height, RenderTextureFormat format, const unsigned char* pixels,
+    int generate_mipmaps
+)
+{
+    (void)texture;
+    (void)width;
+    (void)height;
+    (void)format;
+    (void)pixels;
+    (void)generate_mipmaps;
+}
+
 void render_destroy_texture(RenderTexture texture)
 {
     (void)texture;
@@ -47,15 +60,19 @@ RenderMesh render_create_mesh(const MeshObject* mesh)
     return RENDER_INVALID_MESH;
 }
 
-RenderMesh render_create_batched_mesh(const MeshObject* mesh, const Mat4* transforms, int count)
+void render_destroy_mesh(RenderMesh mesh)
 {
     (void)mesh;
-    (void)transforms;
-    (void)count;
-    return RENDER_INVALID_MESH;
 }
 
-void render_destroy_mesh(RenderMesh mesh)
+RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int vertex_count)
+{
+    (void)verts;
+    (void)vertex_count;
+    return RENDER_INVALID_CROWD_MESH;
+}
+
+void render_destroy_crowd_mesh(RenderCrowdMesh mesh)
 {
     (void)mesh;
 }
@@ -103,6 +120,12 @@ void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float
     (void)g;
     (void)b;
     (void)a;
+}
+
+void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)
+{
+    (void)mesh;
+    (void)params;
 }
 
 void begin_2d_render(const RenderState* rs)
@@ -210,6 +233,7 @@ void render_draw_font_quads_2d(
 #include "display.h"
 
 #define MAX_RENDER_MESHES 512
+#define MAX_CROWD_MESHES 8
 #define BATCH_2D_MAX_QUADS 256
 #define BATCH_2D_MAX_VERTS (BATCH_2D_MAX_QUADS * 4)
 #define BATCH_2D_MAX_INDICES (BATCH_2D_MAX_QUADS * 6)
@@ -217,6 +241,8 @@ void render_draw_font_quads_2d(
 #define ATTR_POS 0
 #define ATTR_UV 1
 #define ATTR_NORMAL 2
+#define ATTR_COLOR 3
+#define ATTR_ANIM 4
 
 typedef struct {
     float pos[3];
@@ -240,7 +266,8 @@ typedef enum {
     PASS_3D = 1,
     PASS_SKY = 2,
     PASS_SHADOW = 3,
-    PASS_2D = 4,
+    PASS_CROWD = 4,
+    PASS_2D = 5,
 } RenderPass;
 
 typedef struct {
@@ -287,6 +314,23 @@ typedef struct {
     GLint ush_shadow_color;
     GLint ush_haze_params; // (start, end, max)
 
+    // GPU-animated stadium crowd shader program and uniform locations
+    GLuint prog_crowd;
+    GLint ucr_view_proj;
+    GLint ucr_camera_pos;
+    GLint ucr_sun_dir;
+    GLint ucr_sun_color;
+    GLint ucr_sky_ambient;
+    GLint ucr_ground_ambient;
+    GLint ucr_sky_horizon;
+    GLint ucr_sun_glow;
+    GLint ucr_haze_params;
+    GLint ucr_mood; // (time_seconds, excitement, cheer_bias, taputus)
+    GLint ucr_home_primary;
+    GLint ucr_home_accent;
+    GLint ucr_away_primary;
+    GLint ucr_away_accent;
+
     // 2D shader program and uniform locations
     GLuint prog_2d;
     GLint u2d_proj;
@@ -301,6 +345,7 @@ typedef struct {
 
     // 3D mesh VBO table (1-based RenderMesh handle -> meshes[handle - 1])
     MeshSlot meshes[MAX_RENDER_MESHES];
+    MeshSlot crowd_meshes[MAX_CROWD_MESHES];
 
     // Cached matrices, camera basis, & single scene light
     Mat4 proj_3d;
@@ -316,8 +361,10 @@ typedef struct {
     SceneLight light;
     int light_dirty_3d;
     int light_dirty_shadow;
+    int light_dirty_crowd;
     int camera_dirty_3d;
     int camera_dirty_shadow;
+    int camera_dirty_crowd;
 
     // Cached GL state (avoids redundant driver calls)
     RenderPass active_pass;
@@ -508,6 +555,96 @@ static const char* FRAG_SHADOW_SRC =
                        "    gl_FragColor = vec4(u_shadow_color.rgb, u_shadow_color.a * (1.0 - ht));\n"
                        "}\n";
 
+static const char* VERT_CROWD_SRC =
+    VERT_SHADER_HEADER "attribute vec3 a_pos;\n"
+                       "attribute vec3 a_normal;\n"
+                       "attribute vec3 a_color;\n"
+                       "attribute vec4 a_anim;\n"
+                       "uniform mat4 u_view_proj;\n"
+                       "uniform vec4 u_mood;\n"
+                       "uniform vec3 u_home_primary;\n"
+                       "uniform vec3 u_home_accent;\n"
+                       "uniform vec3 u_away_primary;\n"
+                       "uniform vec3 u_away_accent;\n"
+                       "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                       "varying PNB_VARYING_PREC vec3 v_normal;\n"
+                       "varying PNB_VARYING_PREC vec3 v_color;\n"
+                       "void main() {\n"
+                       "    float seed = a_anim.x;\n"
+                       "    float part = a_anim.y;\n"
+                       "    float alleg = a_anim.z;\n"
+                       "    float role = a_anim.w;\n"
+                       "    float t = u_mood.x;\n"
+                       "    float exc = u_mood.y;\n"
+                       "    float bias = u_mood.z;\n"
+                       "    float tap = u_mood.w;\n"
+                       "    float match_side = clamp(0.65 + 0.55 * alleg * bias, 0.20, 1.25);\n"
+                       "    float energy = clamp(exc * match_side, 0.0, 1.0);\n"
+                       "    float phase = seed * 6.2831853;\n"
+                       "    float idle = sin(t * (1.7 + seed * 0.6) + phase);\n"
+                       "    float clap = max(sin(t * 9.5 + phase * 0.25), 0.0);\n"
+                       "    float bounce = abs(sin(t * (5.2 + seed * 1.4) + phase));\n"
+                       "    float stand = smoothstep(0.45, 0.90, energy + seed * 0.12 - 0.06);\n"
+                       "    vec3 p = a_pos;\n"
+                       "    if (part > 0.25) {\n"
+                       "        float torso_lift = stand * 0.36 + energy * bounce * 0.14;\n"
+                       "        p.y += torso_lift;\n"
+                       "        p.x += idle * (0.045 + energy * 0.035);\n"
+                       "        p.z += cos(t * 1.5 + phase) * 0.025;\n"
+                       "    }\n"
+                       "    if (part > 0.75) {\n"
+                       "        float arm_sign = (part > 1.5) ? 1.0 : -1.0;\n"
+                       "        float raise = smoothstep(0.32, 0.85, energy) * (0.48 + 0.14 * bounce);\n"
+                       "        float tap_bob = tap * clap * 0.22;\n"
+                       "        p.y += raise + tap_bob;\n"
+                       "        p.x += arm_sign * (0.06 * raise - 0.09 * tap * clap);\n"
+                       "    }\n"
+                       "    vec3 col = a_color;\n"
+                       "    if (role > 0.5 && role < 1.5) col = u_home_primary;\n"
+                       "    else if (role >= 1.5 && role < 2.5) col = u_home_accent;\n"
+                       "    else if (role >= 2.5 && role < 3.5) col = u_away_primary;\n"
+                       "    else if (role >= 3.5) col = u_away_accent;\n"
+                       "    v_world_pos = p;\n"
+                       "    v_normal = a_normal;\n"
+                       "    v_color = col;\n"
+                       "    gl_Position = u_view_proj * vec4(p, 1.0);\n"
+                       "}\n";
+
+static const char* FRAG_CROWD_SRC =
+    FRAG_SHADER_HEADER "uniform vec3 u_camera_pos;\n"
+                       "uniform vec3 u_sun_dir;\n"
+                       "uniform vec3 u_sun_color;\n"
+                       "uniform vec3 u_sky_ambient;\n"
+                       "uniform vec3 u_ground_ambient;\n"
+                       "uniform vec3 u_sky_horizon;\n"
+                       "uniform vec3 u_sun_glow;\n"
+                       "uniform vec3 u_haze_params;\n"
+                       "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                       "varying PNB_VARYING_PREC vec3 v_normal;\n"
+                       "varying PNB_VARYING_PREC vec3 v_color;\n"
+                       "void main() {\n"
+                       "    vec3 n = normalize(v_normal);\n"
+                       "    float ndotl = max(dot(n, u_sun_dir), 0.0);\n"
+                       "    vec3 ambient = mix(u_ground_ambient, u_sky_ambient, n.y * 0.5 + 0.5);\n"
+                       "    vec3 shaded = v_color * (ambient + u_sun_color * ndotl);\n"
+                       "    vec3 over = max(shaded - vec3(0.85), vec3(0.0));\n"
+                       "    shaded = min(shaded, vec3(0.85)) + over / (vec3(1.0) + over * 3.0);\n"
+                       "    vec3 to_frag = v_world_pos - u_camera_pos;\n"
+                       "    float dist = length(to_frag);\n"
+                       "    float haze_span = max(u_haze_params.y - u_haze_params.x, 1.0);\n"
+                       "    float ht = clamp((dist - u_haze_params.x) / haze_span, 0.0, 1.0);\n"
+                       "    ht = ht * ht * (3.0 - 2.0 * ht) * u_haze_params.z;\n"
+                       "    vec2 vxz = to_frag.xz;\n"
+                       "    float vxz_len = max(length(vxz), 0.0001);\n"
+                       "    vec2 sxz = u_sun_dir.xz;\n"
+                       "    float sxz_len = max(length(sxz), 0.0001);\n"
+                       "    float sun_az = max(dot(vxz / vxz_len, sxz / sxz_len), 0.0);\n"
+                       "    float sun_az3 = sun_az * sun_az * sun_az;\n"
+                       "    vec3 haze_col = u_sky_horizon + u_sun_glow * (0.18 * sun_az3);\n"
+                       "    shaded = mix(shaded, haze_col, ht);\n"
+                       "    gl_FragColor = vec4(shaded, 1.0);\n"
+                       "}\n";
+
 static const char* VERT_2D_SRC = VERT_SHADER_HEADER "attribute vec2 a_pos;\n"
                                                     "attribute vec2 a_uv;\n"
                                                     "uniform mat4 u_proj;\n"
@@ -546,7 +683,9 @@ static GLuint compile_shader(GLenum type, const char* source, const char* label)
     return shader;
 }
 
-static GLuint link_program(const char* vert_src, const char* frag_src, const char* label, int bind_uv, int bind_normal)
+static GLuint link_program(
+    const char* vert_src, const char* frag_src, const char* label, int bind_uv, int bind_normal, int bind_crowd
+)
 {
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vert_src, label);
     if (vs == 0) return 0;
@@ -572,6 +711,10 @@ static GLuint link_program(const char* vert_src, const char* frag_src, const cha
     }
     if (bind_normal) {
         glBindAttribLocation(prog, ATTR_NORMAL, "a_normal");
+    }
+    if (bind_crowd) {
+        glBindAttribLocation(prog, ATTR_COLOR, "a_color");
+        glBindAttribLocation(prog, ATTR_ANIM, "a_anim");
     }
     glLinkProgram(prog);
 
@@ -630,6 +773,7 @@ static void apply_viewport(const RenderState* rs)
         rb.proj_3d = mat4_perspective(fovy, aspect, 0.2f, 500.0f);
         rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
         rb.camera_dirty_shadow = 1;
+        rb.camera_dirty_crowd = 1;
         rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, bottom, top, -1.0f, 1.0f);
         rb.effective_aspect = aspect;
         rb.proj_2d_dirty = 1;
@@ -725,8 +869,7 @@ static RenderMesh upload_vbo_3d(const RenderVertex3D* verts, GLsizei vertex_coun
     return (RenderMesh)(slot_idx + 1);
 }
 
-static void
-unpack_mesh_vertices(const MeshObject* mesh, const Mat4* model_opt, const Mat3* normal_mat_opt, RenderVertex3D* out)
+static void unpack_mesh_vertices(const MeshObject* mesh, RenderVertex3D* out)
 {
     unsigned int total_entries = mesh->face_count * 12;
     unsigned int out_idx = 0;
@@ -754,13 +897,6 @@ unpack_mesh_vertices(const MeshObject* mesh, const Mat4* model_opt, const Mat3* 
         if (uv_i >= 0 && (unsigned int)uv_i < mesh->tex_coord_count) {
             u = mesh->tex_coords[2 * uv_i + 0];
             v = mesh->tex_coords[2 * uv_i + 1];
-        }
-
-        if (model_opt != NULL) {
-            p = mat4_transform_point(*model_opt, p);
-        }
-        if (normal_mat_opt != NULL) {
-            n = mat3_transform_vec(*normal_mat_opt, n);
         }
 
         out[out_idx++] = (RenderVertex3D){{p.x, p.y, p.z}, {n.x, n.y, n.z}, {u, v}};
@@ -806,6 +942,27 @@ static void upload_shadow_scene_uniforms(void)
     }
 }
 
+static void upload_crowd_scene_uniforms(void)
+{
+    if (rb.light_dirty_crowd) {
+        glUniform3f(rb.ucr_sun_dir, rb.light.sun_dir.x, rb.light.sun_dir.y, rb.light.sun_dir.z);
+        glUniform3f(rb.ucr_sun_color, rb.light.sun_color.r, rb.light.sun_color.g, rb.light.sun_color.b);
+        glUniform3f(rb.ucr_sky_ambient, rb.light.sky_ambient.r, rb.light.sky_ambient.g, rb.light.sky_ambient.b);
+        glUniform3f(
+            rb.ucr_ground_ambient, rb.light.ground_ambient.r, rb.light.ground_ambient.g, rb.light.ground_ambient.b
+        );
+        glUniform3f(rb.ucr_sky_horizon, rb.light.sky_horizon.r, rb.light.sky_horizon.g, rb.light.sky_horizon.b);
+        glUniform3f(rb.ucr_sun_glow, rb.light.sun_glow.r, rb.light.sun_glow.g, rb.light.sun_glow.b);
+        glUniform3f(rb.ucr_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max);
+        rb.light_dirty_crowd = 0;
+    }
+    if (rb.camera_dirty_crowd) {
+        glUniformMatrix4fv(rb.ucr_view_proj, 1, GL_FALSE, rb.view_proj_3d.m);
+        glUniform3f(rb.ucr_camera_pos, rb.camera_pos.x, rb.camera_pos.y, rb.camera_pos.z);
+        rb.camera_dirty_crowd = 0;
+    }
+}
+
 static void switch_pass(RenderPass next)
 {
     if (rb.active_pass == next) {
@@ -817,6 +974,9 @@ static void switch_pass(RenderPass next)
             glDisable(GL_STENCIL_TEST);
         }
         glDisable(GL_POLYGON_OFFSET_FILL);
+    } else if (rb.active_pass == PASS_CROWD) {
+        glDisableVertexAttribArray(ATTR_COLOR);
+        glDisableVertexAttribArray(ATTR_ANIM);
     }
 
     switch (next) {
@@ -862,6 +1022,20 @@ static void switch_pass(RenderPass next)
         rb.active_pass = PASS_SHADOW;
         upload_shadow_scene_uniforms();
         break;
+    case PASS_CROWD:
+        glUseProgram(rb.prog_crowd);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_CULL_FACE);
+        set_blend_cached(0);
+        glDisableVertexAttribArray(ATTR_UV);
+        glEnableVertexAttribArray(ATTR_NORMAL);
+        glEnableVertexAttribArray(ATTR_COLOR);
+        glEnableVertexAttribArray(ATTR_ANIM);
+        rb.bound_vbo = 0;
+        rb.active_pass = PASS_CROWD;
+        upload_crowd_scene_uniforms();
+        break;
     case PASS_2D:
         glUseProgram(rb.prog_2d);
         glDisable(GL_DEPTH_TEST);
@@ -900,11 +1074,12 @@ int render_init(void)
     glGetIntegerv(GL_STENCIL_BITS, &stencil_bits);
     rb.has_stencil = (stencil_bits > 0) ? 1 : 0;
 
-    rb.prog_3d = link_program(VERT_3D_SRC, FRAG_3D_SRC, "3D", 1, 1);
-    rb.prog_sky = link_program(VERT_SKY_SRC, FRAG_SKY_SRC, "Sky", 0, 0);
-    rb.prog_shadow = link_program(VERT_SHADOW_SRC, FRAG_SHADOW_SRC, "Shadow", 0, 0);
-    rb.prog_2d = link_program(VERT_2D_SRC, FRAG_2D_SRC, "2D", 1, 0);
-    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_2d == 0) {
+    rb.prog_3d = link_program(VERT_3D_SRC, FRAG_3D_SRC, "3D", 1, 1, 0);
+    rb.prog_sky = link_program(VERT_SKY_SRC, FRAG_SKY_SRC, "Sky", 0, 0, 0);
+    rb.prog_shadow = link_program(VERT_SHADOW_SRC, FRAG_SHADOW_SRC, "Shadow", 0, 0, 0);
+    rb.prog_crowd = link_program(VERT_CROWD_SRC, FRAG_CROWD_SRC, "Crowd", 0, 1, 1);
+    rb.prog_2d = link_program(VERT_2D_SRC, FRAG_2D_SRC, "2D", 1, 0, 0);
+    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_crowd == 0 || rb.prog_2d == 0) {
         render_shutdown();
         return -1;
     }
@@ -942,6 +1117,21 @@ int render_init(void)
     rb.ush_camera_pos = glGetUniformLocation(rb.prog_shadow, "u_camera_pos");
     rb.ush_shadow_color = glGetUniformLocation(rb.prog_shadow, "u_shadow_color");
     rb.ush_haze_params = glGetUniformLocation(rb.prog_shadow, "u_haze_params");
+
+    rb.ucr_view_proj = glGetUniformLocation(rb.prog_crowd, "u_view_proj");
+    rb.ucr_camera_pos = glGetUniformLocation(rb.prog_crowd, "u_camera_pos");
+    rb.ucr_sun_dir = glGetUniformLocation(rb.prog_crowd, "u_sun_dir");
+    rb.ucr_sun_color = glGetUniformLocation(rb.prog_crowd, "u_sun_color");
+    rb.ucr_sky_ambient = glGetUniformLocation(rb.prog_crowd, "u_sky_ambient");
+    rb.ucr_ground_ambient = glGetUniformLocation(rb.prog_crowd, "u_ground_ambient");
+    rb.ucr_sky_horizon = glGetUniformLocation(rb.prog_crowd, "u_sky_horizon");
+    rb.ucr_sun_glow = glGetUniformLocation(rb.prog_crowd, "u_sun_glow");
+    rb.ucr_haze_params = glGetUniformLocation(rb.prog_crowd, "u_haze_params");
+    rb.ucr_mood = glGetUniformLocation(rb.prog_crowd, "u_mood");
+    rb.ucr_home_primary = glGetUniformLocation(rb.prog_crowd, "u_home_primary");
+    rb.ucr_home_accent = glGetUniformLocation(rb.prog_crowd, "u_home_accent");
+    rb.ucr_away_primary = glGetUniformLocation(rb.prog_crowd, "u_away_primary");
+    rb.ucr_away_accent = glGetUniformLocation(rb.prog_crowd, "u_away_accent");
 
     rb.u2d_proj = glGetUniformLocation(rb.prog_2d, "u_proj");
     rb.u2d_tex = glGetUniformLocation(rb.prog_2d, "u_tex");
@@ -1002,8 +1192,10 @@ int render_init(void)
     rb.light = scene_light_summer_evening();
     rb.light_dirty_3d = 1;
     rb.light_dirty_shadow = 1;
+    rb.light_dirty_crowd = 1;
     rb.camera_dirty_3d = 1;
     rb.camera_dirty_shadow = 1;
+    rb.camera_dirty_crowd = 1;
 
     // Bind sampler uniforms to texture unit 0 once.
     glActiveTexture(GL_TEXTURE0);
@@ -1047,6 +1239,12 @@ void render_shutdown(void)
             rb.meshes[i].in_use = 0;
         }
     }
+    for (int i = 0; i < MAX_CROWD_MESHES; i++) {
+        if (rb.crowd_meshes[i].in_use) {
+            glDeleteBuffers(1, &rb.crowd_meshes[i].vbo);
+            rb.crowd_meshes[i].in_use = 0;
+        }
+    }
     if (rb.sky_vbo != 0) {
         glDeleteBuffers(1, &rb.sky_vbo);
     }
@@ -1068,6 +1266,9 @@ void render_shutdown(void)
     if (rb.prog_shadow != 0) {
         glDeleteProgram(rb.prog_shadow);
     }
+    if (rb.prog_crowd != 0) {
+        glDeleteProgram(rb.prog_crowd);
+    }
     if (rb.prog_2d != 0) {
         glDeleteProgram(rb.prog_2d);
     }
@@ -1082,7 +1283,7 @@ void render_begin_frame(const RenderState* rs)
         glDisable(GL_SCISSOR_TEST);
         rb.scissor_enabled = 0;
     }
-    if (rb.active_pass == PASS_SHADOW) {
+    if (rb.active_pass == PASS_SHADOW || rb.active_pass == PASS_CROWD) {
         switch_pass(PASS_NONE);
     }
 
@@ -1178,6 +1379,36 @@ RenderTexture render_create_texture(
     return (RenderTexture)tex;
 }
 
+void render_update_texture(
+    RenderTexture texture, int width, int height, RenderTextureFormat format, const unsigned char* pixels,
+    int generate_mipmaps
+)
+{
+    if (!rb.initialized || texture == RENDER_INVALID_TEXTURE || pixels == NULL || width <= 0 || height <= 0) {
+        return;
+    }
+
+    GLenum gl_format = (format == RENDER_TEX_FORMAT_RGBA8) ? GL_RGBA : GL_RGB;
+    int use_mipmaps = generate_mipmaps;
+#ifdef __EMSCRIPTEN__
+    if (!is_power_of_two(width) || !is_power_of_two(height)) {
+        use_mipmaps = 0;
+    }
+#else
+    if (use_mipmaps && glGenerateMipmap == NULL) {
+        use_mipmaps = 0;
+    }
+#endif
+
+    glBindTexture(GL_TEXTURE_2D, (GLuint)texture);
+    rb.bound_texture = (GLuint)texture;
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, gl_format, GL_UNSIGNED_BYTE, pixels);
+    if (use_mipmaps) {
+        glGenerateMipmap(GL_TEXTURE_2D);
+    }
+}
+
 void render_destroy_texture(RenderTexture texture)
 {
     if (!rb.initialized || texture == RENDER_INVALID_TEXTURE) return;
@@ -1200,35 +1431,8 @@ RenderMesh render_create_mesh(const MeshObject* mesh)
         return RENDER_INVALID_MESH;
     }
 
-    unpack_mesh_vertices(mesh, NULL, NULL, verts);
+    unpack_mesh_vertices(mesh, verts);
     RenderMesh handle = upload_vbo_3d(verts, (GLsizei)vertex_count);
-    free(verts);
-    return handle;
-}
-
-RenderMesh render_create_batched_mesh(const MeshObject* mesh, const Mat4* transforms, int count)
-{
-    if (!rb.initialized || mesh == NULL || mesh->face_count == 0 || transforms == NULL || count <= 0 ||
-        mesh->face_count > (unsigned int)(INT_MAX / 12)) {
-        return RENDER_INVALID_MESH;
-    }
-
-    unsigned int verts_per_instance = mesh->face_count * 3;
-    if ((size_t)count > (size_t)INT_MAX / (size_t)verts_per_instance) {
-        return RENDER_INVALID_MESH;
-    }
-    size_t total_verts = (size_t)verts_per_instance * (size_t)count;
-    RenderVertex3D* verts = (RenderVertex3D*)malloc(total_verts * sizeof(RenderVertex3D));
-    if (verts == NULL) {
-        return RENDER_INVALID_MESH;
-    }
-
-    for (int i = 0; i < count; i++) {
-        Mat3 normal_mat = mat4_normal_matrix(transforms[i]);
-        unpack_mesh_vertices(mesh, &transforms[i], &normal_mat, verts + (size_t)i * (size_t)verts_per_instance);
-    }
-
-    RenderMesh handle = upload_vbo_3d(verts, (GLsizei)total_verts);
     free(verts);
     return handle;
 }
@@ -1239,6 +1443,57 @@ void render_destroy_mesh(RenderMesh mesh)
         return;
     }
     MeshSlot* slot = &rb.meshes[mesh - 1];
+    if (slot->in_use) {
+        if (rb.bound_vbo == slot->vbo) {
+            rb.bound_vbo = 0;
+        }
+        glDeleteBuffers(1, &slot->vbo);
+        slot->vbo = 0;
+        slot->vertex_count = 0;
+        slot->in_use = 0;
+    }
+}
+
+RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int vertex_count)
+{
+    if (!rb.initialized || verts == NULL || vertex_count <= 0) {
+        return RENDER_INVALID_CROWD_MESH;
+    }
+    int slot_idx = -1;
+    for (int i = 0; i < MAX_CROWD_MESHES; i++) {
+        if (!rb.crowd_meshes[i].in_use) {
+            slot_idx = i;
+            break;
+        }
+    }
+    if (slot_idx < 0) {
+        fprintf(stderr, "render: crowd mesh slot table full (%d)\n", MAX_CROWD_MESHES);
+        return RENDER_INVALID_CROWD_MESH;
+    }
+
+    GLuint vbo = 0;
+    glGenBuffers(1, &vbo);
+    if (vbo == 0) {
+        return RENDER_INVALID_CROWD_MESH;
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, vbo);
+    glBufferData(
+        GL_ARRAY_BUFFER, (GLsizeiptr)((size_t)vertex_count * sizeof(RenderCrowdVertex)), verts, GL_STATIC_DRAW
+    );
+    rb.bound_vbo = 0;
+
+    rb.crowd_meshes[slot_idx].vbo = vbo;
+    rb.crowd_meshes[slot_idx].vertex_count = (GLsizei)vertex_count;
+    rb.crowd_meshes[slot_idx].in_use = 1;
+    return (RenderCrowdMesh)(slot_idx + 1);
+}
+
+void render_destroy_crowd_mesh(RenderCrowdMesh mesh)
+{
+    if (!rb.initialized || mesh == RENDER_INVALID_CROWD_MESH || mesh > MAX_CROWD_MESHES) {
+        return;
+    }
+    MeshSlot* slot = &rb.crowd_meshes[mesh - 1];
     if (slot->in_use) {
         if (rb.bound_vbo == slot->vbo) {
             rb.bound_vbo = 0;
@@ -1274,10 +1529,13 @@ void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up)
     rb.cam_forward = (Vector3D){-rb.view_3d.m[2], -rb.view_3d.m[6], -rb.view_3d.m[10]};
     rb.camera_dirty_3d = 1;
     rb.camera_dirty_shadow = 1;
+    rb.camera_dirty_crowd = 1;
     if (rb.active_pass == PASS_3D) {
         upload_3d_scene_uniforms();
     } else if (rb.active_pass == PASS_SHADOW) {
         upload_shadow_scene_uniforms();
+    } else if (rb.active_pass == PASS_CROWD) {
+        upload_crowd_scene_uniforms();
     }
 }
 
@@ -1287,10 +1545,13 @@ void render_set_scene_light(const SceneLight* light)
     rb.light = *light;
     rb.light_dirty_3d = 1;
     rb.light_dirty_shadow = 1;
+    rb.light_dirty_crowd = 1;
     if (rb.active_pass == PASS_3D) {
         upload_3d_scene_uniforms();
     } else if (rb.active_pass == PASS_SHADOW) {
         upload_shadow_scene_uniforms();
+    } else if (rb.active_pass == PASS_CROWD) {
+        upload_crowd_scene_uniforms();
     }
 }
 
@@ -1376,6 +1637,16 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
             glUniform4f(rb.u3d_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max, 0.0f);
             rb.last_shading = (int)shading;
         }
+    } else if (shading == RENDER_SHADING_LIT_DECAL) {
+        set_blend_cached(1);
+        bind_texture_cached((GLuint)texture);
+        if (rb.last_shading != (int)shading) {
+            glUniform1f(rb.u3d_lit, 1.0f);
+            glUniform1f(rb.u3d_use_tex, 1.0f);
+            glUniform4f(rb.u3d_color, 1.0f, 1.0f, 1.0f, 1.0f);
+            glUniform4f(rb.u3d_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max, 1.0f);
+            rb.last_shading = (int)shading;
+        }
     } else {
         set_blend_cached(0);
         bind_texture_cached((GLuint)texture);
@@ -1403,7 +1674,16 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
         rb.bound_vbo = slot->vbo;
     }
 
-    glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+    if (shading == RENDER_SHADING_LIT_DECAL) {
+        glDepthMask(GL_FALSE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.5f, -2.0f);
+        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glDepthMask(rb.depth_write_enabled ? GL_TRUE : GL_FALSE);
+    } else {
+        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+    }
 }
 
 void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a)
@@ -1445,6 +1725,49 @@ void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float
         glVertexAttribPointer(
             ATTR_NORMAL, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderVertex3D),
             (const void*)offsetof(RenderVertex3D, normal)
+        );
+        rb.bound_vbo = slot->vbo;
+    }
+
+    glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+}
+
+void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)
+{
+    if (!rb.initialized || mesh == RENDER_INVALID_CROWD_MESH || mesh > MAX_CROWD_MESHES || params == NULL) {
+        return;
+    }
+    const MeshSlot* slot = &rb.crowd_meshes[mesh - 1];
+    if (!slot->in_use || slot->vertex_count <= 0) {
+        return;
+    }
+
+    switch_pass(PASS_CROWD);
+    upload_crowd_scene_uniforms();
+
+    glUniform4f(rb.ucr_mood, params->time_seconds, params->excitement, params->cheer_bias, params->taputus);
+    glUniform3f(rb.ucr_home_primary, params->home_primary[0], params->home_primary[1], params->home_primary[2]);
+    glUniform3f(rb.ucr_home_accent, params->home_accent[0], params->home_accent[1], params->home_accent[2]);
+    glUniform3f(rb.ucr_away_primary, params->away_primary[0], params->away_primary[1], params->away_primary[2]);
+    glUniform3f(rb.ucr_away_accent, params->away_accent[0], params->away_accent[1], params->away_accent[2]);
+
+    if (rb.bound_vbo != slot->vbo) {
+        glBindBuffer(GL_ARRAY_BUFFER, slot->vbo);
+        glVertexAttribPointer(
+            ATTR_POS, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderCrowdVertex),
+            (const void*)offsetof(RenderCrowdVertex, pos)
+        );
+        glVertexAttribPointer(
+            ATTR_NORMAL, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderCrowdVertex),
+            (const void*)offsetof(RenderCrowdVertex, normal)
+        );
+        glVertexAttribPointer(
+            ATTR_COLOR, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderCrowdVertex),
+            (const void*)offsetof(RenderCrowdVertex, color)
+        );
+        glVertexAttribPointer(
+            ATTR_ANIM, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderCrowdVertex),
+            (const void*)offsetof(RenderCrowdVertex, anim)
         );
         rb.bound_vbo = slot->vbo;
     }

@@ -95,16 +95,8 @@ int resource_manager_load_all_game_assets(ResourceManager* rm)
     // Game screen and HUD textures
     add_texture_resource(rm, "data/textures/meter.png");
 
-    // Ball and stadium textures
+    // Ball texture (stadium ground, lines, plate, boards, and landscape are synthesized in src/stadium/).
     add_texture_resource(rm, "data/textures/pallo.png");
-    add_texture_resource(rm, "data/textures/fence.png");
-    add_texture_resource(rm, "data/textures/plate.png");
-    add_texture_resource(rm, "data/textures/grassTexture.png");
-    for (int i = 1; i <= 12; i++) {
-        char path[64];
-        snprintf(path, sizeof(path), "data/textures/kentta/osa%d.png", i);
-        add_texture_resource(rm, path);
-    }
 
     // Core 3D models
     add_model_resource(rm, "data/models/plate.obj", "Cylinder");

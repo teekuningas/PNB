@@ -1,20 +1,21 @@
 /*
     game divides into two sections, menus and the game. this is the game screen. only main.c is higher but lots of
    initialization code is still hidden to main.c. almost all visible 3d stuff is delegated to game_frame and
-   immutable_world, but here we draw the skybox and some status information for user.
+   stadium, while here we draw the sky dome, stadium, players, ball, and broadcast HUD.
 */
 
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
 #include "field.h"
+#include "field_layout.h"
 #include "display.h"
 #include "key_states.h"
 #include "tick_outputs.h"
 #include "world.h"
 #include "session.h"
 #include "client_input.h"
-#include "immutable_world.h"
+#include "stadium.h"
 #include "game_frame.h"
 #include "render.h"
 #include "font.h"
@@ -70,7 +71,9 @@ static int sound_for_tick(const TickFacts* facts)
     return 0;
 }
 
-int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, ResourceManager* rm)
+int init_game_screen(
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium, ResourceManager* rm
+)
 {
     int result;
 
@@ -80,10 +83,11 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
     screen_assets.meter_texture = resource_manager_get_texture(rm, "data/textures/meter.png");
 
     init_hud(hud);
+    field_init_positions(stateInfo->field_positions);
 
-    result = init_immutable_world(stateInfo, rm);
+    result = stadium_init(stadium, stateInfo->field_positions, rm);
     if (result != 0) {
-        printf("Could not init immutable world.");
+        printf("Could not init stadium.");
         return -1;
     }
 
@@ -275,6 +279,18 @@ void update_game_screen(
     if (update_game_frame(stateInfo, menuInfo)) {
         const int sound = sound_for_tick(&stateInfo->tick_facts);
         if (sound != 0) stateInfo->play_sound_effect = sound;
+        const GameEventType announced = stateInfo->announcement;
+        const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
+        int scoring_threat = 0;
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            const BattingPresence* p = &stateInfo->match->players[i].batting.presence;
+            if (p->base_id == BASE_THIRD && (p->state == PLAYER_STATE_ON_BASE || p->state == PLAYER_STATE_RUNNING ||
+                                             p->state == PLAYER_STATE_LEADING)) {
+                scoring_threat = 1;
+                break;
+            }
+        }
+        crowd_mood_after_tick(&hud->crowd_mood, &stateInfo->tick_facts, announced, bat_team, scoring_threat);
         camera_view_after_tick(camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
@@ -379,9 +395,18 @@ void hud_ingest_refusals(
     }
 }
 
+static TeamKit resolve_match_kit(const SceneView* scene, int team_slot)
+{
+    int idx = scene->rules->scoreboard.teams[team_slot].value - 1;
+    if (scene->teams != NULL && idx >= 0 && idx < scene->num_teams) {
+        return scene->teams[idx].kit;
+    }
+    return kit_default_for_index((idx >= 0) ? idx : team_slot);
+}
+
 void draw_game_screen(
-    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const PointerState* pointer,
-    const RenderState* rs
+    const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
+    const PointerState* pointer, const RenderState* rs
 )
 {
     // While paused, freeze interpolation at the latest simulated tick so the field stays rock-solid
@@ -397,7 +422,24 @@ void draw_game_screen(
     render_set_scene_light(&light);
     render_draw_sky_dome(sky_time);
 
-    draw_immutable_world();
+    const HudFigures figures = hud_figures(scene);
+    TeamKit k0 = resolve_match_kit(scene, 0);
+    TeamKit k1 = resolve_match_kit(scene, 1);
+    if (kit_colors_clash(&k0, &k1)) {
+        k1 = kit_make_away_variant(&k1);
+    }
+    StadiumDrawParams stadium_params;
+    stadium_params.scoreboard.runs[0] = figures.runs[0];
+    stadium_params.scoreboard.runs[1] = figures.runs[1];
+    stadium_params.scoreboard.phase = figures.phase;
+    stadium_params.scoreboard.lang = i18n_get_language();
+    stadium_params.scoreboard.team_primary[0] = k0.jersey;
+    stadium_params.scoreboard.team_accent[0] = (k0.pattern != KIT_PATTERN_SOLID) ? k0.jersey_stripe : k0.sleeves;
+    stadium_params.scoreboard.team_primary[1] = k1.jersey;
+    stadium_params.scoreboard.team_accent[1] = (k1.pattern != KIT_PATTERN_SOLID) ? k1.jersey_stripe : k1.sleeves;
+    stadium_params.mood = hud->crowd_mood;
+    stadium_draw(stadium, &stadium_params);
+
     draw_game_frame(
         scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players, effective_alpha
     );
@@ -1443,6 +1485,7 @@ static void init_hud(HudState* hud)
     hud->viewport_bottom_y = (float)VIRTUAL_HEIGHT;
     hud->pause_focus = 0;
     hud->sky_ticks = 0u;
+    crowd_mood_init(&hud->crowd_mood);
 }
 
 static void hud_sample_meters(HudState* hud, const ClientInputState* input)
@@ -1485,17 +1528,12 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     hud_reset_stats_half_inning(&hud->stats_observer, &stateInfo->rules->scoreboard);
 }
 
-int clean_game_screen(void)
+int clean_game_screen(Stadium* stadium)
 {
     int result;
 
     screen_assets = (GameScreenAssets){0};
-
-    result = clean_immutable_world();
-    if (result != 0) {
-        printf("Could not clean immutable world properly.\n");
-        return -1;
-    }
+    stadium_clean(stadium);
 
     result = clean_game_frame();
     if (result != 0) {

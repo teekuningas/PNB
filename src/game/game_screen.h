@@ -16,6 +16,7 @@
 #include "camera_view.h"
 #include "player_view.h"
 #include "rules_pure/match_phase.h"
+#include "stadium.h"
 
 typedef enum {
     PAUSE_ACTION_NONE = 0,
@@ -55,6 +56,7 @@ typedef struct _HudState {
     float viewport_bottom_y;
     int pause_focus; // 0 = Resume, 1 = Main menu
     unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
+    CrowdMood crowd_mood; // client-only stadium crowd excitement and taputus spring
     MatchStatsObserver stats_observer;
 } HudState;
 
@@ -92,14 +94,16 @@ typedef struct {
 
 HudFigures hud_figures(const SceneView* scene);
 
-int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, ResourceManager* rm);
+int init_game_screen(
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium, ResourceManager* rm
+);
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
     PointerState* pointer
 );
 void draw_game_screen(
-    const SceneView* scene, const HudState* hud, const CameraView* camera, double alpha, const PointerState* pointer,
-    const RenderState* rs
+    const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
+    const PointerState* pointer, const RenderState* rs
 );
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse);
@@ -115,6 +119,6 @@ void hud_ingest_refusals(
 StringId hud_hint_string_for_rule(RuleId rule);
 // Sync 2D virtual viewport bounds into HudState so interactive HUD offer buttons match draw geometry.
 void hud_set_viewport(HudState* hud, const RenderState* rs);
-int clean_game_screen(void);
+int clean_game_screen(Stadium* stadium);
 
 #endif /* GAME_SCREEN_H */

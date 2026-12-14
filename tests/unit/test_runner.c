@@ -225,6 +225,12 @@ int main(int argc, char* argv[])
     RUN_TEST(test_scene_light_sun_dir_and_summer_evening);
     RUN_TEST(test_scene_light_eval_and_planar_shadow);
 
+    printf("\n--- Procedural stadium, clear-view guarantee, textures, meshes & crowd mood (stadium/) ---\n");
+    RUN_TEST(test_stadium_clear_view_across_entire_field);
+    RUN_TEST(test_stadium_seats_and_crowd_mood);
+    RUN_TEST(test_stadium_procedural_textures_and_scoreboard);
+    RUN_TEST(test_stadium_meshes_and_crowd_vertices_integrity);
+
     printf("\n--- Keybinding configuration & labels (core/key_config.c) ---\n");
     RUN_TEST(test_key_config_defaults_and_file_match);
     RUN_TEST(test_key_config_parse_overrides_and_fallbacks);

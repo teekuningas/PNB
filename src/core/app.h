@@ -20,6 +20,7 @@
 #include "resource_manager.h"
 #include "rules_state.h"
 #include "session.h"
+#include "stadium.h"
 #include "tick_outputs.h"
 
 #define APP_MAX_FRAME_TIME_MS 250u
@@ -41,6 +42,7 @@ typedef struct {
     HudState hud;
     CameraView camera;
     PlayerView players;
+    Stadium stadium;
     GameRulesState rules;
     GameConclusion game_conclusion;
     MenuInfo menu_info;

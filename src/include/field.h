@@ -2,7 +2,7 @@
 #define FIELD_H
 
 // The field and the physics on it: its dimensions, the speeds bodies move at, the radii and thresholds the
-// mechanics measure by, and the hardcoded positions (FieldPositions, built in immutable_world.c). Immutable
+// mechanics measure by, and the hardcoded positions (FieldPositions, built in field_layout.c). Immutable
 // for the whole program.
 
 #include "foundation.h"
@@ -51,7 +51,7 @@
 #define TARGET_ACHIEVED_THRESHOLD                                                                                      \
     0.25f // has to have some room here because we are calculating velocity only at the start of movement and everything
           // approximations anyway
-// relevant field positions. hardcoded in the immutable_world.c
+// relevant field positions. hardcoded in field_layout.c
 typedef struct _FieldPositions {
     Vector3D pitch_plate;
     Vector3D home_run_point;
