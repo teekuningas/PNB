@@ -408,43 +408,70 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
     add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS, 0.0f, (float)PI, 48, w_arc, y);
     add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS + 1.15f, 0.0f, (float)PI, 48, 0.24f * pad, y);
 
-    // 3. Base semicircles at 1st, 2nd, and 3rd base — each flat chord sits flush on its foul/side line
-    // and bulges cleanly into the playing field, enclosing the engine's base_run & base positions.
+    // 3. Base markings matching official Finnish pesäpallo geometry:
+    //    - 1st base (1-pesä): quarter-circle sector tucked between Lähtöpolku (left foul line) and
+    //      Viistopolku (the continuous 1st->2nd diagonal extending back to Kotipolku).
+    //    - 2nd & 3rd base (2-pesä, 3-pesä): semicircles flush on the right and left sidelines,
+    //      centered to enclose both the engine's *_base catch circle and *_base_run target, with
+    //      short outward pesäraja base-line ticks.
     const float fl_dx = field->left_point.x - x_home_left;
     const float fl_dz = field->left_point.z - HOME_LINE_Z;
     const float fl_len = sqrtf(fl_dx * fl_dx + fl_dz * fl_dz);
     const float fl_tx = fl_dx / fl_len;
     const float fl_tz = fl_dz / fl_len;
-    const float first_ang = atan2f(fl_dz, fl_dx);
-    // Project first_base_run orthogonally onto the left foul line so 1st base sits flush on the line.
+    const float ang_lahto = atan2f(fl_dz, fl_dx);
+    // Project first_base_run orthogonally onto Lähtöpolku so 1st base sits flush on the foul line.
     const float first_proj =
         (field->first_base_run.x - x_home_left) * fl_tx + (field->first_base_run.z - HOME_LINE_Z) * fl_tz;
     const float c1x = x_home_left + first_proj * fl_tx;
     const float c1z = HOME_LINE_Z + first_proj * fl_tz;
-    const float r_first = 2.95f;
-    const float r_side_base = 2.75f;
+    const float r_first = 3.05f;
+    const float r_side_base = 2.95f;
     const float c2x = field->right_point.x;
-    const float c2z = field->second_base_run.z;
+    const float c2z = 0.5f * (field->second_base.z + field->second_base_run.z);
     const float c3x = field->left_point.x;
-    const float c3z = field->third_base_run.z;
+    const float c3z = 0.5f * (field->third_base.z + field->third_base_run.z);
 
-    add_arc_ribbon(&mb, c1x, c1z, r_first, first_ang, first_ang + (float)PI, 28, w_arc, y);
-    add_arc_ribbon(&mb, c2x, c2z, r_side_base, 0.5f * (float)PI, 1.5f * (float)PI, 28, 0.34f * pad, y);
-    add_arc_ribbon(&mb, c3x, c3z, r_side_base, -0.5f * (float)PI, 0.5f * (float)PI, 28, 0.34f * pad, y);
-
-    // 4. Classic pesäpallo running lanes stopping cleanly at the base semicircle rims
     float l12_dx = c2x - c1x;
     float l12_dz = c2z - c1z;
     float l12_len = sqrtf(l12_dx * l12_dx + l12_dz * l12_dz);
+    const float ang_viisto = atan2f(l12_dz, l12_dx);
+
+    // 1st base quarter-circle sector (from Lähtöpolku to Viistopolku)
+    add_arc_ribbon(&mb, c1x, c1z, r_first, ang_lahto, ang_viisto, 20, w_arc, y);
+    // 2nd & 3rd base semicircles flush on the sidelines + outward pesäraja ticks
+    add_arc_ribbon(&mb, c2x, c2z, r_side_base, 0.5f * (float)PI, 1.5f * (float)PI, 28, 0.34f * pad, y);
+    add_arc_ribbon(&mb, c3x, c3z, r_side_base, -0.5f * (float)PI, 0.5f * (float)PI, 28, 0.34f * pad, y);
+    add_line_ribbon(&mb, c2x, c2z + r_side_base, c2x + 2.2f, c2z + r_side_base, 0.32f * pad, y);
+    add_line_ribbon(&mb, c3x, c3z + r_side_base, c3x - 2.2f, c3z + r_side_base, 0.32f * pad, y);
+
+    // 4. Classic pesäpallo running lanes:
+    //    - Viistopolku: one straight diagonal from Kotipolku across C1 (closing 1st base's bottom edge)
+    //      straight to the rim of 2nd base.
     if (l12_len > r_first + r_side_base) {
         float ux = l12_dx / l12_len;
         float uz = l12_dz / l12_len;
-        add_line_ribbon(
-            &mb, c1x + ux * r_first, c1z + uz * r_first, c2x - ux * r_side_base, c2z - uz * r_side_base, 0.34f * pad, y
-        );
+        float start_x = c1x;
+        float start_z = c1z;
+        // Extend Viistopolku straight backwards across Lähtöpolku to meet Kotipolku.
+        float rx = field->run_left_point.x - field->home_run_point.x;
+        float rz = field->run_left_point.z - field->home_run_point.z;
+        float det = (-ux) * (-rz) - (-uz) * (-rx);
+        if (fabsf(det) > 1e-4f) {
+            float bx = field->home_run_point.x - c1x;
+            float bz = field->home_run_point.z - c1z;
+            float s = (bx * (-rz) - bz * (-rx)) / det;
+            float u = ((-ux) * bz - (-uz) * bx) / det;
+            if (s > 0.0f && u >= 0.0f && u <= 1.0f) {
+                start_x = c1x - s * ux;
+                start_z = c1z - s * uz;
+            }
+        }
+        add_line_ribbon(&mb, start_x, start_z, c2x - ux * r_side_base, c2z - uz * r_side_base, 0.34f * pad, y);
     }
+    //    - Poikkipolku (2nd <-> 3rd) stopping cleanly at both base semicircle apexes.
     add_line_ribbon(&mb, c2x - r_side_base, c2z, c3x + r_side_base, c3z, w_mid_horiz, y);
-    // Homeward running corridor outside the left foul line: 3rd base -> run_left_point -> home_run_point.
+    //    - Kotipolku (homeward corridor outside the left foul line: 3rd base -> run_left_point -> home_run_point).
     add_line_ribbon(
         &mb, field->left_point.x, field->left_point.z, field->run_left_point.x, field->run_left_point.z, w_track, y
     );
@@ -452,23 +479,6 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
         &mb, field->run_left_point.x, field->run_left_point.z, field->home_run_point.x, field->home_run_point.z,
         w_track, y
     );
-    // Perpendicular runner-lane cross bar outside 1st base (connecting C1 across to the outer corridor).
-    {
-        float nx_out = fl_tz; // outward normal (-X, +Z) perpendicular to left foul line
-        float nz_out = -fl_tx;
-        float rx = field->run_left_point.x - field->home_run_point.x;
-        float rz = field->run_left_point.z - field->home_run_point.z;
-        float det = nx_out * (-rz) - nz_out * (-rx);
-        if (fabsf(det) > 1e-4f) {
-            float bx = field->home_run_point.x - c1x;
-            float bz = field->home_run_point.z - c1z;
-            float s = (bx * (-rz) - bz * (-rx)) / det;
-            float u = (nx_out * bz - nz_out * bx) / det;
-            if (s > 0.0f && u >= 0.0f && u <= 1.0f) {
-                add_line_ribbon(&mb, c1x, c1z, c1x + s * nx_out, c1z + s * nz_out, w_track, y);
-            }
-        }
-    }
 
     return mb_finish(&mb, out);
 }
@@ -782,23 +792,21 @@ static void add_pine_tree(MeshBuilder* mb, float x, float y0, float z, float sca
 
 static void add_birch_tree(MeshBuilder* mb, float x, float y0, float z, float scale, float twist)
 {
-    // Slender white Finnish silver birch trunk + airy faceted summer leaf crowns
-    float trunk_h = 5.4f * scale;
+    // Slender white Finnish silver birch trunk + watertight, aligned 3-band faceted oval crown
+    // (same twist across all bands so edges join cleanly with zero hollow gaps or jutting shards).
+    float trunk_h = 5.2f * scale;
     mb_cylinder(mb, x, y0, y0 + trunk_h, z, 0.28f * scale, 0.16f * scale, 5, twist, SWATCH_BIRCH_BARK, 0);
 
-    float cy = y0 + trunk_h + 1.2f * scale;
-    float r = 2.9f * scale;
-    // Lower faceted crown prism + upper sunlit dome cone
-    mb_cylinder(mb, x, cy - 1.6f * scale, cy + 0.6f * scale, z, r * 0.72f, r, 6, twist, SWATCH_BIRCH_LEAF_MID, 0);
+    float cy = y0 + trunk_h + 1.1f * scale;
+    float r = 2.55f * scale;
     mb_cylinder(
-        mb, x, cy + 0.6f * scale, cy + 3.1f * scale, z, r, r * 0.32f, 6, twist + 0.35f, SWATCH_BIRCH_LEAF_BRIGHT, 1
+        mb, x, cy - 1.85f * scale, cy - 0.45f * scale, z, 0.18f * scale, r * 0.96f, 6, twist, SWATCH_BIRCH_LEAF_MID, 0
     );
-    // Secondary offset leafy cluster for natural organic silhouette
-    float ox = cosf(twist) * 1.15f * scale;
-    float oz = sinf(twist) * 1.15f * scale;
     mb_cylinder(
-        mb, x + ox, cy - 0.7f * scale, cy + 1.8f * scale, z + oz, r * 0.68f, r * 0.15f, 6, twist + 0.8f,
-        SWATCH_BIRCH_LEAF_BRIGHT, 1
+        mb, x, cy - 0.45f * scale, cy + 1.35f * scale, z, r * 0.96f, r * 0.84f, 6, twist, SWATCH_BIRCH_LEAF_BRIGHT, 0
+    );
+    mb_cylinder(
+        mb, x, cy + 1.35f * scale, cy + 3.20f * scale, z, r * 0.84f, 0.0f, 6, twist, SWATCH_BIRCH_LEAF_BRIGHT, 0
     );
 }
 

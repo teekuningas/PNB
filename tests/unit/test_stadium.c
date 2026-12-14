@@ -278,7 +278,7 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
     );
     StadiumTree trees[STADIUM_MAX_TREES];
     int tree_count = stadium_layout_generate_trees(trees, STADIUM_MAX_TREES);
-    ASSERT_TRUE(tree_count >= 40, "generates a rich Nordic pine & birch treeline");
+    ASSERT_TRUE(tree_count >= 28 && tree_count <= 44, "generates a calm, breathable Nordic pine & birch treeline");
     for (int i = 0; i < tree_count; i++) {
         ASSERT_TRUE(
             stadium_point_in_lake(trees[i].x, trees[i].z, 6.0f) == 0,
