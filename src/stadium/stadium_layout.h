@@ -12,6 +12,10 @@
 #define STADIUM_MAX_SEATS 320
 #define STADIUM_MAX_TREES 128
 
+// Exact single-precision pi/tau for client-only procedural geometry (foundation.h's PI is frozen for sim).
+#define STADIUM_PI 3.14159265358979323846f
+#define STADIUM_TAU 6.28318530717958647692f
+
 // Intimate terracotta sand court trimmed cleanly around the legal pesäpallo lines.
 #define STADIUM_SAND_MIN_X (-46.0f)
 #define STADIUM_SAND_MAX_X (46.0f)
@@ -35,6 +39,9 @@
 #define STADIUM_MAIN_MAX_X ARENA_MAIN_MAX_X
 #define STADIUM_MAIN_FRONT_Z ARENA_MAIN_FRONT_Z
 #define STADIUM_BOARD_HEIGHT ARENA_BOARD_HEIGHT
+#define STADIUM_CORNER_CX (0.5f * (STADIUM_RIGHT_WALL_X + STADIUM_MAIN_MAX_X))
+#define STADIUM_CORNER_CZ (0.5f * (STADIUM_WING_MAX_Z + STADIUM_MAIN_FRONT_Z))
+#define STADIUM_CORNER_HALF_LEN (13.0f)
 
 // Far-end scoreboard and single Finnish flagpole.
 #define STADIUM_SCOREBOARD_X ARENA_SCOREBOARD_X

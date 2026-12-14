@@ -113,7 +113,7 @@ static void add_wing_seats(
 )
 {
     const float seat_base_y = STADIUM_BASE_Y + 0.18f;
-    const float yaw = (outward_sign < 0.0f) ? (-0.5f * (float)PI) : (0.5f * (float)PI);
+    const float yaw = (outward_sign < 0.0f) ? (-0.5f * STADIUM_PI) : (0.5f * STADIUM_PI);
 
     for (int r = 0; r < rows && *count < max_seats; r++) {
         for (int c = 0; c < cols && *count < max_seats; c++) {
@@ -219,9 +219,17 @@ int stadium_layout_generate_seats(StadiumSeat* out, int max_seats)
         out, &count, max_seats, STADIUM_RIGHT_WALL_X, 1.0f, STADIUM_WING_MIN_Z + 2.5f, STADIUM_WING_MAX_Z - 2.5f, rows,
         19, STADIUM_ALLEGIANCE_AWAY, 4007u
     );
-    // Angled horseshoe corners wrapping smoothly around home
-    add_corner_seats(out, &count, max_seats, -38.5f, 14.0f, -0.4809f, 9.5f, rows, 7, STADIUM_ALLEGIANCE_HOME, 5501u);
-    add_corner_seats(out, &count, max_seats, 38.5f, 14.0f, 0.4809f, 9.5f, rows, 7, STADIUM_ALLEGIANCE_NEUTRAL, 6103u);
+    // Angled horseshoe corners wrapping smoothly around home (same yaw as ArenaGeometry & stadium_mesh.c)
+    const float corner_yaw =
+        atan2f(STADIUM_MAIN_FRONT_Z - STADIUM_WING_MAX_Z, STADIUM_RIGHT_WALL_X - STADIUM_MAIN_MAX_X);
+    add_corner_seats(
+        out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, 9.5f, rows, 7,
+        STADIUM_ALLEGIANCE_HOME, 5501u
+    );
+    add_corner_seats(
+        out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, 9.5f, rows, 7,
+        STADIUM_ALLEGIANCE_NEUTRAL, 6103u
+    );
     // Roofed main stand behind home
     add_main_stand_seats(
         out, &count, max_seats, STADIUM_MAIN_MIN_X + 2.5f, STADIUM_MAIN_MAX_X - 2.5f, STADIUM_MAIN_FRONT_Z, rows, 17,
@@ -319,6 +327,33 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
         float sr = 1.20f + hash_unit((unsigned int)i * 67u) * 0.50f;
         try_add_tree(out, &count, max_trees, xl, 0.0f, zl, sl, (float)i * 1.1f, (i % 3) == 1);
         try_add_tree(out, &count, max_trees, xr, 0.0f, zr, sr, (float)i * 1.6f, (i % 3) == 2);
+    }
+
+    // 6. Deeper side-meadow pines & birches so side camera angles see real forest depth out to the hills.
+    static const float OUTER_SIDES[][4] = {
+        {-122.0f, -68.0f, 1.44f, 0.0f}, {-138.0f, -18.0f, 1.32f, 1.0f}, {-118.0f, 22.0f, 1.48f, 0.0f},
+        {122.0f, -62.0f, 1.42f, 0.0f},  {136.0f, -12.0f, 1.30f, 1.0f},  {118.0f, 24.0f, 1.46f, 0.0f},
+    };
+    const int n_os = (int)(sizeof(OUTER_SIDES) / sizeof(OUTER_SIDES[0]));
+    for (int i = 0; i < n_os; i++) {
+        try_add_tree(
+            out, &count, max_trees, OUTER_SIDES[i][0], 0.0f, OUTER_SIDES[i][1], OUTER_SIDES[i][2], (float)i * 1.3f,
+            OUTER_SIDES[i][3] > 0.5f
+        );
+    }
+
+    // 7. Calm Finnish pine & birch grove across the country road behind the main stand (z >= 62, well behind
+    // every batting/behind-home camera eye so reverse shots look grounded rather than empty).
+    static const float BEHIND_HOME[][4] = {
+        {-78.0f, 64.0f, 1.38f, 0.0f}, {-46.0f, 70.0f, 1.28f, 1.0f}, {-16.0f, 66.0f, 1.46f, 0.0f},
+        {20.0f, 68.0f, 1.32f, 1.0f},  {52.0f, 64.0f, 1.44f, 0.0f},  {84.0f, 60.0f, 1.36f, 0.0f},
+    };
+    const int n_bh = (int)(sizeof(BEHIND_HOME) / sizeof(BEHIND_HOME[0]));
+    for (int i = 0; i < n_bh; i++) {
+        try_add_tree(
+            out, &count, max_trees, BEHIND_HOME[i][0], 0.0f, BEHIND_HOME[i][1], BEHIND_HOME[i][2], (float)i * 1.7f,
+            BEHIND_HOME[i][3] > 0.5f
+        );
     }
 
     return count;

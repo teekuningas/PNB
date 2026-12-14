@@ -230,8 +230,9 @@ static void mb_cylinder(
     Vector3D top_center = {cx, y1, cz};
 
     for (int i = 0; i < sides; i++) {
-        float a0 = twist + (2.0f * (float)PI * (float)i) / (float)sides;
-        float a1 = twist + (2.0f * (float)PI * (float)(i + 1)) / (float)sides;
+        int next = (i + 1) % sides;
+        float a0 = twist + (STADIUM_TAU * (float)i) / (float)sides;
+        float a1 = twist + (STADIUM_TAU * (float)next) / (float)sides;
         // Step clockwise around +Y (decreasing angle or swapping) so outward normal points radially out.
         Vector3D b0 = {cx + cosf(a1) * r0, y0, cz + sinf(a1) * r0};
         Vector3D b1 = {cx + cosf(a0) * r0, y0, cz + sinf(a0) * r0};
@@ -294,18 +295,15 @@ int stadium_build_grass_mesh(MeshObject* out)
     // zero elevation steps -> zero horizon sky cracks from elevated near-corner angles).
     const float gx0 = -320.0f;
     const float gx1 = 320.0f;
-    const float gz_far = STADIUM_LAKE_MAX_Z;
-    const float gz_near = 185.0f;
+    const float gz_far = -295.0f;
+    const float gz_near = 195.0f;
 
-    // Left grass, right grass, far outfield grass up to the lake shoreline, and behind-home grass.
+    // Left grass, right grass, far outfield grass, and behind-home grass cover the whole valley floor;
+    // the curved lake, church knoll, country road, and 360-degree horizon hills rest seamlessly atop it.
     add_grass_quad(&mb, gx0, sx0, gz_far, gz_near, 0.0f, 0.0f);
     add_grass_quad(&mb, sx1, gx1, gz_far, gz_near, 0.0f, 0.0f);
     add_grass_quad(&mb, sx0, sx1, gz_far, sz0, 0.0f, 0.0f);
     add_grass_quad(&mb, sx0, sx1, sz1, gz_near, 0.0f, 0.0f);
-
-    // Far-left and far-right countryside beyond the lake's near shoreline (strictly outside the lake X-span).
-    add_grass_quad(&mb, gx0, STADIUM_LAKE_MIN_X, -290.0f, gz_far, 0.0f, 0.0f);
-    add_grass_quad(&mb, STADIUM_LAKE_MAX_X, gx1, -290.0f, gz_far, 0.0f, 0.0f);
 
     return mb_finish(&mb, out);
 }
@@ -405,8 +403,8 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
     );
 
     // 2. Iconic double home semicircle behind home front line (z >= HOME_LINE_Z)
-    add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS, 0.0f, (float)PI, 48, w_arc, y);
-    add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS + 1.15f, 0.0f, (float)PI, 48, 0.24f * pad, y);
+    add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS, 0.0f, STADIUM_PI, 48, w_arc, y);
+    add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS + 1.15f, 0.0f, STADIUM_PI, 48, 0.24f * pad, y);
 
     // 3. Base markings matching official Finnish pesäpallo geometry:
     //    - 1st base (1-pesä): quarter-circle sector tucked between Lähtöpolku (left foul line) and
@@ -440,8 +438,8 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
     // 1st base quarter-circle sector (from Lähtöpolku to Viistopolku)
     add_arc_ribbon(&mb, c1x, c1z, r_first, ang_lahto, ang_viisto, 20, w_arc, y);
     // 2nd & 3rd base semicircles flush on the sidelines + outward pesäraja ticks
-    add_arc_ribbon(&mb, c2x, c2z, r_side_base, 0.5f * (float)PI, 1.5f * (float)PI, 28, 0.34f * pad, y);
-    add_arc_ribbon(&mb, c3x, c3z, r_side_base, -0.5f * (float)PI, 0.5f * (float)PI, 28, 0.34f * pad, y);
+    add_arc_ribbon(&mb, c2x, c2z, r_side_base, 0.5f * STADIUM_PI, 1.5f * STADIUM_PI, 28, 0.34f * pad, y);
+    add_arc_ribbon(&mb, c3x, c3z, r_side_base, -0.5f * STADIUM_PI, 0.5f * STADIUM_PI, 28, 0.34f * pad, y);
     add_line_ribbon(&mb, c2x, c2z + r_side_base, c2x + 2.2f, c2z + r_side_base, 0.32f * pad, y);
     add_line_ribbon(&mb, c3x, c3z + r_side_base, c3x - 2.2f, c3z + r_side_base, 0.32f * pad, y);
 
@@ -563,9 +561,9 @@ static void add_wing_stand(MeshBuilder* mb, float front_x, float outward_sign, f
     // Front kick-wall in warm sunlit vertical pine planks echoing original PNB's fence
     float fx0 = (outward_sign < 0.0f) ? (front_x - 0.55f) : front_x;
     float fx1 = (outward_sign < 0.0f) ? front_x : (front_x + 0.55f);
-    mb_box(mb, fx0, 0.0f, z0, fx1, base_y, z1, SWATCH_CONCRETE, SWATCH_WOOD_FENCE, 1);
+    mb_box(mb, fx0, 0.0f, z0, fx1, base_y, z1, SWATCH_STAND_TIMBER, SWATCH_WOOD_FENCE, 1);
 
-    // Stepped concrete tiers + alternating Finnish stadium red & charcoal bench strips
+    // Stepped weathered-timber tiers + alternating Finnish stadium red & charcoal bench strips
     for (int r = 0; r < tiers; r++) {
         float d0 = 0.50f + (float)r * row_depth;
         float d1 = d0 + row_depth;
@@ -574,7 +572,7 @@ static void add_wing_stand(MeshBuilder* mb, float front_x, float outward_sign, f
         float xa = (x_a < x_b) ? x_a : x_b;
         float xb = (x_a < x_b) ? x_b : x_a;
         float y_top = base_y + (float)r * row_rise;
-        mb_box(mb, xa, 0.0f, z0, xb, y_top, z1, SWATCH_CONCRETE, SWATCH_CONCRETE, 1);
+        mb_box(mb, xa, 0.0f, z0, xb, y_top, z1, SWATCH_STAND_TIMBER, SWATCH_STAND_TIMBER, 1);
 
         // Seat strip along the front half of each tier
         float sx_a = front_x + outward_sign * (d0 + 0.22f);
@@ -598,7 +596,7 @@ static void add_wing_stand(MeshBuilder* mb, float front_x, float outward_sign, f
 static void add_corner_stand(MeshBuilder* mb, float cx, float cz, float yaw_rad)
 {
     const int tiers = STADIUM_TIER_COUNT;
-    const float half_len = 13.0f;
+    const float half_len = STADIUM_CORNER_HALF_LEN;
     const float row_depth = STADIUM_ROW_DEPTH;
     const float row_rise = STADIUM_ROW_RISE;
     const float base_y = STADIUM_BASE_Y;
@@ -608,13 +606,15 @@ static void add_corner_stand(MeshBuilder* mb, float cx, float cz, float yaw_rad)
     Vector3D c = {cx, 0.0f, cz};
     // Front kick-wall
     Vector3D fw_c = rot_y_pt(c, 0.0f, 0.0f, 0.28f, cos_y, sin_y);
-    mb_rot_box(mb, fw_c, half_len, 0.0f, base_y, 0.28f, yaw_rad, SWATCH_CONCRETE, SWATCH_WOOD_FENCE);
+    mb_rot_box(mb, fw_c, half_len, 0.0f, base_y, 0.28f, yaw_rad, SWATCH_STAND_TIMBER, SWATCH_WOOD_FENCE);
 
     for (int r = 0; r < tiers; r++) {
         float lz = 0.50f + ((float)r + 0.5f) * row_depth;
         float y_top = base_y + (float)r * row_rise;
         Vector3D tier_c = rot_y_pt(c, 0.0f, 0.0f, lz, cos_y, sin_y);
-        mb_rot_box(mb, tier_c, half_len, 0.0f, y_top, row_depth * 0.52f, yaw_rad, SWATCH_CONCRETE, SWATCH_CONCRETE);
+        mb_rot_box(
+            mb, tier_c, half_len, 0.0f, y_top, row_depth * 0.52f, yaw_rad, SWATCH_STAND_TIMBER, SWATCH_STAND_TIMBER
+        );
         StadiumSwatch seat_sw = ((r % 2) == 0) ? SWATCH_SEAT_RED : SWATCH_SEAT_CHARCOAL;
         Vector3D seat_c = rot_y_pt(c, 0.0f, 0.0f, lz - 0.22f, cos_y, sin_y);
         mb_rot_box(mb, seat_c, half_len - 0.8f, y_top, y_top + 0.32f, 0.38f, yaw_rad, seat_sw, seat_sw);
@@ -638,14 +638,14 @@ static void add_main_roofed_stand(MeshBuilder* mb)
     const float base_y = STADIUM_BASE_Y;
 
     // Front kick-wall
-    mb_box(mb, x0, 0.0f, front_z, x1, base_y, front_z + 0.55f, SWATCH_CONCRETE, SWATCH_BOARD_FOREST, 1);
+    mb_box(mb, x0, 0.0f, front_z, x1, base_y, front_z + 0.55f, SWATCH_STAND_TIMBER, SWATCH_BOARD_FOREST, 1);
 
-    // Stepped tiers + red/charcoal seats
+    // Stepped weathered-timber tiers + red/charcoal seats
     for (int r = 0; r < tiers; r++) {
         float z0 = front_z + 0.50f + (float)r * row_depth;
         float z1 = z0 + row_depth;
         float y_top = base_y + (float)r * row_rise;
-        mb_box(mb, x0, 0.0f, z0, x1, y_top, z1, SWATCH_CONCRETE, SWATCH_CONCRETE, 1);
+        mb_box(mb, x0, 0.0f, z0, x1, y_top, z1, SWATCH_STAND_TIMBER, SWATCH_STAND_TIMBER, 1);
         StadiumSwatch seat_sw = ((r % 2) == 0) ? SWATCH_SEAT_RED : SWATCH_SEAT_CHARCOAL;
         mb_box(mb, x0 + 1.2f, y_top, z0 + 0.22f, x1 - 1.2f, y_top + 0.32f, z0 + 0.98f, seat_sw, seat_sw, 1);
     }
@@ -763,10 +763,12 @@ int stadium_build_architecture_mesh(MeshObject* out)
     add_board_wall_z(&mb, STADIUM_RIGHT_WALL_X, STADIUM_BACK_BOARD_Z, STADIUM_WING_MIN_Z, 8, 1);
 
     // Intimate horseshoe grandstand: left wing, right wing, angled corners, open-back roofed main stand
+    const float corner_yaw =
+        atan2f(STADIUM_MAIN_FRONT_Z - STADIUM_WING_MAX_Z, STADIUM_RIGHT_WALL_X - STADIUM_MAIN_MAX_X);
     add_wing_stand(&mb, STADIUM_LEFT_WALL_X, -1.0f, STADIUM_WING_MIN_Z, STADIUM_WING_MAX_Z);
     add_wing_stand(&mb, STADIUM_RIGHT_WALL_X, 1.0f, STADIUM_WING_MIN_Z, STADIUM_WING_MAX_Z);
-    add_corner_stand(&mb, -38.5f, 14.0f, -0.4809f);
-    add_corner_stand(&mb, 38.5f, 14.0f, 0.4809f);
+    add_corner_stand(&mb, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw);
+    add_corner_stand(&mb, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw);
     add_main_roofed_stand(&mb);
 
     // Timber miter piers closing the outer joints cleanly between main stand, corners, and wing stands.
@@ -929,7 +931,7 @@ static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
     mb_cylinder(mb, cx, drum_y1 - 0.35f, drum_y1 + 0.20f, cz, 5.85f, 5.85f, 12, 0.26f, SWATCH_CHURCH_TRIM, 1);
     // Drum windows facing the lake/field
     for (int i = -1; i <= 1; i++) {
-        float ang = 0.5f * (float)PI + (float)i * 0.48f;
+        float ang = 0.5f * STADIUM_PI + (float)i * 0.48f;
         float wx = cx + cosf(ang) * 5.48f;
         float wz = cz + sinf(ang) * 5.48f;
         float tx = -sinf(ang) * 0.65f;
@@ -998,56 +1000,209 @@ static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
     );
 }
 
+static void lake_profile_at(float u, float* out_x, float* out_near_z, float* out_far_z, float* out_knoll_y)
+{
+    const float cx = 54.0f;
+    const float rx = 82.0f;
+    float x = cx + u * rx;
+    float cap = (fabsf(u) >= 1.0f) ? 0.0f : powf(1.0f - u * u, 0.36f);
+    float mid_z = -168.0f - 2.4f * sinf(u * 2.5f);
+    float half_z = (27.5f + 2.8f * sinf(u * 4.8f + 0.7f)) * cap;
+
+    // Smooth grassy church knoll across x in [6, 110], tapering gently down to meadow level on both flanks.
+    float knoll_t = 1.0f;
+    if (x < 6.0f) {
+        knoll_t = (x - (cx - rx)) / (6.0f - (cx - rx));
+    } else if (x > 110.0f) {
+        knoll_t = ((cx + rx) - x) / ((cx + rx) - 110.0f);
+    }
+    if (knoll_t < 0.0f) knoll_t = 0.0f;
+    if (knoll_t > 1.0f) knoll_t = 1.0f;
+    float smooth = knoll_t * knoll_t * (3.0f - 2.0f * knoll_t);
+
+    *out_x = x;
+    *out_near_z = mid_z + half_z;
+    *out_far_z = mid_z - half_z;
+    *out_knoll_y = -0.15f + smooth * 2.40f;
+}
+
+static void add_organic_lake_and_knoll(MeshBuilder* mb)
+{
+    // Curved Finnish lake cove nestled inside sloping grassy banks, plus a gentle far-shore knoll
+    // carrying the Alajärvi-inspired wooden church & kellotapuli with zero hard rectangular seams.
+    enum { LAKE_SEGS = 16 };
+    float xs[LAKE_SEGS + 1];
+    float zn[LAKE_SEGS + 1];
+    float zf[LAKE_SEGS + 1];
+    float ky[LAKE_SEGS + 1];
+    float yn[LAKE_SEGS + 1];
+    float yf[LAKE_SEGS + 1];
+
+    for (int i = 0; i <= LAKE_SEGS; i++) {
+        float u = -1.0f + 2.0f * (float)i / (float)LAKE_SEGS;
+        lake_profile_at(u, &xs[i], &zn[i], &zf[i], &ky[i]);
+        yn[i] = (i == 0 || i == LAKE_SEGS) ? 1.55f : 1.15f;
+        yf[i] = (i == 0 || i == LAKE_SEGS) ? 1.55f : 1.95f;
+    }
+
+    float lu0, lv0, lu1, lv1;
+    stadium_swatch_uv(SWATCH_LAKE_WATER, &lu0, &lv0, &lu1, &lv1);
+    float su0, sv0, su1, sv1;
+    stadium_swatch_uv(SWATCH_SHORE_GRASS, &su0, &sv0, &su1, &sv1);
+
+    for (int i = 0; i < LAKE_SEGS; i++) {
+        Vector3D na = {xs[i], yn[i], zn[i]};
+        Vector3D nb = {xs[i + 1], yn[i + 1], zn[i + 1]};
+        Vector3D fa = {xs[i], yf[i], zf[i]};
+        Vector3D fb = {xs[i + 1], yf[i + 1], zf[i + 1]};
+
+        // 1. Curved water surface (triangles at rounded cove tips so every face has a valid non-zero normal)
+        if (i == 0) {
+            mb_tri(mb, na, nb, fb, lu0, (lv0 + lv1) * 0.5f, lu1, lv0, lu1, lv1);
+        } else if (i == LAKE_SEGS - 1) {
+            mb_tri(mb, fa, na, nb, lu0, lv1, lu0, lv0, lu1, (lv0 + lv1) * 0.5f);
+        } else {
+            mb_quad_swatch(mb, fa, na, nb, fb, SWATCH_LAKE_WATER);
+        }
+
+        // 2. Near-shore grassy bank sloping gently from water edge down beneath the y=0 meadow grass
+        Vector3D no_a = {xs[i], -0.15f, zn[i] + 15.0f};
+        Vector3D no_b = {xs[i + 1], -0.15f, zn[i + 1] + 15.0f};
+        mb_quad_swatch(mb, na, no_a, no_b, nb, SWATCH_SHORE_GRASS);
+
+        // 3. Far-shore soft church knoll: shoreline rise -> church & grove plateau -> back meadow slope
+        Vector3D p1a = {xs[i], ky[i], zf[i] - 6.0f};
+        Vector3D p1b = {xs[i + 1], ky[i + 1], zf[i + 1] - 6.0f};
+        Vector3D p2a = {xs[i], ky[i], zf[i] - 22.0f};
+        Vector3D p2b = {xs[i + 1], ky[i + 1], zf[i + 1] - 22.0f};
+        Vector3D p3a = {xs[i], -0.15f, zf[i] - 44.0f};
+        Vector3D p3b = {xs[i + 1], -0.15f, zf[i + 1] - 44.0f};
+        mb_quad_swatch(mb, p1a, fa, fb, p1b, SWATCH_SHORE_GRASS);
+        mb_quad_swatch(mb, p2a, p1a, p1b, p2b, SWATCH_SHORE_GRASS);
+        mb_quad_swatch(mb, p3a, p2a, p2b, p3b, SWATCH_SHORE_GRASS);
+    }
+
+    // Wrap the left and right rounded cove tips with gentle sloped grassy banks down beneath y=0.
+    Vector3D l_tip = {xs[0], yn[0], zn[0]};
+    Vector3D l_out = {xs[0] - 16.0f, -0.15f, zn[0]};
+    Vector3D l_near = {xs[0], -0.15f, zn[0] + 15.0f};
+    Vector3D l_far = {xs[0], ky[0], zf[0] - 6.0f};
+    mb_tri(mb, l_tip, l_out, l_near, su1, sv1, su0, sv0, su1, sv0);
+    mb_tri(mb, l_tip, l_far, l_out, su1, sv0, su1, sv1, su0, sv0);
+
+    Vector3D r_tip = {xs[LAKE_SEGS], yn[LAKE_SEGS], zn[LAKE_SEGS]};
+    Vector3D r_out = {xs[LAKE_SEGS] + 16.0f, -0.15f, zn[LAKE_SEGS]};
+    Vector3D r_near = {xs[LAKE_SEGS], -0.15f, zn[LAKE_SEGS] + 15.0f};
+    Vector3D r_far = {xs[LAKE_SEGS], ky[LAKE_SEGS], zf[LAKE_SEGS] - 6.0f};
+    mb_tri(mb, r_tip, r_near, r_out, su0, sv1, su0, sv0, su1, sv0);
+    mb_tri(mb, r_tip, r_out, r_far, su0, sv0, su1, sv0, su0, sv1);
+}
+
+static void add_horizon_ring(MeshBuilder* mb)
+{
+    // Full 360-degree gentle undulating Finnish forested hill ridge so no camera angle — batting,
+    // side wings, or looking back behind home — ever sees a bare flat edge dropping into the sky.
+    const int segs = 48;
+    const float cx = 0.0f;
+    const float cz = -48.0f;
+    const float rx_in = 232.0f;
+    const float rz_in = 186.0f;
+    const float rx_out = 292.0f;
+    const float rz_out = 234.0f;
+
+    for (int i = 0; i < segs; i++) {
+        int next = (i + 1) % segs;
+        float a0 = (STADIUM_TAU * (float)i) / (float)segs;
+        float a1 = (STADIUM_TAU * (float)next) / (float)segs;
+
+        float ix0 = cx + cosf(a0) * rx_in;
+        float iz0 = cz + sinf(a0) * rz_in;
+        float ix1 = cx + cosf(a1) * rx_in;
+        float iz1 = cz + sinf(a1) * rz_in;
+
+        float ox0 = cx + cosf(a0) * rx_out;
+        float oz0 = cz + sinf(a0) * rz_out;
+        float ox1 = cx + cosf(a1) * rx_out;
+        float oz1 = cz + sinf(a1) * rz_out;
+
+        float h0 = 9.0f + 2.8f * sinf(a0 * 5.0f + 0.6f) + 1.6f * cosf(a0 * 11.0f - 0.4f) + 0.9f * sinf(a0 * 17.0f);
+        float h1 = 9.0f + 2.8f * sinf(a1 * 5.0f + 0.6f) + 1.6f * cosf(a1 * 11.0f - 0.4f) + 0.9f * sinf(a1 * 17.0f);
+        // Dip gently behind the lake so the Alajärvi church cupola & tapuli cross stand tall against the sky.
+        if (ox0 > 10.0f && ox0 < 105.0f && oz0 < -180.0f) h0 *= 0.58f;
+        if (ox1 > 10.0f && ox1 < 105.0f && oz1 < -180.0f) h1 *= 0.58f;
+
+        mb_quad_swatch(
+            mb, (Vector3D){ox0, h0, oz0}, (Vector3D){ix0, -0.15f, iz0}, (Vector3D){ix1, -0.15f, iz1},
+            (Vector3D){ox1, h1, oz1}, SWATCH_DISTANT_HILL
+        );
+    }
+}
+
+static float country_road_z(float x)
+{
+    float u = x / 236.0f;
+    return 47.5f - 28.0f * (u * u) - 10.0f * u * (1.0f - 0.5f * fabsf(u));
+}
+
+static void add_country_road(MeshBuilder* mb)
+{
+    // Quiet pale Finnish gravel country road (hiekkatie) winding behind the main stand and out past
+    // the left and right pines toward the horizon, with soft grassy verges and a short ballpark entrance apron.
+    const int segs = 24;
+    const float x_min = -236.0f;
+    const float x_max = 236.0f;
+    const float half_w = 2.8f;
+    const float verge_w = 1.6f;
+    const float road_y = 0.05f;
+
+    for (int i = 0; i < segs; i++) {
+        float xa = x_min + (x_max - x_min) * (float)i / (float)segs;
+        float xb = x_min + (x_max - x_min) * (float)(i + 1) / (float)segs;
+        float za = country_road_z(xa);
+        float zb = country_road_z(xb);
+
+        // Center crushed-gravel carriageway
+        mb_quad_swatch(
+            mb, (Vector3D){xa, road_y, za - half_w}, (Vector3D){xa, road_y, za + half_w},
+            (Vector3D){xb, road_y, zb + half_w}, (Vector3D){xb, road_y, zb - half_w}, SWATCH_ROAD_GRAVEL
+        );
+        // North (-Z) and South (+Z) roadside grassy verges dipping smoothly beneath y=0
+        mb_quad_swatch(
+            mb, (Vector3D){xa, -0.02f, za - half_w - verge_w}, (Vector3D){xa, road_y, za - half_w},
+            (Vector3D){xb, road_y, zb - half_w}, (Vector3D){xb, -0.02f, zb - half_w - verge_w}, SWATCH_ROAD_VERGE
+        );
+        mb_quad_swatch(
+            mb, (Vector3D){xa, road_y, za + half_w}, (Vector3D){xa, -0.02f, za + half_w + verge_w},
+            (Vector3D){xb, -0.02f, zb + half_w + verge_w}, (Vector3D){xb, road_y, zb + half_w}, SWATCH_ROAD_VERGE
+        );
+    }
+
+    // Short gravel entrance path connecting the back of the main stand to the country lane
+    const float ap_y = 0.045f;
+    mb_quad_swatch(
+        mb, (Vector3D){-7.5f, ap_y, 30.5f}, (Vector3D){-7.5f, ap_y, 45.2f}, (Vector3D){7.5f, ap_y, 45.2f},
+        (Vector3D){7.5f, ap_y, 30.5f}, SWATCH_ROAD_GRAVEL
+    );
+}
+
 int stadium_build_landscape_mesh(MeshObject* out)
 {
     MeshBuilder mb;
     mb_init(&mb);
 
-    const float lx0 = STADIUM_LAKE_MIN_X;
-    const float lx1 = STADIUM_LAKE_MAX_X;
-    const float lz_far = STADIUM_LAKE_MIN_Z;
-    const float lz_near = STADIUM_LAKE_MAX_Z;
+    // 1. Naturally curved Finnish lake, sloping grassy shoreline banks, and far church knoll
+    add_organic_lake_and_knoll(&mb);
 
-    // 1. Shimmering Finnish lake glimpsed cleanly over the low right-center outfield boards
-    mb_quad_swatch(
-        &mb, (Vector3D){lx0, 2.05f, lz_far}, (Vector3D){lx0, 1.25f, lz_near}, (Vector3D){lx1, 1.25f, lz_near},
-        (Vector3D){lx1, 2.05f, lz_far}, SWATCH_LAKE_WATER
-    );
-    // Gentle grassy shoreline slope rising from the far outfield grass up to the lake's near edge
-    mb_quad_swatch(
-        &mb, (Vector3D){lx0, 1.25f, lz_near}, (Vector3D){lx0, 0.0f, lz_near + 16.0f},
-        (Vector3D){lx1, 0.0f, lz_near + 16.0f}, (Vector3D){lx1, 1.25f, lz_near}, SWATCH_SHORE_GRASS
-    );
-    // Dry grassy promontory on the far side of the lake where the wooden church and its trees sit
-    mb_quad_swatch(
-        &mb, (Vector3D){lx0 - 4.0f, 3.6f, lz_far - 36.0f}, (Vector3D){lx0 - 4.0f, 2.05f, lz_far},
-        (Vector3D){lx1 + 12.0f, 2.05f, lz_far}, (Vector3D){lx1 + 12.0f, 3.6f, lz_far - 36.0f}, SWATCH_SHORE_GRASS
-    );
+    // 2. Full 360-degree rolling Nordic forested horizon hills
+    add_horizon_ring(&mb);
 
-    // Undulating Nordic forested hill ridge along the far horizon (never a flat ruler line!)
-    const int ridge_segs = 18;
-    const float rx0 = -260.0f;
-    const float rx1 = 260.0f;
-    for (int i = 0; i < ridge_segs; i++) {
-        float t0 = (float)i / (float)ridge_segs;
-        float t1 = (float)(i + 1) / (float)ridge_segs;
-        float xa = rx0 + t0 * (rx1 - rx0);
-        float xb = rx0 + t1 * (rx1 - rx0);
-        float ha = 7.2f + 4.0f * sinf(t0 * 11.0f + 0.6f) + 2.2f * cosf(t0 * 23.0f);
-        float hb = 7.2f + 4.0f * sinf(t1 * 11.0f + 0.6f) + 2.2f * cosf(t1 * 23.0f);
-        // Dip gently behind the lake so the church spire stands tall against the sky.
-        if (xa > 12.0f && xa < 100.0f) ha *= 0.62f;
-        if (xb > 12.0f && xb < 100.0f) hb *= 0.62f;
-        mb_quad_swatch(
-            &mb, (Vector3D){xa, ha, -280.0f}, (Vector3D){xa, 2.3f, lz_far - 24.0f},
-            (Vector3D){xb, 2.3f, lz_far - 24.0f}, (Vector3D){xb, hb, -280.0f}, SWATCH_DISTANT_HILL
-        );
-    }
+    // 3. Quiet Finnish gravel country road passing behind the main stand
+    add_country_road(&mb);
 
-    // 2. Iconic Finnish wooden parish church on the dry far lakeshore
+    // 4. Alajärvi-inspired white wooden parish church + detached kellotapuli on the far knoll
     add_finnish_church(&mb, STADIUM_CHURCH_X, 2.25f, STADIUM_CHURCH_Z);
 
-    // 3. Dry-land Finnish pine & silver birch forest (every tree guaranteed clear of lake & ballpark)
+    // 5. Dry-land Finnish pine & silver birch forest (every tree guaranteed clear of lake & ballpark)
     StadiumTree trees[STADIUM_MAX_TREES];
     int tree_count = stadium_layout_generate_trees(trees, STADIUM_MAX_TREES);
     for (int i = 0; i < tree_count; i++) {
@@ -1209,8 +1364,9 @@ static void cb_cylinder(
 {
     Vector3D top_c = rot_y_pt(origin, lcx, ly1, lcz, cos_y, sin_y);
     for (int i = 0; i < sides; i++) {
-        float a0 = (2.0f * (float)PI * (float)i) / (float)sides;
-        float a1 = (2.0f * (float)PI * (float)(i + 1)) / (float)sides;
+        int next = (i + 1) % sides;
+        float a0 = (STADIUM_TAU * (float)i) / (float)sides;
+        float a1 = (STADIUM_TAU * (float)next) / (float)sides;
         Vector3D b0 = rot_y_pt(origin, lcx + cosf(a1) * rx0, ly0, lcz + sinf(a1) * rz0, cos_y, sin_y);
         Vector3D b1 = rot_y_pt(origin, lcx + cosf(a0) * rx0, ly0, lcz + sinf(a0) * rz0, cos_y, sin_y);
         if (rx1 <= 1e-4f && rz1 <= 1e-4f) {

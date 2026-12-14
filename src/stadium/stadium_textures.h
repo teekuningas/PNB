@@ -15,7 +15,7 @@ typedef enum {
     // Row 0: Stadium architecture
     SWATCH_TIMBER_LIGHT = 0,
     SWATCH_TIMBER_DARK = 1,
-    SWATCH_CONCRETE = 2,
+    SWATCH_STAND_TIMBER = 2,
     SWATCH_ROOF_SLATE = 3,
     SWATCH_SEAT_RED = 4,
     SWATCH_SEAT_CHARCOAL = 5,
@@ -42,8 +42,10 @@ typedef enum {
     SWATCH_EMB_GRASS = 22,
     SWATCH_DISTANT_HILL = 23,
 
-    // Row 3: Classic PNB vertical wooden fence & painted timber accents
+    // Row 3: Classic PNB vertical wooden fence, painted timber & countryside gravel road
     SWATCH_BOARD_FOREST = 24,
+    SWATCH_ROAD_GRAVEL = 25,
+    SWATCH_ROAD_VERGE = 26,
     SWATCH_WOOD_FENCE = 27,
     SWATCH_WOOD_FENCE_WARM = 28,
 } StadiumSwatch;

@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "foundation.h"
+#include "stadium_layout.h"
 
 static unsigned char clamp_u8(float v)
 {
@@ -85,7 +85,7 @@ void stadium_tex_generate_sand(unsigned char* rgba, int size)
             // Layered periodic noise: gentle raked variation + subtle sand patchiness + crisp mineral grain.
             float broad = periodic_noise(u, v, 8, 11u) - 0.5f;
             float mid = periodic_noise(u, v, 24, 29u) - 0.5f;
-            float rake = sinf(v * 2.0f * (float)PI * 16.0f + broad * 1.4f) * 0.5f;
+            float rake = sinf(v * STADIUM_TAU * 16.0f + broad * 1.4f) * 0.5f;
             float fine = hash2_unit(x, y, 73u) - 0.5f;
             float sparkle = (hash2_unit(x, y, 131u) > 0.965f) ? 1.0f : 0.0f;
 
@@ -108,7 +108,7 @@ void stadium_tex_generate_grass(unsigned char* rgba, int size)
         for (int x = 0; x < size; x++) {
             float u = (float)x / (float)size;
             // Subtle alternating mowed-lawn stripes (4 bands per tile) + fine summer meadow grain.
-            float stripe = sinf(u * 2.0f * (float)PI * 2.0f);
+            float stripe = sinf(u * STADIUM_TAU * 2.0f);
             float stripe_soft = stripe / (0.35f + fabsf(stripe)); // softened square wave
             float broad = periodic_noise(u, v, 8, 211u) - 0.5f;
             float mid = periodic_noise(u, v, 32, 223u) - 0.5f;
@@ -227,7 +227,7 @@ static void fill_lake_swatch(unsigned char* rgba, int size, StadiumSwatch swatch
 
     for (int ly = 0; ly < cell; ly++) {
         float v = (float)ly / (float)cell;
-        float ripple = sinf(v * 2.0f * (float)PI * 6.0f) * 6.0f;
+        float ripple = sinf(v * STADIUM_TAU * 6.0f) * 6.0f;
         for (int lx = 0; lx < cell; lx++) {
             float glint = (hash2_unit(lx / 4, ly, 607u) > 0.91f) ? 18.0f : 0.0f;
             float r = 74.0f + ripple * 0.6f + glint;
@@ -301,7 +301,7 @@ void stadium_tex_generate_palette(unsigned char* rgba, int size)
     // Row 0: Stadium architecture — warm weathered Finnish timber rather than sterile concrete
     fill_swatch_base(rgba, size, SWATCH_TIMBER_LIGHT, 206.0f, 164.0f, 108.0f, 12.0f, 8, 101u);
     fill_swatch_base(rgba, size, SWATCH_TIMBER_DARK, 120.0f, 84.0f, 52.0f, 12.0f, 6, 102u);
-    fill_swatch_base(rgba, size, SWATCH_CONCRETE, 182.0f, 162.0f, 134.0f, 11.0f, 10, 103u);
+    fill_swatch_base(rgba, size, SWATCH_STAND_TIMBER, 182.0f, 162.0f, 134.0f, 11.0f, 10, 103u);
     fill_swatch_base(rgba, size, SWATCH_ROOF_SLATE, 54.0f, 58.0f, 64.0f, 8.0f, 10, 104u);
     fill_swatch_base(rgba, size, SWATCH_SEAT_RED, 182.0f, 56.0f, 46.0f, 9.0f, 4, 105u);
     fill_swatch_base(rgba, size, SWATCH_SEAT_CHARCOAL, 62.0f, 66.0f, 70.0f, 9.0f, 4, 106u);
@@ -328,8 +328,10 @@ void stadium_tex_generate_palette(unsigned char* rgba, int size)
     fill_swatch_base(rgba, size, SWATCH_EMB_GRASS, 86.0f, 140.0f, 54.0f, 12.0f, 0, 123u);
     fill_swatch_base(rgba, size, SWATCH_DISTANT_HILL, 58.0f, 102.0f, 66.0f, 10.0f, 0, 124u);
 
-    // Row 3: Pure sunlit pine fence planks & calm forest-green painted timber kick-wall
+    // Row 3: Pure sunlit pine fence planks, forest-green timber & countryside gravel road
     fill_swatch_base(rgba, size, SWATCH_BOARD_FOREST, 32.0f, 60.0f, 34.0f, 8.0f, 8, 125u);
+    fill_swatch_base(rgba, size, SWATCH_ROAD_GRAVEL, 192.0f, 182.0f, 162.0f, 18.0f, 0, 126u);
+    fill_swatch_base(rgba, size, SWATCH_ROAD_VERGE, 124.0f, 144.0f, 84.0f, 12.0f, 0, 127u);
     fill_wood_fence_swatch(rgba, size, SWATCH_WOOD_FENCE, 214.0f, 178.0f, 122.0f, 811u);
     fill_wood_fence_swatch(rgba, size, SWATCH_WOOD_FENCE_WARM, 198.0f, 160.0f, 106.0f, 853u);
 }
@@ -342,7 +344,7 @@ void stadium_tex_generate_finnish_flag(unsigned char* rgba, int width, int heigh
         float v = ((float)y + 0.5f) / (float)height;
         for (int x = 0; x < width; x++) {
             float u = ((float)x + 0.5f) / (float)width;
-            float shade = 1.0f + sinf(u * 3.0f * (float)PI) * 0.05f;
+            float shade = 1.0f + sinf(u * 3.0f * STADIUM_PI) * 0.05f;
             // Official Finnish flag proportions: 11x18, blue cross 3 units wide at hoist offset 5..8.
             int in_h = (v >= 4.0f / 11.0f && v <= 7.0f / 11.0f);
             int in_v = (u >= 5.0f / 18.0f && u <= 8.0f / 18.0f);
