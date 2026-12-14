@@ -42,11 +42,10 @@ typedef enum {
     SWATCH_EMB_GRASS = 22,
     SWATCH_DISTANT_HILL = 23,
 
-    // Row 3: Classic PNB vertical wooden fence & calm PNB-palette ballpark boards
+    // Row 3: Classic PNB vertical wooden fence & painted timber accents
     SWATCH_BOARD_FOREST = 24,
-    SWATCH_BOARD_CREAM = 25,
-    SWATCH_BOARD_MEADOW = 26,
     SWATCH_WOOD_FENCE = 27,
+    SWATCH_WOOD_FENCE_WARM = 28,
 } StadiumSwatch;
 
 typedef struct {

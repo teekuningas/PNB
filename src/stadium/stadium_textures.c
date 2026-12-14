@@ -260,52 +260,9 @@ static void fill_church_window_swatch(unsigned char* rgba, int size, StadiumSwat
     }
 }
 
-static void fill_board_swatch(
-    unsigned char* rgba, int size, StadiumSwatch swatch, float bg_r, float bg_g, float bg_b, float ac_r, float ac_g,
-    float ac_b, int motif
+static void fill_wood_fence_swatch(
+    unsigned char* rgba, int size, StadiumSwatch swatch, float base_r, float base_g, float base_b, unsigned int seed
 )
-{
-    const int cell = size / STADIUM_PALETTE_GRID;
-    const int col = (int)swatch % STADIUM_PALETTE_GRID;
-    const int row = (int)swatch / STADIUM_PALETTE_GRID;
-    const int x0 = col * cell;
-    const int y0 = row * cell;
-
-    for (int ly = 0; ly < cell; ly++) {
-        float v = (float)ly / (float)cell;
-        for (int lx = 0; lx < cell; lx++) {
-            float u = (float)lx / (float)cell;
-            float r = bg_r;
-            float g = bg_g;
-            float b = bg_b;
-            // Clean white framing bar top & bottom like classic wooden ballpark boards.
-            if (v < 0.14f || v > 0.86f) {
-                r = 242.0f;
-                g = 240.0f;
-                b = 230.0f;
-            } else if (motif == 0 && fabsf(v - 0.5f) < 0.14f) {
-                // Horizontal stadium stripe
-                r = ac_r;
-                g = ac_g;
-                b = ac_b;
-            } else if (motif == 1 && (u > 0.18f && u < 0.82f) && (fabsf(v - 0.5f) < 0.18f)) {
-                // Clean graphic badge block
-                r = ac_r;
-                g = ac_g;
-                b = ac_b;
-            } else if (motif == 2 && fabsf((u - 0.5f) * 1.4f + (v - 0.5f)) < 0.22f) {
-                // Diagonal Finnish sports sash
-                r = ac_r;
-                g = ac_g;
-                b = ac_b;
-            }
-            float n = (hash2_unit(lx + x0, ly + y0, 701u + (unsigned int)swatch) - 0.5f) * 5.0f;
-            put_px(rgba, size, x0 + lx, y0 + ly, r + n, g + n, b + n, 255.0f);
-        }
-    }
-}
-
-static void fill_wood_fence_swatch(unsigned char* rgba, int size, StadiumSwatch swatch)
 {
     const int cell = size / STADIUM_PALETTE_GRID;
     const int col = (int)swatch % STADIUM_PALETTE_GRID;
@@ -314,18 +271,23 @@ static void fill_wood_fence_swatch(unsigned char* rgba, int size, StadiumSwatch 
     const int y0 = row * cell;
     const int plank_w = (cell >= 16) ? (cell / 8) : 2;
 
-    // Warm sunlit vertical pine planks — a clean, live-lit homage to original PNB's iconic wooden fence.
+    // Warm sunlit vertical pine planks with subtle nail-head dots — an honest, live-lit homage
+    // to original 2013 PNB's iconic wooden fence (zero corporate ad stripes).
     for (int ly = 0; ly < cell; ly++) {
         for (int lx = 0; lx < cell; lx++) {
             int plank = lx / plank_w;
             int local_x = lx % plank_w;
-            float plank_tone = (hash2_unit(plank, 13, 811u) - 0.5f) * 18.0f;
-            float seam = (local_x == 0) ? -28.0f : (local_x == 1 ? 8.0f : 0.0f);
-            float grain = sinf((float)ly * 0.35f + (float)plank * 2.1f) * 4.0f +
-                          (hash2_unit(lx + x0, ly + y0, 823u) - 0.5f) * 7.0f;
-            float r = 212.0f + plank_tone + seam + grain;
-            float g = 176.0f + plank_tone * 0.88f + seam * 0.85f + grain * 0.85f;
-            float b = 120.0f + plank_tone * 0.72f + seam * 0.70f + grain * 0.65f;
+            float plank_tone = (hash2_unit(plank, 13, seed) - 0.5f) * 20.0f;
+            float seam = (local_x == 0) ? -30.0f : (local_x == 1 ? 8.0f : 0.0f);
+            float grain = sinf((float)ly * 0.35f + (float)plank * 2.1f) * 4.5f +
+                          (hash2_unit(lx + x0, ly + y0, seed + 12u) - 0.5f) * 8.0f;
+            float nail = 0.0f;
+            if ((ly == cell / 6 || ly == (cell * 5) / 6) && (local_x == plank_w / 2)) {
+                nail = -44.0f;
+            }
+            float r = base_r + plank_tone + seam + grain + nail;
+            float g = base_g + plank_tone * 0.88f + seam * 0.85f + grain * 0.85f + nail;
+            float b = base_b + plank_tone * 0.72f + seam * 0.70f + grain * 0.65f + nail;
             put_px(rgba, size, x0 + lx, y0 + ly, r, g, b, 255.0f);
         }
     }
@@ -336,13 +298,13 @@ void stadium_tex_generate_palette(unsigned char* rgba, int size)
     if (rgba == NULL || size < STADIUM_PALETTE_GRID * 8) return;
     memset(rgba, 255, (size_t)size * (size_t)size * 4u);
 
-    // Row 0: Stadium architecture
+    // Row 0: Stadium architecture — warm weathered Finnish timber rather than sterile concrete
     fill_swatch_base(rgba, size, SWATCH_TIMBER_LIGHT, 206.0f, 164.0f, 108.0f, 12.0f, 8, 101u);
-    fill_swatch_base(rgba, size, SWATCH_TIMBER_DARK, 124.0f, 88.0f, 54.0f, 12.0f, 6, 102u);
-    fill_swatch_base(rgba, size, SWATCH_CONCRETE, 196.0f, 194.0f, 186.0f, 10.0f, 0, 103u);
-    fill_swatch_base(rgba, size, SWATCH_ROOF_SLATE, 56.0f, 62.0f, 70.0f, 8.0f, 10, 104u);
-    fill_swatch_base(rgba, size, SWATCH_SEAT_RED, 186.0f, 54.0f, 44.0f, 8.0f, 0, 105u);
-    fill_swatch_base(rgba, size, SWATCH_SEAT_CHARCOAL, 66.0f, 72.0f, 78.0f, 8.0f, 0, 106u);
+    fill_swatch_base(rgba, size, SWATCH_TIMBER_DARK, 120.0f, 84.0f, 52.0f, 12.0f, 6, 102u);
+    fill_swatch_base(rgba, size, SWATCH_CONCRETE, 182.0f, 162.0f, 134.0f, 11.0f, 10, 103u);
+    fill_swatch_base(rgba, size, SWATCH_ROOF_SLATE, 54.0f, 58.0f, 64.0f, 8.0f, 10, 104u);
+    fill_swatch_base(rgba, size, SWATCH_SEAT_RED, 182.0f, 56.0f, 46.0f, 9.0f, 4, 105u);
+    fill_swatch_base(rgba, size, SWATCH_SEAT_CHARCOAL, 62.0f, 66.0f, 70.0f, 9.0f, 4, 106u);
     fill_swatch_base(rgba, size, SWATCH_STEEL_DARK, 44.0f, 50.0f, 54.0f, 6.0f, 0, 107u);
     fill_swatch_base(rgba, size, SWATCH_WHITE_PAINT, 242.0f, 240.0f, 234.0f, 5.0f, 0, 108u);
 
@@ -351,26 +313,25 @@ void stadium_tex_generate_palette(unsigned char* rgba, int size)
     fill_swatch_base(rgba, size, SWATCH_PINE_DARK, 36.0f, 82.0f, 44.0f, 14.0f, 0, 110u);
     fill_swatch_base(rgba, size, SWATCH_PINE_MID, 54.0f, 108.0f, 52.0f, 14.0f, 0, 111u);
     fill_birch_bark_swatch(rgba, size, SWATCH_BIRCH_BARK);
-    fill_swatch_base(rgba, size, SWATCH_BIRCH_LEAF_BRIGHT, 118.0f, 174.0f, 66.0f, 14.0f, 0, 113u);
-    fill_swatch_base(rgba, size, SWATCH_BIRCH_LEAF_MID, 84.0f, 144.0f, 54.0f, 14.0f, 0, 114u);
+    fill_swatch_base(rgba, size, SWATCH_BIRCH_LEAF_BRIGHT, 116.0f, 172.0f, 64.0f, 14.0f, 0, 113u);
+    fill_swatch_base(rgba, size, SWATCH_BIRCH_LEAF_MID, 80.0f, 140.0f, 52.0f, 14.0f, 0, 114u);
     fill_lake_swatch(rgba, size, SWATCH_LAKE_WATER);
     fill_swatch_base(rgba, size, SWATCH_SHORE_GRASS, 104.0f, 150.0f, 62.0f, 12.0f, 0, 116u);
 
-    // Row 2: Traditional Finnish wooden church & distant horizon
-    fill_swatch_base(rgba, size, SWATCH_CHURCH_WALL, 224.0f, 212.0f, 172.0f, 8.0f, 12, 117u);
-    fill_swatch_base(rgba, size, SWATCH_CHURCH_TRIM, 152.0f, 134.0f, 98.0f, 8.0f, 0, 118u);
-    fill_swatch_base(rgba, size, SWATCH_CHURCH_ROOF, 58.0f, 56.0f, 58.0f, 10.0f, 14, 119u);
+    // Row 2: Alajärvi-inspired white neoclassical wooden church & forest-green wooden scoreboard
+    fill_swatch_base(rgba, size, SWATCH_CHURCH_WALL, 240.0f, 237.0f, 226.0f, 6.0f, 12, 117u);
+    fill_swatch_base(rgba, size, SWATCH_CHURCH_TRIM, 206.0f, 202.0f, 190.0f, 6.0f, 0, 118u);
+    fill_swatch_base(rgba, size, SWATCH_CHURCH_ROOF, 52.0f, 50.0f, 52.0f, 10.0f, 14, 119u);
     fill_church_window_swatch(rgba, size, SWATCH_CHURCH_WINDOW);
-    fill_swatch_base(rgba, size, SWATCH_GOLD_FINIAL, 232.0f, 192.0f, 76.0f, 6.0f, 0, 121u);
-    fill_swatch_base(rgba, size, SWATCH_SCOREBOARD_BACK, 34.0f, 40.0f, 42.0f, 5.0f, 0, 122u);
+    fill_swatch_base(rgba, size, SWATCH_GOLD_FINIAL, 236.0f, 196.0f, 78.0f, 6.0f, 0, 121u);
+    fill_swatch_base(rgba, size, SWATCH_SCOREBOARD_BACK, 28.0f, 54.0f, 32.0f, 8.0f, 8, 122u);
     fill_swatch_base(rgba, size, SWATCH_EMB_GRASS, 86.0f, 140.0f, 54.0f, 12.0f, 0, 123u);
     fill_swatch_base(rgba, size, SWATCH_DISTANT_HILL, 58.0f, 102.0f, 66.0f, 10.0f, 0, 124u);
 
-    // Row 3: Classic PNB wooden fence & calm PNB-palette boards (forest-ink, sage-parchment, meadow-lime)
-    fill_board_swatch(rgba, size, SWATCH_BOARD_FOREST, 30.0f, 56.0f, 28.0f, 184.0f, 239.0f, 101.0f, 0);
-    fill_board_swatch(rgba, size, SWATCH_BOARD_CREAM, 228.0f, 242.0f, 190.0f, 30.0f, 51.0f, 21.0f, 1);
-    fill_board_swatch(rgba, size, SWATCH_BOARD_MEADOW, 172.0f, 224.0f, 88.0f, 30.0f, 51.0f, 21.0f, 0);
-    fill_wood_fence_swatch(rgba, size, SWATCH_WOOD_FENCE);
+    // Row 3: Pure sunlit pine fence planks & calm forest-green painted timber kick-wall
+    fill_swatch_base(rgba, size, SWATCH_BOARD_FOREST, 32.0f, 60.0f, 34.0f, 8.0f, 8, 125u);
+    fill_wood_fence_swatch(rgba, size, SWATCH_WOOD_FENCE, 214.0f, 178.0f, 122.0f, 811u);
+    fill_wood_fence_swatch(rgba, size, SWATCH_WOOD_FENCE_WARM, 198.0f, 160.0f, 106.0f, 853u);
 }
 
 void stadium_tex_generate_finnish_flag(unsigned char* rgba, int width, int height)
@@ -497,14 +458,14 @@ void stadium_tex_draw_scoreboard(unsigned char* rgba, int width, int height, con
 {
     if (rgba == NULL || width < 64 || height < 32 || data == NULL) return;
 
-    // Deep charcoal Finnish ballpark LED board with crisp forest-slate frame.
-    sb_fill_rect(rgba, width, height, 0, 0, width, height, 28.0f, 34.0f, 36.0f);
-    sb_fill_rect(rgba, width, height, 4, 4, width - 8, height - 8, 18.0f, 22.0f, 24.0f);
+    // Nostalgic Finnish painted-wood chalkboard scoreboard framed in PNB forest-green timber.
+    sb_fill_rect(rgba, width, height, 0, 0, width, height, 34.0f, 62.0f, 36.0f);
+    sb_fill_rect(rgba, width, height, 4, 4, width - 8, height - 8, 22.0f, 38.0f, 26.0f);
 
-    // Subtle header band and vertical divider.
+    // Painted parchment-trimmed header band and soft wooden divider.
     int header_h = (height * 28) / 128;
-    sb_fill_rect(rgba, width, height, 6, 6, width - 12, header_h, 30.0f, 44.0f, 32.0f);
-    sb_fill_rect(rgba, width, height, width / 2 - 1, header_h + 10, 2, height - header_h - 32, 56.0f, 64.0f, 62.0f);
+    sb_fill_rect(rgba, width, height, 6, 6, width - 12, header_h, 36.0f, 64.0f, 38.0f);
+    sb_fill_rect(rgba, width, height, width / 2 - 1, header_h + 10, 2, height - header_h - 32, 74.0f, 96.0f, 72.0f);
 
     // Team colour strips under the header matching each club's kit.
     int strip_y = header_h + 8;

@@ -242,7 +242,7 @@ static void mb_cylinder(
             Vector3D t1 = {cx + cosf(a0) * r1, y1, cz + sinf(a0) * r1};
             mb_quad_uv(mb, t0, b0, b1, t1, u0, v0, u1, v1);
             if (cap_top) {
-                mb_tri(mb, top_center, t1, t0, (u0 + u1) * 0.5f, (v0 + v1) * 0.5f, u1, v1, u0, v1);
+                mb_tri(mb, top_center, t0, t1, (u0 + u1) * 0.5f, (v0 + v1) * 0.5f, u0, v1, u1, v1);
             }
         }
     }
@@ -487,11 +487,10 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
 
 static void add_board_wall_x(MeshBuilder* mb, float x0, float x1, float z, int bays, int face_pos_z)
 {
-    // Zen-minimalist PNB outfield fence: mostly warm sunlit vertical pine planks (echoing original PNB's
-    // classic wooden fence), punctuated calmly by PNB's forest-ink / sage-parchment / meadow-lime boards.
-    static const StadiumSwatch BOARDS[9] = {
-        SWATCH_WOOD_FENCE,  SWATCH_WOOD_FENCE, SWATCH_BOARD_FOREST, SWATCH_WOOD_FENCE,   SWATCH_WOOD_FENCE,
-        SWATCH_BOARD_CREAM, SWATCH_WOOD_FENCE, SWATCH_WOOD_FENCE,   SWATCH_BOARD_MEADOW,
+    // Pure sunlit vertical pine planks — a calm, nostalgic homage to 2013 PNB's wooden fence
+    // with gentle plank-tone variation across bays and zero corporate ad stripes.
+    static const StadiumSwatch BOARDS[5] = {
+        SWATCH_WOOD_FENCE, SWATCH_WOOD_FENCE_WARM, SWATCH_WOOD_FENCE, SWATCH_WOOD_FENCE, SWATCH_WOOD_FENCE_WARM,
     };
     const float h = STADIUM_BOARD_HEIGHT;
     const float bay_w = (x1 - x0) / (float)bays;
@@ -500,7 +499,7 @@ static void add_board_wall_x(MeshBuilder* mb, float x0, float x1, float z, int b
     for (int i = 0; i < bays; i++) {
         float bx0 = x0 + (float)i * bay_w;
         float bx1 = bx0 + bay_w;
-        StadiumSwatch sw = BOARDS[i % 9];
+        StadiumSwatch sw = BOARDS[i % 5];
         // Main panel box
         mb_box(mb, bx0 + 0.14f, 0.0f, z - thick, bx1 - 0.14f, h - 0.14f, z, SWATCH_TIMBER_DARK, sw, 1);
         // Timber upright post between panels
@@ -523,9 +522,11 @@ static void add_board_wall_x(MeshBuilder* mb, float x0, float x1, float z, int b
 
 static void add_board_wall_z(MeshBuilder* mb, float x, float z0, float z1, int bays, int outward_dir)
 {
-    static const StadiumSwatch BOARDS[6] = {
-        SWATCH_WOOD_FENCE, SWATCH_WOOD_FENCE, SWATCH_BOARD_CREAM,
-        SWATCH_WOOD_FENCE, SWATCH_WOOD_FENCE, SWATCH_BOARD_FOREST,
+    static const StadiumSwatch BOARDS[4] = {
+        SWATCH_WOOD_FENCE,
+        SWATCH_WOOD_FENCE_WARM,
+        SWATCH_WOOD_FENCE,
+        SWATCH_WOOD_FENCE,
     };
     const float h = STADIUM_BOARD_HEIGHT;
     const float bay_l = (z1 - z0) / (float)bays;
@@ -535,7 +536,7 @@ static void add_board_wall_z(MeshBuilder* mb, float x, float z0, float z1, int b
     for (int i = 0; i < bays; i++) {
         float bz0 = z0 + (float)i * bay_l;
         float bz1 = bz0 + bay_l;
-        StadiumSwatch sw = BOARDS[(i + (outward_dir > 0 ? 3 : 0)) % 6];
+        StadiumSwatch sw = BOARDS[(i + (outward_dir > 0 ? 1 : 0)) % 4];
         mb_box(mb, x_lo, 0.0f, bz0 + 0.14f, x_hi, h - 0.14f, bz1 - 0.14f, SWATCH_TIMBER_DARK, sw, 1);
         mb_box(
             mb, x_lo - 0.10f, 0.0f, bz0 - 0.14f, x_hi + 0.10f, h + 0.05f, bz0 + 0.14f, SWATCH_TIMBER_DARK,
@@ -697,27 +698,54 @@ static void add_scoreboard_and_flagpole(MeshBuilder* mb)
 {
     const float sx = STADIUM_SCOREBOARD_X;
     const float sz = STADIUM_SCOREBOARD_Z;
-    const float hw = STADIUM_SCOREBOARD_WIDTH * 0.5f + 0.40f;
+    const float hw = STADIUM_SCOREBOARD_WIDTH * 0.5f + 0.42f;
     const float by = STADIUM_SCOREBOARD_BOTTOM_Y;
     const float ty = by + STADIUM_SCOREBOARD_HEIGHT;
 
-    // Twin dark steel support pillars
-    mb_box(mb, sx - 4.2f, 0.0f, sz - 0.42f, sx - 3.4f, by + 0.2f, sz + 0.42f, SWATCH_STEEL_DARK, SWATCH_STEEL_DARK, 1);
-    mb_box(mb, sx + 3.4f, 0.0f, sz - 0.42f, sx + 4.2f, by + 0.2f, sz + 0.42f, SWATCH_STEEL_DARK, SWATCH_STEEL_DARK, 1);
-
-    // Main dark housing box
-    mb_box(mb, sx - hw, by, sz - 0.60f, sx + hw, ty, sz + 0.50f, SWATCH_SCOREBOARD_BACK, SWATCH_SCOREBOARD_BACK, 0);
-    // Subtle weather visor over top edge
+    // Traditional Finnish wooden ballpark scoreboard: heavy timber support posts + cross-beam
     mb_box(
-        mb, sx - hw - 0.18f, ty, sz - 0.70f, sx + hw + 0.18f, ty + 0.40f, sz + 0.95f, SWATCH_ROOF_SLATE,
-        SWATCH_STEEL_DARK, 0
+        mb, sx - 4.4f, 0.0f, sz - 0.44f, sx - 3.6f, by + 0.25f, sz + 0.44f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1
     );
+    mb_box(
+        mb, sx + 3.6f, 0.0f, sz - 0.44f, sx + 4.4f, by + 0.25f, sz + 0.44f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1
+    );
+    mb_box(
+        mb, sx - 4.5f, by - 0.55f, sz - 0.28f, sx + 4.5f, by - 0.05f, sz + 0.28f, SWATCH_TIMBER_DARK,
+        SWATCH_TIMBER_LIGHT, 0
+    );
+
+    // Forest-green painted timber housing + warm honey-timber trim frame
+    mb_box(mb, sx - hw, by, sz - 0.62f, sx + hw, ty, sz + 0.50f, SWATCH_SCOREBOARD_BACK, SWATCH_SCOREBOARD_BACK, 0);
+    mb_box(
+        mb, sx - hw - 0.14f, by - 0.14f, sz - 0.68f, sx + hw + 0.14f, by + 0.16f, sz + 0.60f, SWATCH_TIMBER_LIGHT,
+        SWATCH_TIMBER_DARK, 0
+    );
+
+    // Classic pitched dark-shingle rain-cap (harjakatto) overhanging the scoreboard
+    const float rx0 = sx - hw - 0.65f;
+    const float rx1 = sx + hw + 0.65f;
+    const float ridge_y = ty + 1.35f;
+    const float eave_y = ty - 0.05f;
+    const float z_front = sz + 1.15f;
+    const float z_back = sz - 1.15f;
+    Vector3D rl = {rx0, ridge_y, sz};
+    Vector3D rr = {rx1, ridge_y, sz};
+    Vector3D fl = {rx0, eave_y, z_front};
+    Vector3D fr = {rx1, eave_y, z_front};
+    Vector3D bl = {rx0, eave_y, z_back};
+    Vector3D br = {rx1, eave_y, z_back};
+    mb_quad_swatch(mb, rl, fl, fr, rr, SWATCH_ROOF_SLATE);
+    mb_quad_swatch(mb, rr, br, bl, rl, SWATCH_ROOF_SLATE);
+    float u0, v0, u1, v1;
+    stadium_swatch_uv(SWATCH_TIMBER_LIGHT, &u0, &v0, &u1, &v1);
+    mb_tri(mb, rl, bl, fl, (u0 + u1) * 0.5f, v1, u0, v0, u1, v0);
+    mb_tri(mb, rr, fr, br, (u0 + u1) * 0.5f, v1, u0, v0, u1, v0);
 
     // Single proud white Finnish flagpole left of the scoreboard
     const float fx = STADIUM_FLAGPOLE_X;
     const float fz = STADIUM_FLAGPOLE_Z;
     const float fh = STADIUM_FLAGPOLE_HEIGHT;
-    mb_cylinder(mb, fx, 0.0f, 0.55f, fz, 0.40f, 0.32f, 6, 0.0f, SWATCH_CONCRETE, 1);
+    mb_cylinder(mb, fx, 0.0f, 0.55f, fz, 0.40f, 0.32f, 6, 0.0f, SWATCH_CHURCH_TRIM, 1);
     mb_cylinder(mb, fx, 0.55f, fh, fz, 0.15f, 0.09f, 6, 0.0f, SWATCH_WHITE_PAINT, 1);
     mb_box(
         mb, fx - 0.17f, fh, fz - 0.17f, fx + 0.17f, fh + 0.34f, fz + 0.17f, SWATCH_GOLD_FINIAL, SWATCH_GOLD_FINIAL, 0
@@ -790,130 +818,182 @@ static void add_pine_tree(MeshBuilder* mb, float x, float y0, float z, float sca
     );
 }
 
+static void add_birch_lobe(
+    MeshBuilder* mb, float x, float cy, float z, float r, float h, float twist, StadiumSwatch lower_sw,
+    StadiumSwatch upper_sw
+)
+{
+    // Soft, closed 4-band rounded leaf puff (7-sided so it reads organic rather than gem-faceted).
+    mb_cylinder(mb, x, cy - 0.50f * h, cy - 0.22f * h, z, 0.24f * r, 0.90f * r, 7, twist, lower_sw, 0);
+    mb_cylinder(mb, x, cy - 0.22f * h, cy + 0.12f * h, z, 0.90f * r, 1.00f * r, 7, twist, lower_sw, 0);
+    mb_cylinder(mb, x, cy + 0.12f * h, cy + 0.36f * h, z, 1.00f * r, 0.68f * r, 7, twist, upper_sw, 0);
+    mb_cylinder(mb, x, cy + 0.36f * h, cy + 0.52f * h, z, 0.68f * r, 0.0f, 7, twist, upper_sw, 0);
+}
+
 static void add_birch_tree(MeshBuilder* mb, float x, float y0, float z, float scale, float twist)
 {
-    // Slender white Finnish silver birch trunk + watertight, aligned 3-band faceted oval crown
-    // (same twist across all bands so edges join cleanly with zero hollow gaps or jutting shards).
-    float trunk_h = 5.2f * scale;
-    mb_cylinder(mb, x, y0, y0 + trunk_h, z, 0.28f * scale, 0.16f * scale, 5, twist, SWATCH_BIRCH_BARK, 0);
+    // Slender white Finnish silver birch trunk + airy 2-lobe organic foliage silhouette.
+    float trunk_h = 5.4f * scale;
+    mb_cylinder(mb, x, y0, y0 + trunk_h, z, 0.27f * scale, 0.14f * scale, 5, twist, SWATCH_BIRCH_BARK, 0);
 
-    float cy = y0 + trunk_h + 1.1f * scale;
-    float r = 2.55f * scale;
-    mb_cylinder(
-        mb, x, cy - 1.85f * scale, cy - 0.45f * scale, z, 0.18f * scale, r * 0.96f, 6, twist, SWATCH_BIRCH_LEAF_MID, 0
-    );
-    mb_cylinder(
-        mb, x, cy - 0.45f * scale, cy + 1.35f * scale, z, r * 0.96f, r * 0.84f, 6, twist, SWATCH_BIRCH_LEAF_BRIGHT, 0
-    );
-    mb_cylinder(
-        mb, x, cy + 1.35f * scale, cy + 3.20f * scale, z, r * 0.84f, 0.0f, 6, twist, SWATCH_BIRCH_LEAF_BRIGHT, 0
+    float cy = y0 + trunk_h + 1.0f * scale;
+    add_birch_lobe(mb, x, cy, z, 2.35f * scale, 4.9f * scale, twist, SWATCH_BIRCH_LEAF_MID, SWATCH_BIRCH_LEAF_BRIGHT);
+
+    // Gentle asymmetric upper-side foliage lobe gives each silver birch a natural Nordic outline.
+    float ox = cosf(twist) * 1.10f * scale;
+    float oz = sinf(twist) * 0.90f * scale;
+    add_birch_lobe(
+        mb, x + ox, cy + 1.35f * scale, z + oz, 1.65f * scale, 3.6f * scale, twist + 0.45f, SWATCH_BIRCH_LEAF_MID,
+        SWATCH_BIRCH_LEAF_BRIGHT
     );
 }
 
 static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
 {
-    // Inspired by Sotkamo's wooden cruciform parish church across the lake:
-    // warm pale-ochre horizontal timber siding, dark shingle gable roofs, stepped square bell tower,
-    // steep 8-sided tapered spire, and a crisp golden cross catching the evening sun.
+    // Inspired by Alajärven Gabrielin kirkko (Carl Ludvig Engel, 1836):
+    // a white neoclassical wooden cruciform church (pyörökeskeinen ristikirkko) crowned by a central
+    // round drum, dark tarred-shingle cupola dome, white lantern, and golden cross — paired with a
+    // separate detached Ostrobothnian wooden kellotapuli (bell tower) standing quietly beside it.
 
-    // Stone/trim plinth
-    mb_box(mb, cx - 10.5f, y0 - 1.5f, cz - 7.0f, cx + 10.5f, y0 + 0.8f, cz + 7.0f, SWATCH_CONCRETE, SWATCH_CONCRETE, 1);
+    const float nave_top = y0 + 7.6f;
+    const float ridge_y = nave_top + 3.0f;
+    float u0, v0, u1, v1;
+    stadium_swatch_uv(SWATCH_CHURCH_WALL, &u0, &v0, &u1, &v1);
 
-    // Main horizontal nave (wide along X so the side facade faces home plate cleanly)
-    const float nave_top = y0 + 8.2f;
+    // Stone foundation plinth under the cruciform church
     mb_box(
-        mb, cx - 9.8f, y0 + 0.8f, cz - 5.2f, cx + 9.8f, nave_top, cz + 5.2f, SWATCH_CHURCH_WALL, SWATCH_CHURCH_WALL, 1
-    );
-
-    // Cruciform transept arm projecting slightly toward +Z (toward the lake/field)
-    mb_box(
-        mb, cx - 4.4f, y0 + 0.8f, cz - 6.8f, cx + 4.4f, nave_top, cz + 6.8f, SWATCH_CHURCH_WALL, SWATCH_CHURCH_WALL, 1
-    );
-
-    // Crisp corner pilasters
-    mb_box(
-        mb, cx - 10.0f, y0 + 0.8f, cz + 4.9f, cx - 9.3f, nave_top + 0.1f, cz + 5.45f, SWATCH_CHURCH_TRIM,
-        SWATCH_CHURCH_TRIM, 1
+        mb, cx - 10.6f, y0 - 1.5f, cz - 5.1f, cx + 10.6f, y0 + 0.9f, cz + 5.1f, SWATCH_CHURCH_TRIM, SWATCH_CHURCH_TRIM,
+        1
     );
     mb_box(
-        mb, cx + 9.3f, y0 + 0.8f, cz + 4.9f, cx + 10.0f, nave_top + 0.1f, cz + 5.45f, SWATCH_CHURCH_TRIM,
-        SWATCH_CHURCH_TRIM, 1
+        mb, cx - 5.1f, y0 - 1.5f, cz - 9.4f, cx + 5.1f, y0 + 0.9f, cz + 9.4f, SWATCH_CHURCH_TRIM, SWATCH_CHURCH_TRIM, 1
     );
 
-    // Tall church windows along the front (+Z) facade
-    static const float WIN_X[4] = {-7.2f, -2.1f, 2.1f, 7.2f};
+    // Symmetrical white wooden cross arms (East-West nave + North-South transept)
+    mb_box(
+        mb, cx - 10.1f, y0 + 0.9f, cz - 4.6f, cx + 10.1f, nave_top, cz + 4.6f, SWATCH_CHURCH_WALL, SWATCH_CHURCH_WALL, 1
+    );
+    mb_box(
+        mb, cx - 4.6f, y0 + 0.9f, cz - 8.8f, cx + 4.6f, nave_top, cz + 8.8f, SWATCH_CHURCH_WALL, SWATCH_CHURCH_WALL, 1
+    );
+
+    // Neoclassical cornice band and corner pilasters
+    mb_box(
+        mb, cx - 10.4f, nave_top - 0.35f, cz - 4.85f, cx + 10.4f, nave_top + 0.10f, cz + 4.85f, SWATCH_CHURCH_TRIM,
+        SWATCH_CHURCH_TRIM, 0
+    );
+    mb_box(
+        mb, cx - 4.85f, nave_top - 0.35f, cz - 9.1f, cx + 4.85f, nave_top + 0.10f, cz + 9.1f, SWATCH_CHURCH_TRIM,
+        SWATCH_CHURCH_TRIM, 0
+    );
+
+    // Tall neoclassical multipane windows across the front (+Z) facades
+    static const float WIN_X[4] = {-7.4f, -2.0f, 2.0f, 7.4f};
     for (int i = 0; i < 4; i++) {
-        float wz = (fabsf(WIN_X[i]) < 4.0f) ? (cz + 6.82f) : (cz + 5.22f);
+        float wz = (fabsf(WIN_X[i]) < 4.0f) ? (cz + 8.84f) : (cz + 4.64f);
         mb_quad_swatch(
-            mb, (Vector3D){cx + WIN_X[i] - 0.85f, y0 + 6.4f, wz}, (Vector3D){cx + WIN_X[i] - 0.85f, y0 + 2.4f, wz},
-            (Vector3D){cx + WIN_X[i] + 0.85f, y0 + 2.4f, wz}, (Vector3D){cx + WIN_X[i] + 0.85f, y0 + 6.4f, wz},
+            mb, (Vector3D){cx + WIN_X[i] - 0.85f, y0 + 6.2f, wz}, (Vector3D){cx + WIN_X[i] - 0.85f, y0 + 2.3f, wz},
+            (Vector3D){cx + WIN_X[i] + 0.85f, y0 + 2.3f, wz}, (Vector3D){cx + WIN_X[i] + 0.85f, y0 + 6.2f, wz},
             SWATCH_CHURCH_WINDOW
         );
     }
 
-    // Pitched dark shingle roof over the main nave (triangular ridge along X)
-    const float ridge_y = nave_top + 3.8f;
-    Vector3D rl = {cx - 10.3f, ridge_y, cz};
-    Vector3D rr = {cx + 10.3f, ridge_y, cz};
-    Vector3D fl = {cx - 10.3f, nave_top - 0.2f, cz + 5.8f};
-    Vector3D fr = {cx + 10.3f, nave_top - 0.2f, cz + 5.8f};
-    Vector3D bl = {cx - 10.3f, nave_top - 0.2f, cz - 5.8f};
-    Vector3D br = {cx + 10.3f, nave_top - 0.2f, cz - 5.8f};
+    // Pitched dark tarred-shingle roofs over East-West nave arms
+    Vector3D rl = {cx - 10.6f, ridge_y, cz};
+    Vector3D rr = {cx + 10.6f, ridge_y, cz};
+    Vector3D fl = {cx - 10.6f, nave_top - 0.15f, cz + 5.15f};
+    Vector3D fr = {cx + 10.6f, nave_top - 0.15f, cz + 5.15f};
+    Vector3D bl = {cx - 10.6f, nave_top - 0.15f, cz - 5.15f};
+    Vector3D br = {cx + 10.6f, nave_top - 0.15f, cz - 5.15f};
     mb_quad_swatch(mb, rl, fl, fr, rr, SWATCH_CHURCH_ROOF);
     mb_quad_swatch(mb, rr, br, bl, rl, SWATCH_CHURCH_ROOF);
-    // Gable end triangles
-    float u0, v0, u1, v1;
-    stadium_swatch_uv(SWATCH_CHURCH_WALL, &u0, &v0, &u1, &v1);
     mb_tri(mb, rl, bl, fl, (u0 + u1) * 0.5f, v1, u0, v0, u1, v0);
     mb_tri(mb, rr, fr, br, (u0 + u1) * 0.5f, v1, u0, v0, u1, v0);
 
-    // Front gable over the transept
-    Vector3D t_ridge = {cx, ridge_y - 0.2f, cz + 7.2f};
-    Vector3D t_mid = {cx, ridge_y - 0.2f, cz};
-    Vector3D t_fl = {cx - 4.9f, nave_top - 0.2f, cz + 7.2f};
-    Vector3D t_fr = {cx + 4.9f, nave_top - 0.2f, cz + 7.2f};
-    Vector3D t_ml = {cx - 4.9f, nave_top - 0.2f, cz};
-    Vector3D t_mr = {cx + 4.9f, nave_top - 0.2f, cz};
-    mb_quad_swatch(mb, t_mid, t_ml, t_fl, t_ridge, SWATCH_CHURCH_ROOF);
-    mb_quad_swatch(mb, t_ridge, t_fr, t_mr, t_mid, SWATCH_CHURCH_ROOF);
-    mb_tri(mb, t_ridge, t_fl, t_fr, (u0 + u1) * 0.5f, v1, u0, v0, u1, v0);
+    // Pitched dark tarred-shingle roof over front/rear transept arms + classical white pediment facing the lake
+    Vector3D t_f = {cx, ridge_y, cz + 9.3f};
+    Vector3D t_b = {cx, ridge_y, cz - 9.3f};
+    Vector3D t_fl = {cx - 5.15f, nave_top - 0.15f, cz + 9.3f};
+    Vector3D t_fr = {cx + 5.15f, nave_top - 0.15f, cz + 9.3f};
+    Vector3D t_bl = {cx - 5.15f, nave_top - 0.15f, cz - 9.3f};
+    Vector3D t_br = {cx + 5.15f, nave_top - 0.15f, cz - 9.3f};
+    mb_quad_swatch(mb, t_b, t_bl, t_fl, t_f, SWATCH_CHURCH_ROOF);
+    mb_quad_swatch(mb, t_f, t_fr, t_br, t_b, SWATCH_CHURCH_ROOF);
+    mb_tri(mb, t_f, t_fl, t_fr, (u0 + u1) * 0.5f, v1, u0, v0, u1, v0);
 
-    // Stepped square bell tower rising proudly on the left-center end (classic Sotkamo silhouette!)
-    const float tx = cx - 4.8f;
-    const float tz = cz + 0.5f;
-    mb_box(
-        mb, tx - 3.3f, y0 + 0.8f, tz - 3.3f, tx + 3.3f, y0 + 13.8f, tz + 3.3f, SWATCH_CHURCH_ROOF, SWATCH_CHURCH_WALL, 1
-    );
-    mb_box(
-        mb, tx - 3.6f, y0 + 13.3f, tz - 3.6f, tx + 3.6f, y0 + 14.0f, tz + 3.6f, SWATCH_CHURCH_ROOF, SWATCH_CHURCH_TRIM,
-        0
-    );
-    // Upper belfry stage
-    mb_box(
-        mb, tx - 2.4f, y0 + 14.0f, tz - 2.4f, tx + 2.4f, y0 + 19.6f, tz + 2.4f, SWATCH_CHURCH_ROOF, SWATCH_CHURCH_WALL,
-        1
-    );
-    // Dark belfry louver window facing the field
-    mb_quad_swatch(
-        mb, (Vector3D){tx - 0.9f, y0 + 18.4f, tz + 2.44f}, (Vector3D){tx - 0.9f, y0 + 15.2f, tz + 2.44f},
-        (Vector3D){tx + 0.9f, y0 + 15.2f, tz + 2.44f}, (Vector3D){tx + 0.9f, y0 + 18.4f, tz + 2.44f}, SWATCH_CHURCH_TRIM
-    );
-    // Belfry cornice
-    mb_box(
-        mb, tx - 2.8f, y0 + 19.4f, tz - 2.8f, tx + 2.8f, y0 + 20.0f, tz + 2.8f, SWATCH_CHURCH_ROOF, SWATCH_CHURCH_TRIM,
-        0
-    );
+    // Central Engel-style round white wooden drum (pyörökeskus) + dark-shingle domed cupola + white lantern
+    const float drum_y0 = nave_top + 0.5f;
+    const float drum_y1 = drum_y0 + 4.4f;
+    mb_cylinder(mb, cx, drum_y0, drum_y1, cz, 5.45f, 5.45f, 12, 0.26f, SWATCH_CHURCH_WALL, 0);
+    // Classical drum cornice ring
+    mb_cylinder(mb, cx, drum_y1 - 0.35f, drum_y1 + 0.20f, cz, 5.85f, 5.85f, 12, 0.26f, SWATCH_CHURCH_TRIM, 1);
+    // Drum windows facing the lake/field
+    for (int i = -1; i <= 1; i++) {
+        float ang = 0.5f * (float)PI + (float)i * 0.48f;
+        float wx = cx + cosf(ang) * 5.48f;
+        float wz = cz + sinf(ang) * 5.48f;
+        float tx = -sinf(ang) * 0.65f;
+        float tz = cosf(ang) * 0.65f;
+        mb_quad_swatch(
+            mb, (Vector3D){wx - tx, drum_y0 + 3.4f, wz - tz}, (Vector3D){wx - tx, drum_y0 + 1.3f, wz - tz},
+            (Vector3D){wx + tx, drum_y0 + 1.3f, wz + tz}, (Vector3D){wx + tx, drum_y0 + 3.4f, wz + tz},
+            SWATCH_CHURCH_WINDOW
+        );
+    }
 
-    // Steep 8-sided tapered dark wooden-shingle spire
-    mb_cylinder(mb, tx, y0 + 20.0f, y0 + 32.4f, tz, 2.55f, 0.0f, 8, 0.39f, SWATCH_CHURCH_ROOF, 0);
+    // Graceful 3-stage dark tarred-shingle cupola dome (kupoli)
+    const float dome_y0 = drum_y1 + 0.15f;
+    mb_cylinder(mb, cx, dome_y0, dome_y0 + 2.3f, cz, 5.65f, 4.65f, 12, 0.26f, SWATCH_CHURCH_ROOF, 0);
+    mb_cylinder(mb, cx, dome_y0 + 2.3f, dome_y0 + 4.4f, cz, 4.65f, 2.85f, 12, 0.26f, SWATCH_CHURCH_ROOF, 0);
+    mb_cylinder(mb, cx, dome_y0 + 4.4f, dome_y0 + 5.6f, cz, 2.85f, 1.55f, 12, 0.26f, SWATCH_CHURCH_ROOF, 1);
 
-    // Crisp golden Latin cross on the spire tip
+    // White octagonal roof lantern (kattolyhty) + cupola cap + golden cross
+    const float lan_y0 = dome_y0 + 5.5f;
+    mb_cylinder(mb, cx, lan_y0, lan_y0 + 2.8f, cz, 1.50f, 1.45f, 8, 0.39f, SWATCH_CHURCH_WALL, 0);
+    mb_cylinder(mb, cx, lan_y0 + 2.8f, lan_y0 + 4.4f, cz, 1.75f, 0.0f, 8, 0.39f, SWATCH_CHURCH_ROOF, 0);
     mb_box(
-        mb, tx - 0.16f, y0 + 32.0f, tz - 0.16f, tx + 0.16f, y0 + 34.8f, tz + 0.16f, SWATCH_GOLD_FINIAL,
+        mb, cx - 0.16f, lan_y0 + 4.1f, cz - 0.16f, cx + 0.16f, lan_y0 + 7.2f, cz + 0.16f, SWATCH_GOLD_FINIAL,
         SWATCH_GOLD_FINIAL, 0
     );
     mb_box(
-        mb, tx - 0.95f, y0 + 33.6f, tz - 0.16f, tx + 0.95f, y0 + 33.95f, tz + 0.16f, SWATCH_GOLD_FINIAL,
+        mb, cx - 1.05f, lan_y0 + 5.8f, cz - 0.16f, cx + 1.05f, lan_y0 + 6.18f, cz + 0.16f, SWATCH_GOLD_FINIAL,
+        SWATCH_GOLD_FINIAL, 0
+    );
+
+    // Detached Ostrobothnian wooden kellotapuli (bell tower) standing beside the church
+    const float tx = cx - 15.8f;
+    const float tz = cz + 3.5f;
+    mb_box(
+        mb, tx - 3.6f, y0 - 1.5f, tz - 3.6f, tx + 3.6f, y0 + 0.8f, tz + 3.6f, SWATCH_CHURCH_TRIM, SWATCH_CHURCH_TRIM, 1
+    );
+    // Lower white timber stage + dark shingle skirt eaves
+    mb_box(
+        mb, tx - 3.2f, y0 + 0.8f, tz - 3.2f, tx + 3.2f, y0 + 8.0f, tz + 3.2f, SWATCH_CHURCH_ROOF, SWATCH_CHURCH_WALL, 1
+    );
+    mb_cylinder(mb, tx, y0 + 7.6f, y0 + 9.2f, tz, 4.65f, 3.20f, 4, 0.7854f, SWATCH_CHURCH_ROOF, 1);
+    // Upper white belfry stage with dark louver opening facing the lake/field
+    mb_box(
+        mb, tx - 2.35f, y0 + 9.0f, tz - 2.35f, tx + 2.35f, y0 + 14.2f, tz + 2.35f, SWATCH_CHURCH_ROOF,
+        SWATCH_CHURCH_WALL, 1
+    );
+    mb_quad_swatch(
+        mb, (Vector3D){tx - 0.90f, y0 + 13.0f, tz + 2.39f}, (Vector3D){tx - 0.90f, y0 + 10.2f, tz + 2.39f},
+        (Vector3D){tx + 0.90f, y0 + 10.2f, tz + 2.39f}, (Vector3D){tx + 0.90f, y0 + 13.0f, tz + 2.39f},
+        SWATCH_CHURCH_ROOF
+    );
+    mb_box(
+        mb, tx - 2.75f, y0 + 14.0f, tz - 2.75f, tx + 2.75f, y0 + 14.55f, tz + 2.75f, SWATCH_CHURCH_ROOF,
+        SWATCH_CHURCH_TRIM, 0
+    );
+    // Stepped dark-shingle tapuli cupola + golden cross finial
+    mb_cylinder(mb, tx, y0 + 14.5f, y0 + 16.9f, tz, 2.75f, 1.85f, 8, 0.39f, SWATCH_CHURCH_ROOF, 0);
+    mb_cylinder(mb, tx, y0 + 16.9f, y0 + 20.8f, tz, 1.85f, 0.0f, 8, 0.39f, SWATCH_CHURCH_ROOF, 0);
+    mb_box(
+        mb, tx - 0.13f, y0 + 20.5f, tz - 0.13f, tx + 0.13f, y0 + 22.8f, tz + 0.13f, SWATCH_GOLD_FINIAL,
+        SWATCH_GOLD_FINIAL, 0
+    );
+    mb_box(
+        mb, tx - 0.72f, y0 + 21.7f, tz - 0.13f, tx + 0.72f, y0 + 22.0f, tz + 0.13f, SWATCH_GOLD_FINIAL,
         SWATCH_GOLD_FINIAL, 0
     );
 }
@@ -1121,6 +1201,32 @@ static void cb_box(
     cb_push_tri(cb, p111, p100, p110, col, seed, part, alleg, role);
 }
 
+static void cb_cylinder(
+    CrowdBuilder* cb, Vector3D origin, float cos_y, float sin_y, float lcx, float ly0, float ly1, float lcz, float rx0,
+    float rz0, float rx1, float rz1, int sides, const float col[3], float seed, float part, float alleg, float role,
+    int cap_top
+)
+{
+    Vector3D top_c = rot_y_pt(origin, lcx, ly1, lcz, cos_y, sin_y);
+    for (int i = 0; i < sides; i++) {
+        float a0 = (2.0f * (float)PI * (float)i) / (float)sides;
+        float a1 = (2.0f * (float)PI * (float)(i + 1)) / (float)sides;
+        Vector3D b0 = rot_y_pt(origin, lcx + cosf(a1) * rx0, ly0, lcz + sinf(a1) * rz0, cos_y, sin_y);
+        Vector3D b1 = rot_y_pt(origin, lcx + cosf(a0) * rx0, ly0, lcz + sinf(a0) * rz0, cos_y, sin_y);
+        if (rx1 <= 1e-4f && rz1 <= 1e-4f) {
+            cb_push_tri(cb, top_c, b0, b1, col, seed, part, alleg, role);
+        } else {
+            Vector3D t0 = rot_y_pt(origin, lcx + cosf(a1) * rx1, ly1, lcz + sinf(a1) * rz1, cos_y, sin_y);
+            Vector3D t1 = rot_y_pt(origin, lcx + cosf(a0) * rx1, ly1, lcz + sinf(a0) * rz1, cos_y, sin_y);
+            cb_push_tri(cb, t0, b0, b1, col, seed, part, alleg, role);
+            cb_push_tri(cb, t0, b1, t1, col, seed, part, alleg, role);
+            if (cap_top) {
+                cb_push_tri(cb, top_c, t0, t1, col, seed, part, alleg, role);
+            }
+        }
+    }
+}
+
 int stadium_build_crowd_vertices(
     const StadiumSeat* seats, int seat_count, RenderCrowdVertex** out_verts, int* out_vertex_count
 )
@@ -1143,6 +1249,12 @@ int stadium_build_crowd_vertices(
         {0.88f, 0.70f, 0.58f},
         {0.95f, 0.81f, 0.70f},
     };
+    static const float HAIR_TONES[4][3] = {
+        {0.74f, 0.62f, 0.40f}, // Nordic blond
+        {0.46f, 0.34f, 0.22f}, // warm brown
+        {0.24f, 0.22f, 0.20f}, // dark brown
+        {0.78f, 0.77f, 0.74f}, // silver-grey
+    };
     static const float PANTS[3][3] = {
         {0.18f, 0.24f, 0.36f},
         {0.24f, 0.24f, 0.26f},
@@ -1161,40 +1273,46 @@ int stadium_build_crowd_vertices(
         int variant = (int)(s->seed * 997.0f);
         const float* casual_col = CASUAL_SHIRTS[variant % 6];
         const float* skin_col = SKIN_TONES[(variant / 6) % 3];
+        const float* hair_col = HAIR_TONES[(variant / 11) % 4];
         const float* pants_col = PANTS[(variant / 18) % 3];
-        float height_var = 1.10f + (s->seed - 0.5f) * 0.16f;
+        float hv = 1.10f + (s->seed - 0.5f) * 0.16f;
 
-        // Seated legs / lower body (anchored to bench: part = 0.0)
+        // Seated legs / lower body anchored to bench (part = 0.0)
         cb_box(
-            &cb, s->position, c, sn, -0.39f, 0.0f, -0.35f, 0.39f, 0.48f * height_var, 0.26f, pants_col, s->seed, 0.0f,
-            alleg, 0.0f
+            &cb, s->position, c, sn, -0.37f, 0.0f, -0.33f, 0.37f, 0.46f * hv, 0.24f, pants_col, s->seed, 0.0f, alleg,
+            0.0f
         );
-        // Torso (sways & stands on excitement: part = 0.5, wears club or casual colour)
-        cb_box(
-            &cb, s->position, c, sn, -0.44f, 0.46f * height_var, -0.24f, 0.44f, 1.24f * height_var, 0.24f, casual_col,
-            s->seed, 0.5f, alleg, shirt_role
+        // Rounded wooden-peg torso (tapered 6-sided silhouette harmonizing with the 2013 Blender players)
+        cb_cylinder(
+            &cb, s->position, c, sn, 0.0f, 0.44f * hv, 1.18f * hv, 0.0f, 0.36f, 0.24f, 0.43f, 0.26f, 6, casual_col,
+            s->seed, 0.5f, alleg, shirt_role, 1
         );
-        // Head (part = 0.5)
-        cb_box(
-            &cb, s->position, c, sn, -0.27f, 1.26f * height_var, -0.24f, 0.27f, 1.72f * height_var, 0.24f, skin_col,
-            s->seed, 0.5f, alleg, 0.0f
+        // Rounded head (two-band tapered 6-gon)
+        cb_cylinder(
+            &cb, s->position, c, sn, 0.0f, 1.20f * hv, 1.56f * hv, 0.0f, 0.22f, 0.21f, 0.25f, 0.24f, 6, skin_col,
+            s->seed, 0.5f, alleg, 0.0f, 0
         );
-        // Club cap on ~50% of spectators
+        cb_cylinder(
+            &cb, s->position, c, sn, 0.0f, 1.56f * hv, 1.72f * hv, 0.0f, 0.25f, 0.24f, 0.14f, 0.13f, 6,
+            ((variant & 1) == 0) ? casual_col : hair_col, s->seed, 0.5f, alleg,
+            ((variant & 1) == 0 && shirt_role > 0.5f) ? shirt_role : 0.0f, 1
+        );
+        // Summer cap visor brim on ~50% of spectators
         if ((variant & 1) == 0) {
             float cap_role = (shirt_role > 0.5f) ? shirt_role : 0.0f;
             cb_box(
-                &cb, s->position, c, sn, -0.29f, 1.66f * height_var, -0.32f, 0.29f, 1.85f * height_var, 0.26f,
-                casual_col, s->seed, 0.5f, alleg, cap_role
+                &cb, s->position, c, sn, -0.22f, 1.56f * hv, -0.37f, 0.22f, 1.62f * hv, -0.16f, casual_col, s->seed,
+                0.5f, alleg, cap_role
             );
         }
-        // Left arm (part = 1.0) and Right arm (part = 2.0) — clap during taputus & shoot up on runs!
-        cb_box(
-            &cb, s->position, c, sn, -0.64f, 0.56f * height_var, -0.17f, -0.45f, 1.18f * height_var, 0.17f, casual_col,
-            s->seed, 1.0f, alleg, shirt_role
+        // Rounded left arm (part = 1.0) and right arm (part = 2.0) — clap during taputus & shoot up on runs!
+        cb_cylinder(
+            &cb, s->position, c, sn, -0.49f, 0.56f * hv, 1.14f * hv, 0.0f, 0.11f, 0.11f, 0.12f, 0.12f, 5, casual_col,
+            s->seed, 1.0f, alleg, shirt_role, 1
         );
-        cb_box(
-            &cb, s->position, c, sn, 0.45f, 0.56f * height_var, -0.17f, 0.64f, 1.18f * height_var, 0.17f, casual_col,
-            s->seed, 2.0f, alleg, shirt_role
+        cb_cylinder(
+            &cb, s->position, c, sn, 0.49f, 0.56f * hv, 1.14f * hv, 0.0f, 0.11f, 0.11f, 0.12f, 0.12f, 5, casual_col,
+            s->seed, 2.0f, alleg, shirt_role, 1
         );
     }
 

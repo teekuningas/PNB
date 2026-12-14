@@ -76,7 +76,7 @@ int stadium_layout_clear_view(Vector3D eye, Vector3D target)
          STADIUM_WING_MIN_Z},
         {STADIUM_FLAGPOLE_X - 0.8f, STADIUM_FLAGPOLE_X + 0.8f, 0.0f, STADIUM_FLAGPOLE_HEIGHT + 0.5f,
          STADIUM_FLAGPOLE_Z - 0.8f, STADIUM_FLAGPOLE_Z + 0.8f},
-        {STADIUM_CHURCH_X - 14.0f, STADIUM_CHURCH_X + 14.0f, 0.0f, 37.0f, STADIUM_CHURCH_Z - 14.0f,
+        {STADIUM_CHURCH_X - 20.0f, STADIUM_CHURCH_X + 14.0f, 0.0f, 37.0f, STADIUM_CHURCH_Z - 14.0f,
          STADIUM_CHURCH_Z + 14.0f},
     };
     const int n_vis = (int)(sizeof(VISUAL_BOXES) / sizeof(VISUAL_BOXES[0]));
@@ -296,9 +296,9 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
         );
     }
 
-    // 4. Dry far-shore grove framing the wooden parish church (z <= STADIUM_LAKE_MIN_Z - 9).
+    // 4. Dry far-shore grove framing the Alajärvi-inspired church & detached kellotapuli (z <= STADIUM_LAKE_MIN_Z - 9).
     static const float CHURCH_TREES[][4] = {
-        {16.0f, -206.0f, 1.32f, 1.0f}, {31.0f, -211.0f, 1.48f, 0.0f},  {69.0f, -209.0f, 1.44f, 0.0f},
+        {14.0f, -206.0f, 1.32f, 1.0f}, {25.0f, -211.0f, 1.48f, 0.0f},  {69.0f, -209.0f, 1.44f, 0.0f},
         {84.0f, -206.0f, 1.28f, 1.0f}, {103.0f, -210.0f, 1.52f, 0.0f},
     };
     const int n_ct = (int)(sizeof(CHURCH_TREES) / sizeof(CHURCH_TREES[0]));
