@@ -40,10 +40,8 @@ static int kit_color_eq(KitColor a, KitColor b)
 
 static int scoreboard_data_eq(const StadiumScoreboardData* a, const StadiumScoreboardData* b)
 {
-    return a->runs[0] == b->runs[0] && a->runs[1] == b->runs[1] && a->phase.kind == b->phase.kind &&
-           a->phase.inning == b->phase.inning && a->phase.contest_round == b->phase.contest_round &&
-           a->lang == b->lang && kit_color_eq(a->team_primary[0], b->team_primary[0]) &&
-           kit_color_eq(a->team_primary[1], b->team_primary[1]);
+    return a->runs[0] == b->runs[0] && a->runs[1] == b->runs[1] && a->lang == b->lang &&
+           kit_color_eq(a->team_primary[0], b->team_primary[0]) && kit_color_eq(a->team_primary[1], b->team_primary[1]);
 }
 
 static void refresh_scoreboard_texture(Stadium* stadium, const StadiumScoreboardData* data)

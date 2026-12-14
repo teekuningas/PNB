@@ -219,7 +219,6 @@ int test_stadium_procedural_textures_and_scoreboard(void)
 
     StadiumScoreboardData data = {
         .runs = {0, 0},
-        .phase = {.kind = MATCH_PHASE_FIRST_PERIOD, .inning = 1},
         .lang = LANG_FI,
         .team_primary = {{240, 226, 34}, {22, 72, 154}},
         .team_accent = {{22, 72, 154}, {248, 248, 248}},

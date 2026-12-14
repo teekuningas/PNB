@@ -467,7 +467,7 @@ void stadium_tex_draw_scoreboard(unsigned char* rgba, int width, int height, con
     // Painted parchment-trimmed header band and soft wooden divider.
     int header_h = (height * 28) / 128;
     sb_fill_rect(rgba, width, height, 6, 6, width - 12, header_h, 36.0f, 64.0f, 38.0f);
-    sb_fill_rect(rgba, width, height, width / 2 - 1, header_h + 10, 2, height - header_h - 32, 74.0f, 96.0f, 72.0f);
+    sb_fill_rect(rgba, width, height, width / 2 - 1, header_h + 10, 2, height - header_h - 20, 74.0f, 96.0f, 72.0f);
 
     // Team colour strips under the header matching each club's kit.
     int strip_y = header_h + 8;
@@ -488,7 +488,7 @@ void stadium_tex_draw_scoreboard(unsigned char* rgba, int width, int height, con
     sb_draw_text_centered(rgba, width, height, home_lbl, width / 4, hdr_y, hdr_scale, 244.0f, 244.0f, 234.0f);
     sb_draw_text_centered(rgba, width, height, away_lbl, (3 * width) / 4, hdr_y, hdr_scale, 244.0f, 244.0f, 234.0f);
 
-    // Large glowing warm amber-gold score digits (like Saarikenttä's iconic scoreboard!).
+    // Minimal classic Finnish tulostaulu: just KOTI / VIERAS and the two large golden score numbers.
     char s0[12];
     char s1[12];
     int r0 = (data->runs[0] < 0) ? 0 : (data->runs[0] > 99 ? 99 : data->runs[0]);
@@ -496,28 +496,10 @@ void stadium_tex_draw_scoreboard(unsigned char* rgba, int width, int height, con
     snprintf(s0, sizeof(s0), "%d", r0);
     snprintf(s1, sizeof(s1), "%d", r1);
 
-    int digit_scale = (width >= 240) ? 7 : 3;
-    int digit_y = strip_y + strip_h + 10;
+    int digit_scale = (width >= 240) ? 8 : 4;
+    int body_top = strip_y + strip_h;
+    int body_bot = height - 6;
+    int digit_y = body_top + (body_bot - body_top - 7 * digit_scale) / 2;
     sb_draw_text_centered(rgba, width, height, s0, width / 4, digit_y, digit_scale, 255.0f, 214.0f, 74.0f);
     sb_draw_text_centered(rgba, width, height, s1, (3 * width) / 4, digit_y, digit_scale, 255.0f, 214.0f, 74.0f);
-
-    // Bottom status bar: compact period & inning label.
-    char phase_buf[16];
-    switch (data->phase.kind) {
-    case MATCH_PHASE_FIRST_PERIOD:
-        snprintf(phase_buf, sizeof(phase_buf), (data->lang == LANG_EN) ? "P1 - %d" : "1J - %d", data->phase.inning);
-        break;
-    case MATCH_PHASE_SECOND_PERIOD:
-        snprintf(phase_buf, sizeof(phase_buf), (data->lang == LANG_EN) ? "P2 - %d" : "2J - %d", data->phase.inning);
-        break;
-    case MATCH_PHASE_SUPER_INNING:
-        snprintf(phase_buf, sizeof(phase_buf), (data->lang == LANG_EN) ? "SUPER" : "SUPER");
-        break;
-    case MATCH_PHASE_HOMERUN_CONTEST:
-        snprintf(phase_buf, sizeof(phase_buf), (data->lang == LANG_EN) ? "CONTEST" : "KOTARI");
-        break;
-    }
-    int foot_scale = (width >= 200) ? 2 : 1;
-    int foot_y = height - 8 - 7 * foot_scale;
-    sb_draw_text_centered(rgba, width, height, phase_buf, width / 2, foot_y, foot_scale, 183.0f, 237.0f, 82.0f);
 }

@@ -431,7 +431,6 @@ void draw_game_screen(
     StadiumDrawParams stadium_params;
     stadium_params.scoreboard.runs[0] = figures.runs[0];
     stadium_params.scoreboard.runs[1] = figures.runs[1];
-    stadium_params.scoreboard.phase = figures.phase;
     stadium_params.scoreboard.lang = i18n_get_language();
     stadium_params.scoreboard.team_primary[0] = k0.jersey;
     stadium_params.scoreboard.team_accent[0] = (k0.pattern != KIT_PATTERN_SOLID) ? k0.jersey_stripe : k0.sleeves;

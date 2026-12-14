@@ -6,7 +6,6 @@
 // 8x8 low-poly material palette atlas, fluttering flags, and the live far-end scoreboard.
 
 #include "i18n.h"
-#include "rules_pure/match_phase.h"
 #include "team_data.h"
 
 #define STADIUM_PALETTE_GRID 8
@@ -52,7 +51,6 @@ typedef enum {
 
 typedef struct {
     int runs[2];
-    MatchPhase phase;
     Language lang;
     KitColor team_primary[2];
     KitColor team_accent[2];
