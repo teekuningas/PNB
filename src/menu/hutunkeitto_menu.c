@@ -251,7 +251,8 @@ static void draw_hutunkeitto_toss_3d(
     render_clear_depth();
     begin_3d_render(rs);
     render_set_3d_camera((Vector3D){0.0f, 2.3f, 0.0f}, (Vector3D){0.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, -1.0f});
-    render_set_3d_light((Vector3D){LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z});
+    const SceneLight light = scene_light_summer_evening();
+    render_set_scene_light(&light);
 
     RenderMesh bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
     RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");

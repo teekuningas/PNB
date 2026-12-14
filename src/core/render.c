@@ -72,9 +72,14 @@ void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up)
     (void)up;
 }
 
-void render_set_3d_light(Vector3D world_pos)
+void render_set_scene_light(const SceneLight* light)
 {
-    (void)world_pos;
+    (void)light;
+}
+
+void render_draw_sky_dome(float time_seconds)
+{
+    (void)time_seconds;
 }
 
 void render_set_depth_write(int enabled)
@@ -233,22 +238,54 @@ typedef struct {
 typedef enum {
     PASS_NONE = 0,
     PASS_3D = 1,
-    PASS_2D = 2,
+    PASS_SKY = 2,
+    PASS_SHADOW = 3,
+    PASS_2D = 4,
 } RenderPass;
 
 typedef struct {
     int initialized;
+    int has_stencil;
 
-    // 3D shader program and uniform locations
+    // 3D lit/unlit shader program and uniform locations
     GLuint prog_3d;
     GLint u3d_mvp;
     GLint u3d_model;
     GLint u3d_normal_mat;
-    GLint u3d_light_pos;
+    GLint u3d_camera_pos;
+    GLint u3d_sun_dir;
+    GLint u3d_sun_color;
+    GLint u3d_sky_ambient;
+    GLint u3d_ground_ambient;
+    GLint u3d_sky_horizon;
+    GLint u3d_sun_glow;
+    GLint u3d_haze_params; // (start, end, max, mix)
     GLint u3d_lit;
     GLint u3d_use_tex;
     GLint u3d_color;
     GLint u3d_tex;
+
+    // Procedural sky dome shader program and uniform locations
+    GLuint prog_sky;
+    GLint usky_cam_right;
+    GLint usky_cam_up;
+    GLint usky_cam_forward;
+    GLint usky_tan_half_fov;
+    GLint usky_sun_dir;
+    GLint usky_zenith;
+    GLint usky_horizon;
+    GLint usky_sun_glow;
+    GLint usky_time;
+
+    // Planar shadow projection shader program and uniform locations
+    GLuint prog_shadow;
+    GLint ush_view_proj;
+    GLint ush_model;
+    GLint ush_sun_dir;
+    GLint ush_shadow_y;
+    GLint ush_camera_pos;
+    GLint ush_shadow_color;
+    GLint ush_haze_params; // (start, end, max)
 
     // 2D shader program and uniform locations
     GLuint prog_2d;
@@ -258,20 +295,29 @@ typedef struct {
 
     // Shared GPU helpers
     GLuint white_texture;
+    GLuint sky_vbo;
     GLuint batch_vbo;
     GLuint batch_ibo;
 
     // 3D mesh VBO table (1-based RenderMesh handle -> meshes[handle - 1])
     MeshSlot meshes[MAX_RENDER_MESHES];
 
-    // Cached matrices & light
+    // Cached matrices, camera basis, & single scene light
     Mat4 proj_3d;
     Mat4 view_3d;
     Mat4 view_proj_3d;
     Mat4 proj_2d;
     float effective_aspect;
     int proj_2d_dirty;
-    Vector3D light_pos;
+    Vector3D camera_pos;
+    Vector3D cam_right;
+    Vector3D cam_up;
+    Vector3D cam_forward;
+    SceneLight light;
+    int light_dirty_3d;
+    int light_dirty_shadow;
+    int camera_dirty_3d;
+    int camera_dirty_shadow;
 
     // Cached GL state (avoids redundant driver calls)
     RenderPass active_pass;
@@ -299,30 +345,167 @@ static const char* VERT_3D_SRC = VERT_SHADER_HEADER "attribute vec3 a_pos;\n"
                                                     "uniform mat4 u_mvp;\n"
                                                     "uniform mat4 u_model;\n"
                                                     "uniform mat3 u_normal_mat;\n"
-                                                    "uniform vec3 u_light_pos;\n"
-                                                    "uniform float u_lit;\n"
                                                     "varying PNB_VARYING_PREC vec2 v_uv;\n"
-                                                    "varying PNB_VARYING_PREC float v_light;\n"
+                                                    "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                                                    "varying PNB_VARYING_PREC vec3 v_normal;\n"
                                                     "void main() {\n"
                                                     "    gl_Position = u_mvp * vec4(a_pos, 1.0);\n"
                                                     "    v_uv = a_uv;\n"
-                                                    "    vec3 world_pos = (u_model * vec4(a_pos, 1.0)).xyz;\n"
-                                                    "    vec3 n = u_normal_mat * a_normal;\n"
-                                                    "    vec3 l = normalize(u_light_pos - world_pos);\n"
-                                                    "    float ndotl = max(dot(n, l), 0.0);\n"
-                                                    "    float shade = clamp(0.32 + 0.8 * ndotl, 0.0, 1.0);\n"
-                                                    "    v_light = mix(1.0, shade, u_lit);\n"
+                                                    "    v_world_pos = (u_model * vec4(a_pos, 1.0)).xyz;\n"
+                                                    "    v_normal = u_normal_mat * a_normal;\n"
                                                     "}\n";
 
 static const char* FRAG_3D_SRC =
     FRAG_SHADER_HEADER "uniform sampler2D u_tex;\n"
                        "uniform vec4 u_color;\n"
                        "uniform float u_use_tex;\n"
+                       "uniform float u_lit;\n"
+                       "uniform vec3 u_camera_pos;\n"
+                       "uniform vec3 u_sun_dir;\n"
+                       "uniform vec3 u_sun_color;\n"
+                       "uniform vec3 u_sky_ambient;\n"
+                       "uniform vec3 u_ground_ambient;\n"
+                       "uniform vec3 u_sky_horizon;\n"
+                       "uniform vec3 u_sun_glow;\n"
+                       "uniform vec4 u_haze_params;\n"
                        "varying PNB_VARYING_PREC vec2 v_uv;\n"
-                       "varying PNB_VARYING_PREC float v_light;\n"
+                       "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                       "varying PNB_VARYING_PREC vec3 v_normal;\n"
                        "void main() {\n"
                        "    vec4 texel = mix(vec4(1.0), texture2D(u_tex, v_uv), u_use_tex);\n"
-                       "    gl_FragColor = vec4(texel.rgb * u_color.rgb * v_light, texel.a * u_color.a);\n"
+                       "    vec3 n = normalize(v_normal);\n"
+                       "    float ndotl = max(dot(n, u_sun_dir), 0.0);\n"
+                       "    vec3 ambient = mix(u_ground_ambient, u_sky_ambient, n.y * 0.5 + 0.5);\n"
+                       "    vec3 light = ambient + u_sun_color * ndotl;\n"
+                       "    vec3 base = texel.rgb * u_color.rgb;\n"
+                       "    vec3 shaded = base * mix(vec3(1.0), light, u_lit);\n"
+                       "    vec3 over = max(shaded - vec3(0.85), vec3(0.0));\n"
+                       "    shaded = min(shaded, vec3(0.85)) + over / (vec3(1.0) + over * 3.0);\n"
+                       "    vec3 to_frag = v_world_pos - u_camera_pos;\n"
+                       "    float dist = length(to_frag);\n"
+                       "    float haze_span = max(u_haze_params.y - u_haze_params.x, 1.0);\n"
+                       "    float ht = clamp((dist - u_haze_params.x) / haze_span, 0.0, 1.0);\n"
+                       "    ht = ht * ht * (3.0 - 2.0 * ht) * u_haze_params.z * u_haze_params.w;\n"
+                       "    vec2 vxz = to_frag.xz;\n"
+                       "    float vxz_len = max(length(vxz), 0.0001);\n"
+                       "    vec2 sxz = u_sun_dir.xz;\n"
+                       "    float sxz_len = max(length(sxz), 0.0001);\n"
+                       "    float sun_az = max(dot(vxz / vxz_len, sxz / sxz_len), 0.0);\n"
+                       "    float sun_az3 = sun_az * sun_az * sun_az;\n"
+                       "    vec3 haze_col = u_sky_horizon + u_sun_glow * (0.18 * sun_az3);\n"
+                       "    shaded = mix(shaded, haze_col, ht);\n"
+                       "    gl_FragColor = vec4(shaded, texel.a * u_color.a);\n"
+                       "}\n";
+
+static const char* VERT_SKY_SRC =
+    VERT_SHADER_HEADER "attribute vec2 a_pos;\n"
+                       "uniform vec3 u_cam_right;\n"
+                       "uniform vec3 u_cam_up;\n"
+                       "uniform vec3 u_cam_forward;\n"
+                       "uniform vec2 u_tan_half_fov;\n"
+                       "varying PNB_VARYING_PREC vec3 v_ray_dir;\n"
+                       "void main() {\n"
+                       "    gl_Position = vec4(a_pos, 1.0, 1.0);\n"
+                       "    v_ray_dir = u_cam_forward + a_pos.x * u_tan_half_fov.x * u_cam_right +\n"
+                       "                a_pos.y * u_tan_half_fov.y * u_cam_up;\n"
+                       "}\n";
+
+static const char* FRAG_SKY_SRC =
+    FRAG_SHADER_HEADER "uniform vec3 u_sun_dir;\n"
+                       "uniform vec3 u_sky_zenith;\n"
+                       "uniform vec3 u_sky_horizon;\n"
+                       "uniform vec3 u_sun_glow;\n"
+                       "uniform float u_sky_time;\n"
+                       "varying PNB_VARYING_PREC vec3 v_ray_dir;\n"
+                       "float hash21(vec2 p) {\n"
+                       "    p = mod(p, 64.0);\n"
+                       "    vec3 p3 = fract(vec3(p.xyx) * 0.1031);\n"
+                       "    p3 += dot(p3, p3.yzx + 33.33);\n"
+                       "    return fract((p3.x + p3.y) * p3.z);\n"
+                       "}\n"
+                       "float vnoise(vec2 p) {\n"
+                       "    vec2 i = floor(p);\n"
+                       "    vec2 f = fract(p);\n"
+                       "    vec2 u = f * f * (3.0 - 2.0 * f);\n"
+                       "    float a = hash21(i);\n"
+                       "    float b = hash21(i + vec2(1.0, 0.0));\n"
+                       "    float c = hash21(i + vec2(0.0, 1.0));\n"
+                       "    float d = hash21(i + vec2(1.0, 1.0));\n"
+                       "    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);\n"
+                       "}\n"
+                       "float cloud_fbm(vec2 p) {\n"
+                       "    float v = 0.0;\n"
+                       "    float amp = 0.52;\n"
+                       "    mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);\n"
+                       "    for (int i = 0; i < 4; i++) {\n"
+                       "        v += amp * vnoise(p);\n"
+                       "        p = rot * p * 2.03 + vec2(7.3, 13.1);\n"
+                       "        amp *= 0.5;\n"
+                       "    }\n"
+                       "    return v;\n"
+                       "}\n"
+                       "void main() {\n"
+                       "    vec3 d = normalize(v_ray_dir);\n"
+                       "    float h = clamp(d.y, 0.0, 1.0);\n"
+                       "    float grad = pow(max(h, 0.0001), 0.48);\n"
+                       "    vec3 mid_sky = mix(u_sky_horizon, u_sky_zenith, 0.42) + vec3(-0.04, 0.05, 0.11);\n"
+                       "    vec3 low_band = mix(u_sky_horizon, mid_sky, smoothstep(0.0, 0.24, h));\n"
+                       "    vec3 sky = mix(low_band, u_sky_zenith, smoothstep(0.14, 0.85, grad));\n"
+                       "    float sun_dot = max(dot(d, u_sun_dir), 0.0);\n"
+                       "    vec2 dxz = d.xz;\n"
+                       "    float dxz_len = max(length(dxz), 0.0001);\n"
+                       "    vec2 sxz = u_sun_dir.xz;\n"
+                       "    float sxz_len = max(length(sxz), 0.0001);\n"
+                       "    float sun_az = max(dot(dxz / dxz_len, sxz / sxz_len), 0.0);\n"
+                       "    float sun_az3 = sun_az * sun_az * sun_az;\n"
+                       "    float horiz_band = (1.0 - grad) * (1.0 - grad * 0.35);\n"
+                       "    sky += u_sun_glow * (0.20 * sun_az3 * horiz_band);\n"
+                       "    float halo = pow(max(sun_dot, 0.0001), 20.0);\n"
+                       "    float disc = smoothstep(0.9982, 0.9992, sun_dot);\n"
+                       "    sky += u_sun_glow * (0.45 * halo) + vec3(1.0, 0.97, 0.88) * (0.95 * disc);\n"
+                       "    float cloud_mask = smoothstep(0.03, 0.16, h);\n"
+                       "    if (cloud_mask > 0.001) {\n"
+                       "        vec2 cuv = d.xz / (h + 0.22) * 0.95 + vec2(0.007, 0.003) * u_sky_time;\n"
+                       "        float c0 = cloud_fbm(cuv);\n"
+                       "        float c1 = cloud_fbm(cuv + (sxz / sxz_len) * 0.14);\n"
+                       "        float puff = smoothstep(0.49, 0.68, c0) * cloud_mask;\n"
+                       "        float shade = clamp((c0 - c1) * 3.0 + 0.60, 0.0, 1.0);\n"
+                       "        vec3 cloud_dark = mix(u_sky_zenith, u_sky_horizon, 0.50);\n"
+                       "        vec3 cloud_lit = vec3(1.0, 0.98, 0.92) + u_sun_glow * (0.22 * sun_dot * sun_dot);\n"
+                       "        vec3 cloud_col = mix(cloud_dark, cloud_lit, shade);\n"
+                       "        sky = mix(sky, cloud_col, puff * 0.84);\n"
+                       "    }\n"
+                       "    float below = smoothstep(0.0, -0.08, d.y);\n"
+                       "    sky = mix(sky, u_sky_horizon * 0.88, below);\n"
+                       "    gl_FragColor = vec4(min(sky, vec3(1.0)), 1.0);\n"
+                       "}\n";
+
+static const char* VERT_SHADOW_SRC = VERT_SHADER_HEADER "attribute vec3 a_pos;\n"
+                                                        "uniform mat4 u_view_proj;\n"
+                                                        "uniform mat4 u_model;\n"
+                                                        "uniform vec3 u_sun_dir;\n"
+                                                        "uniform float u_shadow_y;\n"
+                                                        "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                                                        "void main() {\n"
+                                                        "    vec3 wp = (u_model * vec4(a_pos, 1.0)).xyz;\n"
+                                                        "    float h = max(wp.y - u_shadow_y, 0.0);\n"
+                                                        "    float sy = max(u_sun_dir.y, 0.05);\n"
+                                                        "    vec2 xz = wp.xz - (u_sun_dir.xz / sy) * h;\n"
+                                                        "    v_world_pos = vec3(xz.x, u_shadow_y, xz.y);\n"
+                                                        "    gl_Position = u_view_proj * vec4(v_world_pos, 1.0);\n"
+                                                        "}\n";
+
+static const char* FRAG_SHADOW_SRC =
+    FRAG_SHADER_HEADER "uniform vec3 u_camera_pos;\n"
+                       "uniform vec4 u_shadow_color;\n"
+                       "uniform vec3 u_haze_params;\n"
+                       "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                       "void main() {\n"
+                       "    float dist = length(v_world_pos - u_camera_pos);\n"
+                       "    float haze_span = max(u_haze_params.y - u_haze_params.x, 1.0);\n"
+                       "    float ht = clamp((dist - u_haze_params.x) / haze_span, 0.0, 1.0);\n"
+                       "    ht = ht * ht * (3.0 - 2.0 * ht) * u_haze_params.z;\n"
+                       "    gl_FragColor = vec4(u_shadow_color.rgb, u_shadow_color.a * (1.0 - ht));\n"
                        "}\n";
 
 static const char* VERT_2D_SRC = VERT_SHADER_HEADER "attribute vec2 a_pos;\n"
@@ -363,7 +546,7 @@ static GLuint compile_shader(GLenum type, const char* source, const char* label)
     return shader;
 }
 
-static GLuint link_program(const char* vert_src, const char* frag_src, const char* label, int bind_normal)
+static GLuint link_program(const char* vert_src, const char* frag_src, const char* label, int bind_uv, int bind_normal)
 {
     GLuint vs = compile_shader(GL_VERTEX_SHADER, vert_src, label);
     if (vs == 0) return 0;
@@ -384,7 +567,9 @@ static GLuint link_program(const char* vert_src, const char* frag_src, const cha
     glAttachShader(prog, vs);
     glAttachShader(prog, fs);
     glBindAttribLocation(prog, ATTR_POS, "a_pos");
-    glBindAttribLocation(prog, ATTR_UV, "a_uv");
+    if (bind_uv) {
+        glBindAttribLocation(prog, ATTR_UV, "a_uv");
+    }
     if (bind_normal) {
         glBindAttribLocation(prog, ATTR_NORMAL, "a_normal");
     }
@@ -442,8 +627,9 @@ static void apply_viewport(const RenderState* rs)
         float top = 0.0f;
         float bottom = (float)VIRTUAL_HEIGHT;
         render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top, &bottom);
-        rb.proj_3d = mat4_perspective(fovy, aspect, 0.1f, 250.0f);
+        rb.proj_3d = mat4_perspective(fovy, aspect, 0.2f, 500.0f);
         rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
+        rb.camera_dirty_shadow = 1;
         rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, bottom, top, -1.0f, 1.0f);
         rb.effective_aspect = aspect;
         rb.proj_2d_dirty = 1;
@@ -581,6 +767,119 @@ unpack_mesh_vertices(const MeshObject* mesh, const Mat4* model_opt, const Mat3* 
     }
 }
 
+static void upload_3d_scene_uniforms(void)
+{
+    if (rb.light_dirty_3d) {
+        glUniform3f(rb.u3d_sun_dir, rb.light.sun_dir.x, rb.light.sun_dir.y, rb.light.sun_dir.z);
+        glUniform3f(rb.u3d_sun_color, rb.light.sun_color.r, rb.light.sun_color.g, rb.light.sun_color.b);
+        glUniform3f(rb.u3d_sky_ambient, rb.light.sky_ambient.r, rb.light.sky_ambient.g, rb.light.sky_ambient.b);
+        glUniform3f(
+            rb.u3d_ground_ambient, rb.light.ground_ambient.r, rb.light.ground_ambient.g, rb.light.ground_ambient.b
+        );
+        glUniform3f(rb.u3d_sky_horizon, rb.light.sky_horizon.r, rb.light.sky_horizon.g, rb.light.sky_horizon.b);
+        glUniform3f(rb.u3d_sun_glow, rb.light.sun_glow.r, rb.light.sun_glow.g, rb.light.sun_glow.b);
+        rb.light_dirty_3d = 0;
+        rb.last_shading = -1;
+    }
+    if (rb.camera_dirty_3d) {
+        glUniform3f(rb.u3d_camera_pos, rb.camera_pos.x, rb.camera_pos.y, rb.camera_pos.z);
+        rb.camera_dirty_3d = 0;
+    }
+}
+
+static void upload_shadow_scene_uniforms(void)
+{
+    if (rb.light_dirty_shadow) {
+        glUniform3f(rb.ush_sun_dir, rb.light.sun_dir.x, rb.light.sun_dir.y, rb.light.sun_dir.z);
+        glUniform1f(rb.ush_shadow_y, SHADOW_HEIGHT);
+        glUniform4f(
+            rb.ush_shadow_color, rb.light.shadow_color.r, rb.light.shadow_color.g, rb.light.shadow_color.b,
+            rb.light.shadow_opacity
+        );
+        glUniform3f(rb.ush_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max);
+        rb.light_dirty_shadow = 0;
+    }
+    if (rb.camera_dirty_shadow) {
+        glUniformMatrix4fv(rb.ush_view_proj, 1, GL_FALSE, rb.view_proj_3d.m);
+        glUniform3f(rb.ush_camera_pos, rb.camera_pos.x, rb.camera_pos.y, rb.camera_pos.z);
+        rb.camera_dirty_shadow = 0;
+    }
+}
+
+static void switch_pass(RenderPass next)
+{
+    if (rb.active_pass == next) {
+        return;
+    }
+
+    if (rb.active_pass == PASS_SHADOW) {
+        if (rb.has_stencil) {
+            glDisable(GL_STENCIL_TEST);
+        }
+        glDisable(GL_POLYGON_OFFSET_FILL);
+    }
+
+    switch (next) {
+    case PASS_3D:
+        glUseProgram(rb.prog_3d);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(rb.depth_write_enabled ? GL_TRUE : GL_FALSE);
+        glEnable(GL_CULL_FACE);
+        glEnableVertexAttribArray(ATTR_UV);
+        glEnableVertexAttribArray(ATTR_NORMAL);
+        rb.bound_vbo = 0;
+        rb.last_shading = -1;
+        rb.active_pass = PASS_3D;
+        upload_3d_scene_uniforms();
+        break;
+    case PASS_SKY:
+        glUseProgram(rb.prog_sky);
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        set_blend_cached(0);
+        glDisableVertexAttribArray(ATTR_UV);
+        glDisableVertexAttribArray(ATTR_NORMAL);
+        rb.bound_vbo = 0;
+        rb.active_pass = PASS_SKY;
+        break;
+    case PASS_SHADOW:
+        glUseProgram(rb.prog_shadow);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-2.0f, -2.0f);
+        if (rb.has_stencil) {
+            glEnable(GL_STENCIL_TEST);
+            glStencilFunc(GL_EQUAL, 0, 0xFF);
+            glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+        }
+        set_blend_cached(1);
+        glDisableVertexAttribArray(ATTR_UV);
+        glDisableVertexAttribArray(ATTR_NORMAL);
+        rb.bound_vbo = 0;
+        rb.active_pass = PASS_SHADOW;
+        upload_shadow_scene_uniforms();
+        break;
+    case PASS_2D:
+        glUseProgram(rb.prog_2d);
+        glDisable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glDisable(GL_CULL_FACE);
+        glEnableVertexAttribArray(ATTR_UV);
+        glDisableVertexAttribArray(ATTR_NORMAL);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rb.batch_ibo);
+        rb.bound_vbo = 0;
+        rb.active_pass = PASS_2D;
+        break;
+    case PASS_NONE:
+    default:
+        rb.active_pass = PASS_NONE;
+        break;
+    }
+}
+
 int render_init(void)
 {
     memset(&rb, 0, sizeof(rb));
@@ -597,9 +896,15 @@ int render_init(void)
     }
 #endif
 
-    rb.prog_3d = link_program(VERT_3D_SRC, FRAG_3D_SRC, "3D", 1);
-    rb.prog_2d = link_program(VERT_2D_SRC, FRAG_2D_SRC, "2D", 0);
-    if (rb.prog_3d == 0 || rb.prog_2d == 0) {
+    GLint stencil_bits = 0;
+    glGetIntegerv(GL_STENCIL_BITS, &stencil_bits);
+    rb.has_stencil = (stencil_bits > 0) ? 1 : 0;
+
+    rb.prog_3d = link_program(VERT_3D_SRC, FRAG_3D_SRC, "3D", 1, 1);
+    rb.prog_sky = link_program(VERT_SKY_SRC, FRAG_SKY_SRC, "Sky", 0, 0);
+    rb.prog_shadow = link_program(VERT_SHADOW_SRC, FRAG_SHADOW_SRC, "Shadow", 0, 0);
+    rb.prog_2d = link_program(VERT_2D_SRC, FRAG_2D_SRC, "2D", 1, 0);
+    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_2d == 0) {
         render_shutdown();
         return -1;
     }
@@ -607,11 +912,36 @@ int render_init(void)
     rb.u3d_mvp = glGetUniformLocation(rb.prog_3d, "u_mvp");
     rb.u3d_model = glGetUniformLocation(rb.prog_3d, "u_model");
     rb.u3d_normal_mat = glGetUniformLocation(rb.prog_3d, "u_normal_mat");
-    rb.u3d_light_pos = glGetUniformLocation(rb.prog_3d, "u_light_pos");
+    rb.u3d_camera_pos = glGetUniformLocation(rb.prog_3d, "u_camera_pos");
+    rb.u3d_sun_dir = glGetUniformLocation(rb.prog_3d, "u_sun_dir");
+    rb.u3d_sun_color = glGetUniformLocation(rb.prog_3d, "u_sun_color");
+    rb.u3d_sky_ambient = glGetUniformLocation(rb.prog_3d, "u_sky_ambient");
+    rb.u3d_ground_ambient = glGetUniformLocation(rb.prog_3d, "u_ground_ambient");
+    rb.u3d_sky_horizon = glGetUniformLocation(rb.prog_3d, "u_sky_horizon");
+    rb.u3d_sun_glow = glGetUniformLocation(rb.prog_3d, "u_sun_glow");
+    rb.u3d_haze_params = glGetUniformLocation(rb.prog_3d, "u_haze_params");
     rb.u3d_lit = glGetUniformLocation(rb.prog_3d, "u_lit");
     rb.u3d_use_tex = glGetUniformLocation(rb.prog_3d, "u_use_tex");
     rb.u3d_color = glGetUniformLocation(rb.prog_3d, "u_color");
     rb.u3d_tex = glGetUniformLocation(rb.prog_3d, "u_tex");
+
+    rb.usky_cam_right = glGetUniformLocation(rb.prog_sky, "u_cam_right");
+    rb.usky_cam_up = glGetUniformLocation(rb.prog_sky, "u_cam_up");
+    rb.usky_cam_forward = glGetUniformLocation(rb.prog_sky, "u_cam_forward");
+    rb.usky_tan_half_fov = glGetUniformLocation(rb.prog_sky, "u_tan_half_fov");
+    rb.usky_sun_dir = glGetUniformLocation(rb.prog_sky, "u_sun_dir");
+    rb.usky_zenith = glGetUniformLocation(rb.prog_sky, "u_sky_zenith");
+    rb.usky_horizon = glGetUniformLocation(rb.prog_sky, "u_sky_horizon");
+    rb.usky_sun_glow = glGetUniformLocation(rb.prog_sky, "u_sun_glow");
+    rb.usky_time = glGetUniformLocation(rb.prog_sky, "u_sky_time");
+
+    rb.ush_view_proj = glGetUniformLocation(rb.prog_shadow, "u_view_proj");
+    rb.ush_model = glGetUniformLocation(rb.prog_shadow, "u_model");
+    rb.ush_sun_dir = glGetUniformLocation(rb.prog_shadow, "u_sun_dir");
+    rb.ush_shadow_y = glGetUniformLocation(rb.prog_shadow, "u_shadow_y");
+    rb.ush_camera_pos = glGetUniformLocation(rb.prog_shadow, "u_camera_pos");
+    rb.ush_shadow_color = glGetUniformLocation(rb.prog_shadow, "u_shadow_color");
+    rb.ush_haze_params = glGetUniformLocation(rb.prog_shadow, "u_haze_params");
 
     rb.u2d_proj = glGetUniformLocation(rb.prog_2d, "u_proj");
     rb.u2d_tex = glGetUniformLocation(rb.prog_2d, "u_tex");
@@ -626,6 +956,14 @@ int render_init(void)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, white_px);
+
+    // Full-screen NDC quad for the procedural sky dome.
+    static const float sky_verts[12] = {
+        -1.0f, -1.0f, 1.0f, -1.0f, 1.0f, 1.0f, -1.0f, -1.0f, 1.0f, 1.0f, -1.0f, 1.0f,
+    };
+    glGenBuffers(1, &rb.sky_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, rb.sky_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(sky_verts), sky_verts, GL_STATIC_DRAW);
 
     // Pre-allocate dynamic 2D quad VBO and static uint16 index buffer.
     glGenBuffers(1, &rb.batch_vbo);
@@ -646,7 +984,7 @@ int render_init(void)
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rb.batch_ibo);
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)sizeof(indices), indices, GL_STATIC_DRAW);
 
-    if (rb.white_texture == 0 || rb.batch_vbo == 0 || rb.batch_ibo == 0) {
+    if (rb.white_texture == 0 || rb.sky_vbo == 0 || rb.batch_vbo == 0 || rb.batch_ibo == 0) {
         render_shutdown();
         return -1;
     }
@@ -654,11 +992,18 @@ int render_init(void)
     // Initial projection matrices (updated lazily in apply_viewport if framebuffer aspect changes).
     rb.effective_aspect = PERSPECTIVE_ASPECT_RATIO;
     rb.proj_2d_dirty = 0;
-    rb.proj_3d = mat4_perspective(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, 0.1f, 250.0f);
+    rb.proj_3d = mat4_perspective(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, 0.2f, 500.0f);
     rb.view_3d = mat4_identity();
     rb.view_proj_3d = rb.proj_3d;
     rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, -1.0f, 1.0f);
-    rb.light_pos = (Vector3D){LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z};
+    rb.cam_right = (Vector3D){1.0f, 0.0f, 0.0f};
+    rb.cam_up = (Vector3D){0.0f, 1.0f, 0.0f};
+    rb.cam_forward = (Vector3D){0.0f, 0.0f, -1.0f};
+    rb.light = scene_light_summer_evening();
+    rb.light_dirty_3d = 1;
+    rb.light_dirty_shadow = 1;
+    rb.camera_dirty_3d = 1;
+    rb.camera_dirty_shadow = 1;
 
     // Bind sampler uniforms to texture unit 0 once.
     glActiveTexture(GL_TEXTURE0);
@@ -675,6 +1020,7 @@ int render_init(void)
 #else
     glClearDepth(1.0);
 #endif
+    glClearStencil(0);
     glDepthFunc(GL_LEQUAL);
     glCullFace(GL_BACK);
     glEnableVertexAttribArray(ATTR_POS);
@@ -689,7 +1035,7 @@ int render_init(void)
     rb.last_shading = -1;
     rb.initialized = 1;
 
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | (rb.has_stencil ? GL_STENCIL_BUFFER_BIT : 0u));
     return 0;
 }
 
@@ -700,6 +1046,9 @@ void render_shutdown(void)
             glDeleteBuffers(1, &rb.meshes[i].vbo);
             rb.meshes[i].in_use = 0;
         }
+    }
+    if (rb.sky_vbo != 0) {
+        glDeleteBuffers(1, &rb.sky_vbo);
     }
     if (rb.batch_vbo != 0) {
         glDeleteBuffers(1, &rb.batch_vbo);
@@ -712,6 +1061,12 @@ void render_shutdown(void)
     }
     if (rb.prog_3d != 0) {
         glDeleteProgram(rb.prog_3d);
+    }
+    if (rb.prog_sky != 0) {
+        glDeleteProgram(rb.prog_sky);
+    }
+    if (rb.prog_shadow != 0) {
+        glDeleteProgram(rb.prog_shadow);
     }
     if (rb.prog_2d != 0) {
         glDeleteProgram(rb.prog_2d);
@@ -727,16 +1082,22 @@ void render_begin_frame(const RenderState* rs)
         glDisable(GL_SCISSOR_TEST);
         rb.scissor_enabled = 0;
     }
-
-    // Ensure depth writes are enabled before clearing, and clear the whole framebuffer so
-    // letterbox/pillarbox bars outside the 16:9 viewport remain solid black after any resize.
-    if (!rb.depth_write_enabled) {
-        glDepthMask(GL_TRUE);
-        rb.depth_write_enabled = 1;
+    if (rb.active_pass == PASS_SHADOW) {
+        switch_pass(PASS_NONE);
     }
+
+    // Ensure depth/stencil writes are enabled before clearing, and clear the whole framebuffer so
+    // letterbox/pillarbox bars outside the 16:9 viewport remain solid black after any resize.
+    glDepthMask(GL_TRUE);
+    rb.depth_write_enabled = 1;
     glViewport(0, 0, rs->framebuffer_width, rs->framebuffer_height);
     rb.viewport = (ViewportRect){0, 0, rs->framebuffer_width, rs->framebuffer_height};
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (rb.has_stencil) {
+        glStencilMask(0xFF);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+    } else {
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    }
 
     apply_viewport(rs);
 }
@@ -898,17 +1259,7 @@ void begin_3d_render(const RenderState* rs)
         rb.scissor_enabled = 0;
     }
     apply_viewport(rs);
-
-    if (rb.active_pass != PASS_3D) {
-        glUseProgram(rb.prog_3d);
-        glUniform3f(rb.u3d_light_pos, rb.light_pos.x, rb.light_pos.y, rb.light_pos.z);
-        glEnable(GL_DEPTH_TEST);
-        glEnable(GL_CULL_FACE);
-        glEnableVertexAttribArray(ATTR_NORMAL);
-        rb.bound_vbo = 0;
-        rb.last_shading = -1;
-        rb.active_pass = PASS_3D;
-    }
+    switch_pass(PASS_3D);
     set_blend_cached(0);
 }
 
@@ -917,24 +1268,65 @@ void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up)
     if (!rb.initialized) return;
     rb.view_3d = mat4_look_at(eye, target, up);
     rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
+    rb.camera_pos = eye;
+    rb.cam_right = (Vector3D){rb.view_3d.m[0], rb.view_3d.m[4], rb.view_3d.m[8]};
+    rb.cam_up = (Vector3D){rb.view_3d.m[1], rb.view_3d.m[5], rb.view_3d.m[9]};
+    rb.cam_forward = (Vector3D){-rb.view_3d.m[2], -rb.view_3d.m[6], -rb.view_3d.m[10]};
+    rb.camera_dirty_3d = 1;
+    rb.camera_dirty_shadow = 1;
+    if (rb.active_pass == PASS_3D) {
+        upload_3d_scene_uniforms();
+    } else if (rb.active_pass == PASS_SHADOW) {
+        upload_shadow_scene_uniforms();
+    }
 }
 
-void render_set_3d_light(Vector3D world_pos)
+void render_set_scene_light(const SceneLight* light)
+{
+    if (!rb.initialized || light == NULL) return;
+    rb.light = *light;
+    rb.light_dirty_3d = 1;
+    rb.light_dirty_shadow = 1;
+    if (rb.active_pass == PASS_3D) {
+        upload_3d_scene_uniforms();
+    } else if (rb.active_pass == PASS_SHADOW) {
+        upload_shadow_scene_uniforms();
+    }
+}
+
+void render_draw_sky_dome(float time_seconds)
 {
     if (!rb.initialized) return;
-    rb.light_pos = world_pos;
-    if (rb.active_pass == PASS_3D) {
-        glUniform3f(rb.u3d_light_pos, world_pos.x, world_pos.y, world_pos.z);
+    switch_pass(PASS_SKY);
+
+    float tan_x = (rb.proj_3d.m[0] > 1e-5f) ? (1.0f / rb.proj_3d.m[0]) : 1.0f;
+    float tan_y = (rb.proj_3d.m[5] > 1e-5f) ? (1.0f / rb.proj_3d.m[5]) : 1.0f;
+    glUniform3f(rb.usky_cam_right, rb.cam_right.x, rb.cam_right.y, rb.cam_right.z);
+    glUniform3f(rb.usky_cam_up, rb.cam_up.x, rb.cam_up.y, rb.cam_up.z);
+    glUniform3f(rb.usky_cam_forward, rb.cam_forward.x, rb.cam_forward.y, rb.cam_forward.z);
+    glUniform2f(rb.usky_tan_half_fov, tan_x, tan_y);
+    glUniform3f(rb.usky_sun_dir, rb.light.sun_dir.x, rb.light.sun_dir.y, rb.light.sun_dir.z);
+    glUniform3f(rb.usky_zenith, rb.light.sky_zenith.r, rb.light.sky_zenith.g, rb.light.sky_zenith.b);
+    glUniform3f(rb.usky_horizon, rb.light.sky_horizon.r, rb.light.sky_horizon.g, rb.light.sky_horizon.b);
+    glUniform3f(rb.usky_sun_glow, rb.light.sun_glow.r, rb.light.sun_glow.g, rb.light.sun_glow.b);
+    glUniform1f(rb.usky_time, time_seconds);
+
+    if (rb.bound_vbo != rb.sky_vbo) {
+        glBindBuffer(GL_ARRAY_BUFFER, rb.sky_vbo);
+        glVertexAttribPointer(ATTR_POS, 2, GL_FLOAT, GL_FALSE, (GLsizei)(2u * sizeof(float)), (const void*)0);
+        rb.bound_vbo = rb.sky_vbo;
     }
+
+    glDrawArrays(GL_TRIANGLES, 0, 6);
 }
 
 void render_set_depth_write(int enabled)
 {
     if (!rb.initialized) return;
     int want = enabled ? 1 : 0;
-    if (rb.depth_write_enabled != want) {
+    rb.depth_write_enabled = want;
+    if (rb.active_pass == PASS_3D) {
         glDepthMask(want ? GL_TRUE : GL_FALSE);
-        rb.depth_write_enabled = want;
     }
 }
 
@@ -948,6 +1340,25 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
         return;
     }
 
+    if (shading == RENDER_SHADING_SHADOW) {
+        switch_pass(PASS_SHADOW);
+        upload_shadow_scene_uniforms();
+        glUniformMatrix4fv(rb.ush_model, 1, GL_FALSE, model.m);
+        if (rb.bound_vbo != slot->vbo) {
+            glBindBuffer(GL_ARRAY_BUFFER, slot->vbo);
+            glVertexAttribPointer(
+                ATTR_POS, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderVertex3D),
+                (const void*)offsetof(RenderVertex3D, pos)
+            );
+            rb.bound_vbo = slot->vbo;
+        }
+        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+        return;
+    }
+
+    switch_pass(PASS_3D);
+    upload_3d_scene_uniforms();
+
     Mat4 mvp = mat4_mul(rb.view_proj_3d, model);
     Mat3 normal_mat = mat4_normal_matrix(model);
 
@@ -955,22 +1366,14 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
     glUniformMatrix4fv(rb.u3d_model, 1, GL_FALSE, model.m);
     glUniformMatrix3fv(rb.u3d_normal_mat, 1, GL_FALSE, normal_mat.m);
 
-    if (shading == RENDER_SHADING_SHADOW) {
-        set_blend_cached(1);
-        bind_texture_cached(rb.white_texture);
-        if (rb.last_shading != (int)shading) {
-            glUniform1f(rb.u3d_lit, 0.0f);
-            glUniform1f(rb.u3d_use_tex, 0.0f);
-            glUniform4f(rb.u3d_color, 0.0f, 0.0f, 0.0f, 0.5f);
-            rb.last_shading = (int)shading;
-        }
-    } else if (shading == RENDER_SHADING_UNLIT) {
+    if (shading == RENDER_SHADING_UNLIT) {
         set_blend_cached(0);
         bind_texture_cached((GLuint)texture);
         if (rb.last_shading != (int)shading) {
             glUniform1f(rb.u3d_lit, 0.0f);
             glUniform1f(rb.u3d_use_tex, 1.0f);
             glUniform4f(rb.u3d_color, 1.0f, 1.0f, 1.0f, 1.0f);
+            glUniform4f(rb.u3d_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max, 0.0f);
             rb.last_shading = (int)shading;
         }
     } else {
@@ -980,6 +1383,7 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
             glUniform1f(rb.u3d_lit, 1.0f);
             glUniform1f(rb.u3d_use_tex, 1.0f);
             glUniform4f(rb.u3d_color, 1.0f, 1.0f, 1.0f, 1.0f);
+            glUniform4f(rb.u3d_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max, 1.0f);
             rb.last_shading = (int)shading;
         }
     }
@@ -1012,6 +1416,9 @@ void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float
         return;
     }
 
+    switch_pass(PASS_3D);
+    upload_3d_scene_uniforms();
+
     Mat4 mvp = mat4_mul(rb.view_proj_3d, model);
     Mat3 normal_mat = mat4_normal_matrix(model);
 
@@ -1024,6 +1431,7 @@ void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float
     glUniform1f(rb.u3d_lit, 0.0f);
     glUniform1f(rb.u3d_use_tex, 0.0f);
     glUniform4f(rb.u3d_color, r, g, b, a);
+    glUniform4f(rb.u3d_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max, 0.0f);
     rb.last_shading = -1;
 
     if (rb.bound_vbo != slot->vbo) {
@@ -1048,16 +1456,7 @@ void begin_2d_render(const RenderState* rs)
 {
     if (!rb.initialized) return;
     apply_viewport(rs);
-
-    if (rb.active_pass != PASS_2D) {
-        glUseProgram(rb.prog_2d);
-        glDisable(GL_DEPTH_TEST);
-        glDisable(GL_CULL_FACE);
-        glDisableVertexAttribArray(ATTR_NORMAL);
-        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rb.batch_ibo);
-        rb.bound_vbo = 0;
-        rb.active_pass = PASS_2D;
-    }
+    switch_pass(PASS_2D);
     if (rb.proj_2d_dirty) {
         flush_2d_batch();
         glUniformMatrix4fv(rb.u2d_proj, 1, GL_FALSE, rb.proj_2d.m);

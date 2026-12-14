@@ -54,6 +54,7 @@ typedef struct _HudState {
     float viewport_top_y; // cached 2D ortho bounds for matching pointer hitboxes on HUD offers
     float viewport_bottom_y;
     int pause_focus; // 0 = Resume, 1 = Main menu
+    unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
     MatchStatsObserver stats_observer;
 } HudState;
 

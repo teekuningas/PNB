@@ -376,6 +376,7 @@ static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refr
     *out_refresh_rate = (mode != NULL && mode->refreshRate > 0) ? mode->refreshRate : 60;
 
     glfwDefaultWindowHints();
+    glfwWindowHint(GLFW_STENCIL_BITS, 8);
     glfwWindowHint(GLFW_SAMPLES, samples);
     glfwWindowHint(GLFW_RESIZABLE, fullscreen ? GLFW_FALSE : GLFW_TRUE);
     if (fullscreen) {

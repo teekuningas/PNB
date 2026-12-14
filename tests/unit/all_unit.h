@@ -151,12 +151,14 @@ int test_i18n_completeness_and_glyph_coverage(void);
 int test_ui_layout_bounds_finnish_and_english(void);
 int test_ui_keyboard_types_names_like_a_physical_keyboard(void);
 
-// 3D/2D matrix math and aspect-ratio viewport (core/mat4.c)
+// 3D/2D matrix math, scene lighting, and aspect-ratio viewport (core/mat4.c, core/scene_light.c)
 int test_mat4_trs_and_multiplication_order(void);
 int test_mat4_projections_and_look_at(void);
 int test_mat4_normal_matrix_handles_non_uniform_scale(void);
 int test_render_compute_viewport_aspect_ratios(void);
 int test_render_adaptive_aspect_and_hor_plus_fov(void);
+int test_scene_light_sun_dir_and_summer_evening(void);
+int test_scene_light_eval_and_planar_shadow(void);
 
 // Keybinding configuration & labels (core/key_config.c)
 int test_key_config_defaults_and_file_match(void);

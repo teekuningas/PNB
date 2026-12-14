@@ -216,12 +216,14 @@ int main(int argc, char* argv[])
     RUN_TEST(test_ui_layout_bounds_finnish_and_english);
     RUN_TEST(test_ui_keyboard_types_names_like_a_physical_keyboard);
 
-    printf("\n--- Matrix math & aspect-ratio viewport (core/mat4.c) ---\n");
+    printf("\n--- Matrix math, scene lighting & aspect-ratio viewport (core/mat4.c, core/scene_light.c) ---\n");
     RUN_TEST(test_mat4_trs_and_multiplication_order);
     RUN_TEST(test_mat4_projections_and_look_at);
     RUN_TEST(test_mat4_normal_matrix_handles_non_uniform_scale);
     RUN_TEST(test_render_compute_viewport_aspect_ratios);
     RUN_TEST(test_render_adaptive_aspect_and_hor_plus_fov);
+    RUN_TEST(test_scene_light_sun_dir_and_summer_evening);
+    RUN_TEST(test_scene_light_eval_and_planar_shadow);
 
     printf("\n--- Keybinding configuration & labels (core/key_config.c) ---\n");
     RUN_TEST(test_key_config_defaults_and_file_match);

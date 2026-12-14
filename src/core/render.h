@@ -9,6 +9,7 @@
 #include "foundation.h"
 #include "loadobj.h"
 #include "mat4.h"
+#include "scene_light.h"
 #include "text_layout.h"
 
 typedef uint32_t RenderTexture;
@@ -65,7 +66,8 @@ void render_destroy_mesh(RenderMesh mesh);
 // 3D pass.
 void begin_3d_render(const RenderState* rs);
 void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up);
-void render_set_3d_light(Vector3D world_pos);
+void render_set_scene_light(const SceneLight* light);
+void render_draw_sky_dome(float time_seconds);
 void render_set_depth_write(int enabled);
 void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, RenderShadingMode shading);
 void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a);

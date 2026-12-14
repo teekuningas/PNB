@@ -43,15 +43,12 @@
 #define HUD_COMPACT_HEIGHT_THRESHOLD 1220.0f
 
 typedef struct {
-    RenderMesh skybox_mesh;
-    RenderTexture skybox_texture;
     RenderTexture hud_background;
     RenderTexture meter_texture;
 } GameScreenAssets;
 
 static GameScreenAssets screen_assets;
 
-static void draw_skybox(void);
 static void draw_statistics_2d(
     const SceneView* scene, const HudState* hud, double alpha, const PointerState* pointer, const RenderState* rs
 );
@@ -62,11 +59,7 @@ static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void hud_offer_button_rects(float top_y, int compact, UiRect* out_primary, UiRect* out_secondary);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
-// The view's fixed parts: which way is up, where the skybox is seen from, and the light — a point so far
-// away it is practically directional.
 static const Vector3D CAMERA_UP = {0.0f, 1.0f, 0.0f};
-static const Vector3D SKYBOX_EYE = {0.0f, 0.0f, 0.0f};
-static const Vector3D LIGHT_POSITION = {LIGHT_SOURCE_POSITION_X, LIGHT_SOURCE_POSITION_Y, LIGHT_SOURCE_POSITION_Z};
 
 // What a tick sounds like, chosen by the client from what happened in it. A catch outranks the bat's crack
 // when both fall on one tick.
@@ -83,8 +76,6 @@ int init_game_screen(StateInfo* stateInfo, HudState* hud, CameraView* camera, Pl
 
     resource_manager_load_all_game_assets(rm);
 
-    screen_assets.skybox_mesh = resource_manager_get_model(rm, "data/models/skybox.obj");
-    screen_assets.skybox_texture = resource_manager_get_texture(rm, "data/textures/skybox.png");
     screen_assets.hud_background = resource_manager_get_texture(rm, "data/textures/empty_background.png");
     screen_assets.meter_texture = resource_manager_get_texture(rm, "data/textures/meter.png");
 
@@ -314,6 +305,7 @@ static void hud_take_announcement(HudState* hud, GameEventType* announcement)
 // referee announced this tick goes up on the line, starting the clock at 0, and is consumed.
 void hud_after_tick(HudState* hud, GameEventType* announcement)
 {
+    hud->sky_ticks++;
     if (hud->info_event_timer != -1) {
         hud->info_event_timer += 1;
         if (hud->info_event_timer > (int)EVENT_TIMER_THRESHOLD) {
@@ -399,20 +391,11 @@ void draw_game_screen(
     // Ensure the 3D rendering state is correctly set up before drawing the game screen.
     begin_3d_render(rs);
     const CameraPose pose = camera_view_pose_at(camera, effective_alpha);
-    const Vector3D cam = pose.eye;
-    const Vector3D look = pose.target;
-    // with skybox we move to origin
-    const Vector3D skyBoxLook = {look.x - cam.x, look.y - cam.y, look.z - cam.z};
-    // first we draw the skybox. It should not be lit or write to the depth buffer.
-    render_set_depth_write(0);
-    render_set_3d_camera(SKYBOX_EYE, skyBoxLook, CAMERA_UP);
-    draw_skybox();
-
-    // Re-enable depth writes for the rest of the scene.
-    render_set_depth_write(1);
-
-    render_set_3d_camera(cam, look, CAMERA_UP);
-    render_set_3d_light(LIGHT_POSITION);
+    const SceneLight light = scene_light_summer_evening();
+    const float sky_time = (float)((double)hud->sky_ticks + effective_alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
+    render_set_3d_camera(pose.eye, pose.target, CAMERA_UP);
+    render_set_scene_light(&light);
+    render_draw_sky_dome(sky_time);
 
     draw_immutable_world();
     draw_game_frame(
@@ -425,13 +408,6 @@ void draw_game_screen(
     if (scene->paused) {
         draw_pause_overlay_2d(scene, hud, pointer, rs);
     }
-}
-
-static void draw_skybox(void)
-{
-    render_draw_mesh(
-        screen_assets.skybox_mesh, screen_assets.skybox_texture, mat4_rotate_y(90.0f), RENDER_SHADING_UNLIT
-    );
 }
 
 static int should_show_pitch_rights_cue(const SceneView* scene)
@@ -1466,6 +1442,7 @@ static void init_hud(HudState* hud)
     hud->viewport_top_y = 0.0f;
     hud->viewport_bottom_y = (float)VIRTUAL_HEIGHT;
     hud->pause_focus = 0;
+    hud->sky_ticks = 0u;
 }
 
 static void hud_sample_meters(HudState* hud, const ClientInputState* input)

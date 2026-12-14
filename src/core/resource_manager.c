@@ -93,7 +93,6 @@ int resource_manager_load_all_menu_assets(ResourceManager* rm)
 int resource_manager_load_all_game_assets(ResourceManager* rm)
 {
     // Game screen and HUD textures
-    add_texture_resource(rm, "data/textures/skybox.png");
     add_texture_resource(rm, "data/textures/meter.png");
 
     // Ball and stadium textures
@@ -108,11 +107,9 @@ int resource_manager_load_all_game_assets(ResourceManager* rm)
     }
 
     // Core 3D models
-    add_model_resource(rm, "data/models/skybox.obj", "Cube");
     add_model_resource(rm, "data/models/plate.obj", "Cylinder");
     add_model_resource(rm, "data/models/plane.obj", "Plane");
     add_model_resource(rm, "data/models/pallo.obj", "Icosphere");
-    add_model_resource(rm, "data/models/shadow.obj", "Circle");
 
     // Player standing models
     add_model_resource(rm, "data/models/player_bare_hands_standing.obj", "Sphere");

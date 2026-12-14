@@ -711,7 +711,7 @@ void pnb_wasm_start(void)
     emscripten_webgl_init_context_attributes(&attrs);
     attrs.alpha = EM_FALSE;
     attrs.depth = EM_TRUE;
-    attrs.stencil = EM_FALSE;
+    attrs.stencil = EM_TRUE;
     attrs.antialias = EM_TRUE;
     attrs.premultipliedAlpha = EM_FALSE;
     attrs.preserveDrawingBuffer = EM_FALSE;

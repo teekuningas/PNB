@@ -29,7 +29,6 @@ typedef struct {
     TeamKit cached_kit[2];
     int kits_cached;
 
-    RenderMesh shadow_mesh;
     RenderMesh halo_wash_mesh;
     RenderMesh halo_glow_mesh;
     RenderMesh halo_ring_mesh;
@@ -310,7 +309,6 @@ int init_player_renderer(ResourceManager* rm)
 {
     memset(&player_assets, 0, sizeof(player_assets));
 
-    player_assets.shadow_mesh = resource_manager_get_model(rm, "data/models/shadow.obj");
     player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.55f);
     player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.48f, 0.76f);
     player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.55f, 0.64f);
@@ -362,7 +360,8 @@ void draw_player_renderer(
     const int player_count = PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM;
     const PlayerInfo* player_info = match->players;
     const Mat4 player_scale = mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE);
-    const Mat4 shadow_scale = mat4_scale(1.0f, 1.0f, 0.6f);
+    Mat4 models[PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM];
+    RenderMesh meshes[PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM];
 
     // Pass 1: all lit player bodies (keeps lit shading and depth-write state steady).
     for (int i = 0; i < player_count; i++) {
@@ -374,28 +373,21 @@ void draw_player_renderer(
         float angle =
             (float)(atan2(-player_info[i].body.orientation.z, player_info[i].body.orientation.x) * 180.0 / PI);
 
-        Mat4 model = mat4_mul(mat4_mul(mat4_translate(x, y, z), player_scale), mat4_rotate_y(angle + 90.0f));
+        models[i] = mat4_mul(mat4_mul(mat4_translate(x, y, z), player_scale), mat4_rotate_y(angle + 90.0f));
+        meshes[i] = select_player_mesh(match, &players->players[i]);
         RenderTexture tex =
             select_player_texture(scoreboard, teams, num_teams, player_info[i].side, player_info[i].batting.joker);
-        RenderMesh mesh = select_player_mesh(match, &players->players[i]);
-        render_draw_mesh(mesh, tex, model, RENDER_SHADING_LIT);
+        render_draw_mesh(meshes[i], tex, models[i], RENDER_SHADING_LIT);
     }
 
-    // Pass 2: all player shadows together (one shadow VBO bind and one blend toggle for all 21 players).
-    render_set_depth_write(0);
+    // Pass 2: planar shadows of the real body meshes projected along the active SceneLight sun.
     for (int i = 0; i < player_count; i++) {
-        float x =
-            (float)(alpha * player_info[i].body.location.x + (1.0 - alpha) * player_info[i].body.previous_location.x) -
-            0.2f;
-        float y = SHADOW_HEIGHT + 0.001f * (float)(i + 1);
-        float z =
-            (float)(alpha * player_info[i].body.location.z + (1.0 - alpha) * player_info[i].body.previous_location.z);
-        Mat4 model = mat4_mul(mat4_translate(x, y, z), shadow_scale);
-        render_draw_mesh(player_assets.shadow_mesh, RENDER_INVALID_TEXTURE, model, RENDER_SHADING_SHADOW);
+        render_draw_mesh(meshes[i], RENDER_INVALID_TEXTURE, models[i], RENDER_SHADING_SHADOW);
     }
 
     // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).
     // Tight near home plate so it never touches the pitching plate; gently scales up in the deep outfield.
+    render_set_depth_write(0);
     int controlled = match->catching.controlled_fielder;
     int catching_team = (get_batting_team_index(scoreboard) + 1) % 2;
     TeamControlMode catching_ctrl = scoreboard->teams[catching_team].control;
