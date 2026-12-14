@@ -1,5 +1,6 @@
 #include "game_reset.h"
 #include <math.h>
+#include <stddef.h>
 #include "field.h"
 #include "team_data.h"
 #include "rules_state.h"
@@ -15,18 +16,126 @@ static void initialize_inning_permanent_player_information(
     MatchSession* match, const Scoreboard* scoreboard, const TeamData* team_data
 );
 static void initialize_non_critical_player_information(MatchSession* match);
-static void initialize_spatial_player_information(MatchSession* match, const FieldPositions* field_positions);
+static void initialize_spatial_player_information(
+    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
+);
 static void reset_flow_state(MatchSession* match);
 static void setup_homerun_physical_state(
     MatchSession* match, const Scoreboard* scoreboard, const HomeRunContestState* hrcs,
     const FieldPositions* field_positions, int batterResumesInPlace
 );
 
-static void reset_physical_world(MatchSession* match, const FieldPositions* field_positions)
+Vector3D reset_fielder_post_location(const FieldPositions* field_positions, int post_index)
+{
+    switch (post_index) {
+    case 0:
+        return field_positions->pitcher;
+    case 1:
+        return field_positions->first_base;
+    case 2:
+        return field_positions->second_base;
+    case 3:
+        return field_positions->third_base;
+    case 4:
+        return field_positions->bottom_right_catcher;
+    case 5:
+        return field_positions->middle_left_catcher;
+    case 6:
+        return field_positions->middle_right_catcher;
+    case 7:
+        return field_positions->back_left_catcher;
+    case 8:
+        return field_positions->back_right_catcher;
+    default:
+        return field_positions->pitch_plate;
+    }
+}
+
+Vector3D reset_batter_ready_location(const FieldPositions* field_positions)
+{
+    return (Vector3D){
+        (float)(field_positions->pitch_plate.x + cos(ZERO_BATTING_ANGLE) * BATTING_RADIUS),
+        BALL_HEIGHT_WITH_PLAYER,
+        (float)(field_positions->pitch_plate.z - sin(ZERO_BATTING_ANGLE) * BATTING_RADIUS),
+    };
+}
+
+Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset)
+{
+    return (Vector3D){
+        field_positions->third_base_run.x - 2.0f - (float)queue_offset * 1.5f,
+        field_positions->third_base_run.y,
+        field_positions->third_base_run.z,
+    };
+}
+
+static Vector3D kaari_arc_slot_location(const FieldPositions* field_positions, int arc_slot)
+{
+    const float radius_fix = (float)(1.0f + fabs(5.5f - (float)arc_slot) / 20.0f);
+    const double angle = (double)PI - (double)(arc_slot + 1) * (double)PI / (double)(PLAYERS_IN_TEAM + JOKER_COUNT + 1);
+    return (Vector3D){
+        (float)(field_positions->pitch_plate.x + (double)HOME_RADIUS * (double)radius_fix * cos(angle)),
+        BALL_HEIGHT_WITH_PLAYER,
+        (float)(field_positions->pitch_plate.z + (double)HOME_RADIUS * (double)radius_fix * sin(angle)),
+    };
+}
+
+// Compute the 12 kaari (home-arc) positions for a half-inning: the 9 regulars occupy a shuffled
+// permutation of the 9 inner arc slots (1..9) and the 3 jokers occupy the outer wings (0, 10, 11)
+// nearest the team benches. Falls back to identity order if a synthetic test leaves batter_order unset.
+void reset_compute_kaari_locations(
+    unsigned int* rng_seed, const FieldPositions* field_positions,
+    const int batter_order[PLAYERS_IN_TEAM + JOKER_COUNT], Vector3D out_locations[PLAYERS_IN_TEAM + JOKER_COUNT]
+)
+{
+    int order[PLAYERS_IN_TEAM + JOKER_COUNT];
+    int seen[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
+    int valid = (batter_order != NULL);
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT && valid; i++) {
+        int idx = batter_order[i];
+        if (idx < 0 || idx >= PLAYERS_IN_TEAM + JOKER_COUNT || seen[idx]) {
+            valid = 0;
+        } else {
+            seen[idx] = 1;
+            order[i] = idx;
+        }
+    }
+    if (!valid) {
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            order[i] = i;
+        }
+    }
+
+    int regular_slots[PLAYERS_IN_TEAM];
+    for (int i = 0; i < PLAYERS_IN_TEAM; i++) {
+        regular_slots[i] = -1;
+    }
+    int placed = 0;
+    while (placed < PLAYERS_IN_TEAM) {
+        int pick = seeded_rand(rng_seed, PLAYERS_IN_TEAM);
+        if (regular_slots[pick] == -1) {
+            regular_slots[pick] = placed + 1; // inner arc slots 1..9
+            placed++;
+        }
+    }
+
+    for (int i = 0; i < PLAYERS_IN_TEAM; i++) {
+        out_locations[order[i]] = kaari_arc_slot_location(field_positions, regular_slots[i]);
+    }
+
+    static const int JOKER_ARC_SLOTS[JOKER_COUNT] = {0, 10, 11};
+    for (int j = 0; j < JOKER_COUNT; j++) {
+        out_locations[order[PLAYERS_IN_TEAM + j]] = kaari_arc_slot_location(field_positions, JOKER_ARC_SLOTS[j]);
+    }
+}
+
+static void reset_physical_world(
+    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
+)
 {
     initialize_ball_info(match);
     initialize_action_info(match);
-    initialize_spatial_player_information(match, field_positions);
+    initialize_spatial_player_information(match, field_positions, scoreboard, roll_kaari);
     initialize_non_critical_player_information(match);
 }
 
@@ -38,7 +147,7 @@ void reset_for_new_half_inning(
     MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data, const GameRulesState* rules
 )
 {
-    reset_physical_world(match, field_positions);
+    reset_physical_world(match, field_positions, &rules->scoreboard, 1);
     reset_flow_state(match);
 
     // Team setup
@@ -49,12 +158,15 @@ void reset_for_new_half_inning(
         // or the menu has (starting a contest).
         setup_homerun_physical_state(match, &rules->scoreboard, &rules->homerun_contest, field_positions, 0);
     }
+
+    match->return_play = (ReturnPlayState){0};
 }
 
-// Recipe 2: Foul play — referee already restored legal state from snapshot
+// Recipe 2: Foul play — referee already restored legal state from snapshot.
+// Preserves each batting player's kaari home_location (no musical chairs on fouls).
 void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
 {
-    reset_physical_world(match, field_positions);
+    reset_physical_world(match, field_positions, &rules->scoreboard, 0);
     reset_flow_state(match);
 
     if (rules->scoreboard.period >= 4) {
@@ -76,7 +188,10 @@ void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positi
 
                 // 5. Handle the Batter - Physical State Only
                 if (restoreBase == BASE_HOME) {
-                    // Restore readiness for the next pitch.
+                    // Place batter cleanly at the ready spot and restore readiness for the next pitch.
+                    Vector3D ready = reset_batter_ready_location(field_positions);
+                    match->players[j].body.location = ready;
+                    match->players[j].body.previous_location = ready;
                     prepare_batter(match);
                 }
 
@@ -111,41 +226,61 @@ void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positi
             }
         }
     }
+
+    match->return_play = (ReturnPlayState){0};
 }
 
-// Recipe 3: Next HR pair — referee already cleared per-pair state
+// Recipe 3: Next HR pair — referee already cleared per-pair state.
+// Preserves kaari home_location and places the next batter ready at the plate (already walked there).
 void reset_for_next_pair(
     MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard,
     const HomeRunContestState* hrcs
 )
 {
-    reset_physical_world(match, field_positions);
+    reset_physical_world(match, field_positions, scoreboard, 0);
     reset_flow_state(match);
-    setup_homerun_physical_state(match, scoreboard, hrcs, field_positions, 0);
+    setup_homerun_physical_state(match, scoreboard, hrcs, field_positions, 1);
+    match->return_play = (ReturnPlayState){0};
 }
 
 // ---- the reset building blocks the recipes above compose ----
 
-static void initialize_spatial_player_information(MatchSession* match, const FieldPositions* field_positions)
+static void initialize_spatial_player_information(
+    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
+)
 {
     int i;
-    const Vector3D* fieldPosition;
-    int battingTeamPlacement[PLAYERS_IN_TEAM + JOKER_COUNT];
-    // create array that has 0-11 in random order to give batting players in home
-    // circle a nicer visual feelin'
-    for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        battingTeamPlacement[i] = -1;
-    }
-    i = 0;
-    while (i < PLAYERS_IN_TEAM + JOKER_COUNT) {
-        int random = seeded_rand(&match->rng_seed, PLAYERS_IN_TEAM + JOKER_COUNT);
-        if (battingTeamPlacement[random] == -1) {
-            battingTeamPlacement[random] = i;
-            i++;
+    Vector3D kaari[PLAYERS_IN_TEAM + JOKER_COUNT];
+
+    // If a side-change return pre-computed the incoming team's kaari locations, reuse them verbatim
+    // so walked and skipped returns draw from rng_seed identically and land on the exact same spots.
+    // On fouls and contest pairs, preserve the existing kaari spots (no musical chairs) unless they
+    // have not been built around the current pitching plate yet.
+    int need_kaari = roll_kaari;
+    if (!need_kaari) {
+        const float dx0 = match->players[0].body.home_location.x - field_positions->pitch_plate.x;
+        const float dz0 = match->players[0].body.home_location.z - field_positions->pitch_plate.z;
+        const float r0 = sqrtf(dx0 * dx0 + dz0 * dz0);
+        if (r0 < HOME_RADIUS - 0.1f || r0 > HOME_RADIUS * 1.35f) {
+            need_kaari = 1;
         }
     }
-    // when out of bounds situation or inning ends, we swing the ball in the air and let the pitcher
-    // catch it
+
+    if (roll_kaari && match->return_play.has_next_home_locations) {
+        for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            kaari[i] = match->return_play.next_home_location[i];
+        }
+    } else if (need_kaari) {
+        int batting_team = (scoreboard != NULL) ? get_batting_team_index(scoreboard) : 0;
+        const int* order = (scoreboard != NULL) ? scoreboard->teams[batting_team].batter_order : NULL;
+        reset_compute_kaari_locations(&match->rng_seed, field_positions, order, kaari);
+    } else {
+        for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            kaari[i] = match->players[i].body.home_location;
+        }
+    }
+
+    // Fresh pallopoika toss from the home sideline arching into the lukkari's glove.
     match->ball.velocity.x = BALL_INIT_SPEED_X;
     match->ball.velocity.y = BALL_INIT_SPEED_Y;
     match->ball.velocity.z = BALL_INIT_SPEED_Z;
@@ -156,79 +291,26 @@ static void initialize_spatial_player_information(MatchSession* match, const Fie
     match->ball.previous_location.x = match->ball.location.x;
     match->ball.previous_location.y = match->ball.location.y;
     match->ball.previous_location.z = match->ball.location.z;
-    // Place the batting team around home.
+
+    // Place the batting team around home (kaari).
     for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        float radiusFix = (float)(1.0f + fabs(5.5f - battingTeamPlacement[i]) / 20.0f);
-
-        match->players[i].body.home_location.x =
-            (float)(field_positions->pitch_plate.x +
-                    (HOME_RADIUS)*radiusFix *
-                        cos(PI - (battingTeamPlacement[i] + 1) * PI / (PLAYERS_IN_TEAM + JOKER_COUNT + 1)));
-        match->players[i].body.home_location.y = BALL_HEIGHT_WITH_PLAYER;
-        match->players[i].body.home_location.z =
-            (float)(field_positions->pitch_plate.z +
-                    (HOME_RADIUS)*radiusFix *
-                        sin(PI - (battingTeamPlacement[i] + 1) * PI / (PLAYERS_IN_TEAM + JOKER_COUNT + 1)));
-        match->players[i].body.location.x = match->players[i].body.home_location.x;
-        match->players[i].body.location.y = match->players[i].body.home_location.y;
-        match->players[i].body.location.z = match->players[i].body.home_location.z;
+        match->players[i].body.home_location = kaari[i];
+        match->players[i].body.location = kaari[i];
         match->players[i].body.orientation.x = match->ball.location.x - match->players[i].body.location.x;
         match->players[i].body.orientation.y = match->ball.location.y - match->players[i].body.location.y;
         match->players[i].body.orientation.z = match->ball.location.z - match->players[i].body.location.z;
-        match->players[i].body.previous_location.x = match->players[i].body.location.x;
-        match->players[i].body.previous_location.y = match->players[i].body.location.y;
-        match->players[i].body.previous_location.z = match->players[i].body.location.z;
+        match->players[i].body.previous_location = match->players[i].body.location;
     }
+
     // Place fielders in their posts.
-    for (i = 12; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-
-        switch (i - 12) {
-        case 0:
-            fieldPosition = &(field_positions->pitcher);
-            break;
-        case 1:
-            fieldPosition = &(field_positions->first_base);
-            break;
-        case 2:
-            fieldPosition = &(field_positions->second_base);
-            break;
-        case 3:
-            fieldPosition = &(field_positions->third_base);
-            break;
-        case 4:
-            fieldPosition = &(field_positions->bottom_right_catcher);
-            break;
-        case 5:
-            fieldPosition = &(field_positions->middle_left_catcher);
-            break;
-        case 6:
-            fieldPosition = &(field_positions->middle_right_catcher);
-            break;
-        case 7:
-            fieldPosition = &(field_positions->back_left_catcher);
-            break;
-        case 8:
-            fieldPosition = &(field_positions->back_right_catcher);
-            break;
-        default:
-            fieldPosition = &(field_positions->pitch_plate);
-            break;
-        }
-        match->players[i].body.home_location.x = fieldPosition->x;
-        match->players[i].body.home_location.y = fieldPosition->y;
-        match->players[i].body.home_location.z = fieldPosition->z;
-
-        match->players[i].body.location.x = match->players[i].body.home_location.x;
-        match->players[i].body.location.y = match->players[i].body.home_location.y;
-        match->players[i].body.location.z = match->players[i].body.home_location.z;
-
+    for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        Vector3D post = reset_fielder_post_location(field_positions, i - (PLAYERS_IN_TEAM + JOKER_COUNT));
+        match->players[i].body.home_location = post;
+        match->players[i].body.location = post;
         match->players[i].body.orientation.x = match->ball.location.x - match->players[i].body.location.x;
         match->players[i].body.orientation.y = match->ball.location.y - match->players[i].body.location.y;
         match->players[i].body.orientation.z = match->ball.location.z - match->players[i].body.location.z;
-
-        match->players[i].body.previous_location.x = match->players[i].body.location.x;
-        match->players[i].body.previous_location.y = match->players[i].body.location.y;
-        match->players[i].body.previous_location.z = match->players[i].body.location.z;
+        match->players[i].body.previous_location = match->players[i].body.location;
     }
     // these are set for every player.
     for (i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
@@ -413,12 +495,9 @@ static void setup_homerun_physical_state(
         if (batterIndex != -1) {
             match->players[batterIndex].batting.presence.base_id = BASE_HOME;
             match->players[batterIndex].batting.presence.state = PLAYER_STATE_AT_BAT;
-            // move player to default batter ready position
-            target.x = (float)(field_positions->pitch_plate.x + cos(ZERO_BATTING_ANGLE) * BATTING_RADIUS);
-            target.z = (float)(field_positions->pitch_plate.z - sin(ZERO_BATTING_ANGLE) * BATTING_RADIUS);
-            // On a foul/out-of-bounds reset the same batter resumes, so start them already at
-            // the plate — move_to_target then settles them straight into the ready stance
-            // instead of walking them in from the reset position.
+            target = reset_batter_ready_location(field_positions);
+            // On a foul or return-driven pair reset the batter is already at the ready spot —
+            // move_to_target then settles them straight into the ready stance instead of walking in again.
             if (batterResumesInPlace) {
                 match->players[batterIndex].body.location.x = target.x;
                 match->players[batterIndex].body.location.z = target.z;
@@ -431,12 +510,8 @@ static void setup_homerun_physical_state(
             match->players[runnerIndex].batting.presence.base_id = BASE_THIRD;
             match->players[runnerIndex].batting.presence.state = PLAYER_STATE_ON_BASE;
 
-            match->players[runnerIndex].body.location.x = field_positions->third_base_run.x;
-            match->players[runnerIndex].body.location.y = field_positions->third_base_run.y;
-            match->players[runnerIndex].body.location.z = field_positions->third_base_run.z;
-            match->players[runnerIndex].body.previous_location.x = match->players[runnerIndex].body.location.x;
-            match->players[runnerIndex].body.previous_location.y = match->players[runnerIndex].body.location.y;
-            match->players[runnerIndex].body.previous_location.z = match->players[runnerIndex].body.location.z;
+            match->players[runnerIndex].body.location = field_positions->third_base_run;
+            match->players[runnerIndex].body.previous_location = match->players[runnerIndex].body.location;
             match->players[runnerIndex].body.orientation.x = -match->players[runnerIndex].body.location.x;
             match->players[runnerIndex].body.orientation.y = 0.0f;
             match->players[runnerIndex].body.orientation.z = -match->players[runnerIndex].body.location.z;
@@ -446,13 +521,9 @@ static void setup_homerun_physical_state(
         for (i = hrcs->pair_index + 1; i < scoreboard->pair_count; i++) {
             int index = scoreboard->teams[battingTeamIndex].batter_runner_indices[1][i];
             if (index != -1) {
-                match->players[index].body.location.x =
-                    field_positions->third_base_run.x - 2.0f - (i - (hrcs->pair_index + 1)) * 1.5f;
-                match->players[index].body.location.y = field_positions->third_base_run.y;
-                match->players[index].body.location.z = field_positions->third_base_run.z;
-                match->players[index].body.previous_location.x = match->players[index].body.location.x;
-                match->players[index].body.previous_location.y = match->players[index].body.location.y;
-                match->players[index].body.previous_location.z = match->players[index].body.location.z;
+                match->players[index].body.location =
+                    reset_contest_waiting_location(field_positions, i - (hrcs->pair_index + 1));
+                match->players[index].body.previous_location = match->players[index].body.location;
                 match->players[index].body.orientation.x = -match->players[index].body.location.x;
                 match->players[index].body.orientation.y = 0.0f;
                 match->players[index].body.orientation.z = -match->players[index].body.location.z;

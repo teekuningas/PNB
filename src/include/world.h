@@ -348,6 +348,34 @@ typedef struct _RunnerCommitments {
     int armed[BASE_COUNT];
 } RunnerCommitments;
 
+// Which dead-ball return choreography is underway, if any. Physical state owned by MatchSession:
+// every peer runs the same walk/jog toward destinations derived from the reset recipe, and either
+// team may finish it early with INTENT_SKIP_RETURN, reaching the exact same post-reset World.
+typedef enum {
+    RETURN_NONE = 0,
+    RETURN_FOUL = 1,
+    RETURN_CONTEST_PAIR = 2,
+    RETURN_SIDE_CHANGE = 3,
+    RETURN_BREAK_EXIT = 4
+} ReturnKind;
+
+typedef struct _ReturnPlayState {
+    ReturnKind kind;
+    int phase_ticks; // ticks elapsed since the return began
+    int hold_ticks; // brief verdict hold before bodies start returning
+    int deadline_ticks; // bounded safety ceiling so no return can ever stall
+    int walking; // 0 during verdict hold, 1 once bodies are moving to targets
+    int finished; // 1 when all arrived, deadline elapsed, or skip requested (read by referee)
+    int skip_requested; // 1 when INTENT_SKIP_RETURN was accepted
+    int has_next_home_locations; // 1 for side-change returns with pre-rolled kaari spots
+    Vector3D target_location[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
+    Vector3D waypoint_location[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
+    int has_waypoint[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
+    int arrived[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
+    int move_mode[2 * PLAYERS_IN_TEAM + JOKER_COUNT]; // 0 = stopped, 1 = walking, 2 = jogging
+    Vector3D next_home_location[PLAYERS_IN_TEAM + JOKER_COUNT];
+} ReturnPlayState;
+
 typedef struct _MatchSession {
     PlayerInfo players[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
     CatchingTeamState catching;
@@ -359,6 +387,7 @@ typedef struct _MatchSession {
     AtBat at_bat;
     ChaseReplan chase_replan; // one tick long: raised by a change of flight, answered by the ranking
     RunnerCommitments runner_commitments;
+    ReturnPlayState return_play; // dead-ball return walk between DETECTED and RESETTING
     BallInfo ball;
 
     // The engine's random stream. This is World state, not an ambient service: under the tick

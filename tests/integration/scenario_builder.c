@@ -302,6 +302,7 @@ int simulate_frames(ScenarioContext* ctx, int maxFrames)
         );
         ctx->state->announcement = outputs.announcement;
         ctx->state->tick_facts = outputs.facts;
+        ctx->state->tick_refusals = outputs.refusals;
 
         // Handle screen transition in test context
         if (outputs.consolidation.request_screen_change) {

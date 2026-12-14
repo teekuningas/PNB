@@ -62,7 +62,8 @@ typedef enum {
     INTENT_PITCH_POWER, // catching: {power} — the toss height; begins the windup
     INTENT_PITCH_AIM, // catching: {direction} — where this pitch goes; held until release
     INTENT_THROW_TARGET, // catching: {base} — the base to throw to; begins the gather
-    INTENT_THROW_POWER // catching: {power} — how hard; the throw leaves once its windup allows
+    INTENT_THROW_POWER, // catching: {power} — how hard; the throw leaves once its windup allows
+    INTENT_SKIP_RETURN // either team: finish an active dead-ball return immediately (repeat-safe)
 } IntentKind;
 
 typedef struct _BaseRunIntent {
@@ -229,7 +230,9 @@ typedef enum {
     RULE_THROW_TARGET_TOO_CLOSE, // the thrower is already standing on that base
     RULE_THROW_POWER_NEEDS_A_THROW, // there is no throw gathering to give a power to
     RULE_BASE_RUN_NEEDS_A_RUNNER, // nobody holds that base to run from it
-    RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH // §32: batter may not leave home before the turn's first pitch
+    RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, // §32: batter may not leave home before the turn's first pitch
+    RULE_PLAY_STOPPED_FOR_RETURN, // dead-ball return is in progress; play intents are refused until it finishes
+    RULE_SKIP_NEEDS_A_RETURN // there is no active dead-ball return to skip
 } RuleId;
 
 typedef struct _Permission {

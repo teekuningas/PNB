@@ -58,6 +58,7 @@ draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const Pointer
 static void init_hud(HudState* hud);
 static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void hud_offer_button_rects(float top_y, int compact, UiRect* out_primary, UiRect* out_secondary);
+static UiRect hud_skip_return_rect(float top_y, int compact);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
 static const Vector3D CAMERA_UP = {0.0f, 1.0f, 0.0f};
@@ -139,12 +140,6 @@ void hud_set_viewport(HudState* hud, const RenderState* rs)
 static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, PointerState* pointer)
 {
     if (!stateInfo || !hud || !pointer || !pointer->clicked) return;
-    if (stateInfo->match->offers.free_walk != 1 && stateInfo->match->offers.batter_seat != 1) return;
-
-    const Scoreboard* sb = &stateInfo->rules->scoreboard;
-    const int bat_idx = get_batting_team_index(sb);
-    const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
-    if (team_is_ai(bat_ctrl)) return;
 
     float top_y = hud->viewport_top_y;
     float bottom_y = hud->viewport_bottom_y;
@@ -153,6 +148,28 @@ static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, 
         bottom_y = (float)VIRTUAL_HEIGHT;
     }
     int compact = ((bottom_y - top_y) >= HUD_COMPACT_HEIGHT_THRESHOLD) ? 1 : 0;
+
+    const Scoreboard* sb = &stateInfo->rules->scoreboard;
+    if (stateInfo->match->return_play.kind != RETURN_NONE) {
+        TeamControlMode human_ctrl = CONTROL_AI;
+        if (!team_is_ai(sb->teams[0].control)) {
+            human_ctrl = sb->teams[0].control;
+        } else if (!team_is_ai(sb->teams[1].control)) {
+            human_ctrl = sb->teams[1].control;
+        }
+        if (!team_is_ai(human_ctrl) && ui_button_interact(hud_skip_return_rect(top_y, compact), pointer, 1).clicked) {
+            stateInfo->key_states->released[human_ctrl][KEY_2] = 1;
+            pointer_clear_edges(pointer);
+        }
+        return;
+    }
+
+    if (stateInfo->match->offers.free_walk != 1 && stateInfo->match->offers.batter_seat != 1) return;
+
+    const int bat_idx = get_batting_team_index(sb);
+    const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
+    if (team_is_ai(bat_ctrl)) return;
+
     UiRect primary_btn = {0};
     UiRect secondary_btn = {0};
     hud_offer_button_rects(top_y, compact, &primary_btn, &secondary_btn);
@@ -602,6 +619,14 @@ static void hud_offer_button_rects(float top_y, int compact, UiRect* out_primary
     }
 }
 
+static UiRect hud_skip_return_rect(float top_y, int compact)
+{
+    if (compact) {
+        return (UiRect){1560.0f, top_y + 204.0f, 336.0f, 68.0f};
+    }
+    return (UiRect){1620.0f, top_y + 24.0f, 276.0f, 56.0f};
+}
+
 static void format_hud_phase(
     const HudFigures* figures, Language lang, char* caption, size_t caption_size, char* detail, size_t detail_size
 )
@@ -799,6 +824,18 @@ static void draw_hud_top_banner_2d(
     const InputProfile* profile = input_profile_get_active();
     const KeyBindings* bindings = key_config_get_active();
     const Language lang = i18n_get_language();
+
+    // Dead-ball return skip button (top-right sky, never overlapping the center callout banner).
+    if (scene->match->return_play.kind != RETURN_NONE && (!team_is_ai(bat_ctrl) || !team_is_ai(catch_ctrl))) {
+        const TeamControlMode human_ctrl = !team_is_ai(bat_ctrl) ? bat_ctrl : catch_ctrl;
+        const int pad_idx = (human_ctrl == CONTROL_PLAYER_2) ? 1 : 0;
+        const char* act_key = input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang);
+        char skip_lbl[64];
+        snprintf(skip_lbl, sizeof(skip_lbl), "%s  (%s)", i18n_get(STR_HUD_SKIP_RETURN), act_key);
+        ui_draw_button(
+            hud_skip_return_rect(top_y, compact), skip_lbl, compact ? 30.0f : 24.0f, UI_BTN_NORMAL, 0, 1, pointer
+        );
+    }
 
     // Slot A (Interactive Decision): Free Walk or Batter Selection — ALWAYS shown immediately when open
     // so referee announcements like "VÄÄRÄ" or "PALO" never hide an actionable human prompt.

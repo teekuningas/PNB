@@ -93,6 +93,9 @@ static int reach_first_base(ScenarioContext* ctx, int playerIndex)
 {
     perform_pitch(ctx, 0.0f);
     simulate_frames(ctx, 3);
+    // Keep the ball in the outfield while the batter runs to 1st so §12's "ball returned home"
+    // conjunct is tested by return_the_ball_home(), not tripped mid-sprint by the pitcher catching the pitch.
+    place_ball_over_location(ctx, (Vector3D){30.0f, 0.0f, -40.0f});
     return run_to_first(ctx, playerIndex);
 }
 

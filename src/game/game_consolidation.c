@@ -12,6 +12,7 @@
 #include "rules_pure/rules_strikes.h"
 #include "game_reset.h"
 #include "referee.h"
+#include "return_play.h"
 
 // ===============================================================================================
 // FORWARD DECLARATIONS
@@ -83,10 +84,22 @@ void consolidation_update(
         return;
     }
 
+    // 0b. If a dead-ball return is already underway, suppress live enforcement/offers until it finishes.
+    if (match->return_play.kind != RETURN_NONE) {
+        return;
+    }
+
     // 1. State Enforcement (The Enforcer)
     // Reconcile physical entities and pitch flight with this tick's referee verdicts FIRST, so
-    // downstream flow decisions inspect an already-consistent world on the same tick.
+    // downstream flow decisions (and any return beginning on this tick) inspect an already-consistent world.
     int ball_pitch_resolved = enforce_legal_state(match, field_positions, referee, bps, &rules->scoreboard);
+
+    // Start a dead-ball return on the exact tick the referee enters DETECTED (after enforcing this tick's
+    // terminal OUT/SCORED/WOUNDED verdicts, and before raising any new batting offers).
+    return_play_begin_if_needed(match, field_positions, rules);
+    if (match->return_play.kind != RETURN_NONE) {
+        return;
+    }
 
     // 2. Game Flow Analysis (The Game Master)
     // Opens/closes batting offers and forces §18(1) runs against the reconciled world.
@@ -374,6 +387,7 @@ static int check_end_of_inning(
         if (transition == PERIOD_TRANSITION_GAME_OVER) {
             populate_game_conclusion(game_conclusion, scoreboard, referee->period_transition_winner);
         }
+        match->return_play = (ReturnPlayState){0};
         output->period_transition = transition;
         output->request_screen_change = 1;
         output->target_screen = SCREEN_MAIN_MENU;

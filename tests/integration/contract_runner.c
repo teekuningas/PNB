@@ -45,6 +45,14 @@ static void run_contract_tests(void)
     RUN_TEST(test_over_the_fence_fly_ball_calls_laiton_and_splashes_lake);
     RUN_TEST(test_third_strike_over_fence_burns_and_bounced_hit_stays_inside);
 
+    // Dead-ball return choreography & skip contracts
+    RUN_TEST(test_foul_return_walked_and_skipped_reach_identical_world);
+    RUN_TEST(test_side_change_return_walked_and_skipped_reach_identical_world);
+    RUN_TEST(test_contest_pair_return_walked_and_skipped_reach_identical_world);
+    RUN_TEST(test_return_gate_refuses_play_intents_and_skip_is_repeat_safe);
+    RUN_TEST(test_human_action1_skips_active_return);
+    RUN_TEST(test_return_targets_are_mutually_disjoint);
+
     // End-of-inning run blocking contracts
     RUN_TEST(test_no_pending_runs_during_end_of_inning);
     RUN_TEST(test_no_free_walk_runs_during_end_of_inning);

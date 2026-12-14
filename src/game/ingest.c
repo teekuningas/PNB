@@ -44,6 +44,17 @@ static Permission permit(
     const IntentMessage* message
 )
 {
+    if (message->kind == INTENT_SKIP_RETURN) {
+        if (match->return_play.kind == RETURN_NONE) {
+            return (Permission){0, RULE_SKIP_NEEDS_A_RETURN};
+        }
+        return (Permission){1, RULE_NONE};
+    }
+
+    if (match->return_play.kind != RETURN_NONE) {
+        return (Permission){0, RULE_PLAY_STOPPED_FOR_RETURN};
+    }
+
     switch (message->kind) {
     case INTENT_CHANGE_PLAYER:
         // Control follows the ball: while somebody holds it, it is theirs.
@@ -207,14 +218,14 @@ static int intent_belongs_to_batting_team(IntentKind kind)
 {
     return kind == INTENT_BASE_RUN || kind == INTENT_TAKE_FREE_WALK || kind == INTENT_SELECT_BATTER ||
            kind == INTENT_SWING_ANGLE || kind == INTENT_SWING_POWER || kind == INTENT_SWING_VERTICAL ||
-           kind == INTENT_SWING_PASS;
+           kind == INTENT_SWING_PASS || kind == INTENT_SKIP_RETURN;
 }
 
 static int intent_belongs_to_catching_team(IntentKind kind)
 {
     return kind == INTENT_CHANGE_PLAYER || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
            kind == INTENT_PITCH_POWER || kind == INTENT_PITCH_AIM || kind == INTENT_THROW_TARGET ||
-           kind == INTENT_THROW_POWER;
+           kind == INTENT_THROW_POWER || kind == INTENT_SKIP_RETURN;
 }
 
 // The values that add to an action rather than begin one. They are asked last, once everything in the
@@ -231,6 +242,9 @@ static int contributes_to_an_action(IntentKind kind)
 static Permission
 permit_contribution(const MatchSession* match, const IntentMessage* message, const IngestedCommands* out)
 {
+    if (match->return_play.kind != RETURN_NONE) {
+        return (Permission){0, RULE_PLAY_STOPPED_FOR_RETURN};
+    }
     const CatchingActionKind running = match->catching_action.kind;
     if (message->kind == INTENT_PITCH_AIM) {
         if (running == CATCHING_ACTION_PITCHING || out->pitch.power_declared) return (Permission){1, RULE_NONE};
@@ -420,6 +434,9 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
     case INTENT_THROW_POWER:
         out->throw.power_declared = 1;
         out->throw.power = message->as.throw_power.power;
+        break;
+    case INTENT_SKIP_RETURN:
+        out->skip_return = 1;
         break;
     case INTENT_NONE:
     default:

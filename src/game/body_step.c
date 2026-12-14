@@ -96,9 +96,19 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                              match->players[i].motion.running == 0)) {
                             Vector3D target;
                             if (match->players[i].path.waypoint == 0) {
-                                match->players[i].path.waypoint = 1;
-                                target.x = field_positions->pitch_plate.x;
-                                target.z = field_positions->pitch_plate.z + HOME_RADIUS;
+                                const Vector3D loc = match->players[i].body.location;
+                                const Vector3D home = match->players[i].body.home_location;
+                                const int same_side =
+                                    (loc.x <= 0.0f && home.x <= 0.5f) || (loc.x >= 0.0f && home.x >= -0.5f);
+                                if (same_side) {
+                                    match->players[i].path.waypoint = 2;
+                                    target.x = home.x;
+                                    target.z = home.z;
+                                } else {
+                                    match->players[i].path.waypoint = 1;
+                                    target.x = field_positions->pitch_plate.x;
+                                    target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+                                }
                             } else if (match->players[i].path.waypoint == 1) {
                                 match->players[i].path.waypoint = 2;
                                 target.x = match->players[i].body.home_location.x;
@@ -164,8 +174,14 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                         match->players[i].path.going_forward = 0;
                                         match->events.player_arrived_at_base = 1;
                                         match->players[i].path.arrived_at_base = 1;
-                                        target.x = match->players[i].body.home_location.x;
-                                        target.z = match->players[i].body.home_location.z;
+                                        if (match->players[i].body.home_location.x > 1.0f) {
+                                            match->players[i].path.waypoint = 1;
+                                            target.x = field_positions->pitch_plate.x;
+                                            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+                                        } else {
+                                            target.x = match->players[i].body.home_location.x;
+                                            target.z = match->players[i].body.home_location.z;
+                                        }
                                         move_to_target(match->players, i, &target);
                                         needToStop = 0;
                                     }

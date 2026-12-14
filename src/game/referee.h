@@ -23,6 +23,10 @@ void initialize_referee(const MatchSession* game, const Scoreboard* scoreboard, 
 
 void referee_reset_for_new_inning(RefereeState* ref, HalfInningState* his, BetweenPitchState* bps);
 
+// Pure read-only preview of what period transition (if any) ending the current half-inning will trigger.
+// Shared by advance_scoreboard_for_inning_end and dead-ball return planning (side change vs. break).
+PeriodTransitionType referee_predict_period_transition(const Scoreboard* scoreboard, int* out_winner);
+
 /**
  * @brief Post-consolidation referee finalization.
  *

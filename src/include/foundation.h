@@ -6,7 +6,8 @@
 // controllers and the screen all name these — so it includes nothing.
 
 // global constants
-#define PI 3.141f
+#define PI 3.14159265358979323846f
+#define TAU (2.0f * PI)
 #define EPSILON 0.005f
 #define UPDATE_INTERVAL 20
 typedef enum {

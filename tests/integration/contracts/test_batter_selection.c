@@ -679,7 +679,7 @@ int test_early_foul_reset_restores_batter_order_index_after_premature_first_arri
     simulate_frames(ctx, 1);
     ASSERT_EQ(FOUL_STATE_DETECTED, (int)r->referee.foul_state, "setup: foul detected");
 
-    r->referee.foul_timer = 1000;
+    intent_push(&ctx->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
     simulate_frames(ctx, 1);
 
     ASSERT_EQ(FOUL_STATE_NONE, (int)r->referee.foul_state, "foul reset completed");

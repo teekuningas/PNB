@@ -12,9 +12,9 @@
 #define STADIUM_MAX_SEATS 320
 #define STADIUM_MAX_TREES 128
 
-// Exact single-precision pi/tau for client-only procedural geometry (foundation.h's PI is frozen for sim).
-#define STADIUM_PI 3.14159265358979323846f
-#define STADIUM_TAU 6.28318530717958647692f
+// Single-precision pi/tau aliased directly to foundation.h.
+#define STADIUM_PI PI
+#define STADIUM_TAU TAU
 
 // Intimate terracotta sand court trimmed cleanly around the legal pesäpallo lines.
 #define STADIUM_SAND_MIN_X (-46.0f)

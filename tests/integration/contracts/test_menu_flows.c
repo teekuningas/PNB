@@ -7,6 +7,7 @@
 #include "game_reset.h"
 #include "input_profile.h"
 #include "input_router.h"
+#include "intent_channel.h"
 #include "main_menu.h"
 #include "match_flow.h"
 #include "menu_inputs.h"
@@ -576,13 +577,15 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void)
     ctx->state->rules->scoreboard.teams[0].runs = 2;
     ctx->state->rules->scoreboard.teams[1].runs = 0;
     ctx->state->rules->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
-    ctx->state->rules->referee.end_of_inning_timer = 199;
-    simulate_frames(ctx, 2);
+    simulate_frames(ctx, 1);
+    intent_push(&ctx->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    simulate_frames(ctx, 1);
     ASSERT_EQ(4, ctx->state->rules->scoreboard.period, "after the first half-inning, still period 4");
     ASSERT_EQ(1, ctx->state->rules->scoreboard.inning, "the second team's turn");
     ctx->state->rules->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
-    ctx->state->rules->referee.end_of_inning_timer = 199;
-    simulate_frames(ctx, 2);
+    simulate_frames(ctx, 1);
+    intent_push(&ctx->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    simulate_frames(ctx, 1);
     ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "a decided round ends the contest");
     ASSERT_EQ(0, ctx->state->game_conclusion->winner, "Team 1 wins");
     ASSERT_EQ(1, ctx->state->game_conclusion->standalone_contest, "a standalone contest");

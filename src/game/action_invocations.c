@@ -158,6 +158,29 @@ void action_invocations(
         }
     }
 
+    // During a dead-ball return, retire client-local gestures cleanly and offer only Action 1 skip.
+    if (match->return_play.kind != RETURN_NONE) {
+        clientInput->pitch_widget.meter.mode = WIDGET_IDLE;
+        clientInput->pitch_widget.meter.counter_max = 0;
+        clientInput->pitch_widget.meter.dir = 0;
+        clientInput->throw_widget.meter.mode = WIDGET_IDLE;
+        clientInput->throw_widget.meter.counter_max = 0;
+        clientInput->throw_widget.meter.dir = 0;
+        clientInput->throw_widget.power_committed = 0;
+        clientInput->throw_widget.power = 0.0f;
+        clientInput->swing_widget = (SwingWidget){.flight_frames = -1};
+        clientInput->batter_widget.selected = 0;
+        clientInput->batter_widget.highlight = 0;
+
+        if (!team_is_ai(battingControl) && key_states->released[battingControl][KEY_2]) {
+            intent_push(&channels->batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+        }
+        if (!team_is_ai(catchingControl) && key_states->released[catchingControl][KEY_2]) {
+            intent_push(&channels->catching, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+        }
+        return;
+    }
+
     // The action key (KEY_2) is shared. Held together with a direction key it winds up a throw (hold to
     // gather, release to fire); held alone it pitches / drops / changes. checkThrowGesture runs first and
     // reports whether a throw gesture owns KEY_2 this frame — if so we suppress the others, so a throw's

@@ -128,55 +128,64 @@ int test_terminal_players_complete_all_exit_legs(void)
     const PlayerUnitState states[] = {PLAYER_STATE_OUT, PLAYER_STATE_SCORED, PLAYER_STATE_WOUNDED};
     for (int state = 0; state < 3; state++) {
         for (int side = -1; side <= 1; side += 2) {
-            ScenarioContext* ctx = create_scenario();
-            MatchSession* m = ctx->state->match;
-            const FieldPositions* field = ctx->state->field_positions;
-            PlayerInfo* p = &m->players[0];
-            p->batting.presence = (BattingPresence){states[state], BASE_NONE};
-            p->body.location = (Vector3D){side * 10.0f, 0.0f, -25.0f};
-            p->motion.running = 1;
-            m->players[0].path.waypoint = 2;
-            move_player_out(m->players, field, 0);
-            Vector3D outside = side < 0 ? field->left_point : field->right_point;
-            outside.x += side * 5.0f;
-            outside.z += 10.0f;
-            ASSERT_EQ(0, m->players[0].path.waypoint, "exit restarts the waypoint sequence");
-            ASSERT_EQ(0, p->motion.running, "even a wounded runner exits walking, not still running bases");
-            ASSERT_FLOAT_EQ(outside.x, p->body.target_location.x, 1e-6f, "exit chooses the body's side of the field");
-            ASSERT_FLOAT_EQ(outside.z, p->body.target_location.z, 1e-6f, "the first leg goes outside the playing area");
-            int saw_circle = 0, saw_home = 0;
-            for (int tick = 0; tick < 4000 && p->motion.moving; tick++) {
-                player_location_orientation_and_targets(m, field);
-                if (!saw_circle && m->players[0].path.waypoint == 1) {
-                    saw_circle = 1;
-                    ASSERT(
-                        vec3_distance_xz(&p->body.location, &outside) < TARGET_ACHIEVED_THRESHOLD,
-                        "the first transition happens outside the field"
-                    );
-                    ASSERT_FLOAT_EQ(field->pitch_plate.x, p->body.target_location.x, 1e-6f, "then walk to the circle");
-                    ASSERT_FLOAT_EQ(
-                        field->pitch_plate.z + HOME_RADIUS, p->body.target_location.z, 1e-6f,
-                        "the middle leg reaches the front of the home circle"
-                    );
+            for (int opposite = 0; opposite <= 1; opposite++) {
+                ScenarioContext* ctx = create_scenario();
+                MatchSession* m = ctx->state->match;
+                const FieldPositions* field = ctx->state->field_positions;
+                PlayerInfo* p = &m->players[0];
+                p->batting.presence = (BattingPresence){states[state], BASE_NONE};
+                p->body.location = (Vector3D){side * 10.0f, 0.0f, -25.0f};
+                p->body.home_location = (Vector3D){(opposite ? -side : side) * 4.5f, BALL_HEIGHT_WITH_PLAYER, 4.5f};
+                p->motion.running = 1;
+                m->players[0].path.waypoint = 2;
+                move_player_out(m->players, field, 0);
+                Vector3D outside = side < 0 ? field->left_point : field->right_point;
+                outside.x += side * 3.5f;
+                outside.z = -25.0f;
+                ASSERT_EQ(0, m->players[0].path.waypoint, "exit restarts the waypoint sequence");
+                ASSERT_EQ(0, p->motion.running, "even a wounded runner exits walking, not still running bases");
+                ASSERT_FLOAT_EQ(
+                    outside.x, p->body.target_location.x, 1e-6f, "exit chooses the body's side of the field"
+                );
+                ASSERT_FLOAT_EQ(outside.z, p->body.target_location.z, 1e-6f, "first leg steps cleanly to the sideline");
+                int saw_behind_arc = 0, saw_home = 0;
+                for (int tick = 0; tick < 4000 && p->motion.moving; tick++) {
+                    player_location_orientation_and_targets(m, field);
+                    if (!saw_behind_arc && m->players[0].path.waypoint == 1) {
+                        saw_behind_arc = 1;
+                        ASSERT(
+                            vec3_distance_xz(&p->body.location, &outside) < TARGET_ACHIEVED_THRESHOLD,
+                            "opposite-side curve starts after clearing the sideline"
+                        );
+                        ASSERT_FLOAT_EQ(field->pitch_plate.x, p->body.target_location.x, 1e-6f, "curves behind home");
+                        ASSERT_FLOAT_EQ(
+                            field->pitch_plate.z + HOME_RADIUS + 2.0f, p->body.target_location.z, 1e-6f,
+                            "passes outside the back of kaari"
+                        );
+                    }
+                    if (!saw_home && m->players[0].path.waypoint == 2) {
+                        saw_home = 1;
+                        ASSERT_EQ(opposite, saw_behind_arc, "only opposite-side exits need the behind-kaari curve");
+                        ASSERT_FLOAT_EQ(
+                            p->body.home_location.x, p->body.target_location.x, 1e-6f, "last, go to own place"
+                        );
+                        ASSERT_FLOAT_EQ(
+                            p->body.home_location.z, p->body.target_location.z, 1e-6f, "not another slot's place"
+                        );
+                    }
                 }
-                if (!saw_home && m->players[0].path.waypoint == 2) {
-                    saw_home = 1;
-                    ASSERT_EQ(1, saw_circle, "exit cannot skip the middle leg");
-                    ASSERT_FLOAT_EQ(p->body.home_location.x, p->body.target_location.x, 1e-6f, "last, go to own place");
-                    ASSERT_FLOAT_EQ(
-                        p->body.home_location.z, p->body.target_location.z, 1e-6f, "not another slot's place"
-                    );
-                }
+                ASSERT_EQ(1, saw_home, "exit reaches home_location");
+                ASSERT_EQ(0, p->motion.moving, "the terminal player stops at home");
+                ASSERT_EQ(
+                    states[state], p->batting.presence.state, "walking off does not rewrite the terminal presence"
+                );
+                ASSERT(
+                    vec3_distance_xz(&p->body.location, &p->body.home_location) < TARGET_ACHIEVED_THRESHOLD,
+                    "the final resting place is reached physically"
+                );
+                ASSERT_EQ(0, m->events.player_arrived_at_base, "exit waypoints are not base arrivals");
+                cleanup_scenario(ctx);
             }
-            ASSERT_EQ(1, saw_home, "all three exit legs complete");
-            ASSERT_EQ(0, p->motion.moving, "the terminal player stops at home");
-            ASSERT_EQ(states[state], p->batting.presence.state, "walking off does not rewrite the terminal presence");
-            ASSERT(
-                vec3_distance_xz(&p->body.location, &p->body.home_location) < TARGET_ACHIEVED_THRESHOLD,
-                "the final resting place is reached physically"
-            );
-            ASSERT_EQ(0, m->events.player_arrived_at_base, "exit waypoints are not base arrivals");
-            cleanup_scenario(ctx);
         }
     }
     return TEST_PASSED;

@@ -5,6 +5,7 @@
 */
 
 #include "player_motion.h"
+#include <math.h>
 #include "field.h"
 #include "world.h"
 #include "vector_math.h"
@@ -79,46 +80,73 @@ void move_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
         }
     }
 }
-// so this function is called when outs happen but also when wounds happen. it just moves
-// players out of the field and then to homebase.
+// Route an out or wounded batting player off the field and smoothly around the outside of kaari
+// back to their own home_location without doubling back through (0, +HOME_RADIUS) or crossing the plate.
 void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positions, int index)
 {
     Vector3D target;
-    // we are walking
+    const Vector3D loc = playerInfo[index].body.location;
+    const Vector3D home = playerInfo[index].body.home_location;
     playerInfo[index].motion.running = 0;
-    // left or right?
-    if (playerInfo[index].body.location.x < 0) {
-        target.x = field_positions->left_point.x - 5.0f;
-        target.z = field_positions->left_point.z + 10.0f;
-    } else {
-        target.x = field_positions->right_point.x + 5.0f;
-        target.z = field_positions->right_point.z + 10.0f;
+
+    // Already near home (e.g. burned at the plate or just off home): curve directly around the outside of kaari.
+    if (loc.z > -12.0f && fabsf(loc.x) < 18.0f) {
+        const int opposite_sides = (loc.x < -1.0f && home.x > 1.0f) || (loc.x > 1.0f && home.x < -1.0f);
+        if (opposite_sides) {
+            playerInfo[index].path.waypoint = 1;
+            target.x = field_positions->pitch_plate.x;
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+        } else if (loc.z < 1.5f && (loc.x * loc.x + loc.z * loc.z) < HOME_RADIUS * HOME_RADIUS) {
+            playerInfo[index].path.waypoint = 1;
+            target.x = (home.x < 0.0f ? -1.0f : 1.0f) * (HOME_RADIUS + 1.8f);
+            target.z = 1.5f;
+        } else {
+            playerInfo[index].path.waypoint = 2;
+            target.x = home.x;
+            target.z = home.z;
+        }
+        move_to_target(playerInfo, index, &target);
+        return;
     }
-    // path point not passed yet.
+
+    // Out in the field: step off to the nearest foul sideline, then body_step routes cleanly to kaari.
+    if (loc.x < 0.0f) {
+        target.x = field_positions->left_point.x - 3.5f;
+    } else {
+        target.x = field_positions->right_point.x + 3.5f;
+    }
+    target.z = (loc.z > -26.0f) ? loc.z : -26.0f;
+    if (target.z > -12.0f) target.z = -12.0f;
     playerInfo[index].path.waypoint = 0;
 
-    // and move to target takes care of the rest.
     move_to_target(playerInfo, index, &target);
 }
 // Walk a scoring runner home rather than off to the sideline (move_player_out is for outs and wounds):
-// already at home -> straight to their home-circle spot; scoring from 3rd (free walk or §42 run-of-honor
-// retirement) -> along the 3rd-to-home path (run_left_point -> home -> home_location) via body_step.c's
-// PLAYER_STATE_SCORED waypoint chain.
+// already at home -> straight to their home-circle spot (or curving behind kaari if on the opposite flank,
+// so they never cut across the pitching plate); scoring from 3rd -> along the 3rd-to-home path via body_step.c.
 void move_scored_player_home(
     PlayerInfo* playerInfo, const FieldPositions* field_positions, int index, BaseID scored_from
 )
 {
     Vector3D target;
+    const Vector3D loc = playerInfo[index].body.location;
+    const Vector3D home = playerInfo[index].body.home_location;
     playerInfo[index].motion.running = 0;
     if (scored_from == BASE_HOME_SCORED || scored_from == BASE_HOME) {
-        playerInfo[index].path.waypoint = 2;
-        target.x = playerInfo[index].body.home_location.x;
-        target.z = playerInfo[index].body.home_location.z;
+        if (home.x > 1.0f && loc.x < 0.0f) {
+            playerInfo[index].path.waypoint = 1;
+            target.x = field_positions->pitch_plate.x;
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+        } else {
+            playerInfo[index].path.waypoint = 2;
+            target.x = home.x;
+            target.z = home.z;
+        }
     } else if (scored_from == BASE_THIRD) {
         if (playerInfo[index].path.waypoint >= 1) {
             playerInfo[index].path.waypoint = 1;
             target.x = field_positions->pitch_plate.x;
-            target.z = field_positions->pitch_plate.z + HOME_RADIUS;
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
         } else {
             playerInfo[index].path.waypoint = 0;
             target.x = field_positions->run_left_point.x;

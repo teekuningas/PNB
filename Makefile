@@ -54,6 +54,7 @@ _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
                  tests/integration/contracts/test_referee_reacts_to_catch.o \
                  tests/integration/contracts/test_referee_reacts_to_pitch.o \
                  tests/integration/contracts/test_foul_detection.o \
+                 tests/integration/contracts/test_return_play.o \
                  tests/integration/contracts/test_end_of_inning_blocks_runs.o \
                  tests/integration/contracts/test_compound_foul_and_end_of_inning.o \
                  tests/integration/contracts/test_compound_hr_pair_and_uncatchable.o \

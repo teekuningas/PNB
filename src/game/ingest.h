@@ -27,6 +27,7 @@ typedef struct _IngestedCommands {
     int swing_pass; // the batting side withdrew its swing this tick
     PitchValues pitch;
     ThrowValues throw;
+    int skip_return; // either team asked to finish an active dead-ball return immediately
     TickRefusals refusals; // gate refusals from this tick, forwarded into TickOutputs
 } IngestedCommands;
 

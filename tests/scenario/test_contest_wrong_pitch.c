@@ -131,7 +131,7 @@ int test_contest_two_wrong_pitches_accept_scores_one_and_advances_pair(void)
     // Attempt a zombie pitch during the grace window: must be refused by the gate every frame.
     give_ball_to_pitcher(ctx);
     int reset_done = 0;
-    for (int f = 0; f < 300; f++) {
+    for (int f = 0; f < 420; f++) {
         if (ctx->state->rules->referee.next_pair_state == HR_PAIR_STATE_DETECTED) {
             intent_push(
                 &ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.4f}}
@@ -212,9 +212,9 @@ int test_contest_decline_second_wrong_then_third_wrong_awards_two_runs(void)
         "3rd wrong pitch enters HR_PAIR_STATE_DETECTED immediately"
     );
 
-    // Step through grace window to Pair 1.
+    // Step through dead-ball pair return to Pair 1.
     int reset_done = 0;
-    for (int f = 0; f < 300; f++) {
+    for (int f = 0; f < 420; f++) {
         simulate_frames(ctx, 1);
         if (ctx->state->rules->referee.next_pair_state == HR_PAIR_STATE_NONE &&
             ctx->state->rules->homerun_contest.pair_index == 1) {
