@@ -45,10 +45,10 @@ int test_out_of_bounds_reset(void)
         ctx->state->rules->referee.batting_players[0].current_safety_base
     );
 
-    // 5. Hit ball far out of bounds
-    // Target: (200, 0, 200) is likely out of bounds
+    // 5. Hit a high foul fly ball into in-arena foul territory (outside right foul line x=31.5,
+    //    inside right wing stand wall x=50) so it stays airborne while the runner reaches 2nd base.
     Vector3D home = ctx->state->field_positions->pitch_plate;
-    Vector3D foulTarget = {200.0f, 0.0f, 200.0f};
+    Vector3D foulTarget = {42.0f, 0.0f, -20.0f};
 
     // We use hit_fly_ball to put it in the air with a high arc (long flight time)
     hit_fly_ball_to_location(ctx, home, foulTarget);

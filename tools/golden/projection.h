@@ -162,9 +162,9 @@ static void project(const StateInfo* st, const PlayerView* players)
     V(1, b->location);
     V(1, b->previous_location);
     V(1, b->velocity);
-    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
-        b->hit_ground_to_unwound, b->dropped_in_flight, b->needs_move_update, b->sync_previous_location,
-        b->catch_delay_ticks);
+    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
+        b->hit_ground_to_unwound, b->dropped_in_flight, b->batted_in_flight, b->left_arena, b->needs_move_update,
+        b->sync_previous_location, b->catch_delay_ticks);
 
     for (int i = 0; i < 4; i++) put(2, "%d,%d;", m->fielding_posts.baseman[i], m->fielding_posts.cover[i]);
     for (int i = 0; i < RANKED_FIELDERS_COUNT; i++) put(2, "%d,", m->catching.chase_ranking[i]);
@@ -230,6 +230,6 @@ static void project(const StateInfo* st, const PlayerView* players)
     put(10, "%d,%d,%d", ai->has_declared_move_target, ai->frames_since_move_declared, ai->last_steered_fielder);
 
     // The two facts the client chooses sounds from (the engine names no sound).
-    put(11, "ann=%d bat=%d caught=%d stop=%d rng=%u", (int)st->announcement, (int)st->tick_facts.bat_met_ball,
-        (int)st->tick_facts.ball_caught, st->stop_sound_effect, m->rng_seed);
+    put(11, "ann=%d bat=%d caught=%d splash=%d stop=%d rng=%u", (int)st->announcement, (int)st->tick_facts.bat_met_ball,
+        (int)st->tick_facts.ball_caught, (int)st->tick_facts.ball_splashed_lake, st->stop_sound_effect, m->rng_seed);
 }

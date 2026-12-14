@@ -205,6 +205,10 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
 
         ctx->state->match->ball.thrown_to = BASE_FIRST;
         int held_throw = state_validator_check(ctx->state);
+        ctx->state->match->ball.thrown_to = BASE_NONE;
+
+        ctx->state->match->ball.left_arena = 1;
+        int held_left = state_validator_check(ctx->state);
 
         state_validator_set_active(0);
         cleanup_scenario(ctx);
@@ -212,6 +216,31 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ASSERT_EQ(0, bad_ctrl, "out-of-range controlled_fielder must be rejected");
         ASSERT_EQ(0, held_pitch, "held ball with pitch_in_flight must be rejected");
         ASSERT_EQ(0, held_throw, "held ball with thrown_to != BASE_NONE must be rejected");
+        ASSERT_EQ(0, held_left, "held ball with left_arena == 1 must be rejected");
+    }
+
+    // 11b. Invariant 11: arena perimeter containment for fielders and non-batted / in-arena balls.
+    {
+        ScenarioContext* ctx = make_valid_resting_scenario();
+        ctx->state->match->ball.holder = -1;
+        ctx->state->match->ball.left_arena = 1;
+        ctx->state->match->ball.batted_in_flight = 0;
+        int non_batted_left = state_validator_check(ctx->state);
+        ctx->state->match->ball.left_arena = 0;
+
+        ctx->state->match->ball.location = (Vector3D){0.0f, 1.0f, ARENA_BACK_BOARD_Z - 5.0f};
+        int escaped_ball = state_validator_check(ctx->state);
+        ctx->state->match->ball.location = (Vector3D){0.0f, 1.0f, -10.0f};
+
+        ctx->state->match->players[12].body.location =
+            (Vector3D){ARENA_RIGHT_WALL_X + 2.0f, BALL_HEIGHT_WITH_PLAYER, -10.0f};
+        int escaped_fielder = state_validator_check(ctx->state);
+
+        state_validator_set_active(0);
+        cleanup_scenario(ctx);
+        ASSERT_EQ(0, non_batted_left, "non-batted ball with left_arena must be rejected");
+        ASSERT_EQ(0, escaped_ball, "in-arena loose ball outside perimeter must be rejected");
+        ASSERT_EQ(0, escaped_fielder, "fielder outside arena perimeter must be rejected");
     }
 
     // 12. Invariant 9: catching_action.kind range and possession requirement.

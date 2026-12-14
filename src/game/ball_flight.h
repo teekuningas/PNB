@@ -1,10 +1,12 @@
 #ifndef BALL_FLIGHT_H
 #define BALL_FLIGHT_H
 
+#include "field.h"
 #include "world.h"
 
-// A loose ball flies one step and meets the fence and the ground; ball_hit_ground is raised here.
-void update_ball_status(MatchSession* match);
+// A loose ball flies one step and meets the arena perimeter, outer obstacles, lake, and ground;
+// ball_hit_ground, ball_left_arena, and ball_splashed_lake are raised here.
+void update_ball_status(MatchSession* match, const ArenaGeometry* arena);
 // A held ball moves with its holder, and stops when he does.
 void update_ball_to_player(MatchSession* match);
 

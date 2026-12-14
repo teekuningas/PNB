@@ -101,7 +101,8 @@ static void live_record_one_frame(SimGame* live, ReplayLog* log, TickOutputs* ou
     GameRulesState* rules = st->rules;
 
     action_invocations(
-        game, st->client_input, st->key_states, &rules->scoreboard, &rules->referee, &rules->half_inning, &st->channels
+        game, &st->field_positions->arena, st->client_input, st->key_states, &rules->scoreboard, &rules->referee,
+        &rules->half_inning, &st->channels
     );
     ai_update(game, rules, st->field_positions, st->ai_controller, &st->channels);
 

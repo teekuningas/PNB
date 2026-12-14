@@ -1,4 +1,5 @@
 #include "stadium_layout.h"
+#include "field_layout.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -30,105 +31,57 @@ static float hash_unit(unsigned int x)
 
 int stadium_point_in_lake(float x, float z, float margin)
 {
-    return (x >= STADIUM_LAKE_MIN_X - margin && x <= STADIUM_LAKE_MAX_X + margin && z >= STADIUM_LAKE_MIN_Z - margin &&
-            z <= STADIUM_LAKE_MAX_Z + margin)
-               ? 1
-               : 0;
+    ArenaGeometry arena;
+    field_init_arena(&arena);
+    return arena_point_in_lake(&arena, x, z, margin);
 }
 
-static int stadium_layout_obstacles(StadiumObstacle* out, int max_count)
+static ArenaBox aabb_to_arena_box(StadiumObstacle box)
 {
-    if (out == NULL || max_count <= 0) return 0;
-
-    // Obstacle envelopes match the exact built architecture in stadium_mesh.c.
-    // The Saarikenttä-style main stand behind home has an open back between its top balustrade (y=4.95)
-    // and cantilevered canopy roof (y=7.6..8.7), so deck and roof are modeled as separate solid boxes.
-    static const StadiumObstacle BOXES[] = {
-        // Left wing grandstand
-        {STADIUM_LEFT_WALL_X - STADIUM_STAND_DEPTH, STADIUM_LEFT_WALL_X, 0.0f, 5.4f, STADIUM_WING_MIN_Z,
-         STADIUM_WING_MAX_Z},
-        // Right wing grandstand
-        {STADIUM_RIGHT_WALL_X, STADIUM_RIGHT_WALL_X + STADIUM_STAND_DEPTH, 0.0f, 5.4f, STADIUM_WING_MIN_Z,
-         STADIUM_WING_MAX_Z},
-        // Left angled horseshoe corner (joins left wing at (-50, +8) to main stand at (-27, +20))
-        {-52.0f, STADIUM_MAIN_MIN_X, 0.0f, 5.4f, 10.5f, 26.5f},
-        // Right angled horseshoe corner (joins main stand at (+27, +20) to right wing at (+50, +8))
-        {STADIUM_MAIN_MAX_X, 52.0f, 0.0f, 5.4f, 10.5f, 26.5f},
-        // Main stand behind home: stepped seating deck (3 accurate height tiers matching stadium_mesh.c)
-        {STADIUM_MAIN_MIN_X, STADIUM_MAIN_MAX_X, 0.0f, 2.20f, STADIUM_MAIN_FRONT_Z, STADIUM_MAIN_FRONT_Z + 4.0f},
-        {STADIUM_MAIN_MIN_X, STADIUM_MAIN_MAX_X, 0.0f, 3.80f, STADIUM_MAIN_FRONT_Z + 4.0f, STADIUM_MAIN_FRONT_Z + 8.0f},
-        {STADIUM_MAIN_MIN_X, STADIUM_MAIN_MAX_X, 0.0f, 4.95f, STADIUM_MAIN_FRONT_Z + 8.0f,
-         STADIUM_MAIN_FRONT_Z + STADIUM_STAND_DEPTH},
-        // Main stand behind home: cantilevered timber canopy roof (open sightline underneath)
-        {STADIUM_MAIN_MIN_X - 1.0f, STADIUM_MAIN_MAX_X + 1.0f, 8.0f, 9.3f, STADIUM_MAIN_FRONT_Z + 0.3f,
-         STADIUM_MAIN_FRONT_Z + STADIUM_STAND_DEPTH + 0.8f},
-        // Back outfield low boards
-        {STADIUM_LEFT_WALL_X, STADIUM_RIGHT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z - 1.0f,
-         STADIUM_BACK_BOARD_Z},
-        // Left outfield low boards
-        {STADIUM_LEFT_WALL_X - 1.0f, STADIUM_LEFT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
-         STADIUM_WING_MIN_Z},
-        // Right outfield low boards
-        {STADIUM_RIGHT_WALL_X, STADIUM_RIGHT_WALL_X + 1.0f, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
-         STADIUM_WING_MIN_Z},
-        // Far-end scoreboard + pillars
-        {STADIUM_SCOREBOARD_X - STADIUM_SCOREBOARD_WIDTH * 0.5f - 0.8f,
-         STADIUM_SCOREBOARD_X + STADIUM_SCOREBOARD_WIDTH * 0.5f + 0.8f, 0.0f,
-         STADIUM_SCOREBOARD_BOTTOM_Y + STADIUM_SCOREBOARD_HEIGHT + 0.8f, STADIUM_SCOREBOARD_Z - 1.2f,
-         STADIUM_SCOREBOARD_Z + 0.8f},
-        // Single Finnish flagpole left of the scoreboard
-        {STADIUM_FLAGPOLE_X - 0.8f, STADIUM_FLAGPOLE_X + 0.8f, 0.0f, STADIUM_FLAGPOLE_HEIGHT + 0.5f,
-         STADIUM_FLAGPOLE_Z - 0.8f, STADIUM_FLAGPOLE_Z + 0.8f},
-        // Far lakeside wooden church
-        {STADIUM_CHURCH_X - 14.0f, STADIUM_CHURCH_X + 14.0f, 0.0f, 37.0f, STADIUM_CHURCH_Z - 14.0f,
-         STADIUM_CHURCH_Z + 14.0f},
+    return (ArenaBox){
+        .cx = 0.5f * (box.min_x + box.max_x),
+        .cz = 0.5f * (box.min_z + box.max_z),
+        .hx = 0.5f * (box.max_x - box.min_x),
+        .hz = 0.5f * (box.max_z - box.min_z),
+        .min_y = box.min_y,
+        .max_y = box.max_y,
+        .cos_yaw = 1.0f,
+        .sin_yaw = 0.0f,
     };
-
-    const int total = (int)(sizeof(BOXES) / sizeof(BOXES[0]));
-    const int n = (total < max_count) ? total : max_count;
-    for (int i = 0; i < n; i++) {
-        out[i] = BOXES[i];
-    }
-    return n;
 }
 
 int stadium_segment_hits_box(Vector3D a, Vector3D b, StadiumObstacle box)
 {
-    const float o[3] = {a.x, a.y, a.z};
-    const float d[3] = {b.x - a.x, b.y - a.y, b.z - a.z};
-    const float mn[3] = {box.min_x, box.min_y, box.min_z};
-    const float mx[3] = {box.max_x, box.max_y, box.max_z};
-
-    float tmin = 0.0f;
-    float tmax = 1.0f;
-    for (int axis = 0; axis < 3; axis++) {
-        if (fabsf(d[axis]) < 1e-7f) {
-            if (o[axis] < mn[axis] || o[axis] > mx[axis]) {
-                return 0;
-            }
-        } else {
-            float inv = 1.0f / d[axis];
-            float t1 = (mn[axis] - o[axis]) * inv;
-            float t2 = (mx[axis] - o[axis]) * inv;
-            if (t1 > t2) {
-                float tmp = t1;
-                t1 = t2;
-                t2 = tmp;
-            }
-            if (t1 > tmin) tmin = t1;
-            if (t2 < tmax) tmax = t2;
-            if (tmin > tmax) return 0;
-        }
-    }
-    return (tmax >= 0.0f && tmin <= 1.0f) ? 1 : 0;
+    return arena_segment_hits_box(a, b, aabb_to_arena_box(box));
 }
 
 int stadium_layout_clear_view(Vector3D eye, Vector3D target)
 {
-    StadiumObstacle boxes[STADIUM_MAX_OBSTACLES];
-    int count = stadium_layout_obstacles(boxes, STADIUM_MAX_OBSTACLES);
-    for (int i = 0; i < count; i++) {
-        if (stadium_segment_hits_box(eye, target, boxes[i])) {
+    // Shared stands, angled corners, canopy roof, and scoreboard live once in ArenaGeometry.
+    ArenaGeometry arena;
+    field_init_arena(&arena);
+    for (int i = 0; i < arena.obstacle_count; i++) {
+        if (arena_segment_hits_box(eye, target, arena.obstacles[i])) {
+            return 0;
+        }
+    }
+
+    // Purely visual outfield boards, flagpole, and lakeside church complete the sightline check.
+    static const StadiumObstacle VISUAL_BOXES[] = {
+        {STADIUM_LEFT_WALL_X, STADIUM_RIGHT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z - 1.0f,
+         STADIUM_BACK_BOARD_Z},
+        {STADIUM_LEFT_WALL_X - 1.0f, STADIUM_LEFT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
+         STADIUM_WING_MIN_Z},
+        {STADIUM_RIGHT_WALL_X, STADIUM_RIGHT_WALL_X + 1.0f, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
+         STADIUM_WING_MIN_Z},
+        {STADIUM_FLAGPOLE_X - 0.8f, STADIUM_FLAGPOLE_X + 0.8f, 0.0f, STADIUM_FLAGPOLE_HEIGHT + 0.5f,
+         STADIUM_FLAGPOLE_Z - 0.8f, STADIUM_FLAGPOLE_Z + 0.8f},
+        {STADIUM_CHURCH_X - 14.0f, STADIUM_CHURCH_X + 14.0f, 0.0f, 37.0f, STADIUM_CHURCH_Z - 14.0f,
+         STADIUM_CHURCH_Z + 14.0f},
+    };
+    const int n_vis = (int)(sizeof(VISUAL_BOXES) / sizeof(VISUAL_BOXES[0]));
+    for (int i = 0; i < n_vis; i++) {
+        if (stadium_segment_hits_box(eye, target, VISUAL_BOXES[i])) {
             return 0;
         }
     }
@@ -401,6 +354,9 @@ void crowd_mood_after_tick(
         }
         if (facts->ball_caught) {
             if (mood->target_excitement < 0.36f) mood->target_excitement = 0.36f;
+        }
+        if (facts->ball_splashed_lake) {
+            if (mood->target_excitement < 0.48f) mood->target_excitement = 0.48f;
         }
     }
 

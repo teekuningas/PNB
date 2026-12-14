@@ -46,7 +46,7 @@ int test_fly_ball_out_and_wound(void)
         "  2nd Base: (%.1f, %.1f, %.1f)\n", ctx->state->field_positions->second_base.x,
         ctx->state->field_positions->second_base.y, ctx->state->field_positions->second_base.z
     );
-    printf("  Center Field target: (0.0, 0.0, 30.0)\n");
+    printf("  Center Field target: (0.0, 0.0, -30.0)\n");
 
     // 1. Setup PHYSICAL state: Runner A at 1st, Batter B at Home
     place_runner_at_base(ctx, 0, BASE_FIRST, 0.0f); // Runner A
@@ -62,7 +62,7 @@ int test_fly_ball_out_and_wound(void)
     move_pitcher_away(ctx);
 
     int fielderIdx = 16; // Center fielder
-    Vector3D centerField = {0.0f, 0.0f, 30.0f};
+    Vector3D centerField = {0.0f, 0.0f, -30.0f};
     match->players[fielderIdx].body.location = centerField;
     match->players[fielderIdx].body.home_location = centerField;
 
@@ -80,7 +80,7 @@ int test_fly_ball_out_and_wound(void)
     hit_fly_ball_to_location(ctx, pitchPlate, centerField);
 
     printf("Setup complete: Runner A at 1st, Batter B at Home\n");
-    printf("Fly ball hit to center field (0, 0, 30)\n");
+    printf("Fly ball hit to center field (0, 0, -30)\n");
 
     // 7. Simulation loop
     int catchFrame = -1;

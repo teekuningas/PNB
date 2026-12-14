@@ -28,7 +28,7 @@ int test_general_overtaking_on_second_base(void)
 
     move_pitcher_away(ctx);
     // Keep all fielders far from the dropped ball so no throw interrupts the base race.
-    Vector3D farAway = {120.0f, 0.0f, -120.0f};
+    Vector3D farAway = {48.0f, 0.0f, -118.0f};
     for (int f = 12; f < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; f++) {
         m->players[f].body.location = farAway;
         m->players[f].body.home_location = farAway;
@@ -139,7 +139,7 @@ int test_run_of_honor_overtaking_retires_batter_cleanly(void)
     m->players[1].attributes.speed = 0; // slow runner on 2nd
 
     move_pitcher_away(ctx);
-    Vector3D farAway = {120.0f, 0.0f, -120.0f};
+    Vector3D farAway = {48.0f, 0.0f, -118.0f};
     for (int f = 12; f < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; f++) {
         m->players[f].body.location = farAway;
         m->players[f].body.home_location = farAway;
@@ -249,7 +249,7 @@ int test_run_of_honor_overtaking_pending_retires_on_fair_landing(void)
     m->players[1].attributes.speed = 0;
 
     move_pitcher_away(ctx);
-    Vector3D farAway = {120.0f, 0.0f, -120.0f};
+    Vector3D farAway = {48.0f, 0.0f, -118.0f};
     for (int f = 12; f < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; f++) {
         m->players[f].body.location = farAway;
         m->players[f].body.home_location = farAway;
@@ -359,7 +359,7 @@ int test_earlier_pitch_run_of_honor_runner_displaced_normally(void)
     setup_batter_at_home(ctx, 2);
 
     move_pitcher_away(ctx);
-    Vector3D farAway = {120.0f, 0.0f, -120.0f};
+    Vector3D farAway = {48.0f, 0.0f, -118.0f};
     for (int f = 12; f < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; f++) {
         m->players[f].body.location = farAway;
         m->players[f].body.home_location = farAway;

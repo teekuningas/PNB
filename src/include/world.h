@@ -52,6 +52,15 @@ typedef struct _BallInfo {
     // cleared by every other launch (pitch, hit, throw) and on catch. Only a dropped flight may
     // set hit_ground_to_unwound on ground contact or extend the tactical-drop fall margin.
     int dropped_in_flight;
+    // 1 while a batted ball is loose (set by launch_batted_ball, cleared on any other launch, catch,
+    // or reset). Distinguishes an unbounced batted fly ball (which may clear the arena fence height
+    // with a simultaneous laiton) from throws, pitches, drops, and the initial reset toss.
+    int batted_in_flight;
+    // 1 once an unbounced batted fly ball has cleared the arena perimeter above the fence height;
+    // cleared on any launch, catch, or reset. While set, the ball ignores the interior fence, cannot
+    // be caught, and bounces off coarse outer stadium obstacles, splashes in the lake, or rolls on
+    // outer grass until the foul reset runs.
+    int left_arena;
 
     // Who has the ball: the player holding it, -1 while it is loose. And who let go of it last — set by
     // every release from a fielder's hand (a pitch, a throw, a drop) so a fielder cannot catch what he
@@ -191,6 +200,8 @@ typedef struct _GameEvents {
     int ball_hit_by_bat; // Bat made contact
     int ball_missed_by_bat; // Bat swung and missed
     int ball_hit_ground; // Ball touched the ground this frame
+    int ball_left_arena; // Unbounced batted fly ball cleared the arena fence height this frame
+    int ball_splashed_lake; // Over-the-fence ball hit the lake this frame
     int free_walk_accepted; // Player accepted free walk
     int batter_entered; // New: Signal that new batter is ready
 } GameEvents;

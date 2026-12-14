@@ -15,15 +15,84 @@
 #define LEAD_STEP 0.05f
 #define BATTING_TEAM_RUN_FACTOR 1.1f
 
-#define GROUND_WIDTH 40.0f
-#define GROUND_LENGTH 30.0f
-#define GROUND_OFFSET_X (-GROUND_WIDTH / 34)
-#define GROUND_OFFSET_Z (-GROUND_LENGTH / 6)
-#define FIELD_BACK (-4.5f * GROUND_LENGTH + GROUND_OFFSET_Z)
-#define FIELD_FRONT (1.5f * GROUND_LENGTH + GROUND_OFFSET_Z)
-#define FIELD_LEFT (-2.5f * GROUND_WIDTH + GROUND_OFFSET_X)
-#define FIELD_RIGHT (2.5f * GROUND_WIDTH + GROUND_OFFSET_X)
+// Default Finnish summer ballpark arena dimensions (single source for both engine ArenaGeometry
+// and client-side stadium geometry; Release 2 loads per-venue values into ArenaGeometry).
+#define ARENA_LEFT_WALL_X (-50.0f)
+#define ARENA_RIGHT_WALL_X (50.0f)
+#define ARENA_BACK_BOARD_Z (-120.0f)
+#define ARENA_WING_MIN_Z (-64.0f)
+#define ARENA_WING_MAX_Z (8.0f)
+#define ARENA_MAIN_MIN_X (-27.0f)
+#define ARENA_MAIN_MAX_X (27.0f)
+#define ARENA_MAIN_FRONT_Z (20.0f)
+#define ARENA_BOARD_HEIGHT (1.65f)
+#define ARENA_STAND_KICK_HEIGHT (1.05f)
+#define ARENA_STAND_DEPTH (10.2f)
+
+#define ARENA_SCOREBOARD_X (0.0f)
+#define ARENA_SCOREBOARD_Z (-123.0f)
+#define ARENA_SCOREBOARD_WIDTH (15.0f)
+#define ARENA_SCOREBOARD_BOTTOM_Y (2.6f)
+#define ARENA_SCOREBOARD_HEIGHT (8.0f)
+
+#define ARENA_LAKE_MIN_X (6.0f)
+#define ARENA_LAKE_MAX_X (148.0f)
+#define ARENA_LAKE_MIN_Z (-196.0f)
+#define ARENA_LAKE_MAX_Z (-142.0f)
+
 #define FENCE_OFFSET 0.5f
+
+#define ARENA_MAX_WALLS 12
+#define ARENA_MAX_OBSTACLES 24
+
+// One straight segment of the convex arena perimeter on the ground plane, with unit outward normal
+// (nx, nz) and signed offset d = nx * x0 + nz * z0 so that inside the arena is nx * x + nz * z <= d.
+// `height` is the real physical fence or kick-wall height above ground; an unbounced batted fly ball
+// crossing above `height` clears the perimeter with a simultaneous laiton, while fielders and any
+// bounced, thrown, pitched, or dropped ball stay strictly inside.
+typedef struct _ArenaWall {
+    float x0;
+    float z0;
+    float x1;
+    float z1;
+    float nx;
+    float nz;
+    float d;
+    float height;
+} ArenaWall;
+
+// Coarse 3D obstacle box outside the playable perimeter (grandstand tiers, canopy roof, scoreboard),
+// oriented around +Y by yaw (cos_yaw = 1, sin_yaw = 0 for axis-aligned boxes). Shared by over-the-fence
+// ball bounces in the engine and clear-view checks in the client stadium.
+typedef struct _ArenaBox {
+    float cx;
+    float cz;
+    float hx;
+    float hz;
+    float min_y;
+    float max_y;
+    float cos_yaw;
+    float sin_yaw;
+} ArenaBox;
+
+// Axis-aligned water footprint outside the arena; an over-the-fence ball touching water level
+// inside this rectangle disappears and publishes TickFacts.ball_splashed_lake.
+typedef struct _ArenaRect {
+    float min_x;
+    float max_x;
+    float min_z;
+    float max_z;
+} ArenaRect;
+
+// Pure, GL-free venue boundary description consumed by both the simulation engine and src/stadium/.
+typedef struct _ArenaGeometry {
+    ArenaWall walls[ARENA_MAX_WALLS];
+    int wall_count;
+    ArenaBox obstacles[ARENA_MAX_OBSTACLES];
+    int obstacle_count;
+    ArenaRect lake;
+    int has_lake;
+} ArenaGeometry;
 
 #define HOME_RADIUS 6.0f
 #define BASE_RADIUS 2.0f
@@ -72,6 +141,7 @@ typedef struct _FieldPositions {
     Vector3D middle_right_catcher;
     Vector3D back_left_catcher;
     Vector3D back_right_catcher;
+    ArenaGeometry arena;
 } FieldPositions;
 
 #endif /* FIELD_H */

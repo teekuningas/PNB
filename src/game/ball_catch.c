@@ -25,8 +25,8 @@ void check_if_ball_can_be_caught(MatchSession* match)
     // so to go to do checking we should first confirm that it even is possible by checking that no one has ball
     // and pitch is not going on. also cant catch if it just happens to be frame of updating ranks
     // as that could make some weird things happen, or while the post-contact reaction delay is active.
-    if (match->ball.holder == -1 && !match->ball.pitch_in_flight && match->chase_replan == CHASE_REPLAN_NONE &&
-        match->ball.catch_delay_ticks == 0) {
+    if (match->ball.holder == -1 && !match->ball.pitch_in_flight && !match->ball.left_arena &&
+        match->chase_replan == CHASE_REPLAN_NONE && match->ball.catch_delay_ticks == 0) {
         for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
             // so we confirm that this particular player is valid to catch, by checking the ball's released_by.
             // its purpose is to deny players catching balls right after throwing them.
@@ -95,6 +95,8 @@ void check_if_ball_can_be_caught(MatchSession* match)
 
                         match->ball.thrown_to = BASE_NONE;
                         match->ball.dropped_in_flight = 0;
+                        match->ball.batted_in_flight = 0;
+                        match->ball.left_arena = 0;
                         match->ball.catch_delay_ticks = 0;
                         match->catching.controlled_fielder = i;
                         match->ball.holder = i;

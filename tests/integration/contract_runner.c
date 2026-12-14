@@ -42,6 +42,8 @@ static void run_contract_tests(void)
 
     // Foul detection contracts
     RUN_TEST(test_foul_detected_on_out_of_bounds_hit);
+    RUN_TEST(test_over_the_fence_fly_ball_calls_laiton_and_splashes_lake);
+    RUN_TEST(test_third_strike_over_fence_burns_and_bounced_hit_stays_inside);
 
     // End-of-inning run blocking contracts
     RUN_TEST(test_no_pending_runs_during_end_of_inning);

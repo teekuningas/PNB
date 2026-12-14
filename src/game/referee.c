@@ -272,49 +272,50 @@ static void update_foul_play_logic(
     }
 
     // Transition 1: NONE -> DETECTED (Detection)
-    // Out of Bounds Logic: Check ONLY on first bounce, and never once the inning or contest pair has ended.
-    if (events->ball_hit_ground && betweenPitchState->has_ball_hit_ground == 0 &&
+    // Out of Bounds Logic: triggers on first bounce outside the legal field OR the exact tick an
+    // unbounced batted fly ball clears the arena fence height (never once inning/pair has ended).
+    const int foul_on_bounce = events->ball_hit_ground && is_ball_out_of_bounds(&game->ball, fieldPositions);
+    const int foul_over_fence = events->ball_left_arena;
+    if ((foul_on_bounce || foul_over_fence) && betweenPitchState->has_ball_hit_ground == 0 &&
         referee->foul_state == FOUL_STATE_NONE && !play_has_ended(referee)) {
         if (betweenPitchState->bat_outcome == BAT_OUTCOME_HIT && betweenPitchState->catch_has_been_made == 0) {
-            if (is_ball_out_of_bounds(&game->ball, fieldPositions)) {
 
-                // 1. Immediately apply the consequence of the foul (Strike/Out)
-                if (referee->strikes_at_pitch_start == 2) {
-                    halfInningState->outs += 1;
-                    halfInningState->batter_may_leave_home = 0;
-                    // §18(6)/§27: 3rd-strike foul burns the batter immediately; advance regular order
-                    // if the hit frame had not already concluded the turn (e.g. same-tick bounce).
-                    if (scoreboard->period < 4 && halfInningState->batter_turn == BATTER_TURN_REGULAR) {
-                        const int battingTeamIndex = get_batting_team_index(scoreboard);
-                        scoreboard->teams[battingTeamIndex].batter_order_index =
-                            (scoreboard->teams[battingTeamIndex].batter_order_index + 1) % PLAYERS_IN_TEAM;
-                    }
-                    halfInningState->batter_turn = BATTER_TURN_NONE;
+            // 1. Immediately apply the consequence of the foul (Strike/Out)
+            if (referee->strikes_at_pitch_start == 2) {
+                halfInningState->outs += 1;
+                halfInningState->batter_may_leave_home = 0;
+                // §18(6)/§27: 3rd-strike foul burns the batter immediately; advance regular order
+                // if the hit frame had not already concluded the turn (e.g. same-tick bounce).
+                if (scoreboard->period < 4 && halfInningState->batter_turn == BATTER_TURN_REGULAR) {
+                    const int battingTeamIndex = get_batting_team_index(scoreboard);
+                    scoreboard->teams[battingTeamIndex].batter_order_index =
+                        (scoreboard->teams[battingTeamIndex].batter_order_index + 1) % PLAYERS_IN_TEAM;
+                }
+                halfInningState->batter_turn = BATTER_TURN_NONE;
 
-                    // Mark batter as OUT immediately
-                    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                        if (referee->batting_players[i].base_at_pitch_start == BASE_HOME) {
-                            referee->batting_players[i].status = PLAYER_STATUS_OUT;
-                            referee->batting_players[i].current_safety_base = BASE_NONE;
-                            referee->batting_players[i].base_at_pitch_start = BASE_NONE;
-                            break;
-                        }
+                // Mark batter as OUT immediately
+                for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+                    if (referee->batting_players[i].base_at_pitch_start == BASE_HOME) {
+                        referee->batting_players[i].status = PLAYER_STATUS_OUT;
+                        referee->batting_players[i].current_safety_base = BASE_NONE;
+                        referee->batting_players[i].base_at_pitch_start = BASE_NONE;
+                        break;
                     }
                 }
+            }
 
-                // 2. Always transition to DETECTED.
-                // If this foul caused the inning to end, the Decide phase later in
-                // update_referee will instantly upgrade this and abort the foul timer.
-                referee->foul_state = FOUL_STATE_DETECTED;
-                referee->foul_timer = 0;
+            // 2. Always transition to DETECTED.
+            // If this foul caused the inning to end, the Decide phase later in
+            // update_referee will instantly upgrade this and abort the foul timer.
+            referee->foul_state = FOUL_STATE_DETECTED;
+            referee->foul_timer = 0;
 
-                // Trigger global OUT_OF_BOUNDS event (or OUT if we struck out)
-                if (*announcement == EVENT_NONE) {
-                    if (referee->strikes_at_pitch_start == 2) {
-                        *announcement = EVENT_OUT;
-                    } else {
-                        *announcement = EVENT_OUT_OF_BOUNDS;
-                    }
+            // Trigger global OUT_OF_BOUNDS event (or OUT if we struck out)
+            if (*announcement == EVENT_NONE) {
+                if (referee->strikes_at_pitch_start == 2) {
+                    *announcement = EVENT_OUT;
+                } else {
+                    *announcement = EVENT_OUT_OF_BOUNDS;
                 }
             }
         }
@@ -823,8 +824,8 @@ static void update_runs(
         int isCatchPending = (referee->wounding_evaluation_active == 1);
 
         // Case A: Pending Run (Ball in Air OR Catch Evaluation Active)
-        // Don't mark new pending runs if end-of-inning or contest pair end has been decided
-        if ((isBallInAir || isCatchPending) && !play_has_ended(referee)) {
+        // Don't mark new pending runs if foul, end-of-inning, or contest pair end has been decided
+        if ((isBallInAir || isCatchPending) && !play_has_ended(referee) && referee->foul_state == FOUL_STATE_NONE) {
             for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
                 if (game->players[i].batting.presence.base_id != BASE_NONE) {
                     int isWounded = (game->players[i].batting.presence.state == PLAYER_STATE_WOUNDED) ||
@@ -1078,15 +1079,18 @@ static void resolve_pending_runs(
     // No run resolution once end-of-inning or contest pair end has been decided
     if (play_has_ended(referee)) return;
 
+    // Trigger 0: Foul Already Detected (e.g., over-the-fence fly ball before outer ground contact)
+    if (referee->foul_state != FOUL_STATE_NONE) {
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            referee->batting_players[i].has_pending_run = 0;
+            referee->batting_players[i].has_pending_run_of_honor = 0;
+        }
+        return;
+    }
+
     // Trigger 1: Ball Hit Ground (Final Verdict)
     if (betweenPitchState->has_ball_hit_ground) {
-        if (referee->foul_state != FOUL_STATE_NONE) {
-            // FOUL: Void all pending runs
-            for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-                referee->batting_players[i].has_pending_run = 0;
-                referee->batting_players[i].has_pending_run_of_honor = 0;
-            }
-        } else {
+        {
             // SAFE HIT: Cash In all pending runs
             for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
                 if (referee->batting_players[i].has_pending_run) {

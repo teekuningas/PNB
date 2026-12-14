@@ -1,6 +1,7 @@
 #ifndef ACTION_INVOCATIONS_H
 #define ACTION_INVOCATIONS_H
 
+#include "field.h"
 #include "key_states.h"
 #include "rules_state.h"
 #include "intents.h"
@@ -42,8 +43,9 @@ float catching_widget_view(const ClientInputState* clientInput);
 void init_client_input(ClientInputState* clientInput);
 
 void action_invocations(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, const Scoreboard* scoreboard,
-    const RefereeState* referee, const HalfInningState* halfInningState, IntentChannels* channels
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
+    const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* halfInningState,
+    IntentChannels* channels
 );
 
 #endif /* ACTION_INVOCATIONS_H */

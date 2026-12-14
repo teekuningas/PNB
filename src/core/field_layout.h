@@ -4,32 +4,48 @@
 #include "field.h"
 
 /**
- * @brief Initializes the field positions with standard Pesäpallo field dimensions.
+ * @brief Initializes the default Finnish summer ballpark ArenaGeometry (perimeter walls,
+ *        coarse outer obstacles, and scenic lake footprint).
+ */
+void field_init_arena(ArenaGeometry* arena);
+
+/**
+ * @brief Initializes the field positions with standard Pesäpallo field dimensions
+ *        and populates positions->arena via field_init_arena.
  *
- * This function populates the FieldPositions structure with the static coordinate
- * data defining the bases, pitch plate, and other key points on the field.
  * It does NOT depend on the global StateInfo, only the pure FieldPositions struct.
- *
- * @param positions Pointer to the FieldPositions structure to populate.
  */
 void field_init_positions(FieldPositions* positions);
 
 /**
- * @brief Where a heading runs out of field.
+ * @brief Returns 1 if (x, z) lies strictly inside (or on) every arena wall inset by `inset`, else 0.
+ */
+int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset);
+
+/**
+ * @brief Projects (point.x, point.z) onto the convex arena interior inset by `inset`. Preserves point.y.
+ */
+Vector3D arena_clamp_point(const ArenaGeometry* arena, Vector3D point, float inset);
+
+/**
+ * @brief Returns 1 if (x, z) lies inside the arena's lake footprint expanded by `margin`, else 0.
+ */
+int arena_point_in_lake(const ArenaGeometry* arena, float x, float z, float margin);
+
+/**
+ * @brief Pure 3D slab test: returns 1 if segment [a, b] intersects oriented box `box`, else 0.
+ */
+int arena_segment_hits_box(Vector3D a, Vector3D b, ArenaBox box);
+
+/**
+ * @brief Where a heading runs out of playable arena.
  *
  * The point at which a ray leaving `from` along (dirX, dirZ) reaches the edge of the area a fielder
- * may stand in — the fences, inset by FENCE_OFFSET, which is the same boundary the movement update
- * clamps velocity against.
+ * may stand in — the arena perimeter walls, inset by FENCE_OFFSET, which is the same boundary the
+ * movement update constrains fielders against.
  *
- * This is what turns a held arrow key into a destination. A human steering a fielder is expressing a
- * heading, but the engine is told WHERE, never which way: a heading means something different when
- * applied twice and nothing at all a tick later, while a point means the same thing however often it
- * arrives. Sending the far end of the heading preserves the gesture exactly (the walk starts along
- * the identical vector) and bounds the damage if the "stop" that should follow it is ever lost — the
- * fielder walks to the fence and stops there, instead of running forever.
- *
- * A degenerate heading, or one that only leads further outside the field, yields `from` itself.
+ * A degenerate heading, or one that only leads further outside the arena, yields `from` itself.
  */
-Vector3D field_boundary_point_along(const Vector3D* from, float dirX, float dirZ);
+Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* from, float dirX, float dirZ);
 
 #endif // FIELD_LAYOUT_H

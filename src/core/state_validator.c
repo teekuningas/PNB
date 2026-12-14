@@ -1,5 +1,6 @@
 #include "state_validator.h"
 #include "field.h"
+#include "field_layout.h"
 #include "rules_state.h"
 #include "world.h"
 #include "session.h"
@@ -188,6 +189,8 @@ static void print_game_json(
     fprintf(f, "%s  \"catch_made\": %d,\n", sp, game->events.catch_made);
     fprintf(f, "%s  \"player_arrived_at_base\": %d,\n", sp, game->events.player_arrived_at_base);
     fprintf(f, "%s  \"ball_hit_ground\": %d,\n", sp, game->events.ball_hit_ground);
+    fprintf(f, "%s  \"ball_left_arena\": %d,\n", sp, game->events.ball_left_arena);
+    fprintf(f, "%s  \"ball_splashed_lake\": %d,\n", sp, game->events.ball_splashed_lake);
     fprintf(f, "%s  \"ball_hit_by_bat\": %d,\n", sp, game->events.ball_hit_by_bat);
     fprintf(f, "%s  \"pitch_released\": %d,\n", sp, game->events.pitch_released);
     fprintf(f, "%s  \"batter_entered\": %d\n", sp, game->events.batter_entered);
@@ -608,10 +611,13 @@ int state_validator_check(StateInfo* state)
         );
         return 0;
     }
-    if (game->ball.holder != -1 && (game->ball.pitch_in_flight || game->ball.thrown_to != BASE_NONE)) {
+    if (game->ball.holder != -1 && (game->ball.pitch_in_flight || game->ball.thrown_to != BASE_NONE ||
+                                    game->ball.batted_in_flight || game->ball.left_arena)) {
         printf(
-            "\n[STATE ERROR] FATAL: ball is held by fielder %d while still in flight (pitch=%d, thrown_to=%d)\n",
-            game->ball.holder, game->ball.pitch_in_flight, (int)game->ball.thrown_to
+            "\n[STATE ERROR] FATAL: ball is held by fielder %d while still in flight or out of arena (pitch=%d, "
+            "thrown_to=%d, batted=%d, left_arena=%d)\n",
+            game->ball.holder, game->ball.pitch_in_flight, (int)game->ball.thrown_to, game->ball.batted_in_flight,
+            game->ball.left_arena
         );
         return 0;
     }
@@ -645,6 +651,34 @@ int state_validator_check(StateInfo* state)
     if (rules->half_inning.balls < 0) {
         printf("\n[STATE ERROR] FATAL: half_inning.balls is negative (%d)\n", rules->half_inning.balls);
         return 0;
+    }
+
+    // Invariant 11: arena boundaries — catching fielders and in-arena loose balls stay strictly inside
+    // ArenaGeometry, and only a batted ball may ever have left_arena == 1.
+    if (game->ball.left_arena && !game->ball.batted_in_flight) {
+        printf("\n[STATE ERROR] FATAL: non-batted ball marked left_arena=1\n");
+        return 0;
+    }
+    if (state->field_positions != NULL) {
+        const ArenaGeometry* arena = &state->field_positions->arena;
+        for (int i = fielder_min; i < fielder_max; i++) {
+            const Vector3D loc = game->players[i].body.location;
+            if (!arena_point_inside(arena, loc.x, loc.z, FENCE_OFFSET - 0.05f)) {
+                printf(
+                    "\n[STATE ERROR] FATAL: fielder %d stepped outside arena perimeter (x=%.2f, z=%.2f)\n", i, loc.x,
+                    loc.z
+                );
+                return 0;
+            }
+        }
+        if (game->ball.holder == -1 && !game->ball.left_arena &&
+            !arena_point_inside(arena, game->ball.location.x, game->ball.location.z, -0.05f)) {
+            printf(
+                "\n[STATE ERROR] FATAL: in-arena loose ball escaped perimeter (x=%.2f, z=%.2f)\n",
+                game->ball.location.x, game->ball.location.z
+            );
+            return 0;
+        }
     }
 
     return 1; // Valid

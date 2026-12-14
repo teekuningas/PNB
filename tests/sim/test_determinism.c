@@ -242,7 +242,19 @@ static unsigned long long run_once(unsigned int seed)
 // batter_ready_timer instead of quick-pitching on arrival). All 28 AI-quality bands (contact 91.62%,
 // 1st 242, 3rd 54, runs 26, outs 216, koppi 11.43%), 120 half-inning seeds, 18 whole matches
 // (957,036 frames), and world-only replays pass cleanly.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x441ab09947a60df2ULL
+//
+// Re-recorded 2026-12-14 deliberately by Road-to-1.6 Arena Boundaries & Over-the-Fence Fly Balls:
+//   1. Replaced the legacy [-101.2, +98.8] x [-140, +40] invisible box with shared pure ArenaGeometry
+//      matching the intimate Finnish horseshoe stadium ([-50, +50] x [-120, +20] + angled corners).
+//   2. Fielders and all ground-bounced, thrown, pitched, or dropped balls stay strictly inside the
+//      stadium perimeter (clamping ball_target_point inside FENCE_OFFSET), while unbounced batted fly
+//      balls above fence height (1.65 boards, 1.05 stand kick-walls) sail over with a simultaneous
+//      laiton, bouncing off coarse stand/roof/scoreboard boxes or splashing into the lake.
+// Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 AI-quality bands hold
+// cleanly (contact 91.00%, 1st 255, 3rd 55, runs 21, outs 216, fouls 5.69%, koppi 11.92%, mean
+// recovery 110.80 frames, worst 639, mean chase distance 11.87 vs 13.07 baseline), 18 whole matches
+// (976,628 frames), world-only replays, and camera framing (7818/7818 frames) all pass cleanly.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0xe2ce0450e77f0751ULL
 
 int test_ai_vs_ai_determinism(void)
 {

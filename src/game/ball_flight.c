@@ -10,6 +10,7 @@
 
 #include "ball_flight.h"
 #include "field.h"
+#include "field_layout.h"
 #include "world.h"
 #include "fielder_behaviours.h"
 #include "ball_physics.h"
@@ -22,7 +23,7 @@
 #define BALL_SLOW_FACTOR_Y 0.55f
 #define BALL_BOUNCE_THRESHOLD 0.02f
 
-void update_ball_status(MatchSession* match)
+void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
 {
     if (match->ball.sync_previous_location == 1) {
         vec3_set_from_vector(&(match->ball.previous_location), &(match->ball.location));
@@ -34,19 +35,65 @@ void update_ball_status(MatchSession* match)
         vec3_set_from_vector(&(match->ball.previous_location), &(match->ball.location));
         physics_apply_velocity(&(match->ball.location), &(match->ball.velocity));
         if (match->ball.holder == -1) {
-            // if ball is free then we make sure that it stays within the play area.
-            if (physics_resolve_field_boundaries(
-                    &(match->ball.location), &(match->ball.velocity), FIELD_FRONT, FIELD_BACK, FIELD_LEFT, FIELD_RIGHT,
-                    BALL_SLOW_FACTOR_Y
-                )) {
-                // if ball hit a wall, we need to refresh AI targets because the prediction is now wrong
-                request_chase_replan(match, CHASE_REPLAN);
+            const float ball_radius = BALL_SIZE / 2.0f;
+            int resting_on_obstacle = 0;
+
+            // Interior arena perimeter: keep bounced/thrown/pitched/dropped balls strictly inside
+            // so every live play stays reachable; let an unbounced batted fly ball above fence height
+            // clear the perimeter with a simultaneous laiton.
+            if (match->ball.left_arena == 0) {
+                int can_clear_fence = (match->ball.batted_in_flight == 1 && match->ball.flight_has_hit_ground == 0);
+                ArenaBallBoundaryResult boundary = physics_resolve_arena_ball(
+                    arena, match->ball.previous_location, &(match->ball.location), &(match->ball.velocity), ball_radius,
+                    BALL_SLOW_FACTOR_Y, can_clear_fence
+                );
+                if (boundary == ARENA_BALL_BOUNCED_WALL) {
+                    // if ball hit a wall, refresh fielder targets because the prediction is now wrong
+                    request_chase_replan(match, CHASE_REPLAN);
+                } else if (boundary == ARENA_BALL_LEFT_ARENA) {
+                    match->ball.left_arena = 1;
+                    match->events.ball_left_arena = 1;
+                }
             }
+
+            // Once clear of the perimeter, bounce off coarse outer stand/roof/scoreboard boxes.
+            if (match->ball.left_arena == 1) {
+                ArenaObstacleResult obs = physics_resolve_arena_obstacles(
+                    arena, match->ball.previous_location, &(match->ball.location), &(match->ball.velocity), ball_radius,
+                    BALL_SLOW_FACTOR_Y, BALL_SLOW_FACTOR_X, BALL_SLOW_FACTOR_Y, BALL_BOUNCE_THRESHOLD,
+                    BALL_ON_GROUND_SLOW_FACTOR
+                );
+                if (obs == ARENA_OBSTACLE_STOPPED) {
+                    match->ball.moving = 0;
+                    match->ball.sync_previous_location = 1;
+                    vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
+                    return;
+                }
+                if (obs == ARENA_OBSTACLE_RESTING) {
+                    resting_on_obstacle = 1;
+                }
+            }
+
             if (match->ball.on_ground == 0) {
-                // if ball is not on the ground yet, let it be affected by gravity.
-                physics_apply_gravity(&(match->ball.velocity), 1.0f);
+                // if ball is not on the ground or resting on a stand surface, let gravity act.
+                if (!resting_on_obstacle) {
+                    physics_apply_gravity(&(match->ball.velocity), 1.0f);
+                }
                 // if ball now comes close to the ground
-                if (physics_check_ground_collision(match->ball.location.y, BALL_SIZE / 2)) {
+                if (physics_check_ground_collision(match->ball.location.y, ball_radius)) {
+                    // Over-the-fence ball splashing into the scenic lake vanishes cleanly.
+                    if (match->ball.left_arena == 1 &&
+                        arena_point_in_lake(arena, match->ball.location.x, match->ball.location.z, 0.0f)) {
+                        match->ball.location.y = ball_radius;
+                        match->ball.visible = 0;
+                        match->ball.moving = 0;
+                        match->ball.on_ground = 1;
+                        match->ball.flight_has_hit_ground = 1;
+                        match->ball.sync_previous_location = 1;
+                        vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
+                        match->events.ball_splashed_lake = 1;
+                        return;
+                    }
                     // it could be its first time
                     if (match->ball.flight_has_hit_ground ==
                         0) { // to avoid situation where it feels like player changing key doesnt work
@@ -65,8 +112,10 @@ void update_ball_status(MatchSession* match)
 
                     // if ball has enough y-velocity it will bounce
                     if (match->ball.velocity.y < -BALL_BOUNCE_THRESHOLD) {
-                        // so try to update ranks of fielders
-                        request_chase_replan(match, CHASE_REPLAN);
+                        if (match->ball.left_arena == 0) {
+                            // so try to update ranks of fielders
+                            request_chase_replan(match, CHASE_REPLAN);
+                        }
                         // change the direction of y-velocity
                         match->ball.velocity.y = -match->ball.velocity.y;
                         vec3_set_xyz(
@@ -79,13 +128,25 @@ void update_ball_status(MatchSession* match)
                     // ground and change ranked indices for the last time.
                     else if (match->ball.velocity.y < 0) {
                         match->ball.on_ground = 1;
-                        request_chase_replan(match, CHASE_REPLAN);
-                        match->ball.location.y = BALL_SIZE / 2;
+                        if (match->ball.left_arena == 0) {
+                            request_chase_replan(match, CHASE_REPLAN);
+                        }
+                        match->ball.location.y = ball_radius;
                         match->ball.velocity.y = 0.0f;
                     }
                 }
 
             } else {
+                // An over-the-fence ball rolling onto the lake shoreline splashes and vanishes.
+                if (match->ball.left_arena == 1 &&
+                    arena_point_in_lake(arena, match->ball.location.x, match->ball.location.z, 0.0f)) {
+                    match->ball.visible = 0;
+                    match->ball.moving = 0;
+                    match->ball.sync_previous_location = 1;
+                    vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
+                    match->events.ball_splashed_lake = 1;
+                    return;
+                }
                 // if we are rolling on the ground already, slow down the velocity a bit and stop ball if x and z
                 // -velocities are small enough
                 vec3_set_xz(
@@ -145,6 +206,8 @@ void launch_pitched_ball(BallInfo* ball, Vector3D velocity, int pitcher)
     ball->pitch_in_flight = 1;
     ball->thrown_to = BASE_NONE;
     ball->dropped_in_flight = 0;
+    ball->batted_in_flight = 0;
+    ball->left_arena = 0;
     ball->released_by = pitcher;
     ball->catch_delay_ticks = 0;
 }
@@ -156,6 +219,8 @@ void launch_batted_ball(BallInfo* ball, Vector3D velocity, int catch_delay_ticks
     ball->pitch_in_flight = 0;
     ball->thrown_to = BASE_NONE;
     ball->dropped_in_flight = 0;
+    ball->batted_in_flight = 1;
+    ball->left_arena = 0;
     ball->released_by = -1;
     ball->catch_delay_ticks = catch_delay_ticks;
 }
@@ -166,6 +231,8 @@ void launch_thrown_ball(BallInfo* ball, Vector3D velocity, int thrower, BaseID t
     ball->pitch_in_flight = 0;
     ball->thrown_to = target;
     ball->dropped_in_flight = 0;
+    ball->batted_in_flight = 0;
+    ball->left_arena = 0;
     ball->released_by = thrower;
     ball->catch_delay_ticks = 0;
 }
@@ -176,6 +243,8 @@ void launch_dropped_ball(BallInfo* ball, Vector3D velocity, int dropper)
     ball->pitch_in_flight = 0;
     ball->thrown_to = BASE_NONE;
     ball->dropped_in_flight = 1;
+    ball->batted_in_flight = 0;
+    ball->left_arena = 0;
     ball->released_by = dropper;
     ball->catch_delay_ticks = 0;
 }

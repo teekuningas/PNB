@@ -1,6 +1,144 @@
 #include "field_layout.h"
 #include "field.h"
 #include <math.h>
+#include <stddef.h>
+#include <string.h>
+
+static void
+add_arena_wall(ArenaGeometry* arena, float x0, float z0, float x1, float z1, float nx, float nz, float height)
+{
+    if (arena->wall_count >= ARENA_MAX_WALLS) return;
+    float len = sqrtf(nx * nx + nz * nz);
+    if (len < EPSILON) return;
+    nx /= len;
+    nz /= len;
+    ArenaWall w;
+    w.x0 = x0;
+    w.z0 = z0;
+    w.x1 = x1;
+    w.z1 = z1;
+    w.nx = nx;
+    w.nz = nz;
+    w.d = nx * x0 + nz * z0;
+    w.height = height;
+    arena->walls[arena->wall_count++] = w;
+}
+
+static void add_arena_aabb(ArenaGeometry* arena, float x0, float x1, float y0, float y1, float z0, float z1)
+{
+    if (arena->obstacle_count >= ARENA_MAX_OBSTACLES) return;
+    ArenaBox b;
+    b.cx = 0.5f * (x0 + x1);
+    b.cz = 0.5f * (z0 + z1);
+    b.hx = 0.5f * fabsf(x1 - x0);
+    b.hz = 0.5f * fabsf(z1 - z0);
+    b.min_y = y0;
+    b.max_y = y1;
+    b.cos_yaw = 1.0f;
+    b.sin_yaw = 0.0f;
+    arena->obstacles[arena->obstacle_count++] = b;
+}
+
+static void
+add_arena_oriented_box(ArenaGeometry* arena, float cx, float cz, float hx, float hz, float y0, float y1, float yaw_rad)
+{
+    if (arena->obstacle_count >= ARENA_MAX_OBSTACLES) return;
+    ArenaBox b;
+    b.cx = cx;
+    b.cz = cz;
+    b.hx = hx;
+    b.hz = hz;
+    b.min_y = y0;
+    b.max_y = y1;
+    b.cos_yaw = cosf(yaw_rad);
+    b.sin_yaw = sinf(yaw_rad);
+    arena->obstacles[arena->obstacle_count++] = b;
+}
+
+static void add_corner_stand_steps(ArenaGeometry* arena, float cx, float cz, float yaw_rad)
+{
+    // Three stepped tiers behind the angled horseshoe corner kick-wall (matches stadium_mesh.c).
+    const float half_len = 13.0f;
+    const float cos_y = cosf(yaw_rad);
+    const float sin_y = sinf(yaw_rad);
+    static const float STEPS[3][3] = {
+        {2.15f, 1.65f, 2.15f},
+        {5.45f, 1.65f, 3.71f},
+        {8.65f, 1.55f, 5.22f},
+    };
+    for (int i = 0; i < 3; i++) {
+        float lz = STEPS[i][0];
+        float hz = STEPS[i][1];
+        float top_y = STEPS[i][2];
+        add_arena_oriented_box(arena, cx + lz * sin_y, cz + lz * cos_y, half_len, hz, 0.0f, top_y, yaw_rad);
+    }
+}
+
+void field_init_arena(ArenaGeometry* arena)
+{
+    if (arena == NULL) return;
+    memset(arena, 0, sizeof(*arena));
+
+    const float lx = ARENA_LEFT_WALL_X;
+    const float rx = ARENA_RIGHT_WALL_X;
+    const float bz = ARENA_BACK_BOARD_Z;
+    const float wmin_z = ARENA_WING_MIN_Z;
+    const float wmax_z = ARENA_WING_MAX_Z;
+    const float mmin_x = ARENA_MAIN_MIN_X;
+    const float mmax_x = ARENA_MAIN_MAX_X;
+    const float mfz = ARENA_MAIN_FRONT_Z;
+    const float bh = ARENA_BOARD_HEIGHT;
+    const float kh = ARENA_STAND_KICK_HEIGHT;
+
+    // 8 convex perimeter walls matching the built Finnish horseshoe stadium:
+    // low outfield wooden boards (height 1.65) and grandstand front kick-walls (height 1.05).
+    add_arena_wall(arena, lx, bz, rx, bz, 0.0f, -1.0f, bh);
+    add_arena_wall(arena, rx, bz, rx, wmin_z, 1.0f, 0.0f, bh);
+    add_arena_wall(arena, rx, wmin_z, rx, wmax_z, 1.0f, 0.0f, kh);
+    add_arena_wall(arena, rx, wmax_z, mmax_x, mfz, mfz - wmax_z, rx - mmax_x, kh);
+    add_arena_wall(arena, mmax_x, mfz, mmin_x, mfz, 0.0f, 1.0f, kh);
+    add_arena_wall(arena, mmin_x, mfz, lx, wmax_z, -(mfz - wmax_z), mmin_x - lx, kh);
+    add_arena_wall(arena, lx, wmax_z, lx, wmin_z, -1.0f, 0.0f, kh);
+    add_arena_wall(arena, lx, wmin_z, lx, bz, -1.0f, 0.0f, bh);
+
+    // Coarse outer obstacle boxes for over-the-fence ball bounces and clear-view checks (no trees).
+    // Left wing grandstand: 3 stepped tiers behind x = -50.
+    add_arena_aabb(arena, lx - 3.80f, lx - 0.50f, 0.0f, 2.15f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - 7.10f, lx - 3.80f, 0.0f, 3.71f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - ARENA_STAND_DEPTH, lx - 7.10f, 0.0f, 5.22f, wmin_z, wmax_z);
+
+    // Right wing grandstand: 3 stepped tiers behind x = +50.
+    add_arena_aabb(arena, rx + 0.50f, rx + 3.80f, 0.0f, 2.15f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 3.80f, rx + 7.10f, 0.0f, 3.71f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 7.10f, rx + ARENA_STAND_DEPTH, 0.0f, 5.22f, wmin_z, wmax_z);
+
+    // Angled horseshoe corners: 3 stepped oriented tiers strictly outside each diagonal kick-wall.
+    const float corner_yaw = atan2f(mfz - wmax_z, rx - mmax_x);
+    add_corner_stand_steps(arena, 0.5f * (lx + mmin_x), 0.5f * (wmax_z + mfz), -corner_yaw);
+    add_corner_stand_steps(arena, 0.5f * (rx + mmax_x), 0.5f * (wmax_z + mfz), corner_yaw);
+
+    // Main stand behind home: 3 stepped seating tiers + open-back cantilevered timber canopy roof.
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 2.20f, mfz + 0.50f, mfz + 4.00f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 3.80f, mfz + 4.00f, mfz + 8.00f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 4.95f, mfz + 8.00f, mfz + ARENA_STAND_DEPTH);
+    add_arena_aabb(arena, mmin_x - 1.0f, mmax_x + 1.0f, 8.0f, 9.3f, mfz + 0.3f, mfz + ARENA_STAND_DEPTH + 0.8f);
+
+    // Far-end scoreboard housing behind the back boards.
+    const float sb_hw = ARENA_SCOREBOARD_WIDTH * 0.5f + 0.5f;
+    add_arena_aabb(
+        arena, ARENA_SCOREBOARD_X - sb_hw, ARENA_SCOREBOARD_X + sb_hw, ARENA_SCOREBOARD_BOTTOM_Y,
+        ARENA_SCOREBOARD_BOTTOM_Y + ARENA_SCOREBOARD_HEIGHT + 0.5f, ARENA_SCOREBOARD_Z - 0.8f, ARENA_SCOREBOARD_Z + 0.6f
+    );
+
+    // Scenic lake footprint behind right-center outfield.
+    arena->lake = (ArenaRect){
+        .min_x = ARENA_LAKE_MIN_X,
+        .max_x = ARENA_LAKE_MAX_X,
+        .min_z = ARENA_LAKE_MIN_Z,
+        .max_z = ARENA_LAKE_MAX_Z,
+    };
+    arena->has_lake = 1;
+}
 
 void field_init_positions(FieldPositions* positions)
 {
@@ -83,29 +221,120 @@ void field_init_positions(FieldPositions* positions)
     positions->home_run_point.x = positions->pitch_plate.x - HOME_RADIUS;
     positions->home_run_point.y = BALL_HEIGHT_WITH_PLAYER;
     positions->home_run_point.z = HOME_LINE_Z;
+
+    field_init_arena(&positions->arena);
 }
 
-Vector3D field_boundary_point_along(const Vector3D* from, float dirX, float dirZ)
+int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset)
+{
+    if (arena == NULL || arena->wall_count <= 0) return 1;
+    for (int i = 0; i < arena->wall_count; i++) {
+        const ArenaWall* w = &arena->walls[i];
+        if (w->nx * x + w->nz * z > w->d - inset) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+Vector3D arena_clamp_point(const ArenaGeometry* arena, Vector3D point, float inset)
+{
+    if (arena == NULL || arena->wall_count <= 0) return point;
+    for (int pass = 0; pass < 3; pass++) {
+        int moved = 0;
+        for (int i = 0; i < arena->wall_count; i++) {
+            const ArenaWall* w = &arena->walls[i];
+            float over = (w->nx * point.x + w->nz * point.z) - (w->d - inset);
+            if (over > 0.0f) {
+                point.x -= over * w->nx;
+                point.z -= over * w->nz;
+                moved = 1;
+            }
+        }
+        if (!moved) break;
+    }
+    return point;
+}
+
+int arena_point_in_lake(const ArenaGeometry* arena, float x, float z, float margin)
+{
+    if (arena == NULL || !arena->has_lake) return 0;
+    return (x >= arena->lake.min_x - margin && x <= arena->lake.max_x + margin && z >= arena->lake.min_z - margin &&
+            z <= arena->lake.max_z + margin)
+               ? 1
+               : 0;
+}
+
+int arena_segment_hits_box(Vector3D a, Vector3D b, ArenaBox box)
+{
+    const float dax = a.x - box.cx;
+    const float daz = a.z - box.cz;
+    const float dbx = b.x - box.cx;
+    const float dbz = b.z - box.cz;
+
+    const float o[3] = {
+        dax * box.cos_yaw - daz * box.sin_yaw,
+        a.y,
+        dax * box.sin_yaw + daz * box.cos_yaw,
+    };
+    const float e[3] = {
+        dbx * box.cos_yaw - dbz * box.sin_yaw,
+        b.y,
+        dbx * box.sin_yaw + dbz * box.cos_yaw,
+    };
+    const float d[3] = {e[0] - o[0], e[1] - o[1], e[2] - o[2]};
+    const float mn[3] = {-box.hx, box.min_y, -box.hz};
+    const float mx[3] = {box.hx, box.max_y, box.hz};
+
+    float tmin = 0.0f;
+    float tmax = 1.0f;
+    for (int axis = 0; axis < 3; axis++) {
+        if (fabsf(d[axis]) < 1e-7f) {
+            if (o[axis] < mn[axis] || o[axis] > mx[axis]) {
+                return 0;
+            }
+        } else {
+            float inv = 1.0f / d[axis];
+            float t1 = (mn[axis] - o[axis]) * inv;
+            float t2 = (mx[axis] - o[axis]) * inv;
+            if (t1 > t2) {
+                float tmp = t1;
+                t1 = t2;
+                t2 = tmp;
+            }
+            if (t1 > tmin) tmin = t1;
+            if (t2 < tmax) tmax = t2;
+            if (tmin > tmax) return 0;
+        }
+    }
+    return (tmax >= 0.0f && tmin <= 1.0f) ? 1 : 0;
+}
+
+Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* from, float dirX, float dirZ)
 {
     Vector3D out = *from;
+    if (arena == NULL || arena->wall_count <= 0) return out;
 
     float norm = (float)sqrt(dirX * dirX + dirZ * dirZ);
     if (norm < EPSILON) return out;
     dirX /= norm;
     dirZ /= norm;
 
-    const float minX = FIELD_LEFT + FENCE_OFFSET;
-    const float maxX = FIELD_RIGHT - FENCE_OFFSET;
-    const float minZ = FIELD_BACK + FENCE_OFFSET;
-    const float maxZ = FIELD_FRONT - FENCE_OFFSET;
-
-    // Walk to whichever wall the heading meets first. The starting bound is longer than any
-    // traversal of the field, so it only survives when the heading meets no wall at all.
-    float t = (maxX - minX) + (maxZ - minZ);
-    if (dirX > EPSILON && (maxX - from->x) / dirX < t) t = (maxX - from->x) / dirX;
-    if (dirX < -EPSILON && (minX - from->x) / dirX < t) t = (minX - from->x) / dirX;
-    if (dirZ > EPSILON && (maxZ - from->z) / dirZ < t) t = (maxZ - from->z) / dirZ;
-    if (dirZ < -EPSILON && (minZ - from->z) / dirZ < t) t = (minZ - from->z) / dirZ;
+    // Walk to whichever perimeter wall half-plane the heading meets first.
+    int found = 0;
+    float t = 0.0f;
+    for (int i = 0; i < arena->wall_count; i++) {
+        const ArenaWall* w = &arena->walls[i];
+        float denom = w->nx * dirX + w->nz * dirZ;
+        if (denom > EPSILON) {
+            float ti = ((w->d - FENCE_OFFSET) - (w->nx * from->x + w->nz * from->z)) / denom;
+            if (!found || ti < t) {
+                t = ti;
+                found = 1;
+            }
+        }
+    }
+    if (!found) return out;
 
     // Already at (or past) the fence and still pushing into it: the destination is where you stand,
     // which the engine reads as "stop" — the same nothing the fence would have given anyway.

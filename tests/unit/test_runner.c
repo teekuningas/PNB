@@ -141,6 +141,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_collision_resolve_boundaries_z_back);
     RUN_TEST(test_collision_resolve_boundaries_x_right);
     RUN_TEST(test_collision_resolve_boundaries_x_left);
+    RUN_TEST(test_collision_outer_obstacles_and_fielder_clamping);
 
     // Batting AI Strategy tests
     RUN_TEST(test_batting_strategy_decision_tree);

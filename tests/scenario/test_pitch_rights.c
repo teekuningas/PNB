@@ -257,9 +257,10 @@ int test_pitch_rights_preserved_on_early_foul_and_revoked_on_third_strike_foul(v
         snapshot_pitch_start_state(ctx);
         move_pitcher_away(ctx);
 
-        // High foul fly ball (300 frames flight so Batter 0 reaches 1st ~frame 237 while it is still airborne).
+        // High in-arena foul fly ball (outside right foul line x=31.5, inside right wing wall x=50)
+        // with 300 frames flight so Batter 0 reaches 1st ~frame 237 while it is still airborne.
         Vector3D home = ctx->state->field_positions->pitch_plate;
-        Vector3D foulTarget = {200.0f, 0.0f, 200.0f};
+        Vector3D foulTarget = {42.0f, 0.0f, -20.0f};
         hit_fly_ball_to_location_with_time(ctx, home, foulTarget, 300.0f);
         m->events.ball_hit_by_bat = 1;
         trigger_player_run_to_next_base(ctx, 0, BASE_HOME);

@@ -7,6 +7,7 @@
 */
 
 #include "body_step.h"
+#include "collision.h"
 #include "field.h"
 #include "world.h"
 #include "player_motion.h"
@@ -41,28 +42,20 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                 &match->players[i].body.previous_location, match->players[i].body.location.x,
                 match->players[i].body.location.z
             );
-            // if we are pressing against the fences, fence wont give up. we need to tell that to ball also.
-            // this can happen only for fielders.
-            if (i >= PLAYERS_IN_TEAM + JOKER_COUNT) {
-                if ((match->players[i].body.location.z > FIELD_FRONT - FENCE_OFFSET &&
-                     match->players[i].body.velocity.z > 0) ||
-                    (match->players[i].body.location.z < FIELD_BACK + FENCE_OFFSET &&
-                     match->players[i].body.velocity.z < 0)) {
-                    match->ball.needs_move_update = 1;
-                    match->players[i].body.velocity.z = 0.0f;
-                }
-                if ((match->players[i].body.location.x > FIELD_RIGHT - FENCE_OFFSET &&
-                     match->players[i].body.velocity.x > 0) ||
-                    (match->players[i].body.location.x < FIELD_LEFT + FENCE_OFFSET &&
-                     match->players[i].body.velocity.x < 0)) {
-                    match->players[i].body.velocity.x = 0.0f;
-                    match->ball.needs_move_update = 1;
-                }
-            }
             // update the location by player's current velocity.
             vec3_add_xz(
                 &match->players[i].body.location, match->players[i].body.velocity.x, match->players[i].body.velocity.z
             );
+            // Keep fielders strictly inside the arena perimeter (including angled corners), sliding
+            // cleanly along walls and notifying a carried ball when velocity changes.
+            if (i >= PLAYERS_IN_TEAM + JOKER_COUNT) {
+                if (physics_constrain_fielder_to_arena(
+                        &field_positions->arena, &match->players[i].body.location, &match->players[i].body.velocity,
+                        FENCE_OFFSET
+                    )) {
+                    match->ball.needs_move_update = 1;
+                }
+            }
 
             // a lot of movement in the game is handled by these se called targets. we set target location and
             // following_target flag for a player and he will move to that direction with constant velocity until he

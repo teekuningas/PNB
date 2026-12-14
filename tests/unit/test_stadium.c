@@ -56,12 +56,16 @@ int test_stadium_clear_view_across_entire_field(void)
         "a ray cast directly through the main stand roof canopy must fail clear-view"
     );
 
-    // 1. Every ball position across the entire terracotta sand court & legal playing field (ground and
-    // carried height) must have an unobstructed line of sight from CameraView's batting_view eye.
+    // 1. Every ball position across the entire playable arena up to HOME_RADIUS (ground and carried
+    // height) — including right up to the outfield boards and wing kick-walls — keeps an unobstructed
+    // sightline from CameraView's batting_view eye.
+    ArenaGeometry arena;
+    field_init_arena(&arena);
     const float heights[2] = {0.0f, BALL_HEIGHT_WITH_PLAYER};
     for (int hi = 0; hi < 2; hi++) {
-        for (float fx = STADIUM_SAND_MIN_X + 1.0f; fx <= STADIUM_SAND_MAX_X - 1.0f; fx += 2.0f) {
-            for (float fz = STADIUM_SAND_MIN_Z + 1.0f; fz <= HOME_RADIUS; fz += 2.0f) {
+        for (float fx = ARENA_LEFT_WALL_X + 1.0f; fx <= ARENA_RIGHT_WALL_X - 1.0f; fx += 2.0f) {
+            for (float fz = ARENA_BACK_BOARD_Z + 1.0f; fz <= HOME_RADIUS; fz += 2.0f) {
+                if (!arena_point_inside(&arena, fx, fz, FENCE_OFFSET)) continue;
                 CameraView cam;
                 CameraSubject subj = {.location = {fx, heights[hi], fz}, .velocity = {0.0f, 0.0f, 0.0f}};
                 camera_view_snap(&cam, subj);
@@ -93,8 +97,8 @@ int test_stadium_clear_view_across_entire_field(void)
         }
     }
 
-    // 3. Walking to the outer near corners lifts the camera cleanly over the roofed main stand.
-    const float corners[4][2] = {{-85.0f, 35.0f}, {85.0f, 35.0f}, {-98.0f, 39.0f}, {98.0f, 39.0f}};
+    // 3. Wing-to-corner transitions near the angled horseshoe stands stay cleanly unobstructed.
+    const float corners[4][2] = {{-48.0f, 7.0f}, {48.0f, 7.0f}, {-48.0f, -118.0f}, {48.0f, -118.0f}};
     for (int i = 0; i < 4; i++) {
         CameraView cam;
         CameraSubject subj = {
@@ -102,7 +106,7 @@ int test_stadium_clear_view_across_entire_field(void)
         };
         camera_view_snap(&cam, subj);
         ASSERT_TRUE(
-            stadium_layout_clear_view(cam.pose.eye, cam.pose.target), "near-corner overview clears stadium roof"
+            stadium_layout_clear_view(cam.pose.eye, cam.pose.target), "playable arena corners keep clear sightlines"
         );
     }
     return TEST_PASSED;
@@ -133,6 +137,12 @@ int test_stadium_seats_and_crowd_mood(void)
     TickFacts hit = {.bat_met_ball = true};
     crowd_mood_after_tick(&mood, &hit, EVENT_NONE, 0, 0);
     ASSERT_TRUE(mood.excitement > calm, "bat contact excites the crowd");
+
+    CrowdMood splash_mood;
+    crowd_mood_init(&splash_mood);
+    TickFacts splash = {.ball_splashed_lake = true};
+    crowd_mood_after_tick(&splash_mood, &splash, EVENT_NONE, 0, 0);
+    ASSERT_TRUE(splash_mood.excitement > calm, "a lake splash lifts crowd excitement");
 
     TickFacts quiet = {0};
     crowd_mood_after_tick(&mood, &quiet, EVENT_RUN_SCORED, 0, 1);

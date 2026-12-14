@@ -49,8 +49,8 @@ static void checkDrop(
     const MatchSession* match, const KeyStates* key_states, int key, TeamControlMode control, IntentChannel* channel
 );
 static void checkMove(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
-    IntentChannel* channel
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
+    TeamControlMode control, IntentChannel* channel
 );
 static void checkChangePlayer(
     const MatchSession* match, const KeyStates* key_states, int key, TeamControlMode control, IntentChannel* channel
@@ -81,8 +81,9 @@ static void checkBattingTeamRun(
 );
 
 void action_invocations(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, const Scoreboard* scoreboard,
-    const RefereeState* referee, const HalfInningState* halfInningState, IntentChannels* channels
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
+    const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* halfInningState,
+    IntentChannels* channels
 )
 {
     int battingTeamIndex = get_batting_team_index(scoreboard);
@@ -176,7 +177,7 @@ void action_invocations(
         }
     }
 
-    checkMove(match, clientInput, key_states, catchingControl, &channels->catching);
+    checkMove(match, arena, clientInput, key_states, catchingControl, &channels->catching);
 
     // check these only if necessary. also if it happened to be so that
     // they are both asked the same time, choose the free walk first
@@ -324,8 +325,8 @@ static int checkThrowGesture(
 // itself. Holding a key is a state, not a stream of events, so a widget that re-declared every frame
 // would be paying messages to tell the engine what it already holds.
 static void checkMove(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
-    IntentChannel* channel
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
+    TeamControlMode control, IntentChannel* channel
 )
 {
     if (control == CONTROL_AI) return;
@@ -362,7 +363,7 @@ static void checkMove(
         // The same axes the key flags fed: x is right minus left, z is down minus up.
         float dirX = ((held & MOVE_HELD_RIGHT) ? 1.0f : 0.0f) - ((held & MOVE_HELD_LEFT) ? 1.0f : 0.0f);
         float dirZ = ((held & MOVE_HELD_DOWN) ? 1.0f : 0.0f) - ((held & MOVE_HELD_UP) ? 1.0f : 0.0f);
-        point = field_boundary_point_along(&from, dirX, dirZ);
+        point = field_boundary_point_along(arena, &from, dirX, dirZ);
     }
 
     int worth_saying =

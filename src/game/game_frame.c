@@ -105,8 +105,8 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
     // drained by the tick that produced it (stage 9), so a controller here can only ever read
     // DURABLE world state. tests/sim/test_ai_ignores_frame_events.c holds that mechanically.
     action_invocations(
-        game, stateInfo->client_input, stateInfo->key_states, &rules->scoreboard, &rules->referee, &rules->half_inning,
-        &stateInfo->channels
+        game, &stateInfo->field_positions->arena, stateInfo->client_input, stateInfo->key_states, &rules->scoreboard,
+        &rules->referee, &rules->half_inning, &stateInfo->channels
     );
     ai_update(game, rules, stateInfo->field_positions, stateInfo->ai_controller, &stateInfo->channels);
 

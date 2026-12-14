@@ -12,6 +12,7 @@
 #include <float.h>
 #include <math.h>
 #include "field.h"
+#include "field_layout.h"
 #include "world.h"
 #include "player_motion.h"
 #include "vector_math.h"
@@ -130,7 +131,7 @@ void move_idling_players_to_home_location(MatchSession* match)
     }
 }
 
-void rank_players_and_move_them(MatchSession* match)
+void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
 {
     // The one consumer of a chase re-plan (see ChaseReplan), and the one thing that clears it — at the end,
     // whether or not it was acted on. Ranking only means something with nobody holding the ball; a
@@ -218,6 +219,10 @@ void rank_players_and_move_them(MatchSession* match)
             evalBallX = match->catching.ball_target_point.x;
             evalBallZ = match->catching.ball_target_point.z;
         }
+
+        // Keep every chase destination strictly inside the playable arena so fielders run to the
+        // boards/stand kick-wall and stop cleanly rather than pushing into unreachable outer space.
+        match->catching.ball_target_point = arena_clamp_point(arena, match->catching.ball_target_point, FENCE_OFFSET);
 
         // check only catching team players
         for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {

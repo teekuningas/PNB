@@ -42,6 +42,7 @@ typedef struct _TickFacts {
     bool pitch_released;
     bool bat_met_ball; // the swing made contact this tick
     bool ball_caught; // a fielder took the ball into his glove this tick
+    bool ball_splashed_lake; // an over-the-fence ball disappeared into the lake this tick
     bool world_reset;
     PlayerTickFacts simulated_players[PLAYERS_IN_TEAM * 2 + JOKER_COUNT];
     PlayerTickFacts enforced_players[PLAYERS_IN_TEAM * 2 + JOKER_COUNT];

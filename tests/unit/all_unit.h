@@ -64,6 +64,7 @@ int test_collision_resolve_boundaries_z_front(void);
 int test_collision_resolve_boundaries_z_back(void);
 int test_collision_resolve_boundaries_x_right(void);
 int test_collision_resolve_boundaries_x_left(void);
+int test_collision_outer_obstacles_and_fielder_clamping(void);
 
 // Batting AI strategy (ai_pure/batting_ai_strategy.c)
 int test_batting_strategy_decision_tree(void);

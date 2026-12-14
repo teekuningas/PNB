@@ -9,7 +9,6 @@
 #include "foundation.h"
 #include "tick_outputs.h"
 
-#define STADIUM_MAX_OBSTACLES 16
 #define STADIUM_MAX_SEATS 320
 #define STADIUM_MAX_TREES 128
 
@@ -23,36 +22,35 @@
 #define STADIUM_TIER_COUNT 5
 #define STADIUM_ROW_DEPTH (1.65f)
 #define STADIUM_ROW_RISE (0.78f)
-#define STADIUM_BASE_Y (1.05f)
-#define STADIUM_STAND_DEPTH (10.2f)
+#define STADIUM_BASE_Y ARENA_STAND_KICK_HEIGHT
+#define STADIUM_STAND_DEPTH ARENA_STAND_DEPTH
 
-// Intimate horseshoe grandstand hugging home plate and the infield sidelines (~13.5u behind home arc,
-// ~18.5u outside the left/right sidelines), opening to low outfield boards and countryside.
-#define STADIUM_LEFT_WALL_X (-50.0f)
-#define STADIUM_RIGHT_WALL_X (50.0f)
-#define STADIUM_BACK_BOARD_Z (-120.0f)
-#define STADIUM_WING_MIN_Z (-64.0f)
-#define STADIUM_WING_MAX_Z (8.0f)
-#define STADIUM_MAIN_MIN_X (-27.0f)
-#define STADIUM_MAIN_MAX_X (27.0f)
-#define STADIUM_MAIN_FRONT_Z (20.0f)
-#define STADIUM_BOARD_HEIGHT (1.65f)
+// Intimate horseshoe grandstand dimensions aliased directly to ArenaGeometry (field.h).
+#define STADIUM_LEFT_WALL_X ARENA_LEFT_WALL_X
+#define STADIUM_RIGHT_WALL_X ARENA_RIGHT_WALL_X
+#define STADIUM_BACK_BOARD_Z ARENA_BACK_BOARD_Z
+#define STADIUM_WING_MIN_Z ARENA_WING_MIN_Z
+#define STADIUM_WING_MAX_Z ARENA_WING_MAX_Z
+#define STADIUM_MAIN_MIN_X ARENA_MAIN_MIN_X
+#define STADIUM_MAIN_MAX_X ARENA_MAIN_MAX_X
+#define STADIUM_MAIN_FRONT_Z ARENA_MAIN_FRONT_Z
+#define STADIUM_BOARD_HEIGHT ARENA_BOARD_HEIGHT
 
 // Far-end scoreboard and single Finnish flagpole.
-#define STADIUM_SCOREBOARD_X (0.0f)
-#define STADIUM_SCOREBOARD_Z (-123.0f)
-#define STADIUM_SCOREBOARD_WIDTH (15.0f)
-#define STADIUM_SCOREBOARD_BOTTOM_Y (2.6f)
-#define STADIUM_SCOREBOARD_HEIGHT (8.0f)
+#define STADIUM_SCOREBOARD_X ARENA_SCOREBOARD_X
+#define STADIUM_SCOREBOARD_Z ARENA_SCOREBOARD_Z
+#define STADIUM_SCOREBOARD_WIDTH ARENA_SCOREBOARD_WIDTH
+#define STADIUM_SCOREBOARD_BOTTOM_Y ARENA_SCOREBOARD_BOTTOM_Y
+#define STADIUM_SCOREBOARD_HEIGHT ARENA_SCOREBOARD_HEIGHT
 #define STADIUM_FLAGPOLE_X (-15.5f)
 #define STADIUM_FLAGPOLE_Z (-123.5f)
 #define STADIUM_FLAGPOLE_HEIGHT (16.8f)
 
-// Scenic lake footprint and far-shore wooden parish church (single source so trees never stand on water).
-#define STADIUM_LAKE_MIN_X (6.0f)
-#define STADIUM_LAKE_MAX_X (148.0f)
-#define STADIUM_LAKE_MIN_Z (-196.0f)
-#define STADIUM_LAKE_MAX_Z (-142.0f)
+// Scenic lake footprint (aliased to ArenaGeometry) and far-shore wooden parish church.
+#define STADIUM_LAKE_MIN_X ARENA_LAKE_MIN_X
+#define STADIUM_LAKE_MAX_X ARENA_LAKE_MAX_X
+#define STADIUM_LAKE_MIN_Z ARENA_LAKE_MIN_Z
+#define STADIUM_LAKE_MAX_Z ARENA_LAKE_MAX_Z
 #define STADIUM_CHURCH_X (50.0f)
 #define STADIUM_CHURCH_Z (-205.0f)
 

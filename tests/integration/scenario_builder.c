@@ -172,9 +172,9 @@ void move_pitcher_away(ScenarioContext* ctx)
 {
     if (!ctx || !ctx->state) return;
 
-    // Move pitcher (Lukkari, player index 12) far away from home plate
-    // so they don't catch fly balls or interfere with runners
-    Vector3D away = {100.0f, 0.0f, 100.0f};
+    // Move pitcher (Lukkari, player index 12) to the far back-left corner inside the arena
+    // so they don't catch fly balls or interfere with runners while staying inside ArenaGeometry.
+    Vector3D away = {-48.0f, 0.0f, -118.0f};
     ctx->state->match->players[12].body.location = away;
 }
 
