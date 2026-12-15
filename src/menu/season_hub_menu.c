@@ -26,15 +26,10 @@ enum {
 static UiTabStripSpec hub_tab_spec(int has_regular)
 {
     return (UiTabStripSpec){
-        .bounds = {316.0f, 36.0f, 1200.0f, 62.0f},
+        .bounds = {336.0f, 36.0f, 1500.0f, 62.0f},
         .count = has_regular ? 4 : 3,
         .gap = 12.0f,
     };
-}
-
-static UiRect hub_save_btn_rect(void)
-{
-    return (UiRect){1560.0f, 36.0f, 276.0f, 62.0f};
 }
 
 static UiRect hub_card_rect(void)
@@ -45,6 +40,12 @@ static UiRect hub_card_rect(void)
 static UiRect hub_dock_rect(void)
 {
     return (UiRect){84.0f, 854.0f, 1752.0f, 126.0f};
+}
+
+static UiRect hub_save_btn_rect(void)
+{
+    UiRect d = hub_dock_rect();
+    return (UiRect){d.x + d.w - 684.0f, d.y + 28.0f, 228.0f, 70.0f};
 }
 
 static UiRect hub_cta_btn_rect(void)
@@ -711,10 +712,6 @@ void draw_season_hub(
     const SeasonHubState* state, const Season* season, const PointerState* pointer, const RenderState* rs
 )
 {
-    ui_draw_button(
-        hub_save_btn_rect(), i18n_get(STR_SEASON_SAVE), 28.0f, UI_BTN_SUBTLE, state->focus == HUB_FOCUS_SAVE, 1, pointer
-    );
-
     const int has_reg = season->config.has_regular_season;
     UiTabStripSpec tabs = hub_tab_spec(has_reg);
     const char* tab_labels_full[4] = {
@@ -757,6 +754,9 @@ void draw_season_hub(
     // Bottom Action Dock
     UiRect dock = hub_dock_rect();
     ui_draw_panel(dock);
+    ui_draw_button(
+        hub_save_btn_rect(), i18n_get(STR_SEASON_SAVE), 30.0f, UI_BTN_SUBTLE, state->focus == HUB_FOCUS_SAVE, 1, pointer
+    );
 
     if (season_is_finished(season)) {
         char champ_buf[96];
@@ -769,7 +769,7 @@ void draw_season_hub(
                 (UiRect){dock.x + 32.0f, dock.y + 36.0f, 36.0f, 54.0f}, &season->clubs[season->gold_club].kit
             );
         }
-        draw_text_2d_fit(champ_buf, dock.x + 88.0f, dock.y + 40.0f, 1180.0f, 40.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(champ_buf, dock.x + 88.0f, dock.y + 40.0f, 940.0f, 40.0f, TEXT_ALIGN_LEFT);
         ui_draw_button(
             hub_cta_btn_rect(), i18n_get(STR_SEASON_PODIUM_BTN), 32.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
         );
@@ -802,11 +802,11 @@ void draw_season_hub(
         char matchup_a[96];
         snprintf(matchup_a, sizeof(matchup_a), "%s   vs", name_a);
         float w_a = get_text_width_2d(matchup_a, (unsigned int)strlen(matchup_a), 36.0f);
-        if (w_a > 540.0f) w_a = 540.0f;
-        draw_text_2d_fit(matchup_a, dock.x + 78.0f, dock.y + 58.0f, 540.0f, 36.0f, TEXT_ALIGN_LEFT);
+        if (w_a > 420.0f) w_a = 420.0f;
+        draw_text_2d_fit(matchup_a, dock.x + 78.0f, dock.y + 58.0f, 420.0f, 36.0f, TEXT_ALIGN_LEFT);
         float swatch_b_x = dock.x + 78.0f + w_a + 24.0f;
         ui_draw_kit_swatch((UiRect){swatch_b_x, dock.y + 56.0f, 30.0f, 44.0f}, &season->clubs[user_slot.club_b].kit);
-        draw_text_2d_fit(name_b, swatch_b_x + 44.0f, dock.y + 58.0f, 540.0f, 36.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(name_b, swatch_b_x + 44.0f, dock.y + 58.0f, 420.0f, 36.0f, TEXT_ALIGN_LEFT);
 
         ui_draw_button(
             hub_cta_btn_rect(), i18n_get(STR_SEASON_PLAY_MATCH), 34.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
@@ -814,7 +814,7 @@ void draw_season_hub(
     } else {
         const char* msg = (season->phase == SEASON_PHASE_REGULAR) ? i18n_get(STR_SEASON_BYE_DAY)
                                                                   : i18n_get(STR_SEASON_ELIMINATED_DAY);
-        draw_text_2d_fit(msg, dock.x + 36.0f, dock.y + 44.0f, 1200.0f, 34.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(msg, dock.x + 36.0f, dock.y + 44.0f, 990.0f, 34.0f, TEXT_ALIGN_LEFT);
         ui_draw_button(
             hub_cta_btn_rect(), i18n_get(STR_SEASON_SIM_ROUND), 32.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
         );

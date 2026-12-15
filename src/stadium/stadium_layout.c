@@ -287,10 +287,10 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
         try_add_tree(out, &count, max_trees, x, 0.0f, z, scale, twist, (i % 3) == 1);
     }
 
-    // 2. Deeper back-left pines for gentle silhouette depth (leaving airy gaps to the hills).
+    // 2. Deeper back-left pines for gentle silhouette depth (staggered cleanly into the front-row gaps from home).
     for (int i = 0; i < 5; i++) {
         float t = (float)i / 4.0f;
-        float x = -130.0f + t * 110.0f + (hash_unit((unsigned int)i * 31u + 5u) - 0.5f) * 9.0f;
+        float x = -142.0f + t * 110.0f + (hash_unit((unsigned int)i * 31u + 5u) - 0.5f) * 9.0f;
         float z = -158.0f - hash_unit((unsigned int)i * 37u + 9u) * 18.0f;
         float scale = 1.42f + hash_unit((unsigned int)i * 41u + 13u) * 0.45f;
         float twist = hash_unit((unsigned int)i * 43u + 17u) * 6.283f;

@@ -1449,7 +1449,9 @@ int test_every_screen_speaks_one_grammar(void)
 // without tabs) to `*view`.
 typedef int (*MenuArrowStep)(void* menu_state, void* ctx, int arrow_key, int* view);
 
-static int reachable_focus_count(const void* start, size_t size, int start_focus, void* ctx, MenuArrowStep step)
+static int reachable_focus_count_bfs(
+    const void* start, size_t size, int start_focus, int fixed_view, void* ctx, MenuArrowStep step
+)
 {
     enum { MAX_FOCUS = 256, MAX_VIEWS = 8, MAX_STATES = MAX_FOCUS * MAX_VIEWS };
     const int arrows[4] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT};
@@ -1468,6 +1470,7 @@ static int reachable_focus_count(const void* start, size_t size, int start_focus
             int view = 0;
             const int focus = step(scratch, ctx, arrows[a], &view);
             if (focus < 0 || focus >= MAX_FOCUS || view < 0 || view >= MAX_VIEWS) continue;
+            if (fixed_view >= 0 && view != fixed_view) continue;
             const int key = view * MAX_FOCUS + focus;
             if (seen_state[key]) continue;
             seen_state[key] = 1;
@@ -1483,6 +1486,18 @@ static int reachable_focus_count(const void* start, size_t size, int start_focus
     free(scratch);
     free(queue);
     return count;
+}
+
+static int reachable_focus_count(const void* start, size_t size, int start_focus, void* ctx, MenuArrowStep step)
+{
+    return reachable_focus_count_bfs(start, size, start_focus, -1, ctx, step);
+}
+
+static int reachable_focus_count_in_view(
+    const void* start, size_t size, int start_focus, int fixed_view, void* ctx, MenuArrowStep step
+)
+{
+    return reachable_focus_count_bfs(start, size, start_focus, fixed_view, ctx, step);
 }
 
 static int front_arrow(void* s, void* ctx, int key, int* view)
@@ -1703,6 +1718,20 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         8, reachable_focus_count(&season, sizeof(season), season.hub.focus, ctx->state, season_arrow),
         "season hub: the tab strip, Save, body, round and stat toggles, main action"
     );
+    // Every tab must reach all of its own controls (including Save) without having to switch tabs first.
+    const int hub_tab_expected[4] = {3, 5, 3, 6}; // Standings, Schedule, Playoffs, Stats (with scrollable body)
+    for (int t = 0; t < 4; t++) {
+        SeasonMenuState tab_probe = season;
+        tab_probe.hub.tab = (SeasonHubTab)t;
+        tab_probe.hub.scroll = (UiScrollState){0};
+        ASSERT_EQ(
+            hub_tab_expected[t],
+            reachable_focus_count_in_view(
+                &tab_probe, sizeof(tab_probe), tab_probe.hub.focus, t, ctx->state, season_arrow
+            ),
+            "season hub: every control on the active tab (including Save) is reachable within that tab"
+        );
+    }
     season.screen = SEASON_SCREEN_SAVE;
     season.slots.focus = 0;
     ASSERT_EQ(5, reachable_focus_count(&season, sizeof(season), 0, ctx->state, season_arrow), "save: five slots");

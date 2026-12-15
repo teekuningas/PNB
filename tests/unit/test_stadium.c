@@ -359,6 +359,18 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
             stadium_point_in_lake(trees[i].x, trees[i].z, 6.0f) == 0,
             "every landscape tree stands strictly on dry land clear of the lake"
         );
+        // No two far-horizon trees should line up directly behind each other from the behind-home view (0, 12).
+        if (trees[i].z <= STADIUM_BACK_BOARD_Z) {
+            const float az_i = atan2f(trees[i].x, 12.0f - trees[i].z);
+            for (int j = i + 1; j < tree_count; j++) {
+                if (trees[j].z > STADIUM_BACK_BOARD_Z) continue;
+                const float az_j = atan2f(trees[j].x, 12.0f - trees[j].z);
+                ASSERT_TRUE(
+                    fabsf(az_i - az_j) >= 0.01745f, // >= 1.0 degree
+                    "far-horizon trees are visually separated from the home-plate batting view"
+                );
+            }
+        }
     }
 
     StadiumSeat seats[STADIUM_MAX_SEATS];
