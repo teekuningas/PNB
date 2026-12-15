@@ -41,14 +41,16 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
     switch (facts->activity.latest) {
     case PLAYER_ACTIVITY_RESET:
     case PLAYER_ACTIVITY_TARGET_REACHED:
-        animation->model = bare ? PLAYER_ANIM_STAND_BARE : PLAYER_ANIM_STAND_NO_BALL;
-        break;
     case PLAYER_ACTIVITY_MOVEMENT_CANCELLED:
+        animation->model = bare ? PLAYER_ANIM_STAND_BARE
+                                : (facts->holds_ball ? PLAYER_ANIM_STAND_WITH_BALL : PLAYER_ANIM_STAND_NO_BALL);
+        break;
     case PLAYER_ACTIVITY_BALL_DROPPED:
         animation->model = PLAYER_ANIM_STAND_NO_BALL;
         break;
     case PLAYER_ACTIVITY_WALKING_TO_TARGET:
-        animation->model = bare ? PLAYER_ANIM_WALK_BARE : PLAYER_ANIM_WALK_NO_BALL;
+        animation->model =
+            bare ? PLAYER_ANIM_WALK_BARE : (facts->holds_ball ? PLAYER_ANIM_WALK_WITH_BALL : PLAYER_ANIM_WALK_NO_BALL);
         break;
     case PLAYER_ACTIVITY_RUNNING_ROUTE:
         animation->model = PLAYER_ANIM_RUN_BARE;
@@ -127,10 +129,28 @@ static void advance_animation(PlayerAnimation* animation, bool throw_recovering)
     }
 }
 
+static void advance_pallopoika(PlayerAnimation* pallopoika, bool world_reset)
+{
+    if (world_reset) {
+        *pallopoika = (PlayerAnimation){
+            .model = PLAYER_ANIM_THROW_RELEASE, .frame_tick = 0, .frame_count = 21, .ticks_per_frame = 2
+        };
+        return;
+    }
+    if (pallopoika->model == PLAYER_ANIM_THROW_RELEASE) {
+        const int end_tick = pallopoika->frame_count * pallopoika->ticks_per_frame - 1;
+        if (pallopoika->frame_tick >= end_tick) {
+            *pallopoika = (PlayerAnimation){.model = PLAYER_ANIM_STAND_BARE, .ticks_per_frame = 1};
+        } else {
+            pallopoika->frame_tick++;
+        }
+    }
+}
+
 void player_view_init(PlayerView* view, const MatchSession* match)
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
-        bool wears_glove = player_is_fielding(match, i) != 0;
+        bool wears_glove = player_wears_glove(match, i) != 0;
         view->players[i] = (PlayerAnimation){.model = wears_glove ? PLAYER_ANIM_STAND_NO_BALL : PLAYER_ANIM_STAND_BARE,
                                              .ticks_per_frame = 1};
         PlayerTickFacts facts = {
@@ -138,6 +158,9 @@ void player_view_init(PlayerView* view, const MatchSession* match)
         };
         apply_activity(&view->players[i], &facts);
     }
+    // Every fresh match/half-inning opens with the pallopoika lobbing the ball to the lukkari.
+    view->pallopoika =
+        (PlayerAnimation){.model = PLAYER_ANIM_THROW_RELEASE, .frame_tick = 0, .frame_count = 21, .ticks_per_frame = 2};
 }
 
 void player_view_after_tick(PlayerView* view, const TickFacts* facts)
@@ -147,4 +170,5 @@ void player_view_after_tick(PlayerView* view, const TickFacts* facts)
         advance_animation(&view->players[i], facts->simulated_players[i].throw_recovering);
         apply_activity(&view->players[i], &facts->enforced_players[i]);
     }
+    advance_pallopoika(&view->pallopoika, facts->world_reset);
 }

@@ -16,6 +16,10 @@
 #include "world.h"
 
 #define PLAYER_SCALE 0.24f
+#define PALLOPOIKA_SCALE (PLAYER_SCALE * 0.72f)
+#define PALLOPOIKA_FOOT_OFFSET_Y (6.05f * PALLOPOIKA_SCALE)
+#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.35f)
+#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.05f)
 #define HALO_SEGMENTS 32
 
 #define WALK_FRAMES 16
@@ -379,10 +383,26 @@ void draw_player_renderer(
         render_draw_mesh(meshes[i], tex, models[i], RENDER_SHADING_LIT);
     }
 
+    // Client-only junior pallopoika (miniature home-club player) beside home, tossing fresh balls to the lukkari.
+    const float pp_angle = (float)(atan2(-(0.0f - PALLOPOIKA_Z), (1.5f - PALLOPOIKA_X)) * 180.0 / PI);
+    const Mat4 pp_model = mat4_mul(
+        mat4_mul(
+            mat4_translate(PALLOPOIKA_X, PALLOPOIKA_FOOT_OFFSET_Y, PALLOPOIKA_Z),
+            mat4_scale(PALLOPOIKA_SCALE, PALLOPOIKA_SCALE, PALLOPOIKA_SCALE)
+        ),
+        mat4_rotate_y(pp_angle + 90.0f)
+    );
+    const RenderMesh pp_mesh = select_player_mesh(match, &players->pallopoika);
+    const RenderTexture pp_tex = player_renderer_get_team_texture(
+        teams, num_teams, scoreboard->teams[0].value - 1, scoreboard->teams[1].value - 1, 0, 0
+    );
+    render_draw_mesh(pp_mesh, pp_tex, pp_model, RENDER_SHADING_LIT);
+
     // Pass 2: planar shadows of the real body meshes projected along the active SceneLight sun.
     for (int i = 0; i < player_count; i++) {
         render_draw_mesh(meshes[i], RENDER_INVALID_TEXTURE, models[i], RENDER_SHADING_SHADOW);
     }
+    render_draw_mesh(pp_mesh, RENDER_INVALID_TEXTURE, pp_model, RENDER_SHADING_SHADOW);
 
     // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).
     // Tight near home plate so it never touches the pitching plate; gently scales up in the deep outfield.

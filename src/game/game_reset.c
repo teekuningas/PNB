@@ -60,6 +60,15 @@ Vector3D reset_batter_ready_location(const FieldPositions* field_positions)
     };
 }
 
+Vector3D reset_batter_ready_orientation(const FieldPositions* field_positions)
+{
+    const Vector3D ready = reset_batter_ready_location(field_positions);
+    const float dx = field_positions->pitch_plate.x - ready.x;
+    const float dz = field_positions->pitch_plate.z - ready.z;
+    // Matches batting_system.c's BATTER_ANGLE_FIX (PI/2): (cos*dx - sin*dz, 0, sin*dx + cos*dz).
+    return (Vector3D){-dz, 0.0f, dx};
+}
+
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset)
 {
     return (Vector3D){
@@ -100,12 +109,23 @@ static void extract_clean_order(const int* raw_order, int out[ROSTER_SIZE])
 
 static Vector3D kaari_arc_slot_location(const FieldPositions* field_positions, int arc_slot)
 {
-    const float radius_fix = (float)(1.0f + fabs(5.5f - (float)arc_slot) / 20.0f);
-    const double angle = (double)PI - (double)(arc_slot + 1) * (double)PI / (double)(ROSTER_SIZE + 1);
+    // Center on (pitch_plate.x, HOME_LINE_Z) — the exact center of the drawn double chalk kaari arcs
+    // [HOME_RADIUS, HOME_RADIUS + 1.15] — with gentle organic per-slot stagger so the team stands
+    // naturally inside the painted kaari corridor while keeping >= 1.45 u pairwise separation.
+    static const float RADIUS_OFFSETS[ROSTER_SIZE] = {
+        0.88f, 0.74f, 0.98f, 0.72f, 0.94f, 0.76f, 1.02f, 0.74f, 0.96f, 0.76f, 0.98f, 0.84f,
+    };
+    static const float ANGLE_JITTER[ROSTER_SIZE] = {
+        0.000f, 0.012f, -0.010f, 0.014f, -0.008f, 0.010f, -0.014f, 0.008f, -0.012f, 0.010f, -0.008f, 0.000f,
+    };
+    const int s = (arc_slot < 0) ? 0 : ((arc_slot >= ROSTER_SIZE) ? (ROSTER_SIZE - 1) : arc_slot);
+    const float t = (float)s / (float)(ROSTER_SIZE - 1);
+    const double angle = (double)PI * (0.92 - 0.84 * (double)t) + (double)ANGLE_JITTER[s];
+    const double r = (double)(HOME_RADIUS + RADIUS_OFFSETS[s]);
     return (Vector3D){
-        (float)(field_positions->pitch_plate.x + (double)HOME_RADIUS * (double)radius_fix * cos(angle)),
+        (float)(field_positions->pitch_plate.x + r * cos(angle)),
         BALL_HEIGHT_WITH_PLAYER,
-        (float)(field_positions->pitch_plate.z + (double)HOME_RADIUS * (double)radius_fix * sin(angle)),
+        (float)(field_positions->pitch_plate.z + HOME_LINE_Z + r * sin(angle)),
     };
 }
 
@@ -209,6 +229,7 @@ void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positi
                     Vector3D ready = reset_batter_ready_location(field_positions);
                     match->players[pid].body.location = ready;
                     match->players[pid].body.previous_location = ready;
+                    match->players[pid].body.orientation = reset_batter_ready_orientation(field_positions);
                     prepare_batter(match);
                 }
 
@@ -279,7 +300,8 @@ static void initialize_spatial_player_information(
     int need_kaari = roll_kaari;
     if (!need_kaari) {
         const float dx0 = match->players[bat_base].body.home_location.x - field_positions->pitch_plate.x;
-        const float dz0 = match->players[bat_base].body.home_location.z - field_positions->pitch_plate.z;
+        const float dz0 =
+            match->players[bat_base].body.home_location.z - (field_positions->pitch_plate.z + HOME_LINE_Z);
         const float r0 = sqrtf(dx0 * dx0 + dz0 * dz0);
         if (r0 < HOME_RADIUS - 0.1f || r0 > HOME_RADIUS * 1.35f) {
             need_kaari = 1;
@@ -563,13 +585,17 @@ static void setup_homerun_physical_state(
             match->players[batterIndex].batting.presence.state = PLAYER_STATE_AT_BAT;
             target = reset_batter_ready_location(field_positions);
             // On a foul or return-driven pair reset the batter is already at the ready spot —
-            // move_to_target then settles them straight into the ready stance instead of walking in again.
+            // restore readiness in place so there is zero 1-frame walk flicker.
             if (batterResumesInPlace) {
                 match->players[batterIndex].body.location.x = target.x;
                 match->players[batterIndex].body.location.z = target.z;
                 match->players[batterIndex].body.previous_location = match->players[batterIndex].body.location;
+                match->players[batterIndex].body.target_location = target;
+                match->players[batterIndex].body.orientation = reset_batter_ready_orientation(field_positions);
+                prepare_batter(match);
+            } else {
+                move_to_target(match->players, batterIndex, &target);
             }
-            move_to_target(match->players, batterIndex, &target);
         }
         // runner
         if (runnerSlot >= 0 && runnerSlot < ROSTER_SIZE) {

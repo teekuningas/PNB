@@ -63,13 +63,13 @@ static CameraPose batting_view(Vector3D focus)
 
 // Home is one place to the camera: a ball held anywhere inside it is followed at home's centre, where every pitch
 // rises. So the windup, which carries the ball from beside the plate to its centre in one tick, and a feint, which
-// carries it back, move nothing. Once a dead-ball return begins walking back, the camera glides smoothly back to
+// carries it back, move nothing. Once a dead-ball return's ball play has settled, the camera glides smoothly back to
 // home so the crossing and the incoming pallopoika toss flow straight into the next play with no cut.
 CameraSubject camera_subject(const MatchSession* match)
 {
     const BallInfo* ball = &match->ball;
     const Vector3D still = {0.0f, 0.0f, 0.0f};
-    if (match->return_play.kind != RETURN_NONE && match->return_play.walking) {
+    if (match->return_play.kind != RETURN_NONE && match->return_play.dead_ball_settled) {
         return (CameraSubject){{0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f}, still};
     }
     const float from_home = sqrtf(ball->location.x * ball->location.x + ball->location.z * ball->location.z);

@@ -222,15 +222,14 @@ void field_init_positions(FieldPositions* positions)
     positions->home_run_point.y = BALL_HEIGHT_WITH_PLAYER;
     positions->home_run_point.z = HOME_LINE_Z;
 
-    // Team benches behind home base, tucked in front of the left/right horseshoe corners (strictly inside
-    // ArenaGeometry).
-    positions->home_bench.x = -18.0f;
+    // Team benches behind home base, tucked inside the weathered-timber dugouts strictly clear of camera sightlines.
+    positions->home_bench.x = -ARENA_BENCH_X;
     positions->home_bench.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->home_bench.z = 14.0f;
+    positions->home_bench.z = ARENA_BENCH_Z;
 
-    positions->away_bench.x = 18.0f;
+    positions->away_bench.x = ARENA_BENCH_X;
     positions->away_bench.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->away_bench.z = 14.0f;
+    positions->away_bench.z = ARENA_BENCH_Z;
 
     field_init_arena(&positions->arena);
 }

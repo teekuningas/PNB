@@ -1,8 +1,11 @@
 #include "all_contracts.h"
 #include "action_invocations.h"
+#include "ball_flight.h"
+#include "camera_view.h"
 #include "field_layout.h"
 #include "game_reset.h"
 #include "intent_channel.h"
+#include "player_view.h"
 #include "return_play.h"
 #include "rules_pure/player_utils.h"
 #include "rules_state.h"
@@ -160,7 +163,7 @@ int test_side_change_return_walked_and_skipped_reach_identical_world(void)
     // Walk to completion; capture arriving positions of all 24 persistent players right before the swap commits.
     Vector3D pre_swap_loc[TOTAL_PLAYERS];
     int captured_pre_swap = 0;
-    for (int t = 0; t < 1000 && r->referee.end_of_inning_state != END_INNING_STATE_NONE; t++) {
+    for (int t = 0; t < 1800 && r->referee.end_of_inning_state != END_INNING_STATE_NONE; t++) {
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
             pre_swap_loc[i] = m->players[i].body.location;
         }
@@ -597,7 +600,7 @@ int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void)
     }
 
     int finished = 0;
-    for (int t = 0; t < 1100; t++) {
+    for (int t = 0; t < 1800; t++) {
         return_play_step(m, fp);
         if (m->return_play.finished) {
             finished = 1;
@@ -634,5 +637,338 @@ int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void)
     }
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+static float planar_angle_delta_deg(Vector3D a, Vector3D b)
+{
+    const float la = sqrtf(a.x * a.x + a.z * a.z);
+    const float lb = sqrtf(b.x * b.x + b.z * b.z);
+    if (la < 1e-5f || lb < 1e-5f) return 0.0f;
+    float c = (a.x * b.x + a.z * b.z) / (la * lb);
+    if (c > 1.0f) c = 1.0f;
+    if (c < -1.0f) c = -1.0f;
+    return acosf(c) * 180.0f / (float)PI;
+}
+
+/**
+ * CONTRACT: Bench-as-equipment-exchange on RETURN_SIDE_CHANGE routes all 9 departing fielders
+ * and 9 departing batting regulars via their own team dugout, swaps gloves (and drops any held
+ * ball) right at the dugout, and converges all 24 players' position, orientation, glove state,
+ * and PlayerView animation model BEFORE reset_for_new_half_inning commits (zero visual pop).
+ */
+int test_side_change_bench_exchange_converges_equipment_and_pose_with_zero_pop(void)
+{
+    ScenarioContext* walked = create_scenario();
+    ScenarioContext* skipped = create_scenario();
+
+    MatchSession* m = walked->state->match;
+    GameRulesState* r = walked->state->rules;
+    const FieldPositions* fp = walked->state->field_positions;
+
+    reset_for_new_half_inning(m, fp, walked->state->match_rosters, r);
+    initialize_referee_from_physical_state(walked);
+
+    PlayerView view;
+    player_view_init(&view, m);
+
+    // Pitcher (Team 1, id 12) holds the ball at home; scatter a runner and an outfielder; trigger 3rd out.
+    const int pitcher_id = m->fielding_posts.baseman[BASE_HOME];
+    m->ball.holder = pitcher_id;
+    m->ball.visible = 0;
+    m->ball.moving = 0;
+    m->ball.location = fp->pitcher;
+    m->ball.previous_location = fp->pitcher;
+    m->players[1].body.location = fp->first_base_run;
+    m->players[14].body.location = (Vector3D){14.0f, BALL_HEIGHT_WITH_PLAYER, -34.0f};
+    r->half_inning.outs = 3;
+    simulate_frames(walked, 1);
+    player_view_after_tick(&view, &walked->state->tick_facts);
+
+    ASSERT_EQ(RETURN_SIDE_CHANGE, (int)m->return_play.kind, "entered RETURN_SIDE_CHANGE");
+    ASSERT_EQ(RETURN_BENCH_PENDING, (int)m->return_play.bench_stage[0], "outgoing batting regular routes via bench");
+    ASSERT_EQ(RETURN_BENCH_NONE, (int)m->return_play.bench_stage[9], "outgoing batting joker heads directly to bench");
+    ASSERT_EQ(RETURN_BENCH_PENDING, (int)m->return_play.bench_stage[pitcher_id], "outgoing fielder routes via bench");
+    ASSERT_EQ(RETURN_BENCH_NONE, (int)m->return_play.bench_stage[21], "bench joker walks directly to kaari wing");
+
+    clone_world(walked, skipped);
+
+    int saw_batter_put_on_glove_at_bench = 0;
+    int saw_fielder_drop_glove_and_ball_at_bench = 0;
+    Vector3D pre_loc[TOTAL_PLAYERS];
+    Vector3D pre_orient[TOTAL_PLAYERS];
+    int pre_glove[TOTAL_PLAYERS];
+    PlayerAnimationModel pre_model[TOTAL_PLAYERS];
+
+    for (int t = 0; t < 1800 && r->referee.end_of_inning_state != END_INNING_STATE_NONE; t++) {
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            pre_loc[i] = m->players[i].body.location;
+            pre_orient[i] = m->players[i].body.orientation;
+            pre_glove[i] = player_wears_glove(m, i);
+            pre_model[i] = view.players[i].model;
+        }
+        simulate_frames(walked, 1);
+        player_view_after_tick(&view, &walked->state->tick_facts);
+
+        if (m->return_play.kind == RETURN_SIDE_CHANGE) {
+            if (m->return_play.bench_stage[0] == RETURN_BENCH_DONE && player_wears_glove(m, 0) == 1 &&
+                (view.players[0].model == PLAYER_ANIM_WALK_NO_BALL ||
+                 view.players[0].model == PLAYER_ANIM_RUN_NO_BALL)) {
+                saw_batter_put_on_glove_at_bench = 1;
+            }
+            if (m->return_play.bench_stage[pitcher_id] == RETURN_BENCH_DONE && player_wears_glove(m, pitcher_id) == 0 &&
+                m->ball.holder == -1 &&
+                (view.players[pitcher_id].model == PLAYER_ANIM_WALK_BARE ||
+                 view.players[pitcher_id].model == PLAYER_ANIM_RUN_BARE)) {
+                saw_fielder_drop_glove_and_ball_at_bench = 1;
+            }
+        }
+    }
+
+    ASSERT_EQ(END_INNING_STATE_NONE, (int)r->referee.end_of_inning_state, "side change completed naturally");
+    ASSERT_EQ(1, saw_batter_put_on_glove_at_bench, "outgoing batter visibly put on glove at home dugout");
+    ASSERT_EQ(1, saw_fielder_drop_glove_and_ball_at_bench, "outgoing pitcher dropped glove & ball at away dugout");
+    ASSERT_EQ(PLAYER_ANIM_THROW_RELEASE, view.pallopoika.model, "pallopoika tossed fresh ball on reset tick");
+
+    // Zero-pop convergence check across all 24 persistent players across the reset boundary.
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        ASSERT(
+            vec3_distance_xz(&pre_loc[i], &m->players[i].body.location) < 0.01f,
+            "every player 0..23 converged to exact post-reset (x, z) before reset ran"
+        );
+        ASSERT(
+            planar_angle_delta_deg(pre_orient[i], m->players[i].body.orientation) < 0.5f,
+            "every player 0..23 converged to exact post-reset orientation before reset ran"
+        );
+        ASSERT_EQ(
+            pre_glove[i], player_wears_glove(m, i),
+            "every player 0..23 already wore its exact post-reset glove state before reset ran"
+        );
+        ASSERT_EQ(
+            (int)pre_model[i], (int)view.players[i].model,
+            "every player 0..23 already held its exact post-reset idle animation mesh (zero visual pop)"
+        );
+    }
+
+    intent_push(&skipped->state->channels.catching, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    simulate_frames(skipped, 1);
+    ASSERT(worlds_byte_identical(walked, skipped), "walked bench-exchange and skipped side change are byte-identical");
+
+    cleanup_scenario(walked);
+    cleanup_scenario(skipped);
+    return TEST_PASSED;
+}
+
+/**
+ * CONTRACT: When an unbounced foul fly ball sails over the outfield boards toward the scenic lake,
+ * return_play holds dead_ball_settled == 0 (so camera_subject keeps following the ball) all the way
+ * through flight and the lake splash plus a brief linger beat — while bodies already start walking
+ * back in parallel — then glides the camera smoothly back to home before reset_for_foul_play commits,
+ * and skipping still reaches the byte-identical World.
+ */
+int test_foul_return_watches_lake_ball_then_glides_camera_home(void)
+{
+    ScenarioContext* walked = create_scenario();
+    ScenarioContext* skipped = create_scenario();
+
+    MatchSession* m = walked->state->match;
+    GameRulesState* r = walked->state->rules;
+    const FieldPositions* fp = walked->state->field_positions;
+
+    reset_for_new_half_inning(m, fp, walked->state->match_rosters, r);
+    setup_batter_at_home(walked, 0);
+    initialize_referee_from_physical_state(walked);
+    snapshot_pitch_start_state(walked);
+
+    // Launch a towering batted fly ball aimed directly over the right-center fence into the lake (x~45, z~-155).
+    m->ball.location = (Vector3D){0.0f, 1.5f, 0.0f};
+    m->ball.previous_location = m->ball.location;
+    launch_batted_ball(&m->ball, (Vector3D){0.28f, 0.25f, -0.98f}, 10);
+    m->events.ball_hit_by_bat = 1;
+
+    CameraView cam;
+    camera_view_snap(&cam, camera_subject(m));
+
+    int saw_left_arena = 0;
+    for (int t = 0; t < 200; t++) {
+        simulate_frames(walked, 1);
+        camera_view_after_tick(&cam, camera_subject(m), &walked->state->tick_facts);
+        if (m->return_play.kind == RETURN_FOUL) {
+            saw_left_arena = m->ball.left_arena;
+            break;
+        }
+    }
+    ASSERT_EQ(1, saw_left_arena, "high right-center blast cleared the outfield boards");
+    ASSERT_EQ(RETURN_FOUL, (int)m->return_play.kind, "over-the-fence blast triggered RETURN_FOUL");
+
+    clone_world(walked, skipped);
+
+    int saw_walking_while_ball_in_flight = 0;
+    int saw_lake_splash_while_watching = 0;
+    int post_splash_watch_ticks = 0;
+    int saw_ball_settled = 0;
+    int min_settled_observed = 0;
+
+    for (int t = 0; t < 800 && r->referee.foul_state != FOUL_STATE_NONE; t++) {
+        simulate_frames(walked, 1);
+        CameraSubject subj = camera_subject(m);
+        camera_view_after_tick(&cam, subj, &walked->state->tick_facts);
+
+        if (m->return_play.kind == RETURN_FOUL) {
+            if (m->ball.left_arena && m->ball.moving) {
+                ASSERT_EQ(
+                    0, m->return_play.dead_ball_settled,
+                    "dead_ball_settled stays 0 while lake-bound foul ball is still moving"
+                );
+                ASSERT(subj.location.z < -80.0f, "camera_subject stays on the deep foul ball rather than home");
+                if (m->return_play.walking) {
+                    saw_walking_while_ball_in_flight = 1;
+                }
+            }
+            if (walked->state->tick_facts.ball_splashed_lake) {
+                ASSERT_EQ(0, m->return_play.dead_ball_settled, "lake splash happens before dead_ball_settled");
+                saw_lake_splash_while_watching = 1;
+            } else if (saw_lake_splash_while_watching && !m->return_play.dead_ball_settled) {
+                post_splash_watch_ticks++;
+            }
+            if (m->return_play.dead_ball_settled) {
+                saw_ball_settled = 1;
+                if (m->return_play.min_settled_ticks > min_settled_observed) {
+                    min_settled_observed = m->return_play.min_settled_ticks;
+                }
+            }
+        }
+    }
+
+    ASSERT_EQ(FOUL_STATE_NONE, (int)r->referee.foul_state, "lake foul return completed cleanly");
+    ASSERT_EQ(
+        1, saw_walking_while_ball_in_flight,
+        "players start walking back in parallel while camera watches the lake-bound foul ball"
+    );
+    ASSERT_EQ(1, saw_lake_splash_while_watching, "camera watched the ball splash into the lake");
+    ASSERT(post_splash_watch_ticks >= 25, "camera lingered briefly on the lake splash before gliding home");
+    ASSERT_EQ(1, saw_ball_settled, "dead_ball_settled engaged after splash linger");
+    ASSERT(min_settled_observed >= 50, "camera glide window reserved so camera settles smoothly back at home");
+    ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "lake foul reset seamlessly without a cut");
+    ASSERT(fabsf(cam.focus.z) < 8.0f, "camera settled smoothly back near home before fresh toss");
+
+    intent_push(&skipped->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    simulate_frames(skipped, 1);
+    ASSERT(worlds_byte_identical(walked, skipped), "watched lake foul and skipped lake foul reach identical World");
+
+    cleanup_scenario(walked);
+    cleanup_scenario(skipped);
+    return TEST_PASSED;
+}
+
+/**
+ * CONTRACT: (A) On RETURN_CONTEST_PAIR the incoming batter arrives in PLAYER_ANIM_BATTER_READY with
+ * exact post-reset orientation before reset_for_next_pair runs (zero walk flicker); (B) on
+ * RETURN_BREAK_EXIT fielders reaching their dugout drop both gloves and any carried ball.
+ */
+int test_contest_pair_and_break_exit_converge_poses_and_drop_equipment(void)
+{
+    // Part A: Kotiutuskilpailu next-pair batter pose & orientation convergence.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* fp = ctx->state->field_positions;
+
+        r->scoreboard.period = 4;
+        r->scoreboard.mode = GAME_MODE_HOMERUN_CONTEST;
+        r->scoreboard.pair_count = 3;
+        const int bat = get_batting_team_index(&r->scoreboard);
+        for (int p = 0; p < 3; p++) {
+            r->scoreboard.teams[bat].batter_runner_indices[0][p] = p;
+            r->scoreboard.teams[bat].batter_runner_indices[1][p] = p + 3;
+        }
+        r->homerun_contest.pair_index = 0;
+        reset_for_new_half_inning(m, fp, ctx->state->match_rosters, r);
+        initialize_referee_from_physical_state(ctx);
+
+        PlayerView view;
+        player_view_init(&view, m);
+
+        r->referee.batting_players[3].status = PLAYER_STATUS_OUT;
+        r->referee.batting_players[3].current_safety_base = BASE_NONE;
+        m->players[3].batting.presence.state = PLAYER_STATE_OUT;
+        m->players[3].batting.presence.base_id = BASE_NONE;
+        r->referee.homerun_pair_has_pitch = 1;
+        r->between_pitch.has_ball_hit_ground = 1;
+        m->ball.holder = m->fielding_posts.baseman[BASE_HOME];
+        m->ball.location = fp->pitcher;
+        m->ball.previous_location = fp->pitcher;
+        m->ball.moving = 0;
+        m->players[m->ball.holder].body.location = fp->pitcher;
+        simulate_frames(ctx, 1);
+        player_view_after_tick(&view, &ctx->state->tick_facts);
+        ASSERT_EQ(RETURN_CONTEST_PAIR, (int)m->return_play.kind, "entered RETURN_CONTEST_PAIR");
+
+        const int next_batter = team_player_id(bat, 1);
+        Vector3D pre_orient = {0};
+        PlayerAnimationModel pre_model = PLAYER_ANIM_STAND_BARE;
+        for (int t = 0; t < 700 && r->referee.next_pair_state != HR_PAIR_STATE_NONE; t++) {
+            pre_orient = m->players[next_batter].body.orientation;
+            pre_model = view.players[next_batter].model;
+            simulate_frames(ctx, 1);
+            player_view_after_tick(&view, &ctx->state->tick_facts);
+        }
+
+        ASSERT_EQ(HR_PAIR_STATE_NONE, (int)r->referee.next_pair_state, "contest pair return finished");
+        ASSERT_EQ(
+            PLAYER_ANIM_BATTER_READY, (int)pre_model, "incoming contest batter already in BATTER_READY pre-reset"
+        );
+        ASSERT_EQ(
+            PLAYER_ANIM_BATTER_READY, (int)view.players[next_batter].model,
+            "incoming contest batter stays in BATTER_READY post-reset (zero walk flicker)"
+        );
+        ASSERT(
+            planar_angle_delta_deg(pre_orient, m->players[next_batter].body.orientation) < 0.5f,
+            "incoming contest batter orientation matches post-reset verbatim"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: Period-break bench exit drops gloves & carried ball upon dugout arrival.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* fp = ctx->state->field_positions;
+
+        r->scoreboard.period = 0;
+        r->scoreboard.inning = 3;
+        r->scoreboard.half_innings_in_period = 4;
+        reset_for_new_half_inning(m, fp, ctx->state->match_rosters, r);
+        initialize_referee_from_physical_state(ctx);
+
+        const int catch_team = (m->batting_team + 1) % 2;
+        const int pitcher_id = m->fielding_posts.baseman[BASE_HOME];
+        const Vector3D catch_bench = (catch_team == 0) ? fp->home_bench : fp->away_bench;
+        m->players[pitcher_id].body.location = (Vector3D){catch_bench.x, BALL_HEIGHT_WITH_PLAYER, catch_bench.z - 2.0f};
+        m->ball.holder = pitcher_id;
+        m->ball.visible = 0;
+        m->ball.moving = 0;
+        m->ball.location = m->players[pitcher_id].body.location;
+
+        r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
+        return_play_begin_if_needed(m, fp, r);
+        ASSERT_EQ(RETURN_BREAK_EXIT, (int)m->return_play.kind, "entered RETURN_BREAK_EXIT");
+
+        int dropped_at_bench = 0;
+        for (int t = 0; t < 200; t++) {
+            return_play_step(m, fp);
+            if (m->return_play.arrived[pitcher_id]) {
+                if (player_wears_glove(m, pitcher_id) == 0 && m->ball.holder == -1) {
+                    dropped_at_bench = 1;
+                }
+                break;
+            }
+        }
+        ASSERT_EQ(1, dropped_at_bench, "fielder reaching dugout during break exit drops glove and carried ball");
+        cleanup_scenario(ctx);
+    }
+
     return TEST_PASSED;
 }

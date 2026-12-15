@@ -53,6 +53,16 @@
 #define STADIUM_FLAGPOLE_Z (-123.5f)
 #define STADIUM_FLAGPOLE_HEIGHT (16.8f)
 
+// Low weathered-timber roofed team benches (vaihtoaitiot) behind home, derived from ArenaGeometry bench anchors.
+#define STADIUM_BENCH_X ARENA_BENCH_X
+#define STADIUM_BENCH_Z ARENA_BENCH_Z
+#define STADIUM_DUGOUT_HALF_W (4.8f)
+#define STADIUM_DUGOUT_FRONT_Z (STADIUM_BENCH_Z - 0.8f)
+#define STADIUM_DUGOUT_BACK_Z (STADIUM_BENCH_Z + 2.8f)
+#define STADIUM_DUGOUT_FRONT_Y (3.05f)
+#define STADIUM_DUGOUT_BACK_Y (2.65f)
+#define STADIUM_DUGOUT_OVERHANG (0.35f)
+
 // Scenic lake footprint (aliased to ArenaGeometry) and far-shore wooden parish church.
 #define STADIUM_LAKE_MIN_X ARENA_LAKE_MIN_X
 #define STADIUM_LAKE_MAX_X ARENA_LAKE_MAX_X

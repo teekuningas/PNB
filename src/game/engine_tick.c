@@ -24,7 +24,7 @@ static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
         facts[i] = (PlayerTickFacts){.activity = match->players[i].events,
                                      .holds_ball = match->ball.holder == i,
                                      .throw_recovering = match->players[i].fielding.throw_recovery_ticks != 0,
-                                     .wears_glove = player_is_fielding(match, i) != 0};
+                                     .wears_glove = player_wears_glove(match, i) != 0};
         match->players[i].events = (PlayerActivityEvents){0};
     }
 }

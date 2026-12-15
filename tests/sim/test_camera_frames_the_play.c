@@ -101,7 +101,7 @@ int test_the_camera_frames_every_play_without_a_jump(void)
             if (step > largest_windup_step) largest_windup_step = step;
         }
         was_winding_up = winding_up;
-        if (g->state->match->ball.visible && !g->state->match->return_play.walking) {
+        if (g->state->match->ball.visible && !g->state->match->return_play.dead_ball_settled) {
             ball_shown++;
             ball_framed += pose_frames(camera.pose, g->state->match->ball.location);
         }

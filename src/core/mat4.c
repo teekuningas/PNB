@@ -2,7 +2,7 @@
 
 #include <math.h>
 
-#define MAT4_DEG_TO_RAD (3.14159265358979323846f / 180.0f)
+#define MAT4_DEG_TO_RAD (PI / 180.0f)
 
 static Vector3D vec3_sub_local(Vector3D a, Vector3D b)
 {

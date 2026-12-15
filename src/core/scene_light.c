@@ -3,7 +3,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#define DEG_TO_RAD (3.14159265358979323846f / 180.0f)
+#define DEG_TO_RAD (PI / 180.0f)
 #define MIN_SUN_ELEVATION_Y 0.05f
 
 Vector3D scene_light_sun_dir(float azimuth_deg, float elevation_deg)

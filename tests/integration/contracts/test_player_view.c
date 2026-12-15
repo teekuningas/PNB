@@ -141,3 +141,46 @@ int test_player_view_uses_wears_glove_across_all_24_players(void)
     ASSERT_EQ(PLAYER_ANIM_WALK_BARE, view.players[21].model, "ungloved Team 1 bench joker plays bare walk clip");
     return TEST_PASSED;
 }
+
+int test_player_view_pallopoika_throws_on_init_and_reset_and_stop_keeps_bare(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    PlayerView view;
+    player_view_init(&view, ctx->state->match);
+
+    ASSERT_EQ(PLAYER_ANIM_THROW_RELEASE, view.pallopoika.model, "pallopoika opens every match/period throwing");
+    ASSERT_EQ(0, view.pallopoika.frame_tick, "opening throw starts at frame 0");
+
+    // Advance 41 ticks: still finishing the 21-frame x 2-tick release follow-through.
+    TickFacts quiet = {0};
+    for (int t = 0; t < 41; t++) {
+        player_view_after_tick(&view, &quiet);
+    }
+    ASSERT_EQ(PLAYER_ANIM_THROW_RELEASE, view.pallopoika.model, "pallopoika holds throw clip through final frame");
+    ASSERT_EQ(41, view.pallopoika.frame_tick, "pallopoika reached final release tick");
+
+    // One more tick settles cleanly back to calm bare-handed standing.
+    player_view_after_tick(&view, &quiet);
+    ASSERT_EQ(PLAYER_ANIM_STAND_BARE, view.pallopoika.model, "pallopoika settles to calm standing after toss");
+
+    // A world_reset tick triggers a fresh toss immediately.
+    TickFacts reset = {.world_reset = true};
+    player_view_after_tick(&view, &reset);
+    ASSERT_EQ(PLAYER_ANIM_THROW_RELEASE, view.pallopoika.model, "world_reset triggers fresh pallopoika throw");
+    ASSERT_EQ(0, view.pallopoika.frame_tick, "fresh toss restarts clip clock at 0");
+
+    // Stopping a bare-handed runner keeps bare standing pose; walking with a ball selects WALK_WITH_BALL.
+    TickFacts poses = {0};
+    poses.simulated_players[1].wears_glove = false;
+    poses.simulated_players[1].activity.latest = PLAYER_ACTIVITY_MOVEMENT_CANCELLED;
+    poses.simulated_players[12].wears_glove = true;
+    poses.simulated_players[12].holds_ball = true;
+    poses.simulated_players[12].activity = (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_WALKING_TO_TARGET,
+                                                                  .started = PLAYER_ACTIVITY_WALKING_TO_TARGET};
+    player_view_after_tick(&view, &poses);
+    ASSERT_EQ(PLAYER_ANIM_STAND_BARE, view.players[1].model, "stopped bare-handed runner never flashes a glove");
+    ASSERT_EQ(PLAYER_ANIM_WALK_WITH_BALL, view.players[12].model, "ball-holding fielder walks with ball mesh");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

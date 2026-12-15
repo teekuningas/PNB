@@ -23,6 +23,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_player_activity_facts_survive_same_tick_arrival);
     RUN_TEST(test_player_view_resets_before_batter_readiness);
     RUN_TEST(test_player_view_uses_wears_glove_across_all_24_players);
+    RUN_TEST(test_player_view_pallopoika_throws_on_init_and_reset_and_stop_keeps_bare);
     RUN_TEST(test_player_facing_preserves_planar_displacement);
     RUN_TEST(test_player_stops_preserve_distinct_facing_and_sync);
     RUN_TEST(test_player_reset_recipes_rebuild_home_geometry);
@@ -55,6 +56,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_human_action1_skips_active_return);
     RUN_TEST(test_return_targets_are_mutually_disjoint);
     RUN_TEST(test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change);
+    RUN_TEST(test_side_change_bench_exchange_converges_equipment_and_pose_with_zero_pop);
+    RUN_TEST(test_foul_return_watches_lake_ball_then_glides_camera_home);
+    RUN_TEST(test_contest_pair_and_break_exit_converge_poses_and_drop_equipment);
 
     // End-of-inning run blocking contracts
     RUN_TEST(test_no_pending_runs_during_end_of_inning);

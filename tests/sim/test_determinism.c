@@ -277,7 +277,24 @@ static unsigned long long run_once(unsigned int seed)
 // cleanly (contact 89.63%, 1st 227, 3rd 57, runs 30, outs 216, fouls 2.89%, koppi 12.81%, mean
 // recovery 109.49 frames, worst 652, mean chase distance 10.64, mean step 0.11), 18 whole matches
 // (913,780 frames), world-only replays, and seamless camera framing (0 cuts, 5991/5991 frames) pass.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x1250a0f1b0ed1199ULL
+// Re-recorded 2026-12-15 deliberately by Road-to-1.6 Layer 1C (Artifact-Free Transitions, Dugouts & Pallopoika):
+//   1. Bench-as-equipment-exchange routing on side changes (departing fielders and batters pass through
+//      their own dugout apron at (±18, +16) to drop/pick up gloves and drop held balls before walking to
+//      their exact post-reset spots, converging position, orientation, glove state, and idle mesh with
+//      zero visual pop while keeping walked == skipped byte-identical).
+//   2. Decoupled foul ball-flight watch and snappier body return (bodies start walking after a 15-25 tick
+//      reaction beat while ReturnPlayState.dead_ball_settled holds on flying/bouncing/lake-splashing foul
+//      balls + 30-tick linger, then reserves a bounded closing beat for deep fouls).
+//   3. Exact arrival poses (ready batter resumes in BATTER_READY without a 1-frame walk flicker; resting
+//      players orient toward pallopoika's toss origin matching initialize_spatial_player_information),
+//      organic kaari spacing centered on (0, HOME_LINE_Z) inside the drawn chalk corridor, and relocated
+//      pallopoika toss origin at (-8.40, 1.75, -0.95) clear of kotipolku and batted balls.
+// Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 AI-quality bands hold cleanly
+// (contact 89.51%, 1st 236, 3rd 39, runs 17, outs 216, fouls 4.05%, koppi 13.31%, mean recovery 109.69
+// frames, worst 652, mean chase 10.61, mean step 0.11), 18 whole matches (1,026,330 frames),
+// world-only replays, and seamless camera framing (0 cuts, 6772/6777 frames, largest swerve 0.30,
+// turn 1.5 deg) all pass cleanly.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x6c65ab4b20728056ULL
 
 int test_ai_vs_ai_determinism(void)
 {

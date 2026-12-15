@@ -35,6 +35,9 @@
 #define ARENA_SCOREBOARD_BOTTOM_Y (2.6f)
 #define ARENA_SCOREBOARD_HEIGHT (8.0f)
 
+#define ARENA_BENCH_X (18.0f)
+#define ARENA_BENCH_Z (16.0f)
+
 #define ARENA_LAKE_MIN_X (6.0f)
 #define ARENA_LAKE_MAX_X (148.0f)
 #define ARENA_LAKE_MIN_Z (-196.0f)
@@ -107,12 +110,12 @@ typedef struct _ArenaGeometry {
 
 #define BALL_HEIGHT_WITH_PLAYER 1.45f
 
-#define BALL_INIT_SPEED_X 0.075f
-#define BALL_INIT_SPEED_Z 0.03f
-#define BALL_INIT_SPEED_Y 0.1f
-#define BALL_INIT_LOCATION_X -5.0f
-#define BALL_INIT_LOCATION_Y 3.0f
-#define BALL_INIT_LOCATION_Z -2.0f
+#define BALL_INIT_SPEED_X 0.1207f
+#define BALL_INIT_SPEED_Z 0.0116f
+#define BALL_INIT_SPEED_Y 0.1193f
+#define BALL_INIT_LOCATION_X -8.40f
+#define BALL_INIT_LOCATION_Y 1.75f
+#define BALL_INIT_LOCATION_Z -0.95f
 
 #define BALL_SIZE 0.1f
 

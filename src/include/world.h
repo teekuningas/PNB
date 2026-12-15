@@ -361,20 +361,41 @@ typedef enum {
     RETURN_BREAK_EXIT = 4
 } ReturnKind;
 
+typedef enum {
+    RETURN_BENCH_NONE = 0, // direct route (no dugout equipment exchange)
+    RETURN_BENCH_PENDING = 1, // heading to own team bench to swap glove / drop ball
+    RETURN_BENCH_DONE = 2 // exchanged equipment at bench, heading to final destination
+} ReturnBenchStage;
+
+typedef enum {
+    RETURN_ARRIVAL_DEFAULT = 0, // idle stance facing pallopoika (BALL_INIT_LOCATION)
+    RETURN_ARRIVAL_BATTER_READY = 1, // batter-ready stance at the plate
+    RETURN_ARRIVAL_CONTEST_RUNNER = 2 // 3rd-base / waiting-queue runner facing pitch plate
+} ReturnArrivalPose;
+
+#define RETURN_SWING_FOLLOWTHROUGH_CAP_TICKS 95
+
 typedef struct _ReturnPlayState {
     ReturnKind kind;
     int phase_ticks; // ticks elapsed since the return began
-    int hold_ticks; // brief verdict hold before bodies start returning
+    int hold_ticks; // brief reaction beat before bodies start returning
+    int ball_settle_ticks; // consecutive ticks the dead ball has been settled (held or stopped/slow)
+    int settled_ticks; // ticks elapsed since dead_ball_settled became 1
+    int min_settled_ticks; // minimum post-settle beat before completing a deep dead-ball return
     int deadline_ticks; // bounded safety ceiling so no return can ever stall
-    int walking; // 0 during verdict hold, 1 once bodies are moving to targets
-    int finished; // 1 when all arrived, deadline elapsed, or skip requested (read by referee)
+    int walking; // 0 during brief reaction beat, 1 once bodies are walking/jogging back
+    int dead_ball_settled; // 0 while dead foul ball is still flying/bouncing/splashing + linger; 1 once settled
+    int finished; // 1 when all settled (+ closing beat), deadline elapsed, or skip requested (read by referee)
     int skip_requested; // 1 when INTENT_SKIP_RETURN was accepted
     int has_next_home_locations; // 1 for side-change returns with pre-rolled kaari spots
     Vector3D target_location[TOTAL_PLAYERS];
+    Vector3D bench_location[TOTAL_PLAYERS];
     Vector3D waypoint_location[TOTAL_PLAYERS];
     int has_waypoint[TOTAL_PLAYERS];
+    ReturnBenchStage bench_stage[TOTAL_PLAYERS];
+    ReturnArrivalPose arrival_pose[TOTAL_PLAYERS];
     int arrived[TOTAL_PLAYERS];
-    int move_mode[TOTAL_PLAYERS]; // 0 = stopped, 1 = walking, 2 = jogging
+    int move_mode[TOTAL_PLAYERS]; // -1 = force refresh, 0 = stopped, 1 = walking, 2 = jogging
     Vector3D next_home_location[ROSTER_SIZE];
 } ReturnPlayState;
 
@@ -448,6 +469,21 @@ static inline int player_is_bench_joker(const MatchSession* m, int id)
 {
     return id >= 0 && id < TOTAL_PLAYERS && !player_is_batting(m, id) &&
            m->players[id].fielding.post == FIELDING_POST_BENCH;
+}
+
+// Whether player `id` is currently wearing a fielding glove: active fielders during live play,
+// switching individually at each player's team dugout bench during side-change and break returns.
+static inline int player_wears_glove(const MatchSession* m, int id)
+{
+    if (id < 0 || id >= TOTAL_PLAYERS) return 0;
+    const int base = player_is_fielding(m, id);
+    if (m->return_play.kind == RETURN_SIDE_CHANGE && m->return_play.bench_stage[id] == RETURN_BENCH_DONE) {
+        return !base;
+    }
+    if (m->return_play.kind == RETURN_BREAK_EXIT && m->return_play.bench_stage[id] == RETURN_BENCH_DONE) {
+        return 0;
+    }
+    return base;
 }
 
 #endif /* WORLD_H */

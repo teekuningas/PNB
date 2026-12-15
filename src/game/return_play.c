@@ -11,13 +11,17 @@
 #include "rules_pure/player_utils.h"
 #include "vector_math.h"
 
-#define RETURN_FOUL_HOLD_TICKS 35
-#define RETURN_FOUL_DEADLINE_TICKS 660
-#define RETURN_CONTEST_PAIR_HOLD_TICKS 35
+#define RETURN_FOUL_HOLD_TICKS 15
+#define RETURN_FOUL_BALL_LINGER_TICKS 30
+#define RETURN_FOUL_BALL_WATCH_CAP 60
+#define RETURN_FOUL_OUTER_BALL_WATCH_CAP 220
+#define RETURN_FOUL_ROLL_SETTLE_SPEED_SQ (0.08f * 0.08f)
+#define RETURN_FOUL_DEADLINE_TICKS 750
+#define RETURN_CONTEST_PAIR_HOLD_TICKS 18
 #define RETURN_CONTEST_PAIR_DEADLINE_TICKS 650
-#define RETURN_SIDE_CHANGE_HOLD_TICKS 45
-#define RETURN_SIDE_CHANGE_DEADLINE_TICKS 940
-#define RETURN_BREAK_HOLD_TICKS 40
+#define RETURN_SIDE_CHANGE_HOLD_TICKS 18
+#define RETURN_SIDE_CHANGE_DEADLINE_TICKS 1700
+#define RETURN_BREAK_HOLD_TICKS 25
 #define RETURN_BREAK_DEADLINE_TICKS 220
 
 // Calm, authentic return paces — strictly slower than controlled-fielder RUN_SPEED (0.12)
@@ -27,7 +31,9 @@
 #define RETURN_CROSSING_JOG_SPEED 0.115f
 #define RETURN_JOG_THRESHOLD 10.0f
 #define RETURN_DECEL_DISTANCE 3.0f
+#define RETURN_BENCH_DECEL_DISTANCE 1.5f
 #define RETURN_ARRIVAL_EPSILON 0.05f
+#define RETURN_MAX_SETTLE_BEAT_TICKS 75
 
 static int segment_passes_near_plate(Vector3D a, Vector3D b, Vector3D plate)
 {
@@ -51,27 +57,19 @@ static int segment_passes_near_plate(Vector3D a, Vector3D b, Vector3D plate)
     return (cx * cx + cz * cz) < (2.8f * 2.8f);
 }
 
-static void assign_target(
-    ReturnPlayState* rp, int player_index, Vector3D start, Vector3D target, const FieldPositions* field_positions,
+static void plan_leg_detour(
+    ReturnPlayState* rp, int player_index, Vector3D start, Vector3D dest, const FieldPositions* field_positions,
     int clamp_to_arena
 )
 {
-    if (clamp_to_arena) {
-        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.15f);
-    }
-    target.y = BALL_HEIGHT_WITH_PLAYER;
-    rp->target_location[player_index] = target;
     rp->has_waypoint[player_index] = 0;
-    rp->arrived[player_index] = 0;
-    rp->move_mode[player_index] = 0;
-
-    if (segment_passes_near_plate(start, target, field_positions->pitch_plate)) {
+    if (segment_passes_near_plate(start, dest, field_positions->pitch_plate)) {
         Vector3D wp;
-        if (start.z > -4.0f && target.z > -4.0f) {
+        if (start.z > -4.0f && dest.z > -4.0f) {
             wp = (Vector3D){field_positions->pitch_plate.x, BALL_HEIGHT_WITH_PLAYER,
                             field_positions->pitch_plate.z + HOME_RADIUS + 2.0f};
         } else {
-            const float side = ((start.x + target.x) < 0.0f) ? -1.0f : 1.0f;
+            const float side = ((start.x + dest.x) < 0.0f) ? -1.0f : 1.0f;
             wp = (Vector3D){side * (HOME_RADIUS + 2.2f), BALL_HEIGHT_WITH_PLAYER, 1.5f};
         }
         if (clamp_to_arena) {
@@ -80,6 +78,52 @@ static void assign_target(
         rp->waypoint_location[player_index] = wp;
         rp->has_waypoint[player_index] = 1;
     }
+}
+
+static Vector3D dugout_exchange_stall(Vector3D bench, int index, int count)
+{
+    // Spread exchanging players cleanly across the open front apron of their team dugout shelter
+    // (bench.z - 1.35 = 14.65, width ~6.8u inside the 9.6u shelter opening) so nobody stacks on one point.
+    const float dx = ((float)index - 0.5f * (float)(count - 1)) * 0.85f;
+    return (Vector3D){bench.x + dx, bench.y, bench.z - 1.35f};
+}
+
+static void assign_target(
+    ReturnPlayState* rp, int player_index, Vector3D start, Vector3D target, const FieldPositions* field_positions,
+    int clamp_to_arena, ReturnArrivalPose arrival_pose
+)
+{
+    if (clamp_to_arena) {
+        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.15f);
+    }
+    target.y = BALL_HEIGHT_WITH_PLAYER;
+    rp->target_location[player_index] = target;
+    rp->bench_location[player_index] = (Vector3D){0.0f, 0.0f, 0.0f};
+    rp->bench_stage[player_index] = RETURN_BENCH_NONE;
+    rp->arrival_pose[player_index] = arrival_pose;
+    rp->arrived[player_index] = 0;
+    rp->move_mode[player_index] = 0;
+    plan_leg_detour(rp, player_index, start, target, field_positions, clamp_to_arena);
+}
+
+static void assign_bench_exchange_target(
+    ReturnPlayState* rp, int player_index, Vector3D start, Vector3D bench_stall, Vector3D target,
+    const FieldPositions* field_positions, int clamp_to_arena, ReturnArrivalPose arrival_pose
+)
+{
+    if (clamp_to_arena) {
+        bench_stall = arena_clamp_point(&field_positions->arena, bench_stall, FENCE_OFFSET + 0.15f);
+        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.15f);
+    }
+    bench_stall.y = BALL_HEIGHT_WITH_PLAYER;
+    target.y = BALL_HEIGHT_WITH_PLAYER;
+    rp->bench_location[player_index] = bench_stall;
+    rp->target_location[player_index] = target;
+    rp->bench_stage[player_index] = RETURN_BENCH_PENDING;
+    rp->arrival_pose[player_index] = arrival_pose;
+    rp->arrived[player_index] = 0;
+    rp->move_mode[player_index] = 0;
+    plan_leg_detour(rp, player_index, start, bench_stall, field_positions, clamp_to_arena);
 }
 
 static void plan_catching_team_hold_targets(MatchSession* match, const FieldPositions* field_positions)
@@ -92,11 +136,59 @@ static void plan_catching_team_hold_targets(MatchSession* match, const FieldPosi
     for (int pid = catch_begin; pid < catch_end; pid++) {
         if (player_is_fielding(match, pid)) {
             Vector3D post = reset_fielder_post_location(field_positions, match->players[pid].fielding.post);
-            assign_target(rp, pid, match->players[pid].body.location, post, field_positions, 1);
+            assign_target(rp, pid, match->players[pid].body.location, post, field_positions, 1, RETURN_ARRIVAL_DEFAULT);
         } else {
             assign_target(
-                rp, pid, match->players[pid].body.location, match->players[pid].body.home_location, field_positions, 0
+                rp, pid, match->players[pid].body.location, match->players[pid].body.home_location, field_positions, 0,
+                RETURN_ARRIVAL_DEFAULT
             );
+        }
+    }
+}
+
+static void
+plan_contest_batting_targets(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
+{
+    ReturnPlayState* rp = &match->return_play;
+    const int bat_team = match->batting_team;
+    const int bat_base = team_player_begin(bat_team);
+    const int pair = rules->homerun_contest.pair_index;
+
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const int pid = bat_base + slot;
+        assign_target(
+            rp, pid, match->players[pid].body.location, match->players[pid].body.home_location, field_positions, 0,
+            RETURN_ARRIVAL_DEFAULT
+        );
+    }
+
+    if (pair >= 0 && pair < rules->scoreboard.pair_count) {
+        const int batter_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[0][pair];
+        const int runner_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[1][pair];
+        if (batter_slot >= 0 && batter_slot < ROSTER_SIZE) {
+            const int pid = bat_base + batter_slot;
+            assign_target(
+                rp, pid, match->players[pid].body.location, reset_batter_ready_location(field_positions),
+                field_positions, 0, RETURN_ARRIVAL_BATTER_READY
+            );
+        }
+        if (runner_slot >= 0 && runner_slot < ROSTER_SIZE) {
+            const int pid = bat_base + runner_slot;
+            assign_target(
+                rp, pid, match->players[pid].body.location, field_positions->third_base_run, field_positions, 0,
+                RETURN_ARRIVAL_CONTEST_RUNNER
+            );
+        }
+        for (int k = pair + 1; k < rules->scoreboard.pair_count; k++) {
+            const int wait_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[1][k];
+            if (wait_slot >= 0 && wait_slot < ROSTER_SIZE) {
+                const int pid = bat_base + wait_slot;
+                assign_target(
+                    rp, pid, match->players[pid].body.location,
+                    reset_contest_waiting_location(field_positions, k - (pair + 1)), field_positions, 0,
+                    RETURN_ARRIVAL_CONTEST_RUNNER
+                );
+            }
         }
     }
 }
@@ -108,47 +200,16 @@ static void plan_foul_targets(MatchSession* match, const FieldPositions* field_p
     const int bat_base = team_player_begin(bat_team);
 
     if (rules->scoreboard.period >= 4) {
-        const int pair = rules->homerun_contest.pair_index;
-        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
-            const int pid = bat_base + slot;
-            assign_target(
-                rp, pid, match->players[pid].body.location, match->players[pid].body.home_location, field_positions, 0
-            );
-        }
-        if (pair >= 0 && pair < rules->scoreboard.pair_count) {
-            const int batter_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[0][pair];
-            const int runner_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[1][pair];
-            if (batter_slot >= 0 && batter_slot < ROSTER_SIZE) {
-                const int pid = bat_base + batter_slot;
-                assign_target(
-                    rp, pid, match->players[pid].body.location, reset_batter_ready_location(field_positions),
-                    field_positions, 0
-                );
-            }
-            if (runner_slot >= 0 && runner_slot < ROSTER_SIZE) {
-                const int pid = bat_base + runner_slot;
-                assign_target(
-                    rp, pid, match->players[pid].body.location, field_positions->third_base_run, field_positions, 0
-                );
-            }
-            for (int k = pair + 1; k < rules->scoreboard.pair_count; k++) {
-                const int wait_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[1][k];
-                if (wait_slot >= 0 && wait_slot < ROSTER_SIZE) {
-                    const int pid = bat_base + wait_slot;
-                    assign_target(
-                        rp, pid, match->players[pid].body.location,
-                        reset_contest_waiting_location(field_positions, k - (pair + 1)), field_positions, 0
-                    );
-                }
-            }
-        }
+        plan_contest_batting_targets(match, field_positions, rules);
     } else {
         for (int slot = 0; slot < ROSTER_SIZE; slot++) {
             const int pid = bat_base + slot;
             const BaseID base = rules->referee.batting_players[slot].base_at_pitch_start;
             Vector3D dest = match->players[pid].body.home_location;
+            ReturnArrivalPose pose = RETURN_ARRIVAL_DEFAULT;
             if (base == BASE_HOME) {
                 dest = reset_batter_ready_location(field_positions);
+                pose = RETURN_ARRIVAL_BATTER_READY;
             } else if (base == BASE_FIRST) {
                 dest = field_positions->first_base_run;
             } else if (base == BASE_SECOND) {
@@ -156,7 +217,7 @@ static void plan_foul_targets(MatchSession* match, const FieldPositions* field_p
             } else if (base == BASE_THIRD) {
                 dest = field_positions->third_base_run;
             }
-            assign_target(rp, pid, match->players[pid].body.location, dest, field_positions, 0);
+            assign_target(rp, pid, match->players[pid].body.location, dest, field_positions, 0, pose);
         }
     }
 
@@ -166,46 +227,7 @@ static void plan_foul_targets(MatchSession* match, const FieldPositions* field_p
 static void
 plan_contest_pair_targets(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
 {
-    ReturnPlayState* rp = &match->return_play;
-    const int bat_team = match->batting_team;
-    const int bat_base = team_player_begin(bat_team);
-    const int pair = rules->homerun_contest.pair_index;
-
-    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
-        const int pid = bat_base + slot;
-        assign_target(
-            rp, pid, match->players[pid].body.location, match->players[pid].body.home_location, field_positions, 0
-        );
-    }
-
-    if (pair >= 0 && pair < rules->scoreboard.pair_count) {
-        const int batter_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[0][pair];
-        const int runner_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[1][pair];
-        if (batter_slot >= 0 && batter_slot < ROSTER_SIZE) {
-            const int pid = bat_base + batter_slot;
-            assign_target(
-                rp, pid, match->players[pid].body.location, reset_batter_ready_location(field_positions),
-                field_positions, 0
-            );
-        }
-        if (runner_slot >= 0 && runner_slot < ROSTER_SIZE) {
-            const int pid = bat_base + runner_slot;
-            assign_target(
-                rp, pid, match->players[pid].body.location, field_positions->third_base_run, field_positions, 0
-            );
-        }
-        for (int k = pair + 1; k < rules->scoreboard.pair_count; k++) {
-            const int wait_slot = rules->scoreboard.teams[bat_team].batter_runner_indices[1][k];
-            if (wait_slot >= 0 && wait_slot < ROSTER_SIZE) {
-                const int pid = bat_base + wait_slot;
-                assign_target(
-                    rp, pid, match->players[pid].body.location,
-                    reset_contest_waiting_location(field_positions, k - (pair + 1)), field_positions, 0
-                );
-            }
-        }
-    }
-
+    plan_contest_batting_targets(match, field_positions, rules);
     plan_catching_team_hold_targets(match, field_positions);
 }
 
@@ -245,38 +267,55 @@ plan_side_change_targets(MatchSession* match, const FieldPositions* field_positi
     reset_compute_kaari_locations(&match->rng_seed, field_positions, next_order, rp->next_home_location);
     rp->has_next_home_locations = 1;
 
-    // 1. Departing batting team: 9 regulars jog out to their exact defensive posts; 3 jokers head to bench.
+    // 1. Departing batting team: 9 regulars pass via their own team dugout to pick up gloves before
+    // jogging out to their defensive posts; 3 jokers head straight to their dugout bench slots.
     const Vector3D cur_bench = (cur_bat_team == 0) ? field_positions->home_bench : field_positions->away_bench;
     for (int r = 0; r < PLAYERS_IN_TEAM; r++) {
         const int pid = team_player_id(cur_bat_team, cur_order[r]);
+        Vector3D stall = dugout_exchange_stall(cur_bench, r, PLAYERS_IN_TEAM);
         Vector3D post = reset_fielder_post_location(field_positions, r);
-        assign_target(rp, pid, match->players[pid].body.location, post, field_positions, 0);
+        assign_bench_exchange_target(
+            rp, pid, match->players[pid].body.location, stall, post, field_positions, 0, RETURN_ARRIVAL_DEFAULT
+        );
     }
     for (int j = 0; j < JOKER_COUNT; j++) {
         const int pid = team_player_id(cur_bat_team, cur_order[PLAYERS_IN_TEAM + j]);
         Vector3D bench_spot = reset_bench_slot_location(cur_bench, j, JOKER_COUNT);
-        assign_target(rp, pid, match->players[pid].body.location, bench_spot, field_positions, 0);
+        assign_target(
+            rp, pid, match->players[pid].body.location, bench_spot, field_positions, 0, RETURN_ARRIVAL_DEFAULT
+        );
     }
 
-    // 2. Departing catching team (9 active fielders + 3 bench jokers): walk/jog directly to their own
-    // exact incoming batting spots (kaari inner arc for regulars, kaari outer wings for jokers, or
-    // 3rd base / 3rd-base waiting line for contest runners). Zero cross-index mapping.
+    // 2. Departing catching team: 9 active fielders pass via their own team dugout to drop gloves (and
+    // any held ball) before walking to their exact incoming kaari / contest slots; 3 bench jokers are
+    // already bare-handed at their dugout and walk directly onto kaari wings (or contest runner slots).
+    const Vector3D next_bench = (next_bat_team == 0) ? field_positions->home_bench : field_positions->away_bench;
     for (int r = 0; r < ROSTER_SIZE; r++) {
         const int incoming_slot = next_order[r];
         const int pid = team_player_id(next_bat_team, incoming_slot);
         Vector3D dest = rp->next_home_location[incoming_slot];
+        ReturnArrivalPose pose = RETURN_ARRIVAL_DEFAULT;
 
         if (rules->scoreboard.period >= 4 && rules->scoreboard.pair_count > 0) {
             for (int p = 0; p < rules->scoreboard.pair_count; p++) {
                 if (rules->scoreboard.teams[next_bat_team].batter_runner_indices[1][p] == incoming_slot) {
                     dest = (p == 0) ? field_positions->third_base_run
                                     : reset_contest_waiting_location(field_positions, p - 1);
+                    pose = RETURN_ARRIVAL_CONTEST_RUNNER;
                     break;
                 }
             }
         }
-        const int clamp = player_is_fielding(match, pid);
-        assign_target(rp, pid, match->players[pid].body.location, dest, field_positions, clamp);
+        if (player_is_fielding(match, pid)) {
+            const int post = match->players[pid].fielding.post;
+            const int stall_idx = (post >= 0 && post < PLAYERS_IN_TEAM) ? post : (r % PLAYERS_IN_TEAM);
+            Vector3D stall = dugout_exchange_stall(next_bench, stall_idx, PLAYERS_IN_TEAM);
+            assign_bench_exchange_target(
+                rp, pid, match->players[pid].body.location, stall, dest, field_positions, 1, pose
+            );
+        } else {
+            assign_target(rp, pid, match->players[pid].body.location, dest, field_positions, 0, pose);
+        }
     }
 }
 
@@ -291,7 +330,9 @@ static void plan_break_exit_targets(MatchSession* match, const FieldPositions* f
             const int pid = base + slot;
             Vector3D spot = reset_bench_slot_location(bench, slot, 6);
             const int clamp = player_is_fielding(match, pid);
-            assign_target(rp, pid, match->players[pid].body.location, spot, field_positions, clamp);
+            assign_target(
+                rp, pid, match->players[pid].body.location, spot, field_positions, clamp, RETURN_ARRIVAL_DEFAULT
+            );
         }
     }
 }
@@ -358,6 +399,18 @@ void return_play_begin_if_needed(
     }
 }
 
+static void drop_ball_at_dugout(MatchSession* match, int pid)
+{
+    if (match->ball.holder != pid) return;
+    match->ball.holder = -1;
+    match->ball.visible = 0;
+    match->ball.moving = 0;
+    match->ball.on_ground = 1;
+    match->ball.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
+    match->ball.location = match->players[pid].body.location;
+    match->ball.previous_location = match->players[pid].body.location;
+}
+
 static void emit_return_move_activity(MatchSession* match, int index, int new_mode)
 {
     ReturnPlayState* rp = &match->return_play;
@@ -366,7 +419,7 @@ static void emit_return_move_activity(MatchSession* match, int index, int new_mo
 
     if (new_mode == 2) {
         const PlayerActivity act =
-            player_is_fielding(match, index) ? PLAYER_ACTIVITY_CONTROLLED_RUNNING : PLAYER_ACTIVITY_RUNNING_ROUTE;
+            player_wears_glove(match, index) ? PLAYER_ACTIVITY_CONTROLLED_RUNNING : PLAYER_ACTIVITY_RUNNING_ROUTE;
         record_player_activity(&match->players[index].events, act, true);
     } else if (new_mode == 1) {
         record_player_activity(&match->players[index].events, PLAYER_ACTIVITY_WALKING_TO_TARGET, true);
@@ -375,6 +428,39 @@ static void emit_return_move_activity(MatchSession* match, int index, int new_mo
             (match->ball.holder == index) ? PLAYER_ACTIVITY_CONTROLLED_ARRIVAL : PLAYER_ACTIVITY_TARGET_REACHED;
         record_player_activity(&match->players[index].events, act, false);
     }
+}
+
+static float xz_distance(Vector3D a, Vector3D b)
+{
+    const float dx = b.x - a.x;
+    const float dz = b.z - a.z;
+    return sqrtf(dx * dx + dz * dz);
+}
+
+static void apply_arrival_pose(MatchSession* match, const FieldPositions* field_positions, int index)
+{
+    ReturnPlayState* rp = &match->return_play;
+    PlayerInfo* p = &match->players[index];
+    const ReturnArrivalPose pose = rp->arrival_pose[index];
+
+    if (pose == RETURN_ARRIVAL_BATTER_READY) {
+        p->body.orientation = reset_batter_ready_orientation(field_positions);
+        rp->move_mode[index] = 0;
+        record_player_activity(&p->events, PLAYER_ACTIVITY_BATTER_READY, false);
+        return;
+    }
+
+    if (pose == RETURN_ARRIVAL_CONTEST_RUNNER) {
+        p->body.orientation = (Vector3D){-p->body.location.x, 0.0f, -p->body.location.z};
+    } else {
+        // Match initialize_spatial_player_information verbatim: everyone faces pallopoika's toss origin.
+        p->body.orientation = (Vector3D){
+            BALL_INIT_LOCATION_X - p->body.location.x,
+            BALL_INIT_LOCATION_Y - p->body.location.y,
+            BALL_INIT_LOCATION_Z - p->body.location.z,
+        };
+    }
+    emit_return_move_activity(match, index, 0);
 }
 
 static void step_body_during_return(MatchSession* match, const FieldPositions* field_positions, int index)
@@ -387,26 +473,30 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
         return;
     }
 
-    const Vector3D goal = rp->has_waypoint[index] ? rp->waypoint_location[index] : rp->target_location[index];
+    const int heading_to_bench = (rp->bench_stage[index] == RETURN_BENCH_PENDING);
+    const Vector3D leg_goal = heading_to_bench ? rp->bench_location[index] : rp->target_location[index];
+    const Vector3D goal = rp->has_waypoint[index] ? rp->waypoint_location[index] : leg_goal;
     const float dx = goal.x - p->body.location.x;
     const float dz = goal.z - p->body.location.z;
     const float dist = sqrtf(dx * dx + dz * dz);
 
-    // Distance to final destination determines walk vs. jog pace, decelerating smoothly in the final 3 units.
-    const float fdx = rp->target_location[index].x - p->body.location.x;
-    const float fdz = rp->target_location[index].z - p->body.location.z;
-    const float final_dist = sqrtf(fdx * fdx + fdz * fdz);
+    // Remaining distance along the full planned path determines jog vs. walk pace, decelerating
+    // briefly into the dugout apron and cleanly over the final 3 units into the resting spot.
+    const float leg_rem = rp->has_waypoint[index] ? (dist + xz_distance(goal, leg_goal)) : dist;
+    const float total_rem = heading_to_bench ? (leg_rem + xz_distance(leg_goal, rp->target_location[index])) : leg_rem;
+    const float decel_rem = heading_to_bench ? leg_rem : total_rem;
+    const float decel_radius = heading_to_bench ? RETURN_BENCH_DECEL_DISTANCE : RETURN_DECEL_DISTANCE;
 
     const float jog_speed = (rp->kind == RETURN_SIDE_CHANGE) ? RETURN_CROSSING_JOG_SPEED : RETURN_JOG_SPEED;
     int desired_mode;
-    float step_speed;
-    if (rp->move_mode[index] == 2) {
-        // Stay jogging until close to final destination so players don't flip-flop between jog and walk.
-        desired_mode = (final_dist > RETURN_DECEL_DISTANCE) ? 2 : 1;
+    if (decel_rem <= decel_radius) {
+        desired_mode = 1;
+    } else if (rp->move_mode[index] == 2) {
+        desired_mode = 2;
     } else {
-        desired_mode = (final_dist > RETURN_JOG_THRESHOLD) ? 2 : 1;
+        desired_mode = (total_rem > RETURN_JOG_THRESHOLD) ? 2 : 1;
     }
-    step_speed = (desired_mode == 2) ? jog_speed : RETURN_WALK_SPEED;
+    const float step_speed = (desired_mode == 2) ? jog_speed : RETURN_WALK_SPEED;
 
     p->body.previous_location = p->body.location;
 
@@ -415,22 +505,29 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
         p->body.location.z = goal.z;
         if (rp->has_waypoint[index]) {
             rp->has_waypoint[index] = 0;
+        } else if (heading_to_bench) {
+            // Reached own team dugout: swap glove right here and drop any carried ball into the dugout.
+            rp->bench_stage[index] = RETURN_BENCH_DONE;
+            drop_ball_at_dugout(match, index);
+            rp->move_mode[index] = -1;
+            plan_leg_detour(
+                rp, index, rp->bench_location[index], rp->target_location[index], field_positions,
+                player_is_fielding(match, index)
+            );
+            emit_return_move_activity(match, index, 1);
         } else {
+            if (rp->kind == RETURN_BREAK_EXIT && player_is_fielding(match, index)) {
+                rp->bench_stage[index] = RETURN_BENCH_DONE;
+                drop_ball_at_dugout(match, index);
+                rp->move_mode[index] = -1;
+            }
             rp->arrived[index] = 1;
             p->body.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
             p->motion.moving = 0;
             p->motion.running = 0;
             p->motion.following_target = 0;
             p->motion.sync_previous_location = 1;
-            // Face the pitching plate (or outfield if standing right on the plate).
-            const float ox = field_positions->pitch_plate.x - p->body.location.x;
-            const float oz = field_positions->pitch_plate.z - p->body.location.z;
-            if (ox * ox + oz * oz > 0.25f) {
-                p->body.orientation = (Vector3D){ox, 0.0f, oz};
-            } else {
-                p->body.orientation = (Vector3D){0.0f, 0.0f, -1.0f};
-            }
-            emit_return_move_activity(match, index, 0);
+            apply_arrival_pose(match, field_positions, index);
         }
         return;
     }
@@ -456,6 +553,43 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
     emit_return_move_activity(match, index, desired_mode);
 }
 
+static int foul_ball_still_active(const MatchSession* match)
+{
+    const ReturnPlayState* rp = &match->return_play;
+    if (rp->kind != RETURN_FOUL) return 0;
+    if (match->ball.holder != -1) return 0;
+    if (match->ball.left_arena) {
+        return match->ball.moving && rp->phase_ticks < RETURN_FOUL_OUTER_BALL_WATCH_CAP;
+    }
+    if (!match->ball.moving) return 0;
+    if (rp->phase_ticks >= RETURN_FOUL_BALL_WATCH_CAP) return 0;
+    if (!match->ball.on_ground) return 1;
+    const float vx = match->ball.velocity.x;
+    const float vz = match->ball.velocity.z;
+    return (vx * vx + vz * vz) > RETURN_FOUL_ROLL_SETTLE_SPEED_SQ;
+}
+
+static void step_settling_batter(MatchSession* match, int active_batter)
+{
+    PlayerInfo* p = &match->players[active_batter];
+    p->body.previous_location = p->body.location;
+    if (p->motion.moving && p->motion.following_target) {
+        const float dx = p->body.target_location.x - p->body.location.x;
+        const float dz = p->body.target_location.z - p->body.location.z;
+        const float d = sqrtf(dx * dx + dz * dz);
+        if (d <= TARGET_ACHIEVED_THRESHOLD) {
+            p->body.location.x = p->body.target_location.x;
+            p->body.location.z = p->body.target_location.z;
+            stop_target_looking_player(&p->motion);
+            record_player_activity(&p->events, PLAYER_ACTIVITY_BATTER_READY, false);
+            match->at_bat.flight_clock_running = 0;
+        } else {
+            p->body.location.x += p->body.velocity.x;
+            p->body.location.z += p->body.velocity.z;
+        }
+    }
+}
+
 void return_play_step(MatchSession* match, const FieldPositions* field_positions)
 {
     ReturnPlayState* rp = &match->return_play;
@@ -475,63 +609,88 @@ void return_play_step(MatchSession* match, const FieldPositions* field_positions
     const int batter_settling =
         (active_batter != -1 && match->players[active_batter].motion.moving &&
          match->players[active_batter].motion.following_target && match->at_bat.flight_clock_running);
-    const int finishing_swing =
-        (!rp->walking && (match->at_bat.cycle == BATTING_CYCLE_FACING_PITCH || batter_settling) &&
-         rp->phase_ticks < rp->hold_ticks + 60);
+    const int batter_finishing_swing =
+        ((match->at_bat.cycle == BATTING_CYCLE_FACING_PITCH || batter_settling) &&
+         rp->phase_ticks < RETURN_SWING_FOLLOWTHROUGH_CAP_TICKS);
 
-    if (rp->phase_ticks < rp->hold_ticks || finishing_swing) {
-        // Brief verdict hold (and any in-progress swing follow-through): bring running bodies to a calm stop
-        // so the bounce/splash/verdict reads cleanly, while letting a finishing batter settle out of swing.
-        for (int i = 0; i < total_players; i++) {
-            PlayerInfo* p = &match->players[i];
-            if (i == active_batter && finishing_swing) {
-                p->body.previous_location = p->body.location;
-                if (p->motion.moving && p->motion.following_target) {
-                    const float dx = p->body.target_location.x - p->body.location.x;
-                    const float dz = p->body.target_location.z - p->body.location.z;
-                    const float d = sqrtf(dx * dx + dz * dz);
-                    if (d <= TARGET_ACHIEVED_THRESHOLD) {
-                        p->body.location.x = p->body.target_location.x;
-                        p->body.location.z = p->body.target_location.z;
-                        stop_target_looking_player(&p->motion);
-                        record_player_activity(&p->events, PLAYER_ACTIVITY_BATTER_READY, false);
-                        match->at_bat.flight_clock_running = 0;
-                    } else {
-                        p->body.location.x += p->body.velocity.x;
-                        p->body.location.z += p->body.velocity.z;
-                    }
-                }
-                continue;
-            }
-            p->body.previous_location = p->body.location;
-            if (p->motion.moving) {
-                stop_movement(match->players, i);
-                p->motion.running = 0;
-                p->body.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
+    // 1. Dead-ball settle beat (decoupled from body movement): on fouls, keep dead_ball_settled == 0 while the
+    // ball finishes flying/bouncing/splashing into the lake plus a brief linger beat so the ball's story plays out
+    // in full while players already walk back in parallel.
+    if (!rp->dead_ball_settled) {
+        if (foul_ball_still_active(match)) {
+            rp->ball_settle_ticks = 0;
+        } else {
+            rp->ball_settle_ticks++;
+        }
+        const int settle_needed = (rp->kind == RETURN_FOUL) ? RETURN_FOUL_BALL_LINGER_TICKS : rp->hold_ticks;
+        if (rp->phase_ticks >= rp->hold_ticks && rp->ball_settle_ticks >= settle_needed) {
+            rp->dead_ball_settled = 1;
+            rp->settled_ticks = 0;
+            const float ball_dist = sqrtf(
+                match->ball.location.x * match->ball.location.x + match->ball.location.z * match->ball.location.z
+            );
+            if (ball_dist > HOME_RADIUS + 4.0f) {
+                int beat = (int)(ball_dist * 0.55f);
+                if (beat > RETURN_MAX_SETTLE_BEAT_TICKS) beat = RETURN_MAX_SETTLE_BEAT_TICKS;
+                rp->min_settled_ticks = beat;
+            } else {
+                rp->min_settled_ticks = 0;
             }
         }
-        update_ball_to_player(match);
-        return;
+    } else {
+        rp->settled_ticks++;
     }
 
-    rp->walking = 1;
-    match->at_bat.cycle = BATTING_CYCLE_CLOSED;
-
-    int all_arrived = 1;
-    for (int i = 0; i < total_players; i++) {
-        step_body_during_return(match, field_positions, i);
-        if (!rp->arrived[i]) {
-            all_arrived = 0;
+    // 2. Body movement: brief reaction beat (0.3-0.5s), then everyone walks back immediately (only a
+    // mid-swing batter finishes their follow-through before stepping to their slot).
+    if (!rp->walking) {
+        if (rp->phase_ticks < rp->hold_ticks) {
+            for (int i = 0; i < total_players; i++) {
+                if (i == active_batter && batter_finishing_swing) {
+                    step_settling_batter(match, i);
+                    continue;
+                }
+                PlayerInfo* p = &match->players[i];
+                p->body.previous_location = p->body.location;
+                if (p->motion.moving) {
+                    stop_movement(match->players, i);
+                    p->motion.running = 0;
+                    p->body.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
+                }
+            }
+            update_ball_to_player(match);
+            return;
         }
+        rp->walking = 1;
+    }
+
+    if (!batter_finishing_swing) {
+        match->at_bat.cycle = BATTING_CYCLE_CLOSED;
+    }
+
+    // Finish only once all 24 bodies were ALREADY settled at the start of this tick AND the dead ball's
+    // watch + home glide have concluded, so every position, orientation, glove state, and idle mesh has
+    // already converged before the reset recipe commits (literal zero-pop boundary).
+    int all_already_settled = 1;
+    for (int i = 0; i < total_players; i++) {
+        if (i == active_batter && batter_finishing_swing) {
+            all_already_settled = 0;
+            step_settling_batter(match, i);
+            continue;
+        }
+        if (!rp->arrived[i]) {
+            all_already_settled = 0;
+        }
+        step_body_during_return(match, field_positions, i);
     }
 
     update_ball_to_player(match);
 
-    // On a foul blast that cleared the fence, let the ball finish bouncing/splashing into the lake
-    // before finalizing (up to the deadline; skip_requested bypasses this in ACTUALIZE).
     const int waiting_on_outer_ball = (rp->kind == RETURN_FOUL && match->ball.left_arena && match->ball.moving);
 
-    if ((all_arrived && !waiting_on_outer_ball) || rp->phase_ticks >= rp->deadline_ticks) {
+    if ((all_already_settled && !waiting_on_outer_ball && rp->dead_ball_settled &&
+         rp->settled_ticks >= rp->min_settled_ticks) ||
+        rp->phase_ticks >= rp->deadline_ticks) {
         rp->finished = 1;
     }
 }

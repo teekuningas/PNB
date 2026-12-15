@@ -13,6 +13,7 @@ int test_player_view_preserves_phase_and_restart_boundaries(void);
 int test_player_activity_facts_survive_same_tick_arrival(void);
 int test_player_view_resets_before_batter_readiness(void);
 int test_player_view_uses_wears_glove_across_all_24_players(void);
+int test_player_view_pallopoika_throws_on_init_and_reset_and_stop_keeps_bare(void);
 int test_player_facing_preserves_planar_displacement(void);
 int test_player_stops_preserve_distinct_facing_and_sync(void);
 int test_player_reset_recipes_rebuild_home_geometry(void);
@@ -46,6 +47,9 @@ int test_return_gate_refuses_play_intents_and_skip_is_repeat_safe(void);
 int test_human_action1_skips_active_return(void);
 int test_return_targets_are_mutually_disjoint(void);
 int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void);
+int test_side_change_bench_exchange_converges_equipment_and_pose_with_zero_pop(void);
+int test_foul_return_watches_lake_ball_then_glides_camera_home(void);
+int test_contest_pair_and_break_exit_converge_poses_and_drop_equipment(void);
 
 // End-of-inning run blocking contract tests
 int test_no_pending_runs_during_end_of_inning(void);

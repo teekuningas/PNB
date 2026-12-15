@@ -752,6 +752,112 @@ static void add_scoreboard_and_flagpole(MeshBuilder* mb)
     );
 }
 
+static void add_team_dugout(MeshBuilder* mb, float cx)
+{
+    // Intimate Finnish weathered-timber team shelter (vaihtoaitio): open toward the field (-Z),
+    // half-height side windbreaks, dark-slate back-sloping shed roof, and interior wooden bench.
+    // Every wall, rail, and shelf is recessed cleanly between the posts so zero coplanar faces exist.
+    const float x0 = cx - STADIUM_DUGOUT_HALF_W;
+    const float x1 = cx + STADIUM_DUGOUT_HALF_W;
+    const float zf = STADIUM_DUGOUT_FRONT_Z;
+    const float zb = STADIUM_DUGOUT_BACK_Z;
+    const float yf = STADIUM_DUGOUT_FRONT_Y;
+    const float yb = STADIUM_DUGOUT_BACK_Y;
+    const float post_w = 0.22f;
+    const float thick = 0.20f;
+    const float side_h = 1.36f;
+
+    // Four corner timber posts + central rear post rising cleanly to the roof underside
+    mb_box(mb, x0, 0.0f, zf, x0 + post_w, yf - thick, zf + post_w, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
+    mb_box(mb, x1 - post_w, 0.0f, zf, x1, yf - thick, zf + post_w, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
+    mb_box(mb, x0, 0.0f, zb - post_w, x0 + post_w, yb - thick, zb, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
+    mb_box(mb, x1 - post_w, 0.0f, zb - post_w, x1, yb - thick, zb, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
+    mb_box(
+        mb, cx - 0.11f, 0.0f, zb - post_w - 0.02f, cx + 0.11f, yb - thick, zb - 0.01f, SWATCH_TIMBER_DARK,
+        SWATCH_TIMBER_DARK, 1
+    );
+
+    // Front header beam fitted strictly between the two front corner posts
+    mb_box(
+        mb, x0 + post_w, yf - 0.36f, zf + 0.02f, x1 - post_w, yf - thick, zf + post_w - 0.02f, SWATCH_TIMBER_DARK,
+        SWATCH_TIMBER_DARK, 0
+    );
+
+    // Rear pine plank wall in two bays recessed cleanly between the corner and center posts
+    mb_box(
+        mb, x0 + post_w, 0.0f, zb - 0.20f, cx - 0.11f, yb - 0.28f, zb - 0.04f, SWATCH_TIMBER_DARK, SWATCH_WOOD_FENCE, 1
+    );
+    mb_box(
+        mb, cx + 0.11f, 0.0f, zb - 0.20f, x1 - post_w, yb - 0.28f, zb - 0.04f, SWATCH_TIMBER_DARK, SWATCH_WOOD_FENCE, 1
+    );
+    mb_box(
+        mb, x0 + post_w, yb - 0.28f, zb - 0.21f, cx - 0.11f, yb - thick, zb - 0.03f, SWATCH_TIMBER_DARK,
+        SWATCH_TIMBER_DARK, 0
+    );
+    mb_box(
+        mb, cx + 0.11f, yb - 0.28f, zb - 0.21f, x1 - post_w, yb - thick, zb - 0.03f, SWATCH_TIMBER_DARK,
+        SWATCH_TIMBER_DARK, 0
+    );
+
+    // Left and right half-height side windbreak walls fitted strictly between front and rear posts
+    mb_box(
+        mb, x0 + 0.02f, 0.0f, zf + post_w, x0 + post_w - 0.02f, side_h - 0.12f, zb - post_w, SWATCH_TIMBER_LIGHT,
+        SWATCH_WOOD_FENCE_WARM, 1
+    );
+    mb_box(
+        mb, x0 + 0.01f, side_h - 0.12f, zf + post_w, x0 + post_w - 0.01f, side_h, zb - post_w, SWATCH_TIMBER_LIGHT,
+        SWATCH_TIMBER_DARK, 0
+    );
+    mb_box(
+        mb, x1 - post_w + 0.02f, 0.0f, zf + post_w, x1 - 0.02f, side_h - 0.12f, zb - post_w, SWATCH_TIMBER_LIGHT,
+        SWATCH_WOOD_FENCE_WARM, 1
+    );
+    mb_box(
+        mb, x1 - post_w + 0.01f, side_h - 0.12f, zf + post_w, x1 - 0.01f, side_h, zb - post_w, SWATCH_TIMBER_LIGHT,
+        SWATCH_TIMBER_DARK, 0
+    );
+
+    // Sloped shed roof (dark slate top, warm honey-timber underside, dark timber fascia)
+    const float ov = STADIUM_DUGOUT_OVERHANG;
+    const float rx0 = x0 - ov;
+    const float rx1 = x1 + ov;
+    const float rzf = zf - ov;
+    const float rzb = zb + ov;
+
+    Vector3D tf_l = {rx0, yf, rzf};
+    Vector3D tf_r = {rx1, yf, rzf};
+    Vector3D tb_l = {rx0, yb, rzb};
+    Vector3D tb_r = {rx1, yb, rzb};
+    Vector3D bf_l = {rx0, yf - thick, rzf};
+    Vector3D bf_r = {rx1, yf - thick, rzf};
+    Vector3D bb_l = {rx0, yb - thick, rzb};
+    Vector3D bb_r = {rx1, yb - thick, rzb};
+
+    mb_quad_swatch(mb, tf_l, tb_l, tb_r, tf_r, SWATCH_ROOF_SLATE);
+    mb_quad_swatch(mb, bb_l, bf_l, bf_r, bb_r, SWATCH_TIMBER_LIGHT);
+    mb_quad_swatch(mb, tf_r, bf_r, bf_l, tf_l, SWATCH_TIMBER_DARK);
+    mb_quad_swatch(mb, tb_l, bb_l, bb_r, tb_r, SWATCH_TIMBER_DARK);
+    mb_quad_swatch(mb, tf_l, bf_l, bb_l, tb_l, SWATCH_TIMBER_DARK);
+    mb_quad_swatch(mb, tb_r, bb_r, bf_r, tf_r, SWATCH_TIMBER_DARK);
+
+    // Interior weathered-timber team bench & rear glove/bat shelf (strictly clear of rear wall & Row 1 z=17.6)
+    const float bx0 = x0 + 0.55f;
+    const float bx1 = x1 - 0.55f;
+    const float bzf = zb - 0.78f;
+    const float bzb = zb - 0.28f;
+    mb_box(mb, bx0, 0.50f, bzf, bx1, 0.62f, bzb, SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0);
+    for (int i = 0; i < 4; i++) {
+        float t = (float)i / 3.0f;
+        float lx = bx0 + 0.45f + t * ((bx1 - bx0) - 0.90f);
+        mb_box(
+            mb, lx - 0.10f, 0.0f, bzf + 0.06f, lx + 0.10f, 0.50f, bzb - 0.06f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1
+        );
+    }
+    mb_box(
+        mb, bx0 + 0.40f, 1.44f, zb - 0.54f, bx1 - 0.40f, 1.54f, zb - 0.28f, SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0
+    );
+}
+
 int stadium_build_architecture_mesh(MeshObject* out)
 {
     MeshBuilder mb;
@@ -778,6 +884,10 @@ int stadium_build_architecture_mesh(MeshObject* out)
     mb_box(&mb, -59.7f, 0.0f, 7.2f, -53.2f, joint_h, 13.5f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
     mb_box(&mb, 53.2f, 0.0f, 7.2f, 59.7f, joint_h, 13.5f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
 
+    // Home & away weathered-timber roofed team dugouts (vaihtoaitiot) behind home
+    add_team_dugout(&mb, -STADIUM_BENCH_X);
+    add_team_dugout(&mb, STADIUM_BENCH_X);
+
     // Far-end scoreboard frame & single white Finnish flagpole
     add_scoreboard_and_flagpole(&mb);
 
@@ -793,6 +903,8 @@ int stadium_build_shadow_casters_mesh(MeshObject* out)
     add_board_wall_x(&mb, STADIUM_LEFT_WALL_X, STADIUM_RIGHT_WALL_X, STADIUM_BACK_BOARD_Z, 14, 1);
     add_board_wall_z(&mb, STADIUM_LEFT_WALL_X, STADIUM_BACK_BOARD_Z, STADIUM_WING_MIN_Z, 8, -1);
     add_board_wall_z(&mb, STADIUM_RIGHT_WALL_X, STADIUM_BACK_BOARD_Z, STADIUM_WING_MIN_Z, 8, 1);
+    add_team_dugout(&mb, -STADIUM_BENCH_X);
+    add_team_dugout(&mb, STADIUM_BENCH_X);
     add_scoreboard_and_flagpole(&mb);
 
     return mb_finish(&mb, out);

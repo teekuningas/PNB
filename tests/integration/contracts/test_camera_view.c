@@ -175,6 +175,7 @@ int test_camera_glides_seamlessly_across_a_walked_return(void)
     match.ball.location = (Vector3D){-35.0f, 0.0f, -75.0f};
     match.return_play.kind = RETURN_FOUL;
     match.return_play.walking = 1;
+    match.return_play.dead_ball_settled = 1;
     const CameraSubject during_walk = camera_subject(&match);
     ASSERT_FLOAT_EQ(0.0f, during_walk.location.x, 1e-6f, "walking return centers camera on home x");
     ASSERT_FLOAT_EQ(0.0f, during_walk.location.z, 1e-6f, "walking return centers camera on home z");

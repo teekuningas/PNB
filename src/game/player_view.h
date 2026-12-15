@@ -37,6 +37,7 @@ typedef struct _PlayerAnimation {
 
 typedef struct _PlayerView {
     PlayerAnimation players[TOTAL_PLAYERS];
+    PlayerAnimation pallopoika; // client-only junior home-club ball feeder beside home
 } PlayerView;
 
 // Entry after physical setup; exact running clocks are reconstructed by replaying tick facts.

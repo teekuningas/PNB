@@ -55,6 +55,17 @@ int test_stadium_clear_view_across_entire_field(void)
         stadium_layout_clear_view((Vector3D){0.0f, 8.2f, 40.0f}, (Vector3D){0.0f, 8.2f, 10.0f}) == 0,
         "a ray cast directly through the main stand roof canopy must fail clear-view"
     );
+    ASSERT_TRUE(
+        stadium_layout_clear_view(
+            (Vector3D){-STADIUM_BENCH_X, 1.5f, 22.0f}, (Vector3D){-STADIUM_BENCH_X, 1.5f, 10.0f}
+        ) == 0,
+        "a ray cast directly through the home dugout shelter must fail clear-view"
+    );
+    ASSERT_TRUE(
+        stadium_layout_clear_view((Vector3D){STADIUM_BENCH_X, 1.5f, 22.0f}, (Vector3D){STADIUM_BENCH_X, 1.5f, 10.0f}) ==
+            0,
+        "a ray cast directly through the away dugout shelter must fail clear-view"
+    );
 
     // 1. Every ball position across the entire playable arena up to HOME_RADIUS (ground and carried
     // height) — including right up to the outfield boards and wing kick-walls — keeps an unobstructed

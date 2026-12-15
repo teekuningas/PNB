@@ -42,8 +42,9 @@ void actualize(
         if (commands->skip_return) {
             match->return_play.skip_requested = 1;
             match->return_play.finished = 1;
-        } else if (match->at_bat.cycle == BATTING_CYCLE_FACING_PITCH && !match->return_play.walking) {
-            // Let an already-started swing follow-through finish cleanly before bodies begin returning.
+        } else if (match->at_bat.cycle == BATTING_CYCLE_FACING_PITCH &&
+                   match->return_play.phase_ticks < RETURN_SWING_FOLLOWTHROUGH_CAP_TICKS) {
+            // Let an already-started swing follow-through finish cleanly while everyone else walks back.
             update_batting(match, &rules->referee, fieldPositions, 0, 0.0f, 0);
         }
         return;
