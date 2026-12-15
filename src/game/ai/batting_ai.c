@@ -64,11 +64,13 @@ static void declare_batter_choice(const MatchSession* match, const GameRulesStat
     const int count = list_batter_candidates(match, &rules->scoreboard, &rules->half_inning, candidates);
     if (count == 0) return;
 
+    const int bat_base = team_player_begin(match->batting_team);
     BatterCandidate scored[BATTER_CANDIDATE_MAX];
     for (int c = 0; c < count; c++) {
+        const int pid = bat_base + candidates[c];
         scored[c].index = candidates[c];
-        scored[c].power = match->players[candidates[c]].attributes.power;
-        scored[c].speed = match->players[candidates[c]].attributes.speed;
+        scored[c].power = match->players[pid].attributes.power;
+        scored[c].speed = match->players[pid].attributes.speed;
     }
 
     const int choice = choose_batter(scored, count, field_status(match, &rules->referee));
@@ -223,7 +225,9 @@ static void advance_runners_on_loose_hit(
         if (index == -1 || match->players[index].path.going_forward == 1) continue;
         // Tactically avoid sending a second runner into an interval another active runner is still
         // crossing (one throw to the next base would burn both under §33).
-        for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
+        const int bat_begin = team_player_begin(match->batting_team);
+        const int bat_end = team_player_end(match->batting_team);
+        for (int j = bat_begin; j < bat_end; j++) {
             BaseID bid = match->players[j].batting.presence.base_id;
             if (bid != BASE_NONE && base_to_int_index(bid) == i && j != index) {
                 shouldRun = 0;

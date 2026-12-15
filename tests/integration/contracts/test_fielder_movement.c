@@ -4,6 +4,7 @@
 #include "intent_channel.h"
 #include "ingest.h"
 #include "actualize.h"
+#include "actions/fielder_movement.h"
 #include "field.h"
 #include "rules_state.h"
 #include "intents.h"
@@ -322,6 +323,43 @@ int test_reset_recipes_leave_no_fielding_state(void)
     ASSERT_EQ(0, m->catching.controlled_move_target_active, "a contest-pair reset leaves no destination");
     ASSERT_FLOAT_EQ(0.0f, m->catching.ball_target_point.z, 1e-6f, "a contest-pair reset leaves no prediction");
     ASSERT_EQ(0, fielding->throw_recovery_ticks, "a contest pair cancels physical throw recovery");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// 8. Controlled fielder running speed scales gently with roster attributes.speed (1..5 centered at 3),
+//    while unset attributes (0) stay at exact RUN_SPEED and even a 5-speed fielder stays slower than
+//    base runners.
+int test_fielder_run_speed_scales_with_attributes(void)
+{
+    ScenarioContext* ctx = fielder_scenario();
+    MatchSession* m = ctx->state->match;
+
+    const float expected_default = fielder_run_speed(&m->players[FIELDER_INDEX]);
+    ASSERT_FLOAT_EQ(RUN_SPEED, expected_default, 1e-6f, "unset speed (0) yields exact RUN_SPEED");
+
+    m->players[FIELDER_INDEX].attributes.speed = 3;
+    ASSERT_FLOAT_EQ(RUN_SPEED, fielder_run_speed(&m->players[FIELDER_INDEX]), 1e-6f, "speed 3 centers on RUN_SPEED");
+
+    m->players[FIELDER_INDEX].attributes.speed = 1;
+    declare_move_target(ctx, 0.0f, 25.0f);
+    ingest_and_actualize(ctx);
+    const float slow_v = speed_xz(m, FIELDER_INDEX);
+    ASSERT_FLOAT_EQ(
+        fielder_run_speed(&m->players[FIELDER_INDEX]), slow_v, 1e-5f, "slow fielder runs at fielder_run_speed(1)"
+    );
+
+    m->players[FIELDER_INDEX].attributes.speed = 5;
+    ingest_and_actualize(ctx);
+    const float fast_v = speed_xz(m, FIELDER_INDEX);
+    ASSERT_FLOAT_EQ(
+        fielder_run_speed(&m->players[FIELDER_INDEX]), fast_v, 1e-5f, "fast fielder runs at fielder_run_speed(5)"
+    );
+
+    ASSERT(slow_v < RUN_SPEED && RUN_SPEED < fast_v, "speed 1 < speed 3 < speed 5 strictly");
+    const float slowest_runner = BATTING_TEAM_RUN_FACTOR * RUN_SPEED + (RUN_SPEED / 16.0f) * 1.0f;
+    ASSERT(fast_v < slowest_runner, "even a 5-speed fielder stays strictly slower than base runners");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

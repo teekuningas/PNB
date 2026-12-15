@@ -168,8 +168,9 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
         if (r->scoreboard.period < 4) {
             int jokers[JOKER_COUNT];
             batting_team_jokers(&r->scoreboard, jokers);
+            const int bat_base = team_player_begin(g->state->match->batting_team);
             for (int j = 0; j < JOKER_COUNT; j++) {
-                if (g->state->match->players[jokers[j]].batting.joker != JOKER_AVAILABLE) {
+                if (g->state->match->players[bat_base + jokers[j]].batting.joker != JOKER_AVAILABLE) {
                     printf(
                         "    [FAIL] seed=0x%08x joker %d not JOKER_AVAILABLE after period resume\n", seed, jokers[j]
                     );

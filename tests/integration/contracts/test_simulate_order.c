@@ -21,13 +21,12 @@
  */
 
 #define REACH_EDGE 2.6f // the catching reach (ball_catch.c's CATCH_DISTANCE)
-#define FIRST_FIELDER (PLAYERS_IN_TEAM + JOKER_COUNT)
-#define LAST_FIELDER (PLAYERS_IN_TEAM * 2 + JOKER_COUNT)
 
 // A fielder no SIMULATE behaviour will re-target: not a baseman, not a cover, not under control.
 static int free_fielder(const MatchSession* m, int not_this)
 {
-    for (int i = FIRST_FIELDER; i < LAST_FIELDER; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         int posted = (i == m->catching.controlled_fielder) || i == not_this;
         for (int b = 0; b < BASE_COUNT; b++) {
             if (m->fielding_posts.baseman[b] == i || m->fielding_posts.cover[b] == i) posted = 1;
@@ -82,7 +81,8 @@ static float xz_distance(const MatchSession* m, int i, Vector3D ball)
 // Nobody but the fielders under test may be anywhere near the ball, or the test proves nothing.
 static int nobody_else_near(const MatchSession* m, Vector3D ball, int a, int b)
 {
-    for (int i = FIRST_FIELDER; i < LAST_FIELDER; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         if (i != a && i != b && xz_distance(m, i, ball) < 3 * REACH_EDGE) return 0;
     }
     return 1;

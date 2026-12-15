@@ -69,10 +69,39 @@ Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, i
     };
 }
 
+Vector3D reset_bench_slot_location(Vector3D bench, int slot, int cols)
+{
+    const int col = slot % cols;
+    const int row = slot / cols;
+    const float dx = ((float)col - 0.5f * (float)(cols - 1)) * 1.45f;
+    const float dz = (float)row * 1.60f;
+    return (Vector3D){bench.x + dx, bench.y, bench.z + dz};
+}
+
+static void extract_clean_order(const int* raw_order, int out[ROSTER_SIZE])
+{
+    int seen[ROSTER_SIZE] = {0};
+    int valid = (raw_order != NULL);
+    for (int i = 0; i < ROSTER_SIZE && valid; i++) {
+        int idx = raw_order[i];
+        if (idx < 0 || idx >= ROSTER_SIZE || seen[idx]) {
+            valid = 0;
+        } else {
+            seen[idx] = 1;
+            out[i] = idx;
+        }
+    }
+    if (!valid) {
+        for (int i = 0; i < ROSTER_SIZE; i++) {
+            out[i] = i;
+        }
+    }
+}
+
 static Vector3D kaari_arc_slot_location(const FieldPositions* field_positions, int arc_slot)
 {
     const float radius_fix = (float)(1.0f + fabs(5.5f - (float)arc_slot) / 20.0f);
-    const double angle = (double)PI - (double)(arc_slot + 1) * (double)PI / (double)(PLAYERS_IN_TEAM + JOKER_COUNT + 1);
+    const double angle = (double)PI - (double)(arc_slot + 1) * (double)PI / (double)(ROSTER_SIZE + 1);
     return (Vector3D){
         (float)(field_positions->pitch_plate.x + (double)HOME_RADIUS * (double)radius_fix * cos(angle)),
         BALL_HEIGHT_WITH_PLAYER,
@@ -84,27 +113,12 @@ static Vector3D kaari_arc_slot_location(const FieldPositions* field_positions, i
 // permutation of the 9 inner arc slots (1..9) and the 3 jokers occupy the outer wings (0, 10, 11)
 // nearest the team benches. Falls back to identity order if a synthetic test leaves batter_order unset.
 void reset_compute_kaari_locations(
-    unsigned int* rng_seed, const FieldPositions* field_positions,
-    const int batter_order[PLAYERS_IN_TEAM + JOKER_COUNT], Vector3D out_locations[PLAYERS_IN_TEAM + JOKER_COUNT]
+    unsigned int* rng_seed, const FieldPositions* field_positions, const int batter_order[ROSTER_SIZE],
+    Vector3D out_locations[ROSTER_SIZE]
 )
 {
-    int order[PLAYERS_IN_TEAM + JOKER_COUNT];
-    int seen[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
-    int valid = (batter_order != NULL);
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT && valid; i++) {
-        int idx = batter_order[i];
-        if (idx < 0 || idx >= PLAYERS_IN_TEAM + JOKER_COUNT || seen[idx]) {
-            valid = 0;
-        } else {
-            seen[idx] = 1;
-            order[i] = idx;
-        }
-    }
-    if (!valid) {
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            order[i] = i;
-        }
-    }
+    int order[ROSTER_SIZE];
+    extract_clean_order(batter_order, order);
 
     int regular_slots[PLAYERS_IN_TEAM];
     for (int i = 0; i < PLAYERS_IN_TEAM; i++) {
@@ -147,11 +161,12 @@ void reset_for_new_half_inning(
     MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data, const GameRulesState* rules
 )
 {
+    // Assign team sides, defensive posts, fielding_posts, joker statuses, and roster attributes first
+    // so reset_physical_world reads batting_team and fielding.post directly.
+    initialize_inning_permanent_player_information(match, &rules->scoreboard, team_data);
+
     reset_physical_world(match, field_positions, &rules->scoreboard, 1);
     reset_flow_state(match);
-
-    // Team setup
-    initialize_inning_permanent_player_information(match, &rules->scoreboard, team_data);
 
     if (rules->scoreboard.period >= 4) {
         // The referee has already set the contest's pair counter for this half-inning (at the side change),
@@ -174,54 +189,56 @@ void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positi
         setup_homerun_physical_state(match, &rules->scoreboard, &rules->homerun_contest, field_positions, 1);
     } else {
         // restorePlayersToRefereePositions: Restore players to their bases at the start of the pitch
-        for (int j = 0; j < PLAYERS_IN_TEAM + JOKER_COUNT; j++) {
-            if (rules->referee.batting_players[j].base_at_pitch_start != BASE_NONE) {
-                BaseID restoreBase = rules->referee.batting_players[j].base_at_pitch_start;
+        const int bat_base = team_player_begin(match->batting_team);
+        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+            const int pid = bat_base + slot;
+            if (rules->referee.batting_players[slot].base_at_pitch_start != BASE_NONE) {
+                BaseID restoreBase = rules->referee.batting_players[slot].base_at_pitch_start;
 
                 // 1. Restore Player State and ID (Physical/Logical State)
                 if (restoreBase == BASE_HOME) {
-                    match->players[j].batting.presence.state = PLAYER_STATE_AT_BAT;
+                    match->players[pid].batting.presence.state = PLAYER_STATE_AT_BAT;
                 } else {
-                    match->players[j].batting.presence.state = PLAYER_STATE_ON_BASE;
+                    match->players[pid].batting.presence.state = PLAYER_STATE_ON_BASE;
                 }
-                match->players[j].batting.presence.base_id = restoreBase;
+                match->players[pid].batting.presence.base_id = restoreBase;
 
                 // 5. Handle the Batter - Physical State Only
                 if (restoreBase == BASE_HOME) {
                     // Place batter cleanly at the ready spot and restore readiness for the next pitch.
                     Vector3D ready = reset_batter_ready_location(field_positions);
-                    match->players[j].body.location = ready;
-                    match->players[j].body.previous_location = ready;
+                    match->players[pid].body.location = ready;
+                    match->players[pid].body.previous_location = ready;
                     prepare_batter(match);
                 }
 
                 // 6. Restore Physical Locations for field runners (sync previous_location so
                 // render interpolation does not streak from the home circle on the first frame)
-                if (match->players[j].batting.presence.base_id == BASE_FIRST) {
-                    match->players[j].body.location.x = field_positions->first_base_run.x;
-                    match->players[j].body.location.z = field_positions->first_base_run.z;
-                    match->players[j].body.previous_location = match->players[j].body.location;
-                } else if (match->players[j].batting.presence.base_id == BASE_SECOND) {
-                    match->players[j].body.location.x = field_positions->second_base_run.x;
-                    match->players[j].body.location.z = field_positions->second_base_run.z;
-                    match->players[j].body.previous_location = match->players[j].body.location;
-                } else if (match->players[j].batting.presence.base_id == BASE_THIRD) {
-                    match->players[j].body.location.x = field_positions->third_base_run.x;
-                    match->players[j].body.location.z = field_positions->third_base_run.z;
-                    match->players[j].body.previous_location = match->players[j].body.location;
+                if (match->players[pid].batting.presence.base_id == BASE_FIRST) {
+                    match->players[pid].body.location.x = field_positions->first_base_run.x;
+                    match->players[pid].body.location.z = field_positions->first_base_run.z;
+                    match->players[pid].body.previous_location = match->players[pid].body.location;
+                } else if (match->players[pid].batting.presence.base_id == BASE_SECOND) {
+                    match->players[pid].body.location.x = field_positions->second_base_run.x;
+                    match->players[pid].body.location.z = field_positions->second_base_run.z;
+                    match->players[pid].body.previous_location = match->players[pid].body.location;
+                } else if (match->players[pid].batting.presence.base_id == BASE_THIRD) {
+                    match->players[pid].body.location.x = field_positions->third_base_run.x;
+                    match->players[pid].body.location.z = field_positions->third_base_run.z;
+                    match->players[pid].body.previous_location = match->players[pid].body.location;
                 }
             } else {
                 // Restore OUT/SCORED/WOUNDED so enforcement does not start their exit again.
                 // This is physical state sync
-                if (rules->referee.batting_players[j].status == PLAYER_STATUS_OUT) {
-                    match->players[j].batting.presence.state = PLAYER_STATE_OUT;
-                    match->players[j].batting.presence.base_id = BASE_NONE;
-                } else if (rules->referee.batting_players[j].has_scored) {
-                    match->players[j].batting.presence.state = PLAYER_STATE_SCORED;
-                    match->players[j].batting.presence.base_id = BASE_NONE;
-                } else if (rules->referee.batting_players[j].status == PLAYER_STATUS_WOUNDED) {
-                    match->players[j].batting.presence.state = PLAYER_STATE_WOUNDED;
-                    match->players[j].batting.presence.base_id = BASE_NONE;
+                if (rules->referee.batting_players[slot].status == PLAYER_STATUS_OUT) {
+                    match->players[pid].batting.presence.state = PLAYER_STATE_OUT;
+                    match->players[pid].batting.presence.base_id = BASE_NONE;
+                } else if (rules->referee.batting_players[slot].has_scored) {
+                    match->players[pid].batting.presence.state = PLAYER_STATE_SCORED;
+                    match->players[pid].batting.presence.base_id = BASE_NONE;
+                } else if (rules->referee.batting_players[slot].status == PLAYER_STATUS_WOUNDED) {
+                    match->players[pid].batting.presence.state = PLAYER_STATE_WOUNDED;
+                    match->players[pid].batting.presence.base_id = BASE_NONE;
                 }
             }
         }
@@ -249,8 +266,11 @@ static void initialize_spatial_player_information(
     MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
 )
 {
-    int i;
-    Vector3D kaari[PLAYERS_IN_TEAM + JOKER_COUNT];
+    const int bat_team = match->batting_team;
+    const int catch_team = (bat_team + 1) % 2;
+    const int bat_base = team_player_begin(bat_team);
+    const int catch_base = team_player_begin(catch_team);
+    Vector3D kaari[ROSTER_SIZE];
 
     // If a side-change return pre-computed the incoming team's kaari locations, reuse them verbatim
     // so walked and skipped returns draw from rng_seed identically and land on the exact same spots.
@@ -258,8 +278,8 @@ static void initialize_spatial_player_information(
     // have not been built around the current pitching plate yet.
     int need_kaari = roll_kaari;
     if (!need_kaari) {
-        const float dx0 = match->players[0].body.home_location.x - field_positions->pitch_plate.x;
-        const float dz0 = match->players[0].body.home_location.z - field_positions->pitch_plate.z;
+        const float dx0 = match->players[bat_base].body.home_location.x - field_positions->pitch_plate.x;
+        const float dz0 = match->players[bat_base].body.home_location.z - field_positions->pitch_plate.z;
         const float r0 = sqrtf(dx0 * dx0 + dz0 * dz0);
         if (r0 < HOME_RADIUS - 0.1f || r0 > HOME_RADIUS * 1.35f) {
             need_kaari = 1;
@@ -267,16 +287,15 @@ static void initialize_spatial_player_information(
     }
 
     if (roll_kaari && match->return_play.has_next_home_locations) {
-        for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            kaari[i] = match->return_play.next_home_location[i];
+        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+            kaari[slot] = match->return_play.next_home_location[slot];
         }
     } else if (need_kaari) {
-        int batting_team = (scoreboard != NULL) ? get_batting_team_index(scoreboard) : 0;
-        const int* order = (scoreboard != NULL) ? scoreboard->teams[batting_team].batter_order : NULL;
+        const int* order = (scoreboard != NULL) ? scoreboard->teams[bat_team].batter_order : NULL;
         reset_compute_kaari_locations(&match->rng_seed, field_positions, order, kaari);
     } else {
-        for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            kaari[i] = match->players[i].body.home_location;
+        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+            kaari[slot] = match->players[bat_base + slot].body.home_location;
         }
     }
 
@@ -293,27 +312,45 @@ static void initialize_spatial_player_information(
     match->ball.previous_location.z = match->ball.location.z;
 
     // Place the batting team around home (kaari).
-    for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        match->players[i].body.home_location = kaari[i];
-        match->players[i].body.location = kaari[i];
-        match->players[i].body.orientation.x = match->ball.location.x - match->players[i].body.location.x;
-        match->players[i].body.orientation.y = match->ball.location.y - match->players[i].body.location.y;
-        match->players[i].body.orientation.z = match->ball.location.z - match->players[i].body.location.z;
-        match->players[i].body.previous_location = match->players[i].body.location;
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const int pid = bat_base + slot;
+        match->players[pid].body.home_location = kaari[slot];
+        match->players[pid].body.location = kaari[slot];
+        match->players[pid].body.orientation.x = match->ball.location.x - match->players[pid].body.location.x;
+        match->players[pid].body.orientation.y = match->ball.location.y - match->players[pid].body.location.y;
+        match->players[pid].body.orientation.z = match->ball.location.z - match->players[pid].body.location.z;
+        match->players[pid].body.previous_location = match->players[pid].body.location;
     }
 
-    // Place fielders in their posts.
-    for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        Vector3D post = reset_fielder_post_location(field_positions, i - (PLAYERS_IN_TEAM + JOKER_COUNT));
-        match->players[i].body.home_location = post;
-        match->players[i].body.location = post;
-        match->players[i].body.orientation.x = match->ball.location.x - match->players[i].body.location.x;
-        match->players[i].body.orientation.y = match->ball.location.y - match->players[i].body.location.y;
-        match->players[i].body.orientation.z = match->ball.location.z - match->players[i].body.location.z;
-        match->players[i].body.previous_location = match->players[i].body.location;
+    // Place the catching team: 9 active fielders at their defensive posts, 3 bench jokers at their team bench.
+    int catch_order[ROSTER_SIZE];
+    extract_clean_order((scoreboard != NULL) ? scoreboard->teams[catch_team].batter_order : NULL, catch_order);
+    const Vector3D catch_bench = (catch_team == 0) ? field_positions->home_bench : field_positions->away_bench;
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const int pid = catch_base + slot;
+        Vector3D spot;
+        if (match->players[pid].fielding.post != FIELDING_POST_BENCH) {
+            spot = reset_fielder_post_location(field_positions, match->players[pid].fielding.post);
+        } else {
+            int bench_idx = 0;
+            for (int j = 0; j < JOKER_COUNT; j++) {
+                if (catch_order[PLAYERS_IN_TEAM + j] == slot) {
+                    bench_idx = j;
+                    break;
+                }
+            }
+            spot = reset_bench_slot_location(catch_bench, bench_idx, JOKER_COUNT);
+        }
+        match->players[pid].body.home_location = spot;
+        match->players[pid].body.location = spot;
+        match->players[pid].body.orientation.x = match->ball.location.x - match->players[pid].body.location.x;
+        match->players[pid].body.orientation.y = match->ball.location.y - match->players[pid].body.location.y;
+        match->players[pid].body.orientation.z = match->ball.location.z - match->players[pid].body.location.z;
+        match->players[pid].body.previous_location = match->players[pid].body.location;
     }
-    // these are set for every player.
-    for (i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+
+    // Zero velocities and targets for all 24 players.
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         match->players[i].body.velocity.x = 0.0f;
         match->players[i].body.velocity.y = 0.0f;
         match->players[i].body.velocity.z = 0.0f;
@@ -322,66 +359,89 @@ static void initialize_spatial_player_information(
         match->players[i].body.target_location.z = 0.0f;
     }
 }
-// here we initialize players' stat information, and team information, whether they are joker or not;
-// all is information that is not going to be reinitialized when out of bounds -
-// situation happens
+
+// Assign half-inning roles (side, defensive posts, fielding_posts, joker statuses) and load roster
+// attributes for all 24 players. Not re-run on foul or contest-pair resets.
 static void initialize_inning_permanent_player_information(
     MatchSession* match, const Scoreboard* scoreboard, const TeamData* team_data
 )
 {
-    int battingTeamIndex = get_batting_team_index(scoreboard);
-    int i;
+    const int bat_team = get_batting_team_index(scoreboard);
+    const int catch_team = (bat_team + 1) % 2;
+    match->batting_team = bat_team;
 
-    // initialize batting team jokerness: the batting order's last JOKER_COUNT places are its jokers
-    for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        match->players[scoreboard->teams[battingTeamIndex].batter_order[i]].batting.joker =
-            (i < PLAYERS_IN_TEAM) ? JOKER_REGULAR : JOKER_AVAILABLE;
+    // Load roster attributes for both teams so fielders and batters alike carry their real club ratings.
+    if (team_data != NULL) {
+        for (int t = 0; t < 2; t++) {
+            const int club = scoreboard->teams[t].value - 1;
+            if (club >= 0 && team_data[club].players != NULL) {
+                const int base = team_player_begin(t);
+                for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+                    match->players[base + slot].attributes.power = team_data[club].players[slot].power;
+                    match->players[base + slot].attributes.speed = team_data[club].players[slot].speed;
+                }
+            }
+        }
     }
-    // initialize batting team
-    for (i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        match->players[i].side = TEAM_BATTING;
 
-        match->players[i].attributes.power =
-            team_data[(scoreboard->teams[battingTeamIndex].value - 1)].players[i].power;
-        match->players[i].attributes.speed =
-            team_data[(scoreboard->teams[battingTeamIndex].value - 1)].players[i].speed;
+    // Batting team: 9 regulars + 3 available jokers, no defensive posts.
+    int bat_order[ROSTER_SIZE];
+    extract_clean_order(scoreboard->teams[bat_team].batter_order, bat_order);
+    const int bat_base = team_player_begin(bat_team);
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+        const int pid = bat_base + bat_order[i];
+        match->players[pid].side = TEAM_BATTING;
+        match->players[pid].fielding.post = FIELDING_POST_BENCH;
+        match->players[pid].batting.joker = (i < PLAYERS_IN_TEAM) ? JOKER_REGULAR : JOKER_AVAILABLE;
     }
-    // initialize fielders
-    for (i = 12; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        match->players[i].side = TEAM_CATCHING;
 
-        // here we set catcherOnBaseIndices and catcherReplacerOnBaseIndices.
-        switch (i - 12) {
+    // Catching team: regulars bat_order[0..8] take defensive posts 0..8; jokers bat_order[9..11] rest on the bench.
+    int catch_order[ROSTER_SIZE];
+    extract_clean_order(scoreboard->teams[catch_team].batter_order, catch_order);
+    const int catch_base = team_player_begin(catch_team);
+    for (int r = 0; r < PLAYERS_IN_TEAM; r++) {
+        const int pid = catch_base + catch_order[r];
+        match->players[pid].side = TEAM_CATCHING;
+        match->players[pid].fielding.post = r;
+        match->players[pid].batting.joker = JOKER_REGULAR;
+
+        switch (r) {
         case 0:
-            match->fielding_posts.baseman[0] = i;
+            match->fielding_posts.baseman[0] = pid;
             break;
         case 1:
-            match->fielding_posts.baseman[1] = i;
+            match->fielding_posts.baseman[1] = pid;
             break;
         case 2:
-            match->fielding_posts.baseman[2] = i;
+            match->fielding_posts.baseman[2] = pid;
             break;
         case 3:
-            match->fielding_posts.baseman[3] = i;
+            match->fielding_posts.baseman[3] = pid;
             break;
         case 4:
-            match->fielding_posts.cover[0] = i;
-            match->fielding_posts.cover[1] = i;
+            match->fielding_posts.cover[0] = pid;
+            match->fielding_posts.cover[1] = pid;
             break;
         case 5:
-            match->fielding_posts.cover[3] = i;
+            match->fielding_posts.cover[3] = pid;
             break;
         case 6:
-            match->fielding_posts.cover[2] = i;
+            match->fielding_posts.cover[2] = pid;
             break;
         }
     }
+    for (int j = 0; j < JOKER_COUNT; j++) {
+        const int pid = catch_base + catch_order[PLAYERS_IN_TEAM + j];
+        match->players[pid].side = TEAM_CATCHING;
+        match->players[pid].fielding.post = FIELDING_POST_BENCH;
+        match->players[pid].batting.joker = JOKER_AVAILABLE;
+    }
 }
+
 // information that can be flushed
 static void initialize_non_critical_player_information(MatchSession* match)
 {
-    int i;
-    for (i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         match->players[i].path.arrived_at_base = 0;
         match->players[i].path.waypoint = 0;
         match->players[i].path.going_forward = 0;
@@ -394,17 +454,13 @@ static void initialize_non_critical_player_information(MatchSession* match)
         match->players[i].motion.sync_previous_location = 1;
 
         match->players[i].fielding.throw_recovery_ticks = 0;
+        match->players[i].fielding.near_home = player_is_batting(match, i) ? 0 : 1;
+        match->players[i].fielding.replacement = REPLACEMENT_IDLE;
+        match->players[i].fielding.replacement_base = BASE_NONE;
+        match->players[i].fielding.busy_catching = 0;
 
-        if (i >= PLAYERS_IN_TEAM + JOKER_COUNT) {
-
-            match->players[i].fielding.near_home = 1;
-            match->players[i].fielding.replacement = REPLACEMENT_IDLE;
-            match->players[i].fielding.replacement_base = BASE_NONE;
-            match->players[i].fielding.busy_catching = 0;
-        } else {
-            match->players[i].batting.presence.state = PLAYER_STATE_IDLE;
-            match->players[i].batting.presence.base_id = BASE_NONE;
-        }
+        match->players[i].batting.presence.state = PLAYER_STATE_IDLE;
+        match->players[i].batting.presence.base_id = BASE_NONE;
     }
 }
 // ball flags
@@ -445,7 +501,16 @@ void initialize_action_info(MatchSession* match)
     match->catching.controlled_fielder = -1;
     match->catching.ranking_cursor = -1;
     for (int k = 0; k < RANKED_FIELDERS_COUNT; k++) {
-        match->catching.chase_ranking[k] = PLAYERS_IN_TEAM + JOKER_COUNT + k;
+        match->catching.chase_ranking[k] = -1;
+    }
+    const int catch_team = (match->batting_team + 1) % 2;
+    const int catch_begin = team_player_begin(catch_team);
+    const int catch_end = team_player_end(catch_team);
+    for (int i = catch_begin; i < catch_end; i++) {
+        const int post = match->players[i].fielding.post;
+        if (post >= 0 && post < RANKED_FIELDERS_COUNT) {
+            match->catching.chase_ranking[post] = i;
+        }
     }
 
     match->catching_action = (CatchingAction){0};
@@ -489,10 +554,11 @@ static void setup_homerun_physical_state(
     Vector3D target;
     int i;
     if (hrcs->pair_index < scoreboard->pair_count) {
-        int runnerIndex = scoreboard->teams[battingTeamIndex].batter_runner_indices[1][hrcs->pair_index];
-        int batterIndex = scoreboard->teams[battingTeamIndex].batter_runner_indices[0][hrcs->pair_index];
+        int runnerSlot = scoreboard->teams[battingTeamIndex].batter_runner_indices[1][hrcs->pair_index];
+        int batterSlot = scoreboard->teams[battingTeamIndex].batter_runner_indices[0][hrcs->pair_index];
         // batter
-        if (batterIndex != -1) {
+        if (batterSlot >= 0 && batterSlot < ROSTER_SIZE) {
+            int batterIndex = team_player_id(battingTeamIndex, batterSlot);
             match->players[batterIndex].batting.presence.base_id = BASE_HOME;
             match->players[batterIndex].batting.presence.state = PLAYER_STATE_AT_BAT;
             target = reset_batter_ready_location(field_positions);
@@ -506,7 +572,8 @@ static void setup_homerun_physical_state(
             move_to_target(match->players, batterIndex, &target);
         }
         // runner
-        if (runnerIndex != -1) {
+        if (runnerSlot >= 0 && runnerSlot < ROSTER_SIZE) {
+            int runnerIndex = team_player_id(battingTeamIndex, runnerSlot);
             match->players[runnerIndex].batting.presence.base_id = BASE_THIRD;
             match->players[runnerIndex].batting.presence.state = PLAYER_STATE_ON_BASE;
 
@@ -519,8 +586,9 @@ static void setup_homerun_physical_state(
 
         // set other runners next to the third base.
         for (i = hrcs->pair_index + 1; i < scoreboard->pair_count; i++) {
-            int index = scoreboard->teams[battingTeamIndex].batter_runner_indices[1][i];
-            if (index != -1) {
+            int waitSlot = scoreboard->teams[battingTeamIndex].batter_runner_indices[1][i];
+            if (waitSlot >= 0 && waitSlot < ROSTER_SIZE) {
+                int index = team_player_id(battingTeamIndex, waitSlot);
                 match->players[index].body.location =
                     reset_contest_waiting_location(field_positions, i - (hrcs->pair_index + 1));
                 match->players[index].body.previous_location = match->players[index].body.location;

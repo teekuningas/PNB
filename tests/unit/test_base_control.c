@@ -55,6 +55,23 @@ int test_get_base_controller(void)
         -1, get_base_controller(&game, &referee, BASE_THIRD), "No control if player is not physically at the base"
     );
 
+    // Team 1 batting: referee slots stay 0..11, returned controller is permanent PlayerId 12 + slot
+    game.batting_team = 1;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        game.players[i].batting.presence.base_id = BASE_NONE;
+    }
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+        referee.batting_players[i].current_safety_base = BASE_NONE;
+        referee.batting_players[i].base_at_pitch_start = BASE_NONE;
+    }
+    referee.batting_players[3].current_safety_base = BASE_FIRST;
+    referee.batting_players[3].base_at_pitch_start = BASE_HOME;
+    game.players[team_player_id(1, 3)].batting.presence.base_id = BASE_FIRST;
+    ASSERT_EQ(
+        team_player_id(1, 3), get_base_controller(&game, &referee, BASE_FIRST),
+        "Team 1 base controller returns permanent PlayerId 15"
+    );
+
     return TEST_PASSED;
 }
 

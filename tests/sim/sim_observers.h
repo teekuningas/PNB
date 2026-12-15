@@ -80,9 +80,9 @@ typedef struct {
     int p_foulState;
     int p_woundingEval; // previous frame's referee.wounding_evaluation_active
     int p_throwing; // previous frame's (catching_action.kind == CATCHING_ACTION_THROWING)
-    int p_baseId[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
-    int p_state[2 * PLAYERS_IN_TEAM + JOKER_COUNT]; // PlayerUnitState last frame
-    int p_refStatus[PLAYERS_IN_TEAM + JOKER_COUNT]; // RefereePlayerStatus last frame
+    int p_baseId[TOTAL_PLAYERS];
+    int p_state[TOTAL_PLAYERS]; // PlayerUnitState last frame
+    int p_refStatus[ROSTER_SIZE]; // RefereePlayerStatus last frame
 
     // box score (readable after the run)
     long pitches; // pitches released (rising edge into AIRBORNE)

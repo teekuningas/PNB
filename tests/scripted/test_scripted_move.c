@@ -1,5 +1,6 @@
 #include "test_helpers.h"
 #include "actions/batting_system.h"
+#include "actions/fielder_movement.h"
 #include "scripted_harness.h"
 #include "actions/pitching_system.h"
 #include "field.h"
@@ -77,11 +78,12 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
     float dx = m->players[fielder].body.location.x - start.x;
 
     // North is -z. One frame of slack at each end for the declare/ingest/actualize ordering.
-    float expected = MOVE_TEST_FRAMES * RUN_SPEED;
+    float run_speed = fielder_run_speed(&m->players[fielder]);
+    float expected = MOVE_TEST_FRAMES * run_speed;
     ASSERT(dz < 0.0f, "holding UP moves the fielder north");
     ASSERT(
-        fabsf(-dz - expected) <= 2.0f * RUN_SPEED,
-        "and it covers a held key's worth of RUN_SPEED, not a walk and not a stutter"
+        fabsf(-dz - expected) <= 2.0f * run_speed,
+        "and it covers a held key's worth of fielder_run_speed, not a walk and not a stutter"
     );
     ASSERT(fabsf(dx) < 0.01f, "with no sideways drift on a single-axis heading");
 

@@ -116,39 +116,42 @@ static int enforce_legal_state(
     const BetweenPitchState* bps, const Scoreboard* scoreboard
 )
 {
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    const int bat_base = team_player_begin(match->batting_team);
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const int pid = bat_base + slot;
         // 1. React to OUT
-        if (referee->batting_players[i].status == PLAYER_STATUS_OUT) {
-            if (match->players[i].batting.presence.state != PLAYER_STATE_OUT) {
-                if (match->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
+        if (referee->batting_players[slot].status == PLAYER_STATUS_OUT) {
+            if (match->players[pid].batting.presence.state != PLAYER_STATE_OUT) {
+                if (match->players[pid].batting.presence.state == PLAYER_STATE_AT_BAT) {
                     match->at_bat.cycle = BATTING_CYCLE_CLOSED;
                 }
-                match->players[i].batting.presence.state = PLAYER_STATE_OUT;
-                match->players[i].batting.presence.base_id = BASE_NONE;
-                move_player_out(match->players, field_positions, i);
+                match->players[pid].batting.presence.state = PLAYER_STATE_OUT;
+                match->players[pid].batting.presence.base_id = BASE_NONE;
+                move_player_out(match->players, field_positions, pid);
             }
         }
 
         // 2. React to SCORE
-        if (referee->batting_players[i].has_scored && match->players[i].batting.presence.state != PLAYER_STATE_SCORED) {
-            if (match->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
+        if (referee->batting_players[slot].has_scored &&
+            match->players[pid].batting.presence.state != PLAYER_STATE_SCORED) {
+            if (match->players[pid].batting.presence.state == PLAYER_STATE_AT_BAT) {
                 match->at_bat.cycle = BATTING_CYCLE_CLOSED;
             }
-            BaseID scored_from = match->players[i].batting.presence.base_id;
-            match->players[i].batting.presence.state = PLAYER_STATE_SCORED;
-            match->players[i].batting.presence.base_id = BASE_NONE;
-            move_scored_player_home(match->players, field_positions, i, scored_from);
+            BaseID scored_from = match->players[pid].batting.presence.base_id;
+            match->players[pid].batting.presence.state = PLAYER_STATE_SCORED;
+            match->players[pid].batting.presence.base_id = BASE_NONE;
+            move_scored_player_home(match->players, field_positions, pid, scored_from);
         }
 
         // 3. React to WOUNDED
-        if (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED) {
-            if (match->players[i].batting.presence.state != PLAYER_STATE_WOUNDED) {
-                if (match->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
+        if (referee->batting_players[slot].status == PLAYER_STATUS_WOUNDED) {
+            if (match->players[pid].batting.presence.state != PLAYER_STATE_WOUNDED) {
+                if (match->players[pid].batting.presence.state == PLAYER_STATE_AT_BAT) {
                     match->at_bat.cycle = BATTING_CYCLE_CLOSED;
                 }
-                match->players[i].batting.presence.state = PLAYER_STATE_WOUNDED;
-                match->players[i].batting.presence.base_id = BASE_NONE;
-                move_player_out(match->players, field_positions, i);
+                match->players[pid].batting.presence.state = PLAYER_STATE_WOUNDED;
+                match->players[pid].batting.presence.base_id = BASE_NONE;
+                move_player_out(match->players, field_positions, pid);
             }
         }
 
@@ -158,26 +161,26 @@ static int enforce_legal_state(
         // WOUND_PENDING runners/batters (§36), while preserving WOUND_PENDING_DOUBLE (which keeps
         // source safety) and §42-displaced pending run-of-honor batters.
         int isRetreating =
-            (match->players[i].batting.presence.state == PLAYER_STATE_RUNNING &&
-             match->players[i].path.going_forward == 0 &&
-             base_is_safe_haven(match->players[i].batting.presence.base_id) &&
-             referee->batting_players[i].status != PLAYER_STATUS_WOUNDED &&
-             referee->batting_players[i].status != PLAYER_STATUS_OUT);
-        if (match->players[i].batting.presence.state == PLAYER_STATE_ON_BASE ||
-            match->players[i].batting.presence.state == PLAYER_STATE_LEADING || isRetreating) {
-            BaseID physBase = match->players[i].batting.presence.base_id;
-            if (referee->batting_players[i].current_safety_base != physBase) {
-                int isWounded = (referee->batting_players[i].status == PLAYER_STATUS_WOUNDED);
-                int waitingPendingHonor = referee->batting_players[i].has_pending_run_of_honor;
+            (match->players[pid].batting.presence.state == PLAYER_STATE_RUNNING &&
+             match->players[pid].path.going_forward == 0 &&
+             base_is_safe_haven(match->players[pid].batting.presence.base_id) &&
+             referee->batting_players[slot].status != PLAYER_STATUS_WOUNDED &&
+             referee->batting_players[slot].status != PLAYER_STATUS_OUT);
+        if (match->players[pid].batting.presence.state == PLAYER_STATE_ON_BASE ||
+            match->players[pid].batting.presence.state == PLAYER_STATE_LEADING || isRetreating) {
+            BaseID physBase = match->players[pid].batting.presence.base_id;
+            if (referee->batting_players[slot].current_safety_base != physBase) {
+                int isWounded = (referee->batting_players[slot].status == PLAYER_STATUS_WOUNDED);
+                int waitingPendingHonor = referee->batting_players[slot].has_pending_run_of_honor;
 
                 if (!isWounded && !waitingPendingHonor) {
                     // Player is physically at (or retreating to) a base where they legally have no safety.
                     // They must run forward.
-                    run_to_next_base(match, field_positions, i, physBase);
+                    run_to_next_base(match, field_positions, pid, physBase);
                     // Only a §26 walk puts a runner's safety ahead of his body: one accepted while he was
                     // still on his way. Having touched this base (§39), he walks on, still protected.
-                    if (base_cmp(referee->batting_players[i].current_safety_base, physBase) > 0) {
-                        match->players[i].batting.presence.state = PLAYER_STATE_ADVANCING_FREELY;
+                    if (base_cmp(referee->batting_players[slot].current_safety_base, physBase) > 0) {
+                        match->players[pid].batting.presence.state = PLAYER_STATE_ADVANCING_FREELY;
                     }
                 }
             }
@@ -302,7 +305,7 @@ static void check_next_batter_decision(MatchSession* match, const GameRulesState
         if (list_batter_candidates(match, scoreboard, his, candidates) > 0) {
             // have to check that there is only three players in the field too and that it is not a out of bounds
             // situation.
-            if (count_active_batting_players(match->players) < BASE_COUNT && referee->foul_state == FOUL_STATE_NONE) {
+            if (count_active_batting_players(match) < BASE_COUNT && referee->foul_state == FOUL_STATE_NONE) {
                 // also we cannot know yet if it will be out of position situation so we have to wait that the ball will
                 // land in some way.
                 if (bps->has_ball_hit_ground == 1 || bps->catch_has_been_made == 1) {
@@ -463,13 +466,15 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
 {
     FreeWalkEntitlement best = {.runner = -1, .from = BASE_NONE};
     BaseID best_start = BASE_NONE;
+    const int bat_base = team_player_begin(match->batting_team);
 
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        const BattingPresence presence = match->players[i].batting.presence;
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const int pid = bat_base + slot;
+        const BattingPresence presence = match->players[pid].batting.presence;
         // §39: a runner who has accepted a walk already stands, legally, on the base it gave him, even
         // while his body is still on the way there; the next walk starts from that base.
         const BaseID base = presence.state == PLAYER_STATE_ADVANCING_FREELY
-                                ? referee->batting_players[i].current_safety_base
+                                ? referee->batting_players[slot].current_safety_base
                                 : presence.base_id;
         if (!base_is_index(base)) continue;
         if (presence.state == PLAYER_STATE_WOUNDED || presence.state == PLAYER_STATE_OUT ||
@@ -477,7 +482,7 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
             continue;
         }
 
-        const BaseID start_base = referee->batting_players[i].base_at_pitch_start;
+        const BaseID start_base = referee->batting_players[slot].base_at_pitch_start;
         const int cmp = base_cmp(base, best.from);
         int takes_lead = 0;
         if (cmp > 0) {
@@ -493,7 +498,7 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
         }
 
         if (takes_lead) {
-            best.runner = i;
+            best.runner = pid;
             best.from = base;
             best_start = start_base;
         }
@@ -518,14 +523,16 @@ static FreeWalkEntitlement determine_contest_free_walk_entitlement(const MatchSe
         return none;
     }
 
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        const BattingPresence presence = match->players[i].batting.presence;
+    const int bat_begin = team_player_begin(match->batting_team);
+    const int bat_end = team_player_end(match->batting_team);
+    for (int pid = bat_begin; pid < bat_end; pid++) {
+        const BattingPresence presence = match->players[pid].batting.presence;
         if (presence.base_id != BASE_THIRD) continue;
         if (presence.state == PLAYER_STATE_WOUNDED || presence.state == PLAYER_STATE_OUT ||
             presence.state == PLAYER_STATE_SCORED || presence.state == PLAYER_STATE_IDLE) {
             continue;
         }
-        return (FreeWalkEntitlement){.runner = i, .from = BASE_THIRD};
+        return (FreeWalkEntitlement){.runner = pid, .from = BASE_THIRD};
     }
     return none;
 }

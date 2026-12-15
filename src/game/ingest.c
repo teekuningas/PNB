@@ -112,12 +112,13 @@ static Permission permit(
         if (match->offers.batter_seat != 1) {
             return (Permission){0, RULE_BATTER_SEAT_NEEDS_AN_OFFER};
         }
-        const int index = message->as.select_batter.index;
+        const int slot = message->as.select_batter.index;
         const int battingTeamIndex = get_batting_team_index(&rules->scoreboard);
+        const int pid = team_player_id(battingTeamIndex, slot);
         const int inTurn = rules->scoreboard.teams[battingTeamIndex]
                                .batter_order[rules->scoreboard.teams[battingTeamIndex].batter_order_index];
         switch (batter_seat_verdict(
-            index, inTurn, rules->half_inning.last_batter.regular_order_spent, (int)match->players[index].batting.joker
+            slot, inTurn, rules->half_inning.last_batter.regular_order_spent, (int)match->players[pid].batting.joker
         )) {
         case SEAT_NOT_IN_BATTING_TURN:
             return (Permission){0, RULE_BATTER_NOT_IN_BATTING_TURN};
@@ -302,7 +303,7 @@ static int message_is_malformed(const IntentMessage* message, int is_batting_cha
     // opposite things — and checked before permission so everything downstream, the gate's own
     // §27 lookup included, can subscript players without asking twice.
     if (message->kind == INTENT_SELECT_BATTER &&
-        (message->as.select_batter.index < 0 || message->as.select_batter.index >= PLAYERS_IN_TEAM + JOKER_COUNT)) {
+        (message->as.select_batter.index < 0 || message->as.select_batter.index >= ROSTER_SIZE)) {
         return 1;
     }
     // A command for a base that does not exist, a command that is not a command, or a throw at
@@ -403,7 +404,7 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
         // survive: the same answer arrives again next tick. The producer's unfinished gesture
         // lives in the producer, which is where §27 puts it too ("Lyömään asettunutta pelaajaa
         // ei voi vaihtaa pois lyömästä" — the choice is the team's until the bat is taken).
-        out->seat_batter_index = message->as.select_batter.index;
+        out->seat_batter_index = team_player_id(match->batting_team, message->as.select_batter.index);
         break;
     case INTENT_BASE_RUN:
         out->base_run[message->as.base_run.base] = message->as.base_run.command;

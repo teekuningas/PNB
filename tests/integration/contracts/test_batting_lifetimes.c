@@ -45,18 +45,20 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
         const int side = get_batting_team_index(scoreboard);
         const TeamInfo* team = &scoreboard->teams[side];
         TeamData* roster = &ctx->state->match_rosters[team->value - 1];
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            match->players[i].attributes.speed = -1;
-            match->players[i].attributes.power = -1;
-            match->players[i].batting.joker = JOKER_USED;
-            match->players[i].batting.presence.state = PLAYER_STATE_RUNNING;
-            match->players[i].batting.presence.base_id = BASE_SECOND;
+        const int bat_base = team_player_begin(side);
+        for (int i = 0; i < ROSTER_SIZE; i++) {
+            match->players[bat_base + i].attributes.speed = -1;
+            match->players[bat_base + i].attributes.power = -1;
+            match->players[bat_base + i].batting.joker = JOKER_USED;
+            match->players[bat_base + i].batting.presence.state = PLAYER_STATE_RUNNING;
+            match->players[bat_base + i].batting.presence.base_id = BASE_SECOND;
         }
 
         reset_for_new_half_inning(match, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->rules);
+        ASSERT_EQ(side, match->batting_team, "half-inning reset switches batting_team to the new side");
 
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            PlayerInfo* p = &match->players[i];
+        for (int i = 0; i < ROSTER_SIZE; i++) {
+            PlayerInfo* p = &match->players[bat_base + i];
             const int speed = roster->players[i].speed;
             const int power = roster->players[i].power;
             ASSERT_EQ(
@@ -70,8 +72,8 @@ int test_half_inning_replaces_batting_attributes_and_resources(void)
             ASSERT_EQ(PLAYER_STATE_IDLE, p->batting.presence.state, "the previous play's physical presence is gone");
             ASSERT_EQ(BASE_NONE, p->batting.presence.base_id, "no previous base progress survives the half-inning");
         }
-        for (int order = 0; order < PLAYERS_IN_TEAM + JOKER_COUNT; order++) {
-            const PlayerInfo* p = &match->players[team->batter_order[order]];
+        for (int order = 0; order < ROSTER_SIZE; order++) {
+            const PlayerInfo* p = &match->players[bat_base + team->batter_order[order]];
             ASSERT_EQ(
                 order < PLAYERS_IN_TEAM ? JOKER_REGULAR : JOKER_AVAILABLE, p->batting.joker, "new jokers are available"
             );

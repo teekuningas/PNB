@@ -206,6 +206,7 @@ static void print_game_json(
     fprintf(f, "%s},\n", sp);
 
     fprintf(f, "%s\"possession\": {\n", sp);
+    fprintf(f, "%s  \"batting_team\": %d,\n", sp, game->batting_team);
     fprintf(f, "%s  \"batterIndex\": %d,\n", sp, get_active_batter_index(game));
     fprintf(f, "%s  \"holder\": %d,\n", sp, game->ball.holder);
     fprintf(f, "%s  \"controlled_fielder\": %d,\n", sp, game->catching.controlled_fielder);
@@ -213,9 +214,7 @@ static void print_game_json(
     const int home_baseman = game->fielding_posts.baseman[0];
     fprintf(
         f, "%s  \"isNearHome_pitcher\": %d\n", sp,
-        (home_baseman >= 0 && home_baseman < 2 * PLAYERS_IN_TEAM + JOKER_COUNT)
-            ? game->players[home_baseman].fielding.near_home
-            : -1
+        (home_baseman >= 0 && home_baseman < TOTAL_PLAYERS) ? game->players[home_baseman].fielding.near_home : -1
     );
     fprintf(f, "%s},\n", sp);
 
@@ -267,13 +266,14 @@ static void print_game_json(
     fprintf(f, "%s\"rng_seed\": %u,\n", sp, game->rng_seed);
 
     fprintf(f, "%s\"players\": [\n", sp);
-    int totalPlayers = 2 * PLAYERS_IN_TEAM + JOKER_COUNT; // 21
-    for (int i = 0; i < totalPlayers; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         const PlayerInfo* p = &game->players[i];
 
         fprintf(f, "%s  {\n", sp);
         fprintf(f, "%s    \"id\": %d,\n", sp, i);
-        fprintf(f, "%s    \"team\": %d,\n", sp, p->side);
+        fprintf(f, "%s    \"team\": %d,\n", sp, player_team(i));
+        fprintf(f, "%s    \"side\": %d,\n", sp, p->side);
+        fprintf(f, "%s    \"post\": %d,\n", sp, p->fielding.post);
         fprintf(f, "%s    \"baseId\": %d,\n", sp, p->batting.presence.base_id);
         fprintf(f, "%s    \"baseStr\": \"%s\",\n", sp, base_to_string(p->batting.presence.base_id));
         fprintf(f, "%s    \"state\": \"%s\",\n", sp, state_to_string(p->batting.presence.state));
@@ -284,24 +284,24 @@ static void print_game_json(
             game->players[i].path.arrived_at_base
         );
 
-        // Referee State - Only valid for batting team (indices 0-11)
-        // Assuming 0-11 are ALWAYS the batting team in the current frame
-        if (rules && i < PLAYERS_IN_TEAM + JOKER_COUNT) {
+        // Referee State - valid for the currently batting team (indexed by roster slot 0..11)
+        if (rules && player_is_batting(game, i)) {
+            const int slot = player_slot(i);
             fprintf(f, ",\n");
-            fprintf(f, "%s    \"ref_safetyBase\": %d,\n", sp, rules->referee.batting_players[i].current_safety_base);
+            fprintf(f, "%s    \"ref_safetyBase\": %d,\n", sp, rules->referee.batting_players[slot].current_safety_base);
             fprintf(
                 f, "%s    \"ref_safetyBaseStr\": \"%s\",\n", sp,
-                base_to_string(rules->referee.batting_players[i].current_safety_base)
+                base_to_string(rules->referee.batting_players[slot].current_safety_base)
             );
             fprintf(
-                f, "%s    \"ref_baseAtPitchStart\": %d,\n", sp, rules->referee.batting_players[i].base_at_pitch_start
+                f, "%s    \"ref_baseAtPitchStart\": %d,\n", sp, rules->referee.batting_players[slot].base_at_pitch_start
             );
-            fprintf(f, "%s    \"ref_status\": %d\n", sp, rules->referee.batting_players[i].status);
+            fprintf(f, "%s    \"ref_status\": %d\n", sp, rules->referee.batting_players[slot].status);
         } else {
             fprintf(f, "\n");
         }
 
-        fprintf(f, "%s  }%s\n", sp, (i < totalPlayers - 1) ? "," : "");
+        fprintf(f, "%s  }%s\n", sp, (i < TOTAL_PLAYERS - 1) ? "," : "");
     }
     fprintf(f, "%s]", sp);
 }
@@ -363,6 +363,56 @@ int state_validator_check(StateInfo* state)
     // Skip validation if the game is already paused (avoid redundant checks/dumps)
     if (state->paused) return 1;
 
+    // Invariant 0: 24-player team identity & defensive-post integrity.
+    if (game->batting_team != 0 && game->batting_team != 1) {
+        printf("\n[STATE ERROR] FATAL: match->batting_team out of range (%d)\n", game->batting_team);
+        return 0;
+    }
+    if (state->screen == SCREEN_GAME && game->batting_team != get_batting_team_index(&rules->scoreboard)) {
+        printf(
+            "\n[STATE ERROR] FATAL: match->batting_team (%d) disagrees with scoreboard batting team (%d)\n",
+            game->batting_team, get_batting_team_index(&rules->scoreboard)
+        );
+        return 0;
+    }
+    {
+        const int catch_team = (game->batting_team + 1) % 2;
+        const int bat_begin = team_player_begin(game->batting_team);
+        const int bat_end = team_player_end(game->batting_team);
+        const int catch_begin = team_player_begin(catch_team);
+        const int catch_end = team_player_end(catch_team);
+        for (int i = bat_begin; i < bat_end; i++) {
+            if (game->players[i].side != TEAM_BATTING || game->players[i].fielding.post != FIELDING_POST_BENCH) {
+                printf(
+                    "\n[STATE ERROR] FATAL: batting player %d has invalid side=%d or post=%d\n", i,
+                    (int)game->players[i].side, game->players[i].fielding.post
+                );
+                return 0;
+            }
+        }
+        int post_seen[PLAYERS_IN_TEAM] = {0};
+        for (int i = catch_begin; i < catch_end; i++) {
+            const int post = game->players[i].fielding.post;
+            if (game->players[i].side != TEAM_CATCHING) {
+                printf(
+                    "\n[STATE ERROR] FATAL: catching player %d has invalid side=%d\n", i, (int)game->players[i].side
+                );
+                return 0;
+            }
+            if (post != FIELDING_POST_BENCH) {
+                if (post < 0 || post >= PLAYERS_IN_TEAM) {
+                    printf("\n[STATE ERROR] FATAL: catching player %d has out-of-range post=%d\n", i, post);
+                    return 0;
+                }
+                if (post_seen[post]) {
+                    printf("\n[STATE ERROR] FATAL: duplicate defensive post %d on catching team\n", post);
+                    return 0;
+                }
+                post_seen[post] = 1;
+            }
+        }
+    }
+
     // Invariant 1: Unique Base Occupancy (Safe players)
     // Check baseControlIndex vs Player state
     for (int b = 0; b < BASE_COUNT; b++) {
@@ -423,9 +473,14 @@ int state_validator_check(StateInfo* state)
 
     // Invariant 2: Batter Consistency
     int activeBatterCount = 0;
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (game->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
             activeBatterCount++;
+
+            if (!player_is_batting(game, i)) {
+                printf("\n[STATE ERROR] FATAL: Player %d is AT_BAT but belongs to the catching team\n", i);
+                return 0;
+            }
 
             // Must be at home
             if (game->players[i].batting.presence.base_id != BASE_HOME) {
@@ -486,8 +541,9 @@ int state_validator_check(StateInfo* state)
         int unusedJokers = 0;
         int jokers[JOKER_COUNT];
         batting_team_jokers(&rules->scoreboard, jokers);
+        const int bat_base = team_player_begin(game->batting_team);
         for (int i = 0; i < JOKER_COUNT; i++) {
-            if (game->players[jokers[i]].batting.joker == JOKER_AVAILABLE) unusedJokers++;
+            if (game->players[bat_base + jokers[i]].batting.joker == JOKER_AVAILABLE) unusedJokers++;
         }
         if (unusedJokers > rules->half_inning.jokers_left) {
             printf(
@@ -500,7 +556,7 @@ int state_validator_check(StateInfo* state)
         }
     }
 
-    // Invariant 4: an open free-walk offer names a real player.
+    // Invariant 4: an open free-walk offer names a real player on the batting team.
     //
     // §26 gives the walk to the lead runner, so the offer and the player it belongs to are one fact
     // and must be set together. They were not: the offer was raised whenever the ball count reached
@@ -513,11 +569,10 @@ int state_validator_check(StateInfo* state)
     // Asserted here rather than defended at the read, because this is a resting state: it is true
     // between frames or it is not, and an assertion on it fires at the frame a future change breaks
     // the pairing rather than quietly papering over it.
-    if (game->offers.free_walk == 1 &&
-        (game->free_walk.runner < 0 || game->free_walk.runner >= PLAYERS_IN_TEAM + JOKER_COUNT)) {
+    if (game->offers.free_walk == 1 && !player_is_batting(game, game->free_walk.runner)) {
         printf(
             "\n[STATE ERROR] FATAL: a free walk is being offered, but free_walk.runner is %d — §26's walk "
-            "belongs to a player, so an offer that names nobody is not an offer\n",
+            "belongs to a batting player, so an offer that names nobody is not an offer\n",
             game->free_walk.runner
         );
         return 0;
@@ -595,18 +650,15 @@ int state_validator_check(StateInfo* state)
         }
     }
 
-    // Invariant 8: ball possession and controlled fielder index bounds, and a held ball cannot
-    // simultaneously be in pitch or throw flight.
-    const int fielder_min = PLAYERS_IN_TEAM + JOKER_COUNT;
-    const int fielder_max = 2 * PLAYERS_IN_TEAM + JOKER_COUNT;
-    if (game->ball.holder != -1 && (game->ball.holder < fielder_min || game->ball.holder >= fielder_max)) {
-        printf("\n[STATE ERROR] FATAL: ball.holder out of catching-fielder range (%d)\n", game->ball.holder);
+    // Invariant 8: ball possession and controlled fielder must name an active catching fielder
+    // (never a batter or bench joker), and a held ball cannot simultaneously be in pitch or throw flight.
+    if (game->ball.holder != -1 && !player_is_fielding(game, game->ball.holder)) {
+        printf("\n[STATE ERROR] FATAL: ball.holder is not an active fielder (%d)\n", game->ball.holder);
         return 0;
     }
-    if (game->catching.controlled_fielder != -1 &&
-        (game->catching.controlled_fielder < fielder_min || game->catching.controlled_fielder >= fielder_max)) {
+    if (game->catching.controlled_fielder != -1 && !player_is_fielding(game, game->catching.controlled_fielder)) {
         printf(
-            "\n[STATE ERROR] FATAL: catching.controlled_fielder out of catching-fielder range (%d)\n",
+            "\n[STATE ERROR] FATAL: catching.controlled_fielder is not an active fielder (%d)\n",
             game->catching.controlled_fielder
         );
         return 0;
@@ -661,12 +713,15 @@ int state_validator_check(StateInfo* state)
     }
     if (state->field_positions != NULL) {
         const ArenaGeometry* arena = &state->field_positions->arena;
-        for (int i = fielder_min; i < fielder_max; i++) {
+        const int catch_team = (game->batting_team + 1) % 2;
+        const int catch_begin = team_player_begin(catch_team);
+        const int catch_end = team_player_end(catch_team);
+        for (int i = catch_begin; i < catch_end; i++) {
             const Vector3D loc = game->players[i].body.location;
             if (!arena_point_inside(arena, loc.x, loc.z, FENCE_OFFSET - 0.05f)) {
                 printf(
-                    "\n[STATE ERROR] FATAL: fielder %d stepped outside arena perimeter (x=%.2f, z=%.2f)\n", i, loc.x,
-                    loc.z
+                    "\n[STATE ERROR] FATAL: catching player %d stepped outside arena perimeter (x=%.2f, z=%.2f)\n", i,
+                    loc.x, loc.z
                 );
                 return 0;
             }

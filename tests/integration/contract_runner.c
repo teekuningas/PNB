@@ -22,6 +22,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_player_view_preserves_phase_and_restart_boundaries);
     RUN_TEST(test_player_activity_facts_survive_same_tick_arrival);
     RUN_TEST(test_player_view_resets_before_batter_readiness);
+    RUN_TEST(test_player_view_uses_wears_glove_across_all_24_players);
     RUN_TEST(test_player_facing_preserves_planar_displacement);
     RUN_TEST(test_player_stops_preserve_distinct_facing_and_sync);
     RUN_TEST(test_player_reset_recipes_rebuild_home_geometry);
@@ -53,6 +54,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_return_gate_refuses_play_intents_and_skip_is_repeat_safe);
     RUN_TEST(test_human_action1_skips_active_return);
     RUN_TEST(test_return_targets_are_mutually_disjoint);
+    RUN_TEST(test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change);
 
     // End-of-inning run blocking contracts
     RUN_TEST(test_no_pending_runs_during_end_of_inning);
@@ -119,6 +121,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_throw_recovery_preserves_the_movement_boundary);
     RUN_TEST(test_throw_recovery_is_independent_of_animation);
     RUN_TEST(test_ai_baseman_throws_to_idle_cover_on_own_base);
+    RUN_TEST(test_throw_launch_speed_scales_with_thrower_power);
 
     printf("\n--- Fielder movement (the destination message and the engine mover) ---\n");
     RUN_TEST(test_move_target_sets_velocity_toward_the_point);
@@ -128,6 +131,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_duplicate_messages_in_one_frame_equal_one);
     RUN_TEST(test_move_target_refused_without_a_controlled_fielder);
     RUN_TEST(test_reset_recipes_leave_no_fielding_state);
+    RUN_TEST(test_fielder_run_speed_scales_with_attributes);
     RUN_TEST(test_seat_refuses_regular_when_order_spent);
     RUN_TEST(test_seat_refuses_a_spent_joker);
     RUN_TEST(test_seat_refuses_a_regular_out_of_turn);

@@ -12,6 +12,7 @@ int test_camera_glides_seamlessly_across_a_walked_return(void);
 int test_player_view_preserves_phase_and_restart_boundaries(void);
 int test_player_activity_facts_survive_same_tick_arrival(void);
 int test_player_view_resets_before_batter_readiness(void);
+int test_player_view_uses_wears_glove_across_all_24_players(void);
 int test_player_facing_preserves_planar_displacement(void);
 int test_player_stops_preserve_distinct_facing_and_sync(void);
 int test_player_reset_recipes_rebuild_home_geometry(void);
@@ -44,6 +45,7 @@ int test_contest_pair_return_walked_and_skipped_reach_identical_world(void);
 int test_return_gate_refuses_play_intents_and_skip_is_repeat_safe(void);
 int test_human_action1_skips_active_return(void);
 int test_return_targets_are_mutually_disjoint(void);
+int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void);
 
 // End-of-inning run blocking contract tests
 int test_no_pending_runs_during_end_of_inning(void);
@@ -102,6 +104,7 @@ int test_throw_target_then_power_engine_times_release(void);
 int test_throw_recovery_preserves_the_movement_boundary(void);
 int test_throw_recovery_is_independent_of_animation(void);
 int test_ai_baseman_throws_to_idle_cover_on_own_base(void);
+int test_throw_launch_speed_scales_with_thrower_power(void);
 
 // Fielder-movement contracts (the destination message and the engine mover)
 int test_move_target_sets_velocity_toward_the_point(void);
@@ -111,6 +114,7 @@ int test_restating_the_move_target_changes_nothing(void);
 int test_duplicate_messages_in_one_frame_equal_one(void);
 int test_move_target_refused_without_a_controlled_fielder(void);
 int test_reset_recipes_leave_no_fielding_state(void);
+int test_fielder_run_speed_scales_with_attributes(void);
 
 // §12 batter-offer contract — only a joker may be seated once the order has come round
 // §27/§12/§7 — who may take the bat, refused at the INGEST gate (tests/.../test_batter_selection.c)

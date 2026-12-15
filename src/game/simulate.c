@@ -33,7 +33,7 @@ void simulate(MatchSession* match, const FieldPositions* field_positions)
     player_location_orientation_and_targets(match, field_positions); // every body steps; arrivals happen
     base_runner_movements_on_base_arrivals(match); // answered the frame they happen
     update_ball_to_player(match); // the held ball follows its holder's new step
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         advance_throw_recovery(&match->players[i].fielding);
     }
     advance_ball_catch_delay(&match->ball);

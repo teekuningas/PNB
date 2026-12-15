@@ -15,6 +15,10 @@
 // without it a restated target makes the fielder oscillate (arrive, stop, be sent to the point it is
 // standing on, start), which on measurement was enough to drive the home-run contest into an
 // illegal state.
+// Running speed for a controlled fielder, scaled gently around RUN_SPEED by attributes.speed (1..5;
+// 0/unset yields RUN_SPEED so synthetic fixtures keep exact flat speed).
+float fielder_run_speed(const PlayerInfo* player);
+
 void update_controlled_fielder_movement(MatchSession* match);
 
 #endif /* FIELDER_MOVEMENT_H */

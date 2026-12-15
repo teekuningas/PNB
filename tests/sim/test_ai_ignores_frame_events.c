@@ -78,7 +78,7 @@ static void probe_controllers(SimGame* g, const SimWorldCapture* cap, GameEvents
                                         ? (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING_ROUTE,
                                                                  .started = PLAYER_ACTIVITY_WALKING_TO_TARGET}
                                         : (PlayerActivityEvents){0};
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         g->state->match->players[i].events = activity;
     }
 
@@ -99,7 +99,7 @@ static void probe_controllers(SimGame* g, const SimWorldCapture* cap, GameEvents
     // events is the input we varied on purpose, so it cannot take part in the comparison.
     // Everything else in MatchSession does.
     memset(&out->match.events, 0, sizeof(GameEvents));
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         out->wrote_an_event |= memcmp(&out->match.players[i].events, &activity, sizeof(activity)) != 0;
         out->match.players[i].events = (PlayerActivityEvents){0};
     }

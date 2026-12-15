@@ -7,13 +7,10 @@ int get_active_batter_index(const MatchSession* game)
 {
     if (!game) return -1;
 
-    // Indices 0 to 11 (PLAYERS_IN_TEAM + JOKER_COUNT) are always the current batting team.
-    // Indices 12 to 20 are the fielding team.
+    const int begin = team_player_begin(game->batting_team);
+    const int end = team_player_end(game->batting_team);
 
-    int limit = PLAYERS_IN_TEAM + JOKER_COUNT;
-
-    for (int i = 0; i < limit; i++) {
-        // We look for the player specifically marked as AT_BAT
+    for (int i = begin; i < end; i++) {
         if (game->players[i].batting.presence.state == PLAYER_STATE_AT_BAT) {
             return i;
         }
@@ -59,19 +56,22 @@ int team_is_ai(TeamControlMode control)
 int list_batter_candidates(const MatchSession* game, const Scoreboard* sb, const HalfInningState* his, int* out)
 {
     const int battingTeamIndex = get_batting_team_index(sb);
+    const int bat_base = team_player_begin(battingTeamIndex);
     const TeamInfo* team = &sb->teams[battingTeamIndex];
     const int inTurn = team->batter_order[team->batter_order_index];
     const int spent = his->last_batter.regular_order_spent;
     int count = 0;
 
-    if (batter_seat_verdict(inTurn, inTurn, spent, (int)game->players[inTurn].batting.joker) == SEAT_ALLOWED) {
+    if (batter_seat_verdict(inTurn, inTurn, spent, (int)game->players[bat_base + inTurn].batting.joker) ==
+        SEAT_ALLOWED) {
         out[count++] = inTurn;
     }
     int jokers[JOKER_COUNT];
     batting_team_jokers(sb, jokers);
     for (int i = 0; i < JOKER_COUNT; i++) {
         const int joker = jokers[i];
-        if (batter_seat_verdict(joker, inTurn, spent, (int)game->players[joker].batting.joker) == SEAT_ALLOWED) {
+        if (batter_seat_verdict(joker, inTurn, spent, (int)game->players[bat_base + joker].batting.joker) ==
+            SEAT_ALLOWED) {
             out[count++] = joker;
         }
     }

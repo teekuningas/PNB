@@ -71,14 +71,16 @@ bool player_is_safe_from_fly(PlayerUnitState state, BaseID current_base, BaseID 
     return state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT;
 }
 
-int count_active_batting_players(const PlayerInfo* players)
+int count_active_batting_players(const MatchSession* match)
 {
     int count = 0;
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    const int begin = team_player_begin(match->batting_team);
+    const int end = team_player_end(match->batting_team);
+    for (int i = begin; i < end; i++) {
         // Player is considered active on field if they have a valid base assignment.
         // This includes AT_BAT (Base 0), SAFE (Bases 1-3), RUNNING (between bases).
         // It excludes BASE_NONE (Out, Wounded/removed, Scored/removed).
-        if (players[i].batting.presence.base_id != BASE_NONE) {
+        if (match->players[i].batting.presence.base_id != BASE_NONE) {
             count++;
         }
     }

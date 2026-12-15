@@ -23,7 +23,8 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
     setup_batter_at_home(ctx, 1);
 
     // Move every other fielder far away so only the lukkari can catch the home-plate pop-up.
-    for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         if (i == pitcher) continue;
         m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -75.0f};
         m->players[i].body.home_location = m->players[i].body.location;
@@ -93,7 +94,8 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void)
     setup_batter_at_home(ctx, 1);
 
     // Move all other fielders away; place infielder 10 units from the lukkari (< 15u throw guard).
-    for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         if (i == pitcher || i == infielder) continue;
         m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -75.0f};
         m->players[i].body.home_location = m->players[i].body.location;
@@ -149,7 +151,8 @@ int test_koppi_followed_by_bounced_throw_still_wounds_runner(void)
 
     int outfielder = 16;
     Vector3D catchSpot = {0.0f, BALL_HEIGHT_WITH_PLAYER, -70.0f};
-    for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         if (i == outfielder) continue;
         m->players[i].body.location = (Vector3D){45.0f, BALL_HEIGHT_WITH_PLAYER, -85.0f};
         m->players[i].body.home_location = m->players[i].body.location;

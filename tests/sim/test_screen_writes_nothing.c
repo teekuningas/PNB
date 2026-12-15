@@ -53,7 +53,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
         poses[frame] = camera.pose;
         if (frame == 0) first_camera = camera;
         player_views[frame] = players;
-        noisy_players.players[frame % (PLAYERS_IN_TEAM * 2 + JOKER_COUNT)] =
+        noisy_players.players[frame % TOTAL_PLAYERS] =
             (PlayerAnimation){.model = PLAYER_ANIM_BAT_SWING_2, .frame_count = 1, .ticks_per_frame = 1};
         for (int extra = 0; extra < frame % 5; extra++) {
             player_view_after_tick(&noisy_players, &facts[frame]);

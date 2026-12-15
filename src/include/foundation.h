@@ -22,6 +22,9 @@ typedef enum {
 // counts
 #define JOKER_COUNT 3
 #define PLAYERS_IN_TEAM 9
+#define ROSTER_SIZE (PLAYERS_IN_TEAM + JOKER_COUNT)
+#define TOTAL_PLAYERS (2 * ROSTER_SIZE)
+#define FIELDING_POST_BENCH (-1)
 #define RANKED_FIELDERS_COUNT 5
 #define CHANGE_PLAYER_COUNT 3
 #define BASE_COUNT 4

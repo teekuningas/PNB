@@ -28,7 +28,8 @@ int test_run_of_honor(void)
     // CRITICAL: Move pitcher/fielders away BEFORE initialization so the batter can circle to 3rd
     move_pitcher_away(ctx);
     Vector3D farAway = {120.0f, 0.0f, -120.0f};
-    for (int f = 12; f < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; f++) {
+    for (int f = 0; f < TOTAL_PLAYERS; f++) {
+        if (!player_is_fielding(ctx->state->match, f)) continue;
         ctx->state->match->players[f].body.location = farAway;
         ctx->state->match->players[f].body.home_location = farAway;
     }

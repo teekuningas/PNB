@@ -92,6 +92,17 @@ static void begin_throw_windup(MatchSession* match, const FieldPositions* fieldP
     match->catching_action = (CatchingAction){.kind = CATCHING_ACTION_THROWING, .timer = 0, .as.throw = windup};
 }
 
+// Gentle throwing-arm athleticism centered on 1.0 at attributes.power == 3 (±4% across 1..5).
+// Unset power (<= 0) yields 1.0 so synthetic fixtures keep exact baseline launch speeds.
+static float thrower_arm_scale(const PlayerInfo* player)
+{
+    int attr = player->attributes.power;
+    if (attr <= 0) return 1.0f;
+    if (attr < 1) attr = 1;
+    if (attr > 5) attr = 5;
+    return 1.0f + 0.02f * (float)(attr - 3);
+}
+
 // Launch the ball toward the latched base with the DECLARED power — a trusted value (the AI's strategy, or
 // the human's charge-widget sample), never a live meter or the engine clock. The action resolves here: the
 // record is zeroed, which is the engine's "this one is done".
@@ -113,10 +124,8 @@ static void throw_release(MatchSession* match)
     float dx = windup.direction.x / windup.distance;
     float dz = windup.direction.z / windup.distance;
     float dy = 0.06f;
-    Vector3D velocity = {
-        dx * power * THROW_POWER_CONSTANT, dy + windup.distance * THROW_DISTANCE_CONSTANT,
-        dz * power * THROW_POWER_CONSTANT
-    };
+    const float speed = power * THROW_POWER_CONSTANT * thrower_arm_scale(&match->players[match->ball.holder]);
+    Vector3D velocity = {dx * speed, dy + windup.distance * THROW_DISTANCE_CONSTANT, dz * speed};
     // The flight is a throw to that base, which keeps the baseman there from wandering out to meet it,
     // and released_by prevents the thrower from catching it right out of his own hand.
     launch_thrown_ball(&(match->ball), velocity, match->ball.holder, windup.target);

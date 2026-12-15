@@ -9,10 +9,22 @@
     fielder_movement.c — the controlled fielder's walk.
 
     One engine behaviour, one destination. Every producer — human, AI, scripted, one day a peer —
-    declares a point and this walks the fielder to it at RUN_SPEED, orienting along the path and
-    handing a carried ball the same velocity. The producer never says "start", "stop", "north" or
-    "now": it says where, and re-saying where is a no-op.
+    declares a point and this walks the fielder to it at fielder_run_speed(player), orienting along
+    the path and handing a carried ball the same velocity. The producer never says "start", "stop",
+    "north" or "now": it says where, and re-saying where is a no-op.
 */
+
+// Gentle athleticism centered on RUN_SPEED at attributes.speed == 3 (±4% across 1..5), keeping
+// controlled fielders strictly slower than base runners (0.14..0.17). Unset speed (<= 0) yields
+// exact RUN_SPEED for synthetic test fixtures.
+float fielder_run_speed(const PlayerInfo* player)
+{
+    int attr = player->attributes.speed;
+    if (attr <= 0) return RUN_SPEED;
+    if (attr < 1) attr = 1;
+    if (attr > 5) attr = 5;
+    return RUN_SPEED * (1.0f + 0.02f * (float)(attr - 3));
+}
 
 // Whether the engine may move the controlled fielder's feet at all this tick.
 //
@@ -82,7 +94,8 @@ void update_controlled_fielder_movement(MatchSession* match)
     player->body.orientation.x = dx;
     player->body.orientation.z = dz;
 
-    vec3_set_xz(&player->body.velocity, dx * RUN_SPEED / norm, dz * RUN_SPEED / norm);
+    const float speed = fielder_run_speed(player);
+    vec3_set_xz(&player->body.velocity, dx * speed / norm, dz * speed / norm);
     // Only a raised needs_move_update hands the carrier's velocity to the ball it is holding.
     match->ball.needs_move_update = 1;
 

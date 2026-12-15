@@ -148,13 +148,12 @@ RenderTexture player_renderer_get_team_texture(
 }
 
 static RenderTexture
-select_player_texture(const Scoreboard* scoreboard, const TeamData* teams, int num_teams, int side, int joker)
+select_player_texture(const Scoreboard* scoreboard, const TeamData* teams, int num_teams, int player_id, int is_joker)
 {
-    int batting_team = get_batting_team_index(scoreboard);
-    int actual_team = (side + batting_team) % 2;
+    int actual_team = player_team(player_id);
     int team0_idx = scoreboard->teams[0].value - 1;
     int team1_idx = scoreboard->teams[1].value - 1;
-    return player_renderer_get_team_texture(teams, num_teams, team0_idx, team1_idx, actual_team, joker != 0);
+    return player_renderer_get_team_texture(teams, num_teams, team0_idx, team1_idx, actual_team, is_joker != 0);
 }
 
 static RenderMesh build_ground_annulus_mesh(float r_in, float r_out)
@@ -357,11 +356,11 @@ void draw_player_renderer(
     const PlayerView* players, double alpha
 )
 {
-    const int player_count = PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM;
+    const int player_count = TOTAL_PLAYERS;
     const PlayerInfo* player_info = match->players;
     const Mat4 player_scale = mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE);
-    Mat4 models[PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM];
-    RenderMesh meshes[PLAYERS_IN_TEAM + JOKER_COUNT + PLAYERS_IN_TEAM];
+    Mat4 models[TOTAL_PLAYERS];
+    RenderMesh meshes[TOTAL_PLAYERS];
 
     // Pass 1: all lit player bodies (keeps lit shading and depth-write state steady).
     for (int i = 0; i < player_count; i++) {
@@ -376,7 +375,7 @@ void draw_player_renderer(
         models[i] = mat4_mul(mat4_mul(mat4_translate(x, y, z), player_scale), mat4_rotate_y(angle + 90.0f));
         meshes[i] = select_player_mesh(match, &players->players[i]);
         RenderTexture tex =
-            select_player_texture(scoreboard, teams, num_teams, player_info[i].side, player_info[i].batting.joker);
+            select_player_texture(scoreboard, teams, num_teams, i, player_info[i].batting.joker != JOKER_REGULAR);
         render_draw_mesh(meshes[i], tex, models[i], RENDER_SHADING_LIT);
     }
 

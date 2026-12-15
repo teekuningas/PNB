@@ -20,10 +20,64 @@ int test_get_active_batter_index(void)
     game.players[PLAYERS_IN_TEAM + JOKER_COUNT - 1].batting.presence.state = PLAYER_STATE_AT_BAT;
     ASSERT_EQ(PLAYERS_IN_TEAM + JOKER_COUNT - 1, get_active_batter_index(&game), "Returns index for last valid player");
 
-    // Fielders (index >= limit) should not be considered
-    game.players[PLAYERS_IN_TEAM + JOKER_COUNT - 1].batting.presence.state = PLAYER_STATE_IDLE;
-    game.players[PLAYERS_IN_TEAM + JOKER_COUNT].batting.presence.state = PLAYER_STATE_AT_BAT;
+    // Fielders (Team 1 when Team 0 bats) should not be considered
+    game.players[ROSTER_SIZE - 1].batting.presence.state = PLAYER_STATE_IDLE;
+    game.players[ROSTER_SIZE].batting.presence.state = PLAYER_STATE_AT_BAT;
     ASSERT_EQ(-1, get_active_batter_index(&game), "Fielding players are ignored even if incorrectly marked");
+
+    // Team 1 batting: returns permanent PlayerId in [12, 23] and ignores Team 0
+    game.batting_team = 1;
+    ASSERT_EQ(ROSTER_SIZE, get_active_batter_index(&game), "Team 1 AT_BAT player returns permanent PlayerId 12");
+    game.players[ROSTER_SIZE].batting.presence.state = PLAYER_STATE_IDLE;
+    game.players[2].batting.presence.state = PLAYER_STATE_AT_BAT;
+    ASSERT_EQ(-1, get_active_batter_index(&game), "Team 0 ignored while Team 1 is batting");
+
+    return TEST_PASSED;
+}
+
+int test_player_identity_helpers(void)
+{
+    MatchSession game;
+    memset(&game, 0, sizeof(MatchSession));
+    game.batting_team = 0;
+
+    ASSERT_EQ(0, team_player_begin(0), "Team 0 begins at 0");
+    ASSERT_EQ(ROSTER_SIZE, team_player_end(0), "Team 0 ends at 12");
+    ASSERT_EQ(ROSTER_SIZE, team_player_begin(1), "Team 1 begins at 12");
+    ASSERT_EQ(TOTAL_PLAYERS, team_player_end(1), "Team 1 ends at 24");
+    ASSERT_EQ(17, team_player_id(1, 5), "team_player_id maps (1,5) -> 17");
+    ASSERT_EQ(0, player_team(11), "player 11 belongs to Team 0");
+    ASSERT_EQ(1, player_team(12), "player 12 belongs to Team 1");
+    ASSERT_EQ(5, player_slot(17), "player 17 has roster slot 5");
+
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (i < ROSTER_SIZE) {
+            game.players[i].side = TEAM_BATTING;
+            game.players[i].fielding.post = FIELDING_POST_BENCH;
+        } else if (i < ROSTER_SIZE + PLAYERS_IN_TEAM) {
+            game.players[i].side = TEAM_CATCHING;
+            game.players[i].fielding.post = i - ROSTER_SIZE;
+        } else {
+            game.players[i].side = TEAM_CATCHING;
+            game.players[i].fielding.post = FIELDING_POST_BENCH;
+        }
+    }
+
+    ASSERT_EQ(1, player_is_batting(&game, 0), "Team 0 player is batting when batting_team == 0");
+    ASSERT_EQ(0, player_is_fielding(&game, 0), "batting player is not fielding");
+    ASSERT_EQ(0, player_is_bench_joker(&game, 0), "batting player is not a bench joker");
+
+    ASSERT_EQ(0, player_is_batting(&game, 12), "Team 1 active fielder is not batting");
+    ASSERT_EQ(1, player_is_fielding(&game, 12), "Team 1 post 0 is fielding");
+    ASSERT_EQ(0, player_is_bench_joker(&game, 12), "active fielder is not a bench joker");
+
+    ASSERT_EQ(0, player_is_batting(&game, 21), "Team 1 bench joker is not batting");
+    ASSERT_EQ(0, player_is_fielding(&game, 21), "Team 1 bench joker is not fielding");
+    ASSERT_EQ(1, player_is_bench_joker(&game, 21), "Team 1 catching player with post -1 is bench joker");
+
+    ASSERT_EQ(0, player_is_batting(&game, -1), "out-of-range -1 is not batting");
+    ASSERT_EQ(0, player_is_fielding(&game, TOTAL_PLAYERS), "out-of-range TOTAL_PLAYERS is not fielding");
+    ASSERT_EQ(0, player_is_bench_joker(&game, -1), "out-of-range -1 is not bench joker");
 
     return TEST_PASSED;
 }

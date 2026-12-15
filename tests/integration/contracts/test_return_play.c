@@ -157,11 +157,11 @@ int test_side_change_return_walked_and_skipped_reach_identical_world(void)
 
     clone_world(walked, skipped);
 
-    // Walk to completion; capture arriving positions right before the swap commits.
-    Vector3D pre_swap_loc[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
+    // Walk to completion; capture arriving positions of all 24 persistent players right before the swap commits.
+    Vector3D pre_swap_loc[TOTAL_PLAYERS];
     int captured_pre_swap = 0;
     for (int t = 0; t < 1000 && r->referee.end_of_inning_state != END_INNING_STATE_NONE; t++) {
-        for (int i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
             pre_swap_loc[i] = m->players[i].body.location;
         }
         captured_pre_swap = 1;
@@ -173,23 +173,14 @@ int test_side_change_return_walked_and_skipped_reach_identical_world(void)
     ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "return_play cleared after side change");
     ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "walked side change is seamless");
 
-    // Verify seamless crossing: every departing regular reached its exact post-swap defensive post,
-    // and every departing fielder reached its exact post-swap incoming kaari slot (zero teleport).
-    const int new_bat_team = get_batting_team_index(&r->scoreboard);
-    const int old_bat_team = (new_bat_team + 1) % 2;
-    for (int r_idx = 0; r_idx < PLAYERS_IN_TEAM; r_idx++) {
-        int old_reg = r->scoreboard.teams[old_bat_team].batter_order[r_idx];
-        Vector3D new_post = m->players[PLAYERS_IN_TEAM + JOKER_COUNT + r_idx].body.location;
+    // Verify seamless 24-body continuity: every single player 0..23 (9 new fielders, 3 new bench jokers,
+    // 9 incoming regulars, and 3 incoming bench jokers walking onto kaari wings) arrived at their OWN exact
+    // post-swap coordinate before reset_for_new_half_inning ran (zero cross-index pop or teleport).
+    ASSERT_EQ(get_batting_team_index(&r->scoreboard), m->batting_team, "batting_team flipped in place");
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         ASSERT(
-            vec3_distance_xz(&pre_swap_loc[old_reg], &new_post) < 0.35f,
-            "departing regular arrived at its exact defensive post before swap"
-        );
-
-        int new_reg = r->scoreboard.teams[new_bat_team].batter_order[r_idx];
-        Vector3D new_kaari = m->players[new_reg].body.location;
-        ASSERT(
-            vec3_distance_xz(&pre_swap_loc[PLAYERS_IN_TEAM + JOKER_COUNT + r_idx], &new_kaari) < 0.35f,
-            "departing fielder arrived at its exact incoming kaari spot before swap"
+            vec3_distance_xz(&pre_swap_loc[i], &m->players[i].body.location) < 0.35f,
+            "every persistent player 0..23 arrived at its exact own post-swap coordinate"
         );
     }
 
@@ -412,16 +403,14 @@ static int assert_all_return_targets_disjoint(const ScenarioContext* ctx, const 
 {
     const ReturnPlayState* rp = &ctx->state->match->return_play;
     const FieldPositions* field = ctx->state->field_positions;
-    const int total = 2 * PLAYERS_IN_TEAM + JOKER_COUNT;
-    const int batting_end = PLAYERS_IN_TEAM + JOKER_COUNT;
 
     ASSERT(rp->kind != RETURN_NONE, label);
-    for (int i = 0; i < total; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         const Vector3D p = rp->target_location[i];
         ASSERT(arena_point_inside(&field->arena, p.x, p.z, FENCE_OFFSET), label);
-        for (int j = i + 1; j < total; j++) {
+        for (int j = i + 1; j < TOTAL_PLAYERS; j++) {
             const float d = vec3_distance_xz(&p, &rp->target_location[j]);
-            const int same_team = ((i < batting_end) == (j < batting_end));
+            const int same_team = (player_team(i) == player_team(j));
             const float min_sep = same_team ? 1.35f : 0.45f;
             ASSERT(d >= min_sep, label);
         }
@@ -431,7 +420,7 @@ static int assert_all_return_targets_disjoint(const ScenarioContext* ctx, const 
 
 /**
  * CONTRACT: Across every dead-ball return kind (loaded-base foul, contest pair, normal & contest
- * side-change crossing, and period-break bench exit), all 21 players receive mutually disjoint
+ * side-change crossing, and period-break bench exit), all 24 players receive mutually disjoint
  * target slots strictly inside ArenaGeometry (same-team >= 1.35 u, cross-team >= 0.45 u).
  */
 int test_return_targets_are_mutually_disjoint(void)
@@ -534,5 +523,116 @@ int test_return_targets_are_mutually_disjoint(void)
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+/**
+ * CONTRACT: All 24 players persist across side changes with their own permanent PlayerId and
+ * roster attributes. During defense, the catching team's 3 jokers rest on their dugout bench
+ * (post == FIELDING_POST_BENCH) and walk directly onto the kaari outer wings on side change, while
+ * the departing batting team's 3 jokers walk onto their own bench.
+ */
+int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* fp = ctx->state->field_positions;
+
+    // Give every player on both teams distinct roster attributes so identity persistence is observable.
+    for (int club = 0; club < 2; club++) {
+        for (int s = 0; s < ROSTER_SIZE; s++) {
+            ctx->state->match_rosters[club].players[s].speed = 1 + (s + club) % 5;
+            ctx->state->match_rosters[club].players[s].power = 1 + (s * 2 + club) % 5;
+        }
+    }
+    r->scoreboard.teams[0].value = 1;
+    r->scoreboard.teams[1].value = 2;
+    r->scoreboard.period = 0;
+    r->scoreboard.inning = 0;
+    r->scoreboard.half_innings_in_period = 4;
+
+    reset_for_new_half_inning(m, fp, ctx->state->match_rosters, r);
+    ASSERT_EQ(0, m->batting_team, "Team 0 starts batting");
+
+    // Verify all 3 Team 1 jokers (21..23) rest on away_bench with post == FIELDING_POST_BENCH
+    // and carry Team 1's actual roster attributes.
+    for (int j = 0; j < JOKER_COUNT; j++) {
+        const int pid = team_player_id(1, PLAYERS_IN_TEAM + j);
+        const Vector3D expected_bench = reset_bench_slot_location(fp->away_bench, j, JOKER_COUNT);
+        ASSERT_EQ(1, player_is_bench_joker(m, pid), "catching team joker is marked as bench joker");
+        ASSERT_EQ(0, player_is_fielding(m, pid), "bench joker is not an active fielder");
+        ASSERT_FLOAT_EQ(expected_bench.x, m->players[pid].body.location.x, 1e-4f, "bench joker rests at away_bench x");
+        ASSERT_FLOAT_EQ(expected_bench.z, m->players[pid].body.location.z, 1e-4f, "bench joker rests at away_bench z");
+        ASSERT_EQ(
+            ctx->state->match_rosters[1].players[PLAYERS_IN_TEAM + j].speed, m->players[pid].attributes.speed,
+            "bench joker carries own roster speed before batting"
+        );
+    }
+
+    // Trigger side change (Team 0 -> Team 1 batting) and walk the return to completion.
+    r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
+    return_play_begin_if_needed(m, fp, r);
+    ASSERT_EQ(RETURN_SIDE_CHANGE, (int)m->return_play.kind, "side-change return started");
+
+    // Verify Team 1's bench jokers are routed from away_bench to kaari wings, and Team 0's jokers to home_bench.
+    for (int j = 0; j < JOKER_COUNT; j++) {
+        const int incoming_joker = team_player_id(1, PLAYERS_IN_TEAM + j);
+        const Vector3D kaari_wing = m->return_play.target_location[incoming_joker];
+        const float dx = kaari_wing.x - fp->pitch_plate.x;
+        const float dz = kaari_wing.z - fp->pitch_plate.z;
+        const float radius = sqrtf(dx * dx + dz * dz);
+        ASSERT(radius >= HOME_RADIUS - 0.5f && radius <= HOME_RADIUS * 1.4f, "bench joker walks onto kaari wing");
+
+        const int outgoing_joker = team_player_id(0, PLAYERS_IN_TEAM + j);
+        const Vector3D home_spot = reset_bench_slot_location(fp->home_bench, j, JOKER_COUNT);
+        ASSERT_FLOAT_EQ(
+            home_spot.x, m->return_play.target_location[outgoing_joker].x, 1e-4f,
+            "outgoing Team 0 joker walks to home_bench x"
+        );
+        ASSERT_FLOAT_EQ(
+            home_spot.z, m->return_play.target_location[outgoing_joker].z, 1e-4f,
+            "outgoing Team 0 joker walks to home_bench z"
+        );
+    }
+
+    int finished = 0;
+    for (int t = 0; t < 1100; t++) {
+        return_play_step(m, fp);
+        if (m->return_play.finished) {
+            finished = 1;
+            break;
+        }
+    }
+    ASSERT_EQ(1, finished, "24-player side-change return completes cleanly");
+
+    // Advance scoreboard to Team 1 batting and complete the half-inning reset.
+    r->scoreboard.inning = 1;
+    reset_for_new_half_inning(m, fp, ctx->state->match_rosters, r);
+    ASSERT_EQ(1, m->batting_team, "Team 1 now bats");
+
+    // All 24 players kept their exact permanent PlayerId and roster attributes across the swap.
+    for (int team = 0; team < 2; team++) {
+        for (int s = 0; s < ROSTER_SIZE; s++) {
+            const int pid = team_player_id(team, s);
+            ASSERT_EQ(
+                ctx->state->match_rosters[team].players[s].speed, m->players[pid].attributes.speed,
+                "permanent PlayerId retains roster speed across side change"
+            );
+            ASSERT_EQ(
+                ctx->state->match_rosters[team].players[s].power, m->players[pid].attributes.power,
+                "permanent PlayerId retains roster power across side change"
+            );
+        }
+    }
+    for (int j = 0; j < JOKER_COUNT; j++) {
+        const int t0_joker = team_player_id(0, PLAYERS_IN_TEAM + j);
+        const int t1_joker = team_player_id(1, PLAYERS_IN_TEAM + j);
+        ASSERT_EQ(1, player_is_bench_joker(m, t0_joker), "Team 0 jokers now rest on home_bench");
+        ASSERT_EQ(1, player_is_batting(m, t1_joker), "Team 1 jokers are now active batting jokers");
+        ASSERT_EQ(JOKER_AVAILABLE, (int)m->players[t1_joker].batting.joker, "Team 1 jokers are available to bat");
+    }
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

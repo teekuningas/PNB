@@ -215,8 +215,8 @@ static void hud_observe_match_stats(HudState* hud, const MatchSession* match, co
     }
 
     int active_batter = get_active_batter_index(match);
-    if (active_batter >= 0 && active_batter < PLAYERS_IN_TEAM + JOKER_COUNT) {
-        obs->last_batter_roster = batting_slot_to_roster(sb, bat_team, active_batter);
+    if (active_batter >= 0) {
+        obs->last_batter_roster = batting_slot_to_roster(sb, bat_team, player_slot(active_batter));
     }
 
     int runs_delta = sb->teams[bat_team].runs - obs->prev_runs;
@@ -299,7 +299,9 @@ void update_game_screen(
         const GameEventType announced = stateInfo->announcement;
         const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
         int scoring_threat = 0;
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        const int bat_begin = team_player_begin(stateInfo->match->batting_team);
+        const int bat_end = team_player_end(stateInfo->match->batting_team);
+        for (int i = bat_begin; i < bat_end; i++) {
             const BattingPresence* p = &stateInfo->match->players[i].batting.presence;
             if (p->base_id == BASE_THIRD && (p->state == PLAYER_STATE_ON_BASE || p->state == PLAYER_STATE_RUNNING ||
                                              p->state == PLAYER_STATE_LEADING)) {
@@ -534,10 +536,12 @@ HudFigures hud_figures(const SceneView* scene)
         int cursor = scene->input->batter_widget.highlight;
         if (count > 0) f.batter_index = candidates[(cursor >= 0 && cursor < count) ? cursor : 0];
     } else {
-        f.batter_index = get_active_batter_index(scene->match);
+        int active = get_active_batter_index(scene->match);
+        f.batter_index = (active >= 0) ? player_slot(active) : -1;
     }
     if (f.batter_index >= 0) {
-        f.batter_is_joker = (scene->match->players[f.batter_index].batting.joker != JOKER_REGULAR);
+        const int pid = team_player_id(batting_team_index, f.batter_index);
+        f.batter_is_joker = (scene->match->players[pid].batting.joker != JOKER_REGULAR);
         f.batter_number = f.batter_is_joker ? 0 : batting_order_number(batting_team, f.batter_index);
     }
     return f;
@@ -673,8 +677,9 @@ static void format_hud_batter_labels(
         snprintf(name_out, name_size, "%s", batter_name);
     }
 
-    if (out_speed) *out_speed = scene->match->players[index].attributes.speed;
-    if (out_power) *out_power = scene->match->players[index].attributes.power;
+    const int pid = team_player_id(batting_team_index, index);
+    if (out_speed) *out_speed = scene->match->players[pid].attributes.speed;
+    if (out_power) *out_power = scene->match->players[pid].attributes.power;
 }
 
 static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figures, float top_y, int compact)
@@ -1209,7 +1214,9 @@ static void draw_hud_base_diamond(const SceneView* scene, UiRect card, int compa
     ui_player_identity_rgba(bat_ctrl, runner_col);
     const float dot_r = compact ? 10.5f : 7.8f;
 
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    const int bat_begin = team_player_begin(scene->match->batting_team);
+    const int bat_end = team_player_end(scene->match->batting_team);
+    for (int i = bat_begin; i < bat_end; i++) {
         BaseID bid = scene->match->players[i].batting.presence.base_id;
         if (bid == BASE_NONE) continue;
 

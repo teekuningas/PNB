@@ -82,20 +82,27 @@ int test_player_is_safe_from_fly(void)
 
 int test_count_active_batting_players(void)
 {
-    PlayerInfo players[PLAYERS_IN_TEAM + JOKER_COUNT];
-    memset(players, 0, sizeof(players));
+    MatchSession match;
+    memset(&match, 0, sizeof(match));
+    match.batting_team = 0;
 
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        players[i].batting.presence.base_id = BASE_NONE; // All inactive
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        match.players[i].batting.presence.base_id = BASE_NONE; // All inactive
     }
 
-    ASSERT_EQ(0, count_active_batting_players(players), "0 active players");
+    ASSERT_EQ(0, count_active_batting_players(&match), "0 active players");
 
-    players[0].batting.presence.base_id = BASE_HOME; // At bat
-    players[2].batting.presence.base_id = BASE_FIRST; // Safe
-    players[4].batting.presence.base_id = BASE_SECOND; // Running
+    match.players[0].batting.presence.base_id = BASE_HOME; // At bat
+    match.players[2].batting.presence.base_id = BASE_FIRST; // Safe
+    match.players[4].batting.presence.base_id = BASE_SECOND; // Running
 
-    ASSERT_EQ(3, count_active_batting_players(players), "3 active players");
+    ASSERT_EQ(3, count_active_batting_players(&match), "3 active players");
+
+    // Switching batting_team to Team 1 counts Team 1's slots (12..23), ignoring Team 0.
+    match.batting_team = 1;
+    ASSERT_EQ(0, count_active_batting_players(&match), "Team 1 has 0 active players");
+    match.players[team_player_id(1, 3)].batting.presence.base_id = BASE_THIRD;
+    ASSERT_EQ(1, count_active_batting_players(&match), "Team 1 has 1 active player");
 
     return TEST_PASSED;
 }

@@ -136,7 +136,8 @@ static void project(const StateInfo* st, const PlayerView* players)
     const MatchSession* m = st->match;
     const GameRulesState* r = st->rules;
 
-    for (int i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    put(0, "bt=%d;", m->batting_team);
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         const PlayerInfo* p = &m->players[i];
         put(0, "[%d]", i);
         V(0, p->body.location);
@@ -147,15 +148,12 @@ static void project(const StateInfo* st, const PlayerView* players)
         put(0, "c%d,%d,%d,%d,%d,%d,%d,%d,%d;", p->side, p->motion.moving, p->motion.running, p->motion.following_target,
             p->motion.sync_previous_location, (int)players->players[i].model, players->players[i].frame_tick,
             players->players[i].frame_count, players->players[i].ticks_per_frame);
-        // Keep the never-used position slot zero; recovery retains its historical active/not-active slot.
-        put(0, "f%d,%d,%d,%d,%d,%d;", 0, p->fielding.near_home, (int)p->fielding.replacement,
+        put(0, "f%d,%d,%d,%d,%d,%d;", p->fielding.post, p->fielding.near_home, (int)p->fielding.replacement,
             (int)p->fielding.replacement_base, p->fielding.busy_catching, p->fielding.throw_recovery_ticks != 0);
-        // The display number left the World (the HUD derives it); its slot stays, printed as zero.
-        put(0, "b%d,%d,%d,%d,%d,%d;", p->attributes.speed, p->attributes.power, 0, (int)p->batting.joker,
+        put(0, "b%d,%d,%d,%d,%d;", p->attributes.speed, p->attributes.power, (int)p->batting.joker,
             (int)p->batting.presence.state, (int)p->batting.presence.base_id);
         const PlayerPathState* path = &p->path;
-        // The removed write-only guard occupied the final historical zero slot.
-        put(0, "r%d,%d,%d,%d;", path->arrived_at_base, path->waypoint, path->going_forward, 0);
+        put(0, "r%d,%d,%d;", path->arrived_at_base, path->waypoint, path->going_forward);
     }
 
     const BallInfo* b = &m->ball;
@@ -171,8 +169,8 @@ static void project(const StateInfo* st, const PlayerView* players)
     int jokers[JOKER_COUNT];
     batting_team_jokers(&r->scoreboard, jokers);
     for (int i = 0; i < JOKER_COUNT; i++) put(2, "j%d,", jokers[i]);
-    put(2, "has=%d last=%d ctl=%d chg=%d", m->ball.holder, m->ball.released_by,
-        m->catching.controlled_fielder, m->catching.ranking_cursor);
+    put(2, "has=%d last=%d ctl=%d chg=%d", m->ball.holder, m->ball.released_by, m->catching.controlled_fielder,
+        m->catching.ranking_cursor);
 
     put(3, "air=%d ", m->ball.pitch_in_flight);
     for (int i = 0; i < BASE_COUNT; i++) put(3, "w%d,", m->runner_commitments.armed[i]);
@@ -211,8 +209,8 @@ static void project(const StateInfo* st, const PlayerView* players)
     project_widget("pw", &c->pitch_widget.meter);
     project_widget("tw", &c->throw_widget.meter);
     put(9, "twp=%d,%a;", c->throw_widget.power_committed, (double)c->throw_widget.power);
-    put(9, "mv=%d,%d,%d,%d;", c->move_widget.held, c->move_widget.control_index, c->move_widget.declared,
-        c->move_widget.frames_since_declared);
+    put(9, "mv=%d,%d,%d,%d;", c->move_widget.held, c->move_widget.control_index,
+        c->move_widget.declared, c->move_widget.frames_since_declared);
     V(9, c->move_widget.point);
     put(9, "bs=%d,%d;", c->batter_widget.highlight, c->batter_widget.selected);
     project_widget("sw", &c->swing_widget.meter);

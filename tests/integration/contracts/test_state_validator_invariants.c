@@ -280,5 +280,50 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ASSERT_EQ(0, bad_balls, "negative balls must be rejected");
     }
 
+    // 14. Invariant 0 & 24-player bench-joker boundaries: batting_team parity, unique defensive
+    //     posts 0..8, and bench jokers cannot hold the ball or be controlled_fielder.
+    {
+        ScenarioContext* ctx = make_valid_resting_scenario();
+        ctx->state->screen = SCREEN_GAME;
+
+        ctx->state->match->batting_team = 2;
+        int bad_bat_team = state_validator_check(ctx->state);
+        ctx->state->match->batting_team = 0;
+
+        ctx->state->rules->scoreboard.inning = 1; // scoreboard says Team 1, world says Team 0
+        int mismatch_bat_team = state_validator_check(ctx->state);
+        ctx->state->rules->scoreboard.inning = 0;
+
+        ctx->state->match->players[0].fielding.post = 0; // batting player assigned a fielding post
+        int batter_with_post = state_validator_check(ctx->state);
+        ctx->state->match->players[0].fielding.post = FIELDING_POST_BENCH;
+
+        ctx->state->match->players[13].fielding.post = 0; // duplicate post 0 (missing post 1)
+        int dup_post = state_validator_check(ctx->state);
+        ctx->state->match->players[13].fielding.post = 1;
+
+        ctx->state->match->ball.holder = 21; // Team 1 bench joker holding ball
+        int bench_holder = state_validator_check(ctx->state);
+        ctx->state->match->ball.holder = 12;
+
+        ctx->state->match->catching.controlled_fielder = 21; // Team 1 bench joker controlled
+        int bench_ctrl = state_validator_check(ctx->state);
+        ctx->state->match->catching.controlled_fielder = 12;
+
+        ctx->state->match->players[21].body.location =
+            (Vector3D){ARENA_RIGHT_WALL_X + 2.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f};
+        int escaped_bench_joker = state_validator_check(ctx->state);
+
+        state_validator_set_active(0);
+        cleanup_scenario(ctx);
+        ASSERT_EQ(0, bad_bat_team, "out-of-range batting_team must be rejected");
+        ASSERT_EQ(0, mismatch_bat_team, "batting_team mismatch with scoreboard in SCREEN_GAME must be rejected");
+        ASSERT_EQ(0, batter_with_post, "batting player with active fielding.post must be rejected");
+        ASSERT_EQ(0, dup_post, "duplicate active fielding.post must be rejected");
+        ASSERT_EQ(0, bench_holder, "bench joker as ball.holder must be rejected");
+        ASSERT_EQ(0, bench_ctrl, "bench joker as controlled_fielder must be rejected");
+        ASSERT_EQ(0, escaped_bench_joker, "bench joker outside arena perimeter must be rejected");
+    }
+
     return TEST_PASSED;
 }

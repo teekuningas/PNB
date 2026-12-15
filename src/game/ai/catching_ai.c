@@ -38,10 +38,14 @@ static void update_ai_pitching(
         match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
         aiController->batter_ready_timer > AI_PITCH_DELAY) {
 
-        int i;
+        const int catch_team = (match->batting_team + 1) % 2;
+        const int catch_begin = team_player_begin(catch_team);
+        const int catch_end = team_player_end(catch_team);
         int fielders_home = 1;
-        for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            if (match->players[i].fielding.near_home == 0) fielders_home = 0;
+        for (int i = catch_begin; i < catch_end; i++) {
+            if (player_is_fielding(match, i) && match->players[i].fielding.near_home == 0) {
+                fielders_home = 0;
+            }
         }
 
         if (fielders_home) {
@@ -49,8 +53,8 @@ static void update_ai_pitching(
             int rand_dir = seeded_rand(&aiController->rng_seed, 7);
             int rand_choice = seeded_rand(&aiController->rng_seed, 10);
             PitchAim aim = decide_pitch_aim(
-                count_active_batting_players(match->players), halfInningState->strikes, halfInningState->balls,
-                rand_power, rand_dir, rand_choice
+                count_active_batting_players(match), halfInningState->strikes, halfInningState->balls, rand_power,
+                rand_dir, rand_choice
             );
             // Both values at once, in the same tick: the power begins the windup and the aim is held on
             // it. The staggered reveal the batter reacts to is real — the windup's length scales with the
@@ -188,14 +192,14 @@ void update_catching_ai(
         BaseID r3BaseAtPitchStart = BASE_NONE;
         int r3IsOnBase = 0;
         if (index3 != -1) {
-            r3BaseAtPitchStart = rules->referee.batting_players[index3].base_at_pitch_start;
+            r3BaseAtPitchStart = rules->referee.batting_players[player_slot(index3)].base_at_pitch_start;
             r3IsOnBase = (match->players[index3].batting.presence.state == PLAYER_STATE_ON_BASE);
         }
 
         BaseID r2BaseAtPitchStart = BASE_NONE;
         int r2IsOnBase = 0;
         if (index2 != -1) {
-            r2BaseAtPitchStart = rules->referee.batting_players[index2].base_at_pitch_start;
+            r2BaseAtPitchStart = rules->referee.batting_players[player_slot(index2)].base_at_pitch_start;
             r2IsOnBase = (match->players[index2].batting.presence.state == PLAYER_STATE_ON_BASE);
         }
 
@@ -215,10 +219,12 @@ void update_catching_ai(
         }
         // otherwise we throw or move towards the target base chosen by the catching strategy.
         else {
-            CatchingRunnerInfo runners[PLAYERS_IN_TEAM + JOKER_COUNT];
+            CatchingRunnerInfo runners[ROSTER_SIZE];
             int runnerCount = 0;
 
-            for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            const int bat_begin = team_player_begin(match->batting_team);
+            const int bat_end = team_player_end(match->batting_team);
+            for (int i = bat_begin; i < bat_end; i++) {
                 PlayerUnitState s = match->players[i].batting.presence.state;
                 BaseID bid = match->players[i].batting.presence.base_id;
 

@@ -20,10 +20,11 @@
 
 static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
 {
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         facts[i] = (PlayerTickFacts){.activity = match->players[i].events,
                                      .holds_ball = match->ball.holder == i,
-                                     .throw_recovering = match->players[i].fielding.throw_recovery_ticks != 0};
+                                     .throw_recovering = match->players[i].fielding.throw_recovery_ticks != 0,
+                                     .wears_glove = player_is_fielding(match, i) != 0};
         match->players[i].events = (PlayerActivityEvents){0};
     }
 }

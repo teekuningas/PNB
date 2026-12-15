@@ -29,8 +29,11 @@ static void move_ranked_to_catch(MatchSession* match);
 // so here we check if we thats the case
 void check_if_near_home_location(MatchSession* match)
 {
-    int i;
-    for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    const int catch_team = (match->batting_team + 1) % 2;
+    const int catch_begin = team_player_begin(catch_team);
+    const int catch_end = team_player_end(catch_team);
+    for (int i = catch_begin; i < catch_end; i++) {
+        if (!player_is_fielding(match, i)) continue;
         // we check it only for moving players to reduce overhead a bit.
         if (match->players[i].motion.moving == 1) {
 
@@ -110,9 +113,12 @@ void basemen_replacements(MatchSession* match)
 
 void move_idling_players_to_home_location(MatchSession* match)
 {
-    int i;
+    const int catch_team = (match->batting_team + 1) % 2;
+    const int catch_begin = team_player_begin(catch_team);
+    const int catch_end = team_player_end(catch_team);
     // if not catching ball or replacing or in home location, move to home location.
-    for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (int i = catch_begin; i < catch_end; i++) {
+        if (!player_is_fielding(match, i)) continue;
         // §25(4): keep the lukkari at their evaded spot while the pitch is still in flight.
         if (i == match->fielding_posts.baseman[BASE_HOME] && match->ball.pitch_in_flight) {
             continue;
@@ -224,8 +230,12 @@ void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
         // boards/stand kick-wall and stop cleanly rather than pushing into unreachable outer space.
         match->catching.ball_target_point = arena_clamp_point(arena, match->catching.ball_target_point, FENCE_OFFSET);
 
-        // check only catching team players
-        for (i = PLAYERS_IN_TEAM + JOKER_COUNT; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+        // check only active fielding players (bench jokers never chase)
+        const int catch_team = (match->batting_team + 1) % 2;
+        const int catch_begin = team_player_begin(catch_team);
+        const int catch_end = team_player_end(catch_team);
+        for (i = catch_begin; i < catch_end; i++) {
+            if (!player_is_fielding(match, i)) continue;
             float dx; // vector from ball drop to player
             float dz;
             float distance2;

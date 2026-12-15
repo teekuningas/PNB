@@ -73,7 +73,20 @@ StateInfo* setup_test_state()
     state->game_conclusion = malloc(sizeof(GameConclusion));
     memset(state->game_conclusion, 0, sizeof(GameConclusion));
 
-    // Initialize indices to -1
+    // Initialize indices to -1 and default 24-player layout (Team 0 batting, Team 1 posts 0..8 + 3 bench jokers)
+    state->match->batting_team = 0;
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+        state->match->players[i].side = TEAM_BATTING;
+        state->match->players[i].fielding.post = FIELDING_POST_BENCH;
+    }
+    for (int i = 0; i < PLAYERS_IN_TEAM; i++) {
+        state->match->players[ROSTER_SIZE + i].side = TEAM_CATCHING;
+        state->match->players[ROSTER_SIZE + i].fielding.post = i;
+    }
+    for (int i = PLAYERS_IN_TEAM; i < ROSTER_SIZE; i++) {
+        state->match->players[ROSTER_SIZE + i].side = TEAM_CATCHING;
+        state->match->players[ROSTER_SIZE + i].fielding.post = FIELDING_POST_BENCH;
+    }
     for (int i = 0; i < 4; i++) {
         state->match->fielding_posts.baseman[i] = -1;
         state->match->fielding_posts.cover[i] = -1;

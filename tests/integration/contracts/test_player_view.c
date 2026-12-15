@@ -119,3 +119,25 @@ int test_player_view_resets_before_batter_readiness(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+int test_player_view_uses_wears_glove_across_all_24_players(void)
+{
+    PlayerView view = {0};
+    TickFacts facts = {0};
+
+    // Player 0 (Team 0) wearing a glove during Team 1's batting half-inning takes gloved animations.
+    facts.simulated_players[0].wears_glove = true;
+    facts.simulated_players[0].activity = (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_CONTROLLED_RUNNING,
+                                                                 .started = PLAYER_ACTIVITY_CONTROLLED_RUNNING};
+
+    // Player 21 (Team 1 bench joker) without a glove stays in bare-hand animations.
+    facts.simulated_players[21].wears_glove = false;
+    facts.simulated_players[21].activity = (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_WALKING_TO_TARGET,
+                                                                  .started = PLAYER_ACTIVITY_WALKING_TO_TARGET};
+
+    player_view_after_tick(&view, &facts);
+
+    ASSERT_EQ(PLAYER_ANIM_RUN_NO_BALL, view.players[0].model, "gloved Team 0 fielder plays gloved run clip");
+    ASSERT_EQ(PLAYER_ANIM_WALK_BARE, view.players[21].model, "ungloved Team 1 bench joker plays bare walk clip");
+    return TEST_PASSED;
+}

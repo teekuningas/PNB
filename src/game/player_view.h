@@ -36,7 +36,7 @@ typedef struct _PlayerAnimation {
 } PlayerAnimation;
 
 typedef struct _PlayerView {
-    PlayerAnimation players[PLAYERS_IN_TEAM * 2 + JOKER_COUNT];
+    PlayerAnimation players[TOTAL_PLAYERS];
 } PlayerView;
 
 // Entry after physical setup; exact running clocks are reconstructed by replaying tick facts.

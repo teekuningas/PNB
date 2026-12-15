@@ -264,7 +264,20 @@ static unsigned long long run_once(unsigned int seed)
 // cleanly (contact 90.17%, 1st 242, 3rd 49, runs 19, outs 216, fouls 4.50%, koppi 13.90%, mean
 // recovery 107.75 frames, worst 639, mean chase distance 10.70, mean step 0.11), 18 whole matches
 // (896,139 frames), world-only replays, and seamless camera framing (0 cuts, 7233/7233 frames) pass.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0xc274f3e63eae54d2ULL
+// Re-recorded 2026-12-15 deliberately by Road-to-1.6 Layer 1B (24 Persistent Player Identities):
+//   1. Phase 1 (pure structural migration, fielder speed flat): replaced the 21-slot index-range
+//      layout with 24 persistent identities (Team 0 in 0..11, Team 1 in 12..23), MatchSession.batting_team,
+//      FieldingPlayerState.post (0..8 active, -1 bench/batting), and bench-resting jokers walking to
+//      kaari wings on side changes. Verified against HEAD across all 66 golden traces (zero live-play
+//      diffs; only the intended 6-column period-break bench grid and bench-joker contest walks moved).
+//   2. Phase 2 (gentle fielder athletics): wired fielder attributes.speed into fielder_movement.c
+//      (±4% around RUN_SPEED at speed 3) and throwing attributes.power into throwing_system.c (±4%
+//      around 1.0 at power 3), both defaulting cleanly to 1.0 for unset synthetic fixtures.
+// Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 AI-quality bands hold
+// cleanly (contact 89.63%, 1st 227, 3rd 57, runs 30, outs 216, fouls 2.89%, koppi 12.81%, mean
+// recovery 109.49 frames, worst 652, mean chase distance 10.64, mean step 0.11), 18 whole matches
+// (913,780 frames), world-only replays, and seamless camera framing (0 cuts, 5991/5991 frames) pass.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x1250a0f1b0ed1199ULL
 
 int test_ai_vs_ai_determinism(void)
 {

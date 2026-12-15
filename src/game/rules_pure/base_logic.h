@@ -75,7 +75,7 @@ int base_to_int_index(BaseID id);
  */
 bool player_is_safe_from_fly(PlayerUnitState state, BaseID current_base, BaseID original_base);
 
-int count_active_batting_players(const PlayerInfo* players);
+int count_active_batting_players(const MatchSession* match);
 
 int is_ball_out_of_bounds(const BallInfo* ballInfo, const FieldPositions* fieldPositions);
 

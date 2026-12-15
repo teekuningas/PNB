@@ -94,7 +94,8 @@ int test_batter_retreat_closes_stale_seat_offer(void)
     move_pitcher_away(ctx);
 
     // Move all fielders away from the outfield landing point so the ball bounces fair cleanly.
-    for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         m->players[i].body.location = (Vector3D){40.0f, 0.0f, -80.0f};
         m->players[i].body.home_location = (Vector3D){40.0f, 0.0f, -80.0f};
         m->players[i].fielding.near_home = 1;
@@ -165,7 +166,8 @@ int test_strike_three_batter_cannot_retreat_to_at_bat(void)
 
     setup_batter_at_home(ctx, 0);
     move_pitcher_away(ctx);
-    for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
         m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -80.0f};
         m->players[i].body.home_location = m->players[i].body.location;
         m->players[i].fielding.near_home = 1;

@@ -18,7 +18,9 @@ int sim_runners_on_base(const SimGame* g)
 {
     const MatchSession* m = g->state->match;
     int n = 0;
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    const int begin = team_player_begin(m->batting_team);
+    const int end = team_player_end(m->batting_team);
+    for (int i = begin; i < end; i++) {
         BaseID b = m->players[i].batting.presence.base_id;
         if (b == BASE_FIRST || b == BASE_SECOND || b == BASE_THIRD) n++;
     }
@@ -102,13 +104,15 @@ void invariant_observer_hook(const SimGame* g, void* ctx)
         sim_fail((SimGame*)g, "invariant: next_pair_state and end_of_inning_state simultaneously active");
         return;
     }
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        if (g->state->match->players[i].batting.presence.state == PLAYER_STATE_AT_BAT &&
-            r->referee.batting_players[i].status == PLAYER_STATUS_OUT) {
+    const int bat_base = team_player_begin(g->state->match->batting_team);
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        if (g->state->match->players[bat_base + slot].batting.presence.state == PLAYER_STATE_AT_BAT &&
+            r->referee.batting_players[slot].status == PLAYER_STATUS_OUT) {
             sim_fail((SimGame*)g, "invariant: player is AT_BAT while referee status is OUT");
             return;
         }
-        if (r->referee.batting_players[i].has_scored && r->referee.batting_players[i].status == PLAYER_STATUS_OUT) {
+        if (r->referee.batting_players[slot].has_scored &&
+            r->referee.batting_players[slot].status == PLAYER_STATUS_OUT) {
             sim_fail((SimGame*)g, "invariant: player has_scored while referee status is OUT");
             return;
         }
@@ -275,13 +279,15 @@ void checksum_observer_hook(const SimGame* g, void* ctx)
     const GameRulesState* r = g->state->rules;
     unsigned long long h = o->hash;
 
-    for (int i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    FOLD_INTEGER(h, m->batting_team);
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         const PlayerInfo* p = &m->players[i];
         FOLD(h, p->body.location.x);
         FOLD(h, p->body.location.y);
         FOLD(h, p->body.location.z);
         FOLD_INTEGER(h, p->batting.presence.base_id);
         FOLD_INTEGER(h, p->batting.presence.state);
+        FOLD_INTEGER(h, p->fielding.post);
     }
     FOLD(h, m->ball.location.x);
     FOLD(h, m->ball.location.y);
@@ -339,7 +345,7 @@ void checksum_observer_hook(const SimGame* g, void* ctx)
 
 /* ---- Box-score observer ------------------------------------------------ */
 
-#define BOX_PLAYER_COUNT (2 * PLAYERS_IN_TEAM + JOKER_COUNT)
+#define BOX_PLAYER_COUNT TOTAL_PLAYERS
 
 void box_score_observer_init(BoxScoreObserver* o, FILE* log)
 {
@@ -518,7 +524,8 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             // §41 / §26 runs from third land on BASE_HOME_SCORED; §42 run-of-honor overtaking
             // retires the batter off third with current_safety_base == BASE_NONE (run already
             // counted on the scoreboard at 3rd-base arrival — do not double-count as from-third).
-            if (r->referee.batting_players[i].current_safety_base == BASE_HOME_SCORED) {
+            if (player_is_batting(m, i) &&
+                r->referee.batting_players[player_slot(i)].current_safety_base == BASE_HOME_SCORED) {
                 o->scored_from_third++;
                 pbp(o, g, r, "runner came home from third — SCORED");
             } else {
@@ -714,7 +721,8 @@ void batting_selection_observer_hook(const SimGame* g, void* ctx)
     // §12's opening designation, sampled the frame it is first made.
     if (designated != -1 && o->p_designated == -1) {
         o->designations++;
-        if (m->players[designated].batting.joker != JOKER_REGULAR) o->joker_designations++;
+        const int designated_pid = team_player_id(m->batting_team, designated);
+        if (m->players[designated_pid].batting.joker != JOKER_REGULAR) o->joker_designations++;
     }
 
     o->p_waiting = waiting;

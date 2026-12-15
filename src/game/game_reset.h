@@ -10,9 +10,10 @@
 Vector3D reset_fielder_post_location(const FieldPositions* field_positions, int post_index);
 Vector3D reset_batter_ready_location(const FieldPositions* field_positions);
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset);
+Vector3D reset_bench_slot_location(Vector3D bench, int slot, int cols);
 void reset_compute_kaari_locations(
-    unsigned int* rng_seed, const FieldPositions* field_positions,
-    const int batter_order[PLAYERS_IN_TEAM + JOKER_COUNT], Vector3D out_locations[PLAYERS_IN_TEAM + JOKER_COUNT]
+    unsigned int* rng_seed, const FieldPositions* field_positions, const int batter_order[ROSTER_SIZE],
+    Vector3D out_locations[ROSTER_SIZE]
 );
 
 void reset_for_new_half_inning(

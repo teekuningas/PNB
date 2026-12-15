@@ -93,13 +93,13 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
             positions.back_left_catcher,
             positions.back_right_catcher
         };
-        for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
             m->players[i].body.home_location = (Vector3D){1000.0f, 1000.0f, 1000.0f};
             m->players[i].path.arrived_at_base = 1;
             m->players[i].path.waypoint = 2;
             m->players[i].path.going_forward = 1;
             m->players[i].fielding.throw_recovery_ticks = 17;
-            if (i >= PLAYERS_IN_TEAM + JOKER_COUNT) {
+            if (!player_is_batting(m, i)) {
                 m->players[i].fielding.near_home = 0;
                 m->players[i].fielding.replacement = REPLACEMENT_ACTIVE;
                 m->players[i].fielding.replacement_base = BASE_THIRD;
@@ -121,21 +121,22 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
             reset_for_next_pair(m, &positions, scoreboard, &ctx->state->rules->homerun_contest);
         }
 
-        for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
             ASSERT_EQ(0, m->players[i].path.arrived_at_base, "every reset drains every arrival latch");
             ASSERT_EQ(0, m->players[i].path.waypoint, "every reset starts a fresh route");
             ASSERT_EQ(0, m->players[i].path.going_forward, "every reset clears the old route direction");
             ASSERT_EQ(0, m->players[i].fielding.throw_recovery_ticks, "every slot loses old throw recovery");
-            if (i >= PLAYERS_IN_TEAM + JOKER_COUNT) {
+            if (!player_is_batting(m, i)) {
                 const FieldingPlayerState* fielding = &m->players[i].fielding;
-                ASSERT_EQ(1, fielding->near_home, "reset fielders start at their formation posts");
+                ASSERT_EQ(1, fielding->near_home, "reset catching players start at their home/post");
                 ASSERT_EQ(REPLACEMENT_IDLE, fielding->replacement, "old replacement activity is cancelled");
                 ASSERT_EQ(BASE_NONE, fielding->replacement_base, "the old replacement base is forgotten");
                 ASSERT_EQ(0, fielding->busy_catching, "the old chase does not survive a reset");
             }
         }
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            const Vector3D* home = &m->players[i].body.home_location;
+        const int bat_begin = team_player_begin(m->batting_team);
+        for (int s = 0; s < ROSTER_SIZE; s++) {
+            const Vector3D* home = &m->players[bat_begin + s].body.home_location;
             float dx = home->x - positions.pitch_plate.x;
             float dz = home->z - positions.pitch_plate.z;
             float radius = sqrtf(dx * dx + dz * dz);
@@ -143,18 +144,20 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
                 radius >= HOME_RADIUS - 1e-5f && radius <= HOME_RADIUS * 1.3f, "batters rest around the current plate"
             );
             ASSERT_FLOAT_EQ(BALL_HEIGHT_WITH_PLAYER, home->y, 1e-6f, "batting homes retain their physical height");
-            for (int j = 0; j < i; j++) {
-                const Vector3D* other = &m->players[j].body.home_location;
+            for (int j = 0; j < s; j++) {
+                const Vector3D* other = &m->players[bat_begin + j].body.home_location;
                 ASSERT(
                     fabsf(home->x - other->x) + fabsf(home->z - other->z) > 0.1f, "batters have distinct home places"
                 );
             }
         }
-        for (int i = 12; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            if (!player_is_fielding(m, i)) continue;
+            const int post = m->players[i].fielding.post;
             const Vector3D* home = &m->players[i].body.home_location;
-            ASSERT_FLOAT_EQ(posts[i - 12].x, home->x, 1e-6f, "each fielder's home is its current formation post");
-            ASSERT_FLOAT_EQ(posts[i - 12].y, home->y, 1e-6f, "formation height is not discarded");
-            ASSERT_FLOAT_EQ(posts[i - 12].z, home->z, 1e-6f, "all reset recipes rebuild every fielding home");
+            ASSERT_FLOAT_EQ(posts[post].x, home->x, 1e-6f, "each fielder's home is its current formation post");
+            ASSERT_FLOAT_EQ(posts[post].y, home->y, 1e-6f, "formation height is not discarded");
+            ASSERT_FLOAT_EQ(posts[post].z, home->z, 1e-6f, "all reset recipes rebuild every fielding home");
         }
         cleanup_scenario(ctx);
     }

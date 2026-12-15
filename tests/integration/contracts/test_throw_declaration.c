@@ -373,3 +373,27 @@ int test_ai_baseman_throws_to_idle_cover_on_own_base(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// Throwing launch speed scales gently with the thrower's roster attributes.power (1..5 centered at 3),
+// while unset power (0) matches power 3 cleanly.
+int test_throw_launch_speed_scales_with_thrower_power(void)
+{
+    float speeds[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const int attrs[4] = {0, 1, 3, 5};
+
+    for (int i = 0; i < 4; i++) {
+        ScenarioContext* ctx = create_scenario();
+        setup_fielder_with_ball(ctx);
+        ctx->state->match->players[15].attributes.power = attrs[i];
+        declare_target(ctx, BASE_FIRST);
+        declare_power(ctx, THROW_POWER_DEFAULT);
+        speeds[i] = run_until_release(ctx, THROW_WINDUP_MAX_FRAMES + 5, NULL);
+        cleanup_scenario(ctx);
+        ASSERT(speeds[i] > 0.0f, "throw must release");
+    }
+
+    ASSERT_FLOAT_EQ(speeds[2], speeds[0], 1e-5f, "unset power (0) matches baseline power 3");
+    ASSERT(speeds[1] < speeds[2], "power 1 throws slower than power 3");
+    ASSERT(speeds[2] < speeds[3], "power 5 throws faster than power 3");
+    return TEST_PASSED;
+}

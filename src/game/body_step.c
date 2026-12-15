@@ -22,7 +22,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
     int i;
     int activeBatterIndex = get_active_batter_index(match);
 
-    for (i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (i = 0; i < TOTAL_PLAYERS; i++) {
         // orientation updated only if ball or player moving
         if (match->ball.moving == 1 || match->players[i].motion.moving == 1) {
             if (i != match->ball.holder) {
@@ -35,7 +35,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
         }
     }
     // move players
-    for (i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
+    for (i = 0; i < TOTAL_PLAYERS; i++) {
         // players only moved if moving-flag is set to 1.
         if (match->players[i].motion.moving == 1) {
             vec3_set_xz(
@@ -48,7 +48,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
             );
             // Keep fielders strictly inside the arena perimeter (including angled corners), sliding
             // cleanly along walls and notifying a carried ball when velocity changes.
-            if (i >= PLAYERS_IN_TEAM + JOKER_COUNT) {
+            if (player_is_fielding(match, i)) {
                 if (physics_constrain_fielder_to_arena(
                         &field_positions->arena, &match->players[i].body.location, &match->players[i].body.velocity,
                         FENCE_OFFSET
@@ -72,7 +72,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                     // PLAYER_STATE_RUNNING (so activeBatterIndex was -1). Restore AT_BAT before prepare_batter so
                     // get_active_batter_index finds them and re-opens the batting cycle instead of leaving a
                     // settled PLAYER_STATE_ON_BASE on BASE_HOME.
-                    if (i < PLAYERS_IN_TEAM + JOKER_COUNT && match->players[i].path.going_forward == 0 &&
+                    if (player_is_batting(match, i) && match->players[i].path.going_forward == 0 &&
                         match->players[i].batting.presence.base_id == BASE_HOME &&
                         match->players[i].batting.presence.state == PLAYER_STATE_RUNNING && activeBatterIndex == -1) {
                         match->players[i].batting.presence.state = PLAYER_STATE_AT_BAT;
@@ -84,7 +84,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                         record_player_activity(&match->players[i].events, PLAYER_ACTIVITY_TARGET_REACHED, false);
                     }
                     // if no out is made of this player ( batting team player )
-                    if (i < PLAYERS_IN_TEAM + JOKER_COUNT) {
+                    if (player_is_batting(match, i)) {
                         // so if we are moving out of the field after being wounded or tagged.
                         // here we first move to a some point outside the limits of game area
                         // and then back to a point in homebase, and then to own place on the circle.
@@ -229,7 +229,9 @@ void base_runner_movements_on_base_arrivals(MatchSession* match)
 {
     if (match->events.player_arrived_at_base != 1) return;
 
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    const int begin = team_player_begin(match->batting_team);
+    const int end = team_player_end(match->batting_team);
+    for (int i = begin; i < end; i++) {
         if (match->players[i].batting.presence.base_id != BASE_NONE && match->players[i].path.arrived_at_base == 1) {
             // Consume each per-player arrival latch within SIMULATE; the aggregate frame event
             // remains raised for ADJUDICATE and is cleared by clear_frame_events.

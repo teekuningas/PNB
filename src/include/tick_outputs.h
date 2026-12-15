@@ -29,6 +29,7 @@ typedef struct _PlayerTickFacts {
     PlayerActivityEvents activity;
     bool holds_ball;
     bool throw_recovering;
+    bool wears_glove;
 } PlayerTickFacts;
 
 // What the tick hands out rather than keeps: the sound to play and the announcement to show, for the
@@ -45,8 +46,8 @@ typedef struct _TickFacts {
     bool ball_splashed_lake; // an over-the-fence ball disappeared into the lake this tick
     bool world_reset;
     bool return_completed_smoothly; // world_reset concluded a walked (unskipped) dead-ball return
-    PlayerTickFacts simulated_players[PLAYERS_IN_TEAM * 2 + JOKER_COUNT];
-    PlayerTickFacts enforced_players[PLAYERS_IN_TEAM * 2 + JOKER_COUNT];
+    PlayerTickFacts simulated_players[TOTAL_PLAYERS];
+    PlayerTickFacts enforced_players[TOTAL_PLAYERS];
 } TickFacts;
 
 typedef enum {

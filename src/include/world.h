@@ -129,7 +129,7 @@ typedef struct _PlayerPathState {
     int going_forward;
 } PlayerPathState;
 
-// Copied from the batting roster at half-inning setup.
+// Loaded from the club roster at match start for all 24 players.
 typedef struct _PlayerAttributes {
     int speed;
     int power;
@@ -162,6 +162,8 @@ typedef struct _PlayerMotion {
 } PlayerMotion;
 
 typedef struct _FieldingPlayerState {
+    int post; // 0..PLAYERS_IN_TEAM-1 for active defensive posts; FIELDING_POST_BENCH (-1) for bench jokers and batting
+              // team.
     int near_home; // Cached proximity to the formation post.
     ReplacementState replacement;
     BaseID replacement_base;
@@ -171,7 +173,7 @@ typedef struct _FieldingPlayerState {
 
 typedef struct _PlayerInfo {
     PlayerBody body;
-    TeamSide side; // The slot's current role, not a stable roster identity.
+    TeamSide side; // TEAM_BATTING or TEAM_CATCHING for the current half-inning.
     PlayerMotion motion;
     FieldingPlayerState fielding;
     PlayerAttributes attributes;
@@ -368,16 +370,21 @@ typedef struct _ReturnPlayState {
     int finished; // 1 when all arrived, deadline elapsed, or skip requested (read by referee)
     int skip_requested; // 1 when INTENT_SKIP_RETURN was accepted
     int has_next_home_locations; // 1 for side-change returns with pre-rolled kaari spots
-    Vector3D target_location[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
-    Vector3D waypoint_location[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
-    int has_waypoint[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
-    int arrived[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
-    int move_mode[2 * PLAYERS_IN_TEAM + JOKER_COUNT]; // 0 = stopped, 1 = walking, 2 = jogging
-    Vector3D next_home_location[PLAYERS_IN_TEAM + JOKER_COUNT];
+    Vector3D target_location[TOTAL_PLAYERS];
+    Vector3D waypoint_location[TOTAL_PLAYERS];
+    int has_waypoint[TOTAL_PLAYERS];
+    int arrived[TOTAL_PLAYERS];
+    int move_mode[TOTAL_PLAYERS]; // 0 = stopped, 1 = walking, 2 = jogging
+    Vector3D next_home_location[ROSTER_SIZE];
 } ReturnPlayState;
 
 typedef struct _MatchSession {
-    PlayerInfo players[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
+    // 24 persistent player identities: Team 0 occupies 0..ROSTER_SIZE-1, Team 1 occupies ROSTER_SIZE..TOTAL_PLAYERS-1.
+    // Every physical player reference (ball.holder, controlled_fielder, chase_ranking, fielding_posts,
+    // free_walk.runner) is a permanent PlayerId in 0..TOTAL_PLAYERS-1 (-1 for none). Side changes flip `batting_team`,
+    // `side`, and `fielding.post` in place without swapping array slots.
+    PlayerInfo players[TOTAL_PLAYERS];
+    int batting_team; // 0 or 1 — which team currently bats (synced with get_batting_team_index on init/side change)
     CatchingTeamState catching;
     FieldingPosts fielding_posts;
     GameEvents events; // MILESTONE 16 - Event notifications (Phase 1)
@@ -400,5 +407,47 @@ typedef struct _MatchSession {
     // No reset recipe clears it: it is one continuous stream for the whole match, not per-play state.
     unsigned int rng_seed;
 } MatchSession;
+
+static inline int team_player_begin(int team)
+{
+    return team * ROSTER_SIZE;
+}
+
+static inline int team_player_end(int team)
+{
+    return (team + 1) * ROSTER_SIZE;
+}
+
+static inline int team_player_id(int team, int slot)
+{
+    return team * ROSTER_SIZE + slot;
+}
+
+static inline int player_team(int id)
+{
+    return id / ROSTER_SIZE;
+}
+
+static inline int player_slot(int id)
+{
+    return id % ROSTER_SIZE;
+}
+
+static inline int player_is_batting(const MatchSession* m, int id)
+{
+    return id >= team_player_begin(m->batting_team) && id < team_player_end(m->batting_team);
+}
+
+static inline int player_is_fielding(const MatchSession* m, int id)
+{
+    return id >= 0 && id < TOTAL_PLAYERS && !player_is_batting(m, id) &&
+           m->players[id].fielding.post != FIELDING_POST_BENCH;
+}
+
+static inline int player_is_bench_joker(const MatchSession* m, int id)
+{
+    return id >= 0 && id < TOTAL_PLAYERS && !player_is_batting(m, id) &&
+           m->players[id].fielding.post == FIELDING_POST_BENCH;
+}
 
 #endif /* WORLD_H */

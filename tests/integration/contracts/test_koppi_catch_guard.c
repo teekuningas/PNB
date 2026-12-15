@@ -82,8 +82,8 @@ int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield
         int pitcher = m->fielding_posts.baseman[BASE_HOME];
 
         // Move every other fielder far away so only the lukkari can catch.
-        for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            if (i == pitcher) continue;
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            if (!player_is_fielding(m, i) || i == pitcher) continue;
             m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -70.0f};
             m->players[i].body.home_location = m->players[i].body.location;
             m->players[i].fielding.near_home = 1;
@@ -120,7 +120,8 @@ int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield
         int pitcher = m->fielding_posts.baseman[BASE_HOME];
         int infielder = m->fielding_posts.cover[BASE_HOME]; // bottom_right_catcher
 
-        for (int i = PLAYERS_IN_TEAM + JOKER_COUNT; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            if (!player_is_fielding(m, i)) continue;
             m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -70.0f};
             m->players[i].body.home_location = m->players[i].body.location;
             m->players[i].fielding.near_home = 1;

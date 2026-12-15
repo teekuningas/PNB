@@ -1,7 +1,8 @@
 #include "player_view.h"
 
-static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* facts, bool batting)
+static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* facts)
 {
+    const bool bare = !facts->wears_glove;
     switch (facts->activity.started) {
     case PLAYER_ACTIVITY_RESET:
         animation->frame_tick = 0;
@@ -40,14 +41,14 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
     switch (facts->activity.latest) {
     case PLAYER_ACTIVITY_RESET:
     case PLAYER_ACTIVITY_TARGET_REACHED:
-        animation->model = batting ? PLAYER_ANIM_STAND_BARE : PLAYER_ANIM_STAND_NO_BALL;
+        animation->model = bare ? PLAYER_ANIM_STAND_BARE : PLAYER_ANIM_STAND_NO_BALL;
         break;
     case PLAYER_ACTIVITY_MOVEMENT_CANCELLED:
     case PLAYER_ACTIVITY_BALL_DROPPED:
         animation->model = PLAYER_ANIM_STAND_NO_BALL;
         break;
     case PLAYER_ACTIVITY_WALKING_TO_TARGET:
-        animation->model = batting ? PLAYER_ANIM_WALK_BARE : PLAYER_ANIM_WALK_NO_BALL;
+        animation->model = bare ? PLAYER_ANIM_WALK_BARE : PLAYER_ANIM_WALK_NO_BALL;
         break;
     case PLAYER_ACTIVITY_RUNNING_ROUTE:
         animation->model = PLAYER_ANIM_RUN_BARE;
@@ -128,21 +129,22 @@ static void advance_animation(PlayerAnimation* animation, bool throw_recovering)
 
 void player_view_init(PlayerView* view, const MatchSession* match)
 {
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
-        bool batting = i < PLAYERS_IN_TEAM + JOKER_COUNT;
-        view->players[i] = (PlayerAnimation){.model = batting ? PLAYER_ANIM_STAND_BARE : PLAYER_ANIM_STAND_NO_BALL,
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        bool wears_glove = player_is_fielding(match, i) != 0;
+        view->players[i] = (PlayerAnimation){.model = wears_glove ? PLAYER_ANIM_STAND_NO_BALL : PLAYER_ANIM_STAND_BARE,
                                              .ticks_per_frame = 1};
-        PlayerTickFacts facts = {.activity = match->players[i].events, .holds_ball = match->ball.holder == i};
-        apply_activity(&view->players[i], &facts, batting);
+        PlayerTickFacts facts = {
+            .activity = match->players[i].events, .holds_ball = match->ball.holder == i, .wears_glove = wears_glove
+        };
+        apply_activity(&view->players[i], &facts);
     }
 }
 
 void player_view_after_tick(PlayerView* view, const TickFacts* facts)
 {
-    for (int i = 0; i < PLAYERS_IN_TEAM * 2 + JOKER_COUNT; i++) {
-        bool batting = i < PLAYERS_IN_TEAM + JOKER_COUNT;
-        apply_activity(&view->players[i], &facts->simulated_players[i], batting);
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        apply_activity(&view->players[i], &facts->simulated_players[i]);
         advance_animation(&view->players[i], facts->simulated_players[i].throw_recovering);
-        apply_activity(&view->players[i], &facts->enforced_players[i], batting);
+        apply_activity(&view->players[i], &facts->enforced_players[i]);
     }
 }
