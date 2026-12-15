@@ -8,6 +8,7 @@ int test_camera_cuts_cleanly_on_a_reset(void);
 int test_camera_keeps_up_with_a_ball_at_steady_speed(void);
 int test_camera_holds_still_through_the_windup_and_a_feint(void);
 int test_camera_tilts_rather_than_cranes_for_a_rising_pitch(void);
+int test_camera_glides_seamlessly_across_a_walked_return(void);
 int test_player_view_preserves_phase_and_restart_boundaries(void);
 int test_player_activity_facts_survive_same_tick_arrival(void);
 int test_player_view_resets_before_batter_readiness(void);

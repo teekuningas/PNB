@@ -154,3 +154,29 @@ int test_camera_tilts_rather_than_cranes_for_a_rising_pitch(void)
     ASSERT(highest_target > 2.0f, "the view tilts up after the ball instead");
     return TEST_PASSED;
 }
+
+int test_camera_glides_seamlessly_across_a_walked_return(void)
+{
+    // A walked return finishes with the camera calmly resting at home; the fresh pallopoika toss
+    // starts at (-5, 3, -2) on the reset tick. Because return_completed_smoothly is true, the camera
+    // glides smoothly on its spring instead of hard-cutting to the toss origin.
+    CameraView view;
+    camera_view_snap(&view, ball_at(0.0f, 1.45f, 0.0f));
+    const CameraSubject toss = {.location = {-5.0f, 3.0f, -2.0f}, .velocity = {0.075f, 0.1f, 0.03f}};
+    const TickFacts smooth_reset = {.world_reset = true, .return_completed_smoothly = true};
+    camera_view_after_tick(&view, toss, &smooth_reset);
+    ASSERT(!same_pose(view.last_pose, view.pose), "a walked return continues on the spring rather than snapping");
+    ASSERT(eye_step(&view) < CAMERA_EASED_STEP, "and the eye moves smoothly with no cut or jump");
+
+    // During a walked return, camera_subject returns home center so a deep foul eases home cleanly.
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    match.ball.holder = -1;
+    match.ball.location = (Vector3D){-35.0f, 0.0f, -75.0f};
+    match.return_play.kind = RETURN_FOUL;
+    match.return_play.walking = 1;
+    const CameraSubject during_walk = camera_subject(&match);
+    ASSERT_FLOAT_EQ(0.0f, during_walk.location.x, 1e-6f, "walking return centers camera on home x");
+    ASSERT_FLOAT_EQ(0.0f, during_walk.location.z, 1e-6f, "walking return centers camera on home z");
+    return TEST_PASSED;
+}

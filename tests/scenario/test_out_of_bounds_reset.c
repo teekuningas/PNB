@@ -146,7 +146,7 @@ int test_batter_may_leave_home_after_foul_reset(void)
 
     int sawFoul = 0;
     int resetCompleted = 0;
-    for (int frame = 0; frame < 600; frame++) {
+    for (int frame = 0; frame < 1000; frame++) {
         simulate_frames(ctx, 1);
         if (r->referee.foul_state == FOUL_STATE_DETECTED) {
             sawFoul = 1;

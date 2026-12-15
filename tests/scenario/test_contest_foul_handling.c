@@ -61,7 +61,7 @@ int test_contest_first_strike_foul_resumes_same_pair(void)
     int returnedBallHomeDuringFoul = 0;
     int foulResetCompleted = 0;
 
-    for (int frame = 0; frame < 600; frame++) {
+    for (int frame = 0; frame < 1000; frame++) {
         simulate_frames(ctx, 1);
         const RefereeState* ref = &ctx->state->rules->referee;
 

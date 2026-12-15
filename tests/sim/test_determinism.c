@@ -261,10 +261,10 @@ static unsigned long long run_once(unsigned int seed)
 //      cleaned up ordinary-play out/wounded/scored return-to-home paths around the outside of kaari.
 //   3. Widened foundation.h PI from 3.141f to full single-precision (unifying STADIUM_PI onto it).
 // Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 AI-quality bands hold
-// cleanly (contact 91.29%, 1st 236, 3rd 56, runs 26, outs 216, fouls 4.03%, koppi 12.77%, mean
-// recovery 110.14 frames, worst 639, mean chase distance 10.74, mean step 0.11), 18 whole matches
-// (795,707 frames), world-only replays, and camera framing (6903/6903 frames) all pass cleanly.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x3ae11174d52678ccULL
+// cleanly (contact 90.17%, 1st 242, 3rd 49, runs 19, outs 216, fouls 4.50%, koppi 13.90%, mean
+// recovery 107.75 frames, worst 639, mean chase distance 10.70, mean step 0.11), 18 whole matches
+// (896,139 frames), world-only replays, and seamless camera framing (0 cuts, 7233/7233 frames) pass.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0xc274f3e63eae54d2ULL
 
 int test_ai_vs_ai_determinism(void)
 {

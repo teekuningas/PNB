@@ -268,7 +268,7 @@ int test_pitch_rights_preserved_on_early_foul_and_revoked_on_third_strike_foul(v
         int reached_first_mid_foul = 0;
         int saw_foul = 0;
         int reset_done = 0;
-        for (int f = 0; f < 800; f++) {
+        for (int f = 0; f < 1100; f++) {
             simulate_frames(ctx, 1);
             if (!saw_foul && r->referee.batting_players[0].current_safety_base == BASE_FIRST) {
                 reached_first_mid_foul = 1;
@@ -310,7 +310,7 @@ int test_pitch_rights_preserved_on_early_foul_and_revoked_on_third_strike_foul(v
 
         int saw_foul = 0;
         int reset_done = 0;
-        for (int f = 0; f < 600; f++) {
+        for (int f = 0; f < 1000; f++) {
             simulate_frames(ctx, 1);
             if (r->referee.foul_state == FOUL_STATE_DETECTED) {
                 saw_foul = 1;

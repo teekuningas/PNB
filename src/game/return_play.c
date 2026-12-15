@@ -12,17 +12,19 @@
 #include "vector_math.h"
 
 #define RETURN_FOUL_HOLD_TICKS 35
-#define RETURN_FOUL_DEADLINE_TICKS 320
+#define RETURN_FOUL_DEADLINE_TICKS 660
 #define RETURN_CONTEST_PAIR_HOLD_TICKS 35
-#define RETURN_CONTEST_PAIR_DEADLINE_TICKS 360
+#define RETURN_CONTEST_PAIR_DEADLINE_TICKS 650
 #define RETURN_SIDE_CHANGE_HOLD_TICKS 45
-#define RETURN_SIDE_CHANGE_DEADLINE_TICKS 490
+#define RETURN_SIDE_CHANGE_DEADLINE_TICKS 940
 #define RETURN_BREAK_HOLD_TICKS 40
-#define RETURN_BREAK_DEADLINE_TICKS 140
+#define RETURN_BREAK_DEADLINE_TICKS 220
 
-#define RETURN_WALK_SPEED 0.085f
-#define RETURN_JOG_SPEED 0.21f
-#define RETURN_CROSSING_JOG_SPEED 0.24f
+// Calm, authentic return paces — strictly slower than controlled-fielder RUN_SPEED (0.12)
+// and offensive base sprints (0.132..0.17); players who prefer an instant jump can skip anytime.
+#define RETURN_WALK_SPEED WALK_SPEED
+#define RETURN_JOG_SPEED 0.105f
+#define RETURN_CROSSING_JOG_SPEED 0.115f
 #define RETURN_JOG_THRESHOLD 10.0f
 #define RETURN_DECEL_DISTANCE 3.0f
 #define RETURN_ARRIVAL_EPSILON 0.05f
@@ -257,15 +259,11 @@ plan_side_change_targets(MatchSession* match, const FieldPositions* field_positi
         Vector3D dest = rp->next_home_location[incoming_slot];
 
         if (rules->scoreboard.period >= 4 && rules->scoreboard.pair_count > 0) {
-            if (rules->scoreboard.teams[next_bat_team].batter_runner_indices[0][0] == incoming_slot) {
-                dest = reset_batter_ready_location(field_positions);
-            } else {
-                for (int p = 0; p < rules->scoreboard.pair_count; p++) {
-                    if (rules->scoreboard.teams[next_bat_team].batter_runner_indices[1][p] == incoming_slot) {
-                        dest = (p == 0) ? field_positions->third_base_run
-                                        : reset_contest_waiting_location(field_positions, p - 1);
-                        break;
-                    }
+            for (int p = 0; p < rules->scoreboard.pair_count; p++) {
+                if (rules->scoreboard.teams[next_bat_team].batter_runner_indices[1][p] == incoming_slot) {
+                    dest = (p == 0) ? field_positions->third_base_run
+                                    : reset_contest_waiting_location(field_positions, p - 1);
+                    break;
                 }
             }
         }

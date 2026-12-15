@@ -83,7 +83,7 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
     int saw_walking = 0;
     float prev_dist_batter = 1e9f;
     float prev_dist_fielder = 1e9f;
-    for (int t = 0; t < 350 && r->referee.foul_state != FOUL_STATE_NONE; t++) {
+    for (int t = 0; t < 700 && r->referee.foul_state != FOUL_STATE_NONE; t++) {
         simulate_frames(walked, 1);
         walk_ticks++;
         if (m->return_play.kind == RETURN_FOUL && m->return_play.walking && !m->return_play.has_waypoint[0]) {
@@ -102,6 +102,7 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
     }
     ASSERT_EQ(FOUL_STATE_NONE, (int)r->referee.foul_state, "walked foul return finishes cleanly");
     ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "return_play cleared after foul reset");
+    ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "walked foul marks smooth return");
     ASSERT_EQ(1, saw_walking, "bodies walked back during foul return");
     ASSERT(walk_ticks > 40, "foul return took real hold + walk ticks rather than instant teleport");
 
@@ -118,6 +119,7 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
         FOUL_STATE_NONE, (int)skipped->state->rules->referee.foul_state, "skipped foul return finishes in 1 tick"
     );
     ASSERT_EQ(RETURN_NONE, (int)skipped->state->match->return_play.kind, "skipped foul clears return_play");
+    ASSERT_EQ(0, (int)skipped->state->tick_facts.return_completed_smoothly, "skipped foul triggers a clean camera cut");
 
     ASSERT(worlds_byte_identical(walked, skipped), "walked and skipped foul returns reach byte-identical World");
 
@@ -158,7 +160,7 @@ int test_side_change_return_walked_and_skipped_reach_identical_world(void)
     // Walk to completion; capture arriving positions right before the swap commits.
     Vector3D pre_swap_loc[2 * PLAYERS_IN_TEAM + JOKER_COUNT];
     int captured_pre_swap = 0;
-    for (int t = 0; t < 500 && r->referee.end_of_inning_state != END_INNING_STATE_NONE; t++) {
+    for (int t = 0; t < 1000 && r->referee.end_of_inning_state != END_INNING_STATE_NONE; t++) {
         for (int i = 0; i < 2 * PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
             pre_swap_loc[i] = m->players[i].body.location;
         }
@@ -169,6 +171,7 @@ int test_side_change_return_walked_and_skipped_reach_identical_world(void)
     ASSERT_EQ(END_INNING_STATE_NONE, (int)r->referee.end_of_inning_state, "walked side change finishes cleanly");
     ASSERT_EQ(1, r->scoreboard.inning, "inning advanced on side change");
     ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "return_play cleared after side change");
+    ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "walked side change is seamless");
 
     // Verify seamless crossing: every departing regular reached its exact post-swap defensive post,
     // and every departing fielder reached its exact post-swap incoming kaari slot (zero teleport).
@@ -257,11 +260,12 @@ int test_contest_pair_return_walked_and_skipped_reach_identical_world(void)
 
     clone_world(walked, skipped);
 
-    for (int t = 0; t < 350 && r->referee.next_pair_state != HR_PAIR_STATE_NONE; t++) {
+    for (int t = 0; t < 700 && r->referee.next_pair_state != HR_PAIR_STATE_NONE; t++) {
         simulate_frames(walked, 1);
     }
     ASSERT_EQ(HR_PAIR_STATE_NONE, (int)r->referee.next_pair_state, "walked contest pair return finishes cleanly");
     ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "return_play cleared after contest pair");
+    ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "walked contest pair is seamless");
     ASSERT_FLOAT_EQ(field->third_base_run.x, m->players[4].body.location.x, 1e-5f, "next runner stands on 3rd");
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         ASSERT_FLOAT_EQ(kaari_before[i].x, m->players[i].body.home_location.x, 1e-6f, "kaari x preserved on pair");

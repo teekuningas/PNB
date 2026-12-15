@@ -13,6 +13,11 @@ void ai_update(
     AIControllerState* aiController, IntentChannels* channels
 )
 {
+    // Dead-ball return in progress: no play intents are permitted (mirrors action_invocations.c).
+    if (match->return_play.kind != RETURN_NONE) {
+        return;
+    }
+
     int battingTeamIndex = get_batting_team_index(&rules->scoreboard);
     TeamControlMode battingControl = rules->scoreboard.teams[battingTeamIndex].control;
     TeamControlMode catchingControl = rules->scoreboard.teams[(battingTeamIndex + 1) % 2].control;

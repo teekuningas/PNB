@@ -65,6 +65,7 @@ void consolidation_update(
     output->target_screen = SCREEN_GAME;
     output->period_transition = PERIOD_TRANSITION_NONE;
     output->world_reset = 0;
+    output->return_completed_smoothly = 0;
 
     // 0. Check for Physical Resets FIRST (these reset the world)
     // If any reset happens, abort all further processing for this frame
@@ -216,8 +217,10 @@ static int handle_foul_play_reset(
 {
     // Check if Referee has triggered the reset state
     if (rules->referee.foul_state == FOUL_STATE_RESETTING) {
+        const bool smooth = (match->return_play.kind != RETURN_NONE && !match->return_play.skip_requested);
         reset_for_foul_play(match, field_positions, rules);
         output->world_reset = 1;
+        output->return_completed_smoothly = smooth;
 
         // Note: Referee will transition state to NONE in referee_finalize
         return 1; // Signal that we reset
@@ -380,8 +383,10 @@ static int check_end_of_inning(
 
     if (transition == PERIOD_TRANSITION_NONE) {
         // Normal next-inning within same period — just reset physical world
+        const bool smooth = (match->return_play.kind != RETURN_NONE && !match->return_play.skip_requested);
         reset_for_new_half_inning(match, field_positions, team_data, rules);
         output->world_reset = 1;
+        output->return_completed_smoothly = smooth;
     } else {
         // Period transition — the session routes to the menu this transition calls for
         if (transition == PERIOD_TRANSITION_GAME_OVER) {
@@ -414,8 +419,10 @@ static int check_next_pair(
             // if equality holds, ending of inning will load the settings.
             if (rules->homerun_contest.pair_index != scoreboard->pair_count) {
                 // Physical Reset for Next Pair
+                const bool smooth = (match->return_play.kind != RETURN_NONE && !match->return_play.skip_requested);
                 reset_for_next_pair(match, field_positions, scoreboard, &rules->homerun_contest);
                 output->world_reset = 1;
+                output->return_completed_smoothly = smooth;
             }
             return 1; // Signal that we reset
         }

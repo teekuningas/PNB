@@ -15,6 +15,7 @@ typedef struct {
     ScreenState target_screen; // Which screen to go to (e.g., SCREEN_MAIN_MENU)
     PeriodTransitionType period_transition; // why: which menu the session should open, while a change is requested
     bool world_reset;
+    bool return_completed_smoothly; // true when world_reset finished a walked (unskipped) return
 } ConsolidationOutput;
 
 // Initializes flow control counters and state

@@ -395,7 +395,7 @@ int test_scripted_super_inning_walkoff(void)
 
     // Tick across the real side-change handshake into inning 9 (bottom of the super inning).
     int in_bottom = 0;
-    for (int i = 0; i < 600 && !in_bottom; i++) {
+    for (int i = 0; i < 1100 && !in_bottom; i++) {
         ASSERT(scripted_tick(g), "super inning exited unexpectedly at top->bottom side change");
         if (r->scoreboard.inning == 9 && r->referee.end_of_inning_state == END_INNING_STATE_NONE) in_bottom = 1;
     }

@@ -62,6 +62,7 @@ void engine_tick(
     // 6. ENFORCE — legal decisions made physical, flow offers, and reset recipes.
     consolidation_update(match, field_positions, team_data, game_conclusion, rules, &outputs->consolidation);
     facts.world_reset = outputs->consolidation.world_reset;
+    facts.return_completed_smoothly = outputs->consolidation.return_completed_smoothly;
     collect_player_facts(match, facts.enforced_players);
     outputs->facts = facts;
 
