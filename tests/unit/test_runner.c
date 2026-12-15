@@ -197,6 +197,10 @@ int main(int argc, char* argv[])
     RUN_TEST(test_advance_pitch_rights_round_trip);
     RUN_TEST(test_pitch_rights_after_foul_reset);
 
+    // Match situation predicates (§40 ajolähtö, scoring threat, decisive moments, pitch hush)
+    RUN_TEST(test_rules_situation_ajolahto_and_scoring_threat);
+    RUN_TEST(test_rules_situation_decisive_moment_and_pitch_hush);
+
     printf("\n--- Pure physics & geometry utilities ---\n");
     RUN_TEST(test_physics_apply_gravity_and_velocity);
     RUN_TEST(test_field_init_positions_geometry);

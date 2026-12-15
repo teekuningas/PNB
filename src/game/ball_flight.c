@@ -49,6 +49,7 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
                 );
                 if (boundary == ARENA_BALL_BOUNCED_WALL) {
                     // if ball hit a wall, refresh fielder targets because the prediction is now wrong
+                    match->events.ball_bounced_wall = 1;
                     request_chase_replan(match, CHASE_REPLAN);
                 } else if (boundary == ARENA_BALL_LEFT_ARENA) {
                     match->ball.left_arena = 1;
@@ -63,6 +64,9 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
                     BALL_SLOW_FACTOR_Y, BALL_SLOW_FACTOR_X, BALL_SLOW_FACTOR_Y, BALL_BOUNCE_THRESHOLD,
                     BALL_ON_GROUND_SLOW_FACTOR
                 );
+                if (obs == ARENA_OBSTACLE_BOUNCED) {
+                    match->events.ball_bounced_wall = 1;
+                }
                 if (obs == ARENA_OBSTACLE_STOPPED) {
                     match->ball.moving = 0;
                     match->ball.sync_previous_location = 1;
@@ -112,6 +116,7 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
 
                     // if ball has enough y-velocity it will bounce
                     if (match->ball.velocity.y < -BALL_BOUNCE_THRESHOLD) {
+                        match->events.ball_bounced_ground = 1;
                         if (match->ball.left_arena == 0) {
                             // so try to update ranks of fielders
                             request_chase_replan(match, CHASE_REPLAN);

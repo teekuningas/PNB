@@ -71,11 +71,20 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     player_view_init(&players, g->state->match);
 
     int resets = 0, smooth_returns = 0, ball_framed = 0, ball_shown = 0, windup_ticks = 0, was_winding_up = 0;
+    int side_change_rig_ticks = 0;
     float largest_swerve = 0.0f, largest_turn = 0.0f, largest_windup_step = 0.0f;
     Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
     int velocity_known = 0;
     for (int frame = 0; frame < CAMERA_SIM_FRAMES && g->state->screen == SCREEN_GAME; frame++) {
         update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        if (g->state->match->return_play.kind == RETURN_NONE && !hud.director.opening_intro_active) {
+            ASSERT(
+                hud.director.active_rig == CAMERA_RIG_PLAY, "CameraDirector must stay on PLAY on every live-play frame"
+            );
+        }
+        if (hud.director.active_rig == CAMERA_RIG_SIDE_CHANGE) {
+            side_change_rig_ticks++;
+        }
         const Vector3D velocity = minus(camera.pose.eye, camera.last_pose.eye);
         if (g->state->tick_facts.world_reset && !g->state->tick_facts.return_completed_smoothly) {
             resets++;
@@ -112,6 +121,7 @@ int test_the_camera_frames_every_play_without_a_jump(void)
         resets, smooth_returns, largest_swerve, largest_turn, largest_windup_step, windup_ticks, ball_framed, ball_shown
     );
     ASSERT(smooth_returns > 0, "the game crossed a walked return seamlessly without a cut");
+    ASSERT(side_change_rig_ticks > 0, "CameraDirector framed at least one side change over the 15k-frame match");
     ASSERT(largest_swerve < CAMERA_LARGEST_SWERVE, "even across walked returns the eye never jumps");
     ASSERT(largest_turn < CAMERA_LARGEST_TURN_DEGREES, "and the view never whips round");
     ASSERT(windup_ticks > 1000, "pitchers wound up, so the windup was seen");

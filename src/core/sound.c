@@ -1,56 +1,116 @@
 #define MA_IMPLEMENTATION
 
 #include <stddef.h>
+#include <string.h>
 #include "sound.h"
 #include "miniaudio.h"
 
-static int working;
+#define CLIP_VOICE_SLOTS 2
 
-static ma_sound swing;
-static ma_sound catchBall;
-static ma_sound menu;
+typedef struct {
+    ma_sound voices[CLIP_VOICE_SLOTS];
+    int voice_count;
+    int next_voice;
+    int initialized;
+} SoundClipBank;
+
+static const char* const CLIP_PATHS[SOUND_CLIP_COUNT] = {
+    [SOUND_CLIP_BAT_CRACK] = "data/sounds/swing.wav",
+    [SOUND_CLIP_CATCH] = "data/sounds/catch.wav",
+    [SOUND_CLIP_SAND_BOUNCE] = "data/sounds/sand_bounce.wav",
+    [SOUND_CLIP_BOARD_KNOCK] = "data/sounds/board_knock.wav",
+    [SOUND_CLIP_LAKE_SPLASH] = "data/sounds/lake_splash.wav",
+    [SOUND_CLIP_WHISTLE_SHORT] = "data/sounds/whistle_short.wav",
+    [SOUND_CLIP_WHISTLE_LONG] = "data/sounds/whistle_long.wav",
+    [SOUND_CLIP_APPLAUSE] = "data/sounds/applause.flac",
+    [SOUND_CLIP_APPLAUSE_SHORT] = "data/sounds/applause_short.flac",
+    [SOUND_CLIP_HUTUNKEITTO_CLACK] = "data/sounds/hutunkeitto_clack.wav",
+};
+
+static int working;
 static ma_engine engine;
+static ma_sound menu_music;
+static int menu_loaded;
+static SoundClipBank clip_banks[SOUND_CLIP_COUNT];
+
+static int voices_for_clip(SoundClipKind kind)
+{
+    switch (kind) {
+    case SOUND_CLIP_WHISTLE_SHORT:
+    case SOUND_CLIP_WHISTLE_LONG:
+    case SOUND_CLIP_LAKE_SPLASH:
+    case SOUND_CLIP_APPLAUSE:
+    case SOUND_CLIP_APPLAUSE_SHORT:
+        return 1;
+    default:
+        return CLIP_VOICE_SLOTS;
+    }
+}
+
+static int init_clip_bank(SoundClipKind kind)
+{
+    SoundClipBank* bank = &clip_banks[kind];
+    const char* path = CLIP_PATHS[kind];
+    if (path == NULL) return -1;
+
+    bank->voice_count = voices_for_clip(kind);
+    bank->next_voice = 0;
+
+    for (int v = 0; v < bank->voice_count; v++) {
+        if (ma_sound_init_from_file(&engine, path, MA_SOUND_FLAG_DECODE, NULL, NULL, &bank->voices[v]) != MA_SUCCESS) {
+            return -1;
+        }
+        bank->initialized = v + 1;
+    }
+    return 0;
+}
+
+static void uninit_all_clips(void)
+{
+    for (int i = 0; i < SOUND_CLIP_COUNT; i++) {
+        SoundClipBank* bank = &clip_banks[i];
+        for (int v = 0; v < bank->initialized; v++) {
+            ma_sound_uninit(&bank->voices[v]);
+        }
+        memset(bank, 0, sizeof(*bank));
+    }
+}
 
 int init_sound(int sound_enabled)
 {
     working = 0;
+    menu_loaded = 0;
+    memset(clip_banks, 0, sizeof(clip_banks));
+
     if (sound_enabled == 0) {
         return 0;
     }
 
-    ma_result result = ma_engine_init(NULL, &engine);
-    if (result != MA_SUCCESS) {
+    if (ma_engine_init(NULL, &engine) != MA_SUCCESS) {
         return -2;
     }
 
-    result = ma_engine_start(&engine);
-    if (result != MA_SUCCESS) {
+    if (ma_engine_start(&engine) != MA_SUCCESS) {
         ma_engine_uninit(&engine);
         return -3;
     }
 
-    result = ma_sound_init_from_file(&engine, "data/sounds/swing.wav", 0, NULL, NULL, &swing);
-    if (result != MA_SUCCESS) {
+    if (ma_sound_init_from_file(&engine, "data/sounds/menu.flac", 0, NULL, NULL, &menu_music) != MA_SUCCESS) {
         ma_engine_uninit(&engine);
         return -4;
     }
+    ma_sound_set_looping(&menu_music, MA_TRUE);
+    menu_loaded = 1;
 
-    result = ma_sound_init_from_file(&engine, "data/sounds/catch.wav", 0, NULL, NULL, &catchBall);
-    if (result != MA_SUCCESS) {
-        ma_sound_uninit(&swing);
-        ma_engine_uninit(&engine);
-        return -4;
+    for (int i = 0; i < SOUND_CLIP_COUNT; i++) {
+        if (init_clip_bank((SoundClipKind)i) != 0) {
+            uninit_all_clips();
+            ma_sound_uninit(&menu_music);
+            menu_loaded = 0;
+            ma_engine_uninit(&engine);
+            return -5;
+        }
     }
-
-    result = ma_sound_init_from_file(&engine, "data/sounds/menu.flac", 0, NULL, NULL, &menu);
-    if (result != MA_SUCCESS) {
-        ma_sound_uninit(&catchBall);
-        ma_sound_uninit(&swing);
-        ma_engine_uninit(&engine);
-        return -4;
-    }
-
-    ma_sound_set_looping(&menu, MA_TRUE);
 
     working = 1;
     return 0;
@@ -65,32 +125,58 @@ void update_sound(int sound_enabled, int* play_sound_effect, int* stop_sound_eff
     }
 
     if (*play_sound_effect != 0) {
-        if (working == 1) {
-            switch (*play_sound_effect) {
-            case SOUND_MENU:
-                ma_sound_seek_to_pcm_frame(&menu, 0);
-                (void)ma_sound_start(&menu);
-                break;
-            case SOUND_SWING:
-                (void)ma_sound_start(&swing);
-                break;
-            case SOUND_CATCH:
-                (void)ma_sound_start(&catchBall);
-                break;
-            }
+        if (working == 1 && menu_loaded && *play_sound_effect == SOUND_MENU) {
+            ma_sound_seek_to_pcm_frame(&menu_music, 0);
+            (void)ma_sound_start(&menu_music);
         }
         *play_sound_effect = 0;
     }
 
     if (*stop_sound_effect != 0) {
-        if (working == 1) {
-            switch (*stop_sound_effect) {
-            case SOUND_MENU:
-                ma_sound_stop(&menu);
-                break;
-            }
+        if (working == 1 && menu_loaded && *stop_sound_effect == SOUND_MENU) {
+            ma_sound_stop(&menu_music);
         }
         *stop_sound_effect = 0;
+    }
+}
+
+static void stop_clip_bank(SoundClipKind kind)
+{
+    SoundClipBank* bank = &clip_banks[kind];
+    for (int v = 0; v < bank->initialized; v++) {
+        ma_sound_stop(&bank->voices[v]);
+    }
+}
+
+void sound_apply_frame(int sound_enabled, const SoundscapeFrame* frame)
+{
+    if (sound_enabled == 0 || working == 0 || frame == NULL) return;
+
+    if (frame->stop_crowd) {
+        stop_clip_bank(SOUND_CLIP_APPLAUSE);
+        stop_clip_bank(SOUND_CLIP_APPLAUSE_SHORT);
+    }
+
+    for (int i = 0; i < frame->trigger_count; i++) {
+        const SoundTrigger trig = frame->triggers[i];
+        if ((int)trig.clip < 0 || trig.clip >= SOUND_CLIP_COUNT) continue;
+        SoundClipBank* bank = &clip_banks[trig.clip];
+        if (bank->initialized <= 0) continue;
+
+        // Full celebration applause supersedes any overlapping short polite applause.
+        if (trig.clip == SOUND_CLIP_APPLAUSE) {
+            stop_clip_bank(SOUND_CLIP_APPLAUSE_SHORT);
+        }
+
+        const int v = bank->next_voice % bank->initialized;
+        bank->next_voice = (v + 1) % bank->initialized;
+
+        ma_sound* voice = &bank->voices[v];
+        ma_sound_stop(voice);
+        ma_sound_seek_to_pcm_frame(voice, 0);
+        ma_sound_set_volume(voice, trig.gain);
+        ma_sound_set_pitch(voice, trig.pitch);
+        (void)ma_sound_start(voice);
     }
 }
 
@@ -99,9 +185,11 @@ int clean_sound(void)
     if (!working) {
         return 0;
     }
-    ma_sound_uninit(&menu);
-    ma_sound_uninit(&catchBall);
-    ma_sound_uninit(&swing);
+    uninit_all_clips();
+    if (menu_loaded) {
+        ma_sound_uninit(&menu_music);
+        menu_loaded = 0;
+    }
     ma_engine_uninit(&engine);
     working = 0;
     return 0;

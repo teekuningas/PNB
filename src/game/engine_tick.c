@@ -50,6 +50,8 @@ void engine_tick(
         .pitch_released = match->events.pitch_released,
         .bat_met_ball = match->events.ball_hit_by_bat,
         .ball_caught = match->events.catch_made,
+        .ball_bounced_ground = match->events.ball_bounced_ground,
+        .ball_bounced_wall = match->events.ball_bounced_wall,
         .ball_splashed_lake = match->events.ball_splashed_lake,
     };
     collect_player_facts(match, facts.simulated_players);

@@ -20,6 +20,7 @@
 #include "resource_manager.h"
 #include "rules_state.h"
 #include "session.h"
+#include "soundscape.h"
 #include "stadium.h"
 #include "tick_outputs.h"
 
@@ -43,6 +44,7 @@ typedef struct {
     CameraView camera;
     PlayerView players;
     Stadium stadium;
+    SoundscapeState soundscape;
     GameRulesState rules;
     GameConclusion game_conclusion;
     MenuInfo menu_info;

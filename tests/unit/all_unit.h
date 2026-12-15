@@ -134,6 +134,10 @@ int test_player_has_reached_final_resolution(void);
 int test_advance_pitch_rights_round_trip(void);
 int test_pitch_rights_after_foul_reset(void);
 
+// Rules: match situation predicates (rules_pure/rules_situation.c — §40 ajolähtö, decisive moments, pitch hush)
+int test_rules_situation_ajolahto_and_scoring_threat(void);
+int test_rules_situation_decisive_moment_and_pitch_hush(void);
+
 // RNG stream splitting (core/rng.c)
 int test_rng_split_parent_and_child_do_not_share_a_sequence(void);
 int test_rng_split_siblings_are_independent(void);

@@ -13,6 +13,7 @@
 #include "client_input.h"
 #include "menu_types.h"
 #include "resource_manager.h"
+#include "camera_director.h"
 #include "camera_view.h"
 #include "player_view.h"
 #include "rules_pure/match_phase.h"
@@ -38,6 +39,15 @@ typedef struct _MatchStatsObserver {
     int prev_roh[PLAYERS_IN_TEAM + JOKER_COUNT];
 } MatchStatsObserver;
 
+typedef struct _HudPlayProgress {
+    int prev_bat_team;
+    int prev_inning;
+    int prev_free_walk_offer;
+    BaseID prev_safety_base[PLAYERS_IN_TEAM + JOKER_COUNT];
+    bool runner_advanced_this_tick;
+    bool free_walk_this_tick;
+} HudPlayProgress;
+
 typedef struct _HudState {
     float prev_catching_meter; // catching marker [0, 1] at previous tick
     float curr_catching_meter; // catching marker [0, 1] at current tick
@@ -56,8 +66,10 @@ typedef struct _HudState {
     float viewport_bottom_y;
     int pause_focus; // 0 = Resume, 1 = Main menu
     unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
-    CrowdMood crowd_mood; // client-only stadium crowd excitement and taputus spring
+    CrowdMood crowd_mood; // client-only stadium crowd excitement, hush, and taputus spring
+    CameraDirector director; // client-only dead-ball camera director wrapping CameraView
     MatchStatsObserver stats_observer;
+    HudPlayProgress play_progress;
 } HudState;
 
 // What the screen draws from, const all the way down: the two worlds, the field's geometry, the rosters, this

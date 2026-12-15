@@ -142,6 +142,7 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         printf("Warning: sound system unavailable; continuing without audio.\n");
         app->state_info.sound_enabled = 0;
     }
+    soundscape_init(&app->soundscape);
     if (init_font() != 0) {
         printf("Could not init font. Exiting.\n");
         return -1;
@@ -350,6 +351,12 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     }
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
+    const int entering_match = (app->state_info.screen == SCREEN_GAME && app->state_info.change_screen == 1);
+    const int prev_hutunkeitto_turns =
+        (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO)
+            ? app->menu_data.hutunkeitto.turn_count
+            : -1;
+
     switch (app->state_info.screen) {
     case SCREEN_GAME:
         hud_set_viewport(&app->hud, &app->render_state);
@@ -366,6 +373,30 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     default:
         return 1;
     }
+
+    if (entering_match) {
+        soundscape_reset_match(&app->soundscape);
+    }
+    const bool in_match = (app->state_info.screen == SCREEN_GAME);
+    const bool paused = (app->state_info.paused != 0);
+    const bool hutunkeitto_step =
+        (!in_match && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO && prev_hutunkeitto_turns >= 0 &&
+         app->menu_data.hutunkeitto.turn_count > prev_hutunkeitto_turns);
+    const GameEventType announced =
+        (in_match && !paused && app->hud.info_event_timer == 0) ? app->hud.info_event : EVENT_NONE;
+    const SoundscapeInput sound_in = {
+        .facts = in_match ? &app->state_info.tick_facts : NULL,
+        .announcement = announced,
+        .match = in_match ? app->state_info.match : NULL,
+        .in_match = in_match,
+        .paused = paused,
+        .hutunkeitto_step = hutunkeitto_step,
+        .runner_advanced = in_match && !paused && app->hud.play_progress.runner_advanced_this_tick,
+        .free_walk_awarded = in_match && !paused && app->hud.play_progress.free_walk_this_tick,
+    };
+    const SoundscapeFrame sound_frame = soundscape_step(&app->soundscape, &sound_in);
+    sound_apply_frame(app->state_info.sound_enabled, &sound_frame);
+
     raw_input_clear(&app->raw_input);
     return 0;
 }

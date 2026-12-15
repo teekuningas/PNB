@@ -103,13 +103,31 @@ typedef struct {
     int is_birch; // 0 = Nordic pine, 1 = Finnish silver birch
 } StadiumTree;
 
+// Shared Finnish pesäpallo *taputus* cadence (1.5 claps/sec = 90 BPM), locked between GPU
+// spectator arm animation and client audio synthesis.
+#define CROWD_TAPUTUS_HZ (1.5f)
+#define CROWD_TAPUTUS_OMEGA (STADIUM_TAU * CROWD_TAPUTUS_HZ)
+
 typedef struct {
     float excitement; // [0, 1] spring-smoothed energy
     float target_excitement; // [0, 1] current goal
     float cheer_bias; // [-1 away, +1 home]
     float taputus; // [0, 1] rhythmic clapping when a scoring threat is on base
+    float hush; // [0, 1] pre-pitch quiet during lukkari windup and vertical pitch flight
     float clock_seconds; // advances only on live ticks, freezes on pause
 } CrowdMood;
+
+typedef struct {
+    const TickFacts* facts;
+    GameEventType announcement;
+    int batting_team_slot;
+    int scoring_threat; // active runner on 3rd base
+    int ajolahto; // §40 bases loaded (1st, 2nd, and 3rd occupied)
+    int decisive_moment; // super inning, contest, or tight final half-inning
+    int pitch_hush; // lukkari windup or pitch rising/falling in air
+    int runner_advanced; // a batting runner safely advanced to 1st, 2nd, or 3rd base this tick
+    int free_walk_awarded; // a vapaataival (free walk) was granted this tick
+} CrowdMoodInput;
 
 // Pure slab test: 1 if the line segment [a, b] intersects the axis-aligned box, 0 otherwise.
 int stadium_segment_hits_box(Vector3D a, Vector3D b, StadiumObstacle box);
@@ -128,10 +146,8 @@ int stadium_layout_generate_seats(StadiumSeat* out, int max_seats);
 // Returns the number of trees written (at most max_trees).
 int stadium_layout_generate_trees(StadiumTree* out, int max_trees);
 
-// Pure client-side crowd mood lifecycle (derived strictly from tick facts and announcements).
+// Pure client-side crowd mood lifecycle (derived strictly from tick facts, announcements, and situation predicates).
 void crowd_mood_init(CrowdMood* mood);
-void crowd_mood_after_tick(
-    CrowdMood* mood, const TickFacts* facts, GameEventType announcement, int batting_team_slot, int scoring_threat
-);
+void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input);
 
 #endif /* STADIUM_LAYOUT_H */

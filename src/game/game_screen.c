@@ -32,11 +32,12 @@
 #include "state_validator.h"
 #include "referee.h"
 #include "base_control.h"
+#include "rules_pure/base_logic.h"
 #include "rules_pure/player_utils.h"
+#include "rules_pure/rules_situation.h"
 #include "game_reset.h"
 #include "match_labels.h"
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
-#include "sound.h"
 
 #define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
 #define HINT_DURATION_TICKS 95
@@ -62,15 +63,6 @@ static UiRect hud_skip_return_rect(float top_y, int compact);
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, CameraView* camera);
 
 static const Vector3D CAMERA_UP = {0.0f, 1.0f, 0.0f};
-
-// What a tick sounds like, chosen by the client from what happened in it. A catch outranks the bat's crack
-// when both fall on one tick.
-static int sound_for_tick(const TickFacts* facts)
-{
-    if (facts->ball_caught) return SOUND_CATCH;
-    if (facts->bat_met_ball) return SOUND_SWING;
-    return 0;
-}
 
 int init_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium, ResourceManager* rm
@@ -246,6 +238,57 @@ static void hud_observe_match_stats(HudState* hud, const MatchSession* match, co
     }
 }
 
+static void hud_reset_play_progress(HudPlayProgress* prog)
+{
+    *prog = (HudPlayProgress){
+        .prev_bat_team = -1,
+        .prev_inning = -1,
+    };
+}
+
+static void
+hud_observe_play_progress(HudState* hud, const MatchSession* match, const GameRulesState* rules, const TickFacts* facts)
+{
+    HudPlayProgress* prog = &hud->play_progress;
+    prog->runner_advanced_this_tick = false;
+    prog->free_walk_this_tick = false;
+
+    const Scoreboard* sb = &rules->scoreboard;
+    const int bat_team = get_batting_team_index(sb);
+    const int reset_boundary =
+        (facts->world_reset || bat_team != prog->prev_bat_team || sb->inning != prog->prev_inning);
+
+    if (reset_boundary) {
+        prog->prev_bat_team = bat_team;
+        prog->prev_inning = sb->inning;
+        prog->prev_free_walk_offer = match->offers.free_walk;
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            prog->prev_safety_base[i] = rules->referee.batting_players[i].current_safety_base;
+        }
+        return;
+    }
+
+    if (match->return_play.kind == RETURN_NONE) {
+        if (match->offers.free_walk == 1 && prog->prev_free_walk_offer == 0) {
+            prog->free_walk_this_tick = true;
+        }
+        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+            const BaseID prev = prog->prev_safety_base[i];
+            const BaseID now = rules->referee.batting_players[i].current_safety_base;
+            const int prev_valid = (prev == BASE_HOME || prev == BASE_FIRST || prev == BASE_SECOND);
+            const int now_on_base = (now == BASE_FIRST || now == BASE_SECOND || now == BASE_THIRD);
+            if (prev_valid && now_on_base && base_cmp(now, prev) > 0) {
+                prog->runner_advanced_this_tick = true;
+            }
+        }
+    }
+
+    prog->prev_free_walk_offer = match->offers.free_walk;
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+        prog->prev_safety_base[i] = rules->referee.batting_players[i].current_safety_base;
+    }
+}
+
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
     PointerState* pointer
@@ -294,23 +337,26 @@ void update_game_screen(
         return;
     }
     if (update_game_frame(stateInfo, menuInfo)) {
-        const int sound = sound_for_tick(&stateInfo->tick_facts);
-        if (sound != 0) stateInfo->play_sound_effect = sound;
+        hud_observe_play_progress(hud, stateInfo->match, stateInfo->rules, &stateInfo->tick_facts);
         const GameEventType announced = stateInfo->announcement;
         const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
-        int scoring_threat = 0;
-        const int bat_begin = team_player_begin(stateInfo->match->batting_team);
-        const int bat_end = team_player_end(stateInfo->match->batting_team);
-        for (int i = bat_begin; i < bat_end; i++) {
-            const BattingPresence* p = &stateInfo->match->players[i].batting.presence;
-            if (p->base_id == BASE_THIRD && (p->state == PLAYER_STATE_ON_BASE || p->state == PLAYER_STATE_RUNNING ||
-                                             p->state == PLAYER_STATE_LEADING)) {
-                scoring_threat = 1;
-                break;
-            }
-        }
-        crowd_mood_after_tick(&hud->crowd_mood, &stateInfo->tick_facts, announced, bat_team, scoring_threat);
+        const CrowdMoodInput mood_in = {
+            .facts = &stateInfo->tick_facts,
+            .announcement = announced,
+            .batting_team_slot = bat_team,
+            .scoring_threat = has_scoring_threat(stateInfo->match) ? 1 : 0,
+            .ajolahto = is_ajolahto(stateInfo->match) ? 1 : 0,
+            .decisive_moment = is_decisive_moment(stateInfo->rules) ? 1 : 0,
+            .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
+            .runner_advanced = hud->play_progress.runner_advanced_this_tick ? 1 : 0,
+            .free_walk_awarded = hud->play_progress.free_walk_this_tick ? 1 : 0,
+        };
+        crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
         camera_view_after_tick(camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
+        const bool break_is_match_end =
+            (stateInfo->match->return_play.kind == RETURN_BREAK_EXIT &&
+             referee_predict_period_transition(&stateInfo->rules->scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER);
+        camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts, break_is_match_end);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
@@ -434,7 +480,7 @@ void draw_game_screen(
 
     // Ensure the 3D rendering state is correctly set up before drawing the game screen.
     begin_3d_render(rs);
-    const CameraPose pose = camera_view_pose_at(camera, effective_alpha);
+    const CameraPose pose = camera_director_pose_at(&hud->director, camera, effective_alpha);
     const SceneLight light = scene_light_summer_evening();
     const float sky_time = (float)((double)hud->sky_ticks + effective_alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
     render_set_3d_camera(pose.eye, pose.target, CAMERA_UP);
@@ -1529,6 +1575,8 @@ static void init_hud(HudState* hud)
     hud->pause_focus = 0;
     hud->sky_ticks = 0u;
     crowd_mood_init(&hud->crowd_mood);
+    camera_director_init(&hud->director);
+    hud_reset_play_progress(&hud->play_progress);
 }
 
 static void hud_sample_meters(HudState* hud, const ClientInputState* input)
@@ -1559,6 +1607,7 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->match_rosters, stateInfo->rules);
     // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
     camera_view_snap(camera, camera_subject(stateInfo->match));
+    camera_director_enter_match(&hud->director, stateInfo->match);
     // Referee initialization (from-menu only — no state machine active, full clean slate)
     referee_reset_for_new_inning(
         &stateInfo->rules->referee, &stateInfo->rules->half_inning, &stateInfo->rules->between_pitch

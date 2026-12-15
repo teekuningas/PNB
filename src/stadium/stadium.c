@@ -168,9 +168,9 @@ void stadium_draw(Stadium* stadium, const StadiumDrawParams* params)
     // 7. Single-draw-call GPU-animated crowd driven by CrowdMood & club kits.
     RenderCrowdParams cp;
     cp.time_seconds = params->mood.clock_seconds;
-    cp.excitement = params->mood.excitement;
+    cp.excitement = params->mood.excitement * (1.0f - 0.55f * params->mood.hush);
     cp.cheer_bias = params->mood.cheer_bias;
-    cp.taputus = params->mood.taputus;
+    cp.taputus = params->mood.taputus * (1.0f - 0.85f * params->mood.hush);
     cp.home_primary[0] = (float)params->scoreboard.team_primary[0].r / 255.0f;
     cp.home_primary[1] = (float)params->scoreboard.team_primary[0].g / 255.0f;
     cp.home_primary[2] = (float)params->scoreboard.team_primary[0].b / 255.0f;

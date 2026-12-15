@@ -201,7 +201,9 @@ typedef struct _GameEvents {
     int pitch_released; // Ball left pitcher's hand
     int ball_hit_by_bat; // Bat made contact
     int ball_missed_by_bat; // Bat swung and missed
-    int ball_hit_ground; // Ball touched the ground this frame
+    int ball_hit_ground; // Ball touched the ground for the first time this flight
+    int ball_bounced_ground; // Ball bounced on the ground this frame (first or subsequent bounce)
+    int ball_bounced_wall; // Ball bounced off an arena board, kick-wall, or outer stand/scoreboard obstacle
     int ball_left_arena; // Unbounced batted fly ball cleared the arena fence height this frame
     int ball_splashed_lake; // Over-the-fence ball hit the lake this frame
     int free_walk_accepted; // Player accepted free walk

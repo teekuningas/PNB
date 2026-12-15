@@ -43,6 +43,8 @@ typedef struct _TickFacts {
     bool pitch_released;
     bool bat_met_ball; // the swing made contact this tick
     bool ball_caught; // a fielder took the ball into his glove this tick
+    bool ball_bounced_ground; // a loose ball bounced on the ground this tick
+    bool ball_bounced_wall; // a loose ball bounced off a board, kick-wall, or outer stadium obstacle this tick
     bool ball_splashed_lake; // an over-the-fence ball disappeared into the lake this tick
     bool world_reset;
     bool return_completed_smoothly; // world_reset concluded a walked (unskipped) dead-ball return

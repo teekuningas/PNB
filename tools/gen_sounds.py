@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Generate PNB's crisp rudimentary matchday sound effects into data/sounds/.
+
+Leaves the recorded audio assets untouched:
+  - data/sounds/menu.flac
+  - data/sounds/swing.wav
+  - data/sounds/catch.wav
+  - data/sounds/applause.flac
+  - data/sounds/applause_short.flac
+
+All generated clips are deterministic 16-bit mono PCM @ 44.1 kHz.
+Run from the repository root:
+  python3 tools/gen_sounds.py
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import random
+import struct
+import wave
+
+SR = 44100
+TAU = 2.0 * math.pi
+
+
+class Svf:
+    """2-pole Chamberlin state-variable filter (stable for f < SR / 6)."""
+
+    __slots__ = ("low", "band")
+
+    def __init__(self) -> None:
+        self.low = 0.0
+        self.band = 0.0
+
+    def step(self, x: float, freq_hz: float, q: float) -> tuple[float, float, float]:
+        f = 2.0 * math.sin(math.pi * freq_hz / SR)
+        if f > 0.85:
+            f = 0.85
+        damp = 1.0 / q
+        self.low += f * self.band
+        high = x - self.low - damp * self.band
+        self.band += f * high
+        return self.low, self.band, high
+
+
+def finalize(buf: list[float], fade_in_s: float, fade_out_s: float, peak_target: float = 0.88) -> list[float]:
+    n = len(buf)
+    fi = min(n, int(fade_in_s * SR))
+    fo = min(n, int(fade_out_s * SR))
+    for i in range(fi):
+        buf[i] *= i / fi
+    for i in range(fo):
+        buf[n - 1 - i] *= i / fo
+    peak = max((abs(v) for v in buf), default=0.0)
+    if peak > 1e-6:
+        scale = peak_target / peak if (peak > peak_target or peak < peak_target * 0.6) else 1.0
+        buf = [max(-0.96, min(0.96, v * scale)) for v in buf]
+    return buf
+
+
+def write_wav(path: str, samples: list[float]) -> None:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    pcm = bytearray(len(samples) * 2)
+    for i, s in enumerate(samples):
+        v = max(-1.0, min(1.0, s))
+        struct.pack_into("<h", pcm, i * 2, int(round(v * 32767.0)))
+    with wave.open(path, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(SR)
+        wf.writeframes(pcm)
+
+
+def synth_sand_bounce() -> list[float]:
+    """Dry, subtle terracotta-sand thud + brief fine grit."""
+    n = int(0.075 * SR)
+    rng = random.Random(0x5A4DB00E)
+    grit_f = Svf()
+    thud_f = Svf()
+    out = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / SR
+        w = rng.uniform(-1.0, 1.0)
+        freq = 95.0 * math.exp(-t * 55.0) + 42.0
+        phase += TAU * freq / SR
+        thud = math.sin(phase) * math.exp(-t * 80.0) * 0.42
+        lp, _, _ = thud_f.step(w, 260.0, 0.8)
+        impact_body = lp * math.exp(-t * 68.0) * 0.45
+        _, bp, _ = grit_f.step(w, 1850.0, 0.9)
+        grit = bp * math.exp(-t * 58.0) * 0.28
+        out[i] = thud + impact_body + grit
+    return finalize(out, 0.0015, 0.014, 0.72)
+
+
+def synth_board_knock() -> list[float]:
+    """Dry hollow wooden stadium kickboard knock (fast-damped wood, not tonal)."""
+    n = int(0.105 * SR)
+    rng = random.Random(0xB0A2D77D)
+    wood_f = Svf()
+    snap_f = Svf()
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        w = rng.uniform(-1.0, 1.0)
+        m1 = math.sin(TAU * 215.0 * t) * math.exp(-t * 46.0) * 0.36
+        m2 = math.sin(TAU * 472.0 * t + 0.6) * math.exp(-t * 72.0) * 0.22
+        m3 = math.sin(TAU * 865.0 * t + 1.4) * math.exp(-t * 115.0) * 0.12
+        _, bp_wood, _ = wood_f.step(w, 540.0, 1.4)
+        _, bp_snap, _ = snap_f.step(w, 1450.0, 1.1)
+        out[i] = m1 + m2 + m3 + bp_wood * math.exp(-t * 62.0) * 0.55 + bp_snap * math.exp(-t * 150.0) * 0.48
+    return finalize(out, 0.001, 0.015, 0.82)
+
+
+def synth_lake_splash() -> list[float]:
+    """Natural lake plunge: soft cavity plop, water spray, and settling droplets."""
+    n = int(0.48 * SR)
+    rng = random.Random(0x1A4E591A)
+    slap_f = Svf()
+    spray_f = Svf()
+    out = [0.0] * n
+    b_phase = 0.0
+    drops = [
+        (0.11, 520.0, 780.0, 0.032, 0.14),
+        (0.16, 680.0, 980.0, 0.026, 0.10),
+        (0.22, 460.0, 690.0, 0.030, 0.09),
+        (0.29, 760.0, 1080.0, 0.022, 0.07),
+        (0.36, 590.0, 840.0, 0.024, 0.05),
+    ]
+    for i in range(n):
+        t = i / SR
+        w = rng.uniform(-1.0, 1.0)
+        b_env = math.sin(math.pi * (t / 0.095)) * math.exp(-t * 14.0) if t < 0.095 else 0.0
+        b_freq = 165.0 + 165.0 * (1.0 - math.exp(-t * 28.0))
+        b_phase += TAU * b_freq / SR
+        plop = math.sin(b_phase) * b_env * 0.44
+        _, slap_bp, _ = slap_f.step(w, 1600.0, 1.0)
+        slap = slap_bp * math.exp(-t * 55.0) * 0.42
+        spray_fc = 2100.0 - 1150.0 * (t / 0.48)
+        _, spray_bp, _ = spray_f.step(w, spray_fc, 0.85)
+        attack = min(1.0, t / 0.035)
+        spray = spray_bp * attack * math.exp(-t * 7.2) * 0.52
+        val = plop + slap + spray
+        for d_start, f0, f1, d_dur, d_amp in drops:
+            dt = t - d_start
+            if 0.0 <= dt < d_dur:
+                u = dt / d_dur
+                f = f0 + (f1 - f0) * u
+                val += math.sin(TAU * f * dt) * math.sin(math.pi * u) * d_amp
+        out[i] = val
+    return finalize(out, 0.002, 0.040, 0.85)
+
+
+def synth_whistle(is_long: bool) -> list[float]:
+    """Authentic warm Finnish referee pea-whistle (pilli)."""
+    dur = 0.50 if is_long else 0.185
+    n = int(dur * SR)
+    rng = random.Random(0x9111E002 if is_long else 0x9111E001)
+    breath_f = Svf()
+    out = [0.0] * n
+    phase = 0.0
+    f0 = 2660.0
+    for i in range(n):
+        t = i / SR
+        if not is_long:
+            env = max(0.0, min(min(1.0, t / 0.014), min(1.0, (dur - t) / 0.032)))
+        elif t < 0.125:
+            env = max(0.0, min(min(1.0, t / 0.012), min(1.0, (0.125 - t) / 0.022)))
+        elif t < 0.185:
+            env = 0.0
+        else:
+            tl = t - 0.185
+            dl = dur - 0.185
+            env = max(0.0, min(min(1.0, tl / 0.014), min(1.0, (dl - tl) / 0.045)))
+        trill_lfo = math.sin(TAU * 30.0 * t)
+        am = 0.74 + 0.26 * trill_lfo
+        freq = f0 + 34.0 * trill_lfo
+        phase += TAU * freq / SR
+        tone = (math.sin(phase) * 0.44 + math.sin(2.0 * phase) * 0.05) * am
+        _, bp, _ = breath_f.step(rng.uniform(-1.0, 1.0), 2700.0, 2.6)
+        out[i] = (tone + bp * 0.08) * env
+    return finalize(out, 0.002, 0.012, 0.78)
+
+
+def synth_hutunkeitto_clack() -> list[float]:
+    """Crisp dry wooden grip tap for hutunkeitto."""
+    n = int(0.060 * SR)
+    rng = random.Random(0x40704E17)
+    click_f = Svf()
+    out = [0.0] * n
+    for i in range(n):
+        t = i / SR
+        m1 = math.sin(TAU * 520.0 * t) * math.exp(-t * 72.0) * 0.44
+        m2 = math.sin(TAU * 1320.0 * t + 0.5) * math.exp(-t * 105.0) * 0.26
+        _, bp, _ = click_f.step(rng.uniform(-1.0, 1.0), 1250.0, 1.8)
+        out[i] = m1 + m2 + bp * math.exp(-t * 145.0) * 0.30
+    return finalize(out, 0.001, 0.008, 0.80)
+
+
+def main() -> None:
+    clips = {
+        "sand_bounce.wav": synth_sand_bounce(),
+        "board_knock.wav": synth_board_knock(),
+        "lake_splash.wav": synth_lake_splash(),
+        "whistle_short.wav": synth_whistle(False),
+        "whistle_long.wav": synth_whistle(True),
+        "hutunkeitto_clack.wav": synth_hutunkeitto_clack(),
+    }
+    for name, samples in clips.items():
+        path = os.path.join("data", "sounds", name)
+        write_wav(path, samples)
+        print(f"wrote {path:36s} ({len(samples)/SR*1000:6.1f} ms, {os.path.getsize(path)/1024:5.1f} KiB)")
+
+
+if __name__ == "__main__":
+    main()
