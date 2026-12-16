@@ -8,10 +8,6 @@
 #define PITCH_UP_MAX 13
 #define THROW_LOAD_FRAMES 11
 
-// Client-only chief referee (pelituomari) standing outside kaari and the right foul line, symmetric with pallopoika.
-#define SIDELINE_REFEREE_X 9.40f
-#define SIDELINE_REFEREE_Z -1.40f
-
 typedef enum {
     PLAYER_ANIM_STAND_NO_BALL = 0,
     PLAYER_ANIM_STAND_WITH_BALL = 1,
@@ -42,14 +38,10 @@ typedef struct _PlayerAnimation {
 typedef struct _PlayerView {
     PlayerAnimation players[TOTAL_PLAYERS];
     PlayerAnimation pallopoika; // client-only junior home-club ball feeder beside home
-    float referee_yaw; // smoothly damped sideline pelituomari heading (radians, atan2(-dz, dx))
-    float prev_referee_yaw;
 } PlayerView;
 
 // Entry after physical setup; exact running clocks are reconstructed by replaying tick facts.
 void player_view_init(PlayerView* view, const MatchSession* match);
 void player_view_after_tick(PlayerView* view, const TickFacts* facts);
-// Calmly damp the sideline pelituomari's facing angle toward `focus` (e.g. the ball) once per 50 Hz tick.
-void player_view_step_referee(PlayerView* view, Vector3D focus);
 
 #endif

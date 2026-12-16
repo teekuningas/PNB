@@ -18,6 +18,8 @@
 #define PLAYER_SCALE 0.24f
 #define PALLOPOIKA_SCALE (PLAYER_SCALE * 0.72f)
 #define PALLOPOIKA_FOOT_OFFSET_Y (6.05f * PALLOPOIKA_SCALE)
+#define SIDELINE_REFEREE_X 9.40f
+#define SIDELINE_REFEREE_Z -1.40f
 #define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.35f)
 #define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.05f)
 #define HALO_SEGMENTS 32
@@ -390,7 +392,7 @@ void player_renderer_draw_standing(RenderTexture tex, float x, float z, float fa
 
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const PlayerView* players, double alpha
+    const PlayerView* players, Vector3D referee_watches, double alpha
 )
 {
     const int player_count = TOTAL_PLAYERS;
@@ -437,10 +439,10 @@ void draw_player_renderer(
     }
     render_draw_mesh(pp_mesh, RENDER_INVALID_TEXTURE, pp_model, RENDER_SHADING_SHADOW);
 
-    // Client-only sideline pelituomari (chief referee) calmly watching the ball throughout the match.
-    const float ref_yaw = (float)(alpha * players->referee_yaw + (1.0 - alpha) * players->prev_referee_yaw);
+    // Client-only sideline pelituomari (chief referee) outside kaari and the right foul line, watching the play.
     player_renderer_draw_standing(
-        player_renderer_get_referee_texture(), SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z, cosf(ref_yaw), -sinf(ref_yaw)
+        player_renderer_get_referee_texture(), SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z,
+        referee_watches.x - SIDELINE_REFEREE_X, referee_watches.z - SIDELINE_REFEREE_Z
     );
 
     // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).

@@ -14,7 +14,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm);
 int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo);
 void draw_game_frame(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const PlayerView* players, double alpha
+    const PlayerView* players, Vector3D referee_watches, double alpha
 );
 int clean_game_frame(void);
 

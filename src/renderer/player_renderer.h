@@ -25,7 +25,7 @@ void player_renderer_draw_standing(RenderTexture tex, float x, float z, float fa
 // Draw every player: pose, data-driven team kit, ground shadow, and controlled-fielder halo.
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const PlayerView* players, double alpha
+    const PlayerView* players, Vector3D referee_watches, double alpha
 );
 
 int clean_player_renderer(void);

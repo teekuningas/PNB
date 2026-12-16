@@ -358,7 +358,6 @@ void update_game_screen(
              referee_predict_period_transition(&stateInfo->rules->scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER);
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts, break_is_match_end);
         player_view_after_tick(players, &stateInfo->tick_facts);
-        player_view_step_referee(players, stateInfo->match->ball.location);
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
@@ -489,8 +488,11 @@ void draw_game_screen(
     };
     stadium_draw(stadium, &stadium_params);
 
+    // The sideline pelituomari watches what the ball-following camera watches: its focus is already a calm spring on
+    // the ball, so he turns smoothly without state of his own, even while the director frames something else.
     draw_game_frame(
-        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players, effective_alpha
+        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players,
+        camera_view_pose_at(camera, effective_alpha).target, effective_alpha
     );
 
     // statistics - Switch to 2D

@@ -144,12 +144,12 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
 }
 void draw_game_frame(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const PlayerView* players, double alpha
+    const PlayerView* players, Vector3D referee_watches, double alpha
 )
 {
     // players and ball are the building blocks of all the action on the screen.
 #ifndef NO_RENDER
-    draw_player_renderer(match, scoreboard, teams, num_teams, players, alpha);
+    draw_player_renderer(match, scoreboard, teams, num_teams, players, referee_watches, alpha);
     draw_ball(&(match->ball), alpha);
 #else
     (void)match;
@@ -157,6 +157,7 @@ void draw_game_frame(
     (void)teams;
     (void)num_teams;
     (void)players;
+    (void)referee_watches;
     (void)alpha;
 #endif
 }
