@@ -18,7 +18,9 @@ static int whistles_in(const SoundscapeFrame* frame)
     int whistles = 0;
     for (int i = 0; i < frame->trigger_count; i++) {
         const SoundClipKind clip = frame->triggers[i].clip;
-        whistles += (clip >= SOUND_CLIP_WHISTLE_PLAY_BEGINS && clip <= SOUND_CLIP_WHISTLE_MATCH_OVER) ? 1 : 0;
+        whistles +=
+            (clip >= SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES && clip <= SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS) ? 1
+                                                                                                                  : 0;
     }
     return whistles;
 }
@@ -32,7 +34,8 @@ static int whistled(SoundscapeState* ss, const MatchSession* match, TickFacts fa
     if (whistles_in(&frame) > 1) return -2;
     for (int i = 0; i < frame.trigger_count; i++) {
         const SoundClipKind clip = frame.triggers[i].clip;
-        if (clip >= SOUND_CLIP_WHISTLE_PLAY_BEGINS && clip <= SOUND_CLIP_WHISTLE_MATCH_OVER) return (int)clip;
+        if (clip >= SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES && clip <= SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS)
+            return (int)clip;
     }
     return -1;
 }
@@ -49,8 +52,14 @@ int test_soundscape_whistles_one_section_48_signal_a_tick(void)
 
     ASSERT_EQ(-1, whistled(&ss, &match, (TickFacts){0}), "a quiet tick blows nothing");
     ASSERT_EQ(
-        SOUND_CLIP_WHISTLE_PLAY_BEGINS, whistled(&ss, &match, (TickFacts){.field_entered = true}),
-        "the teams on the field: peli alkaa"
+        SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS,
+        whistled(&ss, &match, (TickFacts){.field_entered = FIELD_ENTRY_MATCH_BEGINS}),
+        "the teams on the field for the match's first half-inning: peli alkaa, the call it ends with"
+    );
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES,
+        whistled(&ss, &match, (TickFacts){.field_entered = FIELD_ENTRY_PLAY_RESUMES}),
+        "the teams back on the field after a break: peli jatkuu"
     );
     ASSERT_EQ(
         SOUND_CLIP_WHISTLE_CATCH, whistled(&ss, &match, (TickFacts){.verdicts = {.catch_confirmed = true}}),
@@ -66,7 +75,7 @@ int test_soundscape_whistles_one_section_48_signal_a_tick(void)
         "the side change"
     );
     ASSERT_EQ(
-        SOUND_CLIP_WHISTLE_MATCH_OVER,
+        SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS,
         whistled(&ss, &match, (TickFacts){.verdicts = {.half_inning_over = true, .match_over = true}}),
         "the match's end, which ends its last half-inning too, is whistled once, as the end"
     );

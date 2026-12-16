@@ -182,6 +182,7 @@ check:
 	@$(MAKE) --no-print-directory dead_exports
 	@$(MAKE) --no-print-directory golden_tool_test
 	@$(MAKE) --no-print-directory naming_tool_test
+	@$(MAKE) --no-print-directory sounds_tool_test
 	@echo
 	@echo "  make check: build + all five tiers + guardrails + the exported surface + tool tests, all green."
 
@@ -201,6 +202,11 @@ golden_tool_test: golden_harness
 .PHONY: naming_tool_test
 naming_tool_test:
 	@python3 tools/test_naming.py
+
+# The referee's whistle as tools/gen_sounds.py writes it: the notation, one time, one breath, and the clips it made.
+.PHONY: sounds_tool_test
+sounds_tool_test:
+	@python3 tools/test_gen_sounds.py
 
 # The architectural numbers that may only go down (dead parameters, what the engine
 # can see, function-quality audit coverage, ...). The script carries the floors

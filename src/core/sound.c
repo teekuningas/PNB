@@ -23,12 +23,12 @@ static const char* const CLIP_PATHS[SOUND_CLIP_COUNT] = {
     [SOUND_CLIP_APPLAUSE] = "data/sounds/applause.flac",
     [SOUND_CLIP_APPLAUSE_SHORT] = "data/sounds/applause_short.flac",
     [SOUND_CLIP_HUTUNKEITTO_CLACK] = "data/sounds/hutunkeitto_clack.wav",
-    [SOUND_CLIP_WHISTLE_PLAY_BEGINS] = "data/sounds/whistle_play_begins.wav",
+    [SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES] = "data/sounds/whistle_play_stops_or_resumes.wav",
     [SOUND_CLIP_WHISTLE_CATCH] = "data/sounds/whistle_catch.wav",
     [SOUND_CLIP_WHISTLE_BURN] = "data/sounds/whistle_burn.wav",
     [SOUND_CLIP_WHISTLE_ILLEGAL_HIT] = "data/sounds/whistle_illegal_hit.wav",
     [SOUND_CLIP_WHISTLE_SIDE_CHANGE] = "data/sounds/whistle_side_change.wav",
-    [SOUND_CLIP_WHISTLE_MATCH_OVER] = "data/sounds/whistle_match_over.wav",
+    [SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS] = "data/sounds/whistle_match_starts_or_ends.wav",
 };
 
 static int working;
@@ -39,7 +39,7 @@ static SoundClipBank clip_banks[SOUND_CLIP_COUNT];
 
 static int clip_is_whistle(SoundClipKind kind)
 {
-    return kind >= SOUND_CLIP_WHISTLE_PLAY_BEGINS && kind <= SOUND_CLIP_WHISTLE_MATCH_OVER;
+    return kind >= SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES && kind <= SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS;
 }
 
 static int voices_for_clip(SoundClipKind kind)
@@ -176,7 +176,7 @@ void sound_apply_frame(int sound_enabled, const SoundscapeFrame* frame)
         }
         // One referee, one whistle: a signal begins by ending whichever one is still sounding.
         if (clip_is_whistle(trig.clip)) {
-            for (int w = SOUND_CLIP_WHISTLE_PLAY_BEGINS; w <= SOUND_CLIP_WHISTLE_MATCH_OVER; w++) {
+            for (int w = SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES; w <= SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS; w++) {
                 stop_clip_bank((SoundClipKind)w);
             }
         }

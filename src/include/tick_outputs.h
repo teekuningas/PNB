@@ -36,6 +36,10 @@ typedef struct _PlayerTickFacts {
 // client; the screen a period's end asks for and how the match ended, for the session. None of it is World
 // state, so whether anybody consumed it can never reach a future frame.
 
+// A walk onto a fresh half-inning ended this tick, walked or skipped, and play begins: the match's first half-inning,
+// or play resuming after a break.
+typedef enum { FIELD_ENTRY_NONE = 0, FIELD_ENTRY_MATCH_BEGINS = 1, FIELD_ENTRY_PLAY_RESUMES = 2 } FieldEntry;
+
 // The verdicts the referee reached this tick that its whistle signals (§48), each true at most once a verdict, on
 // the tick it is reached. What the screen announces is chosen apart from these: a tick may reach a verdict and
 // announce another, or none at all.
@@ -59,7 +63,7 @@ typedef struct _TickFacts {
     bool ball_splashed_lake; // an over-the-fence ball disappeared into the lake this tick
     bool world_reset;
     bool return_completed_smoothly; // world_reset concluded a walked (unskipped) dead-ball return
-    bool field_entered; // the teams' walk onto a fresh half-inning ended, walked or skipped: its play begins
+    FieldEntry field_entered;
     RefereeVerdicts verdicts;
     PlayerTickFacts simulated_players[TOTAL_PLAYERS];
     PlayerTickFacts enforced_players[TOTAL_PLAYERS];

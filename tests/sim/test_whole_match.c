@@ -101,8 +101,11 @@ static void hud_observer_hook(const SimGame* g, void* ctx)
 
 // What the referee's whistle signals is what the player hears, so every tick of every whole match holds each verdict
 // against a witness of its own in the worlds: a burn is the outs rising, a koppi the catch's evaluation finishing, the
-// side change the end-of-inning handshake beginning, an entrance's end the walk onto the field ending. Each verdict
-// comes on exactly the tick its witness moves, and never otherwise; and what the screen announces is a verdict too.
+// side change the end-of-inning handshake beginning, an entrance's end the walk onto the field ending (the match's
+// first, its beginning; every later one, play resuming). Each verdict comes on exactly the tick its witness moves, and
+// never otherwise; and what the screen announces is a verdict too.
+enum { WHISTLED_KINDS = 7 }; // koppi, laiton, palo, side change, match's end, match's beginning, play resuming
+
 typedef struct {
     int prev_outs;
     int prev_catch_finished;
@@ -110,7 +113,8 @@ typedef struct {
     FoulPlayState prev_foul;
     HomeRunPairState prev_next_pair;
     ReturnKind prev_return;
-    int seen[6]; // catch, illegal hit, burn, half-inning over, match over, field entered
+    int entrances; // walk-outs seen ending in this match
+    int seen[WHISTLED_KINDS];
     char failure[192];
 } VerdictObserver;
 
@@ -143,7 +147,11 @@ static void verdict_observer_hook(const SimGame* g, void* ctx)
         if (v.catch_confirmed != catch_finished) verdict_fail(o, g->frame, "a koppi without its catch confirmed");
         if (v.half_inning_over != inning_ending) verdict_fail(o, g->frame, "a side change without its handshake");
         if (v.match_over != match_ending) verdict_fail(o, g->frame, "the match's end whistled on the wrong tick");
-        if (g->state->tick_facts.field_entered != entrance_ended) verdict_fail(o, g->frame, "play began unheard");
+        const FieldEntry entered = g->state->tick_facts.field_entered;
+        const FieldEntry expected = !entrance_ended     ? FIELD_ENTRY_NONE
+                                    : o->entrances == 0 ? FIELD_ENTRY_MATCH_BEGINS
+                                                        : FIELD_ENTRY_PLAY_RESUMES;
+        if (entered != expected) verdict_fail(o, g->frame, "a walk-out's end heard as the wrong beginning, or unheard");
         if (foul_detected && !v.illegal_hit) verdict_fail(o, g->frame, "a foul ruled without its laiton");
         if (v.illegal_hit && !(foul_detected || inning_ending || pair_ending)) {
             verdict_fail(o, g->frame, "a laiton with no foul, side change or pair end behind it");
@@ -154,11 +162,19 @@ static void verdict_observer_hook(const SimGame* g, void* ctx)
             (said == EVENT_MATCH_ENDING && !v.match_over) || (said == EVENT_DECISIVE_RUN && !v.half_inning_over)) {
             verdict_fail(o, g->frame, "the screen announced a verdict the referee did not reach");
         }
-        const bool reached[6] = {v.catch_confirmed,  v.illegal_hit, v.burn,
-                                 v.half_inning_over, v.match_over,  g->state->tick_facts.field_entered};
-        for (int i = 0; i < 6; i++)
+        const bool reached[WHISTLED_KINDS] = {
+            v.catch_confirmed,
+            v.illegal_hit,
+            v.burn,
+            v.half_inning_over,
+            v.match_over,
+            entered == FIELD_ENTRY_MATCH_BEGINS,
+            entered == FIELD_ENTRY_PLAY_RESUMES,
+        };
+        for (int i = 0; i < WHISTLED_KINDS; i++)
             o->seen[i] += reached[i];
     }
+    o->entrances += entrance_ended;
 
     o->prev_outs = r->half_inning.outs;
     o->prev_catch_finished = r->referee.wounding_evaluation_finished;
@@ -190,7 +206,7 @@ typedef struct {
     long hud_frames;
     long hud_batter_frames;
     long hud_contest_batter_frames;
-    int verdicts_seen[6];
+    int verdicts_seen[WHISTLED_KINDS];
 } WholeMatchStats;
 
 static int play_whole_match(unsigned int seed, int half_innings_in_period, WholeMatchStats* stats)
@@ -317,11 +333,14 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
         printf("    [FAIL] seed=0x%08x whistle %s\n", seed, verdicts.failure);
         ok = 0;
     }
-    if (verdicts.seen[4] != 1) {
-        printf("    [FAIL] seed=0x%08x the match's end was whistled %d times\n", seed, verdicts.seen[4]);
+    if (verdicts.seen[4] != 1 || verdicts.seen[5] != 1) {
+        printf(
+            "    [FAIL] seed=0x%08x the match began %d times and ended %d times\n", seed, verdicts.seen[5],
+            verdicts.seen[4]
+        );
         ok = 0;
     }
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < WHISTLED_KINDS; i++)
         stats->verdicts_seen[i] = verdicts.seen[i];
     stats->total_frames = g->frame;
     stats->hud_frames = hud.frames;
@@ -340,7 +359,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
     long hud_frames = 0;
     long hud_batter_frames = 0;
     long hud_contest_batter_frames = 0;
-    int verdicts_seen[6] = {0};
+    int verdicts_seen[WHISTLED_KINDS] = {0};
 
     // 16 short-period matches (2 half-innings/period = 1 full inning per period): fast enough to
     // sweep broadly and reliably hit 2-period finishes, Super Inning, and Home-Run Contest.
@@ -355,7 +374,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
         hud_frames += st.hud_frames;
         hud_batter_frames += st.hud_batter_frames;
         hud_contest_batter_frames += st.hud_contest_batter_frames;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < WHISTLED_KINDS; i++)
             verdicts_seen[i] += st.verdicts_seen[i];
     }
 
@@ -371,7 +390,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
         hud_frames += st.hud_frames;
         hud_batter_frames += st.hud_batter_frames;
         hud_contest_batter_frames += st.hud_contest_batter_frames;
-        for (int i = 0; i < 6; i++)
+        for (int i = 0; i < WHISTLED_KINDS; i++)
             verdicts_seen[i] += st.verdicts_seen[i];
     }
 
@@ -390,10 +409,11 @@ int test_whole_match_crosses_all_period_boundaries(void)
     ASSERT(hud_batter_frames > 0, "the HUD check must see batters");
     ASSERT(hud_contest_batter_frames > 0, "the HUD check must see contest batters, where a stored number once lied");
     printf(
-        "    whistled: koppi=%d laiton=%d palo=%d vuoronvaihto=%d peli paattyy=%d peli alkaa=%d\n", verdicts_seen[0],
-        verdicts_seen[1], verdicts_seen[2], verdicts_seen[3], verdicts_seen[4], verdicts_seen[5]
+        "    whistled: koppi=%d laiton=%d palo=%d vuoronvaihto=%d peli paattyy=%d peli alkaa=%d peli jatkuu=%d\n",
+        verdicts_seen[0], verdicts_seen[1], verdicts_seen[2], verdicts_seen[3], verdicts_seen[4], verdicts_seen[5],
+        verdicts_seen[6]
     );
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < WHISTLED_KINDS; i++)
         ASSERT(verdicts_seen[i] > 0, "the sweep must hear every verdict the whistle signals");
     return TEST_PASSED;
 }

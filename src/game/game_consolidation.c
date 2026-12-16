@@ -425,7 +425,9 @@ static int check_field_entrance(
     reset_for_new_half_inning(match, field_positions, team_data, rules);
     output->world_reset = 1;
     output->return_completed_smoothly = smooth;
-    output->field_entered = 1;
+    // Every mode starts a match with its half-inning counter at 0, and it only grows: while it reads 0, no half-inning
+    // has been played, and this entry begins the match.
+    output->field_entered = (rules->scoreboard.inning == 0) ? FIELD_ENTRY_MATCH_BEGINS : FIELD_ENTRY_PLAY_RESUMES;
     return 1;
 }
 

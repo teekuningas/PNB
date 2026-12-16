@@ -18,6 +18,7 @@ from __future__ import annotations
 import math
 import os
 import random
+import re
 import struct
 import wave
 
@@ -45,7 +46,7 @@ class Svf:
         return self.low, self.band, high
 
 
-def finalize(buf: list[float], fade_in_s: float, fade_out_s: float, peak_target: float = 0.88) -> list[float]:
+def fade(buf: list[float], fade_in_s: float, fade_out_s: float) -> list[float]:
     n = len(buf)
     fi = min(n, int(fade_in_s * SR))
     fo = min(n, int(fade_out_s * SR))
@@ -53,6 +54,11 @@ def finalize(buf: list[float], fade_in_s: float, fade_out_s: float, peak_target:
         buf[i] *= i / fi
     for i in range(fo):
         buf[n - 1 - i] *= i / fo
+    return buf
+
+
+def finalize(buf: list[float], fade_in_s: float, fade_out_s: float, peak_target: float = 0.88) -> list[float]:
+    buf = fade(buf, fade_in_s, fade_out_s)
     peak = max((abs(v) for v in buf), default=0.0)
     if peak > 1e-6:
         scale = peak_target / peak if (peak > peak_target or peak < peak_target * 0.6) else 1.0
@@ -153,22 +159,26 @@ def synth_lake_splash() -> list[float]:
     return finalize(out, 0.002, 0.040, 0.85)
 
 
-# The pelituomari's signals (§48), as the rulebook writes them: `·` short, `–` half-long, `—` long, and a space a
-# breath between groups. "Joukkueet kiilaan" (— — —) is not here: the game has no line-up.
+# The pelituomari's signals (§48), written as they sound on the field: each word is one blast, and each `i` in it holds
+# the blast longer, so "pi" is a quick pip and "piiip" a long call (the time they keep is below). The rulebook's marks
+# give each signal's shape, not its timing, and are kept beside it. The match opens with the three long calls it ends
+# with (the rulebook's "joukkueet kiilaan"), and the single call of "peli keskeytyy" is heard as play resumes after a
+# break.
 WHISTLE_SIGNALS = {
-    "whistle_play_begins.wav": "—",  # Peli alkaa tai keskeytyy
-    "whistle_illegal_hit.wav": "·— ·— ·—",  # Laiton lyönti
-    "whistle_catch.wav": "·······",  # Koppi
-    "whistle_burn.wav": "– –",  # Palo
-    "whistle_side_change.wav": "— ·····",  # Vuoronvaihto
-    "whistle_match_over.wav": "— — —",  # Peli päättyy
+    "whistle_match_starts_or_ends.wav": "piiip piiip piiip",  # Peli alkaa tai päättyy: — — —
+    "whistle_play_stops_or_resumes.wav": "piip",  # Peli keskeytyy tai jatkuu: —
+    "whistle_illegal_hit.wav": "pi piip pi piip pi piip",  # Laiton lyönti: ·— ·— ·—
+    "whistle_catch.wav": "pi pi pi pi pi pi",  # Koppi: ·······
+    "whistle_burn.wav": "piip piip",  # Palo: – –
+    "whistle_side_change.wav": "piiip pi pi pi pi pi",  # Vuoronvaihto: — ·····
 }
 
-# How long each mark sounds, and the breaths between them. The rulebook gives the marks, not their lengths: these
-# are ours. A long is the reference recording's own blast; a run of shorts is a brisk tongued trill.
-WHISTLE_TONE_S = {"·": 0.075, "–": 0.26, "—": 0.50}
-WHISTLE_GAP_S = 0.055  # between marks of one group
-WHISTLE_BREATH_S = 0.20  # between groups
+# Every signal keeps one time, counted in units of a "pi", a brisk tongued pip. A blast with k i's sounds 2k - 1 units
+# and is followed by k units of breath: pi sounds 1 and breathes 1, piip sounds 3 and breathes 2, piiip sounds 5 and
+# breathes 3. So a pip runs straight into the next, a longer call is followed by a longer pause, and the laiton's
+# pairs and the koppi's trill fall out of the same arithmetic.
+WHISTLE_UNIT_S = 0.075
+
 
 # The voice, measured from a CC0 recording of a referee's pea whistle: a ~2820 Hz tone that holds ~8% flat for its
 # first ~35 ms and then steps up into pitch, its pea rattling it mostly in pitch (±100 Hz rms at ~69 Hz) and only a
@@ -185,15 +195,14 @@ WHISTLE_H2 = 0.13
 WHISTLE_H3 = 0.072
 
 
-def whistle_marks(notation: str) -> list[tuple[str, float]]:
-    """The marks of a signal in order, each with the silence that follows it."""
-    marks: list[tuple[str, float]] = []
-    for group in notation.split(" "):
-        for mark in group:
-            marks.append((mark, WHISTLE_GAP_S))
-        marks[-1] = (marks[-1][0], WHISTLE_BREATH_S)
-    marks[-1] = (marks[-1][0], 0.0)
-    return marks
+def whistle_blasts(sound: str) -> list[int]:
+    """The i's of each blast of a signal written as it sounds: its k."""
+    blasts = []
+    for word in sound.split(" "):
+        if not re.fullmatch(r"pi+p?", word):
+            raise ValueError(f"a whistle blast is written pi, piip, piiip ...: {word!r}")
+        blasts.append(word.count("i"))
+    return blasts
 
 
 def synth_whistle_blast(dur: float, rng: random.Random) -> list[float]:
@@ -232,14 +241,25 @@ def synth_whistle_blast(dur: float, rng: random.Random) -> list[float]:
     return out
 
 
-def synth_whistle_signal(notation: str, seed: int) -> list[float]:
-    """A §48 signal, blown mark by mark."""
+def synth_whistle_signal(sound: str, seed: int) -> list[float]:
+    """A §48 signal, blown blast by blast."""
     rng = random.Random(seed)
     out: list[float] = []
-    for mark, silence in whistle_marks(notation):
-        out.extend(synth_whistle_blast(WHISTLE_TONE_S[mark], rng))
-        out.extend([0.0] * int(silence * rng.uniform(0.92, 1.08) * SR))
-    return finalize(out, 0.001, 0.004, 0.80)
+    blasts = whistle_blasts(sound)
+    for i, k in enumerate(blasts):
+        out.extend(synth_whistle_blast((2 * k - 1) * WHISTLE_UNIT_S, rng))
+        if i + 1 < len(blasts):
+            out.extend([0.0] * int(k * WHISTLE_UNIT_S * rng.uniform(0.92, 1.08) * SR))
+    # Not normalised: one referee blows every signal with the same breath, so a blast is as loud in one signal as in
+    # any other.
+    return fade(out, 0.001, 0.004)
+
+
+def whistle_clips() -> dict[str, list[float]]:
+    """Every whistle signal, each blown from its own seed."""
+    return {
+        name: synth_whistle_signal(sound, 0x9111E000 + i) for i, (name, sound) in enumerate(WHISTLE_SIGNALS.items())
+    }
 
 
 def synth_hutunkeitto_clack() -> list[float]:
@@ -262,10 +282,7 @@ def main() -> None:
         "sand_bounce.wav": synth_sand_bounce(),
         "board_knock.wav": synth_board_knock(),
         "lake_splash.wav": synth_lake_splash(),
-        **{
-            name: synth_whistle_signal(notation, 0x9111E000 + i)
-            for i, (name, notation) in enumerate(WHISTLE_SIGNALS.items())
-        },
+        **whistle_clips(),
         "hutunkeitto_clack.wav": synth_hutunkeitto_clack(),
     }
     for name, samples in clips.items():

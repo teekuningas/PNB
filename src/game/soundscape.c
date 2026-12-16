@@ -66,12 +66,13 @@ static float ball_speed(const MatchSession* match)
 // §48: the referee's whistle. One referee blows one signal a tick, and when a tick reaches several verdicts it is the
 // one that says the most: an end says everything before it (the third palo is whistled as the side change), and
 // otherwise the play is told in its own order — the hit judged, the catch, a burn — so a third-strike laiton is
-// whistled as the laiton it is. A run, a pair change, a strike or a ball is never whistled.
+// whistled as the laiton it is. The match opens with the call it ends with; play resuming after a break gets its
+// own. A run, a pair change, a strike or a ball is never whistled.
 static bool whistle_signal(const TickFacts* facts, SoundClipKind* signal)
 {
     const RefereeVerdicts* v = &facts->verdicts;
-    if (v->match_over) {
-        *signal = SOUND_CLIP_WHISTLE_MATCH_OVER;
+    if (v->match_over || facts->field_entered == FIELD_ENTRY_MATCH_BEGINS) {
+        *signal = SOUND_CLIP_WHISTLE_MATCH_STARTS_OR_ENDS;
     } else if (v->half_inning_over) {
         *signal = SOUND_CLIP_WHISTLE_SIDE_CHANGE;
     } else if (v->illegal_hit) {
@@ -80,8 +81,8 @@ static bool whistle_signal(const TickFacts* facts, SoundClipKind* signal)
         *signal = SOUND_CLIP_WHISTLE_CATCH;
     } else if (v->burn) {
         *signal = SOUND_CLIP_WHISTLE_BURN;
-    } else if (facts->field_entered) {
-        *signal = SOUND_CLIP_WHISTLE_PLAY_BEGINS;
+    } else if (facts->field_entered == FIELD_ENTRY_PLAY_RESUMES) {
+        *signal = SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES;
     } else {
         return false;
     }
@@ -151,7 +152,7 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         // 2. The referee's whistle, from the verdicts the tick reached.
         SoundClipKind signal;
         if (whistle_signal(input->facts, &signal)) {
-            push_trigger(&frame, signal, 0.44f, jitter_pitch(state, 0.01f));
+            push_trigger(&frame, signal, 0.31f, jitter_pitch(state, 0.01f));
         }
     }
 
