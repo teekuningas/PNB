@@ -415,7 +415,6 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         .celebration_ticks = in_ceremony ? app->menu_data.season_menu.ceremony.ticks
                              : match_won ? app->hud.celebration_ticks
                                          : 0,
-        .runner_advanced = in_match && !paused && app->hud.play_progress.runner_advanced_this_tick,
         .free_walk_awarded = in_match && !paused && app->hud.play_progress.free_walk_this_tick,
     };
     const SoundscapeFrame sound_frame = soundscape_step(&app->soundscape, &sound_in);

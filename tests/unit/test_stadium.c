@@ -234,7 +234,8 @@ int test_stadium_seats_and_crowd_mood(void)
 
     CrowdMood adv_mood;
     crowd_mood_init(&adv_mood);
-    CrowdMoodInput in_adv = {.facts = &quiet, .batting_team_slot = 1, .runner_advanced = 1};
+    const TickFacts reached = {.verdicts = {.reached_base_safely = true}};
+    CrowdMoodInput in_adv = {.facts = &reached, .batting_team_slot = 1};
     crowd_mood_after_tick(&adv_mood, &in_adv);
     ASSERT_TRUE(adv_mood.cheer_bias < -0.9f, "away base advance biases cheering strictly toward away stands");
 

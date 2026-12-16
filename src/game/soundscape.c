@@ -214,7 +214,7 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
             push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.42f, jitter_pitch(state, 0.03f));
             state->crowd_ringing = true;
             state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        } else if (input->runner_advanced) {
+        } else if (input->facts != NULL && input->facts->verdicts.reached_base_safely) {
             push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.34f, jitter_pitch(state, 0.03f));
             state->crowd_ringing = true;
             state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;

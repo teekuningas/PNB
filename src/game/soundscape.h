@@ -60,7 +60,6 @@ typedef struct {
     bool celebrating; // a win is being celebrated: the winners' ring and the match's last card, or the champions'
                       // ceremony. The crowd claps on until it ends.
     int celebration_ticks; // the celebration's clock: ticks it has run, counting this one (0 on a tick it opened in)
-    bool runner_advanced; // batting runner safely reached 1st, 2nd, or 3rd base this tick
     bool free_walk_awarded; // vapaataival (free walk) granted this tick
 } SoundscapeInput;
 

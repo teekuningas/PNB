@@ -458,7 +458,7 @@ static void update_wounding_logic(
     }
 }
 
-static void update_safety_status(const MatchSession* game, RefereeState* referee)
+static void update_safety_status(const MatchSession* game, RefereeState* referee, RefereeVerdicts* verdicts)
 {
     // §19(1) / §35: an illegal hit (laiton lyönti) grants no safety at any target base.
     if (referee->foul_state != FOUL_STATE_NONE) return;
@@ -536,6 +536,11 @@ static void update_safety_status(const MatchSession* game, RefereeState* referee
         const int walk_carries_further = base_cmp(referee->batting_players[slot].current_safety_base, physicalBase) > 0;
         if (!isWounded && !walk_carries_further) {
             referee->batting_players[slot].current_safety_base = physicalBase;
+            // Ehtiminen: he is safe on a field base, however he ran there — even if he lost his last base's safety on
+            // the way. A run is its own verdict.
+            if (physicalBase == BASE_FIRST || physicalBase == BASE_SECOND || physicalBase == BASE_THIRD) {
+                verdicts->reached_base_safely = true;
+            }
         }
 
         // Only the four safe havens (HOME..THIRD) have single-occupancy displacement or tuplahaava.
@@ -1554,7 +1559,7 @@ void update_referee(
         update_wounding_logic(game, refereeState, &game->events, betweenPitchState, calls);
 
         // 3. Safety Pipeline
-        update_safety_status(game, refereeState);
+        update_safety_status(game, refereeState, &calls->verdicts);
         update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
         update_tuplahaava_logic(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
         update_runs(game, refereeState, halfInningState, betweenPitchState, scoreboard, calls);

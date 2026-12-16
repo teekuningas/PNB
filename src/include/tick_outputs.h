@@ -40,10 +40,11 @@ typedef struct _PlayerTickFacts {
 // or play resuming after a break.
 typedef enum { FIELD_ENTRY_NONE = 0, FIELD_ENTRY_MATCH_BEGINS = 1, FIELD_ENTRY_PLAY_RESUMES = 2 } FieldEntry;
 
-// The verdicts the referee reached this tick that its whistle signals (§48), each true at most once a verdict, on
-// the tick it is reached. What the screen announces is chosen apart from these: a tick may reach a verdict and
-// announce another, or none at all.
+// The verdicts the referee reached this tick that it signals, by whistle (§48) or by hand, each true at most once a
+// verdict, on the tick it is reached. What the screen announces is chosen apart from these: a tick may reach a verdict
+// and announce another, or none at all.
 typedef struct _RefereeVerdicts {
+    bool reached_base_safely; // ehtiminen: a runner reached a field base and holds it (shown by hand, not whistled)
     bool catch_confirmed; // koppi: a batted ball's catch stands, whether or not it wounded anybody
     bool illegal_hit; // laiton: a batted ball was ruled illegal
     bool burn; // palo: a batter or a runner was burnt

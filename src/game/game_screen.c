@@ -250,7 +250,6 @@ static void
 hud_observe_play_progress(HudState* hud, const MatchSession* match, const GameRulesState* rules, const TickFacts* facts)
 {
     HudPlayProgress* prog = &hud->play_progress;
-    prog->runner_advanced_this_tick = false;
     prog->free_walk_this_tick = false;
 
     const Scoreboard* sb = &rules->scoreboard;
@@ -261,32 +260,11 @@ hud_observe_play_progress(HudState* hud, const MatchSession* match, const GameRu
     if (reset_boundary) {
         prog->prev_bat_team = bat_team;
         prog->prev_inning = sb->inning;
-        prog->prev_free_walk_offer = match->offers.free_walk;
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            prog->prev_safety_base[i] = rules->referee.batting_players[i].current_safety_base;
-        }
-        return;
+    } else if (match->return_play.kind == RETURN_NONE && match->offers.free_walk == 1 &&
+               prog->prev_free_walk_offer == 0) {
+        prog->free_walk_this_tick = true;
     }
-
-    if (match->return_play.kind == RETURN_NONE) {
-        if (match->offers.free_walk == 1 && prog->prev_free_walk_offer == 0) {
-            prog->free_walk_this_tick = true;
-        }
-        for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-            const BaseID prev = prog->prev_safety_base[i];
-            const BaseID now = rules->referee.batting_players[i].current_safety_base;
-            const int prev_valid = (prev == BASE_HOME || prev == BASE_FIRST || prev == BASE_SECOND);
-            const int now_on_base = (now == BASE_FIRST || now == BASE_SECOND || now == BASE_THIRD);
-            if (prev_valid && now_on_base && base_cmp(now, prev) > 0) {
-                prog->runner_advanced_this_tick = true;
-            }
-        }
-    }
-
     prog->prev_free_walk_offer = match->offers.free_walk;
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        prog->prev_safety_base[i] = rules->referee.batting_players[i].current_safety_base;
-    }
 }
 
 // The crowd's lean while a match's winners celebrate: +1 for the home side, -1 for the away side, 0 when no match is
@@ -381,7 +359,6 @@ void update_game_screen(
             .ajolahto = is_ajolahto(stateInfo->match) ? 1 : 0,
             .decisive_moment = is_decisive_moment(stateInfo->rules) ? 1 : 0,
             .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
-            .runner_advanced = hud->play_progress.runner_advanced_this_tick ? 1 : 0,
             .free_walk_awarded = hud->play_progress.free_walk_this_tick ? 1 : 0,
             .winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced),
         };

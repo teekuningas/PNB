@@ -256,7 +256,8 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
     ASSERT_NOT_NULL(find_trigger(&walk_f, SOUND_CLIP_APPLAUSE_SHORT), "vapaataival triggers polite crowd applause");
 
     // Rapid next-tick runner advance does not double-stutter the short applause.
-    SoundscapeInput adv_in = {.facts = &quiet, .match = &match, .in_match = true, .runner_advanced = true};
+    const TickFacts reached = {.verdicts = {.reached_base_safely = true}};
+    SoundscapeInput adv_in = {.facts = &reached, .match = &match, .in_match = true};
     SoundscapeFrame throttled_adv = soundscape_step(&ss, &adv_in);
     ASSERT_TRUE(
         find_trigger(&throttled_adv, SOUND_CLIP_APPLAUSE_SHORT) == NULL,
@@ -272,7 +273,7 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
     ASSERT_NOT_NULL(find_trigger(&adv_f, SOUND_CLIP_APPLAUSE_SHORT), "safe base advance triggers polite applause");
 
     // 3. Scoring moments escalate naturally with the longer full applause (and supersede base-advance clap).
-    SoundscapeInput in = {.facts = &quiet, .match = &match, .in_match = true, .paused = false, .runner_advanced = true};
+    SoundscapeInput in = {.facts = &reached, .match = &match, .in_match = true, .paused = false};
     in.announcement = EVENT_RUN_SCORED;
     SoundscapeFrame run_f = soundscape_step(&ss, &in);
     const SoundTrigger* run_app = find_trigger(&run_f, SOUND_CLIP_APPLAUSE);

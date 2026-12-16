@@ -43,8 +43,6 @@ typedef struct _HudPlayProgress {
     int prev_bat_team;
     int prev_inning;
     int prev_free_walk_offer;
-    BaseID prev_safety_base[PLAYERS_IN_TEAM + JOKER_COUNT];
-    bool runner_advanced_this_tick;
     bool free_walk_this_tick;
 } HudPlayProgress;
 
