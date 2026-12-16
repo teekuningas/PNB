@@ -244,19 +244,12 @@ ScreenResult update_hutunkeitto_menu(
 }
 
 // The opening toss in 3D: the bat, the referee's striped hand and both captains' hands.
+// When `upright` is non-zero, the rig stands vertically at home plate inside the already-active
+// 3D stadium pass alongside both captains and the referee; otherwise it renders the classic top-down view.
 static void draw_hutunkeitto_toss_3d(
-    const HutunkeittoState* state, const MatchTeams* teams, const RenderState* rs, ResourceManager* rm
+    const HutunkeittoState* state, const MatchTeams* teams, int upright, const RenderState* rs, ResourceManager* rm
 )
 {
-    render_clear_depth();
-    begin_3d_render(rs);
-    render_set_3d_camera((Vector3D){0.0f, 2.3f, 0.0f}, (Vector3D){0.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, -1.0f});
-    const SceneLight light = scene_light_summer_evening();
-    render_set_scene_light(&light);
-
-    RenderMesh bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
-    RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
-
     const int team1_idx = teams->team_ids[0];
     const int team2_idx = teams->team_ids[1];
     RenderTexture team1_tex =
@@ -266,6 +259,31 @@ static void draw_hutunkeitto_toss_3d(
     // The referee wears stripes no club kit has, so the third hand never reads as either team's.
     RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/referee.png");
 
+    Mat4 rig_root = mat4_identity();
+    if (upright) {
+        // Both club captains face each other across home plate, with the striped referee centered behind them.
+        player_renderer_draw_standing(team1_tex, -2.55f, -3.20f, 0.85f, 0.52f);
+        player_renderer_draw_standing(team2_tex, 2.55f, -3.20f, -0.85f, 0.52f);
+        player_renderer_draw_standing(player_renderer_get_referee_texture(), 0.0f, -4.60f, 0.0f, 1.0f);
+        if (!state->toss_held || state->phase == HUTUNKEITTO_CHOICE) return;
+
+        // Rotate the classic top-down rig +90 deg around X so the bat stands vertically (+Y up)
+        // cleanly below the scoreboard against the sunlit field.
+        rig_root = mat4_mul(
+            mat4_mul(mat4_translate(0.0f, 2.02f, 2.65f), mat4_scale(0.78f, 0.78f, 0.78f)), mat4_rotate_x(90.0f)
+        );
+    } else {
+        if (!state->toss_held) return;
+        render_clear_depth();
+        begin_3d_render(rs);
+        render_set_3d_camera((Vector3D){0.0f, 2.3f, 0.0f}, (Vector3D){0.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, -1.0f});
+        const SceneLight light = scene_light_summer_evening();
+        render_set_scene_light(&light);
+    }
+
+    RenderMesh bat_model = resource_manager_get_model(rm, "data/models/hutunkeitto_bat.obj");
+    RenderMesh hand_model = resource_manager_get_model(rm, "data/models/hutunkeitto_hand.obj");
+
     const Mat4 rx_neg = mat4_rotate_x(-90.0f);
     const Mat4 rz_pos = mat4_rotate_z(90.0f);
     const Mat4 rz_neg = mat4_rotate_z(-90.0f);
@@ -273,63 +291,94 @@ static void draw_hutunkeitto_toss_3d(
 
     // Bat
     Mat4 bat_mat = mat4_mul(
-        mat4_mul(mat4_translate(state->bat_position, state->hands_z, state->bat_height), mat4_scale(0.6f, 0.5f, 0.45f)),
-        rx_neg
+        rig_root,
+        mat4_mul(
+            mat4_mul(
+                mat4_translate(state->bat_position, state->hands_z, state->bat_height), mat4_scale(0.6f, 0.5f, 0.45f)
+            ),
+            rx_neg
+        )
     );
     render_draw_mesh(bat_model, team1_tex, bat_mat, RENDER_SHADING_LIT);
 
     // Right hand (team 2)
     Mat4 right_mat = mat4_mul(
-        mat4_mul(
-            mat4_mul(
-                mat4_mul(
-                    mat4_translate(state->right_hand_position, state->hands_z, state->right_hand_height),
-                    mat4_scale(0.5f, 0.5f, 0.5f * (1.0f + (float)state->right_scale_count * SCALE_FACTOR))
-                ),
-                hand_offset
-            ),
-            rz_neg
-        ),
-        rx_neg
+        rig_root, mat4_mul(
+                      mat4_mul(
+                          mat4_mul(
+                              mat4_mul(
+                                  mat4_translate(state->right_hand_position, state->hands_z, state->right_hand_height),
+                                  mat4_scale(0.5f, 0.5f, 0.5f * (1.0f + (float)state->right_scale_count * SCALE_FACTOR))
+                              ),
+                              hand_offset
+                          ),
+                          rz_neg
+                      ),
+                      rx_neg
+                  )
     );
     render_draw_mesh(hand_model, team2_tex, right_mat, RENDER_SHADING_LIT);
 
     // Left hand (team 1)
     Mat4 left_mat = mat4_mul(
-        mat4_mul(
-            mat4_mul(
-                mat4_mul(
-                    mat4_translate(state->left_hand_position, state->hands_z, state->left_hand_height),
-                    mat4_scale(0.5f, 0.5f, 0.5f * (1.0f + (float)state->left_scale_count * SCALE_FACTOR))
-                ),
-                hand_offset
-            ),
-            rz_pos
-        ),
-        rx_neg
+        rig_root, mat4_mul(
+                      mat4_mul(
+                          mat4_mul(
+                              mat4_mul(
+                                  mat4_translate(state->left_hand_position, state->hands_z, state->left_hand_height),
+                                  mat4_scale(0.5f, 0.5f, 0.5f * (1.0f + (float)state->left_scale_count * SCALE_FACTOR))
+                              ),
+                              hand_offset
+                          ),
+                          rz_pos
+                      ),
+                      rx_neg
+                  )
     );
     render_draw_mesh(hand_model, team1_tex, left_mat, RENDER_SHADING_LIT);
 
     // Referee hand
     Mat4 ref_mat = mat4_mul(
+        rig_root,
         mat4_mul(
-            mat4_mul(mat4_translate(0.0f, 1.0f, state->referee_hand_height), mat4_scale(0.5f, 0.5f, 0.5f)), rz_pos
-        ),
-        rx_neg
+            mat4_mul(
+                mat4_mul(mat4_translate(0.0f, 1.0f, state->referee_hand_height), mat4_scale(0.5f, 0.5f, 0.5f)), rz_pos
+            ),
+            rx_neg
+        )
     );
     render_draw_mesh(hand_model, ref_tex, ref_mat, RENDER_SHADING_LIT);
 }
 
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
-    TeamControlMode team2_control, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    TeamControlMode team2_control, Stadium* stadium, float backdrop_seconds, const PointerState* pointer,
+    const RenderState* rs, ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
-    draw_menu_layout_2d(rm);
+    CrowdMood mood;
+    crowd_mood_init(&mood);
+    mood.clock_seconds = backdrop_seconds;
+    mood.excitement = 0.22f;
+    const StadiumBackdropParams backdrop = {
+        .eye = {0.0f, 2.35f, 4.9f},
+        .target = {0.0f, 1.85f, -14.0f},
+        .sky_time = backdrop_seconds,
+        .scoreboard = stadium_scoreboard_for_matchup(
+            teams->team_data, teams->num_teams, teams->team_ids[0], teams->team_ids[1], 0, 0, i18n_get_language()
+        ),
+        .mood = mood,
+    };
+    const int has_stadium = stadium_draw_backdrop(stadium, &backdrop, rs);
 
-    if (state->toss_held) {
-        draw_hutunkeitto_toss_3d(state, teams, rs, rm);
+    if (has_stadium) {
+        draw_hutunkeitto_toss_3d(state, teams, 1, rs, rm);
+    } else {
+        begin_2d_render(rs);
+        draw_menu_layout_2d(rm);
+        if (state->toss_held) {
+            draw_hutunkeitto_toss_3d(state, teams, 0, rs, rm);
+        }
     }
 
     // 2D UI
@@ -352,12 +401,19 @@ void draw_hutunkeitto_menu(
     format_team_label(teams, 1, lang, team2_label, sizeof(team2_label));
 
     if (state->phase != HUTUNKEITTO_CHOICE) {
-        draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
-        draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.36f, team_size, TEXT_ALIGN_CENTER);
+        if (has_stadium) {
+            ui_draw_translucent_panel((UiRect){team1_x - 310.0f, team_y - 16.0f, 620.0f, 74.0f});
+            ui_draw_translucent_panel((UiRect){team2_x - 310.0f, team_y - 16.0f, 620.0f, 74.0f});
+        }
+        draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.30f, team_size, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.30f, team_size, TEXT_ALIGN_CENTER);
     }
 
     if (state->phase == HUTUNKEITTO_GRIP) {
         if (human1 && !state->left_ready) {
+            if (has_stadium) {
+                ui_draw_translucent_panel((UiRect){460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
+            }
             ui_draw_button(hutunkeitto_grip_minus_rect(0), "-", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
             ui_draw_button(
                 hutunkeitto_grip_ready_rect(0), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, pointer
@@ -365,6 +421,9 @@ void draw_hutunkeitto_menu(
             ui_draw_button(hutunkeitto_grip_plus_rect(0), "+", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
         }
         if (human2 && !state->right_ready) {
+            if (has_stadium) {
+                ui_draw_translucent_panel((UiRect){1460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
+            }
             ui_draw_button(hutunkeitto_grip_minus_rect(1), "-", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
             ui_draw_button(
                 hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, pointer
@@ -375,6 +434,9 @@ void draw_hutunkeitto_menu(
         const float title_y = VIRTUAL_HEIGHT * 0.16f;
         const float title_size = 50.0f;
 
+        if (has_stadium) {
+            ui_draw_translucent_panel((UiRect){center_x - 560.0f, title_y - 18.0f, 1120.0f, 92.0f});
+        }
         draw_text_2d_fit(
             i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f, title_size,
             TEXT_ALIGN_CENTER
@@ -386,11 +448,18 @@ void draw_hutunkeitto_menu(
                 chooser_line, sizeof(chooser_line), i18n_get(STR_HUTUNKEITTO_WINNER_CHOOSES_FMT),
                 state->chooser == 0 ? team1_label : team2_label
             );
+            if (has_stadium) {
+                ui_draw_translucent_panel((UiRect){center_x - 520.0f, VIRTUAL_HEIGHT * 0.48f - 14.0f, 1040.0f, 66.0f});
+            }
             draw_text_2d_fit(
                 chooser_line, center_x, VIRTUAL_HEIGHT * 0.48f, VIRTUAL_WIDTH - 120.0f, 32.0f, TEXT_ALIGN_CENTER
             );
         }
 
+        if (has_stadium) {
+            ui_draw_translucent_panel(hutunkeitto_choice_card_rect(0));
+            ui_draw_translucent_panel(hutunkeitto_choice_card_rect(1));
+        }
         ui_draw_button(
             hutunkeitto_choice_card_rect(0), team1_label, 40.0f, (state->focus == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
             state->focus == 0, 1, pointer

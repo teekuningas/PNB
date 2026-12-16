@@ -7,6 +7,7 @@
 #include "team_data.h"
 #include "match_labels.h"
 #include "resource_manager.h"
+#include "stadium.h"
 #include "render.h"
 
 // Sets the toss up: a new toss of the bat, or (§11, before a super inning) the opening toss's winner choosing
@@ -21,7 +22,8 @@ ScreenResult update_hutunkeitto_menu(
 );
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
-    TeamControlMode team2_control, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    TeamControlMode team2_control, Stadium* stadium, float backdrop_seconds, const PointerState* pointer,
+    const RenderState* rs, ResourceManager* rm
 );
 
 #endif /* HUTUNKEITTO_MENU_H */

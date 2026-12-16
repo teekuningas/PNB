@@ -365,6 +365,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         );
         break;
     case SCREEN_MAIN_MENU:
+        app->menu_backdrop_seconds += 0.02f;
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,
             &app->input_router, &app->raw_input, &app->rng_seed
@@ -426,8 +427,9 @@ static void app_draw(AppContext* app, double alpha)
     case SCREEN_MAIN_MENU:
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
-            app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
-            &app->pointer_state, &app->input_router, app->resource_manager, &app->render_state
+            app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion, &app->stadium,
+            app->menu_backdrop_seconds, &app->pointer_state, &app->input_router, app->resource_manager,
+            &app->render_state
         );
         break;
     case SCREEN_LOADING:

@@ -60,6 +60,7 @@ typedef struct {
     unsigned int current_time_ms;
     unsigned int accumulator_ms;
     int time_initialized;
+    float menu_backdrop_seconds;
 } AppContext;
 
 typedef void (*AppInputPollFn)(

@@ -7,11 +7,13 @@
 // Owns all of its GPU resources explicitly and never couples to the simulation engine.
 
 #include "field.h"
+#include "i18n.h"
 #include "mat4.h"
 #include "render.h"
 #include "resource_manager.h"
 #include "stadium_layout.h"
 #include "stadium_textures.h"
+#include "team_data.h"
 
 typedef struct {
     int initialized;
@@ -45,8 +47,24 @@ typedef struct {
     CrowdMood mood;
 } StadiumDrawParams;
 
+typedef struct {
+    Vector3D eye;
+    Vector3D target;
+    float sky_time;
+    StadiumScoreboardData scoreboard;
+    CrowdMood mood;
+} StadiumBackdropParams;
+
+// Resolve club kit colours (including automatic clash resolution for side 1) into scoreboard/crowd params.
+StadiumScoreboardData stadium_scoreboard_for_matchup(
+    const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int runs0, int runs1, Language lang
+);
+
 int stadium_init(Stadium* stadium, const FieldPositions* field, ResourceManager* rm);
 void stadium_draw(Stadium* stadium, const StadiumDrawParams* params);
+// Draw sky dome + sunlit stadium as a standalone 3D backdrop for ceremonial menus; leaves 3D mode active.
+// Returns 1 if drawn, 0 if the stadium is NULL or not yet initialized.
+int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const RenderState* rs);
 void stadium_clean(Stadium* stadium);
 
 #endif /* STADIUM_H */

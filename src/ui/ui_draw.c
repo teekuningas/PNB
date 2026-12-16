@@ -45,6 +45,13 @@ void ui_draw_panel(UiRect r)
     draw_rect_border(r, 2.5f, 0.08f, 0.12f, 0.05f, 0.62f);
 }
 
+void ui_draw_translucent_panel(UiRect r)
+{
+    render_draw_rect_2d(r.x + 8.0f, r.y + 8.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.24f);
+    render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.95f, 0.98f, 0.86f, 0.86f);
+    draw_rect_border(r, 2.5f, 0.08f, 0.12f, 0.05f, 0.78f);
+}
+
 void ui_draw_focus_ring(UiRect r)
 {
     // Deep forest ink outside, a sunlit line inside: legible on cream panels and on any kit colour.

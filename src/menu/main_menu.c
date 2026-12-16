@@ -467,8 +467,8 @@ void update_main_menu(
 
 void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
-    const Season* season, const GameConclusion* conclusion, const PointerState* pointer, const InputRouter* inputRouter,
-    ResourceManager* rm, const RenderState* rs
+    const Season* season, const GameConclusion* conclusion, Stadium* stadium, float backdrop_seconds,
+    const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm, const RenderState* rs
 )
 {
     const MatchTeams teams = {team_data, num_teams, {menuData->setup.teams[0].club, menuData->setup.teams[1].club}};
@@ -499,15 +499,17 @@ void draw_main_menu(
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
-            &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control, pointer,
-            rs, rm
+            &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control, stadium,
+            backdrop_seconds, pointer, rs, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
-        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, pointer, rs, rm);
+        draw_period_summary_menu(
+            &menuData->period_summary, team_data, num_teams, stadium, backdrop_seconds, pointer, rs, rm
+        );
         break;
     case MENU_STAGE_GAME_OVER:
-        draw_game_over_menu(conclusion, team_data, num_teams, pointer, rs, rm);
+        draw_game_over_menu(conclusion, team_data, num_teams, stadium, backdrop_seconds, pointer, rs, rm);
         break;
     case MENU_STAGE_SEASON:
         draw_season_menu(&menuData->season_menu, season, catalog->teams, catalog->count, pointer, rs, rm);

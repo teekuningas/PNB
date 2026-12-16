@@ -1,4 +1,5 @@
 #include "period_summary_menu.h"
+#include <math.h>
 #include <stdio.h>
 #include "display.h"
 #include "match_labels.h"
@@ -77,19 +78,53 @@ static void period_summary_title(const PeriodSummaryState* state, char* out, siz
 }
 
 void draw_period_summary_menu(
-    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, Stadium* stadium, float backdrop_seconds,
+    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 )
 {
+    const MatchPhaseKind last = period_summary_last_completed(state);
+    const int phase_runs[4][2] = {
+        {state->period0_runs[0], state->period0_runs[1]},
+        {state->period1_runs[0], state->period1_runs[1]},
+        {state->period2_runs[0], state->period2_runs[1]},
+        {state->period3_runs[0], state->period3_runs[1]},
+    };
+    const int last_idx = (last >= MATCH_PHASE_FIRST_PERIOD && last <= MATCH_PHASE_HOMERUN_CONTEST) ? (int)last : 0;
+
+    CrowdMood mood;
+    crowd_mood_init(&mood);
+    mood.clock_seconds = backdrop_seconds;
+    mood.excitement = 0.24f;
+    const StadiumBackdropParams backdrop = {
+        .eye =
+            {-14.0f + 2.8f * sinf(backdrop_seconds * 0.14f), 8.8f + 0.35f * cosf(backdrop_seconds * 0.10f),
+             15.5f + 1.2f * cosf(backdrop_seconds * 0.14f)},
+        .target = {1.0f, 1.8f, -24.0f},
+        .sky_time = backdrop_seconds,
+        .scoreboard = stadium_scoreboard_for_matchup(
+            teamData, num_teams, state->team_ids[0], state->team_ids[1], phase_runs[last_idx][0],
+            phase_runs[last_idx][1], i18n_get_language()
+        ),
+        .mood = mood,
+    };
+    const int has_stadium = stadium_draw_backdrop(stadium, &backdrop, rs);
+
     begin_2d_render(rs);
-    draw_menu_layout_2d(rm);
+    if (!has_stadium) {
+        draw_menu_layout_2d(rm);
+    }
 
     char buffer[160];
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float max_line_w = VIRTUAL_WIDTH - 240.0f;
     const Language lang = i18n_get_language();
 
-    ui_draw_panel((UiRect){260.0f, 130.0f, 1400.0f, 610.0f});
+    const UiRect card = {260.0f, 130.0f, 1400.0f, 610.0f};
+    if (has_stadium) {
+        ui_draw_translucent_panel(card);
+    } else {
+        ui_draw_panel(card);
+    }
 
     period_summary_title(state, buffer, sizeof(buffer));
     draw_text_2d_fit(buffer, center_x, 180.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
@@ -104,14 +139,8 @@ void draw_period_summary_menu(
 
     render_draw_rect_2d(420.0f, 366.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
-    const int phase_runs[4][2] = {
-        {state->period0_runs[0], state->period0_runs[1]},
-        {state->period1_runs[0], state->period1_runs[1]},
-        {state->period2_runs[0], state->period2_runs[1]},
-        {state->period3_runs[0], state->period3_runs[1]},
-    };
     const MatchPhaseKind first = state->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
-    draw_phase_score_lines(phase_runs, first, period_summary_last_completed(state), 406.0f, 68.0f);
+    draw_phase_score_lines(phase_runs, first, last, 406.0f, 68.0f);
 
     ui_draw_button(period_summary_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
 }

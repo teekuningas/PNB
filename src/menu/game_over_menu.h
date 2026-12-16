@@ -9,6 +9,7 @@
 #include "team_data.h"
 #include "render.h"
 #include "resource_manager.h"
+#include "stadium.h"
 #include "menu_types.h"
 
 // Formats the Game Over victory headline: leads with the winning team's name, showing team
@@ -21,8 +22,8 @@ void game_over_format_headline(
 ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerState* pointer);
 
 void draw_game_over_menu(
-    const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const GameConclusion* conclusion, const TeamData* teamData, int num_teams, Stadium* stadium, float backdrop_seconds,
+    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 );
 
 #endif /* GAME_OVER_MENU_H */

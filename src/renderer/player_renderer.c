@@ -30,6 +30,8 @@
 typedef struct {
     RenderTexture match_regular[2];
     RenderTexture match_joker[2];
+    RenderTexture referee_tex;
+    int referee_cached;
     TeamKit cached_kit[2];
     int kits_cached;
 
@@ -149,6 +151,26 @@ RenderTexture player_renderer_get_team_texture(
 
     int slot = (side == 1) ? 1 : 0;
     return is_joker ? player_assets.match_joker[slot] : player_assets.match_regular[slot];
+}
+
+RenderTexture player_renderer_get_referee_texture(void)
+{
+    if (!player_assets.referee_cached) {
+        const TeamKit ref_kit = {
+            .jersey = {245, 245, 245},
+            .jersey_stripe = {28, 30, 34},
+            .sleeves = {28, 30, 34},
+            .pants = {34, 38, 44},
+            .pants_panel = {235, 235, 235},
+            .helmet = {34, 38, 44},
+            .collar = {245, 245, 245},
+            .pattern = KIT_PATTERN_PINSTRIPE,
+            .pants_pinstripe = 0,
+        };
+        player_assets.referee_tex = upload_synthesized_kit(&ref_kit, 0);
+        player_assets.referee_cached = 1;
+    }
+    return player_assets.referee_tex;
 }
 
 static RenderTexture
@@ -355,6 +377,17 @@ int init_player_renderer(ResourceManager* rm)
     return 0;
 }
 
+void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z)
+{
+    const float angle = (float)(atan2(-(double)face_z, (double)face_x) * 180.0 / PI);
+    const Mat4 model = mat4_mul(
+        mat4_mul(mat4_translate(x, BALL_HEIGHT_WITH_PLAYER, z), mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)),
+        mat4_rotate_y(angle + 90.0f)
+    );
+    render_draw_mesh(player_assets.stand_bare, tex, model, RENDER_SHADING_LIT);
+    render_draw_mesh(player_assets.stand_bare, RENDER_INVALID_TEXTURE, model, RENDER_SHADING_SHADOW);
+}
+
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
     const PlayerView* players, double alpha
@@ -436,6 +469,9 @@ void draw_player_renderer(
 int clean_player_renderer(void)
 {
     destroy_cached_kit_textures();
+    if (player_assets.referee_cached) {
+        render_destroy_texture(player_assets.referee_tex);
+    }
     render_destroy_mesh(player_assets.halo_wash_mesh);
     render_destroy_mesh(player_assets.halo_glow_mesh);
     render_destroy_mesh(player_assets.halo_ring_mesh);

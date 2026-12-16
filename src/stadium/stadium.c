@@ -2,7 +2,9 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include "kit_atlas.h"
 #include "loadobj.h"
+#include "scene_light.h"
 #include "stadium_mesh.h"
 
 #define SAND_TEX_SIZE 512
@@ -184,6 +186,49 @@ void stadium_draw(Stadium* stadium, const StadiumDrawParams* params)
     cp.away_accent[1] = (float)params->scoreboard.team_accent[1].g / 255.0f;
     cp.away_accent[2] = (float)params->scoreboard.team_accent[1].b / 255.0f;
     render_draw_crowd(stadium->crowd_mesh, &cp);
+}
+
+StadiumScoreboardData stadium_scoreboard_for_matchup(
+    const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int runs0, int runs1, Language lang
+)
+{
+    TeamKit k0 = (teams != NULL && team0_idx >= 0 && team0_idx < num_teams)
+                     ? teams[team0_idx].kit
+                     : kit_default_for_index((team0_idx >= 0) ? team0_idx : 0);
+    TeamKit k1 = (teams != NULL && team1_idx >= 0 && team1_idx < num_teams)
+                     ? teams[team1_idx].kit
+                     : kit_default_for_index((team1_idx >= 0) ? team1_idx : 1);
+    if (kit_colors_clash(&k0, &k1)) {
+        k1 = kit_make_away_variant(&k1);
+    }
+    StadiumScoreboardData out;
+    out.runs[0] = runs0;
+    out.runs[1] = runs1;
+    out.lang = lang;
+    out.team_primary[0] = k0.jersey;
+    out.team_accent[0] = (k0.pattern != KIT_PATTERN_SOLID) ? k0.jersey_stripe : k0.sleeves;
+    out.team_primary[1] = k1.jersey;
+    out.team_accent[1] = (k1.pattern != KIT_PATTERN_SOLID) ? k1.jersey_stripe : k1.sleeves;
+    return out;
+}
+
+int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const RenderState* rs)
+{
+    if (stadium == NULL || !stadium->initialized || params == NULL || rs == NULL) return 0;
+
+    render_clear_depth();
+    begin_3d_render(rs);
+    render_set_3d_camera(params->eye, params->target, (Vector3D){0.0f, 1.0f, 0.0f});
+    const SceneLight light = scene_light_summer_evening();
+    render_set_scene_light(&light);
+    render_draw_sky_dome(params->sky_time);
+
+    const StadiumDrawParams draw_params = {
+        .scoreboard = params->scoreboard,
+        .mood = params->mood,
+    };
+    stadium_draw(stadium, &draw_params);
+    return 1;
 }
 
 void stadium_clean(Stadium* stadium)

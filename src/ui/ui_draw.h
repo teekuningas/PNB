@@ -20,6 +20,9 @@ typedef enum {
 // Framed meadow card with subtle drop shadow and ink border.
 void ui_draw_panel(UiRect r);
 
+// Frosted sage-parchment card for ceremonial overlays floating over the sunlit 3D stadium.
+void ui_draw_translucent_panel(UiRect r);
+
 // Sunlit keyboard/gamepad focus ring around a composite control (a list's chosen row, a scroll pane).
 void ui_draw_focus_ring(UiRect r);
 

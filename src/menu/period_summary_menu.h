@@ -7,6 +7,7 @@
 #include "team_data.h"
 #include "render.h"
 #include "resource_manager.h"
+#include "stadium.h"
 #include "menu_types.h"
 
 // The summary shown before `flow`'s line-ups: the score so far, from the scoreboard.
@@ -16,8 +17,8 @@ void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const Score
 ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer);
 
 void draw_period_summary_menu(
-    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, Stadium* stadium, float backdrop_seconds,
+    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 );
 
 #endif /* PERIOD_SUMMARY_MENU_H */

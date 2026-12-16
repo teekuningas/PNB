@@ -460,15 +460,6 @@ void hud_ingest_refusals(
     }
 }
 
-static TeamKit resolve_match_kit(const SceneView* scene, int team_slot)
-{
-    int idx = scene->rules->scoreboard.teams[team_slot].value - 1;
-    if (scene->teams != NULL && idx >= 0 && idx < scene->num_teams) {
-        return scene->teams[idx].kit;
-    }
-    return kit_default_for_index((idx >= 0) ? idx : team_slot);
-}
-
 void draw_game_screen(
     const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
     const PointerState* pointer, const RenderState* rs
@@ -488,20 +479,13 @@ void draw_game_screen(
     render_draw_sky_dome(sky_time);
 
     const HudFigures figures = hud_figures(scene);
-    TeamKit k0 = resolve_match_kit(scene, 0);
-    TeamKit k1 = resolve_match_kit(scene, 1);
-    if (kit_colors_clash(&k0, &k1)) {
-        k1 = kit_make_away_variant(&k1);
-    }
-    StadiumDrawParams stadium_params;
-    stadium_params.scoreboard.runs[0] = figures.runs[0];
-    stadium_params.scoreboard.runs[1] = figures.runs[1];
-    stadium_params.scoreboard.lang = i18n_get_language();
-    stadium_params.scoreboard.team_primary[0] = k0.jersey;
-    stadium_params.scoreboard.team_accent[0] = (k0.pattern != KIT_PATTERN_SOLID) ? k0.jersey_stripe : k0.sleeves;
-    stadium_params.scoreboard.team_primary[1] = k1.jersey;
-    stadium_params.scoreboard.team_accent[1] = (k1.pattern != KIT_PATTERN_SOLID) ? k1.jersey_stripe : k1.sleeves;
-    stadium_params.mood = hud->crowd_mood;
+    const StadiumDrawParams stadium_params = {
+        .scoreboard = stadium_scoreboard_for_matchup(
+            scene->teams, scene->num_teams, scene->rules->scoreboard.teams[0].value - 1,
+            scene->rules->scoreboard.teams[1].value - 1, figures.runs[0], figures.runs[1], i18n_get_language()
+        ),
+        .mood = hud->crowd_mood,
+    };
     stadium_draw(stadium, &stadium_params);
 
     draw_game_frame(

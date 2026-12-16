@@ -16,6 +16,12 @@ RenderTexture player_renderer_get_team_texture(
     const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int side, int is_joker
 );
 
+// Return the cached striped referee kit texture synthesized on the standard player UV atlas.
+RenderTexture player_renderer_get_referee_texture(void);
+
+// Draw one standing bare-handed figure (captain, referee, or champion) at (x, z) with its planar shadow.
+void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z);
+
 // Draw every player: pose, data-driven team kit, ground shadow, and controlled-fielder halo.
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
