@@ -771,7 +771,7 @@ void draw_season_hub(
         }
         draw_text_2d_fit(champ_buf, dock.x + 88.0f, dock.y + 40.0f, 940.0f, 40.0f, TEXT_ALIGN_LEFT);
         ui_draw_button(
-            hub_cta_btn_rect(), i18n_get(STR_SEASON_PODIUM_BTN), 32.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
+            hub_cta_btn_rect(), i18n_get(STR_SEASON_CEREMONY_BTN), 32.0f, UI_BTN_PRIMARY, main_focused, 1, pointer
         );
         return;
     }

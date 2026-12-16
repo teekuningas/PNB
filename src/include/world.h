@@ -394,7 +394,7 @@ typedef struct _ReturnPlayState {
     int closing_beat_ticks; // how long everyone stays where they arrived before the return ends (a celebration)
     int arrived_ticks; // ticks since every body arrived
     int skip_requested; // 1 when INTENT_SKIP_RETURN was accepted
-    int has_next_home_locations; // 1 for side-change returns with pre-rolled kaari spots
+    int has_next_home_locations; // 1 when the kaari spots were rolled ahead (a side change or a walk-out)
     Vector3D target_location[TOTAL_PLAYERS];
     Vector3D bench_location[TOTAL_PLAYERS];
     Vector3D waypoint_location[TOTAL_PLAYERS];
@@ -422,7 +422,7 @@ typedef struct _MatchSession {
     AtBat at_bat;
     ChaseReplan chase_replan; // one tick long: raised by a change of flight, answered by the ranking
     RunnerCommitments runner_commitments;
-    ReturnPlayState return_play; // dead-ball return walk between DETECTED and RESETTING
+    ReturnPlayState return_play; // the walk underway, if any: a dead-ball return, a walk-out, or the match end
     BallInfo ball;
 
     // The engine's random stream. This is World state, not an ambient service: under the tick

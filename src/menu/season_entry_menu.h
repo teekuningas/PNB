@@ -1,7 +1,7 @@
 #ifndef SEASON_ENTRY_MENU_H
 #define SEASON_ENTRY_MENU_H
 
-// The Season's front door: Continue the season under way, start a New one, or Load one.
+// The Season's front door: Continue the season under way, start a New one, Load one, or see the Champions.
 
 #include "key_states.h"
 #include "menu_types.h"
@@ -14,7 +14,8 @@ typedef enum {
     SEASON_ENTRY_CONTINUE = 0, // only while a season is under way
     SEASON_ENTRY_NEW = 1,
     SEASON_ENTRY_LOAD = 2,
-    SEASON_ENTRY_COUNT = 3,
+    SEASON_ENTRY_CHAMPIONS = 3,
+    SEASON_ENTRY_COUNT = 4,
 } SeasonEntryItem;
 
 void enter_season_entry(SeasonEntryState* state, const Season* season);

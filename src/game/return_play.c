@@ -552,7 +552,7 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
     const float dist = sqrtf(dx * dx + dz * dz);
 
     // Remaining distance along the full planned path determines jog vs. walk pace, decelerating
-    // briefly into the dugout apron and cleanly over the final 3 units into the resting spot.
+    // briefly into the dugout spot and cleanly over the final 3 units into the resting spot.
     const float leg_rem = rp->has_waypoint[index] ? (dist + xz_distance(goal, leg_goal)) : dist;
     const float total_rem = heading_to_bench ? (leg_rem + xz_distance(leg_goal, rp->target_location[index])) : leg_rem;
     const float decel_rem = heading_to_bench ? leg_rem : total_rem;

@@ -187,6 +187,33 @@ int platform_get_debug_log_path(char* result, size_t max_len)
 #endif
 }
 
+int platform_get_hall_of_fame_path(char* result, size_t max_len)
+{
+    if (result == NULL || max_len == 0) {
+        return 1;
+    }
+
+    int n;
+#ifdef _WIN32
+    char* homedir = getenv("USERPROFILE");
+    if (homedir == NULL) return 1;
+    n = snprintf(
+        result, max_len, "%s%sAppData%sLocal%sPNB%shall_of_fame.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR,
+        SEPARATOR
+    );
+#elif defined(__EMSCRIPTEN__)
+    n = snprintf(result, max_len, "/saves/hall_of_fame.xml");
+#else
+    char* homedir = getenv("HOME");
+    if (homedir == NULL) return 1;
+    n = snprintf(result, max_len, "%s%s.pnb%shall_of_fame.xml", homedir, SEPARATOR, SEPARATOR);
+#endif
+    if (n < 0 || (size_t)n >= max_len) {
+        return 1;
+    }
+    return 0;
+}
+
 int platform_get_teams_dir(char* result, size_t max_len)
 {
     if (result == NULL || max_len == 0) {

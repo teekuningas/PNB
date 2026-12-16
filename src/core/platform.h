@@ -30,6 +30,11 @@ int platform_get_save_path(char* result, size_t max_len, int slot);
 // unavailable (including WebAssembly, which logs to console instead of writing files).
 int platform_get_debug_log_path(char* result, size_t max_len);
 
+// Constructs the path of the Hall of Fame, every finished season's champions: ~/.pnb/hall_of_fame.xml on Linux,
+// %USERPROFILE%/AppData/Local/PNB/hall_of_fame.xml on Windows, /saves/hall_of_fame.xml on WebAssembly.
+// Returns 0 on success, 1 on failure.
+int platform_get_hall_of_fame_path(char* result, size_t max_len);
+
 // Constructs the full, platform-specific path for user custom team XML files.
 // ~/.pnb/teams on Linux, %USERPROFILE%/AppData/Local/PNB/teams on Windows, /saves/teams on WebAssembly.
 // Returns 0 on success, 1 on failure.

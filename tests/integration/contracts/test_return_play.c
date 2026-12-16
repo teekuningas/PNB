@@ -564,7 +564,7 @@ int test_return_targets_are_mutually_disjoint(void)
         cleanup_scenario(ctx);
     }
 
-    // 4. Period-break exit (both full teams to their respective 2-row bench grids).
+    // 4. Period-break exit (both full teams to their own dugout spots).
     {
         ScenarioContext* ctx = create_scenario();
         MatchSession* m = ctx->state->match;

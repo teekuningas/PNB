@@ -18,10 +18,11 @@ typedef struct {
     SeasonScheduledSlot slot; // which fixture this is, so its result is recorded where it belongs
 } SeasonMatchLaunch;
 
-// The Season area opens at its front door: Continue, New season, Load.
+// The Season area opens at its front door: Continue, New season, Load, Champions.
 void init_season_menu(SeasonMenuState* state, const Season* season);
 void open_season_hub(SeasonMenuState* state, const Season* season);
-void open_season_podium(SeasonMenuState* state);
+// Open the champions' ceremony of a finished season, and enshrine them in this machine's Hall of Fame as it opens.
+void open_season_ceremony(SeasonMenuState* state, const Season* season);
 
 // One tick of the page shown. SCREEN_DONE when the user's match of the day starts (`out_launch` says which);
 // SCREEN_BACK when Back leaves the Season.
@@ -34,7 +35,7 @@ ScreenResult season_menu_back(SeasonMenuState* state);
 
 void draw_season_menu(
     const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
-    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    double alpha, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 );
 
 #endif /* SEASON_MENU_H */

@@ -12,7 +12,7 @@
 
 typedef enum {
     SEASON_HUB_SAVE, // Save opens the save slots
-    SEASON_HUB_PLAY, // the day's action: play the match, simulate the day, or see the podium
+    SEASON_HUB_PLAY, // the day's action: play the match, simulate the day, or open the champions' ceremony
 } SeasonHubItem;
 
 void enter_season_hub(SeasonHubState* state, const Season* season);

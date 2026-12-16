@@ -232,13 +232,38 @@ int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params,
     return 1;
 }
 
-void stadium_draw_trophy(const Stadium* stadium, float x, float z)
+static float trophy_clamp01(float v)
 {
-    if (stadium == NULL || !stadium->initialized) return;
+    return (v < 0.0f) ? 0.0f : (v > 1.0f) ? 1.0f : v;
+}
+
+void stadium_draw_trophy(const Stadium* stadium, float x, float z, float seconds)
+{
+    if (stadium == NULL || !stadium->initialized || seconds < 0.0f) return;
+
+    // It grows a little past its size and settles back (an ease-out with overshoot) over its first 1.4 s, while
+    // turning one whole turn that slows to rest as its shimmer fades.
+    const float grow = trophy_clamp01(seconds / 1.4f) - 1.0f;
+    const float overshoot = 1.0f + 2.7f * grow * grow * grow + 1.7f * grow * grow;
+    const float settle = trophy_clamp01(seconds / STADIUM_TROPHY_ARRIVAL_SECONDS);
+    const float turn = 1.0f - settle;
+    const float yaw_degrees = 360.0f * turn * turn;
+
     // Built at a cup's true proportions and stood up larger than life, the way a crowd remembers it.
-    const Mat4 at = mat4_mul(mat4_translate(x, 0.0f, z), mat4_scale(1.6f, 1.6f, 1.6f));
+    const float size = 1.6f * overshoot;
+    if (size <= 0.01f) return;
+    const Mat4 at =
+        mat4_mul(mat4_translate(x, 0.0f, z), mat4_mul(mat4_rotate_y(yaw_degrees), mat4_scale(size, size, size)));
     render_draw_mesh(stadium->trophy_mesh, stadium->palette_tex, at, RENDER_SHADING_LIT);
     render_draw_mesh(stadium->trophy_mesh, RENDER_INVALID_TEXTURE, at, RENDER_SHADING_SHADOW);
+
+    const float shimmer = 0.5f * (1.0f - settle);
+    if (shimmer > 0.0f) {
+        const float glow = size * 1.14f;
+        const Mat4 halo =
+            mat4_mul(mat4_translate(x, -0.04f, z), mat4_mul(mat4_rotate_y(-yaw_degrees), mat4_scale(glow, glow, glow)));
+        render_draw_mesh_color(stadium->trophy_mesh, halo, 1.0f, 0.88f, 0.42f, shimmer);
+    }
 }
 
 void stadium_clean(Stadium* stadium)

@@ -43,6 +43,8 @@ int test_season_presets_and_schedule_even_and_odd(void);
 int test_season_superpesis_points_and_all_six_tiebreakers(void);
 int test_season_semifinal_reseeding_and_medals(void);
 int test_season_playoffs_only_and_best_of_three(void);
+int test_season_user_plays_every_game_of_their_series(void);
+int test_hall_of_fame_records_each_season_once_and_round_trips(void);
 int test_season_full_12_club_simulation_and_leaderboards(void);
 int test_season_result_from_conclusion_all_outcomes(void);
 

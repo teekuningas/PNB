@@ -66,8 +66,12 @@ void stadium_draw(Stadium* stadium, const StadiumDrawParams* params);
 // Draw sky dome + sunlit stadium as a standalone 3D backdrop for ceremonial menus; leaves 3D mode active.
 // Returns 1 if drawn, 0 if the stadium is NULL or not yet initialized.
 int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const RenderState* rs);
-// Draw the championship trophy standing on the ground at (x, z), lit and shadowed like the ground around it.
-void stadium_draw_trophy(const Stadium* stadium, float x, float z);
+// How long the championship trophy takes to appear: from that many seconds on it simply stands there.
+#define STADIUM_TROPHY_ARRIVAL_SECONDS 2.4f
+
+// Draw the championship trophy standing on the ground at (x, z), lit and shadowed like the ground around it,
+// `seconds` after it appeared: it grows out of nothing in a golden shimmer, turning once as it comes to rest.
+void stadium_draw_trophy(const Stadium* stadium, float x, float z, float seconds);
 void stadium_clean(Stadium* stadium);
 
 #endif /* STADIUM_H */

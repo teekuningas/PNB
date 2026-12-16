@@ -224,5 +224,19 @@ int test_camera_director_side_change_and_match_end_choreography(void)
     }
     ASSERT_TRUE(cuts >= 3, "the celebration is told in several shots");
 
+    // 4. Once the match has ended and the engine stops, the celebration goes on telling itself behind the last card,
+    //    and a match whose walk to the ring was skipped before the celebration began cuts straight to it.
+    const int rig_ticks = dir.rig_ticks;
+    for (int t = 0; t < 10; t++) {
+        camera_director_after_match(&dir);
+    }
+    ASSERT_EQ(CAMERA_RIG_CELEBRATION, dir.active_rig, "after the match the celebration stays on");
+    ASSERT_EQ(rig_ticks + 10, dir.rig_ticks, "and its clock runs on");
+    CameraDirector skipped_dir;
+    camera_director_init(&skipped_dir);
+    camera_director_after_match(&skipped_dir);
+    ASSERT_EQ(CAMERA_RIG_CELEBRATION, skipped_dir.active_rig, "a skipped walk to the ring cuts to the celebration");
+    ASSERT_TRUE(skipped_dir.cut_this_tick, "by a hard cut");
+
     return TEST_PASSED;
 }

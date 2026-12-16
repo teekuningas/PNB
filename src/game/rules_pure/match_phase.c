@@ -1,5 +1,12 @@
 #include "match_phase.h"
 
+MatchPhaseKind match_phase_last_played(int final_period, int standalone_contest)
+{
+    const MatchPhaseKind last = match_phase_of(final_period, 0, 0).kind;
+    if (standalone_contest) return MATCH_PHASE_HOMERUN_CONTEST;
+    return (last < MATCH_PHASE_SECOND_PERIOD) ? MATCH_PHASE_SECOND_PERIOD : last;
+}
+
 MatchPhase match_phase_of(int period, int inning, int half_innings_in_period)
 {
     MatchPhase phase = {MATCH_PHASE_FIRST_PERIOD, 1, 0};

@@ -75,10 +75,71 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     SoundscapeFrame after_f = soundscape_step(&ss, &after_in);
     ASSERT_TRUE(!after_f.stop_crowd, "the hutunkeitto applause is not cut off on the next tick");
 
-    // The champions' ceremony opens to the full applause of the ground.
-    SoundscapeInput crowned_in = {.in_match = false, .paused = false, .champions_crowned = true};
-    SoundscapeFrame crowned_f = soundscape_step(&ss, &crowned_in);
-    ASSERT_NOT_NULL(find_trigger(&crowned_f, SOUND_CLIP_APPLAUSE), "the champions are crowned to full applause");
+    // A celebration is applauded from its own clock: the champions' ceremony from its very first tick (a fixture opens
+    // it before any tick has run), and again each time a round begins to fade, for as long as it lasts; leaving it
+    // stops it.
+    int applause_ticks[4] = {0};
+    int applause_rounds = 0;
+    for (int tick = 1; tick <= 640; tick++) {
+        SoundscapeInput ceremony_in = {.in_match = false, .celebrating = true, .celebration_ticks = tick};
+        SoundscapeFrame ceremony_f = soundscape_step(&ss, &ceremony_in);
+        ASSERT_TRUE(!ceremony_f.stop_crowd, "the ceremony never stops its own applause");
+        if (find_trigger(&ceremony_f, SOUND_CLIP_APPLAUSE) != NULL && applause_rounds < 4) {
+            applause_ticks[applause_rounds++] = tick;
+        }
+    }
+    ASSERT_EQ(4, applause_rounds, "four rounds of applause in 640 ticks of ceremony");
+    ASSERT_EQ(1, applause_ticks[0], "the first on the ceremony's first tick");
+    ASSERT_EQ(211, applause_ticks[1], "the next as the first begins to fade");
+    ASSERT_EQ(421, applause_ticks[2], "and so on");
+    SoundscapeInput left_in = {.in_match = false, .paused = false};
+    SoundscapeFrame left_f = soundscape_step(&ss, &left_in);
+    ASSERT_TRUE(left_f.stop_crowd, "leaving the ceremony stops its applause");
+
+    // The winners' ring is the same celebration: the announcement that decides the match is its first round, alone,
+    // and the clapping restarts round after round, on through the match's last card, until the card is left.
+    static MatchSession won_match;
+    memset(&won_match, 0, sizeof(won_match));
+    const TickFacts still = {0};
+    soundscape_reset_match(&ss);
+    int ring_rounds = 0;
+    for (int tick = 1; tick <= 420; tick++) {
+        SoundscapeInput ring_in = {
+            .facts = &still,
+            .announcement = (tick == 1) ? EVENT_MATCH_ENDING : EVENT_NONE,
+            .match = &won_match,
+            .in_match = true,
+            .celebrating = true,
+            .celebration_ticks = tick,
+        };
+        SoundscapeFrame ring_f = soundscape_step(&ss, &ring_in);
+        int applause = 0;
+        for (int i = 0; i < ring_f.trigger_count; i++) {
+            if (ring_f.triggers[i].clip == SOUND_CLIP_APPLAUSE) applause++;
+        }
+        if (tick == 1) ASSERT_EQ(1, applause, "the match's end is one round of applause, not two");
+        if (tick == 211) ASSERT_EQ(1, applause, "the ring is applauded again as the first round fades");
+        ring_rounds += applause;
+    }
+    ASSERT_EQ(2, ring_rounds, "two rounds in the ring's first 420 ticks");
+    SoundscapeInput card_in = {.in_match = false, .celebrating = true, .celebration_ticks = 421};
+    SoundscapeFrame card_f = soundscape_step(&ss, &card_in);
+    ASSERT_TRUE(!card_f.stop_crowd, "the match's last card keeps the clapping");
+    ASSERT_NOT_NULL(find_trigger(&card_f, SOUND_CLIP_APPLAUSE), "and its rounds go on under it");
+    // A won final hands over to its ceremony on a tick the ceremony's clock has not yet run: still celebrating.
+    SoundscapeInput handover_in = {.in_match = false, .celebrating = true, .celebration_ticks = 0};
+    SoundscapeFrame handover_f = soundscape_step(&ss, &handover_in);
+    ASSERT_TRUE(!handover_f.stop_crowd, "the hand-over from the ring to the ceremony never cuts the clapping");
+    ASSERT_EQ(0, handover_f.trigger_count, "nor starts a round before the ceremony's clock runs");
+    SoundscapeInput after_card_in = {.in_match = false};
+    ASSERT_TRUE(soundscape_step(&ss, &after_card_in).stop_crowd, "leaving the card stops the clapping");
+    SoundscapeInput ring_again_in = {
+        .facts = &still, .match = &won_match, .in_match = true, .celebrating = true, .celebration_ticks = 211
+    };
+    const SoundscapeFrame ring_again_f = soundscape_step(&ss, &ring_again_in);
+    ASSERT_NOT_NULL(find_trigger(&ring_again_f, SOUND_CLIP_APPLAUSE), "the ring claps on");
+    SoundscapeInput paused_ring_in = {.in_match = true, .paused = true, .celebrating = true, .celebration_ticks = 212};
+    ASSERT_TRUE(soundscape_step(&ss, &paused_ring_in).stop_crowd, "and a pause still silences it");
 
     return TEST_PASSED;
 }

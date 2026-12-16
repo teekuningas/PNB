@@ -5,6 +5,7 @@
 #include <string.h>
 #include "season.h"
 #include "display.h"
+#include "foundation.h"
 #include "font.h"
 #include "i18n.h"
 #include "render.h"
@@ -481,4 +482,36 @@ void ui_draw_diamond_2d(float cx, float cy, float radius, float r, float g, floa
 {
     if (radius <= 0.0f) return;
     render_draw_quad_2d(cx, cy - radius, cx - radius, cy, cx, cy + radius, cx + radius, cy, r, g, b, a);
+}
+
+// Five kites round the centre, each from the centre through the inner corner, the point and the next inner corner.
+static void draw_star_shape(float cx, float cy, float outer, float r, float g, float b, float a)
+{
+    const float inner = outer * 0.42f;
+    for (int i = 0; i < 5; i++) {
+        const float tip = -0.5f * (float)PI + (float)i * 0.4f * (float)PI;
+        const float left = tip - 0.2f * (float)PI;
+        const float right = tip + 0.2f * (float)PI;
+        render_draw_quad_2d(
+            cx, cy, cx + inner * cosf(left), cy + inner * sinf(left), cx + outer * cosf(tip), cy + outer * sinf(tip),
+            cx + inner * cosf(right), cy + inner * sinf(right), r, g, b, a
+        );
+    }
+}
+
+void ui_draw_star_2d(float cx, float cy, float radius)
+{
+    if (radius <= 0.0f) return;
+    draw_star_shape(cx, cy + 1.0f, radius * 1.18f, 0.08f, 0.12f, 0.05f, 0.85f);
+    draw_star_shape(cx, cy, radius, 0.98f, 0.80f, 0.22f, 1.0f);
+}
+
+float ui_draw_title_stars(float x, float cy, float radius, int titles)
+{
+    const int shown = (titles > 5) ? 5 : titles;
+    const float step = radius * 2.3f;
+    for (int i = 0; i < shown; i++) {
+        ui_draw_star_2d(x + radius * 1.2f + (float)i * step, cy, radius);
+    }
+    return (shown > 0) ? (float)(shown - 1) * step + radius * 2.4f : 0.0f;
 }

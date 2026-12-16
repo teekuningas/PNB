@@ -533,3 +533,30 @@ int xml_count_children(const XmlNode* parent, const char* tag)
     }
     return count;
 }
+
+void xml_write_escaped(FILE* fp, const char* s)
+{
+    if (!fp || !s) return;
+    for (const char* p = s; *p != '\0'; p++) {
+        switch (*p) {
+        case '&':
+            fputs("&amp;", fp);
+            break;
+        case '<':
+            fputs("&lt;", fp);
+            break;
+        case '>':
+            fputs("&gt;", fp);
+            break;
+        case '"':
+            fputs("&quot;", fp);
+            break;
+        case '\'':
+            fputs("&apos;", fp);
+            break;
+        default:
+            fputc(*p, fp);
+            break;
+        }
+    }
+}

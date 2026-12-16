@@ -59,7 +59,7 @@ int menu_stage_wants_music(const MenuData* menuData)
     case MENU_STAGE_GAME_OVER:
         return 0;
     case MENU_STAGE_SEASON:
-        return (menuData->season_menu.screen != SEASON_SCREEN_PODIUM) ? 1 : 0;
+        return (menuData->season_menu.screen != SEASON_SCREEN_CEREMONY) ? 1 : 0;
     default:
         return 1;
     }
@@ -320,19 +320,14 @@ static void game_over_continued(
 {
     menuInfo->mode = MENU_ENTRY_NORMAL;
     if (stateInfo->season_fixture.active && stateInfo->season != NULL) {
-        SeasonScheduledSlot slot;
-        memset(&slot, 0, sizeof(slot));
-        slot.is_playoff = stateInfo->season_fixture.is_playoff;
-        slot.index = stateInfo->season_fixture.match_index;
-        slot.club_a = stateInfo->season_fixture.club_a;
-        slot.club_b = stateInfo->season_fixture.club_b;
+        const SeasonScheduledSlot slot = season_fixture_slot(&stateInfo->season_fixture);
         SeasonMatchResult res = season_result_from_conclusion(stateInfo->game_conclusion, 0);
         season_record_match(stateInfo->season, &slot, &res, &stateInfo->game_conclusion->player_stats);
-        season_finish_day(stateInfo->season, rng_seed);
+        season_finish_day(stateInfo->season, &slot, rng_seed);
     }
     reset_menu_for_new_game(menuData, stateInfo);
     if (menuData->stage == MENU_STAGE_SEASON && season_is_finished(stateInfo->season)) {
-        open_season_podium(&menuData->season_menu);
+        open_season_ceremony(&menuData->season_menu, stateInfo->season);
     }
     show_screen(menuData, menuData->stage, stateInfo, inputRouter);
 }
@@ -357,9 +352,18 @@ static void enter_from_game(
         start_flow(menuData, flow, stateInfo, menuInfo, inputRouter, rng_seed);
         break;
     }
-    case MENU_ENTRY_GAME_OVER:
-        show_screen(menuData, MENU_STAGE_GAME_OVER, stateInfo, inputRouter);
+    case MENU_ENTRY_GAME_OVER: {
+        // A final the champions have just won flows on into their ceremony, the trophy already on the field: no card.
+        const int winner = stateInfo->game_conclusion->winner;
+        const int crowned = stateInfo->season_fixture.active && (winner == 0 || winner == 1) &&
+                            stateInfo->season_fixture.crowns_champions[winner];
+        if (crowned) {
+            game_over_continued(menuData, stateInfo, menuInfo, inputRouter, rng_seed);
+        } else {
+            show_screen(menuData, MENU_STAGE_GAME_OVER, stateInfo, inputRouter);
+        }
         break;
+    }
     }
 }
 
@@ -512,10 +516,12 @@ void update_main_menu(
 void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
     const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
-    float backdrop_seconds, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
-    const RenderState* rs
+    float backdrop_seconds, double alpha, const PointerState* pointer, const InputRouter* inputRouter,
+    ResourceManager* rm, const RenderState* rs
 )
 {
+    // The backdrops' clock at the moment drawn, a fraction of a tick past the last one, so they move at frame rate.
+    backdrop_seconds += (float)alpha * ((float)UPDATE_INTERVAL / 1000.0f);
     const MatchTeams teams = {team_data, num_teams, {menuData->setup.teams[0].club, menuData->setup.teams[1].club}};
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
@@ -554,10 +560,12 @@ void draw_main_menu(
         );
         break;
     case MENU_STAGE_GAME_OVER:
-        draw_game_over_menu(conclusion, team_data, num_teams, stadium, backdrop_seconds, pointer, rs, rm);
+        draw_game_over_menu(conclusion, team_data, num_teams, pointer, rs);
         break;
     case MENU_STAGE_SEASON:
-        draw_season_menu(&menuData->season_menu, season, catalog->teams, catalog->count, stadium, pointer, rs, rm);
+        draw_season_menu(
+            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, rs, rm
+        );
         break;
     }
     // One back button, drawn by the router exactly when the screen has somewhere to go back to.

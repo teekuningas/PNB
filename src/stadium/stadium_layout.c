@@ -421,9 +421,8 @@ void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
         mood->cheer_bias = batting_sign;
         break;
     case EVENT_MATCH_ENDING:
-        // The whole ground rises for the end of a match, whoever it was for.
+        // The whole ground rises for the end of a match; which side cheers loudest is the celebration's, below.
         mood->target_excitement = 1.0f;
-        mood->cheer_bias = 0.0f;
         break;
     case EVENT_OUT:
     case EVENT_INNING_ENDING:
@@ -443,6 +442,12 @@ void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
         break;
     default:
         break;
+    }
+
+    // For as long as the winners celebrate, the ground stays on its feet and their supporters cheer hardest.
+    if (in->winner_bias != 0.0f) {
+        if (mood->target_excitement < 0.9f) mood->target_excitement = 0.9f;
+        mood->cheer_bias = clampf(in->winner_bias, -1.0f, 1.0f);
     }
 
     // Classic Finnish pesäpallo *taputus* (steady on 3rd-base threat, full-stadium during §40 ajolähtö or decisive

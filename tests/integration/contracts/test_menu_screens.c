@@ -694,6 +694,91 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
 // The Season area
 // =============================================================================
 
+// A finished season's ceremony enshrines its champions in this machine's Hall of Fame, once however often it opens; the
+// front door's Mestarit shows them and Back returns to the door; Seurat wears their star. A season still under way
+// enshrines nobody, and a Hall that cannot be read is never written over.
+int test_season_champions_are_enshrined_once_and_shown(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    TeamData* orig_td = NULL;
+    int orig_nt = 0;
+    swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
+    const char* prev_home = getenv("HOME");
+    mkdir("/tmp/pnb_test_hall_home", 0755);
+    mkdir("/tmp/pnb_test_hall_home/.pnb", 0755);
+    setenv("HOME", "/tmp/pnb_test_hall_home", 1);
+    const char* hall_path = "/tmp/pnb_test_hall_home/.pnb/hall_of_fame.xml";
+    remove(hall_path);
+
+    SeasonConfig cfg = {
+        .has_regular_season = 0,
+        .rounds_multiplier = 1,
+        .playoff_teams = 2,
+        .wins_to_advance = 1,
+        .innings_per_period = 2
+    };
+    int picked[2] = {0, 8};
+    unsigned int seed = 0x51u;
+    Season* season = season_create(&cfg, ctx->state->catalog.teams, ctx->state->catalog.count, picked, 2, 0, &seed);
+    ASSERT_NOT_NULL(season, "a two-club final");
+
+    SeasonMenuState sm;
+    init_season_menu(&sm, season);
+    open_season_ceremony(&sm, season);
+    FILE* none = fopen(hall_path, "r");
+    ASSERT(none == NULL, "a season under way enshrines nobody");
+
+    SeasonScheduledSlot slot;
+    ASSERT_EQ(1, season_find_user_match_today(season, &slot), "the user's final");
+    SeasonMatchResult won = {.p0_runs = {3, 1}, .p1_runs = {2, 0}, .winner = 0};
+    season_record_match(season, &slot, &won, NULL);
+    season_finish_day(season, &slot, &seed);
+    ASSERT_EQ(1, season_is_finished(season), "the final is won");
+    open_season_ceremony(&sm, season);
+    open_season_ceremony(&sm, season);
+    ASSERT_EQ(SEASON_SCREEN_CEREMONY, (int)sm.screen, "the ceremony opens");
+
+    // The front door's last button is Mestarit, and it shows the one season, once.
+    Season* none_under_way = NULL;
+    init_season_menu(&sm, none_under_way);
+    sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
+    KeyStates confirm = release_key(0, KEY_2);
+    KeyStates back = release_key(0, KEY_1);
+    SeasonMatchLaunch out;
+    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_CHAMPIONS, (int)sm.screen, "Mestarit opens the Hall of Fame");
+    ASSERT_EQ(1, sm.champions.hall.count, "with the season's champions in it, once");
+    ASSERT(
+        strcmp(sm.champions.hall.entries[0].club_name, season->clubs[season->gold_club].name) == 0,
+        "the champions are the season's gold"
+    );
+    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &back, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "Back returns to the front door");
+
+    // Seurat reads the same Hall: the champions' club has its star, the runners-up none.
+    ClubsMenuState clubs;
+    init_clubs_menu(&clubs, ctx->state->catalog.count);
+    ASSERT_EQ(1, hall_of_fame_titles(&clubs.hall, season->clubs[season->gold_club].id), "the champions' star");
+    ASSERT_EQ(0, hall_of_fame_titles(&clubs.hall, season->clubs[season->silver_club].id), "none for silver");
+
+    // A Hall that cannot be read is left as it is, never written over by the next champions.
+    FILE* broken = fopen(hall_path, "w");
+    ASSERT_NOT_NULL(broken, "the Hall can be replaced with something else");
+    fputs("<not_a_hall_of_fame/>\n", broken);
+    fclose(broken);
+    season->id ^= 0x10u;
+    open_season_ceremony(&sm, season);
+    HallOfFame after;
+    ASSERT_EQ(-1, hall_of_fame_load(&after, hall_path), "the unreadable Hall is still there, untouched");
+
+    remove(hall_path);
+    season_destroy(season);
+    if (prev_home) setenv("HOME", prev_home, 1);
+    restore_synth_catalog(ctx->state, orig_td, orig_nt);
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
 int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -784,13 +869,13 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     ASSERT_NOT_NULL(*season, "loading the slot restores the season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "and opens its Hub");
 
-    // Back steps up the pages: Save and Podium to the Hub, the Hub to the front door, the front door out.
+    // Back steps up the pages: Save and the ceremony to the Hub, the Hub to the front door, the front door out.
     sm.screen = SEASON_SCREEN_SAVE;
     update_season_menu(&sm, season, catalog, &back, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Back from Save is the Hub");
-    open_season_podium(&sm);
+    open_season_ceremony(&sm, *season);
     update_season_menu(&sm, season, catalog, &back, NULL, &out, &seed);
-    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Back from the podium is the Hub");
+    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Back from the ceremony is the Hub");
     ASSERT_EQ(
         SCREEN_STAY, (int)update_season_menu(&sm, season, catalog, &back, NULL, &out, &seed), "Back from the Hub"
     );
@@ -1574,7 +1659,9 @@ static int season_arrow(void* s, void* ctx, int key, int* view)
     case SEASON_SCREEN_LOAD:
     case SEASON_SCREEN_SAVE:
         return sm->slots.focus;
-    case SEASON_SCREEN_PODIUM:
+    case SEASON_SCREEN_CEREMONY:
+        return 0;
+    case SEASON_SCREEN_CHAMPIONS:
         return 0;
     }
     return -1;
@@ -1708,11 +1795,12 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     ASSERT_EQ(ctx->state->match_roster_count - 1, clubs.selected_club, "Down walks the club list to its last club");
     ASSERT_EQ(0, clubs_arrow(&clubs, ctx->state, KEY_DOWN, &(int){0}), "Down past the last club stays on the list");
 
-    // The Season's pages: the front door (New, Load without a season), Setup, the field, the Hub, the slots.
+    // The Season's pages: the front door (New, Load and Champions without a season), Setup, the field, the Hub, the
+    // slots.
     SeasonMenuState season;
     init_season_menu(&season, NULL);
     ASSERT_EQ(
-        2, reachable_focus_count(&season, sizeof(season), season.entry.focus, ctx->state, season_arrow), "season entry"
+        3, reachable_focus_count(&season, sizeof(season), season.entry.focus, ctx->state, season_arrow), "season entry"
     );
     KeyStates confirm = release_key(0, KEY_2);
     SeasonMatchLaunch out;

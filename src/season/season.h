@@ -139,6 +139,7 @@ typedef struct {
 } SeasonLeaderboardEntry;
 
 typedef struct _Season {
+    unsigned int id; // never 0: who this season is, so finishing it again from a save is still the same season
     SeasonConfig config;
     int num_clubs;
     int user_club; // Index into Season.clubs
@@ -193,7 +194,13 @@ void season_record_match(
 );
 
 // Simulate all remaining unplayed matches of today (realistic period scores + player stats) and advance.
-void season_finish_day(Season* season, unsigned int* rng_seed);
+// `played_today` is the user's own match when they played it and its result is already recorded, else NULL: a
+// playoff series has one game a day, and that was its game.
+void season_finish_day(Season* season, const SeasonScheduledSlot* played_today, unsigned int* rng_seed);
+
+// 1 when the match in `slot`, won by its side `winner_side` (0 = club_a, 1 = club_b), wins the final series and so
+// crowns the season's champions; 0 for any other match or result. Reads the season before the result is recorded.
+int season_match_crowns_champions(const Season* season, const SeasonScheduledSlot* slot, int winner_side);
 
 // Convert a real played match's GameConclusion into a SeasonMatchResult.
 // Set `swap_sides = 1` when slot club_a was match team2 and club_b was match team1.
@@ -202,6 +209,10 @@ SeasonMatchResult season_result_from_conclusion(const GameConclusion* conclusion
 // Top batters (sorted by K+T desc, then K desc) and top runners (sorted by Tuodut desc).
 int season_get_top_batters(const Season* season, SeasonLeaderboardEntry* out, int max_out);
 int season_get_top_runners(const Season* season, SeasonLeaderboardEntry* out, int max_out);
+
+// The best player of club `club` this season by the Superpesis tehotilasto: kunnarit + tavalliset + tuodut (K+L+T).
+// Ties go to more kunnarit, then to the earlier roster slot. Returns his roster index, or -1 for no such club.
+int season_best_player(const Season* season, int club);
 
 // Self-contained XML save/load (includes snapshotted club rosters & kits, schedule, playoffs, and stats).
 int season_save(const Season* season, const char* filename);

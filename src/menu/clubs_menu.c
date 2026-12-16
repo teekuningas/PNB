@@ -3,6 +3,7 @@
 #include <string.h>
 #include "display.h"
 #include "fill_player_data.h"
+#include "hall_of_fame.h"
 #include "font.h"
 #include "kit_atlas.h"
 #include "menu_helpers.h"
@@ -293,6 +294,10 @@ void init_clubs_menu(ClubsMenuState* state, int num_teams)
     if (!state) return;
     memset(state, 0, sizeof(*state));
     if (num_teams <= 0) state->selected_club = 0;
+    char path[PATH_MAX];
+    if (platform_get_hall_of_fame_path(path, sizeof(path)) == 0) {
+        (void)hall_of_fame_load(&state->hall, path);
+    }
 }
 
 int clubs_menu_is_capturing(const ClubsMenuState* state)
@@ -692,6 +697,17 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
     // Club name label + editable input box + team averages
     draw_text_2d(i18n_get(STR_CLUBS_NAME_LABEL), w.x + 28.0f, w.y + 24.0f, 26.0f, TEXT_ALIGN_LEFT);
     UiRect name_box = clubs_name_field_rect();
+
+    // A champion club wears its titles beside its name's label: a star for each, and how many.
+    const int titles = hall_of_fame_titles(&state->hall, club->id);
+    if (titles > 0) {
+        const char* label = i18n_get(STR_CLUBS_NAME_LABEL);
+        const float stars_x = w.x + 28.0f + get_text_width_2d(label, (unsigned int)strlen(label), 26.0f) + 24.0f;
+        const float stars_w = ui_draw_title_stars(stars_x, w.y + 38.0f, 11.0f, titles);
+        char titles_text[64];
+        snprintf(titles_text, sizeof(titles_text), i18n_get(STR_CLUBS_TITLES_FMT), titles);
+        draw_text_2d(titles_text, stars_x + stars_w + 10.0f, w.y + 26.0f, 24.0f, TEXT_ALIGN_LEFT);
+    }
     int editing_club = (state->editing_target == 1);
     render_draw_rect_2d(
         name_box.x, name_box.y, name_box.w, name_box.h, editing_club ? 0.99f : 0.96f, editing_club ? 1.0f : 0.99f,

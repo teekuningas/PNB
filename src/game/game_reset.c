@@ -2,6 +2,7 @@
 #include <math.h>
 #include <stddef.h>
 #include "field.h"
+#include "field_layout.h"
 #include "team_data.h"
 #include "rules_state.h"
 #include "world.h"
@@ -78,19 +79,11 @@ Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, i
     };
 }
 
-#define DUGOUT_ROW_LENGTH 6
-
 Vector3D reset_dugout_spot(const FieldPositions* field_positions, int player_id)
 {
-    // Two rows of six by roster slot inside the shelter (x within 4.8 of the anchor, z 15.2..18.8). The back row
-    // sits half a column over, so whoever walks to it passes between the front row's spots, never through one.
     const Vector3D bench = (player_team(player_id) == 0) ? field_positions->home_bench : field_positions->away_bench;
-    const int slot = player_slot(player_id);
-    const int row = slot / DUGOUT_ROW_LENGTH;
-    const int col = slot % DUGOUT_ROW_LENGTH;
-    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.40f;
-    const float dz = (float)row * 1.60f;
-    return (Vector3D){bench.x + dx, bench.y, bench.z + dz};
+    const Vector3D offset = field_dugout_offset(player_slot(player_id));
+    return (Vector3D){bench.x + offset.x, bench.y, bench.z + offset.z};
 }
 
 static void extract_clean_order(const int* raw_order, int out[ROSTER_SIZE])

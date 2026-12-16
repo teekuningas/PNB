@@ -361,9 +361,6 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const int prev_hutunkeitto_turns = in_hutunkeitto ? app->menu_data.hutunkeitto.turn_count : -1;
     const HutunkeittoPhase prev_hutunkeitto_phase = app->menu_data.hutunkeitto.phase;
-    const int was_in_ceremony =
-        (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_SEASON &&
-         app->menu_data.season_menu.screen == SEASON_SCREEN_PODIUM);
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
@@ -374,6 +371,9 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         break;
     case SCREEN_MAIN_MENU:
         app->menu_backdrop_seconds += 0.02f;
+        if (app->menu_info.mode == MENU_ENTRY_GAME_OVER) {
+            update_ended_match_scene(&app->hud, app->state_info.game_conclusion);
+        }
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,
             &app->input_router, &app->raw_input, &app->rng_seed
@@ -394,9 +394,13 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     const bool hutunkeitto_decided =
         (!in_match && in_hutunkeitto && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO &&
          prev_hutunkeitto_phase == HUTUNKEITTO_LIFT && app->menu_data.hutunkeitto.phase == HUTUNKEITTO_CHOICE);
-    const bool champions_crowned =
-        (!in_match && !was_in_ceremony && app->menu_data.stage == MENU_STAGE_SEASON &&
-         app->menu_data.season_menu.screen == SEASON_SCREEN_PODIUM);
+    const bool in_ceremony =
+        (!in_match && app->menu_data.stage == MENU_STAGE_SEASON &&
+         app->menu_data.season_menu.screen == SEASON_SCREEN_CEREMONY);
+    // A won match is celebrated from its deciding tick, in the ring and on through its last card, until the menus move
+    // on: the menus' own record that they were entered at a match's end.
+    const bool match_won =
+        (in_match && app->hud.celebration_ticks > 0) || (!in_match && app->menu_info.mode == MENU_ENTRY_GAME_OVER);
     const GameEventType announced =
         (in_match && !paused && app->hud.info_event_timer == 0) ? app->hud.info_event : EVENT_NONE;
     const SoundscapeInput sound_in = {
@@ -407,7 +411,10 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         .paused = paused,
         .hutunkeitto_step = hutunkeitto_step,
         .hutunkeitto_decided = hutunkeitto_decided,
-        .champions_crowned = champions_crowned,
+        .celebrating = in_ceremony || match_won,
+        .celebration_ticks = in_ceremony ? app->menu_data.season_menu.ceremony.ticks
+                             : match_won ? app->hud.celebration_ticks
+                                         : 0,
         .runner_advanced = in_match && !paused && app->hud.play_progress.runner_advanced_this_tick,
         .free_walk_awarded = in_match && !paused && app->hud.play_progress.free_walk_this_tick,
     };
@@ -418,34 +425,46 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     return 0;
 }
 
+// What the match's scene is drawn from: the two worlds, the field, the rosters and this machine's presentation of them.
+static SceneView app_scene_view(const AppContext* app)
+{
+    return (SceneView){
+        .match = app->state_info.match,
+        .rules = app->state_info.rules,
+        .field = app->state_info.field_positions,
+        .teams = app->state_info.match_rosters,
+        .num_teams = app->state_info.match_roster_count,
+        .input = app->state_info.client_input,
+        .players = &app->players,
+        .paused = app->state_info.paused,
+        .season_fixture = app->state_info.season_fixture.active,
+    };
+}
+
 static void app_draw(AppContext* app, double alpha)
 {
     render_begin_frame(&app->render_state);
 
     switch (app->state_info.screen) {
     case SCREEN_GAME: {
-        const SceneView scene = {
-            .match = app->state_info.match,
-            .rules = app->state_info.rules,
-            .field = app->state_info.field_positions,
-            .teams = app->state_info.match_rosters,
-            .num_teams = app->state_info.match_roster_count,
-            .input = app->state_info.client_input,
-            .players = &app->players,
-            .paused = app->state_info.paused,
-            .season_fixture = app->state_info.season_fixture.active,
-        };
+        const SceneView scene = app_scene_view(app);
         draw_game_screen(
             &scene, &app->hud, &app->camera, &app->stadium, alpha, &app->pointer_state, &app->render_state
         );
         break;
     }
     case SCREEN_MAIN_MENU:
+        // The match's last card floats over the match itself, the teams still where its end left them.
+        if (app->menu_data.stage == MENU_STAGE_GAME_OVER) {
+            SceneView scene = app_scene_view(app);
+            scene.ended = app->state_info.game_conclusion;
+            draw_match_scene(&scene, &app->hud, &app->camera, &app->stadium, alpha, &app->render_state);
+        }
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
             app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
-            app->state_info.season_fixture.active, &app->stadium, app->menu_backdrop_seconds, &app->pointer_state,
-            &app->input_router, app->resource_manager, &app->render_state
+            app->state_info.season_fixture.active, &app->stadium, app->menu_backdrop_seconds, alpha,
+            &app->pointer_state, &app->input_router, app->resource_manager, &app->render_state
         );
         break;
     case SCREEN_LOADING:
@@ -453,6 +472,62 @@ static void app_draw(AppContext* app, double alpha)
     }
 
     render_end_frame();
+}
+
+// A playoffs-only season of the two fixture clubs, its one-game final the user's match today. Returns -1 on failure.
+static int create_two_club_final(
+    const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed, SeasonScheduledSlot* out_slot
+)
+{
+    SeasonConfig cfg;
+    cfg.has_regular_season = 0;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 2;
+    cfg.wins_to_advance = 1;
+    cfg.innings_per_period = 4;
+    int picked[2] = {request->team1, request->team2};
+
+    if (state_info->season != NULL) {
+        season_destroy(state_info->season);
+    }
+    state_info->season =
+        season_create(&cfg, state_info->catalog.teams, state_info->catalog.count, picked, 2, 0, rng_seed);
+    if (state_info->season == NULL) {
+        fprintf(stderr, "Error: Failed to create season for fixture.\n");
+        return -1;
+    }
+    if (!season_find_user_match_today(state_info->season, out_slot)) {
+        fprintf(stderr, "Error: the fixture's season has no match for the user today.\n");
+        return -1;
+    }
+    return 0;
+}
+
+// Enter the field as the from-menu entry does, skip the walk-out as a player would, then give the real referee its
+// three outs, so the genuine end of the match plays out: the announcement, the whistle, the voittorinki and after it.
+static void play_out_the_last_three_outs(AppContext* app)
+{
+    StateInfo* state_info = &app->state_info;
+    state_info->screen = SCREEN_GAME;
+    state_info->change_screen = 1;
+    update_game_screen(state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state);
+    intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    update_game_screen(state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state);
+    state_info->rules->half_inning.outs = 3;
+}
+
+// The last half-inning of the second period, side `leader` (0 or 1) ahead 3-1 in it and 2-1 in the first.
+static void set_up_the_last_half_inning(StateInfo* state_info, int leader)
+{
+    Scoreboard* sb = &state_info->rules->scoreboard;
+    sb->period = 1;
+    sb->inning = sb->half_innings_in_period * 2 - 1;
+    sb->teams[leader].period0_runs = 2;
+    sb->teams[1 - leader].period0_runs = 1;
+    sb->teams[leader].period1_runs = 3;
+    sb->teams[1 - leader].period1_runs = 1;
+    sb->teams[leader].runs = 3;
+    sb->teams[1 - leader].runs = 1;
 }
 
 static int apply_fixture(const FixtureRequest* request, AppContext* app)
@@ -517,31 +592,13 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         state_info->rules->scoreboard.teams[0].runs = 0;
         state_info->rules->scoreboard.teams[1].runs = 0;
     } else if (strcmp(request->name, "season-final-super-inning") == 0) {
-        SeasonConfig cfg;
-        cfg.has_regular_season = 0;
-        cfg.rounds_multiplier = 1;
-        cfg.playoff_teams = 2;
-        cfg.wins_to_advance = 1;
-        cfg.innings_per_period = 4;
-        int picked[2] = {request->team1, request->team2};
-
-        if (state_info->season != NULL) {
-            season_destroy(state_info->season);
-        }
-        state_info->season =
-            season_create(&cfg, state_info->catalog.teams, state_info->catalog.count, picked, 2, 0, rng_seed);
-        if (state_info->season == NULL) {
-            fprintf(stderr, "Error: Failed to create season for fixture.\n");
-            return -1;
-        }
         SeasonScheduledSlot slot;
-        if (!season_find_user_match_today(state_info->season, &slot)) {
-            fprintf(stderr, "Error: the fixture's season has no match for the user today.\n");
-            return -1;
-        }
+        if (create_two_club_final(request, state_info, rng_seed, &slot) != 0) return -1;
         begin_season_fixture(state_info, &slot);
 
-        fixture_create_season_final_super_inning(&game_setup, 0, 1, request->team1_control, request->team2_control);
+        fixture_create_season_final_super_inning(
+            &game_setup, slot.club_a, slot.club_b, request->team1_control, request->team2_control
+        );
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
         state_info->rules->scoreboard.period = 2;
@@ -562,26 +619,21 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
         state_info->season_fixture = (SeasonFixture){0};
-        state_info->rules->scoreboard.period = 1;
-        state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2 - 1;
-        state_info->rules->scoreboard.teams[0].period0_runs = 2;
-        state_info->rules->scoreboard.teams[1].period0_runs = 1;
-        state_info->rules->scoreboard.teams[0].period1_runs = 3;
-        state_info->rules->scoreboard.teams[1].period1_runs = 1;
-        state_info->rules->scoreboard.teams[0].runs = 3;
-        state_info->rules->scoreboard.teams[1].runs = 1;
-        state_info->screen = SCREEN_GAME;
-        state_info->change_screen = 1;
-        // Run the clean from-menu entry once, skip the walk-out as a player would, then give the real referee
-        // 3 outs so the genuine end-of-match pipeline (announcement, whistle, voittorinki, Game Over) plays out.
-        update_game_screen(
-            &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
+        set_up_the_last_half_inning(state_info, 0);
+        play_out_the_last_three_outs(app);
+        return 0;
+    } else if (strcmp(request->name, "season-final-end") == 0) {
+        // The season's one-game final in its last half-inning, the user's club leading: its win crowns them.
+        SeasonScheduledSlot slot;
+        if (create_two_club_final(request, state_info, rng_seed, &slot) != 0) return -1;
+        begin_season_fixture(state_info, &slot);
+        fixture_create_season_final_super_inning(
+            &game_setup, slot.club_a, slot.club_b, request->team1_control, request->team2_control
         );
-        intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-        update_game_screen(
-            &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
-        );
-        state_info->rules->half_inning.outs = 3;
+        game_setup.game_mode = GAME_MODE_NORMAL;
+        initialize_game_from_menu(state_info, &game_setup, rng_seed);
+        set_up_the_last_half_inning(state_info, (slot.club_a == state_info->season->user_club) ? 0 : 1);
+        play_out_the_last_three_outs(app);
         return 0;
     } else if (strcmp(request->name, "season-trophy") == 0) {
         if (request->team1 == request->team2) {
@@ -590,28 +642,8 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
             );
             return -1;
         }
-        SeasonConfig cfg;
-        cfg.has_regular_season = 0;
-        cfg.rounds_multiplier = 1;
-        cfg.playoff_teams = 2;
-        cfg.wins_to_advance = 1;
-        cfg.innings_per_period = 4;
-        int picked[2] = {request->team1, request->team2};
-
-        if (state_info->season != NULL) {
-            season_destroy(state_info->season);
-        }
-        state_info->season =
-            season_create(&cfg, state_info->catalog.teams, state_info->catalog.count, picked, 2, 0, rng_seed);
-        if (state_info->season == NULL) {
-            fprintf(stderr, "Error: Failed to create season for fixture.\n");
-            return -1;
-        }
         SeasonScheduledSlot slot;
-        if (!season_find_user_match_today(state_info->season, &slot)) {
-            fprintf(stderr, "Error: the fixture's season has no match for the user today.\n");
-            return -1;
-        }
+        if (create_two_club_final(request, state_info, rng_seed, &slot) != 0) return -1;
         const int user_side = (slot.club_a == 0) ? 0 : 1;
         SeasonMatchResult res = {
             .p0_runs = {user_side == 0 ? 4 : 2, user_side == 0 ? 2 : 4},
@@ -627,11 +659,11 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         stats.tavalliset[1 - user_side][3] = 2;
         stats.tuodut[1 - user_side][0] = 2;
         season_record_match(state_info->season, &slot, &res, &stats);
-        season_finish_day(state_info->season, rng_seed);
+        season_finish_day(state_info->season, &slot, rng_seed);
 
         state_info->season_fixture = (SeasonFixture){0};
         init_season_menu(&menu_data->season_menu, state_info->season);
-        open_season_podium(&menu_data->season_menu);
+        open_season_ceremony(&menu_data->season_menu, state_info->season);
         menu_data->stage = MENU_STAGE_SEASON;
         menu_data->menu_music_active = 0;
         state_info->screen = SCREEN_MAIN_MENU;
@@ -642,7 +674,7 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         printf("Unknown fixture: %s\n", request->name);
         printf(
             "Available fixtures: super-inning, homerun-contest, season-final-super-inning, match-end, "
-            "season-trophy\n"
+            "season-final-end, season-trophy\n"
         );
         return -1;
     }

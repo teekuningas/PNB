@@ -128,7 +128,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_NOT_NULL(s, "season created for save round-trip");
 
     // Simulate round 0 completely so stats and standings are populated.
-    season_finish_day(s, &seed);
+    season_finish_day(s, NULL, &seed);
 
     ASSERT_EQ(0, season_save(s, path), "season_save writes XML cleanly");
     clean_player_data(&catalog); // Catalog gone — loaded Season must still hold full club snapshots!

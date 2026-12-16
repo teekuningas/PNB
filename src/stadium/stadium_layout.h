@@ -127,6 +127,7 @@ typedef struct {
     int pitch_hush; // lukkari windup or pitch rising/falling in air
     int runner_advanced; // a batting runner safely advanced to 1st, 2nd, or 3rd base this tick
     int free_walk_awarded; // a vapaataival (free walk) was granted this tick
+    float winner_bias; // +1 while the home side's match win is celebrated, -1 the away side's, 0 otherwise
 } CrowdMoodInput;
 
 // Pure slab test: 1 if the line segment [a, b] intersects the axis-aligned box, 0 otherwise.

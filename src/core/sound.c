@@ -39,7 +39,6 @@ static int voices_for_clip(SoundClipKind kind)
     case SOUND_CLIP_WHISTLE_SHORT:
     case SOUND_CLIP_WHISTLE_LONG:
     case SOUND_CLIP_LAKE_SPLASH:
-    case SOUND_CLIP_APPLAUSE:
     case SOUND_CLIP_APPLAUSE_SHORT:
         return 1;
     default:

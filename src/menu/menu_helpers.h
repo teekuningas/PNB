@@ -13,6 +13,8 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo);
 void match_rosters_from_catalog(StateInfo* stateInfo);
 // A season fixture's match is being set up: it plays the season's snapshot, and its result goes to `slot`.
 void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot);
+// The season fixture under way, as the slot its season scheduled.
+SeasonScheduledSlot season_fixture_slot(const SeasonFixture* fixture);
 
 // Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
 void draw_menu_layout_2d(ResourceManager* rm);
@@ -30,5 +32,8 @@ void draw_text_block_2d(const char* text, float x, float y, float width, float s
 void draw_phase_score_lines(
     const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing
 );
+
+// The same phases as one centered row, "phase  a - b" after "phase  a - b", for a card that must stay low.
+void draw_phase_score_row(const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, float size);
 
 #endif /* MENU_HELPERS_H */

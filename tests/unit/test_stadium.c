@@ -192,6 +192,23 @@ int test_stadium_seats_and_crowd_mood(void)
     ASSERT_TRUE(walkoff.target_excitement >= 0.99f, "decisive run lifts target excitement to peak");
     ASSERT_TRUE(walkoff.cheer_bias < -0.5f, "away team decisive run biases cheers toward visiting sections");
 
+    // A match won without a walk-off run: the whole ground rises, the winners' supporters loudest, and stays up for as
+    // long as the winners celebrate, whichever side was batting when it ended.
+    CrowdMood ending;
+    crowd_mood_init(&ending);
+    CrowdMoodInput in_ending = {
+        .facts = &quiet, .announcement = EVENT_MATCH_ENDING, .batting_team_slot = 0, .winner_bias = -1.0f
+    };
+    crowd_mood_after_tick(&ending, &in_ending);
+    ASSERT_TRUE(ending.target_excitement >= 0.99f, "the end of the match lifts the ground to its feet");
+    ASSERT_TRUE(ending.cheer_bias < -0.99f, "the visitors' win is cheered loudest by the visitors' supporters");
+    CrowdMoodInput in_celebration = {.facts = &quiet, .batting_team_slot = 0, .winner_bias = -1.0f};
+    for (int i = 0; i < 600; i++) {
+        crowd_mood_after_tick(&ending, &in_celebration);
+    }
+    ASSERT_TRUE(ending.excitement > 0.85f, "the ground stays on its feet through the celebration");
+    ASSERT_TRUE(ending.cheer_bias < -0.99f, "and the winners' supporters keep cheering hardest");
+
     CrowdMoodInput in_run = {
         .facts = &quiet, .announcement = EVENT_RUN_SCORED, .batting_team_slot = 0, .scoring_threat = 1
     };

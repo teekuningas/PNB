@@ -310,6 +310,8 @@ Season* season_create(
         seed_opening_playoff_round(season, seeds);
     }
 
+    // Who this season is: read off the stream's state without drawing from it, so creating a season stays the same.
+    season->id = (local_seed ^ 0x9E3779B9u) | 1u;
     if (rng_seed) *rng_seed = local_seed;
     return season;
 }
@@ -874,7 +876,7 @@ static void simulate_ai_match(
     }
 }
 
-void season_finish_day(Season* season, unsigned int* rng_seed)
+void season_finish_day(Season* season, const SeasonScheduledSlot* played_today, unsigned int* rng_seed)
 {
     if (!season || season->phase == SEASON_PHASE_FINISHED) return;
 
@@ -882,6 +884,11 @@ void season_finish_day(Season* season, unsigned int* rng_seed)
     SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
     int count = season_get_todays_matches(season, slots, SEASON_MAX_DAY_MATCHES);
     for (int i = 0; i < count; i++) {
+        // A series still undecided after the user's game today is still on today's list: it has had its game.
+        if (played_today != NULL && played_today->is_playoff && slots[i].is_playoff &&
+            slots[i].index == played_today->index) {
+            continue;
+        }
         SeasonMatchResult res;
         MatchPlayerStats ps;
         simulate_ai_match(season, slots[i].club_a, slots[i].club_b, &local_seed, &res, &ps);
@@ -906,6 +913,18 @@ void season_finish_day(Season* season, unsigned int* rng_seed)
     }
 
     if (rng_seed) *rng_seed = local_seed;
+}
+
+int season_match_crowns_champions(const Season* season, const SeasonScheduledSlot* slot, int winner_side)
+{
+    if (season == NULL || slot == NULL || !slot->is_playoff || slot->index != SEASON_SERIES_FINAL) return 0;
+    if (winner_side != 0 && winner_side != 1) return 0;
+    const PlayoffSeries* final = &season->series[SEASON_SERIES_FINAL];
+    if (!final->active || final->winner_club >= 0) return 0;
+    const int winner_club = (winner_side == 0) ? slot->club_a : slot->club_b;
+    if (winner_club == final->club_a) return final->wins_a + 1 >= final->wins_needed;
+    if (winner_club == final->club_b) return final->wins_b + 1 >= final->wins_needed;
+    return 0;
 }
 
 SeasonMatchResult season_result_from_conclusion(const GameConclusion* conclusion, int swap_sides)
@@ -1011,6 +1030,25 @@ int season_get_top_runners(const Season* season, SeasonLeaderboardEntry* out, in
     return collect_leaderboard(season, 1, out, max_out);
 }
 
+int season_best_player(const Season* season, int club)
+{
+    if (season == NULL || club < 0 || club >= season->num_clubs) return -1;
+    const int roster = season->clubs[club].num_players;
+    int best = -1;
+    for (int p = 0; p < roster && p < SEASON_MAX_PLAYERS; p++) {
+        const SeasonPlayerStat* s = &season->stats[club][p];
+        if (best < 0) {
+            best = p;
+            continue;
+        }
+        const SeasonPlayerStat* b = &season->stats[club][best];
+        const int points = s->kunnarit + s->tavalliset + s->tuodut;
+        const int best_points = b->kunnarit + b->tavalliset + b->tuodut;
+        if (points > best_points || (points == best_points && s->kunnarit > b->kunnarit)) best = p;
+    }
+    return best;
+}
+
 // =============================================================================
 // Self-contained XML Persistence
 // =============================================================================
@@ -1077,11 +1115,11 @@ int season_save(const Season* season, const char* filename)
     fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     fprintf(
         fp,
-        "<season version=\"1\" has_regular=\"%d\" rounds_mult=\"%d\" playoff_teams=\"%d\" wins_to_advance=\"%d\" "
-        "innings=\"%d\" num_clubs=\"%d\" user_club=\"%d\" phase=\"%d\" current_round=\"%d\" "
+        "<season version=\"1\" id=\"%u\" has_regular=\"%d\" rounds_mult=\"%d\" playoff_teams=\"%d\" "
+        "wins_to_advance=\"%d\" innings=\"%d\" num_clubs=\"%d\" user_club=\"%d\" phase=\"%d\" current_round=\"%d\" "
         "num_regular_rounds=\"%d\" games_per_round=\"%d\" playoff_step=\"%d\" gold=\"%d\" silver=\"%d\" "
         "bronze=\"%d\">\n",
-        season->config.has_regular_season, season->config.rounds_multiplier, season->config.playoff_teams,
+        season->id, season->config.has_regular_season, season->config.rounds_multiplier, season->config.playoff_teams,
         season->config.wins_to_advance, season->config.innings_per_period, season->num_clubs, season->user_club,
         (int)season->phase, season->current_round, season->num_regular_rounds, season->games_per_round,
         season->playoff_round_step, season->gold_club, season->silver_club, season->bronze_club
@@ -1149,6 +1187,24 @@ int season_save(const Season* season, const char* filename)
     return 0;
 }
 
+// An identity for a season saved before seasons had one: a hash of its clubs, its settings and its user's club.
+static unsigned int legacy_season_id(const Season* season)
+{
+    unsigned int h = 2166136261u;
+    for (int i = 0; i < season->num_clubs; i++) {
+        for (const char* p = season->clubs[i].name; p != NULL && *p != '\0'; p++) {
+            h = (h ^ (unsigned char)*p) * 16777619u;
+        }
+    }
+    const int settings[6] = {season->config.has_regular_season, season->config.rounds_multiplier,
+                             season->config.playoff_teams,      season->config.wins_to_advance,
+                             season->config.innings_per_period, season->user_club};
+    for (int i = 0; i < 6; i++) {
+        h = (h ^ (unsigned int)settings[i]) * 16777619u;
+    }
+    return h | 1u;
+}
+
 Season* season_load(const char* filename)
 {
     if (!filename || filename[0] == '\0') return NULL;
@@ -1212,6 +1268,9 @@ Season* season_load(const char* filename)
     season->num_regular_rounds = num_reg_rounds;
     season->games_per_round = games_per_round;
     season->playoff_round_step = playoff_step;
+    // A save from before seasons had an identity is given one from its clubs and settings, the same on every load.
+    const char* id_text = xml_attr(root, "id");
+    season->id = (id_text != NULL) ? (unsigned int)strtoul(id_text, NULL, 10) : 0u;
     season->gold_club = xml_attr_int(root, "gold", -1);
     season->silver_club = xml_attr_int(root, "silver", -1);
     season->bronze_club = xml_attr_int(root, "bronze", -1);
@@ -1325,6 +1384,7 @@ Season* season_load(const char* filename)
         }
     }
 
+    if (season->id == 0u) season->id = legacy_season_id(season);
     xml_free(root);
     return season;
 }

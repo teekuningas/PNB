@@ -29,4 +29,8 @@ typedef struct {
 /** The phase of a match, from the scoreboard's `period`, `inning` and `half_innings_in_period`. Pure. */
 MatchPhase match_phase_of(int period, int inning, int half_innings_in_period);
 
+/** The last phase a finished match played, from the `period` it ended in: a match always plays both periods, and
+ *  a standalone contest only contest rounds. Pure. */
+MatchPhaseKind match_phase_last_played(int final_period, int standalone_contest);
+
 #endif /* MATCH_PHASE_H */

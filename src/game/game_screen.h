@@ -68,6 +68,8 @@ typedef struct _HudState {
     unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
     CrowdMood crowd_mood; // client-only stadium crowd excitement, hush, and taputus spring
     CameraDirector director; // client-only dead-ball camera director wrapping CameraView
+    int celebration_ticks; // ticks the match's winners have celebrated, counting this one; 0 before the match is won
+    int trophy_ticks; // ticks since the champions' trophy appeared on home plate as a final was won; -1 before
     MatchStatsObserver stats_observer;
     HudPlayProgress play_progress;
 } HudState;
@@ -86,6 +88,7 @@ typedef struct _SceneView {
     const PlayerView* players;
     int paused;
     int season_fixture; // 1 when the match is a Season fixture: the pause card's way out leads to the Season
+    const GameConclusion* ended; // how the match ended, once it has; NULL while it is played
 } SceneView;
 
 // The numbers the HUD strip shows this frame. Derived from the World, the rules and the human's batter
@@ -117,6 +120,15 @@ void draw_game_screen(
     const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
     const PointerState* pointer, const RenderState* rs
 );
+// The match's 3D scene alone, at sub-tick `alpha`: the sky, the stadium and its crowd, and every body where the World
+// holds it. The game screen draws its HUD over it; once the match has ended, its last card floats over it.
+void draw_match_scene(
+    const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
+    const RenderState* rs
+);
+// One tick of the ended match's scene, behind its last card: the engine no longer ticks and nobody moves, but the
+// winners' supporters keep cheering, the celebration's camera keeps telling it, and the clouds drift on.
+void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion);
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse);
 

@@ -487,7 +487,11 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
         press_on(&run, 2);
     ASSERT_EQ(MENU_STAGE_HUTUNKEITTO, (int)run.menu.stage, "the second match opens with its toss");
 
-    // 2. A season final's game over records the result and the stats, finishes the season, and opens the podium.
+    // 2. A final its winners have just won flows on into their ceremony, with no card: the result and the stats are
+    //    recorded, the season finishes, and the champions' ceremony opens (enshrining them in a throwaway home).
+    const char* prev_home = getenv("HOME");
+    mkdir("/tmp/pnb_test_menu_flows_home", 0755);
+    setenv("HOME", "/tmp/pnb_test_menu_flows_home", 1);
     swap_to_real_catalog(st, &run.synth_clubs, &run.synth_count);
     SeasonConfig cfg = {
         .has_regular_season = 0,
@@ -518,21 +522,42 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     st->game_conclusion->player_stats.tuodut[0][0] = 2;
     run.menu.setup.plays_first = 1;
 
+    ASSERT_EQ(1, st->season_fixture.crowns_champions[0], "a win for either side of a one-game final crowns it");
+    ASSERT_EQ(1, st->season_fixture.crowns_champions[1], "whichever side wins");
     enter_from_game(&run, MENU_ENTRY_GAME_OVER);
-    ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)run.menu.stage, "the final's game over");
-    tick(&run, release_key(0, KEY_2), NULL);
-    ASSERT_EQ(MENU_STAGE_SEASON, (int)run.menu.stage, "a season fixture returns to its Season");
+    ASSERT_EQ(MENU_STAGE_SEASON, (int)run.menu.stage, "the won final goes straight back to its Season");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)run.mi.mode, "the menu mode is reset");
     ASSERT_EQ(0, run.menu.setup.plays_first, "the finished match's setup is cleared");
     ASSERT_EQ(12, st->catalog.count, "the catalog is untouched by the season's match");
     ASSERT_EQ(1, season_is_finished(st->season), "the final finished the season");
-    ASSERT_EQ(SEASON_SCREEN_PODIUM, (int)run.menu.season_menu.screen, "the podium opens");
+    ASSERT_EQ(SEASON_SCREEN_CEREMONY, (int)run.menu.season_menu.screen, "the champions' ceremony opens");
     ASSERT_EQ(0, st->season_fixture.active, "the fixture ends with its match");
     ASSERT_EQ(slot.club_a, st->season->gold_club, "the final's winner has gold");
     ASSERT_EQ(1, st->season->stats[slot.club_a][2].kunnarit, "the match's kunnari is in the season's stats");
     ASSERT_EQ(3, st->season->stats[slot.club_a][2].tavalliset, "and its tavalliset");
     ASSERT_EQ(2, st->season->stats[slot.club_a][0].tuodut, "and its tuodut");
 
+    // 3. The first game of a best-of-three final crowns nobody, so its result waits on its card like any match's.
+    season_destroy(st->season);
+    cfg.wins_to_advance = 2;
+    st->season = season_create(&cfg, st->catalog.teams, st->catalog.count, picked, 2, 0, &run.seed);
+    ASSERT_NOT_NULL(st->season, "a best-of-three final");
+    ASSERT_EQ(1, season_find_user_match_today(st->season, &slot), "its first game");
+    begin_season_fixture(st, &slot);
+    ASSERT_EQ(0, st->season_fixture.crowns_champions[0], "one win of two crowns nobody");
+    ASSERT_EQ(0, st->season_fixture.crowns_champions[1], "for either side");
+    enter_from_game(&run, MENU_ENTRY_GAME_OVER);
+    ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)run.menu.stage, "the first game's card is shown");
+    ASSERT_EQ(0, season_is_finished(st->season), "and nothing is recorded before Continue");
+    tick(&run, release_key(0, KEY_2), NULL);
+    ASSERT_EQ(MENU_STAGE_SEASON, (int)run.menu.stage, "Continue returns to the Season");
+    ASSERT_EQ(SEASON_SCREEN_HUB, (int)run.menu.season_menu.screen, "at its Hub");
+    ASSERT_EQ(
+        1, st->season->series[SEASON_SERIES_FINAL].wins_a + st->season->series[SEASON_SERIES_FINAL].wins_b,
+        "with the first game in the series"
+    );
+
+    if (prev_home) setenv("HOME", prev_home, 1);
     close_menu_run(&run);
     return TEST_PASSED;
 }

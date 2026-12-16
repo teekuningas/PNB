@@ -51,6 +51,10 @@ void camera_director_enter_match(CameraDirector* director, const MatchSession* m
 // Advance the director by one simulated 50 Hz tick, after engine_tick and camera_view_after_tick.
 void camera_director_after_tick(CameraDirector* director, const MatchSession* match, const TickFacts* facts);
 
+// Advance the director by one tick after the match has ended and the engine no longer ticks: the celebration goes
+// on telling itself behind the match's last card, cutting to it if it had not begun (a skipped walk to the ring).
+void camera_director_after_match(CameraDirector* director);
+
 // Effective interpolated camera pose for rendering at sub-tick fraction `alpha` in [0, 1].
 CameraPose camera_director_pose_at(const CameraDirector* director, const CameraView* play_view, double alpha);
 

@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include "all_unit.h"
 #include "fill_player_data.h"
+#include "hall_of_fame.h"
 #include "season.h"
 #include "session.h"
 
@@ -262,7 +263,7 @@ int test_season_semifinal_reseeding_and_medals(void)
     // Advance regular rounds until playoffs start.
     int guard = 0;
     while (s->phase == SEASON_PHASE_REGULAR && guard++ < 20) {
-        season_finish_day(s, &seed);
+        season_finish_day(s, NULL, &seed);
     }
     ASSERT_EQ(SEASON_PHASE_PLAYOFFS, (int)s->phase, "advanced to playoffs after regular season");
 
@@ -283,7 +284,7 @@ int test_season_semifinal_reseeding_and_medals(void)
     season_record_match(s, &qf1, &a_wins, NULL);
     season_record_match(s, &qf2, &a_wins, NULL);
     season_record_match(s, &qf3, &a_wins, NULL);
-    season_finish_day(s, &seed);
+    season_finish_day(s, NULL, &seed);
 
     // Authentic Superpesis re-seeding: remaining seeds are #2 (1), #3 (2), #4 (3), #8 (7).
     // Semifinal 1 MUST be #2 vs #8 (club 1 vs club 7), Semifinal 2 MUST be #3 vs #4 (club 2 vs club 3)!
@@ -297,7 +298,7 @@ int test_season_semifinal_reseeding_and_medals(void)
     SeasonScheduledSlot sf1 = {1, SEASON_SERIES_SF1, 2, 3, 3, 4, 0, 0, 1};
     season_record_match(s, &sf0, &b_wins, NULL);
     season_record_match(s, &sf1, &a_wins, NULL);
-    season_finish_day(s, &seed);
+    season_finish_day(s, NULL, &seed);
 
     // Bronze match = SF losers (club 1 vs club 3), Final = SF winners (#3 club 2 vs #8 club 7).
     ASSERT_EQ(1, s->series[SEASON_SERIES_BRONZE].club_a, "Bronze club_a is higher seed loser (club 1)");
@@ -310,12 +311,55 @@ int test_season_semifinal_reseeding_and_medals(void)
     SeasonScheduledSlot fn = {1, SEASON_SERIES_FINAL, 2, 7, 3, 8, 0, 0, 1};
     season_record_match(s, &br, &b_wins, NULL);
     season_record_match(s, &fn, &b_wins, NULL);
-    season_finish_day(s, &seed);
+    season_finish_day(s, NULL, &seed);
 
     ASSERT_EQ(1, season_is_finished(s), "season finished after Final + Bronze");
     ASSERT_EQ(7, s->gold_club, "Gold medalist = club 7 (Cinderella #8!)");
     ASSERT_EQ(2, s->silver_club, "Silver medalist = club 2");
     ASSERT_EQ(3, s->bronze_club, "Bronze medalist = club 3");
+
+    season_destroy(s);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+// A playoff series plays one game a day. On the user's days that game is theirs: finishing the day simulates the other
+// series, never theirs again, so the user plays every game of their own series, game after game, to its end.
+int test_season_user_plays_every_game_of_their_series(void)
+{
+    TeamCatalog state;
+    load_default_catalog(&state);
+
+    SeasonConfig cfg;
+    cfg.has_regular_season = 0;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 4;
+    cfg.wins_to_advance = 3; // Best of 5
+    cfg.innings_per_period = 2;
+    int picked[4] = {0, 8, 9, 10};
+    unsigned int seed = 7;
+    Season* s = season_create(&cfg, state.teams, state.count, picked, 4, 0, &seed);
+    ASSERT_NOT_NULL(s, "4-club Playoffs-only Bo5 season created");
+
+    int user_games = 0;
+    for (int day = 0; day < 40 && !season_is_finished(s); day++) {
+        SeasonScheduledSlot slot;
+        if (!season_find_user_match_today(s, &slot)) {
+            season_finish_day(s, NULL, &seed);
+            continue;
+        }
+        const PlayoffSeries* series = &s->series[slot.index];
+        const int games_before = series->num_games;
+        const int user_is_a = (slot.club_a == s->user_club);
+        SeasonMatchResult won =
+            make_reg_result(user_is_a ? 1 : 3, user_is_a ? 3 : 1, user_is_a ? 1 : 3, user_is_a ? 3 : 1);
+        season_record_match(s, &slot, &won, NULL);
+        user_games++;
+        season_finish_day(s, &slot, &seed);
+        ASSERT_EQ(games_before + 1, series->num_games, "the user's game is the only game of their series that day");
+    }
+    ASSERT_EQ(1, season_is_finished(s), "the season finishes");
+    ASSERT_EQ(4, user_games, "a user losing every game plays all three games of the semifinal, then the bronze match");
 
     season_destroy(s);
     clean_player_data(&state);
@@ -360,7 +404,7 @@ int test_season_playoffs_only_and_best_of_three(void)
     // Simulate remaining days to completion.
     int guard = 0;
     while (!season_is_finished(s) && guard++ < 40) {
-        season_finish_day(s, &seed);
+        season_finish_day(s, NULL, &seed);
     }
     ASSERT_EQ(1, season_is_finished(s), "Playoffs-only Bo3 finishes cleanly");
     ASSERT(s->gold_club >= 0 && s->silver_club >= 0 && s->bronze_club >= 0, "all 3 medals awarded");
@@ -386,7 +430,7 @@ int test_season_full_12_club_simulation_and_leaderboards(void)
 
     int days = 0;
     while (!season_is_finished(s) && days < 200) {
-        season_finish_day(s, &seed);
+        season_finish_day(s, NULL, &seed);
         days++;
     }
 
@@ -485,5 +529,94 @@ int test_season_result_from_conclusion_all_outcomes(void)
     ASSERT_EQ(3, r.contest_runs[1], "swapped contest_runs[1]");
     ASSERT_EQ(SEASON_DECIDED_CONTEST, (int)r.decided_in, "decided in contest");
 
+    return TEST_PASSED;
+}
+
+// A finished season enters the Hall of Fame once, however often its ceremony opens: its champions, its final and its
+// runners-up, and the squad's best player by the tehotilasto (K+L+T). Titles are counted by catalog id, the oldest
+// row makes way past the Hall's size, and the file keeps every name intact.
+int test_hall_of_fame_records_each_season_once_and_round_trips(void)
+{
+    TeamCatalog state;
+    load_default_catalog(&state);
+
+    SeasonConfig cfg;
+    cfg.has_regular_season = 0;
+    cfg.rounds_multiplier = 1;
+    cfg.playoff_teams = 2;
+    cfg.wins_to_advance = 1;
+    cfg.innings_per_period = 2;
+    int picked[2] = {0, 8};
+    unsigned int seed = 21;
+    Season* s = season_create(&cfg, state.teams, state.count, picked, 2, 0, &seed);
+    ASSERT_NOT_NULL(s, "a two-club final");
+    ASSERT(s->id != 0u, "a season has an identity");
+
+    HallOfFame hall;
+    memset(&hall, 0, sizeof(hall));
+    ASSERT_EQ(0, hall_of_fame_record(&hall, s), "a season under way has no champions to record");
+
+    SeasonScheduledSlot slot;
+    ASSERT_EQ(1, season_find_user_match_today(s, &slot), "the user's final");
+    const int us = (slot.club_a == s->user_club) ? 0 : 1; // the user's side wins
+    SeasonMatchResult won = (us == 0) ? make_reg_result(4, 1, 3, 2) : make_reg_result(1, 4, 2, 3);
+    MatchPlayerStats stats;
+    memset(&stats, 0, sizeof(stats));
+    stats.kunnarit[us][5] = 2; // slot 5: 2 + 1 + 3 = 6 points
+    stats.tavalliset[us][5] = 1;
+    stats.tuodut[us][5] = 3;
+    stats.tavalliset[us][2] = 4; // slot 2: 0 + 4 + 2 = 6 points, but fewer kunnarit
+    stats.tuodut[us][2] = 2;
+    season_record_match(s, &slot, &won, &stats);
+    season_finish_day(s, &slot, &seed);
+    ASSERT_EQ(1, season_is_finished(s), "the final finished the season");
+    ASSERT_EQ(5, season_best_player(s, s->gold_club), "level on points, more kunnarit is the better player");
+
+    ASSERT_EQ(1, hall_of_fame_record(&hall, s), "the champions are recorded");
+    ASSERT_EQ(0, hall_of_fame_record(&hall, s), "and recorded again change nothing");
+    ASSERT_EQ(1, hall.count, "one row per season");
+    const HallOfFameEntry* e = &hall.entries[0];
+    ASSERT(strcmp(e->club_name, s->clubs[s->gold_club].name) == 0, "the champions' name");
+    ASSERT(strcmp(e->runner_up_name, s->clubs[s->silver_club].name) == 0, "the runners-up's name");
+    ASSERT_EQ(1, e->final_wins, "the final, the champions' games first");
+    ASSERT_EQ(0, e->final_losses, "a one-game final");
+    ASSERT_EQ(1, e->user_club, "the user's club won it");
+    ASSERT(strcmp(e->best_player, s->clubs[s->gold_club].players[5].name) == 0, "the best player's name");
+    ASSERT_EQ(2, e->best_kunnarit, "his kunnarit");
+    ASSERT_EQ(1, e->best_tavalliset, "his other runs batted in");
+    ASSERT_EQ(3, e->best_tuodut, "his runs brought home");
+    ASSERT_EQ(1, hall_of_fame_titles(&hall, s->clubs[s->gold_club].id), "the champions have one star");
+    ASSERT_EQ(0, hall_of_fame_titles(&hall, s->clubs[s->silver_club].id), "the runners-up none");
+
+    // Another season, the same club: a second star. A name that needs escaping survives the file.
+    HallOfFameEntry second = *e;
+    second.season_id = s->id + 2u;
+    snprintf(second.club_name, sizeof(second.club_name), "%s", "Ä & \"Ö\" <yhtiö>");
+    hall.entries[hall.count++] = second;
+    ASSERT_EQ(2, hall_of_fame_titles(&hall, e->club_id), "two seasons, two stars");
+    const char* path = "/tmp/pnb_test_hall_of_fame.xml";
+    ASSERT_EQ(0, hall_of_fame_save(&hall, path), "the Hall is written");
+    HallOfFame loaded;
+    ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "and read back");
+    ASSERT_EQ(2, loaded.count, "every row");
+    ASSERT(memcmp(&loaded.entries[0], &hall.entries[0], sizeof(HallOfFameEntry)) == 0, "the first row intact");
+    ASSERT(strcmp(loaded.entries[1].club_name, "Ä & \"Ö\" <yhtiö>") == 0, "an escaped name intact");
+    remove(path);
+    ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "a missing file is an empty Hall");
+    ASSERT_EQ(0, loaded.count, "with nobody in it");
+
+    // A full Hall makes way for the newest champions by letting the oldest go.
+    hall.count = HALL_OF_FAME_MAX;
+    for (int i = 0; i < HALL_OF_FAME_MAX; i++) {
+        hall.entries[i] = *e;
+        hall.entries[i].season_id = 1000u + (unsigned int)i;
+    }
+    ASSERT_EQ(1, hall_of_fame_record(&hall, s), "a new season enters a full Hall");
+    ASSERT_EQ(HALL_OF_FAME_MAX, hall.count, "which stays full");
+    ASSERT_EQ(1001u, hall.entries[0].season_id, "the oldest row made way");
+    ASSERT_EQ(s->id, hall.entries[HALL_OF_FAME_MAX - 1].season_id, "the newest is last");
+
+    season_destroy(s);
+    clean_player_data(&state);
     return TEST_PASSED;
 }

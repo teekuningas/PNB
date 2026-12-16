@@ -5,6 +5,9 @@
 
 #define BOUNCE_COOLDOWN_TICKS 4
 #define SHORT_APPLAUSE_COOLDOWN_TICKS 45
+// A celebration's applause starts again as the recording's last round begins to fade (4.2 s into its 5.35 s), so one
+// round rises under the other's tail and the clapping lasts as long as the celebration.
+#define CELEBRATION_APPLAUSE_PERIOD_TICKS 210
 
 static float clampf(float v, float lo, float hi)
 {
@@ -47,6 +50,12 @@ void soundscape_reset_match(SoundscapeState* state)
     };
 }
 
+// A celebration is applauded from its own clock: on its first tick, and again each time a round begins to fade.
+static bool celebration_round_due(int celebration_ticks)
+{
+    return celebration_ticks > 0 && (celebration_ticks - 1) % CELEBRATION_APPLAUSE_PERIOD_TICKS == 0;
+}
+
 static float ball_speed(const MatchSession* match)
 {
     if (match == NULL) return 0.5f;
@@ -60,7 +69,8 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
     if (state == NULL || input == NULL) return frame;
 
     if (!input->in_match || input->paused) {
-        if (state->crowd_ringing) {
+        const bool celebrating = input->celebrating && !input->paused;
+        if (state->crowd_ringing && !celebrating) {
             frame.stop_crowd = true;
             state->crowd_ringing = false;
         }
@@ -72,8 +82,10 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         if (!input->in_match && input->hutunkeitto_decided) {
             push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.50f, jitter_pitch(state, 0.03f));
         }
-        if (!input->in_match && input->champions_crowned) {
+        // The match's last card and the champions' ceremony keep the clapping going; leaving them stops it.
+        if (celebrating && celebration_round_due(input->celebration_ticks)) {
             push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, jitter_pitch(state, 0.02f));
+            state->crowd_ringing = true;
         }
         return frame;
     }
@@ -162,6 +174,14 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         break;
     default:
         break;
+    }
+
+    // The winners' ring is applauded on: the announcement that decided the match was its first round.
+    if (!cheered_this_tick && celebration_round_due(input->celebration_ticks)) {
+        push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, jitter_pitch(state, 0.02f));
+        state->crowd_ringing = true;
+        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
+        cheered_this_tick = true;
     }
 
     if (!cheered_this_tick && state->short_applause_cooldown_ticks == 0) {

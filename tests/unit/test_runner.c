@@ -117,6 +117,8 @@ int main(int argc, char* argv[])
     RUN_TEST(test_season_superpesis_points_and_all_six_tiebreakers);
     RUN_TEST(test_season_semifinal_reseeding_and_medals);
     RUN_TEST(test_season_playoffs_only_and_best_of_three);
+    RUN_TEST(test_season_user_plays_every_game_of_their_series);
+    RUN_TEST(test_hall_of_fame_records_each_season_once_and_round_trips);
     RUN_TEST(test_season_full_12_club_simulation_and_leaderboards);
     RUN_TEST(test_season_result_from_conclusion_all_outcomes);
 

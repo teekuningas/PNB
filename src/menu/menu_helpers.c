@@ -92,7 +92,28 @@ void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot)
 {
     if (stateInfo == NULL || slot == NULL) return;
     match_rosters_from_season(stateInfo);
-    stateInfo->season_fixture = (SeasonFixture){1, slot->is_playoff, slot->index, slot->club_a, slot->club_b};
+    stateInfo->season_fixture = (SeasonFixture){
+        .active = 1,
+        .is_playoff = slot->is_playoff,
+        .match_index = slot->index,
+        .club_a = slot->club_a,
+        .club_b = slot->club_b,
+        .crowns_champions = {
+            season_match_crowns_champions(stateInfo->season, slot, 0),
+            season_match_crowns_champions(stateInfo->season, slot, 1)
+        },
+    };
+}
+
+SeasonScheduledSlot season_fixture_slot(const SeasonFixture* fixture)
+{
+    SeasonScheduledSlot slot;
+    memset(&slot, 0, sizeof(slot));
+    slot.is_playoff = fixture->is_playoff;
+    slot.index = fixture->match_index;
+    slot.club_a = fixture->club_a;
+    slot.club_b = fixture->club_b;
+    return slot;
 }
 
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
@@ -176,4 +197,20 @@ void draw_phase_score_lines(
         draw_text_2d(line, VIRTUAL_WIDTH / 2.0f, first_y + (float)row * spacing, 40.0f, TEXT_ALIGN_CENTER);
         row++;
     }
+}
+
+void draw_phase_score_row(const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, float size)
+{
+    const Language lang = i18n_get_language();
+    char row[512] = "";
+    for (int kind = (int)first; kind <= (int)last && kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
+        char phase[128];
+        snprintf(
+            phase, sizeof(phase), i18n_get(STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
+            phase_runs[kind][0], phase_runs[kind][1]
+        );
+        const size_t used = strlen(row);
+        snprintf(row + used, sizeof(row) - used, "%s%s", (used > 0) ? "        " : "", phase);
+    }
+    draw_text_2d_fit(row, VIRTUAL_WIDTH / 2.0f, y, VIRTUAL_WIDTH - 360.0f, size, TEXT_ALIGN_CENTER);
 }

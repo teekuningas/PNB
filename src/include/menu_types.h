@@ -4,6 +4,7 @@
 #include "foundation.h"
 #include "game_setup.h"
 #include "input_router.h"
+#include "hall_of_fame.h"
 #include "season.h"
 #include "ui_keyboard.h"
 #include "ui_layout.h"
@@ -177,6 +178,7 @@ typedef struct {
     int confirm_reset;
     int saved_flash;
     UiScrollState club_scroll;
+    HallOfFame hall; // as read when the screen opened: each club's titles, its stars
 } ClubsMenuState;
 
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
@@ -206,9 +208,10 @@ typedef enum {
     SEASON_SCREEN_SETUP = 1,
     SEASON_SCREEN_PICK_CLUBS = 2,
     SEASON_SCREEN_HUB = 3,
-    SEASON_SCREEN_PODIUM = 4,
+    SEASON_SCREEN_CEREMONY = 4,
     SEASON_SCREEN_LOAD = 5,
     SEASON_SCREEN_SAVE = 6,
+    SEASON_SCREEN_CHAMPIONS = 7,
 } SeasonMenuScreen;
 
 typedef enum {
@@ -261,11 +264,11 @@ typedef struct {
     UiScrollState scroll;
 } SeasonHubState;
 
-// The finished season's champions' ceremony: how long it has been running, and the credits rolling beneath it.
+// The finished season's champions' ceremony: its own clock, the ticks it has run. The camera, the crowd, the applause
+// and the credits rolling beneath it are all derived from it.
 typedef struct {
-    float seconds;
-    float credits_x;
-} SeasonPodiumState;
+    int ticks;
+} SeasonCeremonyState;
 
 // The save slots, for saving the season under way or loading one.
 #define SEASON_SLOT_COUNT 5
@@ -276,6 +279,12 @@ typedef struct {
     SeasonSaveSlotInfo info[SEASON_SLOT_COUNT];
 } SeasonSlotsState;
 
+// The Hall of Fame, as read from this machine when the page opened: every finished season's champions, newest first.
+typedef struct {
+    HallOfFame hall;
+    UiScrollState scroll; // Up and Down scroll it; it has no other control
+} SeasonChampionsState;
+
 // The Season area: one page at a time, each with its own state.
 typedef struct {
     SeasonMenuScreen screen;
@@ -283,8 +292,9 @@ typedef struct {
     SeasonSetupState setup;
     SeasonPickState pick;
     SeasonHubState hub;
-    SeasonPodiumState podium;
+    SeasonCeremonyState ceremony;
     SeasonSlotsState slots;
+    SeasonChampionsState champions;
 } SeasonMenuState;
 
 typedef struct MenuData {

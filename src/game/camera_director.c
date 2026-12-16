@@ -121,6 +121,20 @@ static void cut_to_rig(CameraDirector* director, CameraRig rig, bool hard_cut)
     }
 }
 
+// One tick of a story rig's own clock; a change of shot inside the rig is a hard cut.
+static void advance_story_rig(CameraDirector* director)
+{
+    const float before = (float)director->rig_ticks * DIRECTOR_TICK_DT;
+    director->last_pose = director->pose;
+    director->rig_ticks++;
+    const float now = (float)director->rig_ticks * DIRECTOR_TICK_DT;
+    director->pose = camera_director_rig_pose(director->active_rig, now);
+    if (rig_shot(director->active_rig, before) != rig_shot(director->active_rig, now)) {
+        director->cut_this_tick = true;
+        director->last_pose = director->pose;
+    }
+}
+
 void camera_director_init(CameraDirector* director)
 {
     if (director == NULL) return;
@@ -227,16 +241,20 @@ void camera_director_after_tick(CameraDirector* director, const MatchSession* ma
     }
 
     if (director->active_rig != CAMERA_RIG_PLAY) {
-        const float before = (float)director->rig_ticks * DIRECTOR_TICK_DT;
-        director->last_pose = director->pose;
-        director->rig_ticks++;
-        const float now = (float)director->rig_ticks * DIRECTOR_TICK_DT;
-        director->pose = camera_director_rig_pose(director->active_rig, now);
-        if (rig_shot(director->active_rig, before) != rig_shot(director->active_rig, now)) {
-            director->cut_this_tick = true;
-            director->last_pose = director->pose;
-        }
+        advance_story_rig(director);
     }
+}
+
+void camera_director_after_match(CameraDirector* director)
+{
+    if (director == NULL) return;
+    director->cut_this_tick = false;
+    director->opening_intro_active = false;
+    if (director->active_rig != CAMERA_RIG_CELEBRATION) {
+        cut_to_rig(director, CAMERA_RIG_CELEBRATION, true);
+        return;
+    }
+    advance_story_rig(director);
 }
 
 CameraPose camera_director_pose_at(const CameraDirector* director, const CameraView* play_view, double alpha)

@@ -55,6 +55,7 @@ void draw_season_entry(const SeasonEntryState* state, const Season* season, cons
         i18n_get(STR_SEASON_RESUME),
         i18n_get(STR_SEASON_NEW),
         i18n_get(STR_SEASON_LOAD),
+        i18n_get(STR_SEASON_CHAMPIONS),
     };
     for (int i = 0; i < SEASON_ENTRY_COUNT; i++) {
         if (i == SEASON_ENTRY_CONTINUE && season == NULL) continue;

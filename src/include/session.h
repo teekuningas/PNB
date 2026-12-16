@@ -28,6 +28,7 @@ typedef struct {
     int match_index; // flat regular match index or playoff series slot (0..7)
     int club_a; // club index in Season.clubs for the home side
     int club_b; // club index in Season.clubs for the away side
+    int crowns_champions[2]; // 1 for a side whose win here wins the final series: its champions' trophy is on the field
 } SeasonFixture;
 
 typedef struct _StateInfo {

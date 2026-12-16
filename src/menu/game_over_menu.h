@@ -8,8 +8,6 @@
 #include "tick_outputs.h"
 #include "team_data.h"
 #include "render.h"
-#include "resource_manager.h"
-#include "stadium.h"
 #include "menu_types.h"
 
 // Formats the Game Over victory headline: leads with the winning team's name, showing team
@@ -21,9 +19,10 @@ void game_over_format_headline(
 // Any human pad, or the pointer, continues: an AI-vs-AI match a human is watching is never trapped here.
 ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerState* pointer);
 
+// The match's last card. It floats over the ended match itself, which the app draws behind it.
 void draw_game_over_menu(
-    const GameConclusion* conclusion, const TeamData* teamData, int num_teams, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
+    const RenderState* rs
 );
 
 #endif /* GAME_OVER_MENU_H */

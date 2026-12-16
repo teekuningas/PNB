@@ -381,33 +381,6 @@ int fill_player_data_with_user_dir(TeamCatalog* cat, const char* base_filename, 
     return 0;
 }
 
-static void write_xml_escaped(FILE* fp, const char* s)
-{
-    if (!fp || !s) return;
-    for (const char* p = s; *p != '\0'; p++) {
-        switch (*p) {
-        case '&':
-            fputs("&amp;", fp);
-            break;
-        case '<':
-            fputs("&lt;", fp);
-            break;
-        case '>':
-            fputs("&gt;", fp);
-            break;
-        case '"':
-            fputs("&quot;", fp);
-            break;
-        case '\'':
-            fputs("&apos;", fp);
-            break;
-        default:
-            fputc(*p, fp);
-            break;
-        }
-    }
-}
-
 static void write_indent(FILE* fp, int spaces)
 {
     for (int i = 0; i < spaces; i++) {
@@ -460,12 +433,12 @@ int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces)
 
     write_indent(fp, indent_spaces);
     fputs("<team id=\"", fp);
-    write_xml_escaped(fp, team->id);
+    xml_write_escaped(fp, team->id);
     fputs("\">\n", fp);
 
     write_indent(fp, indent_spaces + 2);
     fputs("<team_name>", fp);
-    write_xml_escaped(fp, team->name);
+    xml_write_escaped(fp, team->name);
     fputs("</team_name>\n", fp);
 
     write_indent(fp, indent_spaces + 2);
@@ -483,9 +456,9 @@ int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces)
         const PlayerData* p = &team->players[i];
         write_indent(fp, indent_spaces + 4);
         fputs("<player id=\"", fp);
-        write_xml_escaped(fp, p->id ? p->id : "p0");
+        xml_write_escaped(fp, p->id ? p->id : "p0");
         fputs("\"><name>", fp);
-        write_xml_escaped(fp, p->name ? p->name : "Player");
+        xml_write_escaped(fp, p->name ? p->name : "Player");
         fprintf(fp, "</name><speed>%d</speed><power>%d</power></player>\n", clamp_stat(p->speed), clamp_stat(p->power));
     }
     write_indent(fp, indent_spaces + 2);

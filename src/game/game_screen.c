@@ -289,6 +289,39 @@ hud_observe_play_progress(HudState* hud, const MatchSession* match, const GameRu
     }
 }
 
+// The crowd's lean while a match's winners celebrate: +1 for the home side, -1 for the away side, 0 when no match is
+// being won. The referee's own prediction names the winner from the moment the match is decided.
+static float celebrated_winner_bias(const MatchSession* match, const GameRulesState* rules, GameEventType announced)
+{
+    if (match->return_play.kind != RETURN_MATCH_END && announced != EVENT_MATCH_ENDING) return 0.0f;
+    int winner = -1;
+    if (referee_predict_period_transition(&rules->scoreboard, &winner) != PERIOD_TRANSITION_GAME_OVER) return 0.0f;
+    return (winner == 0) ? 1.0f : (winner == 1) ? -1.0f : 0.0f;
+}
+
+// The radius round home plate the trophy needs clear of every body before it appears there.
+#define TROPHY_CLEAR_RADIUS 1.5f
+
+// Whether the champions' trophy may appear now: this match is a final, its winners are walking into their ring, a
+// win for them wins the final series, and nobody is left standing where the trophy will stand.
+static int trophy_may_appear(const StateInfo* stateInfo)
+{
+    const MatchSession* match = stateInfo->match;
+    if (!stateInfo->season_fixture.active || match->return_play.kind != RETURN_MATCH_END) return 0;
+    int winner = -1;
+    if (referee_predict_period_transition(&stateInfo->rules->scoreboard, &winner) != PERIOD_TRANSITION_GAME_OVER) {
+        return 0;
+    }
+    if ((winner != 0 && winner != 1) || !stateInfo->season_fixture.crowns_champions[winner]) return 0;
+    const Vector3D plate = stateInfo->field_positions->pitch_plate;
+    for (int pid = 0; pid < TOTAL_PLAYERS; pid++) {
+        const float dx = match->players[pid].body.location.x - plate.x;
+        const float dz = match->players[pid].body.location.z - plate.z;
+        if (dx * dx + dz * dz < TROPHY_CLEAR_RADIUS * TROPHY_CLEAR_RADIUS) return 0;
+    }
+    return 1;
+}
+
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
     PointerState* pointer
@@ -350,11 +383,18 @@ void update_game_screen(
             .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
             .runner_advanced = hud->play_progress.runner_advanced_this_tick ? 1 : 0,
             .free_walk_awarded = hud->play_progress.free_walk_this_tick ? 1 : 0,
+            .winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced),
         };
         crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
+        hud->celebration_ticks = (mood_in.winner_bias != 0.0f) ? hud->celebration_ticks + 1 : 0;
         camera_view_after_tick(camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
+        if (hud->trophy_ticks >= 0) {
+            hud->trophy_ticks++;
+        } else if (trophy_may_appear(stateInfo)) {
+            hud->trophy_ticks = 0;
+        }
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
@@ -365,6 +405,20 @@ void update_game_screen(
             stateInfo->game_conclusion->player_stats = hud->stats_observer.totals;
         }
     }
+}
+
+void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion)
+{
+    const int winner = (conclusion != NULL) ? conclusion->winner : -1;
+    const CrowdMoodInput mood_in = {
+        .winner_bias = (winner == 0)   ? 1.0f
+                       : (winner == 1) ? -1.0f
+                                       : 0.0f,
+    };
+    crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
+    camera_director_after_match(&hud->director);
+    hud->celebration_ticks++;
+    hud->sky_ticks++;
 }
 
 // Put what the referee pronounced this tick on the info line, and consume it. Called once per tick, after
@@ -457,6 +511,55 @@ void hud_ingest_refusals(
     }
 }
 
+void draw_match_scene(
+    const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
+    const RenderState* rs
+)
+{
+    begin_3d_render(rs);
+    const CameraPose pose = camera_director_pose_at(&hud->director, camera, alpha);
+    const SceneLight light = scene_light_summer_evening();
+    const float sky_time = (float)((double)hud->sky_ticks + alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
+    render_set_3d_camera(pose.eye, pose.target, CAMERA_UP);
+    render_set_scene_light(&light);
+    render_draw_sky_dome(sky_time);
+
+    // The board shows the phase being played; once the match has ended, the phase it ended in, still lit.
+    const HudFigures figures = hud_figures(scene);
+    int board_runs[2] = {figures.runs[0], figures.runs[1]};
+    if (scene->ended != NULL) {
+        const int ended_runs[4][2] = {
+            {scene->ended->period0_runs[0], scene->ended->period0_runs[1]},
+            {scene->ended->period1_runs[0], scene->ended->period1_runs[1]},
+            {scene->ended->period2_runs[0], scene->ended->period2_runs[1]},
+            {scene->ended->period3_runs[0], scene->ended->period3_runs[1]},
+        };
+        const MatchPhaseKind last =
+            match_phase_last_played(scene->ended->final_period, scene->ended->standalone_contest);
+        board_runs[0] = ended_runs[last][0];
+        board_runs[1] = ended_runs[last][1];
+    }
+    const StadiumDrawParams stadium_params = {
+        .scoreboard = stadium_scoreboard_for_matchup(
+            scene->teams, scene->num_teams, scene->rules->scoreboard.teams[0].value - 1,
+            scene->rules->scoreboard.teams[1].value - 1, board_runs[0], board_runs[1], i18n_get_language()
+        ),
+        .mood = hud->crowd_mood,
+    };
+    stadium_draw(stadium, &stadium_params);
+    if (hud->trophy_ticks >= 0) {
+        const float shown = (float)((double)hud->trophy_ticks + alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
+        stadium_draw_trophy(stadium, scene->field->pitch_plate.x, scene->field->pitch_plate.z, shown);
+    }
+
+    // The sideline pelituomari watches what the ball-following camera watches: its focus is already a calm spring on
+    // the ball, so he turns smoothly without state of his own, even while the director frames something else.
+    draw_game_frame(
+        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players,
+        camera_view_pose_at(camera, alpha).target, alpha
+    );
+}
+
 void draw_game_screen(
     const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
     const PointerState* pointer, const RenderState* rs
@@ -465,32 +568,7 @@ void draw_game_screen(
     // While paused, freeze interpolation at the latest simulated tick so the field stays rock-solid
     // behind the dimmed pause overlay.
     const double effective_alpha = scene->paused ? 1.0 : alpha;
-
-    // Ensure the 3D rendering state is correctly set up before drawing the game screen.
-    begin_3d_render(rs);
-    const CameraPose pose = camera_director_pose_at(&hud->director, camera, effective_alpha);
-    const SceneLight light = scene_light_summer_evening();
-    const float sky_time = (float)((double)hud->sky_ticks + effective_alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
-    render_set_3d_camera(pose.eye, pose.target, CAMERA_UP);
-    render_set_scene_light(&light);
-    render_draw_sky_dome(sky_time);
-
-    const HudFigures figures = hud_figures(scene);
-    const StadiumDrawParams stadium_params = {
-        .scoreboard = stadium_scoreboard_for_matchup(
-            scene->teams, scene->num_teams, scene->rules->scoreboard.teams[0].value - 1,
-            scene->rules->scoreboard.teams[1].value - 1, figures.runs[0], figures.runs[1], i18n_get_language()
-        ),
-        .mood = hud->crowd_mood,
-    };
-    stadium_draw(stadium, &stadium_params);
-
-    // The sideline pelituomari watches what the ball-following camera watches: its focus is already a calm spring on
-    // the ball, so he turns smoothly without state of his own, even while the director frames something else.
-    draw_game_frame(
-        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players,
-        camera_view_pose_at(camera, effective_alpha).target, effective_alpha
-    );
+    draw_match_scene(scene, hud, camera, stadium, effective_alpha, rs);
 
     // statistics - Switch to 2D
     begin_2d_render(rs);
@@ -1564,6 +1642,8 @@ static void init_hud(HudState* hud)
     hud->sky_ticks = 0u;
     crowd_mood_init(&hud->crowd_mood);
     camera_director_init(&hud->director);
+    hud->celebration_ticks = 0;
+    hud->trophy_ticks = -1;
     hud_reset_play_progress(&hud->play_progress);
 }
 

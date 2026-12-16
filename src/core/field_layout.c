@@ -354,6 +354,17 @@ Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* 
     return out;
 }
 
+#define DUGOUT_ROW_LENGTH 6
+
+Vector3D field_dugout_offset(int slot)
+{
+    const int row = slot / DUGOUT_ROW_LENGTH;
+    const int col = slot % DUGOUT_ROW_LENGTH;
+    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.40f;
+    const float dz = (float)row * 1.60f;
+    return (Vector3D){dx, 0.0f, dz};
+}
+
 Vector3D field_voittorinki_offset(int slot)
 {
     const float radius = 2.8f;

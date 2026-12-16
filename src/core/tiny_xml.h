@@ -1,9 +1,11 @@
 #ifndef TINY_XML_H
 #define TINY_XML_H
 
-// Minimal, self-contained read-only XML DOM parser for PNB's fixed-schema data files
-// (data/teams.xml and Season save files). Zero third-party dependencies so Linux, Windows,
+// Minimal, self-contained XML DOM parser for PNB's fixed-schema data files (data/teams.xml, Season save files and
+// the Hall of Fame), and the one escaping their writers share. Zero third-party dependencies so Linux, Windows,
 // and WebAssembly share identical parsing and error handling.
+
+#include <stdio.h>
 
 typedef struct XmlAttr {
     char* name;
@@ -34,5 +36,8 @@ const XmlNode* xml_find_child(const XmlNode* parent, const char* tag);
 const XmlNode* xml_next_sibling(const XmlNode* node, const char* tag);
 const char* xml_child_text(const XmlNode* parent, const char* tag);
 int xml_count_children(const XmlNode* parent, const char* tag);
+
+// Write `s` as attribute or text content, with &, <, >, " and ' escaped (NULL-safe).
+void xml_write_escaped(FILE* fp, const char* s);
 
 #endif /* TINY_XML_H */

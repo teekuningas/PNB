@@ -25,6 +25,13 @@ void field_init_positions(FieldPositions* positions);
 Vector3D field_voittorinki_offset(int slot);
 
 /**
+ * @brief Where roster slot `slot` of twelve sits in his team's dugout, as an offset from its anchor: two rows of six
+ *        inside the shelter, the back row half a column over, so whoever walks to it passes between the front row's
+ *        spots, never through one. Every walk to a dugout and the champions' ceremony use the same spots.
+ */
+Vector3D field_dugout_offset(int slot);
+
+/**
  * @brief Returns 1 if (x, z) lies strictly inside (or on) every arena wall inset by `inset`, else 0.
  */
 int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset);

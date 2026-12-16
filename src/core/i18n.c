@@ -78,6 +78,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_RESUME] = "Jatka sarjaa",
                 [STR_SEASON_NEW] = "Uusi sarja",
                 [STR_SEASON_LOAD] = "Lataa sarja",
+                [STR_SEASON_CHAMPIONS] = "Mestarit",
+                [STR_HALL_EMPTY] = "Mestareita ei vielä ole. Pelaa sarja loppuun, niin sen voittajat kirjataan tänne.",
+                [STR_HALL_SEASON_FMT] = "%d. kausi",
+                [STR_HALL_FINAL_FMT] = "Finaali %d-%d,  hopea %s",
+                [STR_HALL_BEST_FMT] = "Paras pelaaja %s  %d+%d+%d",
+                [STR_HALL_OWN_CLUB] = "Oma seura",
+                [STR_CLUBS_TITLES_FMT] = "Suomen mestari %dx",
                 [STR_SEASON_SAVE] = "Tallenna",
                 [STR_SEASON_LOAD_TITLE] = "Lataa sarja",
                 [STR_SEASON_SAVE_TITLE] = "Tallenna sarja",
@@ -108,7 +115,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_TAB_STATS] = "Tilastot",
                 [STR_SEASON_PLAY_MATCH] = "Pelaa ottelu >",
                 [STR_SEASON_SIM_ROUND] = "Simuloi kierros >",
-                [STR_SEASON_PODIUM_BTN] = "Palkintopalli >",
+                [STR_SEASON_CEREMONY_BTN] = "Palkintojuhla >",
                 [STR_SEASON_ROUND_FMT] = "Kierros %d / %d",
                 [STR_SEASON_PHASE_QF] = "Puolivälierät",
                 [STR_SEASON_PHASE_SF] = "Välierät",
@@ -130,7 +137,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_COL_KT] = "K+T",
                 [STR_SEASON_COL_YHT] = "Yht",
                 [STR_SEASON_COL_TUODUT] = "Tuodut",
-                [STR_SEASON_PODIUM_TITLE] = "SUOMEN MESTARI",
+                [STR_SEASON_CEREMONY_TITLE] = "SUOMEN MESTARI",
                 [STR_SEASON_GOLD] = "KULTA",
                 [STR_SEASON_SILVER] = "HOPEA",
                 [STR_SEASON_BRONZE] = "PRONSSI",
@@ -140,10 +147,11 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_SLOT_REG_FMT] = "Runkosarja · Kierros %d / %d",
                 [STR_SEASON_SLOT_PO_FMT] = "Pudotuspelit · %s",
                 [STR_SEASON_SLOT_DONE_FMT] = "Päättynyt · Mestari: %s",
-                [STR_SEASON_CREDITS] = "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
-                                       "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI, "
-                                       "TAHKO PIHKALA JA KOKO SUOMEN "
-                                       "KANSA!",
+                [STR_SEASON_CREDITS] =
+                    "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, SAMI UUSITALO, "
+                    "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI, "
+                    "TAHKO PIHKALA JA KOKO SUOMEN "
+                    "KANSA!",
 
                 [STR_CONTROLS_KB1] = "Näppäimistö 1",
                 [STR_CONTROLS_KB2] = "Näppäimistö 2",
@@ -403,6 +411,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_RESUME] = "Resume Season",
             [STR_SEASON_NEW] = "New Season",
             [STR_SEASON_LOAD] = "Load Season",
+            [STR_SEASON_CHAMPIONS] = "Champions",
+            [STR_HALL_EMPTY] = "No champions yet. Play a season to its end and its winners are written here.",
+            [STR_HALL_SEASON_FMT] = "Season %d",
+            [STR_HALL_FINAL_FMT] = "Final %d-%d,  silver %s",
+            [STR_HALL_BEST_FMT] = "Best player %s  %d+%d+%d",
+            [STR_HALL_OWN_CLUB] = "Your club",
+            [STR_CLUBS_TITLES_FMT] = "Finnish champions %dx",
             [STR_SEASON_SAVE] = "Save",
             [STR_SEASON_LOAD_TITLE] = "Load Season",
             [STR_SEASON_SAVE_TITLE] = "Save Season",
@@ -433,7 +448,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_TAB_STATS] = "Stats",
             [STR_SEASON_PLAY_MATCH] = "Play Match >",
             [STR_SEASON_SIM_ROUND] = "Simulate Round >",
-            [STR_SEASON_PODIUM_BTN] = "Medal Podium >",
+            [STR_SEASON_CEREMONY_BTN] = "Champions' Ceremony >",
             [STR_SEASON_ROUND_FMT] = "Round %d / %d",
             [STR_SEASON_PHASE_QF] = "Quarterfinals",
             [STR_SEASON_PHASE_SF] = "Semifinals",
@@ -455,7 +470,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_COL_KT] = "RBI",
             [STR_SEASON_COL_YHT] = "TOT",
             [STR_SEASON_COL_TUODUT] = "RUNS",
-            [STR_SEASON_PODIUM_TITLE] = "FINNISH CHAMPIONS",
+            [STR_SEASON_CEREMONY_TITLE] = "FINNISH CHAMPIONS",
             [STR_SEASON_GOLD] = "GOLD",
             [STR_SEASON_SILVER] = "SILVER",
             [STR_SEASON_BRONZE] = "BRONZE",
@@ -466,7 +481,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_SLOT_PO_FMT] = "Playoffs · %s",
             [STR_SEASON_SLOT_DONE_FMT] = "Finished · Champion: %s",
             [STR_SEASON_CREDITS] =
-                "SPECIAL THANKS TO JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
+                "SPECIAL THANKS TO JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, SAMI UUSITALO, "
                 "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI, TAHKO PIHKALA AND ALL OF "
                 "FINLAND!",
 
