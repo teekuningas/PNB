@@ -63,7 +63,8 @@ typedef enum {
     EVENT_INNING_ENDING = 7,
     EVENT_NEXT_PAIR = 8,
     EVENT_TWO_RUNS_SCORED = 9,
-    EVENT_DECISIVE_RUN = 10
+    EVENT_DECISIVE_RUN = 10,
+    EVENT_MATCH_ENDING = 11 // the half-inning that ends also ends the match, and no run decided it
 } GameEventType;
 
 // Which screen the program is on; the tick may ask for another (a period or the match ending).

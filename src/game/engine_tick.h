@@ -23,6 +23,14 @@ typedef struct _TickOutputs {
     ConsolidationOutput consolidation;
 } TickOutputs;
 
+// Bring both teams onto the field for a fresh half-inning: the match's start, a period's or the super inning's
+// start, and the contest's. The physical world is built by its reset recipe, then the referee clears its legal
+// state and scans that world to begin tracking it; then the teams walk out of their dugouts into it, and play
+// begins when they arrive or anyone skips. Every entry onto the field comes through here.
+void engine_enter_field(
+    MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data
+);
+
 void engine_tick(
     MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data,
     IntentChannels* channels, GameConclusion* game_conclusion, TickOutputs* outputs

@@ -403,6 +403,19 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
             "game over celebration sweep is unobstructed"
         );
     }
+    // The champions' ceremony turns a whole circle round home plate without anything between it and the trophy.
+    for (int s = 0; s <= 200; s++) {
+        Vector3D eye;
+        Vector3D target;
+        stadium_layout_ceremony_view((float)s * 0.5f, &eye, &target);
+        ASSERT_EQ(1, stadium_layout_clear_view(eye, target), "the champions' ceremony orbit is unobstructed");
+    }
+
+    // The trophy builds as a real mesh.
+    MeshObject trophy;
+    ASSERT_EQ(0, stadium_build_trophy_mesh(&trophy), "the championship trophy builds");
+    ASSERT_TRUE(trophy.face_count > 100, "the trophy is turned in enough facets to read as a cup");
+    clean_mesh(&trophy);
 
     return TEST_PASSED;
 }

@@ -167,6 +167,23 @@ int test_third_strike_over_fence_burns_and_bounced_hit_stays_inside(void)
         cleanup_scenario(ctx);
     }
 
+    // Part 2b: the same bounced ball, already dead because a foul is being walked back from, sails over the board.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        m->ball.location = (Vector3D){0.0f, 5.0f, ARENA_BACK_BOARD_Z + 0.2f};
+        m->ball.previous_location = m->ball.location;
+        launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.0f, -0.80f}, 0);
+        m->ball.flight_has_hit_ground = 1;
+        m->return_play.kind = RETURN_FOUL;
+
+        update_ball_status(m, &ctx->state->field_positions->arena);
+
+        ASSERT_EQ(1, m->ball.left_arena, "a dead bounced foul clears the board instead of ricocheting");
+        ASSERT(m->ball.velocity.z < 0.0f, "and keeps flying outward");
+        cleanup_scenario(ctx);
+    }
+
     // Part 3: Unbounced fly ball over the right wing stand kick-wall (1.05) bounces off the stepped stand tiers.
     {
         ScenarioContext* ctx = create_scenario();

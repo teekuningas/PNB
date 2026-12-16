@@ -17,6 +17,8 @@
 #include "simulate.h"
 #include "referee.h"
 #include "frame_events.h"
+#include "game_reset.h"
+#include "return_play.h"
 
 static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
 {
@@ -27,6 +29,16 @@ static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
                                      .wears_glove = player_wears_glove(match, i) != 0};
         match->players[i].events = (PlayerActivityEvents){0};
     }
+}
+
+void engine_enter_field(
+    MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data
+)
+{
+    reset_for_new_half_inning(match, field_positions, team_data, rules);
+    referee_reset_for_new_inning(&rules->referee, &rules->half_inning, &rules->between_pitch);
+    initialize_referee(match, &rules->scoreboard, &rules->referee);
+    return_play_begin_entrance(match, field_positions, rules);
 }
 
 void engine_tick(

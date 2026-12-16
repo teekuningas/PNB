@@ -158,9 +158,14 @@ void player_view_init(PlayerView* view, const MatchSession* match)
         };
         apply_activity(&view->players[i], &facts);
     }
-    // Every fresh match/half-inning opens with the pallopoika lobbing the ball to the lukkari.
-    view->pallopoika =
-        (PlayerAnimation){.model = PLAYER_ANIM_THROW_RELEASE, .frame_tick = 0, .frame_count = 21, .ticks_per_frame = 2};
+    // The pallopoika lobs the fresh ball to the lukkari once the teams are out (the reset that ends their walk), or
+    // at once when the half-inning opens without one.
+    view->pallopoika = (match->return_play.kind == RETURN_ENTRANCE)
+                           ? (PlayerAnimation){.model = PLAYER_ANIM_STAND_BARE, .ticks_per_frame = 1}
+                           : (PlayerAnimation){.model = PLAYER_ANIM_THROW_RELEASE,
+                                               .frame_tick = 0,
+                                               .frame_count = 21,
+                                               .ticks_per_frame = 2};
 }
 
 void player_view_after_tick(PlayerView* view, const TickFacts* facts)

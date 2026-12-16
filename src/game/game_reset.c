@@ -78,11 +78,17 @@ Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, i
     };
 }
 
-Vector3D reset_bench_slot_location(Vector3D bench, int slot, int cols)
+#define DUGOUT_ROW_LENGTH 6
+
+Vector3D reset_dugout_spot(const FieldPositions* field_positions, int player_id)
 {
-    const int col = slot % cols;
-    const int row = slot / cols;
-    const float dx = ((float)col - 0.5f * (float)(cols - 1)) * 1.45f;
+    // Two rows of six by roster slot inside the shelter (x within 4.8 of the anchor, z 15.2..18.8). The back row
+    // sits half a column over, so whoever walks to it passes between the front row's spots, never through one.
+    const Vector3D bench = (player_team(player_id) == 0) ? field_positions->home_bench : field_positions->away_bench;
+    const int slot = player_slot(player_id);
+    const int row = slot / DUGOUT_ROW_LENGTH;
+    const int col = slot % DUGOUT_ROW_LENGTH;
+    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.40f;
     const float dz = (float)row * 1.60f;
     return (Vector3D){bench.x + dx, bench.y, bench.z + dz};
 }
@@ -344,25 +350,12 @@ static void initialize_spatial_player_information(
         match->players[pid].body.previous_location = match->players[pid].body.location;
     }
 
-    // Place the catching team: 9 active fielders at their defensive posts, 3 bench jokers at their team bench.
-    int catch_order[ROSTER_SIZE];
-    extract_clean_order((scoreboard != NULL) ? scoreboard->teams[catch_team].batter_order : NULL, catch_order);
-    const Vector3D catch_bench = (catch_team == 0) ? field_positions->home_bench : field_positions->away_bench;
+    // Place the catching team: 9 active fielders at their defensive posts, 3 bench jokers at their dugout spots.
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {
         const int pid = catch_base + slot;
-        Vector3D spot;
-        if (match->players[pid].fielding.post != FIELDING_POST_BENCH) {
-            spot = reset_fielder_post_location(field_positions, match->players[pid].fielding.post);
-        } else {
-            int bench_idx = 0;
-            for (int j = 0; j < JOKER_COUNT; j++) {
-                if (catch_order[PLAYERS_IN_TEAM + j] == slot) {
-                    bench_idx = j;
-                    break;
-                }
-            }
-            spot = reset_bench_slot_location(catch_bench, bench_idx, JOKER_COUNT);
-        }
+        const int post = match->players[pid].fielding.post;
+        const Vector3D spot = (post != FIELDING_POST_BENCH) ? reset_fielder_post_location(field_positions, post)
+                                                            : reset_dugout_spot(field_positions, pid);
         match->players[pid].body.home_location = spot;
         match->players[pid].body.location = spot;
         match->players[pid].body.orientation.x = match->ball.location.x - match->players[pid].body.location.x;

@@ -18,6 +18,8 @@ int stadium_build_shadow_casters_mesh(MeshObject* out);
 int stadium_build_landscape_mesh(MeshObject* out);
 int stadium_build_scoreboard_face_mesh(MeshObject* out);
 int stadium_build_flag_mesh(MeshObject* out);
+// The championship trophy: a gold cup on a two-tier dark timber plinth, standing on the origin.
+int stadium_build_trophy_mesh(MeshObject* out);
 
 // Build one contiguous vertex array for all seated spectators (zero CPU animation work per frame).
 // Caller owns *out_verts and must free() it. Returns 0 on success, -1 on allocation failure.

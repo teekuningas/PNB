@@ -114,6 +114,7 @@ int stadium_init(Stadium* stadium, const FieldPositions* field, ResourceManager*
     stadium->landscape_mesh = build_and_upload_mesh(stadium_build_landscape_mesh);
     stadium->scoreboard_face_mesh = build_and_upload_mesh(stadium_build_scoreboard_face_mesh);
     stadium->flag_mesh = build_and_upload_mesh(stadium_build_flag_mesh);
+    stadium->trophy_mesh = build_and_upload_mesh(stadium_build_trophy_mesh);
 
     MeshObject lines_obj;
     if (stadium_build_field_lines_mesh(field, &lines_obj) == 0) {
@@ -231,6 +232,15 @@ int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params,
     return 1;
 }
 
+void stadium_draw_trophy(const Stadium* stadium, float x, float z)
+{
+    if (stadium == NULL || !stadium->initialized) return;
+    // Built at a cup's true proportions and stood up larger than life, the way a crowd remembers it.
+    const Mat4 at = mat4_mul(mat4_translate(x, 0.0f, z), mat4_scale(1.6f, 1.6f, 1.6f));
+    render_draw_mesh(stadium->trophy_mesh, stadium->palette_tex, at, RENDER_SHADING_LIT);
+    render_draw_mesh(stadium->trophy_mesh, RENDER_INVALID_TEXTURE, at, RENDER_SHADING_SHADOW);
+}
+
 void stadium_clean(Stadium* stadium)
 {
     if (stadium == NULL) return;
@@ -249,6 +259,7 @@ void stadium_clean(Stadium* stadium)
     render_destroy_mesh(stadium->landscape_mesh);
     render_destroy_mesh(stadium->scoreboard_face_mesh);
     render_destroy_mesh(stadium->flag_mesh);
+    render_destroy_mesh(stadium->trophy_mesh);
     render_destroy_crowd_mesh(stadium->crowd_mesh);
     memset(stadium, 0, sizeof(*stadium));
 }

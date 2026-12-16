@@ -418,7 +418,8 @@ int test_scripted_super_inning_walkoff(void)
     int game_ended = 0;
     int pushed_first = 0;
     int pushed_second = 0;
-    for (int i = 0; i < 2000; i++) {
+    // The budget covers the run round the bases and the winners' voittorinki that follows before the match ends.
+    for (int i = 0; i < 4500; i++) {
         if (!scripted_tick(g)) {
             game_ended = (st->screen == SCREEN_MAIN_MENU);
             break;

@@ -175,10 +175,16 @@ ScreenResult update_season_menu(
 }
 
 void draw_season_menu(
-    const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count,
+    const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
     const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 )
 {
+    // The champions' ceremony stands out on the field; every other page of the season sits on the menu ground.
+    if (state->screen == SEASON_SCREEN_PODIUM && season != NULL) {
+        draw_season_podium(&state->podium, season, stadium, pointer, rs, rm);
+        return;
+    }
+
     begin_2d_render(rs);
     draw_menu_layout_2d(rm);
 
@@ -196,7 +202,6 @@ void draw_season_menu(
         if (season) draw_season_hub(&state->hub, season, pointer, rs);
         break;
     case SEASON_SCREEN_PODIUM:
-        if (season) draw_season_podium(&state->podium, season, pointer);
         break;
     case SEASON_SCREEN_LOAD:
     case SEASON_SCREEN_SAVE:

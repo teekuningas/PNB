@@ -261,8 +261,9 @@ typedef struct {
     UiScrollState scroll;
 } SeasonHubState;
 
-// The finished season's medals, and the credits rolling beneath them.
+// The finished season's champions' ceremony: how long it has been running, and the credits rolling beneath it.
 typedef struct {
+    float seconds;
     float credits_x;
 } SeasonPodiumState;
 

@@ -420,6 +420,11 @@ void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
         mood->target_excitement = 1.0f;
         mood->cheer_bias = batting_sign;
         break;
+    case EVENT_MATCH_ENDING:
+        // The whole ground rises for the end of a match, whoever it was for.
+        mood->target_excitement = 1.0f;
+        mood->cheer_bias = 0.0f;
+        break;
     case EVENT_OUT:
     case EVENT_INNING_ENDING:
         mood->target_excitement = 0.68f;
@@ -463,4 +468,14 @@ void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
     // Smooth spring-like blend so crowd motion rises briskly and settles naturally.
     float rise = (mood->target_excitement > mood->excitement) ? 0.14f : 0.04f;
     mood->excitement = clampf(mood->excitement + (mood->target_excitement - mood->excitement) * rise, 0.0f, 1.0f);
+}
+
+void stadium_layout_ceremony_view(float seconds, Vector3D* eye, Vector3D* target)
+{
+    // Opens from the field looking back down into the ring with the main stand behind it, high enough to see the
+    // trophy over the champions' shoulders, then turns once in ~100 s.
+    const float radius = 10.5f;
+    const float azimuth = (float)PI + 0.063f * seconds;
+    *eye = (Vector3D){radius * sinf(azimuth), 5.4f + 0.4f * sinf(0.21f * seconds), radius * cosf(azimuth)};
+    *target = (Vector3D){0.0f, 1.0f, 0.0f};
 }

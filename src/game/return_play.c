@@ -23,6 +23,11 @@
 #define RETURN_SIDE_CHANGE_DEADLINE_TICKS 1700
 #define RETURN_BREAK_HOLD_TICKS 25
 #define RETURN_BREAK_DEADLINE_TICKS 220
+#define RETURN_ENTRANCE_HOLD_TICKS 25
+#define RETURN_ENTRANCE_DEADLINE_TICKS 1700
+#define RETURN_MATCH_END_HOLD_TICKS 25
+#define RETURN_MATCH_END_CELEBRATION_TICKS 500
+#define RETURN_MATCH_END_DEADLINE_TICKS 2200
 
 // Calm, authentic return paces — strictly slower than controlled-fielder RUN_SPEED (0.12)
 // and offensive base sprints (0.132..0.17); players who prefer an instant jump can skip anytime.
@@ -78,14 +83,6 @@ static void plan_leg_detour(
         rp->waypoint_location[player_index] = wp;
         rp->has_waypoint[player_index] = 1;
     }
-}
-
-static Vector3D dugout_exchange_stall(Vector3D bench, int index, int count)
-{
-    // Spread exchanging players cleanly across the open front apron of their team dugout shelter
-    // (bench.z - 1.35 = 14.65, width ~6.8u inside the 9.6u shelter opening) so nobody stacks on one point.
-    const float dx = ((float)index - 0.5f * (float)(count - 1)) * 0.85f;
-    return (Vector3D){bench.x + dx, bench.y, bench.z - 1.35f};
 }
 
 static void assign_target(
@@ -267,29 +264,27 @@ plan_side_change_targets(MatchSession* match, const FieldPositions* field_positi
     reset_compute_kaari_locations(&match->rng_seed, field_positions, next_order, rp->next_home_location);
     rp->has_next_home_locations = 1;
 
-    // 1. Departing batting team: 9 regulars pass via their own team dugout to pick up gloves before
-    // jogging out to their defensive posts; 3 jokers head straight to their dugout bench slots.
-    const Vector3D cur_bench = (cur_bat_team == 0) ? field_positions->home_bench : field_positions->away_bench;
+    // 1. Departing batting team: 9 regulars pass by their own dugout spots to pick up gloves before
+    // jogging out to their defensive posts; 3 jokers head straight to their dugout spots.
     for (int r = 0; r < PLAYERS_IN_TEAM; r++) {
         const int pid = team_player_id(cur_bat_team, cur_order[r]);
-        Vector3D stall = dugout_exchange_stall(cur_bench, r, PLAYERS_IN_TEAM);
         Vector3D post = reset_fielder_post_location(field_positions, r);
         assign_bench_exchange_target(
-            rp, pid, match->players[pid].body.location, stall, post, field_positions, 0, RETURN_ARRIVAL_DEFAULT
+            rp, pid, match->players[pid].body.location, reset_dugout_spot(field_positions, pid), post, field_positions,
+            0, RETURN_ARRIVAL_DEFAULT
         );
     }
     for (int j = 0; j < JOKER_COUNT; j++) {
         const int pid = team_player_id(cur_bat_team, cur_order[PLAYERS_IN_TEAM + j]);
-        Vector3D bench_spot = reset_bench_slot_location(cur_bench, j, JOKER_COUNT);
         assign_target(
-            rp, pid, match->players[pid].body.location, bench_spot, field_positions, 0, RETURN_ARRIVAL_DEFAULT
+            rp, pid, match->players[pid].body.location, reset_dugout_spot(field_positions, pid), field_positions, 0,
+            RETURN_ARRIVAL_DEFAULT
         );
     }
 
-    // 2. Departing catching team: 9 active fielders pass via their own team dugout to drop gloves (and
+    // 2. Departing catching team: 9 active fielders pass by their own dugout spots to drop gloves (and
     // any held ball) before walking to their exact incoming kaari / contest slots; 3 bench jokers are
     // already bare-handed at their dugout and walk directly onto kaari wings (or contest runner slots).
-    const Vector3D next_bench = (next_bat_team == 0) ? field_positions->home_bench : field_positions->away_bench;
     for (int r = 0; r < ROSTER_SIZE; r++) {
         const int incoming_slot = next_order[r];
         const int pid = team_player_id(next_bat_team, incoming_slot);
@@ -307,11 +302,9 @@ plan_side_change_targets(MatchSession* match, const FieldPositions* field_positi
             }
         }
         if (player_is_fielding(match, pid)) {
-            const int post = match->players[pid].fielding.post;
-            const int stall_idx = (post >= 0 && post < PLAYERS_IN_TEAM) ? post : (r % PLAYERS_IN_TEAM);
-            Vector3D stall = dugout_exchange_stall(next_bench, stall_idx, PLAYERS_IN_TEAM);
             assign_bench_exchange_target(
-                rp, pid, match->players[pid].body.location, stall, dest, field_positions, 1, pose
+                rp, pid, match->players[pid].body.location, reset_dugout_spot(field_positions, pid), dest,
+                field_positions, 1, pose
             );
         } else {
             assign_target(rp, pid, match->players[pid].body.location, dest, field_positions, 0, pose);
@@ -323,15 +316,33 @@ static void plan_break_exit_targets(MatchSession* match, const FieldPositions* f
 {
     ReturnPlayState* rp = &match->return_play;
 
-    for (int t = 0; t < 2; t++) {
-        const Vector3D bench = (t == 0) ? field_positions->home_bench : field_positions->away_bench;
-        const int base = team_player_begin(t);
-        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
-            const int pid = base + slot;
-            Vector3D spot = reset_bench_slot_location(bench, slot, 6);
-            const int clamp = player_is_fielding(match, pid);
+    for (int pid = 0; pid < TOTAL_PLAYERS; pid++) {
+        assign_target(
+            rp, pid, match->players[pid].body.location, reset_dugout_spot(field_positions, pid), field_positions,
+            player_is_fielding(match, pid), RETURN_ARRIVAL_DEFAULT
+        );
+    }
+}
+
+// The winners' twelve stand in a ring round home plate, a step and a half apart, by roster slot; everyone else
+// walks to his own dugout spot, as at any break.
+static void plan_match_end_targets(MatchSession* match, const FieldPositions* field_positions, int winner)
+{
+    ReturnPlayState* rp = &match->return_play;
+    for (int pid = 0; pid < TOTAL_PLAYERS; pid++) {
+        if (player_team(pid) == winner) {
+            const Vector3D offset = field_voittorinki_offset(player_slot(pid));
+            const Vector3D spot = {
+                field_positions->pitch_plate.x + offset.x, BALL_HEIGHT_WITH_PLAYER,
+                field_positions->pitch_plate.z + offset.z
+            };
             assign_target(
-                rp, pid, match->players[pid].body.location, spot, field_positions, clamp, RETURN_ARRIVAL_DEFAULT
+                rp, pid, match->players[pid].body.location, spot, field_positions, 0, RETURN_ARRIVAL_VOITTORINKI
+            );
+        } else {
+            assign_target(
+                rp, pid, match->players[pid].body.location, reset_dugout_spot(field_positions, pid), field_positions,
+                player_is_fielding(match, pid), RETURN_ARRIVAL_DEFAULT
             );
         }
     }
@@ -347,12 +358,20 @@ void return_play_begin_if_needed(
     int hold_ticks = 0;
     int deadline_ticks = 0;
 
+    int closing_beat_ticks = 0;
+    int winner = -1;
+
     if (rules->referee.end_of_inning_state == END_INNING_STATE_DETECTED) {
-        PeriodTransitionType transition = referee_predict_period_transition(&rules->scoreboard, NULL);
+        PeriodTransitionType transition = referee_predict_period_transition(&rules->scoreboard, &winner);
         if (transition == PERIOD_TRANSITION_NONE) {
             kind = RETURN_SIDE_CHANGE;
             hold_ticks = RETURN_SIDE_CHANGE_HOLD_TICKS;
             deadline_ticks = RETURN_SIDE_CHANGE_DEADLINE_TICKS;
+        } else if (transition == PERIOD_TRANSITION_GAME_OVER) {
+            kind = RETURN_MATCH_END;
+            hold_ticks = RETURN_MATCH_END_HOLD_TICKS;
+            deadline_ticks = RETURN_MATCH_END_DEADLINE_TICKS;
+            closing_beat_ticks = RETURN_MATCH_END_CELEBRATION_TICKS;
         } else {
             kind = RETURN_BREAK_EXIT;
             hold_ticks = RETURN_BREAK_HOLD_TICKS;
@@ -374,6 +393,7 @@ void return_play_begin_if_needed(
         .kind = kind,
         .hold_ticks = hold_ticks,
         .deadline_ticks = deadline_ticks,
+        .closing_beat_ticks = closing_beat_ticks,
     };
 
     // Cleanly stop any in-progress play actions/offers while keeping physical presence intact for validators.
@@ -394,8 +414,56 @@ void return_play_begin_if_needed(
         plan_contest_pair_targets(match, field_positions, rules);
     } else if (kind == RETURN_SIDE_CHANGE) {
         plan_side_change_targets(match, field_positions, rules);
+    } else if (kind == RETURN_MATCH_END) {
+        plan_match_end_targets(match, field_positions, winner);
     } else {
         plan_break_exit_targets(match, field_positions);
+    }
+}
+
+// A runner of the contest's current or a waiting pair: he stands by 3rd base facing the plate.
+static int is_contest_runner(const GameRulesState* rules, int team, int slot)
+{
+    if (rules->scoreboard.period < 4) return 0;
+    for (int k = rules->homerun_contest.pair_index; k < rules->scoreboard.pair_count; k++) {
+        if (rules->scoreboard.teams[team].batter_runner_indices[1][k] == slot) return 1;
+    }
+    return 0;
+}
+
+void return_play_begin_entrance(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
+{
+    match->return_play = (ReturnPlayState){
+        .kind = RETURN_ENTRANCE,
+        .hold_ticks = RETURN_ENTRANCE_HOLD_TICKS,
+        .deadline_ticks = RETURN_ENTRANCE_DEADLINE_TICKS,
+        .has_next_home_locations = 1,
+    };
+    ReturnPlayState* rp = &match->return_play;
+    const int bat_base = team_player_begin(match->batting_team);
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        rp->next_home_location[slot] = match->players[bat_base + slot].body.home_location;
+    }
+
+    // The pallopoika keeps the fresh ball in his hand until both teams are out.
+    match->ball.moving = 0;
+    match->ball.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
+    match->ball.previous_location = match->ball.location;
+
+    // Where the recipe placed each player is where he walks, facing as it faces him: the contest's runners toward
+    // the plate, everyone else toward the pallopoika.
+    for (int pid = 0; pid < TOTAL_PLAYERS; pid++) {
+        PlayerInfo* p = &match->players[pid];
+        const Vector3D destination = p->body.location;
+        const int runner =
+            player_is_batting(match, pid) && is_contest_runner(rules, player_team(pid), player_slot(pid));
+        p->body.location = reset_dugout_spot(field_positions, pid);
+        p->body.previous_location = p->body.location;
+        p->body.orientation = (Vector3D){destination.x - p->body.location.x, 0.0f, destination.z - p->body.location.z};
+        assign_target(
+            rp, pid, p->body.location, destination, field_positions, 0,
+            runner ? RETURN_ARRIVAL_CONTEST_RUNNER : RETURN_ARRIVAL_DEFAULT
+        );
     }
 }
 
@@ -452,6 +520,9 @@ static void apply_arrival_pose(MatchSession* match, const FieldPositions* field_
 
     if (pose == RETURN_ARRIVAL_CONTEST_RUNNER) {
         p->body.orientation = (Vector3D){-p->body.location.x, 0.0f, -p->body.location.z};
+    } else if (pose == RETURN_ARRIVAL_VOITTORINKI) {
+        p->body.orientation = (Vector3D){field_positions->pitch_plate.x - p->body.location.x, 0.0f,
+                                         field_positions->pitch_plate.z - p->body.location.z};
     } else {
         // Match initialize_spatial_player_information verbatim: everyone faces pallopoika's toss origin.
         p->body.orientation = (Vector3D){
@@ -487,7 +558,8 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
     const float decel_rem = heading_to_bench ? leg_rem : total_rem;
     const float decel_radius = heading_to_bench ? RETURN_BENCH_DECEL_DISTANCE : RETURN_DECEL_DISTANCE;
 
-    const float jog_speed = (rp->kind == RETURN_SIDE_CHANGE) ? RETURN_CROSSING_JOG_SPEED : RETURN_JOG_SPEED;
+    const int crossing = (rp->kind == RETURN_SIDE_CHANGE || rp->kind == RETURN_ENTRANCE);
+    const float jog_speed = crossing ? RETURN_CROSSING_JOG_SPEED : RETURN_JOG_SPEED;
     int desired_mode;
     if (decel_rem <= decel_radius) {
         desired_mode = 1;
@@ -516,7 +588,9 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
             );
             emit_return_move_activity(match, index, 1);
         } else {
-            if (rp->kind == RETURN_BREAK_EXIT && player_is_fielding(match, index)) {
+            const int arrived_at_dugout = (rp->kind == RETURN_BREAK_EXIT || rp->kind == RETURN_MATCH_END) &&
+                                          rp->arrival_pose[index] == RETURN_ARRIVAL_DEFAULT;
+            if (arrived_at_dugout && player_is_fielding(match, index)) {
                 rp->bench_stage[index] = RETURN_BENCH_DONE;
                 drop_ball_at_dugout(match, index);
                 rp->move_mode[index] = -1;
@@ -688,8 +762,10 @@ void return_play_step(MatchSession* match, const FieldPositions* field_positions
 
     const int waiting_on_outer_ball = (rp->kind == RETURN_FOUL && match->ball.left_arena && match->ball.moving);
 
+    // Once everyone has arrived, they stay there for the closing beat (the match-end celebration) before it ends.
+    rp->arrived_ticks = all_already_settled ? rp->arrived_ticks + 1 : 0;
     if ((all_already_settled && !waiting_on_outer_ball && rp->dead_ball_settled &&
-         rp->settled_ticks >= rp->min_settled_ticks) ||
+         rp->settled_ticks >= rp->min_settled_ticks && rp->arrived_ticks > rp->closing_beat_ticks) ||
         rp->phase_ticks >= rp->deadline_ticks) {
         rp->finished = 1;
     }

@@ -35,7 +35,7 @@
 #include "rules_pure/base_logic.h"
 #include "rules_pure/player_utils.h"
 #include "rules_pure/rules_situation.h"
-#include "game_reset.h"
+#include "engine_tick.h"
 #include "match_labels.h"
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
 
@@ -353,10 +353,7 @@ void update_game_screen(
         };
         crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
         camera_view_after_tick(camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
-        const bool break_is_match_end =
-            (stateInfo->match->return_play.kind == RETURN_BREAK_EXIT &&
-             referee_predict_period_transition(&stateInfo->rules->scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER);
-        camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts, break_is_match_end);
+        camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
@@ -605,6 +602,8 @@ static const char* hud_info_event_text(GameEventType event)
         return i18n_get(STR_HUD_TWO_RUNS);
     case EVENT_DECISIVE_RUN:
         return i18n_get(STR_HUD_DECISIVE_RUN);
+    case EVENT_MATCH_ENDING:
+        return i18n_get(STR_HUD_MATCH_ENDING);
     case EVENT_NONE:
     default:
         return "";
@@ -955,7 +954,7 @@ static void draw_hud_top_banner_2d(
         const char* text = hud_info_event_text(hud->info_event);
         float br = 0.72f, bg = 0.93f, bb = 0.32f; // default meadow-lime accent
         if (hud->info_event == EVENT_RUN_SCORED || hud->info_event == EVENT_TWO_RUNS_SCORED ||
-            hud->info_event == EVENT_DECISIVE_RUN) {
+            hud->info_event == EVENT_DECISIVE_RUN || hud->info_event == EVENT_MATCH_ENDING) {
             br = 0.96f;
             bg = 0.74f;
             bb = 0.16f;
@@ -1592,17 +1591,10 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     stateInfo->channels = (IntentChannels){0};
     init_client_input(stateInfo->client_input);
     init_hud(hud);
-    // Physical world + flow + team setup
-    reset_for_new_half_inning(stateInfo->match, stateInfo->field_positions, stateInfo->match_rosters, stateInfo->rules);
+    engine_enter_field(stateInfo->match, stateInfo->rules, stateInfo->field_positions, stateInfo->match_rosters);
     // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
     camera_view_snap(camera, camera_subject(stateInfo->match));
     camera_director_enter_match(&hud->director, stateInfo->match);
-    // Referee initialization (from-menu only — no state machine active, full clean slate)
-    referee_reset_for_new_inning(
-        &stateInfo->rules->referee, &stateInfo->rules->half_inning, &stateInfo->rules->between_pitch
-    );
-    // Scan physical world to establish initial legal tracking
-    initialize_referee(stateInfo->match, &stateInfo->rules->scoreboard, &stateInfo->rules->referee);
     if (stateInfo->rules->scoreboard.period == 0 && stateInfo->rules->scoreboard.inning == 0) {
         memset(&hud->stats_observer.totals, 0, sizeof(hud->stats_observer.totals));
     }

@@ -11,6 +11,18 @@ ScriptedGame* scripted_create_from_setup(const GameSetup* setup, unsigned int se
     ScriptedGame* g = malloc(sizeof(ScriptedGame));
     memset(g, 0, sizeof(ScriptedGame));
     g->sim = sim_create(setup, seed);
+
+    // Every match opens with both teams walking out of their dugouts. A scripted test is about the human's route
+    // from key to intent in live play, so its human skips the walk as a player does: a tap of Action 1.
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        const TeamControlMode control = (TeamControlMode)pad;
+        if (setup->teams[0].control != control && setup->teams[1].control != control) continue;
+        scripted_hold(g, pad, KEY_2);
+        scripted_tick(g);
+        scripted_release(g, pad, KEY_2);
+        scripted_tick(g);
+        break;
+    }
     return g;
 }
 

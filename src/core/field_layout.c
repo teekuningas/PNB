@@ -353,3 +353,10 @@ Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* 
     out.z = from->z + dirZ * t;
     return out;
 }
+
+Vector3D field_voittorinki_offset(int slot)
+{
+    const float radius = 2.8f;
+    const float angle = 2.0f * (float)PI * (float)slot / (float)ROSTER_SIZE;
+    return (Vector3D){radius * cosf(angle), 0.0f, radius * sinf(angle)};
+}

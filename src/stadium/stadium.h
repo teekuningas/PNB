@@ -35,6 +35,7 @@ typedef struct {
     RenderMesh landscape_mesh;
     RenderMesh scoreboard_face_mesh;
     RenderMesh flag_mesh;
+    RenderMesh trophy_mesh;
     RenderCrowdMesh crowd_mesh;
 
     Mat4 plate_transform;
@@ -65,6 +66,8 @@ void stadium_draw(Stadium* stadium, const StadiumDrawParams* params);
 // Draw sky dome + sunlit stadium as a standalone 3D backdrop for ceremonial menus; leaves 3D mode active.
 // Returns 1 if drawn, 0 if the stadium is NULL or not yet initialized.
 int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const RenderState* rs);
+// Draw the championship trophy standing on the ground at (x, z), lit and shadowed like the ground around it.
+void stadium_draw_trophy(const Stadium* stadium, float x, float z);
 void stadium_clean(Stadium* stadium);
 
 #endif /* STADIUM_H */

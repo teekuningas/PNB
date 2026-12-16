@@ -2,6 +2,7 @@
 #include "action_invocations.h"
 #include "ball_flight.h"
 #include "camera_view.h"
+#include "engine_tick.h"
 #include "field_layout.h"
 #include "game_reset.h"
 #include "intent_channel.h"
@@ -10,6 +11,7 @@
 #include "rules_pure/player_utils.h"
 #include "rules_state.h"
 #include "scenario_builder.h"
+#include "stadium_layout.h"
 #include "test_helpers.h"
 #include "vector_math.h"
 #include <math.h>
@@ -416,8 +418,40 @@ static int assert_all_return_targets_disjoint(const ScenarioContext* ctx, const 
             const int same_team = (player_team(i) == player_team(j));
             const float min_sep = same_team ? 1.35f : 0.45f;
             ASSERT(d >= min_sep, label);
+            // Whoever passes by the dugout on the way stops at a spot of his own there too.
+            if (rp->bench_stage[i] == RETURN_BENCH_PENDING && rp->bench_stage[j] == RETURN_BENCH_PENDING) {
+                ASSERT(vec3_distance_xz(&rp->bench_location[i], &rp->bench_location[j]) >= 1.35f, label);
+            }
         }
     }
+    return TEST_PASSED;
+}
+
+/**
+ * CONTRACT: Each of the 24 players owns one spot in his own team's dugout, every route there uses it,
+ * and the spots of a team stand apart (>= 1.35 u) inside its shelter.
+ */
+int test_every_player_owns_one_dugout_spot_inside_his_shelter(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    const FieldPositions* fp = ctx->state->field_positions;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        const Vector3D spot = reset_dugout_spot(fp, i);
+        const Vector3D bench = (player_team(i) == 0) ? fp->home_bench : fp->away_bench;
+        ASSERT(
+            fabsf(spot.x - bench.x) <= STADIUM_DUGOUT_HALF_W - 0.5f, "dugout spot stands inside the shelter's width"
+        );
+        ASSERT(
+            spot.z >= STADIUM_DUGOUT_FRONT_Z + 0.5f && spot.z <= STADIUM_DUGOUT_BACK_Z - 0.5f,
+            "dugout spot stands under the shelter's roof"
+        );
+        for (int j = i + 1; j < TOTAL_PLAYERS; j++) {
+            if (player_team(i) != player_team(j)) continue;
+            const Vector3D other = reset_dugout_spot(fp, j);
+            ASSERT(vec3_distance_xz(&spot, &other) >= 1.35f, "teammates' dugout spots stand apart");
+        }
+    }
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }
 
@@ -507,6 +541,29 @@ int test_return_targets_are_mutually_disjoint(void)
         cleanup_scenario(ctx);
     }
 
+    // 5. Match end (the winners' voittorinki round home plate, the others to their dugout spots).
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        r->scoreboard.period = 1;
+        r->scoreboard.half_innings_in_period = 4;
+        r->scoreboard.inning = 7; // the last half-inning of the second period
+        r->scoreboard.teams[0].period0_runs = 2;
+        r->scoreboard.teams[1].period0_runs = 1;
+        r->scoreboard.teams[0].runs = 3;
+        r->scoreboard.teams[1].runs = 1;
+        r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
+        return_play_begin_if_needed(m, ctx->state->field_positions, r);
+        ASSERT_EQ(RETURN_MATCH_END, (int)m->return_play.kind, "match end planned");
+        if (assert_all_return_targets_disjoint(ctx, "match-end targets must be disjoint and inside arena") !=
+            TEST_PASSED) {
+            cleanup_scenario(ctx);
+            return TEST_FAILED;
+        }
+        cleanup_scenario(ctx);
+    }
+
     // 4. Period-break exit (both full teams to their respective 2-row bench grids).
     {
         ScenarioContext* ctx = create_scenario();
@@ -562,7 +619,7 @@ int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void)
     // and carry Team 1's actual roster attributes.
     for (int j = 0; j < JOKER_COUNT; j++) {
         const int pid = team_player_id(1, PLAYERS_IN_TEAM + j);
-        const Vector3D expected_bench = reset_bench_slot_location(fp->away_bench, j, JOKER_COUNT);
+        const Vector3D expected_bench = reset_dugout_spot(fp, pid);
         ASSERT_EQ(1, player_is_bench_joker(m, pid), "catching team joker is marked as bench joker");
         ASSERT_EQ(0, player_is_fielding(m, pid), "bench joker is not an active fielder");
         ASSERT_FLOAT_EQ(expected_bench.x, m->players[pid].body.location.x, 1e-4f, "bench joker rests at away_bench x");
@@ -588,7 +645,7 @@ int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void)
         ASSERT(radius >= HOME_RADIUS - 0.5f && radius <= HOME_RADIUS * 1.4f, "bench joker walks onto kaari wing");
 
         const int outgoing_joker = team_player_id(0, PLAYERS_IN_TEAM + j);
-        const Vector3D home_spot = reset_bench_slot_location(fp->home_bench, j, JOKER_COUNT);
+        const Vector3D home_spot = reset_dugout_spot(fp, outgoing_joker);
         ASSERT_FLOAT_EQ(
             home_spot.x, m->return_play.target_location[outgoing_joker].x, 1e-4f,
             "outgoing Team 0 joker walks to home_bench x"
@@ -970,5 +1027,135 @@ int test_contest_pair_and_break_exit_converge_poses_and_drop_equipment(void)
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+/**
+ * CONTRACT: Every entry onto the field is a walk out of the dugouts. Walked to the end and skipped on its first
+ * tick, the entrance reaches the byte-identical World, in normal play and in the contest; nobody pops on the
+ * tick it ends; and the legal world the entry built is the one play begins with.
+ */
+int test_entrance_walked_and_skipped_reach_identical_world(void)
+{
+    for (int contest = 0; contest < 2; contest++) {
+        ScenarioContext* walked = create_scenario();
+        ScenarioContext* skipped = create_scenario();
+        MatchSession* m = walked->state->match;
+        GameRulesState* r = walked->state->rules;
+        const FieldPositions* field = walked->state->field_positions;
+        if (contest) {
+            r->scoreboard.period = 4;
+            r->scoreboard.inning = 0;
+            r->scoreboard.pair_count = 3;
+            for (int t = 0; t < 2; t++) {
+                for (int k = 0; k < 3; k++) {
+                    r->scoreboard.teams[t].batter_runner_indices[0][k] = k;
+                    r->scoreboard.teams[t].batter_runner_indices[1][k] = k + 3;
+                }
+            }
+            r->homerun_contest.pair_index = 0;
+        }
+
+        engine_enter_field(m, r, field, walked->state->match_rosters);
+        ASSERT_EQ(RETURN_ENTRANCE, (int)m->return_play.kind, "entering the field begins the walk-out");
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            const Vector3D spot = reset_dugout_spot(field, i);
+            ASSERT(vec3_distance_xz(&spot, &m->players[i].body.location) < 1e-4f, "everyone sets off from his dugout");
+        }
+        const GameRulesState legal_at_entry = *r;
+        clone_world(walked, skipped);
+
+        Vector3D before_reset[TOTAL_PLAYERS];
+        int ticks = 0;
+        while (m->return_play.kind == RETURN_ENTRANCE && ticks < 2000) {
+            for (int i = 0; i < TOTAL_PLAYERS; i++) {
+                before_reset[i] = m->players[i].body.location;
+            }
+            simulate_frames(walked, 1);
+            ticks++;
+        }
+        ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "the walk-out ends");
+        ASSERT(ticks < 1700, "the teams arrive before the deadline");
+        ASSERT_EQ(1, (int)walked->state->tick_facts.world_reset, "the half-inning is built again as they arrive");
+        ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "a walked entrance is seamless");
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            ASSERT(
+                vec3_distance_xz(&before_reset[i], &m->players[i].body.location) < 0.01f,
+                "every player already stands where the half-inning puts him (zero pop)"
+            );
+        }
+        ASSERT(
+            memcmp(&legal_at_entry, r, sizeof(GameRulesState)) == 0,
+            "the referee rules on nothing while the teams walk out"
+        );
+
+        intent_push(&skipped->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+        simulate_frames(skipped, 1);
+        ASSERT_EQ(RETURN_NONE, (int)skipped->state->match->return_play.kind, "a skip ends the walk-out at once");
+        ASSERT_EQ(0, (int)skipped->state->tick_facts.return_completed_smoothly, "a skipped entrance is a cut");
+        ASSERT(worlds_byte_identical(walked, skipped), "walked and skipped entrances reach byte-identical World");
+
+        cleanup_scenario(walked);
+        cleanup_scenario(skipped);
+    }
+    return TEST_PASSED;
+}
+
+/**
+ * CONTRACT: When the half-inning that ends also ends the match, the referee announces it, the winners walk into
+ * their voittorinki round home plate and turn to its centre, everyone else walks to his own dugout spot, and the
+ * celebration lingers before the match hands over to its end screen.
+ */
+int test_match_end_gathers_the_winners_in_their_voittorinki(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+    r->scoreboard.half_innings_in_period = 4;
+    r->scoreboard.period = 1;
+    r->scoreboard.inning = 7; // Team 1 bats the last half-inning of the second period, Team 0 leads both periods
+    r->scoreboard.teams[0].period0_runs = 2;
+    r->scoreboard.teams[1].period0_runs = 1;
+    r->scoreboard.teams[0].runs = 3;
+    r->scoreboard.teams[1].runs = 1;
+    reset_for_new_half_inning(m, field, ctx->state->match_rosters, r);
+    initialize_referee_from_physical_state(ctx);
+
+    ctx->state->change_screen = 0;
+    r->half_inning.outs = 3;
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(EVENT_MATCH_ENDING, (int)ctx->state->announcement, "the referee announces the end of the match");
+    ASSERT_EQ(RETURN_MATCH_END, (int)m->return_play.kind, "the match end is its own return");
+
+    int ticks = 0;
+    int linger = 0;
+    while (ctx->state->change_screen == 0 && ticks < 3000) {
+        simulate_frames(ctx, 1);
+        ticks++;
+        if (m->return_play.kind == RETURN_MATCH_END && m->return_play.arrived_ticks > 0) linger++;
+        if (m->return_play.kind == RETURN_MATCH_END && m->return_play.arrived_ticks == 1) {
+            for (int i = 0; i < TOTAL_PLAYERS; i++) {
+                const PlayerInfo* p = &m->players[i];
+                if (player_team(i) == 0) {
+                    const float d = vec3_distance_xz(&p->body.location, &field->pitch_plate);
+                    ASSERT(fabsf(d - 2.8f) < 0.05f, "a winner stands in the ring round home plate");
+                    const float facing = p->body.orientation.x * (field->pitch_plate.x - p->body.location.x) +
+                                         p->body.orientation.z * (field->pitch_plate.z - p->body.location.z);
+                    ASSERT(facing > 0.0f, "a winner faces the ring's centre");
+                } else {
+                    const Vector3D spot = reset_dugout_spot(field, i);
+                    ASSERT(
+                        vec3_distance_xz(&spot, &p->body.location) < 0.05f, "the others stand at their dugout spots"
+                    );
+                }
+            }
+        }
+    }
+    ASSERT_EQ(1, ctx->state->change_screen, "the match hands over to its end screen");
+    ASSERT(linger >= 500, "the celebration lingers once everyone has gathered");
+    ASSERT_EQ(0, ctx->state->game_conclusion->winner, "and Team 0 won it");
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

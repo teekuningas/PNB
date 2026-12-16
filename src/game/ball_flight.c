@@ -38,11 +38,14 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
             const float ball_radius = BALL_SIZE / 2.0f;
             int resting_on_obstacle = 0;
 
-            // Interior arena perimeter: keep bounced/thrown/pitched/dropped balls strictly inside
-            // so every live play stays reachable; let an unbounced batted fly ball above fence height
-            // clear the perimeter with a simultaneous laiton.
+            // Interior arena perimeter: keep bounced/thrown/pitched/dropped live balls strictly inside so every
+            // live play stays reachable; let an unbounced batted fly ball above fence height clear the perimeter
+            // with a simultaneous laiton. A dead batted ball (a foul being walked back from) is out of play and
+            // flies wherever its flight takes it, so a bounced foul sails over the boards instead of ricocheting.
             if (match->ball.left_arena == 0) {
-                int can_clear_fence = (match->ball.batted_in_flight == 1 && match->ball.flight_has_hit_ground == 0);
+                const int live_fly = (match->ball.batted_in_flight == 1 && match->ball.flight_has_hit_ground == 0);
+                const int dead_batted = (match->ball.batted_in_flight == 1 && match->return_play.kind != RETURN_NONE);
+                const int can_clear_fence = live_fly || dead_batted;
                 ArenaBallBoundaryResult boundary = physics_resolve_arena_ball(
                     arena, match->ball.previous_location, &(match->ball.location), &(match->ball.velocity), ball_radius,
                     BALL_SLOW_FACTOR_Y, can_clear_fence

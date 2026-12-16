@@ -15,6 +15,13 @@ void return_play_begin_if_needed(
     MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules
 );
 
+// Walk both teams out of their dugouts onto the half-inning the reset recipe has just built: every body starts at
+// its own dugout spot, heads for where the recipe placed it, and the recipe runs again when the walk ends, reusing
+// the kaari spots it rolled, so a walked and a skipped entrance reach the same World.
+void return_play_begin_entrance(
+    MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules
+);
+
 // Advance an active dead-ball return by one 50 Hz tick (hold beat, loose-ball rollout, body walk/jog).
 void return_play_step(MatchSession* match, const FieldPositions* field_positions);
 

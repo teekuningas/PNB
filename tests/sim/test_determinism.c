@@ -294,7 +294,20 @@ static unsigned long long run_once(unsigned int seed)
 // frames, worst 652, mean chase 10.61, mean step 0.11), 18 whole matches (1,026,330 frames),
 // world-only replays, and seamless camera framing (0 cuts, 6772/6777 frames, largest swerve 0.30,
 // turn 1.5 deg) all pass cleanly.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x6c65ab4b20728056ULL
+// Re-recorded 2026-12-16 deliberately by Road-to-1.6 Step C, Slice C2 (walk-outs, voittorinki, dugout spots):
+//   1. Every entry onto the field is a skippable walk out of the dugouts (RETURN_ENTRANCE, begun by
+//      engine_enter_field and ended by the half-inning recipe reusing the kaari it rolled), so this seed's
+//      half-inning opens 878 ticks later (11797 -> 12723 frames) while its play is unchanged.
+//   2. Each player owns one dugout spot (reset_dugout_spot) used by every route there, so bench jokers rest
+//      and side changes swap gloves at different coordinates.
+//   3. A match that ends gathers its winners in a voittorinki (RETURN_MATCH_END), and a dead batted ball
+//      may clear the boards; neither reaches this half-inning.
+// Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): all 28 AI-quality bands read the SAME
+// numbers as at the previous re-baseline (contact 89.51%, 1st 236, 3rd 39, runs 17, outs 216, fouls 4.05%,
+// koppi 13.31%, mean recovery 109.69 frames) - the engine's random stream is untouched and play itself does
+// not move. 18 whole matches (1,095,609 frames), world-only replays, and camera framing (0 cuts, 6441/6446
+// frames) pass.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x64d63cf6b0c1abd6ULL
 
 int test_ai_vs_ai_determinism(void)
 {

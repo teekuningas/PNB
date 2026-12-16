@@ -2,11 +2,15 @@
 
 #include <stdio.h>
 #include "display.h"
-#include "menu_helpers.h"
-#include "ui_draw.h"
+#include "field_layout.h"
 #include "i18n.h"
+#include "menu_helpers.h"
+#include "player_renderer.h"
 #include "render.h"
+#include "ui_draw.h"
 #include "ui_layout.h"
+
+#define CEREMONY_TICK_SECONDS 0.02f
 
 static UiRect podium_continue_rect(void)
 {
@@ -15,12 +19,14 @@ static UiRect podium_continue_rect(void)
 
 void enter_season_podium(SeasonPodiumState* state)
 {
+    state->seconds = 0.0f;
     state->credits_x = (float)VIRTUAL_WIDTH;
 }
 
 // One control, Continue, back to the season; Back goes there too.
 ScreenResult update_season_podium(SeasonPodiumState* state, const KeyStates* keyStates, const PointerState* pointer)
 {
+    state->seconds += CEREMONY_TICK_SECONDS;
     state->credits_x -= 4.0f;
     if (state->credits_x < -4200.0f) state->credits_x = (float)VIRTUAL_WIDTH;
 
@@ -31,68 +37,96 @@ ScreenResult update_season_podium(SeasonPodiumState* state, const KeyStates* key
     return (ui_focus_chosen(items, 1, pointer, &nav, &focus) >= 0) ? SCREEN_DONE : SCREEN_STAY;
 }
 
-void draw_season_podium(const SeasonPodiumState* state, const Season* season, const PointerState* pointer)
+// The final series the champions won, in games: what the scoreboard shows over the ceremony.
+static void final_series_wins(const Season* season, int* champion_wins, int* runner_up_wins)
 {
-    draw_text_2d(i18n_get(STR_SEASON_PODIUM_TITLE), VIRTUAL_WIDTH * 0.5f, 64.0f, 72.0f, TEXT_ALIGN_CENTER);
+    *champion_wins = 0;
+    *runner_up_wins = 0;
+    for (int i = 0; i < SEASON_MAX_PLAYOFF_SERIES; i++) {
+        const PlayoffSeries* s = &season->series[i];
+        if (!s->active || s->winner_club != season->gold_club || s->loser_club != season->silver_club) continue;
+        *champion_wins = (s->club_a == season->gold_club) ? s->wins_a : s->wins_b;
+        *runner_up_wins = (s->club_a == season->gold_club) ? s->wins_b : s->wins_a;
+    }
+}
 
-    // Gold / Silver / Bronze podium cards
-    const int medal_clubs[3] = {season->silver_club, season->gold_club, season->bronze_club};
-    const StringId medal_titles[3] = {STR_SEASON_SILVER, STR_SEASON_GOLD, STR_SEASON_BRONZE};
-    const float medal_y[3] = {246.0f, 186.0f, 276.0f};
-    const float medal_h[3] = {294.0f, 354.0f, 264.0f};
-    const float medal_rgb[3][3] = {{0.76f, 0.79f, 0.82f}, {0.95f, 0.78f, 0.20f}, {0.80f, 0.52f, 0.28f}};
-
-    for (int i = 0; i < 3; i++) {
-        if (medal_clubs[i] < 0 || medal_clubs[i] >= season->num_clubs) continue;
-        UiRect r = {160.0f + (float)i * 548.0f, medal_y[i], 504.0f, medal_h[i]};
-        ui_draw_panel(r);
-        render_draw_rect_2d(
-            r.x + 4.0f, r.y + 4.0f, r.w - 8.0f, 52.0f, medal_rgb[i][0], medal_rgb[i][1], medal_rgb[i][2], 0.92f
+static void draw_ceremony_3d(const Season* season, Stadium* stadium)
+{
+    stadium_draw_trophy(stadium, 0.0f, 0.0f);
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const Vector3D at = field_voittorinki_offset(slot);
+        const RenderTexture kit = player_renderer_get_team_texture(
+            season->clubs, season->num_clubs, season->gold_club, season->silver_club, 0, slot >= PLAYERS_IN_TEAM
         );
-        draw_text_2d(i18n_get(medal_titles[i]), r.x + r.w * 0.5f, r.y + 14.0f, 32.0f, TEXT_ALIGN_CENTER);
+        player_renderer_draw_standing(kit, at.x, at.z, -at.x, -at.z);
+    }
+}
 
-        const TeamData* club = &season->clubs[medal_clubs[i]];
-        ui_draw_kit_swatch((UiRect){r.x + r.w * 0.5f - 32.0f, r.y + 84.0f, 64.0f, 84.0f}, &club->kit);
-        draw_text_2d_fit(club->name, r.x + r.w * 0.5f, r.y + 190.0f, r.w - 48.0f, 40.0f, TEXT_ALIGN_CENTER);
+void draw_season_podium(
+    const SeasonPodiumState* state, const Season* season, Stadium* stadium, const PointerState* pointer,
+    const RenderState* rs, ResourceManager* rm
+)
+{
+    const int has_champion = (season->gold_club >= 0 && season->gold_club < season->num_clubs);
+
+    // The whole ground on its feet, for whoever the champions are.
+    CrowdMood mood;
+    crowd_mood_init(&mood);
+    mood.clock_seconds = state->seconds;
+    mood.excitement = 1.0f;
+    mood.cheer_bias = 0.0f;
+    int champion_wins = 0;
+    int runner_up_wins = 0;
+    final_series_wins(season, &champion_wins, &runner_up_wins);
+    StadiumBackdropParams backdrop = {
+        .sky_time = state->seconds,
+        .scoreboard = stadium_scoreboard_for_matchup(
+            season->clubs, season->num_clubs, season->gold_club, season->silver_club, champion_wins, runner_up_wins,
+            i18n_get_language()
+        ),
+        .mood = mood,
+    };
+    stadium_layout_ceremony_view(state->seconds, &backdrop.eye, &backdrop.target);
+    const int has_stadium = has_champion && stadium_draw_backdrop(stadium, &backdrop, rs);
+    if (has_stadium) {
+        draw_ceremony_3d(season, stadium);
     }
 
-    // Season individual awards (Lyöjäkuningas & Etenijäkuningas)
-    SeasonLeaderboardEntry top_bat[1];
-    SeasonLeaderboardEntry top_run[1];
-    int has_bat = season_get_top_batters(season, top_bat, 1);
-    int has_run = season_get_top_runners(season, top_run, 1);
+    begin_2d_render(rs);
+    if (!has_stadium) {
+        draw_menu_layout_2d(rm);
+    }
 
-    UiRect aw_l = {160.0f, 578.0f, 780.0f, 168.0f};
-    UiRect aw_r = {980.0f, 578.0f, 780.0f, 168.0f};
-    ui_draw_panel(aw_l);
-    ui_draw_panel(aw_r);
+    const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
+    const UiRect title_card = {center_x - 520.0f, 30.0f, 1040.0f, 214.0f};
+    ui_draw_translucent_panel(title_card);
+    draw_text_2d(i18n_get(STR_SEASON_PODIUM_TITLE), center_x, 52.0f, 40.0f, TEXT_ALIGN_CENTER);
+    if (has_champion) {
+        const TeamData* champion = &season->clubs[season->gold_club];
+        draw_text_2d_fit(champion->name, center_x, 100.0f, title_card.w - 80.0f, 76.0f, TEXT_ALIGN_CENTER);
+    }
 
-    draw_text_2d(i18n_get(STR_SEASON_AWARD_BATTER), aw_l.x + 28.0f, aw_l.y + 20.0f, 30.0f, TEXT_ALIGN_LEFT);
-    if (has_bat) {
-        const TeamData* c = &season->clubs[top_bat[0].club_index];
-        char line[96];
+    // Silver and bronze, quietly, beneath the champions' name: whichever this season awarded.
+    char medals[192] = "";
+    const int has_silver = (season->silver_club >= 0 && season->silver_club < season->num_clubs);
+    const int has_bronze = (season->bronze_club >= 0 && season->bronze_club < season->num_clubs);
+    if (has_silver && has_bronze) {
         snprintf(
-            line, sizeof(line), "%s (%s)  ·  %d+%d = %d", c->players[top_bat[0].player_index].name, c->name,
-            top_bat[0].kunnarit, top_bat[0].tavalliset, top_bat[0].kunnarit + top_bat[0].tavalliset
+            medals, sizeof(medals), "%s  %s      %s  %s", i18n_get(STR_SEASON_SILVER),
+            season->clubs[season->silver_club].name, i18n_get(STR_SEASON_BRONZE),
+            season->clubs[season->bronze_club].name
         );
-        ui_draw_kit_swatch((UiRect){aw_l.x + 28.0f, aw_l.y + 78.0f, 32.0f, 48.0f}, &c->kit);
-        draw_text_2d_fit(line, aw_l.x + 76.0f, aw_l.y + 84.0f, aw_l.w - 104.0f, 34.0f, TEXT_ALIGN_LEFT);
-    }
-
-    draw_text_2d(i18n_get(STR_SEASON_AWARD_RUNNER), aw_r.x + 28.0f, aw_r.y + 20.0f, 30.0f, TEXT_ALIGN_LEFT);
-    if (has_run) {
-        const TeamData* c = &season->clubs[top_run[0].club_index];
-        char line[96];
+    } else if (has_silver) {
         snprintf(
-            line, sizeof(line), "%s (%s)  ·  %d", c->players[top_run[0].player_index].name, c->name, top_run[0].tuodut
+            medals, sizeof(medals), "%s  %s", i18n_get(STR_SEASON_SILVER), season->clubs[season->silver_club].name
         );
-        ui_draw_kit_swatch((UiRect){aw_r.x + 28.0f, aw_r.y + 78.0f, 32.0f, 48.0f}, &c->kit);
-        draw_text_2d_fit(line, aw_r.x + 76.0f, aw_r.y + 84.0f, aw_r.w - 104.0f, 34.0f, TEXT_ALIGN_LEFT);
     }
+    draw_text_2d_fit(medals, center_x, 196.0f, title_card.w - 80.0f, 28.0f, TEXT_ALIGN_CENTER);
 
-    // Classic scrolling credits ribbon when the user won Gold!
-    if (season->gold_club == season->user_club) {
-        draw_text_2d(i18n_get(STR_SEASON_CREDITS), state->credits_x, 792.0f, 34.0f, TEXT_ALIGN_LEFT);
+    // The credits roll beneath the ceremony when the champions are the user's own club.
+    if (has_champion && season->gold_club == season->user_club) {
+        ui_draw_translucent_panel((UiRect){0.0f, 792.0f, (float)VIRTUAL_WIDTH, 64.0f});
+        draw_text_2d(i18n_get(STR_SEASON_CREDITS), state->credits_x, 804.0f, 34.0f, TEXT_ALIGN_LEFT);
     }
 
     ui_draw_button(podium_continue_rect(), i18n_get(STR_CONTINUE), 36.0f, UI_BTN_PRIMARY, 1, 1, pointer);

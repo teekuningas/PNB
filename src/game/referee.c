@@ -1776,16 +1776,18 @@ void update_referee(
             refereeState->end_of_inning_state = END_INNING_STATE_DETECTED;
             refereeState->end_of_inning_timer = 0;
             const int run_announced = (*announcement == EVENT_RUN_SCORED || *announcement == EVENT_TWO_RUNS_SCORED);
+            const int match_over = referee_predict_period_transition(scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER;
             if (run_announced && halfInningState->end_period == 1) {
                 *announcement = EVENT_DECISIVE_RUN;
             } else if (!run_announced) {
-                *announcement = EVENT_INNING_ENDING;
+                *announcement = match_over ? EVENT_MATCH_ENDING : EVENT_INNING_ENDING;
             }
         }
     } else if (endState == END_INNING_STATE_DETECTED) {
         refereeState->end_of_inning_timer++;
         const int has_return =
-            (game->return_play.kind == RETURN_SIDE_CHANGE || game->return_play.kind == RETURN_BREAK_EXIT);
+            (game->return_play.kind == RETURN_SIDE_CHANGE || game->return_play.kind == RETURN_BREAK_EXIT ||
+             game->return_play.kind == RETURN_MATCH_END);
         const int ready_to_reset = has_return ? game->return_play.finished : (refereeState->end_of_inning_timer > 200);
         if (ready_to_reset) {
             refereeState->end_of_inning_state = END_INNING_STATE_RESETTING;

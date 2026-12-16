@@ -50,6 +50,8 @@ typedef struct {
     bool in_match;
     bool paused;
     bool hutunkeitto_step; // captain hand climbed one step in hutunkeitto
+    bool hutunkeitto_decided; // the climb reached the bat's knob: a captain has won the hutunkeitto
+    bool champions_crowned; // the season's champions' ceremony has just begun
     bool runner_advanced; // batting runner safely reached 1st, 2nd, or 3rd base this tick
     bool free_walk_awarded; // vapaataival (free walk) granted this tick
 } SoundscapeInput;

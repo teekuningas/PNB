@@ -557,7 +557,7 @@ void draw_main_menu(
         draw_game_over_menu(conclusion, team_data, num_teams, stadium, backdrop_seconds, pointer, rs, rm);
         break;
     case MENU_STAGE_SEASON:
-        draw_season_menu(&menuData->season_menu, season, catalog->teams, catalog->count, pointer, rs, rm);
+        draw_season_menu(&menuData->season_menu, season, catalog->teams, catalog->count, stadium, pointer, rs, rm);
         break;
     }
     // One back button, drawn by the router exactly when the screen has somewhere to go back to.

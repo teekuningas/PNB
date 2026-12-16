@@ -18,6 +18,13 @@ void field_init_arena(ArenaGeometry* arena);
 void field_init_positions(FieldPositions* positions);
 
 /**
+ * @brief Where roster slot `slot` of twelve stands in a voittorinki, the winners' ring, as an offset from its
+ *        centre (home plate): a step and a half apart, facing in. The match's end and the champions' ceremony
+ *        stand the same ring.
+ */
+Vector3D field_voittorinki_offset(int slot);
+
+/**
  * @brief Returns 1 if (x, z) lies strictly inside (or on) every arena wall inset by `inset`, else 0.
  */
 int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset);

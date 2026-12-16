@@ -130,7 +130,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_COL_KT] = "K+T",
                 [STR_SEASON_COL_YHT] = "Yht",
                 [STR_SEASON_COL_TUODUT] = "Tuodut",
-                [STR_SEASON_PODIUM_TITLE] = "KAUDEN MITALISTIT",
+                [STR_SEASON_PODIUM_TITLE] = "SUOMEN MESTARI",
                 [STR_SEASON_GOLD] = "KULTA",
                 [STR_SEASON_SILVER] = "HOPEA",
                 [STR_SEASON_BRONZE] = "PRONSSI",
@@ -140,9 +140,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_SLOT_REG_FMT] = "Runkosarja · Kierros %d / %d",
                 [STR_SEASON_SLOT_PO_FMT] = "Pudotuspelit · %s",
                 [STR_SEASON_SLOT_DONE_FMT] = "Päättynyt · Mestari: %s",
-                [STR_SEASON_CREDITS] =
-                    "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
-                    "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI JA MUUT...",
+                [STR_SEASON_CREDITS] = "ERITYISKIITOKSET: JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
+                                       "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI, "
+                                       "TAHKO PIHKALA JA KOKO SUOMEN "
+                                       "KANSA!",
 
                 [STR_CONTROLS_KB1] = "Näppäimistö 1",
                 [STR_CONTROLS_KB2] = "Näppäimistö 2",
@@ -303,6 +304,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HUD_NEXT_PAIR] = "SEURAAVA PARI",
                 [STR_HUD_TWO_RUNS] = "KAKSI JUOKSUA!",
                 [STR_HUD_DECISIVE_RUN] = "RATKAISUJUOKSU!",
+                [STR_HUD_MATCH_ENDING] = "PELI PÄÄTTYY!",
                 [STR_HUD_FREE_WALK_PROMPT] = "Vapaataival?",
                 [STR_HUD_CHOOSE_BATTER_FMT] = "Lyöjä (%s / %s)",
                 [STR_HUD_THROW_TO_BASE] = "HEITÄ PESÄLLE",
@@ -453,7 +455,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_COL_KT] = "RBI",
             [STR_SEASON_COL_YHT] = "TOT",
             [STR_SEASON_COL_TUODUT] = "RUNS",
-            [STR_SEASON_PODIUM_TITLE] = "SEASON MEDALISTS",
+            [STR_SEASON_PODIUM_TITLE] = "FINNISH CHAMPIONS",
             [STR_SEASON_GOLD] = "GOLD",
             [STR_SEASON_SILVER] = "SILVER",
             [STR_SEASON_BRONZE] = "BRONZE",
@@ -465,7 +467,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_SLOT_DONE_FMT] = "Finished · Champion: %s",
             [STR_SEASON_CREDITS] =
                 "SPECIAL THANKS TO JUUSO HEINILÄ, PEKKA HEINILÄ, PETRI ANTTILA, MATTI PITKÄNEN, "
-                "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI AND OTHERS...",
+                "VILLE VILJANMAA, PETRI MIKOLA, TUOMAS NURMELA, MIKKO SYRJÄNEN, ANTTI NIEMI, TAHKO PIHKALA AND ALL OF "
+                "FINLAND!",
 
             [STR_CONTROLS_KB1] = "Keyboard 1",
             [STR_CONTROLS_KB2] = "Keyboard 2",
@@ -629,6 +632,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HUD_NEXT_PAIR] = "NEXT PAIR",
             [STR_HUD_TWO_RUNS] = "TWO RUNS!",
             [STR_HUD_DECISIVE_RUN] = "DECISIVE RUN!",
+            [STR_HUD_MATCH_ENDING] = "MATCH OVER!",
             [STR_HUD_FREE_WALK_PROMPT] = "Free walk?",
             [STR_HUD_CHOOSE_BATTER_FMT] = "Batter (%s / %s)",
             [STR_HUD_THROW_TO_BASE] = "THROW TO A BASE",

@@ -360,7 +360,9 @@ typedef enum {
     RETURN_FOUL = 1,
     RETURN_CONTEST_PAIR = 2,
     RETURN_SIDE_CHANGE = 3,
-    RETURN_BREAK_EXIT = 4
+    RETURN_BREAK_EXIT = 4,
+    RETURN_ENTRANCE = 5, // both teams walk out of their dugouts onto a fresh half-inning
+    RETURN_MATCH_END = 6 // the match is won: the winners gather in their voittorinki, the others go to their dugout
 } ReturnKind;
 
 typedef enum {
@@ -372,7 +374,8 @@ typedef enum {
 typedef enum {
     RETURN_ARRIVAL_DEFAULT = 0, // idle stance facing pallopoika (BALL_INIT_LOCATION)
     RETURN_ARRIVAL_BATTER_READY = 1, // batter-ready stance at the plate
-    RETURN_ARRIVAL_CONTEST_RUNNER = 2 // 3rd-base / waiting-queue runner facing pitch plate
+    RETURN_ARRIVAL_CONTEST_RUNNER = 2, // 3rd-base / waiting-queue runner facing pitch plate
+    RETURN_ARRIVAL_VOITTORINKI = 3 // a winner in the ring round home plate, facing its centre
 } ReturnArrivalPose;
 
 #define RETURN_SWING_FOLLOWTHROUGH_CAP_TICKS 95
@@ -388,6 +391,8 @@ typedef struct _ReturnPlayState {
     int walking; // 0 during brief reaction beat, 1 once bodies are walking/jogging back
     int dead_ball_settled; // 0 while dead foul ball is still flying/bouncing/splashing + linger; 1 once settled
     int finished; // 1 when all settled (+ closing beat), deadline elapsed, or skip requested (read by referee)
+    int closing_beat_ticks; // how long everyone stays where they arrived before the return ends (a celebration)
+    int arrived_ticks; // ticks since every body arrived
     int skip_requested; // 1 when INTENT_SKIP_RETURN was accepted
     int has_next_home_locations; // 1 for side-change returns with pre-rolled kaari spots
     Vector3D target_location[TOTAL_PLAYERS];

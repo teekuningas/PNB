@@ -67,6 +67,14 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         if (!input->in_match && input->hutunkeitto_step) {
             push_trigger(&frame, SOUND_CLIP_HUTUNKEITTO_CLACK, 0.45f, jitter_pitch(state, 0.05f));
         }
+        // The stands greet the hutunkeitto's winner politely. It rings out by itself: the screens before a match
+        // stop only a crowd that was ringing in it.
+        if (!input->in_match && input->hutunkeitto_decided) {
+            push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.50f, jitter_pitch(state, 0.03f));
+        }
+        if (!input->in_match && input->champions_crowned) {
+            push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, jitter_pitch(state, 0.02f));
+        }
         return frame;
     }
 
@@ -110,6 +118,7 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
     bool cheered_this_tick = false;
     switch (input->announcement) {
     case EVENT_DECISIVE_RUN:
+    case EVENT_MATCH_ENDING:
         push_trigger(&frame, SOUND_CLIP_WHISTLE_LONG, 0.46f, 1.0f);
         push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, 1.02f * jitter_pitch(state, 0.02f));
         state->crowd_ringing = true;

@@ -1592,3 +1592,33 @@ int stadium_build_crowd_vertices(
     *out_vertex_count = cb.count;
     return 0;
 }
+
+// ---------- The championship trophy ----------
+
+int stadium_build_trophy_mesh(MeshObject* out)
+{
+    MeshBuilder mb;
+    mb_init(&mb);
+    const Vector3D origin = {0.0f, 0.0f, 0.0f};
+    const int sides = 14;
+
+    // A two-tier dark timber plinth.
+    mb_rot_box(&mb, origin, 0.42f, 0.00f, 0.22f, 0.42f, 0.0f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK);
+    mb_rot_box(&mb, origin, 0.32f, 0.22f, 0.46f, 0.32f, 0.0f, SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK);
+
+    // The gold cup, turned like a lathe: foot, stem, knop, and a bowl flaring to its rim.
+    mb_cylinder(&mb, 0.0f, 0.46f, 0.52f, 0.0f, 0.22f, 0.16f, sides, 0.0f, SWATCH_GOLD_FINIAL, 1);
+    mb_cylinder(&mb, 0.0f, 0.52f, 0.80f, 0.0f, 0.06f, 0.06f, sides, 0.0f, SWATCH_GOLD_FINIAL, 0);
+    mb_cylinder(&mb, 0.0f, 0.80f, 0.86f, 0.0f, 0.06f, 0.11f, sides, 0.0f, SWATCH_GOLD_FINIAL, 0);
+    mb_cylinder(&mb, 0.0f, 0.86f, 0.92f, 0.0f, 0.11f, 0.06f, sides, 0.0f, SWATCH_GOLD_FINIAL, 0);
+    mb_cylinder(&mb, 0.0f, 0.92f, 1.02f, 0.0f, 0.06f, 0.20f, sides, 0.0f, SWATCH_GOLD_FINIAL, 0);
+    mb_cylinder(&mb, 0.0f, 1.02f, 1.24f, 0.0f, 0.20f, 0.30f, sides, 0.0f, SWATCH_GOLD_FINIAL, 0);
+    mb_cylinder(&mb, 0.0f, 1.24f, 1.36f, 0.0f, 0.30f, 0.33f, sides, 0.0f, SWATCH_GOLD_FINIAL, 1);
+
+    // Two handles.
+    for (int side = -1; side <= 1; side += 2) {
+        const Vector3D at = {(float)side * 0.37f, 0.0f, 0.0f};
+        mb_rot_box(&mb, at, 0.05f, 1.04f, 1.30f, 0.03f, 0.0f, SWATCH_GOLD_FINIAL, SWATCH_GOLD_FINIAL);
+    }
+    return mb_finish(&mb, out);
+}

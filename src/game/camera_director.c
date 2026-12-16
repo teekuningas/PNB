@@ -7,6 +7,8 @@
 #define DIRECTOR_OPENING_DURATION_SECONDS (3.0f)
 #define DIRECTOR_OPENING_TICKS 150
 #define DIRECTOR_REACTION_HOLD_TICKS 35
+#define DIRECTOR_CELEBRATION_SHOT_SECONDS (6.0f)
+#define DIRECTOR_CELEBRATION_SHOTS 3
 
 static Vector3D lerp_vec3(Vector3D a, Vector3D b, float t)
 {
@@ -24,6 +26,44 @@ static float smoothstep01(float u)
 {
     const float c = clamp01(u);
     return c * c * (3.0f - 2.0f * c);
+}
+
+// Which of a rig's shots is on screen at time t: a change of shot is a hard cut.
+static int rig_shot(CameraRig rig, float t)
+{
+    if (rig != CAMERA_RIG_CELEBRATION) return 0;
+    return (int)(t / DIRECTOR_CELEBRATION_SHOT_SECONDS) % DIRECTOR_CELEBRATION_SHOTS;
+}
+
+// The voittorinki stands round home plate. Each shot drifts slowly for its few seconds.
+static CameraPose celebration_shot_pose(int shot, float t)
+{
+    const float u = smoothstep01(t / DIRECTOR_CELEBRATION_SHOT_SECONDS);
+    switch (shot) {
+    case 1: {
+        // Low behind home, over the ring's shoulders toward the sunlit field, the scoreboard and the lake.
+        return (CameraPose){
+            .eye = lerp_vec3((Vector3D){-4.0f, 2.3f, 9.0f}, (Vector3D){-2.5f, 2.6f, 8.0f}, u),
+            .target = {0.5f, 1.3f, -3.0f},
+        };
+    }
+    case 2: {
+        // Wide and high from the third-base side: the ring, both dugouts and the cheering horseshoe behind.
+        return (CameraPose){
+            .eye = lerp_vec3((Vector3D){-21.0f, 9.0f, -17.0f}, (Vector3D){-19.0f, 8.6f, -18.5f}, u),
+            .target = {0.0f, 1.6f, 5.0f},
+        };
+    }
+    default: {
+        // From the field, low and warm, looking back across the ring at the main stand.
+        const float az = 0.52f + 0.30f * u;
+        const float radius = 15.5f;
+        return (CameraPose){
+            .eye = {sinf(az) * radius, 3.5f, 1.5f - cosf(az) * radius},
+            .target = {-0.5f, 2.0f, 3.5f},
+        };
+    }
+    }
 }
 
 CameraPose camera_director_rig_pose(CameraRig rig, float time_seconds)
@@ -61,16 +101,8 @@ CameraPose camera_director_rig_pose(CameraRig rig, float time_seconds)
         };
     }
     case CAMERA_RIG_CELEBRATION: {
-        // Warm low hero sweep near home plate looking back across home toward the cheering grandstand.
-        const float u = 1.0f - expf(-t * 0.16f);
-        const float az = 0.52f + 0.56f * u;
-        const float radius = 15.5f;
-        const float cx = 0.0f;
-        const float cz = 1.5f;
-        return (CameraPose){
-            .eye = {cx + sinf(az) * radius, 3.5f, cz - cosf(az) * radius},
-            .target = {-0.5f, 2.0f, 3.5f},
-        };
+        const float local = fmodf(t, DIRECTOR_CELEBRATION_SHOT_SECONDS);
+        return celebration_shot_pose(rig_shot(rig, t), local);
     }
     case CAMERA_RIG_PLAY:
     default:
@@ -101,28 +133,27 @@ void camera_director_enter_match(CameraDirector* director, const MatchSession* m
 {
     if (director == NULL) return;
     camera_director_init(director);
-
-    // Arm the calm 3-second opening glide-in only when entering a fresh half-inning before live play starts.
-    if (match != NULL && match->return_play.kind == RETURN_NONE && match->ball.holder < 0 && match->ball.moving == 1 &&
-        match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
-        !match->ball.batted_in_flight) {
-        director->opening_intro_active = true;
+    if (match != NULL && match->return_play.kind == RETURN_ENTRANCE) {
         cut_to_rig(director, CAMERA_RIG_ESTABLISHING, true);
     }
 }
 
-void camera_director_after_tick(
-    CameraDirector* director, const MatchSession* match, const TickFacts* facts, bool break_is_match_end
-)
+void camera_director_after_tick(CameraDirector* director, const MatchSession* match, const TickFacts* facts)
 {
     if (director == NULL || match == NULL) return;
 
     director->cut_this_tick = false;
 
-    // Any live-play reset immediately restores PLAY and clears opening/return bookkeeping.
+    // A reset ends every dead ball. The teams arriving from their walk-out turn the held postcard into the glide
+    // down to PLAY with no cut; any other reset, and a skipped walk-out, cuts straight to PLAY.
     if (facts != NULL && facts->world_reset) {
-        director->opening_intro_active = false;
         director->return_ticks = 0;
+        if (facts->return_completed_smoothly && director->active_rig == CAMERA_RIG_ESTABLISHING &&
+            !director->opening_intro_active) {
+            director->opening_intro_active = true;
+            return;
+        }
+        director->opening_intro_active = false;
         if (director->active_rig != CAMERA_RIG_PLAY) {
             cut_to_rig(director, CAMERA_RIG_PLAY, true);
         }
@@ -130,6 +161,16 @@ void camera_director_after_tick(
     }
 
     const ReturnKind rkind = match->return_play.kind;
+
+    // The walk-out holds the postcard still: the teams walking into it are the motion.
+    if (rkind == RETURN_ENTRANCE) {
+        director->return_ticks++;
+        if (director->active_rig != CAMERA_RIG_ESTABLISHING) {
+            cut_to_rig(director, CAMERA_RIG_ESTABLISHING, true);
+        }
+        director->last_pose = director->pose;
+        return;
+    }
 
     // 1. Live play: NEVER cut away from PLAY. Only the calm opening glide-in may finish settling into
     //    the behind-home PLAY seat before the first pitch; any real pitch/play action restores PLAY immediately.
@@ -175,7 +216,9 @@ void camera_director_after_tick(
     if (rkind == RETURN_SIDE_CHANGE && director->return_ticks >= DIRECTOR_REACTION_HOLD_TICKS) {
         desired = CAMERA_RIG_SIDE_CHANGE;
     } else if (rkind == RETURN_BREAK_EXIT && director->return_ticks >= DIRECTOR_REACTION_HOLD_TICKS) {
-        desired = break_is_match_end ? CAMERA_RIG_CELEBRATION : CAMERA_RIG_SIDE_CHANGE;
+        desired = CAMERA_RIG_SIDE_CHANGE;
+    } else if (rkind == RETURN_MATCH_END && director->return_ticks >= DIRECTOR_REACTION_HOLD_TICKS) {
+        desired = CAMERA_RIG_CELEBRATION;
     }
 
     if (desired != director->active_rig) {
@@ -184,9 +227,15 @@ void camera_director_after_tick(
     }
 
     if (director->active_rig != CAMERA_RIG_PLAY) {
+        const float before = (float)director->rig_ticks * DIRECTOR_TICK_DT;
         director->last_pose = director->pose;
         director->rig_ticks++;
-        director->pose = camera_director_rig_pose(director->active_rig, (float)director->rig_ticks * DIRECTOR_TICK_DT);
+        const float now = (float)director->rig_ticks * DIRECTOR_TICK_DT;
+        director->pose = camera_director_rig_pose(director->active_rig, now);
+        if (rig_shot(director->active_rig, before) != rig_shot(director->active_rig, now)) {
+            director->cut_this_tick = true;
+            director->last_pose = director->pose;
+        }
     }
 }
 

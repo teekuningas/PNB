@@ -67,6 +67,19 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     SoundscapeFrame hutu_f = soundscape_step(&ss, &menu_in);
     ASSERT_NOT_NULL(find_trigger(&hutu_f, SOUND_CLIP_HUTUNKEITTO_CLACK), "hutunkeitto climb emits wood clack");
 
+    // The stands applaud the hutunkeitto's winner, and the applause rings out rather than being cut a tick later.
+    SoundscapeInput decided_in = {.in_match = false, .paused = false, .hutunkeitto_decided = true};
+    SoundscapeFrame decided_f = soundscape_step(&ss, &decided_in);
+    ASSERT_NOT_NULL(find_trigger(&decided_f, SOUND_CLIP_APPLAUSE_SHORT), "deciding the hutunkeitto draws applause");
+    SoundscapeInput after_in = {.in_match = false, .paused = false};
+    SoundscapeFrame after_f = soundscape_step(&ss, &after_in);
+    ASSERT_TRUE(!after_f.stop_crowd, "the hutunkeitto applause is not cut off on the next tick");
+
+    // The champions' ceremony opens to the full applause of the ground.
+    SoundscapeInput crowned_in = {.in_match = false, .paused = false, .champions_crowned = true};
+    SoundscapeFrame crowned_f = soundscape_step(&ss, &crowned_in);
+    ASSERT_NOT_NULL(find_trigger(&crowned_f, SOUND_CLIP_APPLAUSE), "the champions are crowned to full applause");
+
     return TEST_PASSED;
 }
 

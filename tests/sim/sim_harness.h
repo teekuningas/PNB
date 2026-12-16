@@ -90,6 +90,13 @@ void sim_fail(SimGame* g, const char* reason);
 int sim_tick(SimGame* g);
 
 /**
+ * @brief Skip the teams' walk out onto the field the way any producer may: INTENT_SKIP_RETURN on a channel, and
+ * the one tick that applies it. For a test about live play; a test about whole matches keeps the walk.
+ * @return 1 once play may begin; 0 if no walk-out was underway or the run failed.
+ */
+int sim_skip_walk_out(SimGame* g);
+
+/**
  * @brief Tick until `pred` is satisfied, the frame budget is hit, or a failure.
  * @return frames ticked if `pred` was met; -1 if the run failed or the budget
  *         was exhausted before `pred` (the caller treats -1 as "did not progress").

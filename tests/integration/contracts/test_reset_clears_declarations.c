@@ -5,6 +5,7 @@
 #include "game_setup.h"
 #include "game_screen.h"
 #include "client_input.h"
+#include "intent_channel.h"
 #include "field.h"
 #include "world.h"
 #include <math.h>
@@ -26,6 +27,8 @@
  * It asserts the CLAIM ("nothing declared survives a reset"), not the mechanism, which is why it kept its
  * meaning when the declarations merged into the catching action they describe.
  */
+static void skip_the_walk_out(StateInfo* st, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menu);
+
 int test_reset_clears_declared_intent(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -174,6 +177,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     ASSERT(fabsf(camera.last_pose.eye.y) > 1.0f, "entry frame snaps the previous eye above ground");
 
     // Tick-side meter sampling advances prev -> curr once per tick while a real catching widget runs.
+    skip_the_walk_out(st, &hud, &camera, &players, &menu);
     st->rules->scoreboard.teams[0].control = CONTROL_AI;
     st->rules->scoreboard.teams[1].control = CONTROL_AI;
     st->match->catching_action.kind = CATCHING_ACTION_THROWING;
@@ -190,6 +194,14 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
+}
+
+// Entering the field begins with both teams walking out of their dugouts; a test of live play skips that walk the
+// way any producer does, with INTENT_SKIP_RETURN on its channel.
+static void skip_the_walk_out(StateInfo* st, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menu)
+{
+    intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    update_game_screen(st, hud, camera, players, menu, NULL);
 }
 
 int test_hud_refusal_hints_and_offer_pointer_buttons(void)
@@ -250,6 +262,7 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
     MenuInfo menu = {0};
     st->change_screen = 1;
     update_game_screen(st, &hud, &camera, &players, &menu, NULL);
+    skip_the_walk_out(st, &hud, &camera, &players, &menu);
 
     // Open a free walk offer for the human batting side (team 0, CONTROL_PLAYER_1).
     place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);

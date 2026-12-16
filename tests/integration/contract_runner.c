@@ -60,6 +60,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_return_gate_refuses_play_intents_and_skip_is_repeat_safe);
     RUN_TEST(test_human_action1_skips_active_return);
     RUN_TEST(test_return_targets_are_mutually_disjoint);
+    RUN_TEST(test_every_player_owns_one_dugout_spot_inside_his_shelter);
+    RUN_TEST(test_entrance_walked_and_skipped_reach_identical_world);
+    RUN_TEST(test_match_end_gathers_the_winners_in_their_voittorinki);
     RUN_TEST(test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change);
     RUN_TEST(test_side_change_bench_exchange_converges_equipment_and_pose_with_zero_pop);
     RUN_TEST(test_foul_return_watches_lake_ball_then_glides_camera_home);

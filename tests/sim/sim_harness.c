@@ -11,9 +11,9 @@
 #include "../integration/fixtures.h"
 
 #include "game_frame.h"
+#include "intent_channel.h"
 #include "game_setup.h"
-#include "game_reset.h"
-#include "referee.h"
+#include "engine_tick.h"
 #include "state_validator.h"
 #include "fill_player_data.h"
 #include "rng.h"
@@ -79,13 +79,8 @@ SimGame* sim_create(const GameSetup* setup, unsigned int seed)
         }
     }
 
-    // Perform the half-inning setup that load_game_screen_settings does on entering
-    // SCREEN_GAME (initialize_game_from_menu set change_screen=1 to request it).
-    reset_for_new_half_inning(g->state->match, g->state->field_positions, g->state->match_rosters, g->state->rules);
-    referee_reset_for_new_inning(
-        &g->state->rules->referee, &g->state->rules->half_inning, &g->state->rules->between_pitch
-    );
-    initialize_referee(g->state->match, &g->state->rules->scoreboard, &g->state->rules->referee);
+    // Enter the field as the screen does on SCREEN_GAME (initialize_game_from_menu set change_screen=1).
+    engine_enter_field(g->state->match, g->state->rules, g->state->field_positions, g->state->match_rosters);
 
     g->state->change_screen = 0; // consumed
     g->state->updated = 1;
@@ -133,6 +128,13 @@ void sim_fail(SimGame* g, const char* reason)
     if (!g || g->failed) return; // first failure wins
     g->failed = 1;
     snprintf(g->fail_reason, SIM_FAIL_REASON_LEN, "%s", reason ? reason : "(unknown)");
+}
+
+int sim_skip_walk_out(SimGame* g)
+{
+    if (!g || g->failed || g->state->match->return_play.kind != RETURN_ENTRANCE) return 0;
+    intent_push(&g->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    return sim_tick(g) && g->state->match->return_play.kind == RETURN_NONE;
 }
 
 int sim_tick(SimGame* g)
@@ -232,9 +234,7 @@ void sim_apply_period_transition(
         rules->homerun_contest.pair_index = 0;
     }
 
-    reset_for_new_half_inning(match, field_positions, team_data, rules);
-    referee_reset_for_new_inning(&rules->referee, &rules->half_inning, &rules->between_pitch);
-    initialize_referee(match, &rules->scoreboard, &rules->referee);
+    engine_enter_field(match, rules, field_positions, team_data);
 }
 
 int sim_advance_period(SimGame* g)

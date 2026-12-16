@@ -43,6 +43,10 @@ static int check_end_of_inning(
     MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data,
     GameConclusion* game_conclusion, const GameRulesState* rules, ConsolidationOutput* output
 );
+static int check_field_entrance(
+    MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data, const GameRulesState* rules,
+    ConsolidationOutput* output
+);
 static int check_next_pair(
     MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules, ConsolidationOutput* output
 );
@@ -69,6 +73,11 @@ void consolidation_update(
 
     // 0. Check for Physical Resets FIRST (these reset the world)
     // If any reset happens, abort all further processing for this frame
+
+    // Both teams out on the field: the half-inning they walked into is built again, from the kaari it rolled.
+    if (check_field_entrance(match, field_positions, team_data, rules, output)) {
+        return;
+    }
 
     // Check for end-of-inning reset
     if (check_end_of_inning(match, field_positions, team_data, game_conclusion, rules, output)) {
@@ -402,6 +411,21 @@ static int check_end_of_inning(
     }
 
     return 1; // Signal that we handled end-of-inning
+}
+
+static int check_field_entrance(
+    MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data, const GameRulesState* rules,
+    ConsolidationOutput* output
+)
+{
+    if (match->return_play.kind != RETURN_ENTRANCE || !match->return_play.finished) {
+        return 0;
+    }
+    const bool smooth = !match->return_play.skip_requested;
+    reset_for_new_half_inning(match, field_positions, team_data, rules);
+    output->world_reset = 1;
+    output->return_completed_smoothly = smooth;
+    return 1;
 }
 
 static int check_next_pair(

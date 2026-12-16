@@ -228,7 +228,7 @@ int test_world_only_replay_matches_live_play_byte_for_byte(void)
         long non_empty_frames = 0;
         int start_inning = live->state->rules->scoreboard.inning;
 
-        for (long f = 0; f < 15000; f++) {
+        for (long f = 0; f < 60000; f++) {
             live_record_one_frame(live, &log, NULL);
             ASSERT(!live->failed, "live recording must stay valid");
             const IntentChannels* ch = &log.channels[log.count - 1];

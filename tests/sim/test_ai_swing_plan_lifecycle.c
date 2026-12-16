@@ -125,6 +125,7 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
         MatchSession* m = st->match;
         GameRulesState* r = st->rules;
 
+        sim_skip_walk_out(g);
         for (int f = 0; f < 600; f++) {
             sim_tick(g);
             if (batter_stands_ready(&m->at_bat) && m->ball.holder == m->fielding_posts.baseman[BASE_HOME]) break;

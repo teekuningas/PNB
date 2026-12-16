@@ -12,6 +12,7 @@
 #include "game_setup.h"
 #include "i18n.h"
 #include "input.h"
+#include "intent_channel.h"
 #include "key_config.h"
 #include "loading_screen_menu.h"
 #include "main_menu.h"
@@ -356,10 +357,13 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
     const int entering_match = (app->state_info.screen == SCREEN_GAME && app->state_info.change_screen == 1);
-    const int prev_hutunkeitto_turns =
-        (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO)
-            ? app->menu_data.hutunkeitto.turn_count
-            : -1;
+    const int in_hutunkeitto =
+        (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
+    const int prev_hutunkeitto_turns = in_hutunkeitto ? app->menu_data.hutunkeitto.turn_count : -1;
+    const HutunkeittoPhase prev_hutunkeitto_phase = app->menu_data.hutunkeitto.phase;
+    const int was_in_ceremony =
+        (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_SEASON &&
+         app->menu_data.season_menu.screen == SEASON_SCREEN_PODIUM);
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
@@ -387,6 +391,12 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     const bool hutunkeitto_step =
         (!in_match && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO && prev_hutunkeitto_turns >= 0 &&
          app->menu_data.hutunkeitto.turn_count > prev_hutunkeitto_turns);
+    const bool hutunkeitto_decided =
+        (!in_match && in_hutunkeitto && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO &&
+         prev_hutunkeitto_phase == HUTUNKEITTO_LIFT && app->menu_data.hutunkeitto.phase == HUTUNKEITTO_CHOICE);
+    const bool champions_crowned =
+        (!in_match && !was_in_ceremony && app->menu_data.stage == MENU_STAGE_SEASON &&
+         app->menu_data.season_menu.screen == SEASON_SCREEN_PODIUM);
     const GameEventType announced =
         (in_match && !paused && app->hud.info_event_timer == 0) ? app->hud.info_event : EVENT_NONE;
     const SoundscapeInput sound_in = {
@@ -396,6 +406,8 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         .in_match = in_match,
         .paused = paused,
         .hutunkeitto_step = hutunkeitto_step,
+        .hutunkeitto_decided = hutunkeitto_decided,
+        .champions_crowned = champions_crowned,
         .runner_advanced = in_match && !paused && app->hud.play_progress.runner_advanced_this_tick,
         .free_walk_awarded = in_match && !paused && app->hud.play_progress.free_walk_this_tick,
     };
@@ -560,8 +572,12 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         state_info->rules->scoreboard.teams[1].runs = 1;
         state_info->screen = SCREEN_GAME;
         state_info->change_screen = 1;
-        // Run the clean from-menu entry once, then give the real referee 3 outs so the genuine
-        // end-of-match pipeline (announcement, whistle, celebration return, Game Over) plays out.
+        // Run the clean from-menu entry once, skip the walk-out as a player would, then give the real referee
+        // 3 outs so the genuine end-of-match pipeline (announcement, whistle, voittorinki, Game Over) plays out.
+        update_game_screen(
+            &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
+        );
+        intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
         update_game_screen(
             &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
         );

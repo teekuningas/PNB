@@ -7,6 +7,7 @@
 #include "render.h"
 #include "resource_manager.h"
 #include "season.h"
+#include "stadium.h"
 #include "team_data.h"
 
 // The season match the user plays today: the setup its flow starts from.
@@ -32,7 +33,7 @@ ScreenResult update_season_menu(
 ScreenResult season_menu_back(SeasonMenuState* state);
 
 void draw_season_menu(
-    const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count,
+    const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
     const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 );
 

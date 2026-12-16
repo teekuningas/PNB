@@ -11,7 +11,9 @@ Vector3D reset_fielder_post_location(const FieldPositions* field_positions, int 
 Vector3D reset_batter_ready_location(const FieldPositions* field_positions);
 Vector3D reset_batter_ready_orientation(const FieldPositions* field_positions);
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset);
-Vector3D reset_bench_slot_location(Vector3D bench, int slot, int cols);
+// Each player's own spot in his team's dugout, the same for every route that leads there: resting as a bench
+// joker, swapping gloves at a side change, leaving at a break, and setting off onto the field.
+Vector3D reset_dugout_spot(const FieldPositions* field_positions, int player_id);
 void reset_compute_kaari_locations(
     unsigned int* rng_seed, const FieldPositions* field_positions, const int batter_order[ROSTER_SIZE],
     Vector3D out_locations[ROSTER_SIZE]
