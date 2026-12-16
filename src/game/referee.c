@@ -221,7 +221,7 @@ static void update_initialization_events(
 static void update_foul_play_logic(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* referee,
     HalfInningState* halfInningState, Scoreboard* scoreboard, const GameEvents* events,
-    BetweenPitchState* betweenPitchState, GameEventType* announcement
+    BetweenPitchState* betweenPitchState, RefereeCalls* calls
 )
 {
 
@@ -316,12 +316,14 @@ static void update_foul_play_logic(
             referee->foul_state = FOUL_STATE_DETECTED;
             referee->foul_timer = 0;
 
-            // Trigger global OUT_OF_BOUNDS event (or OUT if we struck out)
-            if (*announcement == EVENT_NONE) {
+            // The hit is illegal, and on the third strike it burns the batter; the screen shows what it costs.
+            calls->verdicts.illegal_hit = true;
+            calls->verdicts.burn = (referee->strikes_at_pitch_start == 2);
+            if (calls->announcement == EVENT_NONE) {
                 if (referee->strikes_at_pitch_start == 2) {
-                    *announcement = EVENT_OUT;
+                    calls->announcement = EVENT_OUT;
                 } else {
-                    *announcement = EVENT_OUT_OF_BOUNDS;
+                    calls->announcement = EVENT_OUT_OF_BOUNDS;
                 }
             }
         }
@@ -330,7 +332,7 @@ static void update_foul_play_logic(
 
 static void update_wounding_logic(
     const MatchSession* game, RefereeState* referee, const GameEvents* events,
-    const BetweenPitchState* betweenPitchState, GameEventType* announcement
+    const BetweenPitchState* betweenPitchState, RefereeCalls* calls
 )
 {
     const int bat_base = team_player_begin(game->batting_team);
@@ -413,6 +415,8 @@ static void update_wounding_logic(
         }
         // Timer expired - CONFIRM WOUNDING
         else if (referee->wounding_evaluation_timer > threshold) {
+            // The catch stands: a koppi, whether or not anybody was caught off his base.
+            calls->verdicts.catch_confirmed = true;
 
             // Apply wounding to marked players
             for (int slot = 0; slot < ROSTER_SIZE; slot++) {
@@ -423,7 +427,7 @@ static void update_wounding_logic(
                     // Normal wound: WOUND_MARKED -> WOUNDED (if at base) or WOUND_PENDING (if running)
                     if (referee->batting_players[slot].status == PLAYER_STATUS_WOUND_MARKED) {
                         // Trigger global event
-                        *announcement = EVENT_WOUNDED;
+                        calls->announcement = EVENT_WOUNDED;
                         referee->batting_players[slot].current_safety_base = BASE_NONE;
 
                         // Check if player is at a base or running
@@ -438,7 +442,7 @@ static void update_wounding_logic(
                     // Tuplahaava wound: WOUND_MARKED_DOUBLE -> WOUND_PENDING_DOUBLE (keep safety for now)
                     else if (referee->batting_players[slot].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
                         // Trigger global event
-                        *announcement = EVENT_WOUNDED;
+                        calls->announcement = EVENT_WOUNDED;
 
                         // Tuplahaava: Keep safety, set to PENDING_DOUBLE (resolved later)
                         referee->batting_players[slot].status = PLAYER_STATUS_WOUND_PENDING_DOUBLE;
@@ -603,17 +607,17 @@ static void update_safety_status(const MatchSession* game, RefereeState* referee
 // to a spurious 4th out (bug #6, seed 0xFD7261D4). This caps the count: record an out only while < 3. The
 // homerun contest (period >= 4) accumulates outs differently, so it is left uncapped. The caller still
 // sets the player's status OUT regardless — a would-be 4th out's status is harmless (the inning resets).
-static void
-record_out_capped(HalfInningState* halfInningState, const Scoreboard* scoreboard, GameEventType* announcement)
+static void record_out_capped(HalfInningState* halfInningState, const Scoreboard* scoreboard, RefereeCalls* calls)
 {
     if (scoreboard->period < 4 && halfInningState->outs >= 3) return;
     halfInningState->outs += 1;
-    *announcement = EVENT_OUT;
+    calls->announcement = EVENT_OUT;
+    calls->verdicts.burn = true;
 }
 
 static void update_force_outs(
     const MatchSession* game, const Scoreboard* scoreboard, RefereeState* referee, HalfInningState* halfInningState,
-    int ballAtBase, GameEventType* announcement
+    int ballAtBase, RefereeCalls* calls
 )
 {
 
@@ -673,7 +677,7 @@ static void update_force_outs(
                 )) {
 
                 referee->batting_players[i].status = PLAYER_STATUS_OUT;
-                record_out_capped(halfInningState, scoreboard, announcement); // §12(1): never a spurious 4th
+                record_out_capped(halfInningState, scoreboard, calls); // §12(1): never a spurious 4th
 
                 // Remove safety if they had it at this base
                 if (has_safety_at_current) {
@@ -705,7 +709,7 @@ static int ball_is_at_target_base(BaseID target, int ballAtBase)
 
 static void update_tuplahaava_logic(
     const MatchSession* game, const Scoreboard* scoreboard, RefereeState* referee, HalfInningState* halfInningState,
-    int ballAtBase, GameEventType* announcement
+    int ballAtBase, RefereeCalls* calls
 )
 {
 
@@ -733,7 +737,7 @@ static void update_tuplahaava_logic(
                 // Exception 2: Ball at NEXT base (including home for 3rd -> HOME_SCORED) -> OUT
                 if (ball_is_at_target_base(next, ballAtBase)) {
                     referee->batting_players[i].status = PLAYER_STATUS_OUT;
-                    record_out_capped(halfInningState, scoreboard, announcement); // §28: never a spurious 4th
+                    record_out_capped(halfInningState, scoreboard, calls); // §28: never a spurious 4th
                     referee->batting_players[i].current_safety_base = BASE_NONE; // Clear source safety
                 }
                 // Exception 1: Ball at SOURCE base -> Lose Safety, become WOUNDED
@@ -766,7 +770,7 @@ static void update_tuplahaava_logic(
                 // Ball at NEXT base -> OUT
                 if (ball_is_at_target_base(next, ballAtBase)) {
                     referee->batting_players[i].status = PLAYER_STATUS_OUT;
-                    record_out_capped(halfInningState, scoreboard, announcement); // §12(1): never a spurious 4th
+                    record_out_capped(halfInningState, scoreboard, calls); // §12(1): never a spurious 4th
                     referee->batting_players[i].current_safety_base = BASE_NONE;
                 }
             } else if (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
@@ -786,12 +790,12 @@ static void update_tuplahaava_logic(
 // awarded it and deliberately stays at the call site: which player flag it sets (`has_scored` removes the
 // player; `run_of_honor_scored` leaves them on third unless displaced under §42). Folding those in would
 // need a mode flag per rule — four rules wearing one name.
-static void award_run(Scoreboard* scoreboard, HalfInningState* halfInningState, GameEventType* announcement)
+static void award_run(Scoreboard* scoreboard, HalfInningState* halfInningState, RefereeCalls* calls)
 {
     const int battingTeamIndex = get_batting_team_index(scoreboard);
     scoreboard->teams[battingTeamIndex].runs += 1;
     halfInningState->runs_in_inning += 1;
-    *announcement = EVENT_RUN_SCORED;
+    calls->announcement = EVENT_RUN_SCORED;
 
     // §12: "kahden saadun juoksun ja kunkin kahden lisäjuoksun jälkeen" — every EVEN-numbered run of
     // the half-inning re-designates the last batter, and the official interpretation says exactly
@@ -826,7 +830,7 @@ static void end_period_if_decided(HalfInningState* halfInningState, const Scoreb
 
 static void update_runs(
     const MatchSession* game, RefereeState* referee, HalfInningState* halfInningState,
-    BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, GameEventType* announcement
+    BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, RefereeCalls* calls
 )
 {
 
@@ -893,11 +897,11 @@ static void update_runs(
                     // right after this stage) or already scored, preventing same-tick double-counts.
                     if (regularRun && !referee->batting_players[i].has_scored &&
                         !referee->batting_players[i].has_pending_run) {
-                        award_run(scoreboard, halfInningState, announcement);
+                        award_run(scoreboard, halfInningState, calls);
 
                         referee->batting_players[i].has_scored = 1;
                     } else if (runOfHonor && !referee->batting_players[i].has_pending_run_of_honor) {
-                        award_run(scoreboard, halfInningState, announcement);
+                        award_run(scoreboard, halfInningState, calls);
 
                         referee->batting_players[i].run_of_honor_scored = 1;
                         if (scoreboard->period >= 4) {
@@ -943,7 +947,7 @@ static void strip_home_safety_on_strike_three(RefereeState* referee, const HalfI
 
 static void update_pitch_resolution(
     const MatchSession* game, const RefereeState* referee, HalfInningState* halfInningState,
-    BetweenPitchState* betweenPitchState, const GameEvents* events, GameEventType* announcement
+    BetweenPitchState* betweenPitchState, const GameEvents* events, RefereeCalls* calls
 )
 {
     // Check if a pitch has physically concluded (hit ground) while still logically active
@@ -956,10 +960,10 @@ static void update_pitch_resolution(
             if (!play_has_ended(referee)) {
                 if (result == PITCH_RESULT_STRIKE) {
                     halfInningState->strikes += 1;
-                    *announcement = EVENT_STRIKE;
+                    calls->announcement = EVENT_STRIKE;
                 } else if (result == PITCH_RESULT_BALL) {
                     halfInningState->balls += 1;
-                    *announcement = EVENT_BALL;
+                    calls->announcement = EVENT_BALL;
                 }
             }
 
@@ -975,8 +979,7 @@ static void update_pitch_resolution(
 // 2 runs (runner and batter) with no free-walk offer, and the pair ends.
 static int update_contest_three_wrong_pitches(
     const MatchSession* game, RefereeState* referee, HalfInningState* halfInningState,
-    const BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, const GameEvents* events,
-    GameEventType* announcement
+    const BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, const GameEvents* events, RefereeCalls* calls
 )
 {
     if (scoreboard->period < 4 || play_has_ended(referee)) return 0;
@@ -1005,7 +1008,7 @@ static int update_contest_three_wrong_pitches(
         referee->batting_players[runnerIndex].base_at_pitch_start = BASE_HOME_SCORED;
         referee->batting_players[runnerIndex].current_safety_base = BASE_HOME_SCORED;
         referee->batting_players[runnerIndex].has_scored = 1;
-        award_run(scoreboard, halfInningState, announcement);
+        award_run(scoreboard, halfInningState, calls);
     }
 
     if (batterIndex != -1 && !referee->batting_players[batterIndex].has_scored &&
@@ -1013,10 +1016,10 @@ static int update_contest_three_wrong_pitches(
         referee->batting_players[batterIndex].base_at_pitch_start = BASE_HOME_SCORED;
         referee->batting_players[batterIndex].current_safety_base = BASE_HOME_SCORED;
         referee->batting_players[batterIndex].has_scored = 1;
-        award_run(scoreboard, halfInningState, announcement);
+        award_run(scoreboard, halfInningState, calls);
     }
 
-    *announcement = EVENT_TWO_RUNS_SCORED;
+    calls->announcement = EVENT_TWO_RUNS_SCORED;
     end_period_if_decided(halfInningState, scoreboard);
     halfInningState->balls = 0;
     return 1;
@@ -1024,7 +1027,7 @@ static int update_contest_three_wrong_pitches(
 
 static int update_free_walk_resolution(
     RefereeState* referee, HalfInningState* halfInningState, Scoreboard* scoreboard,
-    const FreeWalkEntitlement* freeWalk, const GameEvents* events, GameEventType* announcement
+    const FreeWalkEntitlement* freeWalk, const GameEvents* events, RefereeCalls* calls
 )
 {
     // No free walk processing once end-of-inning or contest pair end has been decided
@@ -1049,7 +1052,7 @@ static int update_free_walk_resolution(
             referee->batting_players[i].current_safety_base = BASE_HOME_SCORED;
             referee->batting_players[i].has_scored = 1;
 
-            award_run(scoreboard, halfInningState, announcement);
+            award_run(scoreboard, halfInningState, calls);
             end_period_if_decided(halfInningState, scoreboard);
             contest_pair_resolved = 1;
             halfInningState->balls = 0;
@@ -1077,7 +1080,7 @@ static int update_free_walk_resolution(
                 referee->batting_players[i].has_scored = 1;
 
                 // Add run
-                award_run(scoreboard, halfInningState, announcement);
+                award_run(scoreboard, halfInningState, calls);
 
                 end_period_if_decided(halfInningState, scoreboard);
             }
@@ -1091,7 +1094,7 @@ static int update_free_walk_resolution(
 
 static void resolve_pending_runs(
     RefereeState* referee, HalfInningState* halfInningState, BetweenPitchState* betweenPitchState,
-    Scoreboard* scoreboard, GameEventType* announcement
+    Scoreboard* scoreboard, RefereeCalls* calls
 )
 {
     // No run resolution once end-of-inning or contest pair end has been decided
@@ -1114,7 +1117,7 @@ static void resolve_pending_runs(
                 if (referee->batting_players[i].has_pending_run) {
                     if (!referee->batting_players[i].has_scored) {
                         // Award Regular Run
-                        award_run(scoreboard, halfInningState, announcement);
+                        award_run(scoreboard, halfInningState, calls);
                         referee->batting_players[i].has_scored = 1;
                     }
                     referee->batting_players[i].has_pending_run = 0;
@@ -1122,7 +1125,7 @@ static void resolve_pending_runs(
                 if (referee->batting_players[i].has_pending_run_of_honor) {
                     if (!referee->batting_players[i].run_of_honor_scored) {
                         // Award Run of Honor
-                        award_run(scoreboard, halfInningState, announcement);
+                        award_run(scoreboard, halfInningState, calls);
                         referee->batting_players[i].run_of_honor_scored = 1;
                         // §8 (Kotiutuskilpailu): no tuplajuoksu — batter leaves 3rd immediately.
                         // §42 (normal play): if an overtaken runner already displaced this batter off 3rd while the
@@ -1154,7 +1157,7 @@ static void resolve_pending_runs(
                 if (referee->batting_players[i].status < PLAYER_STATUS_WOUND_MARKED &&
                     !referee->batting_players[i].has_scored) {
                     // Award Regular Run
-                    award_run(scoreboard, halfInningState, announcement);
+                    award_run(scoreboard, halfInningState, calls);
 
                     referee->batting_players[i].has_scored = 1;
                 }
@@ -1512,14 +1515,14 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
 void update_referee(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* refereeState,
     HalfInningState* halfInningState, BetweenPitchState* betweenPitchState, Scoreboard* scoreboard,
-    HomeRunContestState* homeRunContestState, GameEventType* announcement
+    HomeRunContestState* homeRunContestState, RefereeCalls* calls
 )
 {
-    // What the referee announces — OUT, STRIKE, RUN — is an output of this tick, like a sound, and never
-    // World state: nothing that decides the game may depend on whether somebody displayed it. It starts
-    // every tick empty, so "nothing announced yet" means "this tick", which is what the foul-play
-    // announcement asks before it speaks.
-    *announcement = EVENT_NONE;
+    // What the referee pronounces — OUT, STRIKE, RUN, and the verdicts it whistles — is an output of this tick,
+    // like a sound, and never World state: nothing that decides the game may depend on whether somebody displayed
+    // or heard it. It starts every tick empty, so "nothing announced yet" means "this tick", which is what the
+    // foul-play announcement asks before it speaks.
+    *calls = (RefereeCalls){0};
 
     // 0. Initialization Events (Milestone 17)
     update_initialization_events(game, refereeState, &game->events, betweenPitchState, halfInningState, scoreboard);
@@ -1536,7 +1539,7 @@ void update_referee(
 
     // 2. Foul Play & Wounding Logic (Milestone 17)
     update_foul_play_logic(
-        game, fieldPositions, refereeState, halfInningState, scoreboard, &game->events, betweenPitchState, announcement
+        game, fieldPositions, refereeState, halfInningState, scoreboard, &game->events, betweenPitchState, calls
     );
 
     // If foul play reset is triggered, the physical world is out of sync with legal state.
@@ -1548,28 +1551,28 @@ void update_referee(
             betweenPitchState->has_ball_hit_ground = 1;
         }
 
-        update_wounding_logic(game, refereeState, &game->events, betweenPitchState, announcement);
+        update_wounding_logic(game, refereeState, &game->events, betweenPitchState, calls);
 
         // 3. Safety Pipeline
         update_safety_status(game, refereeState);
-        update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, announcement);
-        update_tuplahaava_logic(game, scoreboard, refereeState, halfInningState, ballAtBase, announcement);
-        update_runs(game, refereeState, halfInningState, betweenPitchState, scoreboard, announcement);
+        update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
+        update_tuplahaava_logic(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
+        update_runs(game, refereeState, halfInningState, betweenPitchState, scoreboard, calls);
 
         // 3.5 Resolve Pending Runs (Milestone 17)
-        resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, announcement);
+        resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, calls);
 
         // 4. Strikes & wrong-pitch resolutions (§8, §18(1), §23, §26, §28)
         update_strikes(refereeState, halfInningState, &game->events);
-        update_pitch_resolution(game, refereeState, halfInningState, betweenPitchState, &game->events, announcement);
+        update_pitch_resolution(game, refereeState, halfInningState, betweenPitchState, &game->events, calls);
         strip_home_safety_on_strike_three(refereeState, halfInningState);
         if (update_contest_three_wrong_pitches(
-                game, refereeState, halfInningState, betweenPitchState, scoreboard, &game->events, announcement
+                game, refereeState, halfInningState, betweenPitchState, scoreboard, &game->events, calls
             )) {
             contest_walk_ended_pair = 1;
         }
         if (update_free_walk_resolution(
-                refereeState, halfInningState, scoreboard, &game->free_walk, &game->events, announcement
+                refereeState, halfInningState, scoreboard, &game->free_walk, &game->events, calls
             )) {
             contest_walk_ended_pair = 1;
         }
@@ -1745,9 +1748,9 @@ void update_referee(
                 // Milestone 18: Referee applies rule logic immediately at DETECTED
                 homeRunContestState->pair_index++;
 
-                if (refereeState->end_of_inning_state == END_INNING_STATE_NONE && *announcement != EVENT_RUN_SCORED &&
-                    *announcement != EVENT_TWO_RUNS_SCORED) {
-                    *announcement = EVENT_NEXT_PAIR;
+                if (refereeState->end_of_inning_state == END_INNING_STATE_NONE &&
+                    calls->announcement != EVENT_RUN_SCORED && calls->announcement != EVENT_TWO_RUNS_SCORED) {
+                    calls->announcement = EVENT_NEXT_PAIR;
                 }
             }
         } else if (currentState == HR_PAIR_STATE_DETECTED) {
@@ -1775,12 +1778,15 @@ void update_referee(
         if (wants_inning_end) {
             refereeState->end_of_inning_state = END_INNING_STATE_DETECTED;
             refereeState->end_of_inning_timer = 0;
-            const int run_announced = (*announcement == EVENT_RUN_SCORED || *announcement == EVENT_TWO_RUNS_SCORED);
+            const int run_announced =
+                (calls->announcement == EVENT_RUN_SCORED || calls->announcement == EVENT_TWO_RUNS_SCORED);
             const int match_over = referee_predict_period_transition(scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER;
+            calls->verdicts.half_inning_over = true;
+            calls->verdicts.match_over = match_over;
             if (run_announced && halfInningState->end_period == 1) {
-                *announcement = EVENT_DECISIVE_RUN;
+                calls->announcement = EVENT_DECISIVE_RUN;
             } else if (!run_announced) {
-                *announcement = match_over ? EVENT_MATCH_ENDING : EVENT_INNING_ENDING;
+                calls->announcement = match_over ? EVENT_MATCH_ENDING : EVENT_INNING_ENDING;
             }
         }
     } else if (endState == END_INNING_STATE_DETECTED) {

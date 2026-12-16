@@ -4,8 +4,8 @@
 /*
  * Pure client-side matchday soundscape decision layer.
  *
- * Calm summer stillness is the canvas. Derives crisp physical play effects, Finnish referee
- * pea-whistles, and natural recorded crowd applause reactions strictly from TickFacts,
+ * Calm summer stillness is the canvas. Derives crisp physical play effects, the referee's §48
+ * whistle signals, and natural recorded crowd applause reactions strictly from TickFacts,
  * referee announcements, and const World state. Writes nothing to World, includes no audio
  * backend, and is tested headlessly.
  */
@@ -23,12 +23,18 @@ typedef enum {
     SOUND_CLIP_SAND_BOUNCE = 2, // dry terracotta-sand ball thud
     SOUND_CLIP_BOARD_KNOCK = 3, // hollow wooden stadium kickboard knock
     SOUND_CLIP_LAKE_SPLASH = 4, // calm Finnish lake plunge + spray
-    SOUND_CLIP_WHISTLE_SHORT = 5, // referee pea-whistle single pip (out / foul)
-    SOUND_CLIP_WHISTLE_LONG = 6, // referee pea-whistle double cadence (half-inning / match end)
-    SOUND_CLIP_APPLAUSE = 7, // full real crowd cheering & applause (runs, kunnari, decisive run)
-    SOUND_CLIP_APPLAUSE_SHORT = 8, // brief polite real crowd applause (half-inning end, outs)
-    SOUND_CLIP_HUTUNKEITTO_CLACK = 9, // wooden bat-grip tap during hutunkeitto
-    SOUND_CLIP_COUNT = 10,
+    SOUND_CLIP_APPLAUSE = 5, // full real crowd cheering & applause (runs, kunnari, decisive run)
+    SOUND_CLIP_APPLAUSE_SHORT = 6, // brief polite real crowd applause (half-inning end, outs)
+    SOUND_CLIP_HUTUNKEITTO_CLACK = 7, // wooden bat-grip tap during hutunkeitto
+    // The referee's pea whistle, one clip a §48 signal, kept together from PLAY_BEGINS to MATCH_OVER: the backend
+    // knows a whistle by that range.
+    SOUND_CLIP_WHISTLE_PLAY_BEGINS = 8, // peli alkaa: —
+    SOUND_CLIP_WHISTLE_CATCH = 9, // koppi: ·······
+    SOUND_CLIP_WHISTLE_BURN = 10, // palo: – –
+    SOUND_CLIP_WHISTLE_ILLEGAL_HIT = 11, // laiton lyönti: ·— ·— ·—
+    SOUND_CLIP_WHISTLE_SIDE_CHANGE = 12, // vuoronvaihto: — ·····
+    SOUND_CLIP_WHISTLE_MATCH_OVER = 13, // peli päättyy: — — —
+    SOUND_CLIP_COUNT = 14,
 } SoundClipKind;
 
 typedef struct {

@@ -63,6 +63,31 @@ static float ball_speed(const MatchSession* match)
     return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
 }
 
+// §48: the referee's whistle. One referee blows one signal a tick, and when a tick reaches several verdicts it is the
+// one that says the most: an end says everything before it (the third palo is whistled as the side change), and
+// otherwise the play is told in its own order — the hit judged, the catch, a burn — so a third-strike laiton is
+// whistled as the laiton it is. A run, a pair change, a strike or a ball is never whistled.
+static bool whistle_signal(const TickFacts* facts, SoundClipKind* signal)
+{
+    const RefereeVerdicts* v = &facts->verdicts;
+    if (v->match_over) {
+        *signal = SOUND_CLIP_WHISTLE_MATCH_OVER;
+    } else if (v->half_inning_over) {
+        *signal = SOUND_CLIP_WHISTLE_SIDE_CHANGE;
+    } else if (v->illegal_hit) {
+        *signal = SOUND_CLIP_WHISTLE_ILLEGAL_HIT;
+    } else if (v->catch_confirmed) {
+        *signal = SOUND_CLIP_WHISTLE_CATCH;
+    } else if (v->burn) {
+        *signal = SOUND_CLIP_WHISTLE_BURN;
+    } else if (facts->field_entered) {
+        *signal = SOUND_CLIP_WHISTLE_PLAY_BEGINS;
+    } else {
+        return false;
+    }
+    return true;
+}
+
 SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* input)
 {
     SoundscapeFrame frame = {0};
@@ -122,23 +147,26 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         if (input->facts->ball_splashed_lake) {
             push_trigger(&frame, SOUND_CLIP_LAKE_SPLASH, 0.74f, jitter_pitch(state, 0.03f));
         }
+
+        // 2. The referee's whistle, from the verdicts the tick reached.
+        SoundClipKind signal;
+        if (whistle_signal(input->facts, &signal)) {
+            push_trigger(&frame, signal, 0.44f, jitter_pitch(state, 0.01f));
+        }
     }
 
-    // 2. Referee pea-whistle (*pilli*) and real recorded crowd applause:
-    //    runs get the longer full cheer; outs, haava, inning ends, vapaataival, and safe base advances
-    //    get brief polite applause (throttled so simultaneous base advances don't stutter).
+    // 3. Real recorded crowd applause: runs get the longer full cheer; outs, haava, inning ends, vapaataival, and safe
+    //    base advances get brief polite applause (throttled so simultaneous base advances don't stutter).
     bool cheered_this_tick = false;
     switch (input->announcement) {
     case EVENT_DECISIVE_RUN:
     case EVENT_MATCH_ENDING:
-        push_trigger(&frame, SOUND_CLIP_WHISTLE_LONG, 0.46f, 1.0f);
         push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, 1.02f * jitter_pitch(state, 0.02f));
         state->crowd_ringing = true;
         state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
         cheered_this_tick = true;
         break;
     case EVENT_INNING_ENDING:
-        push_trigger(&frame, SOUND_CLIP_WHISTLE_LONG, 0.46f, 1.0f);
         push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.54f, jitter_pitch(state, 0.025f));
         state->crowd_ringing = true;
         state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
@@ -157,7 +185,6 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         cheered_this_tick = true;
         break;
     case EVENT_OUT:
-        push_trigger(&frame, SOUND_CLIP_WHISTLE_SHORT, 0.38f, jitter_pitch(state, 0.02f));
         push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.38f, jitter_pitch(state, 0.03f));
         state->crowd_ringing = true;
         state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
@@ -168,9 +195,6 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         state->crowd_ringing = true;
         state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
         cheered_this_tick = true;
-        break;
-    case EVENT_OUT_OF_BOUNDS:
-        push_trigger(&frame, SOUND_CLIP_WHISTLE_SHORT, 0.38f, jitter_pitch(state, 0.02f));
         break;
     default:
         break;

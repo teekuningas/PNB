@@ -12,6 +12,7 @@ int test_camera_glides_seamlessly_across_a_walked_return(void);
 int test_camera_director_story_rigs_have_clear_sightlines(void);
 int test_camera_director_never_cuts_during_live_play_or_fouls(void);
 int test_camera_director_side_change_and_match_end_choreography(void);
+int test_soundscape_whistles_one_section_48_signal_a_tick(void);
 int test_soundscape_play_effects_whistles_and_pause_muting(void);
 int test_soundscape_crowd_applause_tiers_and_calm_stillness(void);
 int test_player_view_preserves_phase_and_restart_boundaries(void);
@@ -211,6 +212,7 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void);
 int test_pitch_refused_during_foul_and_end_of_inning_grace_windows(void);
 int test_gate_refusals_surface_through_tick_outputs(void);
 int test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly(void);
+int test_a_koppi_that_wounds_nobody_is_still_whistled(void);
 
 // Client/App: menu state-machine transitions & state-validator liveness
 int test_period_summary_menu_transitions(void);

@@ -153,35 +153,93 @@ def synth_lake_splash() -> list[float]:
     return finalize(out, 0.002, 0.040, 0.85)
 
 
-def synth_whistle(is_long: bool) -> list[float]:
-    """Authentic warm Finnish referee pea-whistle (pilli)."""
-    dur = 0.50 if is_long else 0.185
+# The pelituomari's signals (§48), as the rulebook writes them: `·` short, `–` half-long, `—` long, and a space a
+# breath between groups. "Joukkueet kiilaan" (— — —) is not here: the game has no line-up.
+WHISTLE_SIGNALS = {
+    "whistle_play_begins.wav": "—",  # Peli alkaa tai keskeytyy
+    "whistle_illegal_hit.wav": "·— ·— ·—",  # Laiton lyönti
+    "whistle_catch.wav": "·······",  # Koppi
+    "whistle_burn.wav": "– –",  # Palo
+    "whistle_side_change.wav": "— ·····",  # Vuoronvaihto
+    "whistle_match_over.wav": "— — —",  # Peli päättyy
+}
+
+# How long each mark sounds, and the breaths between them. The rulebook gives the marks, not their lengths: these
+# are ours. A long is the reference recording's own blast; a run of shorts is a brisk tongued trill.
+WHISTLE_TONE_S = {"·": 0.075, "–": 0.26, "—": 0.50}
+WHISTLE_GAP_S = 0.055  # between marks of one group
+WHISTLE_BREATH_S = 0.20  # between groups
+
+# The voice, measured from a CC0 recording of a referee's pea whistle: a ~2820 Hz tone that holds ~8% flat for its
+# first ~35 ms and then steps up into pitch, its pea rattling it mostly in pitch (±100 Hz rms at ~69 Hz) and only a
+# little in loudness, with a second harmonic 22 dB and a third 29 dB below it, over a faint airy breath. Dry: our
+# ground is open air, not the recording's gymnasium.
+WHISTLE_F0 = 2810.0
+WHISTLE_RATTLE_HZ = 69.0
+WHISTLE_RATTLE_DEV = 150.0
+WHISTLE_RATTLE_AM = 0.13
+WHISTLE_ONSET_DIP = 0.085
+WHISTLE_ONSET_HOLD_S = 0.035
+WHISTLE_ONSET_STEP_S = 0.015
+WHISTLE_H2 = 0.13
+WHISTLE_H3 = 0.072
+
+
+def whistle_marks(notation: str) -> list[tuple[str, float]]:
+    """The marks of a signal in order, each with the silence that follows it."""
+    marks: list[tuple[str, float]] = []
+    for group in notation.split(" "):
+        for mark in group:
+            marks.append((mark, WHISTLE_GAP_S))
+        marks[-1] = (marks[-1][0], WHISTLE_BREATH_S)
+    marks[-1] = (marks[-1][0], 0.0)
+    return marks
+
+
+def synth_whistle_blast(dur: float, rng: random.Random) -> list[float]:
+    """One blast of the pea whistle: no two quite alike, as no two breaths are."""
+    dur *= rng.uniform(0.94, 1.06)
     n = int(dur * SR)
-    rng = random.Random(0x9111E002 if is_long else 0x9111E001)
+    attack = min(0.060, dur * 0.25)
+    release = min(0.070, dur * 0.30)
+    pressure = rng.uniform(0.992, 1.008)
+    level = rng.uniform(0.89, 1.0)
+    rattle_rate = WHISTLE_RATTLE_HZ * rng.uniform(0.95, 1.05)
+    hold = min(WHISTLE_ONSET_HOLD_S, dur * 0.25)
     breath_f = Svf()
+    air_f = Svf()
     out = [0.0] * n
-    phase = 0.0
-    f0 = 2660.0
+    phase = rng.uniform(0.0, TAU)
+    rattle_phase = rng.uniform(0.0, TAU)
     for i in range(n):
         t = i / SR
-        if not is_long:
-            env = max(0.0, min(min(1.0, t / 0.014), min(1.0, (dur - t) / 0.032)))
-        elif t < 0.125:
-            env = max(0.0, min(min(1.0, t / 0.012), min(1.0, (0.125 - t) / 0.022)))
-        elif t < 0.185:
-            env = 0.0
-        else:
-            tl = t - 0.185
-            dl = dur - 0.185
-            env = max(0.0, min(min(1.0, tl / 0.014), min(1.0, (dl - tl) / 0.045)))
-        trill_lfo = math.sin(TAU * 30.0 * t)
-        am = 0.74 + 0.26 * trill_lfo
-        freq = f0 + 34.0 * trill_lfo
+        env = min(1.0, t / attack, (dur - t) / release)
+        env = env * env * (3.0 - 2.0 * env)
+        # The pea is irregular: its rate wanders a little from cycle to cycle.
+        rattle_phase += TAU * rattle_rate * (1.0 + 0.04 * math.sin(TAU * 3.1 * t + rattle_phase * 0.01)) / SR
+        rattle = math.sin(rattle_phase)
+        # The pea catches a moment after the breath begins, and the pitch steps up as it does.
+        catch = min(1.0, max(0.0, (t - hold) / WHISTLE_ONSET_STEP_S))
+        onset = 1.0 - WHISTLE_ONSET_DIP * (1.0 - catch * catch * (3.0 - 2.0 * catch))
+        sag = 1.0 - 0.02 * max(0.0, 1.0 - (dur - t) / release)
+        freq = WHISTLE_F0 * pressure * onset * sag + WHISTLE_RATTLE_DEV * rattle
         phase += TAU * freq / SR
-        tone = (math.sin(phase) * 0.44 + math.sin(2.0 * phase) * 0.05) * am
-        _, bp, _ = breath_f.step(rng.uniform(-1.0, 1.0), 2700.0, 2.6)
-        out[i] = (tone + bp * 0.08) * env
-    return finalize(out, 0.002, 0.012, 0.78)
+        tone = math.sin(phase) + WHISTLE_H2 * math.sin(2.0 * phase) + WHISTLE_H3 * math.sin(3.0 * phase)
+        tone *= 1.0 + WHISTLE_RATTLE_AM * rattle
+        _, bp, _ = breath_f.step(rng.uniform(-1.0, 1.0), WHISTLE_F0, 2.2)
+        _, _, air = air_f.step(rng.uniform(-1.0, 1.0), 5200.0, 0.7)
+        out[i] = (tone * 0.42 + bp * 0.012 + air * 0.010) * env * level
+    return out
+
+
+def synth_whistle_signal(notation: str, seed: int) -> list[float]:
+    """A §48 signal, blown mark by mark."""
+    rng = random.Random(seed)
+    out: list[float] = []
+    for mark, silence in whistle_marks(notation):
+        out.extend(synth_whistle_blast(WHISTLE_TONE_S[mark], rng))
+        out.extend([0.0] * int(silence * rng.uniform(0.92, 1.08) * SR))
+    return finalize(out, 0.001, 0.004, 0.80)
 
 
 def synth_hutunkeitto_clack() -> list[float]:
@@ -204,8 +262,10 @@ def main() -> None:
         "sand_bounce.wav": synth_sand_bounce(),
         "board_knock.wav": synth_board_knock(),
         "lake_splash.wav": synth_lake_splash(),
-        "whistle_short.wav": synth_whistle(False),
-        "whistle_long.wav": synth_whistle(True),
+        **{
+            name: synth_whistle_signal(notation, 0x9111E000 + i)
+            for i, (name, notation) in enumerate(WHISTLE_SIGNALS.items())
+        },
         "hutunkeitto_clack.wav": synth_hutunkeitto_clack(),
     }
     for name, samples in clips.items():

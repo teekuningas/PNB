@@ -13,6 +13,17 @@
 #include "test_helpers.h"
 #include "world.h"
 
+// Step the play frame by frame and count the frames on which the referee confirmed a koppi: its whistle.
+static int frames_whistling_koppi(ScenarioContext* ctx, int frames)
+{
+    int whistled = 0;
+    for (int f = 0; f < frames; f++) {
+        simulate_frames(ctx, 1);
+        whistled += ctx->state->tick_facts.verdicts.catch_confirmed ? 1 : 0;
+    }
+    return whistled;
+}
+
 // 1. Bat contact clears the pitcher's released_by and arms the physical catch-reaction delay.
 int test_batted_ball_clears_released_by_and_arms_catch_delay(void)
 {
@@ -272,8 +283,10 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
         ASSERT_EQ(0, m->ball.dropped_in_flight, "thrown ball must have dropped_in_flight == 0");
 
         int bounced = 0;
+        int koppi_whistles = 0;
         for (int f = 0; f < 30; f++) {
             simulate_frames(ctx, 1);
+            koppi_whistles += ctx->state->tick_facts.verdicts.catch_confirmed ? 1 : 0;
             if (m->ball.flight_has_hit_ground == 1) {
                 bounced = 1;
                 ASSERT_EQ(0, m->ball.hit_ground_to_unwound, "§30: bounced throw must NOT set hit_ground_to_unwound");
@@ -283,6 +296,7 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
         ASSERT_EQ(
             1, r->referee.wounding_evaluation_finished, "§30: clean koppi confirms at 0.5 s despite bounced throw"
         );
+        ASSERT_EQ(1, koppi_whistles, "§48: the koppi that stands is whistled, once");
         ASSERT(
             r->referee.batting_players[0].status >= PLAYER_STATUS_WOUND_PENDING,
             "runner remains wounded (never un-wounded by a bounced throw)"
@@ -319,23 +333,25 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
         ASSERT_EQ(1, r->referee.wounding_evaluation_active, "setup: evaluation active");
 
         // Wait 19 frames (tick 20 < 25 = 0.5 s window), then declare INTENT_DROP_BALL.
-        simulate_frames(ctx, 19);
+        int koppi_whistles = frames_whistling_koppi(ctx, 19);
         ASSERT_EQ(1, r->referee.wounding_evaluation_active, "evaluation still open at tick 20 (< 0.5 s)");
         intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_DROP_BALL});
-        simulate_frames(ctx, 1);
+        koppi_whistles += frames_whistling_koppi(ctx, 1);
         ASSERT_EQ(-1, m->ball.holder, "drop released the ball");
         ASSERT_EQ(1, m->ball.dropped_in_flight, "dropped ball sets dropped_in_flight == 1");
 
         // Let the dropped ball fall ~36 ticks to the ground; drop fall margin keeps evaluation alive until impact.
         int unwound = 0;
         for (int f = 0; f < 50; f++) {
-            simulate_frames(ctx, 1);
+            koppi_whistles += frames_whistling_koppi(ctx, 1);
             if (r->referee.wounding_evaluation_active == 0 && r->referee.wounding_evaluation_finished == 0) {
                 unwound = 1;
                 break;
             }
         }
         ASSERT_EQ(1, unwound, "§30: tactical drop initiated within 0.5 s must cancel koppi when it hits ground");
+        koppi_whistles += frames_whistling_koppi(ctx, 50);
+        ASSERT_EQ(0, koppi_whistles, "§48: a catch dropped in time is no koppi, and is never whistled as one");
         ASSERT_EQ(
             PLAYER_STATUS_ACTIVE, (int)r->referee.batting_players[0].status,
             "runner returns to ACTIVE after legal tactical drop"
@@ -371,7 +387,8 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
         simulate_frames(ctx, 1);
 
         // Hold for 25 more ticks (total 26 > 25 = 0.5 s): koppi must already be confirmed!
-        simulate_frames(ctx, 25);
+        const int koppi_whistles = frames_whistling_koppi(ctx, 25);
+        ASSERT_EQ(1, koppi_whistles, "§48: the koppi is whistled on the tick it stands, once");
         ASSERT_EQ(0, r->referee.wounding_evaluation_active, "§30: 0.5 s window closed");
         ASSERT_EQ(1, r->referee.wounding_evaluation_finished, "§30: koppi confirmed at 0.5 s");
         ASSERT(
@@ -382,6 +399,42 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+// §48: the referee whistles every koppi, not only one that wounds somebody. With nobody off his base the catch
+// wounds nobody, so the screen announces nothing; the koppi stands all the same, and is whistled once, as it stands.
+int test_a_koppi_that_wounds_nobody_is_still_whistled(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+
+    setup_batter_at_home(ctx, 0);
+    move_pitcher_away(ctx);
+    int fielder = 16;
+    Vector3D outfield = {0.0f, BALL_HEIGHT_WITH_PLAYER, -55.0f};
+    m->players[fielder].body.location = outfield;
+    m->players[fielder].body.home_location = outfield;
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    m->ball.holder = fielder;
+    m->ball.location = outfield;
+    m->events.catch_made = 1;
+    int koppi_whistles = 0;
+    int wounded_announced = 0;
+    for (int f = 0; f < 60; f++) {
+        simulate_frames(ctx, 1);
+        koppi_whistles += ctx->state->tick_facts.verdicts.catch_confirmed ? 1 : 0;
+        wounded_announced += (ctx->state->announcement == EVENT_WOUNDED) ? 1 : 0;
+    }
+    ASSERT_EQ(1, r->referee.wounding_evaluation_finished, "setup: the koppi stands");
+    ASSERT_EQ(0, wounded_announced, "setup: nobody was wounded, so the screen announced nothing");
+    ASSERT_EQ(1, koppi_whistles, "§48: the koppi is whistled all the same, once");
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }
 

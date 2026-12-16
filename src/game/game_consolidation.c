@@ -425,6 +425,7 @@ static int check_field_entrance(
     reset_for_new_half_inning(match, field_positions, team_data, rules);
     output->world_reset = 1;
     output->return_completed_smoothly = smooth;
+    output->field_entered = 1;
     return 1;
 }
 

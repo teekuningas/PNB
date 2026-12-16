@@ -69,15 +69,19 @@ void engine_tick(
     collect_player_facts(match, facts.simulated_players);
 
     // 5. ADJUDICATE — the referee, the sole legal authority, reads the physical world const.
+    RefereeCalls calls;
     update_referee(
         match, field_positions, &rules->referee, &rules->half_inning, &rules->between_pitch, &rules->scoreboard,
-        &rules->homerun_contest, &outputs->announcement
+        &rules->homerun_contest, &calls
     );
+    outputs->announcement = calls.announcement;
+    facts.verdicts = calls.verdicts;
 
     // 6. ENFORCE — legal decisions made physical, flow offers, and reset recipes.
     consolidation_update(match, field_positions, team_data, game_conclusion, rules, &outputs->consolidation);
     facts.world_reset = outputs->consolidation.world_reset;
     facts.return_completed_smoothly = outputs->consolidation.return_completed_smoothly;
+    facts.field_entered = outputs->consolidation.field_entered;
     collect_player_facts(match, facts.enforced_players);
     outputs->facts = facts;
 

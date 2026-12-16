@@ -20,11 +20,15 @@ static const char* const CLIP_PATHS[SOUND_CLIP_COUNT] = {
     [SOUND_CLIP_SAND_BOUNCE] = "data/sounds/sand_bounce.wav",
     [SOUND_CLIP_BOARD_KNOCK] = "data/sounds/board_knock.wav",
     [SOUND_CLIP_LAKE_SPLASH] = "data/sounds/lake_splash.wav",
-    [SOUND_CLIP_WHISTLE_SHORT] = "data/sounds/whistle_short.wav",
-    [SOUND_CLIP_WHISTLE_LONG] = "data/sounds/whistle_long.wav",
     [SOUND_CLIP_APPLAUSE] = "data/sounds/applause.flac",
     [SOUND_CLIP_APPLAUSE_SHORT] = "data/sounds/applause_short.flac",
     [SOUND_CLIP_HUTUNKEITTO_CLACK] = "data/sounds/hutunkeitto_clack.wav",
+    [SOUND_CLIP_WHISTLE_PLAY_BEGINS] = "data/sounds/whistle_play_begins.wav",
+    [SOUND_CLIP_WHISTLE_CATCH] = "data/sounds/whistle_catch.wav",
+    [SOUND_CLIP_WHISTLE_BURN] = "data/sounds/whistle_burn.wav",
+    [SOUND_CLIP_WHISTLE_ILLEGAL_HIT] = "data/sounds/whistle_illegal_hit.wav",
+    [SOUND_CLIP_WHISTLE_SIDE_CHANGE] = "data/sounds/whistle_side_change.wav",
+    [SOUND_CLIP_WHISTLE_MATCH_OVER] = "data/sounds/whistle_match_over.wav",
 };
 
 static int working;
@@ -33,11 +37,15 @@ static ma_sound menu_music;
 static int menu_loaded;
 static SoundClipBank clip_banks[SOUND_CLIP_COUNT];
 
+static int clip_is_whistle(SoundClipKind kind)
+{
+    return kind >= SOUND_CLIP_WHISTLE_PLAY_BEGINS && kind <= SOUND_CLIP_WHISTLE_MATCH_OVER;
+}
+
 static int voices_for_clip(SoundClipKind kind)
 {
+    if (clip_is_whistle(kind)) return 1;
     switch (kind) {
-    case SOUND_CLIP_WHISTLE_SHORT:
-    case SOUND_CLIP_WHISTLE_LONG:
     case SOUND_CLIP_LAKE_SPLASH:
     case SOUND_CLIP_APPLAUSE_SHORT:
         return 1;
@@ -165,6 +173,12 @@ void sound_apply_frame(int sound_enabled, const SoundscapeFrame* frame)
         // Full celebration applause supersedes any overlapping short polite applause.
         if (trig.clip == SOUND_CLIP_APPLAUSE) {
             stop_clip_bank(SOUND_CLIP_APPLAUSE_SHORT);
+        }
+        // One referee, one whistle: a signal begins by ending whichever one is still sounding.
+        if (clip_is_whistle(trig.clip)) {
+            for (int w = SOUND_CLIP_WHISTLE_PLAY_BEGINS; w <= SOUND_CLIP_WHISTLE_MATCH_OVER; w++) {
+                stop_clip_bank((SoundClipKind)w);
+            }
         }
 
         const int v = bank->next_voice % bank->initialized;

@@ -39,6 +39,14 @@ PeriodTransitionType referee_predict_period_transition(const Scoreboard* scorebo
  */
 void referee_finalize(const MatchSession* game, RefereeState* refereeState, BetweenPitchState* betweenPitchState);
 
+// What the referee pronounces in one tick: the one line the screen shows, and every verdict its whistle signals.
+// Outputs of the tick, never World state: nothing that decides the game may depend on whether anybody showed or
+// sounded them.
+typedef struct _RefereeCalls {
+    GameEventType announcement;
+    RefereeVerdicts verdicts;
+} RefereeCalls;
+
 /**
  * @brief Updates the legal world from the physical one, once per tick.
  *
@@ -49,12 +57,12 @@ void referee_finalize(const MatchSession* game, RefereeState* refereeState, Betw
  *
  * @param refereeState, halfInningState, betweenPitchState, scoreboard, homeRunContestState  the legal
  *        world, which the referee alone writes.
- * @param announcement An out-parameter of the tick: what the referee pronounced this frame, for the screen.
+ * @param calls An out-parameter of the tick: what the referee pronounced this frame, for the screen and the whistle.
  */
 void update_referee(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* refereeState,
     HalfInningState* halfInningState, BetweenPitchState* betweenPitchState, Scoreboard* scoreboard,
-    HomeRunContestState* homeRunContestState, GameEventType* announcement
+    HomeRunContestState* homeRunContestState, RefereeCalls* calls
 );
 
 #endif // REFEREE_H

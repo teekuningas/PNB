@@ -16,6 +16,7 @@ typedef struct {
     PeriodTransitionType period_transition; // why: which menu the session should open, while a change is requested
     bool world_reset;
     bool return_completed_smoothly; // true when world_reset finished a walked (unskipped) return
+    bool field_entered; // true when world_reset ended the teams' walk onto a fresh half-inning
 } ConsolidationOutput;
 
 // Initializes flow control counters and state

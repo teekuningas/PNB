@@ -36,6 +36,17 @@ typedef struct _PlayerTickFacts {
 // client; the screen a period's end asks for and how the match ended, for the session. None of it is World
 // state, so whether anybody consumed it can never reach a future frame.
 
+// The verdicts the referee reached this tick that its whistle signals (§48), each true at most once a verdict, on
+// the tick it is reached. What the screen announces is chosen apart from these: a tick may reach a verdict and
+// announce another, or none at all.
+typedef struct _RefereeVerdicts {
+    bool catch_confirmed; // koppi: a batted ball's catch stands, whether or not it wounded anybody
+    bool illegal_hit; // laiton: a batted ball was ruled illegal
+    bool burn; // palo: a batter or a runner was burnt
+    bool half_inning_over; // vuoronvaihto: the half-inning is over
+    bool match_over; // peli päättyy: the half-inning that is over ends the match
+} RefereeVerdicts;
+
 // Facts that a final snapshot cannot recover: a pitch's release, the bat meeting the ball and a catch
 // can each be followed by a reset in the same tick, and a player's activity by its end. No view state
 // or rendering commands.
@@ -48,6 +59,8 @@ typedef struct _TickFacts {
     bool ball_splashed_lake; // an over-the-fence ball disappeared into the lake this tick
     bool world_reset;
     bool return_completed_smoothly; // world_reset concluded a walked (unskipped) dead-ball return
+    bool field_entered; // the teams' walk onto a fresh half-inning ended, walked or skipped: its play begins
+    RefereeVerdicts verdicts;
     PlayerTickFacts simulated_players[TOTAL_PLAYERS];
     PlayerTickFacts enforced_players[TOTAL_PLAYERS];
 } TickFacts;

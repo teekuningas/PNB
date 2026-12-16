@@ -13,6 +13,82 @@ static const SoundTrigger* find_trigger(const SoundscapeFrame* frame, SoundClipK
     return NULL;
 }
 
+static int whistles_in(const SoundscapeFrame* frame)
+{
+    int whistles = 0;
+    for (int i = 0; i < frame->trigger_count; i++) {
+        const SoundClipKind clip = frame->triggers[i].clip;
+        whistles += (clip >= SOUND_CLIP_WHISTLE_PLAY_BEGINS && clip <= SOUND_CLIP_WHISTLE_MATCH_OVER) ? 1 : 0;
+    }
+    return whistles;
+}
+
+// The one whistle a tick's facts blow, or -1 for none.
+static int whistled(SoundscapeState* ss, const MatchSession* match, TickFacts facts)
+{
+    const SoundscapeInput in = {.facts = &facts, .match = match, .in_match = true};
+    const SoundscapeFrame frame = soundscape_step(ss, &in);
+    if (whistles_in(&frame) == 0) return -1;
+    if (whistles_in(&frame) > 1) return -2;
+    for (int i = 0; i < frame.trigger_count; i++) {
+        const SoundClipKind clip = frame.triggers[i].clip;
+        if (clip >= SOUND_CLIP_WHISTLE_PLAY_BEGINS && clip <= SOUND_CLIP_WHISTLE_MATCH_OVER) return (int)clip;
+    }
+    return -1;
+}
+
+// §48: every verdict the referee reaches is whistled with its own signal, one signal a tick. An end says everything
+// before it — the third palo is whistled as the side change — and a third-strike laiton is whistled as the laiton it
+// is. Nothing that is not a verdict is whistled.
+int test_soundscape_whistles_one_section_48_signal_a_tick(void)
+{
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    SoundscapeState ss;
+    soundscape_init(&ss);
+
+    ASSERT_EQ(-1, whistled(&ss, &match, (TickFacts){0}), "a quiet tick blows nothing");
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_PLAY_BEGINS, whistled(&ss, &match, (TickFacts){.field_entered = true}),
+        "the teams on the field: peli alkaa"
+    );
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_CATCH, whistled(&ss, &match, (TickFacts){.verdicts = {.catch_confirmed = true}}),
+        "a koppi that stands"
+    );
+    ASSERT_EQ(SOUND_CLIP_WHISTLE_BURN, whistled(&ss, &match, (TickFacts){.verdicts = {.burn = true}}), "a palo");
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_ILLEGAL_HIT, whistled(&ss, &match, (TickFacts){.verdicts = {.illegal_hit = true}}),
+        "a laiton"
+    );
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_SIDE_CHANGE, whistled(&ss, &match, (TickFacts){.verdicts = {.half_inning_over = true}}),
+        "the side change"
+    );
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_MATCH_OVER,
+        whistled(&ss, &match, (TickFacts){.verdicts = {.half_inning_over = true, .match_over = true}}),
+        "the match's end, which ends its last half-inning too, is whistled once, as the end"
+    );
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_SIDE_CHANGE,
+        whistled(&ss, &match, (TickFacts){.verdicts = {.burn = true, .half_inning_over = true}}),
+        "the third palo is whistled as the side change"
+    );
+    ASSERT_EQ(
+        SOUND_CLIP_WHISTLE_ILLEGAL_HIT,
+        whistled(&ss, &match, (TickFacts){.verdicts = {.illegal_hit = true, .burn = true}}),
+        "a third-strike laiton is whistled as the laiton"
+    );
+
+    // A paused tick blows nothing, whatever its facts say.
+    TickFacts burn = {.verdicts = {.burn = true}};
+    const SoundscapeInput paused_in = {.facts = &burn, .match = &match, .in_match = true, .paused = true};
+    const SoundscapeFrame paused = soundscape_step(&ss, &paused_in);
+    ASSERT_EQ(0, whistles_in(&paused), "a paused tick blows no whistle");
+    return TEST_PASSED;
+}
+
 int test_soundscape_play_effects_whistles_and_pause_muting(void)
 {
     static MatchSession match;
@@ -37,7 +113,11 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
 
     // 2. Catch, sand bounce (with cooldown), board knock, lake splash, and whistles.
     TickFacts play_facts = {
-        .ball_caught = true, .ball_bounced_ground = true, .ball_bounced_wall = true, .ball_splashed_lake = true
+        .ball_caught = true,
+        .ball_bounced_ground = true,
+        .ball_bounced_wall = true,
+        .ball_splashed_lake = true,
+        .verdicts = {.burn = true},
     };
     in.facts = &play_facts;
     in.announcement = EVENT_OUT;
@@ -46,14 +126,15 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_SAND_BOUNCE), "ground bounce triggers SAND_BOUNCE");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_BOARD_KNOCK), "wall bounce triggers BOARD_KNOCK");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_LAKE_SPLASH), "lake splash triggers LAKE_SPLASH");
-    ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_WHISTLE_SHORT), "out announcement triggers short referee whistle");
+    ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_WHISTLE_BURN), "a burn blows the palo whistle");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT), "out announcement triggers light polite applause");
 
-    // Next-tick ground bounce is throttled; inning ending triggers long whistle + polite applause.
+    // Next-tick ground bounce is throttled; the side change blows its whistle and draws polite applause.
+    play_facts.verdicts = (RefereeVerdicts){.half_inning_over = true};
     in.announcement = EVENT_INNING_ENDING;
     SoundscapeFrame f2 = soundscape_step(&ss, &in);
     ASSERT_TRUE(find_trigger(&f2, SOUND_CLIP_SAND_BOUNCE) == NULL, "rapid next-tick bounce is throttled");
-    ASSERT_NOT_NULL(find_trigger(&f2, SOUND_CLIP_WHISTLE_LONG), "inning ending triggers long referee whistle");
+    ASSERT_NOT_NULL(find_trigger(&f2, SOUND_CLIP_WHISTLE_SIDE_CHANGE), "the side change blows the vuoronvaihto");
     ASSERT_NOT_NULL(find_trigger(&f2, SOUND_CLIP_APPLAUSE_SHORT), "inning ending triggers polite applause");
 
     // 3. Pause silences ringing crowd applause cleanly and emits zero match triggers.
@@ -202,7 +283,7 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
     SoundscapeFrame dec_f = soundscape_step(&ss, &in);
     const SoundTrigger* dec_app = find_trigger(&dec_f, SOUND_CLIP_APPLAUSE);
     ASSERT_NOT_NULL(dec_app, "decisive run triggers full crowd applause");
-    ASSERT_NOT_NULL(find_trigger(&dec_f, SOUND_CLIP_WHISTLE_LONG), "decisive run blows long referee whistle");
+    ASSERT_EQ(0, whistles_in(&dec_f), "what the screen announces is no whistle: the verdicts alone blow it");
     ASSERT_TRUE(dec_app->gain > two_app->gain, "decisive run applause is the fullest peak");
 
     // 4. Leaving match stops ringing applause cleanly.

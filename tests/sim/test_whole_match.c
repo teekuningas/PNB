@@ -4,6 +4,7 @@
 #include "rules_pure/player_utils.h"
 #include "rules_pure/rules_batting_order.h"
 #include "game_screen.h"
+#include "referee.h"
 #include <stdio.h>
 
 // Whole-match simulation proof: play full AI-vs-AI matches across every period boundary —
@@ -14,6 +15,7 @@
 //   3. The sweep exercises 2-period finishes, Super Inning, and Home-Run Contest paths.
 //   4. GameConclusion matches Scoreboard and pesäpallo's match-winner rules.
 //   5. Every number the HUD strip shows makes sense on every game frame (hud_figures, below).
+//   6. Every verdict the referee's whistle signals comes on exactly the tick its witness moves.
 
 #define PERIOD_FRAME_BUDGET 120000L
 #define MAX_PERIOD_STEPS 16
@@ -97,6 +99,88 @@ static void hud_observer_hook(const SimGame* g, void* ctx)
     }
 }
 
+// What the referee's whistle signals is what the player hears, so every tick of every whole match holds each verdict
+// against a witness of its own in the worlds: a burn is the outs rising, a koppi the catch's evaluation finishing, the
+// side change the end-of-inning handshake beginning, an entrance's end the walk onto the field ending. Each verdict
+// comes on exactly the tick its witness moves, and never otherwise; and what the screen announces is a verdict too.
+typedef struct {
+    int prev_outs;
+    int prev_catch_finished;
+    EndOfInningTransitionState prev_end_of_inning;
+    FoulPlayState prev_foul;
+    HomeRunPairState prev_next_pair;
+    ReturnKind prev_return;
+    int seen[6]; // catch, illegal hit, burn, half-inning over, match over, field entered
+    char failure[192];
+} VerdictObserver;
+
+static void verdict_fail(VerdictObserver* o, long frame, const char* what)
+{
+    if (o->failure[0] == '\0') snprintf(o->failure, sizeof(o->failure), "frame %ld: %s", frame, what);
+}
+
+static void verdict_observer_hook(const SimGame* g, void* ctx)
+{
+    VerdictObserver* o = ctx;
+    const GameRulesState* r = g->state->rules;
+    const MatchSession* m = g->state->match;
+    const RefereeVerdicts v = g->state->tick_facts.verdicts;
+    const GameEventType said = g->state->announcement;
+
+    const int outs_rose = r->half_inning.outs > o->prev_outs;
+    const int catch_finished = r->referee.wounding_evaluation_finished && !o->prev_catch_finished;
+    const int inning_ending =
+        r->referee.end_of_inning_state == END_INNING_STATE_DETECTED && o->prev_end_of_inning == END_INNING_STATE_NONE;
+    const int foul_detected = r->referee.foul_state == FOUL_STATE_DETECTED && o->prev_foul == FOUL_STATE_NONE;
+    const int pair_ending =
+        r->referee.next_pair_state == HR_PAIR_STATE_DETECTED && o->prev_next_pair == HR_PAIR_STATE_NONE;
+    const int entrance_ended = o->prev_return == RETURN_ENTRANCE && m->return_play.kind != RETURN_ENTRANCE;
+    const int match_ending =
+        inning_ending && referee_predict_period_transition(&r->scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER;
+
+    if (g->state->screen == SCREEN_GAME) {
+        if (v.burn != outs_rose) verdict_fail(o, g->frame, "a burn without the outs rising, or the reverse");
+        if (v.catch_confirmed != catch_finished) verdict_fail(o, g->frame, "a koppi without its catch confirmed");
+        if (v.half_inning_over != inning_ending) verdict_fail(o, g->frame, "a side change without its handshake");
+        if (v.match_over != match_ending) verdict_fail(o, g->frame, "the match's end whistled on the wrong tick");
+        if (g->state->tick_facts.field_entered != entrance_ended) verdict_fail(o, g->frame, "play began unheard");
+        if (foul_detected && !v.illegal_hit) verdict_fail(o, g->frame, "a foul ruled without its laiton");
+        if (v.illegal_hit && !(foul_detected || inning_ending || pair_ending)) {
+            verdict_fail(o, g->frame, "a laiton with no foul, side change or pair end behind it");
+        }
+        if ((said == EVENT_OUT && !v.burn) || (said == EVENT_OUT_OF_BOUNDS && (!v.illegal_hit || v.burn)) ||
+            (said == EVENT_WOUNDED && !v.catch_confirmed) ||
+            (said == EVENT_INNING_ENDING && (!v.half_inning_over || v.match_over)) ||
+            (said == EVENT_MATCH_ENDING && !v.match_over) || (said == EVENT_DECISIVE_RUN && !v.half_inning_over)) {
+            verdict_fail(o, g->frame, "the screen announced a verdict the referee did not reach");
+        }
+        const bool reached[6] = {v.catch_confirmed,  v.illegal_hit, v.burn,
+                                 v.half_inning_over, v.match_over,  g->state->tick_facts.field_entered};
+        for (int i = 0; i < 6; i++)
+            o->seen[i] += reached[i];
+    }
+
+    o->prev_outs = r->half_inning.outs;
+    o->prev_catch_finished = r->referee.wounding_evaluation_finished;
+    o->prev_end_of_inning = r->referee.end_of_inning_state;
+    o->prev_foul = r->referee.foul_state;
+    o->prev_next_pair = r->referee.next_pair_state;
+    o->prev_return = m->return_play.kind;
+}
+
+// The witnesses start where the match stands when the observer is attached, so its first tick is judged fairly.
+static void verdict_observer_init(VerdictObserver* o, const SimGame* g)
+{
+    *o = (VerdictObserver){
+        .prev_outs = g->state->rules->half_inning.outs,
+        .prev_catch_finished = g->state->rules->referee.wounding_evaluation_finished,
+        .prev_end_of_inning = g->state->rules->referee.end_of_inning_state,
+        .prev_foul = g->state->rules->referee.foul_state,
+        .prev_next_pair = g->state->rules->referee.next_pair_state,
+        .prev_return = g->state->match->return_play.kind,
+    };
+}
+
 typedef struct {
     int reached_inter_period;
     int reached_super_inning;
@@ -106,6 +190,7 @@ typedef struct {
     long hud_frames;
     long hud_batter_frames;
     long hud_contest_batter_frames;
+    int verdicts_seen[6];
 } WholeMatchStats;
 
 static int play_whole_match(unsigned int seed, int half_innings_in_period, WholeMatchStats* stats)
@@ -122,6 +207,9 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
     sim_attach(g, invariant_observer_hook, &inv);
     HudObserver hud = {0};
     sim_attach(g, hud_observer_hook, &hud);
+    VerdictObserver verdicts;
+    verdict_observer_init(&verdicts, g);
+    sim_attach(g, verdict_observer_hook, &verdicts);
 
     *stats = (WholeMatchStats){0};
 
@@ -225,6 +313,16 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
         printf("    [FAIL] seed=0x%08x HUD %s\n", seed, hud.failure);
         ok = 0;
     }
+    if (verdicts.failure[0] != '\0') {
+        printf("    [FAIL] seed=0x%08x whistle %s\n", seed, verdicts.failure);
+        ok = 0;
+    }
+    if (verdicts.seen[4] != 1) {
+        printf("    [FAIL] seed=0x%08x the match's end was whistled %d times\n", seed, verdicts.seen[4]);
+        ok = 0;
+    }
+    for (int i = 0; i < 6; i++)
+        stats->verdicts_seen[i] = verdicts.seen[i];
     stats->total_frames = g->frame;
     stats->hud_frames = hud.frames;
     stats->hud_batter_frames = hud.batter_frames;
@@ -242,6 +340,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
     long hud_frames = 0;
     long hud_batter_frames = 0;
     long hud_contest_batter_frames = 0;
+    int verdicts_seen[6] = {0};
 
     // 16 short-period matches (2 half-innings/period = 1 full inning per period): fast enough to
     // sweep broadly and reliably hit 2-period finishes, Super Inning, and Home-Run Contest.
@@ -256,6 +355,8 @@ int test_whole_match_crosses_all_period_boundaries(void)
         hud_frames += st.hud_frames;
         hud_batter_frames += st.hud_batter_frames;
         hud_contest_batter_frames += st.hud_contest_batter_frames;
+        for (int i = 0; i < 6; i++)
+            verdicts_seen[i] += st.verdicts_seen[i];
     }
 
     // Also play 2 full-length matches (4 half-innings/period = standard 2 innings/period).
@@ -270,6 +371,8 @@ int test_whole_match_crosses_all_period_boundaries(void)
         hud_frames += st.hud_frames;
         hud_batter_frames += st.hud_batter_frames;
         hud_contest_batter_frames += st.hud_contest_batter_frames;
+        for (int i = 0; i < 6; i++)
+            verdicts_seen[i] += st.verdicts_seen[i];
     }
 
     printf(
@@ -286,5 +389,11 @@ int test_whole_match_crosses_all_period_boundaries(void)
     );
     ASSERT(hud_batter_frames > 0, "the HUD check must see batters");
     ASSERT(hud_contest_batter_frames > 0, "the HUD check must see contest batters, where a stored number once lied");
+    printf(
+        "    whistled: koppi=%d laiton=%d palo=%d vuoronvaihto=%d peli paattyy=%d peli alkaa=%d\n", verdicts_seen[0],
+        verdicts_seen[1], verdicts_seen[2], verdicts_seen[3], verdicts_seen[4], verdicts_seen[5]
+    );
+    for (int i = 0; i < 6; i++)
+        ASSERT(verdicts_seen[i] > 0, "the sweep must hear every verdict the whistle signals");
     return TEST_PASSED;
 }
