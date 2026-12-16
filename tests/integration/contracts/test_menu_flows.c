@@ -274,13 +274,15 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     ASSERT_EQ(5, run.ctx->state->rules->scoreboard.pair_count, "the first round has five pairs");
     close_menu_run(&run);
 
-    // --- Back: from the last screen, Back retraces the flow and leaves where its table says.
+    // --- Back: from the last setup screen before the field, Back retraces the flow and leaves where its table says.
     open_menu_run(&run);
     choose_on_front(&run, FRONT_ITEM_PLAY);
-    for (int i = 0; i < 4; i++)
+    ASSERT_EQ(1, menu_stage_wants_music(&run.menu), "lobby Matchup wants menu music");
+    for (int i = 0; i < 3; i++)
         press_on(&run, 2);
-    ASSERT_EQ(HK, (int)run.menu.stage, "at the toss");
-    for (int i = 3; i >= 0; i--) {
+    ASSERT_EQ(BO, (int)run.menu.stage, "at Team 2's order");
+    ASSERT_EQ(1, shown_team(&run.menu), "Team 2 shown before the toss");
+    for (int i = 2; i >= 0; i--) {
         press_back(&run);
         ASSERT_EQ((int)quick[i].screen, (int)run.menu.stage, "Back retraces the quick match");
         ASSERT_EQ(quick[i].team, shown_team(&run.menu), "screen by screen");
@@ -290,14 +292,22 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     ASSERT_EQ(FRONT_ITEM_PLAY, run.menu.front_menu.focus, "which is as it was left");
     close_menu_run(&run);
 
+    // Once on Hutunkeitto (on the field), menu music stops, Back has no header button, and Back opens Pause;
+    // exiting from Pause leaves the match cleanly to Front rather than rewinding to Batting Order.
     open_menu_run(&run);
     choose_on_front(&run, FRONT_ITEM_PLAY);
     for (int i = 0; i < 3; i++)
         press_on(&run, 1);
     ASSERT_EQ(HK, (int)run.menu.stage, "at the toss against the AI");
+    ASSERT_EQ(0, menu_stage_wants_music(&run.menu), "hutunkeitto stops lobby menu music");
+    ASSERT_EQ(0, menu_screen_has_back(&run.menu), "hutunkeitto shows no top-left Back button");
     press_back(&run);
-    ASSERT_EQ(BO, (int)run.menu.stage, "Back reaches Team 1's order");
-    ASSERT_EQ(0, shown_team(&run.menu), "stepping over the AI's");
+    ASSERT_EQ(HK, (int)run.menu.stage, "Back on hutunkeitto stays on screen with Pause open");
+    ASSERT_EQ(1, run.menu.hutunkeitto.paused, "Pause card is open");
+    tick(&run, release_key(0, KEY_DOWN), NULL);
+    tick(&run, release_key(0, KEY_2), NULL);
+    ASSERT_EQ(MENU_STAGE_FRONT, (int)run.menu.stage, "exiting hutunkeitto Pause returns cleanly to Front");
+    ASSERT_EQ(1, menu_stage_wants_music(&run.menu), "Front resumes lobby menu music");
     close_menu_run(&run);
 
     open_menu_run(&run);
@@ -312,12 +322,13 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     open_menu_run(&run);
     set_scoreboard_sides(run.ctx->state, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 2);
     enter_from_game(&run, MENU_ENTRY_SUPER_INNING);
-    for (int i = 0; i < 3; i++)
+    ASSERT_EQ(0, menu_stage_wants_music(&run.menu), "period summary stays quiet on the ballpark");
+    for (int i = 0; i < 2; i++)
         press_on(&run, 2);
-    ASSERT_EQ(HK, (int)run.menu.stage, "at the super inning's choice");
-    for (int i = 2; i >= 0; i--) {
+    ASSERT_EQ(BO, (int)run.menu.stage, "at Team 2's super-inning order");
+    for (int i = 1; i >= 0; i--) {
         press_back(&run);
-        ASSERT_EQ((int)super[i].screen, (int)run.menu.stage, "Back retraces the super inning's flow");
+        ASSERT_EQ((int)super[i].screen, (int)run.menu.stage, "Back retraces the super inning's setup");
     }
     press_back(&run);
     ASSERT_EQ(PS, (int)run.menu.stage, "and stops at the summary: the match cannot be left from here");

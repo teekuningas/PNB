@@ -1,4 +1,5 @@
 #include "player_view.h"
+#include <math.h>
 
 static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* facts)
 {
@@ -161,6 +162,30 @@ void player_view_init(PlayerView* view, const MatchSession* match)
     // Every fresh match/half-inning opens with the pallopoika lobbing the ball to the lukkari.
     view->pallopoika =
         (PlayerAnimation){.model = PLAYER_ANIM_THROW_RELEASE, .frame_tick = 0, .frame_count = 21, .ticks_per_frame = 2};
+    const float home_yaw = atan2f(-(-0.65f - SIDELINE_REFEREE_Z), 0.0f - SIDELINE_REFEREE_X);
+    view->referee_yaw = home_yaw;
+    view->prev_referee_yaw = home_yaw;
+}
+
+void player_view_step_referee(PlayerView* view, Vector3D focus)
+{
+    view->prev_referee_yaw = view->referee_yaw;
+    const float dx = focus.x - SIDELINE_REFEREE_X;
+    const float dz = focus.z - SIDELINE_REFEREE_Z;
+    if (dx * dx + dz * dz < 0.25f) return;
+
+    const float target = atan2f(-dz, dx);
+    float diff = target - view->referee_yaw;
+    const float two_pi = 2.0f * (float)PI;
+    while (diff > (float)PI)
+        diff -= two_pi;
+    while (diff < -(float)PI)
+        diff += two_pi;
+    // Calm human head/body turn: damped exponential step capped at ~0.07 rad/tick.
+    float step = diff * 0.09f;
+    if (step > 0.07f) step = 0.07f;
+    if (step < -0.07f) step = -0.07f;
+    view->referee_yaw += step;
 }
 
 void player_view_after_tick(PlayerView* view, const TickFacts* facts)

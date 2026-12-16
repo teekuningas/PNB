@@ -437,6 +437,12 @@ void draw_player_renderer(
     }
     render_draw_mesh(pp_mesh, RENDER_INVALID_TEXTURE, pp_model, RENDER_SHADING_SHADOW);
 
+    // Client-only sideline pelituomari (chief referee) calmly watching the ball throughout the match.
+    const float ref_yaw = (float)(alpha * players->referee_yaw + (1.0 - alpha) * players->prev_referee_yaw);
+    player_renderer_draw_standing(
+        player_renderer_get_referee_texture(), SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z, cosf(ref_yaw), -sinf(ref_yaw)
+    );
+
     // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).
     // Tight near home plate so it never touches the pitching plate; gently scales up in the deep outfield.
     render_set_depth_write(0);

@@ -358,6 +358,7 @@ void update_game_screen(
              referee_predict_period_transition(&stateInfo->rules->scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER);
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts, break_is_match_end);
         player_view_after_tick(players, &stateInfo->tick_facts);
+        player_view_step_referee(players, stateInfo->match->ball.location);
         hud_after_tick(hud, &stateInfo->announcement);
         hud_ingest_refusals(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
@@ -496,6 +497,8 @@ void draw_game_screen(
     begin_2d_render(rs);
     draw_statistics_2d(scene, hud, effective_alpha, scene->paused ? NULL : pointer, rs);
     if (scene->paused) {
+        render_blur_screen(rs, 1.35f);
+        begin_2d_render(rs);
         draw_pause_overlay_2d(scene, hud, pointer, rs);
     }
 }

@@ -21,9 +21,12 @@ void update_main_menu(
 );
 void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
-    const Season* season, const GameConclusion* conclusion, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm, const RenderState* rs
+    const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
+    float backdrop_seconds, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
+    const RenderState* rs
 );
+// Whether a menu screen wants lobby menu music (0 on calm on-field ceremonial stages).
+int menu_stage_wants_music(const MenuData* menuData);
 // Whether the screen shown has somewhere to go back to: the router draws the back button exactly then.
 int menu_screen_has_back(const MenuData* menuData);
 int clean_main_menu(void);

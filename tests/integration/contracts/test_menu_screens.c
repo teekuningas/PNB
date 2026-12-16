@@ -473,11 +473,26 @@ int test_hutunkeitto_menu_1p_2p_grip_freeze_and_choice(void)
     update_hutunkeitto_menu(&st, &hold_up, NULL, &setup, &rng);
     ASSERT_EQ(locked_scale, st.left_scale_count, "a locked grip does not change");
 
-    // Back, from either captain, returns to the step before: the toss is not under way until the choice.
+    // Hutunkeitto is on the field (point of no return): Back opens the Pause card instead of rewinding.
     HutunkeittoState mid = st;
     KeyStates p2_back = release_key(1, KEY_1);
     ASSERT_EQ(
-        SCREEN_BACK, (int)update_hutunkeitto_menu(&mid, &p2_back, NULL, &setup, &rng), "Back steps out of the toss"
+        SCREEN_STAY, (int)update_hutunkeitto_menu(&mid, &p2_back, NULL, &setup, &rng),
+        "Back during hutunkeitto opens the Pause card"
+    );
+    ASSERT_EQ(1, mid.paused, "hutunkeitto enters paused state");
+    ASSERT_EQ(0, mid.pause_focus, "Pause card opens focused on Resume");
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_hutunkeitto_menu(&mid, &p2_back, NULL, &setup, &rng), "Back again resumes the toss"
+    );
+    ASSERT_EQ(0, mid.paused, "hutunkeitto resumes cleanly");
+    update_hutunkeitto_menu(&mid, &p2_back, NULL, &setup, &rng);
+    KeyStates pause_down = release_key(0, KEY_DOWN);
+    update_hutunkeitto_menu(&mid, &pause_down, NULL, &setup, &rng);
+    ASSERT_EQ(1, mid.pause_focus, "Down moves Pause focus to Exit");
+    ASSERT_EQ(
+        SCREEN_BACK, (int)update_hutunkeitto_menu(&mid, &p1_ready, NULL, &setup, &rng),
+        "Confirming Exit on Pause card leaves hutunkeitto"
     );
 
     KeyStates p2_ready = release_key(1, KEY_2);
@@ -1396,11 +1411,19 @@ int test_every_screen_speaks_one_grammar(void)
         KeyStates back = release_key(pr->back_pad, KEY_1);
         ScreenResult r = pr->step(state, &world, &back, NULL);
         snprintf(msg, sizeof(msg), "%s: Action 2 leads back", pr->name);
-        if (i == 7) { // Clubs opens in its workspace: Back first returns to the club list, then leaves
+        if (i == 4) { // Hutunkeitto is on the field: Back opens the Pause card rather than rewinding
             ASSERT_EQ(SCREEN_STAY, (int)r, msg);
+            ASSERT_EQ(1, state_buf.hutunkeitto.paused, "hutunkeitto choice: Back opens Pause card");
             r = pr->step(state, &world, &back, NULL);
+            ASSERT_EQ(SCREEN_STAY, (int)r, "hutunkeitto choice: Back again closes Pause card");
+            ASSERT_EQ(0, state_buf.hutunkeitto.paused, "hutunkeitto choice: Pause card closed");
+        } else {
+            if (i == 7) { // Clubs opens in its workspace: Back first returns to the club list, then leaves
+                ASSERT_EQ(SCREEN_STAY, (int)r, msg);
+                r = pr->step(state, &world, &back, NULL);
+            }
+            ASSERT_EQ(SCREEN_BACK, (int)r, msg);
         }
-        ASSERT_EQ(SCREEN_BACK, (int)r, msg);
 
         // The shared pause key does what Action 2 does, on every screen.
         memset(state, 0, sizeof(AnyScreenState));

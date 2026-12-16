@@ -132,6 +132,8 @@ typedef struct {
     int chooser; // team slot (0 or 1) whose captain chooses the batting side
     int toss_held; // 1: the opening toss is played out; 0: the super inning's choice, made without a toss
     int focus; // the choice card focus rests on: 0 bats first, 1 fields first
+    int paused; // 1: Pause card is open over hutunkeitto (point of no return on the field)
+    int pause_focus; // 0: Resume, 1: Exit to Main Menu / Season
 } HutunkeittoState;
 
 // State for the main menu screen
@@ -291,6 +293,7 @@ typedef struct MenuData {
     int flow_step; // index into the flow's steps while a screen of it is shown
 
     MenuStage stage;
+    int menu_music_active; // 1 while lobby menu music is playing; 0 on calm on-field ceremonial stages
     FrontMenuState front_menu;
     MatchupState matchup;
     SideSelectState side_select;

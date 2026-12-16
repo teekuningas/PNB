@@ -24,6 +24,12 @@ void render_clear_depth(void)
 {
 }
 
+void render_blur_screen(const RenderState* rs, float radius)
+{
+    (void)rs;
+    (void)radius;
+}
+
 RenderTexture render_create_texture(
     int width, int height, RenderTextureFormat format, const unsigned char* pixels, RenderTextureParams params
 )
@@ -336,6 +342,18 @@ typedef struct {
     GLint u2d_proj;
     GLint u2d_tex;
     GLint u2d_color;
+
+    // Separable Gaussian screen blur pass (half-res FBO + viewport copy texture)
+    GLuint prog_blur;
+    GLint ublur_tex;
+    GLint ublur_step;
+    GLuint blur_src_tex;
+    GLuint blur_tmp_tex;
+    GLuint blur_fbo;
+    int blur_src_w;
+    int blur_src_h;
+    int blur_tmp_w;
+    int blur_tmp_h;
 
     // Shared GPU helpers
     GLuint white_texture;
@@ -664,6 +682,26 @@ static const char* FRAG_2D_SRC = FRAG_SHADER_HEADER "uniform sampler2D u_tex;\n"
                                                     "void main() {\n"
                                                     "    gl_FragColor = texture2D(u_tex, v_uv) * u_color;\n"
                                                     "}\n";
+
+static const char* VERT_BLUR_SRC = VERT_SHADER_HEADER "attribute vec2 a_pos;\n"
+                                                      "varying PNB_VARYING_PREC vec2 v_uv;\n"
+                                                      "void main() {\n"
+                                                      "    gl_Position = vec4(a_pos, 0.0, 1.0);\n"
+                                                      "    v_uv = a_pos * 0.5 + 0.5;\n"
+                                                      "}\n";
+
+static const char* FRAG_BLUR_SRC = FRAG_SHADER_HEADER
+    "uniform sampler2D u_tex;\n"
+    "uniform vec2 u_step;\n"
+    "varying PNB_VARYING_PREC vec2 v_uv;\n"
+    "void main() {\n"
+    "    vec4 sum = texture2D(u_tex, v_uv) * 0.227027;\n"
+    "    sum += texture2D(u_tex, clamp(v_uv + u_step * 1.384615, vec2(0.0), vec2(1.0))) * 0.316216;\n"
+    "    sum += texture2D(u_tex, clamp(v_uv - u_step * 1.384615, vec2(0.0), vec2(1.0))) * 0.316216;\n"
+    "    sum += texture2D(u_tex, clamp(v_uv + u_step * 3.230769, vec2(0.0), vec2(1.0))) * 0.070270;\n"
+    "    sum += texture2D(u_tex, clamp(v_uv - u_step * 3.230769, vec2(0.0), vec2(1.0))) * 0.070270;\n"
+    "    gl_FragColor = vec4(sum.rgb, 1.0);\n"
+    "}\n";
 
 static GLuint compile_shader(GLenum type, const char* source, const char* label)
 {
@@ -1083,7 +1121,9 @@ int render_init(void)
     rb.prog_shadow = link_program(VERT_SHADOW_SRC, FRAG_SHADOW_SRC, "Shadow", 0, 0, 0);
     rb.prog_crowd = link_program(VERT_CROWD_SRC, FRAG_CROWD_SRC, "Crowd", 0, 1, 1);
     rb.prog_2d = link_program(VERT_2D_SRC, FRAG_2D_SRC, "2D", 1, 0, 0);
-    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_crowd == 0 || rb.prog_2d == 0) {
+    rb.prog_blur = link_program(VERT_BLUR_SRC, FRAG_BLUR_SRC, "Blur", 0, 0, 0);
+    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_crowd == 0 || rb.prog_2d == 0 ||
+        rb.prog_blur == 0) {
         render_shutdown();
         return -1;
     }
@@ -1140,6 +1180,8 @@ int render_init(void)
     rb.u2d_proj = glGetUniformLocation(rb.prog_2d, "u_proj");
     rb.u2d_tex = glGetUniformLocation(rb.prog_2d, "u_tex");
     rb.u2d_color = glGetUniformLocation(rb.prog_2d, "u_color");
+    rb.ublur_tex = glGetUniformLocation(rb.prog_blur, "u_tex");
+    rb.ublur_step = glGetUniformLocation(rb.prog_blur, "u_step");
 
     // 1x1 opaque white fallback texture (avoids unbound-sampler warnings in WebGL 1).
     static const unsigned char white_px[4] = {255, 255, 255, 255};
@@ -1208,6 +1250,8 @@ int render_init(void)
     glUseProgram(rb.prog_2d);
     glUniform1i(rb.u2d_tex, 0);
     glUniformMatrix4fv(rb.u2d_proj, 1, GL_FALSE, rb.proj_2d.m);
+    glUseProgram(rb.prog_blur);
+    glUniform1i(rb.ublur_tex, 0);
 
     // Base GL state
     glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
@@ -1273,6 +1317,18 @@ void render_shutdown(void)
     if (rb.prog_crowd != 0) {
         glDeleteProgram(rb.prog_crowd);
     }
+    if (rb.blur_fbo != 0) {
+        glDeleteFramebuffers(1, &rb.blur_fbo);
+    }
+    if (rb.blur_src_tex != 0) {
+        glDeleteTextures(1, &rb.blur_src_tex);
+    }
+    if (rb.blur_tmp_tex != 0) {
+        glDeleteTextures(1, &rb.blur_tmp_tex);
+    }
+    if (rb.prog_blur != 0) {
+        glDeleteProgram(rb.prog_blur);
+    }
     if (rb.prog_2d != 0) {
         glDeleteProgram(rb.prog_2d);
     }
@@ -1326,6 +1382,101 @@ void render_clear_depth(void)
         rb.depth_write_enabled = 1;
     }
     glClear(GL_DEPTH_BUFFER_BIT);
+}
+
+static int ensure_blur_targets(int w, int h)
+{
+    if (w < 4 || h < 4) return 0;
+#ifndef __EMSCRIPTEN__
+    if (glGenFramebuffers == NULL || glBindFramebuffer == NULL) return 0;
+#endif
+    const int bw = (w / 2 > 2) ? (w / 2) : 2;
+    const int bh = (h / 2 > 2) ? (h / 2) : 2;
+
+    if (rb.blur_src_tex == 0) {
+        glGenTextures(1, &rb.blur_src_tex);
+        glBindTexture(GL_TEXTURE_2D, rb.blur_src_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    if (rb.blur_src_w != w || rb.blur_src_h != h) {
+        glBindTexture(GL_TEXTURE_2D, rb.blur_src_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        rb.blur_src_w = w;
+        rb.blur_src_h = h;
+    }
+
+    if (rb.blur_tmp_tex == 0) {
+        glGenTextures(1, &rb.blur_tmp_tex);
+        glBindTexture(GL_TEXTURE_2D, rb.blur_tmp_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    if (rb.blur_fbo == 0) {
+        glGenFramebuffers(1, &rb.blur_fbo);
+    }
+    if (rb.blur_tmp_w != bw || rb.blur_tmp_h != bh) {
+        glBindTexture(GL_TEXTURE_2D, rb.blur_tmp_tex);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, bw, bh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glBindFramebuffer(GL_FRAMEBUFFER, rb.blur_fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rb.blur_tmp_tex, 0);
+        const GLenum status = glCheckFramebufferStatus(GL_FRAMEBUFFER);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        if (status != GL_FRAMEBUFFER_COMPLETE) return 0;
+        rb.blur_tmp_w = bw;
+        rb.blur_tmp_h = bh;
+    }
+    return 1;
+}
+
+void render_blur_screen(const RenderState* rs, float radius)
+{
+    if (!rb.initialized || rs == NULL || radius <= 0.0f) return;
+    flush_2d_batch();
+    if (rb.scissor_enabled) {
+        glDisable(GL_SCISSOR_TEST);
+        rb.scissor_enabled = 0;
+    }
+    apply_viewport(rs);
+    const ViewportRect vp = rb.viewport;
+    if (!ensure_blur_targets(vp.width, vp.height)) return;
+
+    switch_pass(PASS_NONE);
+    glDisable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_CULL_FACE);
+    set_blend_cached(0);
+    glDisableVertexAttribArray(ATTR_UV);
+    glDisableVertexAttribArray(ATTR_NORMAL);
+
+    // 1. Copy the active viewport into the source texture (preserves stencil shadows and MSAA cleanly).
+    glBindTexture(GL_TEXTURE_2D, rb.blur_src_tex);
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, vp.x, vp.y, vp.width, vp.height);
+
+    glUseProgram(rb.prog_blur);
+    glBindBuffer(GL_ARRAY_BUFFER, rb.sky_vbo);
+    glVertexAttribPointer(ATTR_POS, 2, GL_FLOAT, GL_FALSE, 0, (const void*)0);
+
+    // 2. Horizontal Gaussian pass into half-resolution FBO.
+    glBindFramebuffer(GL_FRAMEBUFFER, rb.blur_fbo);
+    glViewport(0, 0, rb.blur_tmp_w, rb.blur_tmp_h);
+    glUniform2f(rb.ublur_step, radius / (float)rb.blur_tmp_w, 0.0f);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    // 3. Vertical Gaussian pass back onto the active default framebuffer viewport.
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glViewport(vp.x, vp.y, vp.width, vp.height);
+    glBindTexture(GL_TEXTURE_2D, rb.blur_tmp_tex);
+    glUniform2f(rb.ublur_step, 0.0f, radius / (float)rb.blur_tmp_h);
+    glDrawArrays(GL_TRIANGLES, 0, 6);
+
+    rb.bound_vbo = 0;
+    rb.bound_texture = 0;
+    rb.active_pass = PASS_NONE;
 }
 
 #ifdef __EMSCRIPTEN__

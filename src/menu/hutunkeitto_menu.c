@@ -47,6 +47,15 @@ static UiRect hutunkeitto_choice_card_rect(int side)
     return (side == 0) ? (UiRect){180.0f, 294.0f, 600.0f, 88.0f} : (UiRect){1140.0f, 294.0f, 600.0f, 88.0f};
 }
 
+static UiRect hutunkeitto_pause_item_rect(int index)
+{
+    const float w = 520.0f;
+    const float h = 76.0f;
+    const float x = ((float)VIRTUAL_WIDTH - w) * 0.5f;
+    const float y = (index == 0) ? 314.0f : 418.0f;
+    return (UiRect){x, y, w, h};
+}
+
 static void init_hutunkeitto_state(HutunkeittoState* state)
 {
     state->bat_timer = 0;
@@ -71,6 +80,8 @@ static void init_hutunkeitto_state(HutunkeittoState* state)
     state->chooser = 0;
     state->toss_held = 1;
     state->focus = 0;
+    state->paused = 0;
+    state->pause_focus = 0;
 }
 
 static void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot)
@@ -103,8 +114,34 @@ ScreenResult update_hutunkeitto_menu(
 {
     const TeamControlMode team1_control = setup->teams[0].control;
     const TeamControlMode team2_control = setup->teams[1].control;
-    // Both captains share the screen, so either one (or the pause key) steps back, until the choice is made.
-    if (ui_nav_from_any(keyStates).back) return SCREEN_BACK;
+    const UiNav any_nav = ui_nav_from_any(keyStates);
+
+    // Hutunkeitto takes place on the field (point of no return): Esc / Action 2 toggles the Pause card
+    // instead of rewinding to Batting Order, so players cannot accidentally abort or re-roll the toss.
+    if (state->paused) {
+        if (any_nav.back) {
+            state->paused = 0;
+            return SCREEN_STAY;
+        }
+        const UiFocusItem items[2] = {{hutunkeitto_pause_item_rect(0), 1}, {hutunkeitto_pause_item_rect(1), 1}};
+        const int chosen = ui_focus_chosen(items, 2, pointer, &any_nav, &state->pause_focus);
+        if (chosen == 0) {
+            state->paused = 0;
+            return SCREEN_STAY;
+        }
+        if (chosen == 1) {
+            state->paused = 0;
+            return SCREEN_BACK;
+        }
+        state->pause_focus = ui_focus_neighbor(items, 2, state->pause_focus, ui_nav_dir(&any_nav));
+        return SCREEN_STAY;
+    }
+
+    if (any_nav.back) {
+        state->paused = 1;
+        state->pause_focus = 0;
+        return SCREEN_STAY;
+    }
 
     if (state->phase == HUTUNKEITTO_TOSS) {
         state->bat_timer_limit = 30 + seeded_rand(rng_seed, 15);
@@ -267,6 +304,12 @@ static void draw_hutunkeitto_toss_3d(
         player_renderer_draw_standing(player_renderer_get_referee_texture(), 0.0f, -4.60f, 0.0f, 1.0f);
         if (!state->toss_held || state->phase == HUTUNKEITTO_CHOICE) return;
 
+        // Soft macro depth-of-field blur over the sunlit stadium and standing figures so the foreground
+        // upright bat and hands read naturally in crisp close-up focus.
+        render_blur_screen(rs, 1.20f);
+        render_clear_depth();
+        begin_3d_render(rs);
+
         // Rotate the classic top-down rig +90 deg around X so the bat stands vertically (+Y up)
         // cleanly below the scoreboard against the sunlit field.
         rig_root = mat4_mul(
@@ -352,8 +395,8 @@ static void draw_hutunkeitto_toss_3d(
 
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
-    TeamControlMode team2_control, Stadium* stadium, float backdrop_seconds, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    TeamControlMode team2_control, int is_season_fixture, Stadium* stadium, float backdrop_seconds,
+    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 )
 {
     CrowdMood mood;
@@ -383,6 +426,7 @@ void draw_hutunkeitto_menu(
 
     // 2D UI
     begin_2d_render(rs);
+    const PointerState* active_ptr = state->paused ? NULL : pointer;
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float team_y = VIRTUAL_HEIGHT * 0.16f;
@@ -414,21 +458,21 @@ void draw_hutunkeitto_menu(
             if (has_stadium) {
                 ui_draw_translucent_panel((UiRect){460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
             }
-            ui_draw_button(hutunkeitto_grip_minus_rect(0), "-", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
+            ui_draw_button(hutunkeitto_grip_minus_rect(0), "-", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
             ui_draw_button(
-                hutunkeitto_grip_ready_rect(0), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, pointer
+                hutunkeitto_grip_ready_rect(0), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, active_ptr
             );
-            ui_draw_button(hutunkeitto_grip_plus_rect(0), "+", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
+            ui_draw_button(hutunkeitto_grip_plus_rect(0), "+", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
         }
         if (human2 && !state->right_ready) {
             if (has_stadium) {
                 ui_draw_translucent_panel((UiRect){1460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
             }
-            ui_draw_button(hutunkeitto_grip_minus_rect(1), "-", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
+            ui_draw_button(hutunkeitto_grip_minus_rect(1), "-", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
             ui_draw_button(
-                hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, pointer
+                hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, active_ptr
             );
-            ui_draw_button(hutunkeitto_grip_plus_rect(1), "+", 44.0f, UI_BTN_NORMAL, 0, 1, pointer);
+            ui_draw_button(hutunkeitto_grip_plus_rect(1), "+", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
         }
     } else if (state->phase == HUTUNKEITTO_CHOICE) {
         const float title_y = VIRTUAL_HEIGHT * 0.16f;
@@ -462,11 +506,32 @@ void draw_hutunkeitto_menu(
         }
         ui_draw_button(
             hutunkeitto_choice_card_rect(0), team1_label, 40.0f, (state->focus == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->focus == 0, 1, pointer
+            state->focus == 0, 1, active_ptr
         );
         ui_draw_button(
             hutunkeitto_choice_card_rect(1), team2_label, 40.0f, (state->focus == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->focus == 1, 1, pointer
+            state->focus == 1, 1, active_ptr
         );
+    }
+
+    if (state->paused) {
+        render_blur_screen(rs, 1.35f);
+        begin_2d_render(rs);
+        render_draw_rect_2d(
+            0.0f, -400.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT + 800.0f, 0.0f, 0.0f, 0.0f, 0.45f
+        );
+        const UiRect card = {((float)VIRTUAL_WIDTH - 760.0f) * 0.5f, 180.0f, 760.0f, 354.0f};
+        ui_draw_translucent_panel(card);
+        draw_text_2d_fit(i18n_get(STR_PAUSE_TITLE), center_x, card.y + 40.0f, card.w - 80.0f, 66.0f, TEXT_ALIGN_CENTER);
+
+        const char* exit_label = is_season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
+        const char* labels[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
+        const int pf = (state->pause_focus == 1) ? 1 : 0;
+        for (int i = 0; i < 2; i++) {
+            ui_draw_button(
+                hutunkeitto_pause_item_rect(i), labels[i], 42.0f, (pf == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, pf == i,
+                1, pointer
+            );
+        }
     }
 }

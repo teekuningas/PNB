@@ -20,13 +20,14 @@
 #include "pointer.h"
 #include "rules_pure/player_utils.h"
 #include "season.h"
+#include "season_menu.h"
 #include "sound.h"
 #include "state_validator.h"
 #include "version.h"
 
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data);
 static void app_draw(AppContext* app, double alpha);
-static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed);
+static int apply_fixture(const FixtureRequest* request, AppContext* app);
 
 void app_parse_args(int argc, char* argv[], AppConfig* config)
 {
@@ -173,7 +174,7 @@ int app_init_game(AppContext* app, const AppConfig* config)
     app->state_info.updated = 0;
 
     if (config->fixture.enabled) {
-        if (apply_fixture(&config->fixture, &app->state_info, &app->rng_seed) != 0) {
+        if (apply_fixture(&config->fixture, app) != 0) {
             return -1;
         }
     }
@@ -204,6 +205,9 @@ AppUiContext app_get_ui_context(const AppContext* app)
 
     if (app->state_info.screen == SCREEN_MAIN_MENU) {
         if (app->menu_data.stage == MENU_STAGE_HUTUNKEITTO) {
+            if (app->menu_data.hutunkeitto.paused) {
+                return APP_UI_CTX_PAUSED;
+            }
             if (app->menu_data.hutunkeitto.phase == HUTUNKEITTO_GRIP) {
                 return APP_UI_CTX_HUTUNKEITTO_GRIP;
             }
@@ -427,9 +431,9 @@ static void app_draw(AppContext* app, double alpha)
     case SCREEN_MAIN_MENU:
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
-            app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion, &app->stadium,
-            app->menu_backdrop_seconds, &app->pointer_state, &app->input_router, app->resource_manager,
-            &app->render_state
+            app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
+            app->state_info.season_fixture.active, &app->stadium, app->menu_backdrop_seconds, &app->pointer_state,
+            &app->input_router, app->resource_manager, &app->render_state
         );
         break;
     case SCREEN_LOADING:
@@ -439,8 +443,11 @@ static void app_draw(AppContext* app, double alpha)
     render_end_frame();
 }
 
-static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, unsigned int* rng_seed)
+static int apply_fixture(const FixtureRequest* request, AppContext* app)
 {
+    StateInfo* state_info = &app->state_info;
+    MenuData* menu_data = &app->menu_data;
+    unsigned int* rng_seed = &app->rng_seed;
     printf("Applying fixture: %s\n", request->name);
     GameSetup game_setup;
 
@@ -535,9 +542,92 @@ static int apply_fixture(const FixtureRequest* request, StateInfo* state_info, u
         state_info->rules->scoreboard.teams[1].period2_runs = 0;
         state_info->rules->scoreboard.teams[0].runs = 0;
         state_info->rules->scoreboard.teams[1].runs = 0;
+    } else if (strcmp(request->name, "match-end") == 0) {
+        fixture_create_super_inning(
+            &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
+        );
+        game_setup.game_mode = GAME_MODE_NORMAL;
+        initialize_game_from_menu(state_info, &game_setup, rng_seed);
+
+        state_info->season_fixture = (SeasonFixture){0};
+        state_info->rules->scoreboard.period = 1;
+        state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2 - 1;
+        state_info->rules->scoreboard.teams[0].period0_runs = 2;
+        state_info->rules->scoreboard.teams[1].period0_runs = 1;
+        state_info->rules->scoreboard.teams[0].period1_runs = 3;
+        state_info->rules->scoreboard.teams[1].period1_runs = 1;
+        state_info->rules->scoreboard.teams[0].runs = 3;
+        state_info->rules->scoreboard.teams[1].runs = 1;
+        state_info->screen = SCREEN_GAME;
+        state_info->change_screen = 1;
+        // Run the clean from-menu entry once, then give the real referee 3 outs so the genuine
+        // end-of-match pipeline (announcement, whistle, celebration return, Game Over) plays out.
+        update_game_screen(
+            &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
+        );
+        state_info->rules->half_inning.outs = 3;
+        return 0;
+    } else if (strcmp(request->name, "season-trophy") == 0) {
+        if (request->team1 == request->team2) {
+            fprintf(
+                stderr, "Error: season-trophy requires two distinct numeric club indices (e.g. --team1 0 --team2 1).\n"
+            );
+            return -1;
+        }
+        SeasonConfig cfg;
+        cfg.has_regular_season = 0;
+        cfg.rounds_multiplier = 1;
+        cfg.playoff_teams = 2;
+        cfg.wins_to_advance = 1;
+        cfg.innings_per_period = 4;
+        int picked[2] = {request->team1, request->team2};
+
+        if (state_info->season != NULL) {
+            season_destroy(state_info->season);
+        }
+        state_info->season =
+            season_create(&cfg, state_info->catalog.teams, state_info->catalog.count, picked, 2, 0, rng_seed);
+        if (state_info->season == NULL) {
+            fprintf(stderr, "Error: Failed to create season for fixture.\n");
+            return -1;
+        }
+        SeasonScheduledSlot slot;
+        if (!season_find_user_match_today(state_info->season, &slot)) {
+            fprintf(stderr, "Error: the fixture's season has no match for the user today.\n");
+            return -1;
+        }
+        const int user_side = (slot.club_a == 0) ? 0 : 1;
+        SeasonMatchResult res = {
+            .p0_runs = {user_side == 0 ? 4 : 2, user_side == 0 ? 2 : 4},
+            .p1_runs = {user_side == 0 ? 3 : 1, user_side == 0 ? 1 : 3},
+            .winner = user_side,
+            .decided_in = SEASON_DECIDED_REGULATION,
+        };
+        MatchPlayerStats stats;
+        memset(&stats, 0, sizeof(stats));
+        stats.kunnarit[user_side][3] = 1;
+        stats.tavalliset[user_side][3] = 4;
+        stats.tuodut[user_side][0] = 3;
+        stats.tavalliset[1 - user_side][3] = 2;
+        stats.tuodut[1 - user_side][0] = 2;
+        season_record_match(state_info->season, &slot, &res, &stats);
+        season_finish_day(state_info->season, rng_seed);
+
+        state_info->season_fixture = (SeasonFixture){0};
+        init_season_menu(&menu_data->season_menu, state_info->season);
+        open_season_podium(&menu_data->season_menu);
+        menu_data->stage = MENU_STAGE_SEASON;
+        menu_data->menu_music_active = 0;
+        state_info->screen = SCREEN_MAIN_MENU;
+        state_info->change_screen = 0;
+        state_info->updated = 1;
+        return 0;
     } else {
         printf("Unknown fixture: %s\n", request->name);
-        printf("Available fixtures: super-inning, homerun-contest, season-final-super-inning\n");
+        printf(
+            "Available fixtures: super-inning, homerun-contest, season-final-super-inning, match-end, "
+            "season-trophy\n"
+        );
         return -1;
     }
 

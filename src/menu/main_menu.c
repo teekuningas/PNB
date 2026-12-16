@@ -50,9 +50,45 @@ static int screen_is_inside_a_match(MenuStage stage)
     }
 }
 
+int menu_stage_wants_music(const MenuData* menuData)
+{
+    if (menuData == NULL) return 0;
+    switch (menuData->stage) {
+    case MENU_STAGE_HUTUNKEITTO:
+    case MENU_STAGE_PERIOD_SUMMARY:
+    case MENU_STAGE_GAME_OVER:
+        return 0;
+    case MENU_STAGE_SEASON:
+        return (menuData->season_menu.screen != SEASON_SCREEN_PODIUM) ? 1 : 0;
+    default:
+        return 1;
+    }
+}
+
+static void sync_menu_music(MenuData* menuData, StateInfo* stateInfo)
+{
+    if (menuData == NULL || stateInfo == NULL) return;
+    if (stateInfo->screen != SCREEN_MAIN_MENU) {
+        if (menuData->menu_music_active) {
+            stateInfo->stop_sound_effect = SOUND_MENU;
+            menuData->menu_music_active = 0;
+        }
+        return;
+    }
+    const int wants = menu_stage_wants_music(menuData);
+    if (wants && !menuData->menu_music_active) {
+        stateInfo->play_sound_effect = SOUND_MENU;
+        menuData->menu_music_active = 1;
+    } else if (!wants && menuData->menu_music_active) {
+        stateInfo->stop_sound_effect = SOUND_MENU;
+        menuData->menu_music_active = 0;
+    }
+}
+
 static void show_screen(MenuData* menuData, MenuStage stage, StateInfo* stateInfo, InputRouter* inputRouter)
 {
     menuData->stage = stage;
+    sync_menu_music(menuData, stateInfo);
     if (screen_is_inside_a_match(stage)) return;
     if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
     stateInfo->season_fixture = (SeasonFixture){0};
@@ -62,6 +98,7 @@ int menu_screen_has_back(const MenuData* menuData)
 {
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
+    case MENU_STAGE_HUTUNKEITTO:
     case MENU_STAGE_GAME_OVER:
         return 0;
     // While a name or a key is being typed, the field is the screen's innermost layer: Back closes it first.
@@ -76,7 +113,6 @@ int menu_screen_has_back(const MenuData* menuData)
     case MENU_STAGE_SIDE_SELECT:
     case MENU_STAGE_BATTING_ORDER:
     case MENU_STAGE_CONTEST_LINE_UP:
-    case MENU_STAGE_HUTUNKEITTO:
     case MENU_STAGE_PERIOD_SUMMARY:
         return match_flow_has_back(menuData->flow, menuData->flow_step, &menuData->setup);
     }
@@ -282,7 +318,6 @@ static void game_over_continued(
     MenuData* menuData, StateInfo* stateInfo, MenuInfo* menuInfo, InputRouter* inputRouter, unsigned int* rng_seed
 )
 {
-    stateInfo->play_sound_effect = SOUND_MENU;
     menuInfo->mode = MENU_ENTRY_NORMAL;
     if (stateInfo->season_fixture.active && stateInfo->season != NULL) {
         SeasonScheduledSlot slot;
@@ -296,10 +331,10 @@ static void game_over_continued(
         season_finish_day(stateInfo->season, rng_seed);
     }
     reset_menu_for_new_game(menuData, stateInfo);
-    show_screen(menuData, menuData->stage, stateInfo, inputRouter);
     if (menuData->stage == MENU_STAGE_SEASON && season_is_finished(stateInfo->season)) {
         open_season_podium(&menuData->season_menu);
     }
+    show_screen(menuData, menuData->stage, stateInfo, inputRouter);
 }
 
 // The game screen hands the menus a reason: a pause inside the match, its end, or a return to the front.
@@ -339,6 +374,7 @@ int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
     resource_manager_load_all_menu_assets(rm);
     init_front_menu_state(&menuData->front_menu);
     menuData->stage = MENU_STAGE_FRONT;
+    menuData->menu_music_active = 0;
 
     return 0;
 }
@@ -404,13 +440,23 @@ static void apply_screen_result(
     case MENU_STAGE_SIDE_SELECT:
     case MENU_STAGE_BATTING_ORDER:
     case MENU_STAGE_CONTEST_LINE_UP:
-    case MENU_STAGE_HUTUNKEITTO:
     case MENU_STAGE_PERIOD_SUMMARY:
         if (result == SCREEN_DONE) {
             finish_flow_step(menuData, inputRouter);
             show_flow_from(menuData, menuData->flow_step + 1, stateInfo, menuInfo, inputRouter, rng_seed);
         } else {
             step_back_in_flow(menuData, stateInfo, inputRouter);
+        }
+        break;
+    case MENU_STAGE_HUTUNKEITTO:
+        if (result == SCREEN_DONE) {
+            finish_flow_step(menuData, inputRouter);
+            show_flow_from(menuData, menuData->flow_step + 1, stateInfo, menuInfo, inputRouter, rng_seed);
+        } else {
+            // Exiting from hutunkeitto's Pause card leaves the match cleanly (never rewinds to Batting Order).
+            menuInfo->mode = MENU_ENTRY_NORMAL;
+            reset_menu_for_new_game(menuData, stateInfo);
+            show_screen(menuData, menuData->stage, stateInfo, inputRouter);
         }
         break;
     case MENU_STAGE_GAME_OVER:
@@ -443,11 +489,8 @@ void update_main_menu(
     if (stateInfo->change_screen == 1) {
         stateInfo->change_screen = 0;
         stateInfo->updated = 1;
+        menuData->menu_music_active = 0;
         enter_from_game(menuData, stateInfo, menuInfo, inputRouter, rng_seed);
-        // No sound on game over screen, it's played on exit
-        if (menuInfo->mode != MENU_ENTRY_GAME_OVER) {
-            stateInfo->play_sound_effect = SOUND_MENU;
-        }
     } else {
         SeasonMatchLaunch launch;
         memset(&launch, 0, sizeof(launch));
@@ -457,6 +500,7 @@ void update_main_menu(
                 : update_screen(stateInfo, menuData, keyStates, pointer, inputRouter, rawInput, &launch, rng_seed);
         apply_screen_result(result, &launch, stateInfo, menuData, menuInfo, inputRouter, rng_seed);
     }
+    sync_menu_music(menuData, stateInfo);
     // A screen never acts on the edge that opened it: the key or click that changed the screen is spent.
     clear_released_keys(keyStates);
     pointer_clear_edges(pointer);
@@ -467,8 +511,9 @@ void update_main_menu(
 
 void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
-    const Season* season, const GameConclusion* conclusion, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm, const RenderState* rs
+    const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
+    float backdrop_seconds, const PointerState* pointer, const InputRouter* inputRouter, ResourceManager* rm,
+    const RenderState* rs
 )
 {
     const MatchTeams teams = {team_data, num_teams, {menuData->setup.teams[0].club, menuData->setup.teams[1].club}};
@@ -499,8 +544,8 @@ void draw_main_menu(
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
-            &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control, stadium,
-            backdrop_seconds, pointer, rs, rm
+            &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control,
+            season_fixture_active, stadium, backdrop_seconds, pointer, rs, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:

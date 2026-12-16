@@ -76,6 +76,8 @@ void render_shutdown(void);
 void render_begin_frame(const RenderState* rs);
 void render_end_frame(void);
 void render_clear_depth(void);
+// Softly blur the active viewport in-place (half-res 2-pass Gaussian; macro DoF for hutunkeitto and Pause).
+void render_blur_screen(const RenderState* rs, float radius);
 
 // GPU resource creation and destruction.
 RenderTexture render_create_texture(
