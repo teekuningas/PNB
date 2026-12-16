@@ -209,6 +209,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_PREVIEW_HOME] = "Kotiasu",
                 [STR_CLUBS_PREVIEW_AWAY] = "Vierasasu",
                 [STR_CLUBS_EDITING_HINT] = "Kirjoita nimi  ·  Enter: vahvista  ·  Esc: peru",
+                [STR_ROSTER_NAMES_NOTE] =
+                    "Sukunimet kunnioittavat paikkakuntien pesisperinnettä eivätkä kuvaa yksittäisiä oikeita pelaajia.",
                 [STR_KEYBOARD_SPACE] = "välilyönti",
                 [STR_KEYBOARD_ERASE] = "Pyyhi",
                 [STR_KEYBOARD_DONE] = "Valmis",
@@ -529,6 +531,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_PREVIEW_HOME] = "Home Kit",
             [STR_CLUBS_PREVIEW_AWAY] = "Away Kit",
             [STR_CLUBS_EDITING_HINT] = "Type name  ·  Enter: confirm  ·  Esc: cancel",
+            [STR_ROSTER_NAMES_NOTE] =
+                "Surnames honour each town's pesäpallo heritage and do not depict specific real individuals.",
             [STR_KEYBOARD_SPACE] = "space",
             [STR_KEYBOARD_ERASE] = "Erase",
             [STR_KEYBOARD_DONE] = "Done",

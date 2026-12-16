@@ -938,5 +938,9 @@ void draw_clubs_menu(
         draw_text_2d_fit(
             i18n_get(STR_CLUBS_EDITING_HINT), VIRTUAL_WIDTH * 0.5f, 1002.0f, 1200.0f, 24.0f, TEXT_ALIGN_CENTER
         );
+    } else if (state->active_tab == 1) {
+        draw_text_2d_fit(
+            i18n_get(STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, 22.0f, TEXT_ALIGN_CENTER
+        );
     }
 }

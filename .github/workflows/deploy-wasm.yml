@@ -21,13 +21,13 @@ jobs:
     outputs:
       should_deploy: ${{ steps.check.outputs.should_deploy }}
     steps:
-      - name: Gate tag deploys to stable release tags
+      - name: Gate tag deploys to versioned tags
         id: check
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || [[ "${GITHUB_REF_NAME}" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || [[ "${GITHUB_REF_NAME}" =~ ^v?[0-9] ]]; then
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
           else
-            echo "Skipping Pages deploy for prerelease tag '${GITHUB_REF_NAME}'."
+            echo "Skipping Pages deploy for non-version tag '${GITHUB_REF_NAME}'."
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
           fi
 
