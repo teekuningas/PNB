@@ -159,31 +159,42 @@ def synth_lake_splash() -> list[float]:
     return finalize(out, 0.002, 0.040, 0.85)
 
 
-# The pelituomari's signals (§48), written as they sound on the field: each word is one blast, and each `i` in it holds
-# the blast longer, so "pi" is a quick pip and "piiip" a long call (the time they keep is below). The rulebook's marks
-# give each signal's shape, not its timing, and are kept beside it. The match opens with the three long calls it ends
-# with (the rulebook's "joukkueet kiilaan"), and the single call of "peli keskeytyy" is heard as play resumes after a
-# break.
+# The pelituomari's signals (§48), written as they sound: each word is one blast, and each `i` in it holds the blast
+# longer, so "pi" is a quick pip and "piiip" a long call. The rulebook's marks give each signal's shape and are kept
+# beside it; where the Pesäpalloliitto's own recordings of the signals (its 2026 referee training, "näytöt") show one,
+# the words follow the recording. The match opens with the three long calls it ends with (the rulebook's
+# "joukkueet kiilaan"), and the single long call of "peli keskeytyy" is heard as play resumes after a break.
 WHISTLE_SIGNALS = {
     "whistle_match_starts_or_ends.wav": "piiip piiip piiip",  # Peli alkaa tai päättyy: — — —
-    "whistle_play_stops_or_resumes.wav": "piip",  # Peli keskeytyy tai jatkuu: —
+    "whistle_play_stops_or_resumes.wav": "piiip",  # Peli keskeytyy tai jatkuu: —
     "whistle_illegal_hit.wav": "pi piip pi piip pi piip",  # Laiton lyönti: ·— ·— ·—
-    "whistle_catch.wav": "pi pi pi pi pi pi",  # Koppi: ·······
+    "whistle_catch.wav": "pi pi pi pi",  # Koppi: ·······
     "whistle_burn.wav": "piip piip",  # Palo: – –
     "whistle_side_change.wav": "piiip pi pi pi pi pi",  # Vuoronvaihto: — ·····
 }
 
-# Every signal keeps one time, counted in units of a "pi", a brisk tongued pip. A blast with k i's sounds 2k - 1 units
-# and is followed by k units of breath: pi sounds 1 and breathes 1, piip sounds 3 and breathes 2, piiip sounds 5 and
-# breathes 3. So a pip runs straight into the next, a longer call is followed by a longer pause, and the laiton's
-# pairs and the koppi's trill fall out of the same arithmetic.
-WHISTLE_UNIT_S = 0.075
+# Every signal keeps one time, in tenths of a second: a blast with k i's sounds 2k - 1 tenths, and the referee breathes
+# half a tenth for each i after it. So pi sounds 0.1 s, piip 0.3 s and piiip 0.5 s, breathing 0.05, 0.10 and 0.15 s.
+# The federation's recordings measure a pip at 0.08-0.13 s, a piip at 0.25-0.31 s, a piiip at 0.53 s, and breaths of
+# 0.045 s after a pip and 0.07-0.13 s after a piip.
+WHISTLE_UNIT_S = 0.100
+
+
+def whistle_blast_s(k: int) -> float:
+    """How long a blast with k i's sounds."""
+    return (2 * k - 1) * WHISTLE_UNIT_S
+
+
+def whistle_breath_s(k: int) -> float:
+    """How long the referee breathes after a blast with k i's."""
+    return k * WHISTLE_UNIT_S / 2.0
 
 
 # The voice, measured from a CC0 recording of a referee's pea whistle: a ~2820 Hz tone that holds ~8% flat for its
 # first ~35 ms and then steps up into pitch, its pea rattling it mostly in pitch (±100 Hz rms at ~69 Hz) and only a
 # little in loudness, with a second harmonic 22 dB and a third 29 dB below it, over a faint airy breath. Dry: our
-# ground is open air, not the recording's gymnasium.
+# ground is open air, not the recording's gymnasium. Every blast is tongued, as the federation's recordings are, the
+# same whatever its length: it sounds within a few ms with an accent a few dB above its body, and stops as sharply.
 WHISTLE_F0 = 2810.0
 WHISTLE_RATTLE_HZ = 69.0
 WHISTLE_RATTLE_DEV = 150.0
@@ -193,6 +204,10 @@ WHISTLE_ONSET_HOLD_S = 0.035
 WHISTLE_ONSET_STEP_S = 0.015
 WHISTLE_H2 = 0.13
 WHISTLE_H3 = 0.072
+WHISTLE_RISE_S = 0.004
+WHISTLE_FALL_S = 0.008
+WHISTLE_ACCENT_DB = 4.0
+WHISTLE_ACCENT_S = 0.010
 
 
 def whistle_blasts(sound: str) -> list[int]:
@@ -209,8 +224,7 @@ def synth_whistle_blast(dur: float, rng: random.Random) -> list[float]:
     """One blast of the pea whistle: no two quite alike, as no two breaths are."""
     dur *= rng.uniform(0.94, 1.06)
     n = int(dur * SR)
-    attack = min(0.060, dur * 0.25)
-    release = min(0.070, dur * 0.30)
+    accent = 10.0 ** (WHISTLE_ACCENT_DB / 20.0) - 1.0
     pressure = rng.uniform(0.992, 1.008)
     level = rng.uniform(0.89, 1.0)
     rattle_rate = WHISTLE_RATTLE_HZ * rng.uniform(0.95, 1.05)
@@ -222,15 +236,15 @@ def synth_whistle_blast(dur: float, rng: random.Random) -> list[float]:
     rattle_phase = rng.uniform(0.0, TAU)
     for i in range(n):
         t = i / SR
-        env = min(1.0, t / attack, (dur - t) / release)
-        env = env * env * (3.0 - 2.0 * env)
+        env = min(1.0, t / WHISTLE_RISE_S, (dur - t) / WHISTLE_FALL_S)
+        env = env * env * (3.0 - 2.0 * env) * (1.0 + accent * math.exp(-t / WHISTLE_ACCENT_S))
         # The pea is irregular: its rate wanders a little from cycle to cycle.
         rattle_phase += TAU * rattle_rate * (1.0 + 0.04 * math.sin(TAU * 3.1 * t + rattle_phase * 0.01)) / SR
         rattle = math.sin(rattle_phase)
         # The pea catches a moment after the breath begins, and the pitch steps up as it does.
         catch = min(1.0, max(0.0, (t - hold) / WHISTLE_ONSET_STEP_S))
         onset = 1.0 - WHISTLE_ONSET_DIP * (1.0 - catch * catch * (3.0 - 2.0 * catch))
-        sag = 1.0 - 0.02 * max(0.0, 1.0 - (dur - t) / release)
+        sag = 1.0 - 0.02 * max(0.0, 1.0 - (dur - t) / WHISTLE_FALL_S)
         freq = WHISTLE_F0 * pressure * onset * sag + WHISTLE_RATTLE_DEV * rattle
         phase += TAU * freq / SR
         tone = math.sin(phase) + WHISTLE_H2 * math.sin(2.0 * phase) + WHISTLE_H3 * math.sin(3.0 * phase)
@@ -247,9 +261,9 @@ def synth_whistle_signal(sound: str, seed: int) -> list[float]:
     out: list[float] = []
     blasts = whistle_blasts(sound)
     for i, k in enumerate(blasts):
-        out.extend(synth_whistle_blast((2 * k - 1) * WHISTLE_UNIT_S, rng))
+        out.extend(synth_whistle_blast(whistle_blast_s(k), rng))
         if i + 1 < len(blasts):
-            out.extend([0.0] * int(k * WHISTLE_UNIT_S * rng.uniform(0.92, 1.08) * SR))
+            out.extend([0.0] * int(whistle_breath_s(k) * rng.uniform(0.92, 1.08) * SR))
     # Not normalised: one referee blows every signal with the same breath, so a blast is as loud in one signal as in
     # any other.
     return fade(out, 0.001, 0.004)

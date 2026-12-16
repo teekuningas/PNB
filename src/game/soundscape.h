@@ -28,8 +28,8 @@ typedef enum {
     SOUND_CLIP_HUTUNKEITTO_CLACK = 7, // wooden bat-grip tap during hutunkeitto
     // The referee's pea whistle, one clip a §48 signal, kept together from PLAY_STOPS_OR_RESUMES to
     // MATCH_STARTS_OR_ENDS: the backend knows a whistle by that range.
-    SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES = 8, // peli keskeytyy tai jatkuu: piip
-    SOUND_CLIP_WHISTLE_CATCH = 9, // koppi: pi pi pi pi pi pi
+    SOUND_CLIP_WHISTLE_PLAY_STOPS_OR_RESUMES = 8, // peli keskeytyy tai jatkuu: piiip
+    SOUND_CLIP_WHISTLE_CATCH = 9, // koppi: pi pi pi pi
     SOUND_CLIP_WHISTLE_BURN = 10, // palo: piip piip
     SOUND_CLIP_WHISTLE_ILLEGAL_HIT = 11, // laiton lyönti: pi piip pi piip pi piip
     SOUND_CLIP_WHISTLE_SIDE_CHANGE = 12, // vuoronvaihto: piiip pi pi pi pi pi

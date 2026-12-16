@@ -48,16 +48,31 @@ class WhistleTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=wrong):
                 gen_sounds.whistle_blasts(wrong)
 
-    def test_every_signal_keeps_one_time_counted_in_pips(self):
-        # A blast with k i's sounds 2k - 1 units and breathes k, so the next blast begins 3k - 1 units after it.
+    def test_a_blast_sounds_an_odd_number_of_units_and_breathes_half_a_unit_an_i(self):
         unit = gen_sounds.WHISTLE_UNIT_S
+        for k in (1, 2, 3, 4):
+            self.assertAlmostEqual(gen_sounds.whistle_blast_s(k), (2 * k - 1) * unit)
+            self.assertAlmostEqual(gen_sounds.whistle_breath_s(k), k * unit / 2.0)
+
+    def test_every_signal_is_heard_keeping_that_time(self):
         clips = gen_sounds.whistle_clips()
         for name, sound in gen_sounds.WHISTLE_SIGNALS.items():
             blasts = gen_sounds.whistle_blasts(sound)
             heard = onsets(clips[name])
             self.assertEqual(len(heard), len(blasts), name)
             for k, start, following in zip(blasts, heard, heard[1:]):
-                self.assertAlmostEqual((following - start) / unit, 3 * k - 1, delta=0.12 * (3 * k - 1), msg=name)
+                expected = gen_sounds.whistle_blast_s(k) + gen_sounds.whistle_breath_s(k)
+                self.assertAlmostEqual(following - start, expected, delta=0.12 * expected, msg=name)
+
+    def test_the_time_stays_close_to_the_federations_own_recordings(self):
+        # Measured from the signals the Pesäpalloliitto recorded for its 2026 referee training ("näytöt"): the mean pip,
+        # piip and piiip of the laiton, palo, koppi and aikalisä, and the mean breath after a pip and after a piip.
+        sounds = {1: 0.102, 2: 0.287, 3: 0.534}
+        breaths = {1: 0.045, 2: 0.087}
+        for k, recorded in sounds.items():
+            self.assertAlmostEqual(gen_sounds.whistle_blast_s(k), recorded, delta=0.2 * recorded, msg=f"{k} i's")
+        for k, recorded in breaths.items():
+            self.assertAlmostEqual(gen_sounds.whistle_breath_s(k), recorded, delta=0.2 * recorded, msg=f"after {k} i's")
 
     def test_one_referee_blows_every_signal_with_the_same_breath(self):
         peaks = {name: max(abs(v) for v in made) for name, made in gen_sounds.whistle_clips().items()}
