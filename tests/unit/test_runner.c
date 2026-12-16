@@ -119,6 +119,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_season_playoffs_only_and_best_of_three);
     RUN_TEST(test_season_user_plays_every_game_of_their_series);
     RUN_TEST(test_hall_of_fame_records_each_season_once_and_round_trips);
+    RUN_TEST(test_season_matches_score_at_the_games_measured_rates);
     RUN_TEST(test_season_full_12_club_simulation_and_leaderboards);
     RUN_TEST(test_season_result_from_conclusion_all_outcomes);
 

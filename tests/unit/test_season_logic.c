@@ -418,6 +418,49 @@ int test_season_playoffs_only_and_best_of_three(void)
     return TEST_PASSED;
 }
 
+// The matches the user does not play score at the game's own measured rates (season.h): a period's runs are the
+// innings' worth, at every period length the setup offers, and a super inning is one inning.
+int test_season_matches_score_at_the_games_measured_rates(void)
+{
+    TeamCatalog state;
+    load_default_catalog(&state);
+    static const int lengths[3] = {1, 2, 4};
+    for (int l = 0; l < 3; l++) {
+        SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SUPERPESIS, state.count);
+        cfg.innings_per_period = lengths[l];
+        unsigned int seed = 2026u + (unsigned)l;
+        long period_runs = 0, team_periods = 0, super_runs = 0, super_teams = 0;
+        for (int season = 0; season < 4; season++) {
+            Season* s = season_create(&cfg, state.teams, state.count, NULL, 0, 8, &seed);
+            ASSERT_NOT_NULL(s, "season created");
+            for (int days = 0; !season_is_finished(s) && days < 200; days++) {
+                season_finish_day(s, NULL, &seed);
+            }
+            const int total = s->num_regular_rounds * s->games_per_round;
+            for (int i = 0; i < total; i++) {
+                const SeasonMatch* m = &s->regular_matches[i];
+                period_runs += m->p0_runs[0] + m->p0_runs[1] + m->p1_runs[0] + m->p1_runs[1];
+                team_periods += 4;
+                if (m->decided_in != SEASON_DECIDED_REGULATION) {
+                    super_runs += m->super_runs[0] + m->super_runs[1];
+                    super_teams += 2;
+                }
+            }
+            season_destroy(s);
+        }
+        const float measured = (float)period_runs / (float)team_periods;
+        const float expected = SEASON_RUNS_PER_TEAM_INNING * (float)lengths[l];
+        ASSERT(fabsf(measured - expected) <= 0.12f * expected, "a period scores its innings' worth at the game's rate");
+        const float super = (float)super_runs / (float)super_teams;
+        ASSERT(
+            fabsf(super - SEASON_RUNS_PER_TEAM_INNING) <= 0.25f * SEASON_RUNS_PER_TEAM_INNING,
+            "a super inning scores one inning's worth"
+        );
+    }
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
 int test_season_full_12_club_simulation_and_leaderboards(void)
 {
     TeamCatalog state;

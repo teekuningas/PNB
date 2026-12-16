@@ -152,12 +152,12 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         // 2. The referee's whistle, from the verdicts the tick reached.
         SoundClipKind signal;
         if (whistle_signal(input->facts, &signal)) {
-            push_trigger(&frame, signal, 0.31f, jitter_pitch(state, 0.01f));
+            push_trigger(&frame, signal, 0.22f, jitter_pitch(state, 0.01f));
         }
     }
 
-    // 3. Real recorded crowd applause: runs get the longer full cheer; outs, haava, inning ends, vapaataival, and safe
-    //    base advances get brief polite applause (throttled so simultaneous base advances don't stutter).
+    // 3. Real recorded crowd applause: runs get the longer full cheer; outs, haava, inning ends and safe base
+    //    arrivals get brief polite applause (throttled so simultaneous base advances don't stutter).
     bool cheered_this_tick = false;
     switch (input->announcement) {
     case EVENT_DECISIVE_RUN:
@@ -209,16 +209,12 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         cheered_this_tick = true;
     }
 
-    if (!cheered_this_tick && state->short_applause_cooldown_ticks == 0) {
-        if (input->free_walk_awarded) {
-            push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.42f, jitter_pitch(state, 0.03f));
-            state->crowd_ringing = true;
-            state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        } else if (input->facts != NULL && input->facts->verdicts.reached_base_safely) {
-            push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.34f, jitter_pitch(state, 0.03f));
-            state->crowd_ringing = true;
-            state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        }
+    // A runner safe on a base is clapped on the referee's ehtiminen, however he got there: a hit, a run, or a walk.
+    if (!cheered_this_tick && state->short_applause_cooldown_ticks == 0 && input->facts != NULL &&
+        input->facts->verdicts.reached_base_safely) {
+        push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.34f, jitter_pitch(state, 0.03f));
+        state->crowd_ringing = true;
+        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
     }
 
     return frame;

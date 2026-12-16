@@ -224,14 +224,7 @@ int test_stadium_seats_and_crowd_mood(void)
     crowd_mood_after_tick(&mood, &in_out);
     ASSERT_TRUE(mood.cheer_bias < 0.0f, "out while home bats flips cheer bias toward visiting defenders");
 
-    // Partisan cheering on vapaataival (free walk) and safe base advances.
-    CrowdMood walk_mood;
-    crowd_mood_init(&walk_mood);
-    CrowdMoodInput in_walk = {.facts = &quiet, .batting_team_slot = 0, .free_walk_awarded = 1};
-    crowd_mood_after_tick(&walk_mood, &in_walk);
-    ASSERT_TRUE(walk_mood.cheer_bias > 0.9f, "home vapaataival biases cheering strictly toward home stands");
-    ASSERT_TRUE(walk_mood.target_excitement >= 0.55f, "vapaataival lifts crowd excitement");
-
+    // Partisan cheering on a runner ruled safe on a base (a walk's runner among them).
     CrowdMood adv_mood;
     crowd_mood_init(&adv_mood);
     const TickFacts reached = {.verdicts = {.reached_base_safely = true}};

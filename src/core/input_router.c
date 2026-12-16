@@ -55,7 +55,6 @@ static void apply_routed_profile(const InputRouter* router, InputProfile* profil
         if (input_source_is_valid(src)) {
             routed_pads = pad + 1;
             input_profile_set_pad_device(profile, pad, input_source_device_kind(src));
-            input_profile_set_pad_kb_slot(profile, pad, input_source_keyboard_slot(src));
         }
     }
     if (routed_pads < 1) routed_pads = 1;
@@ -165,8 +164,6 @@ void input_router_step(
         if (router->routing_active) {
             apply_routed_profile(router, out_profile);
         } else {
-            out_profile->pad_kb_slot[0] = 0;
-            out_profile->pad_kb_slot[1] = 1;
             if (connected_gp[0] != INPUT_SRC_NONE && src_active[connected_gp[0]]) {
                 input_profile_set_pad_device(out_profile, 0, INPUT_DEVICE_GAMEPAD);
             } else if (src_active[INPUT_SRC_KEYBOARD_1]) {

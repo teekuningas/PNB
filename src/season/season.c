@@ -740,14 +740,13 @@ void season_record_match(
     accumulate_player_stats(season, slot->club_a, slot->club_b, player_stats);
 }
 
-static int sample_period_runs(float expected, unsigned int* rng_seed)
+// Runs a team scores when it expects `expected`: a binomial of 12 trials, close to Poisson at these rates.
+static int sample_runs(float expected, unsigned int* rng_seed)
 {
-    // Discrete Binomial-like approximation of Poisson(expected) using 12 Bernoulli trials.
     const int trials = 12;
     float p = expected / (float)trials;
-    if (p < 0.03f) p = 0.03f;
     if (p > 0.72f) p = 0.72f;
-    int threshold = (int)(p * 32768.0f + 0.5f);
+    const int threshold = (int)(p * 32768.0f + 0.5f);
     int runs = 0;
     for (int i = 0; i < trials; i++) {
         if (seeded_rand(rng_seed, 32768) < threshold) runs++;
@@ -805,18 +804,17 @@ static void simulate_ai_match(
     if (eff_prob_a > 0.92f) eff_prob_a = 0.92f;
     if (eff_prob_a < 0.08f) eff_prob_a = 0.08f;
 
-    float base_runs =
-        (season->config.innings_per_period == 1) ? 1.55f : ((season->config.innings_per_period == 2) ? 2.85f : 4.65f);
-    float tilt = (eff_prob_a - 0.5f) * 2.4f;
-    float exp_a = base_runs + tilt;
-    float exp_b = base_runs - tilt;
-    if (exp_a < 0.6f) exp_a = 0.6f;
-    if (exp_b < 0.6f) exp_b = 0.6f;
+    // Every phase is played at the game's own measured rates; the stronger club scores up to a quarter more, the
+    // weaker as much less, so a match's runs are the game's whatever the matchup.
+    const float tilt = (eff_prob_a - 0.5f) * 0.85f;
+    const float strength_a = 1.0f + tilt;
+    const float strength_b = 1.0f - tilt;
+    const float period_runs = SEASON_RUNS_PER_TEAM_INNING * (float)season->config.innings_per_period;
 
-    out_res->p0_runs[0] = sample_period_runs(exp_a, rng_seed);
-    out_res->p0_runs[1] = sample_period_runs(exp_b, rng_seed);
-    out_res->p1_runs[0] = sample_period_runs(exp_a, rng_seed);
-    out_res->p1_runs[1] = sample_period_runs(exp_b, rng_seed);
+    out_res->p0_runs[0] = sample_runs(period_runs * strength_a, rng_seed);
+    out_res->p0_runs[1] = sample_runs(period_runs * strength_b, rng_seed);
+    out_res->p1_runs[0] = sample_runs(period_runs * strength_a, rng_seed);
+    out_res->p1_runs[1] = sample_runs(period_runs * strength_b, rng_seed);
 
     int per_a =
         (out_res->p0_runs[0] > out_res->p0_runs[1] ? 1 : 0) + (out_res->p1_runs[0] > out_res->p1_runs[1] ? 1 : 0);
@@ -828,15 +826,15 @@ static void simulate_ai_match(
         out_res->decided_in = SEASON_DECIDED_REGULATION;
     } else {
         // Tied in periods -> Super Inning!
-        out_res->super_runs[0] = sample_period_runs(exp_a * 0.36f, rng_seed);
-        out_res->super_runs[1] = sample_period_runs(exp_b * 0.36f, rng_seed);
+        out_res->super_runs[0] = sample_runs(SEASON_RUNS_PER_TEAM_INNING * strength_a, rng_seed);
+        out_res->super_runs[1] = sample_runs(SEASON_RUNS_PER_TEAM_INNING * strength_b, rng_seed);
         if (out_res->super_runs[0] != out_res->super_runs[1]) {
             out_res->winner = (out_res->super_runs[0] > out_res->super_runs[1]) ? 0 : 1;
             out_res->decided_in = SEASON_DECIDED_SUPER;
         } else {
             // Super Inning tied -> Kotiutuskilpailu (always decisive).
-            int ca = sample_period_runs(1.9f + tilt * 0.4f, rng_seed);
-            int cb = sample_period_runs(1.9f - tilt * 0.4f, rng_seed);
+            int ca = sample_runs(SEASON_RUNS_PER_TEAM_CONTEST * strength_a, rng_seed);
+            int cb = sample_runs(SEASON_RUNS_PER_TEAM_CONTEST * strength_b, rng_seed);
             if (ca == cb) {
                 int roll = seeded_rand(rng_seed, 32768);
                 int thr = (int)(eff_prob_a * 32768.0f + 0.5f);

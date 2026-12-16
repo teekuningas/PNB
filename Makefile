@@ -97,6 +97,7 @@ _OBJ_SIMS = tests/sim/sim_harness.o \
             tests/sim/test_screen_writes_nothing.o \
             tests/sim/test_camera_frames_the_play.o \
             tests/sim/test_whole_match.o \
+            tests/sim/test_season_calibration.o \
             tests/sim/test_world_replay.o
 
 # Scripted-human test objects (headless, drive the REAL action_invocations via scripted KeyStates,

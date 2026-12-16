@@ -39,13 +39,6 @@ typedef struct _MatchStatsObserver {
     int prev_roh[PLAYERS_IN_TEAM + JOKER_COUNT];
 } MatchStatsObserver;
 
-typedef struct _HudPlayProgress {
-    int prev_bat_team;
-    int prev_inning;
-    int prev_free_walk_offer;
-    bool free_walk_this_tick;
-} HudPlayProgress;
-
 typedef struct _HudState {
     float prev_catching_meter; // catching marker [0, 1] at previous tick
     float curr_catching_meter; // catching marker [0, 1] at current tick
@@ -69,7 +62,6 @@ typedef struct _HudState {
     int celebration_ticks; // ticks the match's winners have celebrated, counting this one; 0 before the match is won
     int trophy_ticks; // ticks since the champions' trophy appeared on home plate as a final was won; -1 before
     MatchStatsObserver stats_observer;
-    HudPlayProgress play_progress;
 } HudState;
 
 // What the screen draws from, const all the way down: the two worlds, the field's geometry, the rosters, this

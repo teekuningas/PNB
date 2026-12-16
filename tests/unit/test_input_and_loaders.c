@@ -214,65 +214,14 @@ int test_input_profile_pads_and_localized_labels(void)
     input_profile_configure(&profile, 99, INPUT_DEVICE_KEYBOARD);
     ASSERT_EQ(HUMAN_PAD_COUNT, profile.available_human_pads, "excess pads clamp to HUMAN_PAD_COUNT");
 
-    // Touch labels (FI & EN)
     input_profile_configure(&profile, 1, INPUT_DEVICE_TOUCH);
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_FI), "A") == 0,
-        "touch action label is A"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_SECOND_ACTION, LANG_EN), "B") == 0,
-        "touch second action label is B"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_LEFT, LANG_FI), "<") == 0,
-        "touch strafe left label is <"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_RIGHT, LANG_EN), ">") == 0,
-        "touch strafe right label is >"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_FI), "Tauko") == 0,
-        "touch pause label FI"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_EN), "Pause") == 0,
-        "touch pause label EN"
-    );
+    ASSERT_EQ(INPUT_DEVICE_TOUCH, (int)profile.pad_device[0], "pad 0 configured as touch");
 
-    // Keyboard labels delegate to KeyBindings
-    input_profile_set_defaults(&profile);
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_FI), "Enter") == 0,
-        "keyboard pad 0 action is Enter"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 1, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,
-        "keyboard pad 1 action is Space"
-    );
-
-    // Gamepad labels (FI & EN) and per-pad independent device switching
+    // Per-pad independent device switching
     input_profile_set_defaults(&profile);
     input_profile_set_pad_device(&profile, 0, INPUT_DEVICE_GAMEPAD);
     ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[0], "pad 0 switched to gamepad");
     ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[1], "pad 1 stays keyboard");
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_FI), "A") == 0,
-        "gamepad action label is A"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_LEFT, LANG_EN), "LB") == 0,
-        "gamepad strafe left is LB"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_STRAFE_RIGHT, LANG_FI), "RB") == 0,
-        "gamepad strafe right is RB"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_PAUSE, LANG_FI), "Start") == 0,
-        "gamepad pause is Start"
-    );
 
     // Active global roundtrip + restore defaults
     InputProfile saved = *input_profile_get_active();
@@ -428,19 +377,6 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
         0, input_router_gamepad_cardinal(&router, 0, pad_cardinal), "routed Gamepad 0 inherits Pad 1 fielding 8-way"
     );
     ASSERT_EQ(1, input_router_gamepad_cardinal(&router, 1, pad_cardinal), "unassigned Gamepad 1 defaults to cardinal");
-
-    // 3. Routing Keyboard 2 (WASD) onto Pad 0 (P1) updates pad_kb_slot[0] so HUD labels show WASD/Space!
-    input_router_set_match_routing(&router, INPUT_SRC_KEYBOARD_2, INPUT_SRC_NONE);
-    input_router_step(&router, &frame, &keys, &profile);
-    ASSERT_EQ(1, profile.pad_kb_slot[0], "Pad 0 records keyboard slot 1 (WASD)");
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_ACTION, LANG_EN), "Space") == 0,
-        "Pad 0 action label reflects Keyboard 2 Space"
-    );
-    ASSERT(
-        strcmp(input_profile_control_label(&profile, &bindings, 0, INPUT_CONTROL_UP, LANG_EN), "W") == 0,
-        "Pad 0 direction labels reflect Keyboard 2 W, A, S, D"
-    );
 
     // 4. Localized source labels
     char lbl[96];

@@ -35,6 +35,9 @@ int test_the_camera_frames_every_play_without_a_jump(void);
 // Whole-match coverage across period boundaries (Period 0 -> Period 1 -> Super Inning -> Contest -> GAME_OVER).
 int test_whole_match_crosses_all_period_boundaries(void);
 
+// The Season's other matches score at the rates the game itself plays, at every period length.
+int test_the_seasons_other_matches_score_as_the_game_plays(void);
+
 // World-only replay proof: recorded IntentChannels replay into a bare World via engine_tick with zero controllers.
 int test_world_only_replay_matches_live_play_byte_for_byte(void);
 int test_world_only_replay_diverges_when_an_intent_is_perturbed(void);

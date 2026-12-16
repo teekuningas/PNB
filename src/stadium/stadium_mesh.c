@@ -1099,17 +1099,20 @@ static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
         mb, tx - 2.75f, y0 + 14.0f, tz - 2.75f, tx + 2.75f, y0 + 14.55f, tz + 2.75f, SWATCH_CHURCH_ROOF,
         SWATCH_CHURCH_TRIM, 0
     );
-    // Stepped dark-shingle tapuli cupola + golden cross finial
+    // Stepped dark-shingle tapuli cupola. The church carries the cross; its bell tower carries a tuuliviiri, as the
+    // Ostrobothnian tapulit do: a tall iron rod with a gilded orb on it and a gilded flag vane near its tip.
     mb_cylinder(mb, tx, y0 + 14.5f, y0 + 16.9f, tz, 2.75f, 1.85f, 8, 0.39f, SWATCH_CHURCH_ROOF, 0);
     mb_cylinder(mb, tx, y0 + 16.9f, y0 + 20.8f, tz, 1.85f, 0.0f, 8, 0.39f, SWATCH_CHURCH_ROOF, 0);
     mb_box(
-        mb, tx - 0.13f, y0 + 20.5f, tz - 0.13f, tx + 0.13f, y0 + 22.8f, tz + 0.13f, SWATCH_GOLD_FINIAL,
-        SWATCH_GOLD_FINIAL, 0
+        mb, tx - 0.10f, y0 + 20.5f, tz - 0.10f, tx + 0.10f, y0 + 25.6f, tz + 0.10f, SWATCH_STEEL_DARK,
+        SWATCH_STEEL_DARK, 0
     );
+    mb_cylinder(mb, tx, y0 + 21.9f, y0 + 22.6f, tz, 0.40f, 0.40f, 8, 0.39f, SWATCH_GOLD_FINIAL, 1);
     mb_box(
-        mb, tx - 0.72f, y0 + 21.7f, tz - 0.13f, tx + 0.72f, y0 + 22.0f, tz + 0.13f, SWATCH_GOLD_FINIAL,
+        mb, tx + 0.10f, y0 + 23.9f, tz - 0.06f, tx + 1.55f, y0 + 24.8f, tz + 0.06f, SWATCH_GOLD_FINIAL,
         SWATCH_GOLD_FINIAL, 0
     );
+    mb_cylinder(mb, tx, y0 + 25.6f, y0 + 26.0f, tz, 0.20f, 0.0f, 6, 0.0f, SWATCH_GOLD_FINIAL, 0);
 }
 
 static void lake_profile_at(float u, float* out_x, float* out_near_z, float* out_far_z, float* out_knoll_y)

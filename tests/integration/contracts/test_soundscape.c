@@ -250,14 +250,20 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
         ASSERT_EQ(0, f.trigger_count, "calm waiting emits zero rhythmic/music clutter");
     }
 
-    // 2. Polite applause on vapaataival, runner base advances (with cooldown), and haava (wounded).
-    SoundscapeInput walk_in = {.facts = &quiet, .match = &match, .in_match = true, .free_walk_awarded = true};
-    SoundscapeFrame walk_f = soundscape_step(&ss, &walk_in);
-    ASSERT_NOT_NULL(find_trigger(&walk_f, SOUND_CLIP_APPLAUSE_SHORT), "vapaataival triggers polite crowd applause");
+    // 2. Polite applause on a runner safe on a base (with cooldown), and haava (wounded). A free walk offered is no
+    //    ruling: the crowd waits for the walker to be ruled safe on his base, as every runner is.
+    match.offers.free_walk = 1;
+    SoundscapeFrame offered_f =
+        soundscape_step(&ss, &(SoundscapeInput){.facts = &quiet, .match = &match, .in_match = true});
+    ASSERT_EQ(0, offered_f.trigger_count, "a free walk on offer is not applauded");
+    match.offers.free_walk = 0;
 
-    // Rapid next-tick runner advance does not double-stutter the short applause.
     const TickFacts reached = {.verdicts = {.reached_base_safely = true}};
     SoundscapeInput adv_in = {.facts = &reached, .match = &match, .in_match = true};
+    SoundscapeFrame first_adv = soundscape_step(&ss, &adv_in);
+    ASSERT_NOT_NULL(find_trigger(&first_adv, SOUND_CLIP_APPLAUSE_SHORT), "an ehtiminen triggers polite crowd applause");
+
+    // Rapid next-tick runner advance does not double-stutter the short applause.
     SoundscapeFrame throttled_adv = soundscape_step(&ss, &adv_in);
     ASSERT_TRUE(
         find_trigger(&throttled_adv, SOUND_CLIP_APPLAUSE_SHORT) == NULL,

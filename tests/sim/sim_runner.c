@@ -24,6 +24,7 @@ int main(void)
     printf("\n--- 2. Period Transitions & Whole-Match Progression ---\n");
     RUN_TEST(test_a_period_end_opens_the_menu_its_transition_calls_for);
     RUN_TEST(test_whole_match_crosses_all_period_boundaries);
+    RUN_TEST(test_the_seasons_other_matches_score_as_the_game_plays);
 
     printf("\n--- 3. Architectural Law Proofs (Determinism, Replay, Symmetry, Isolation) ---\n");
     RUN_TEST(test_ai_vs_ai_determinism);

@@ -404,10 +404,7 @@ void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
         }
     }
 
-    if (in->free_walk_awarded) {
-        if (mood->target_excitement < 0.58f) mood->target_excitement = 0.58f;
-        mood->cheer_bias = batting_sign;
-    } else if (in->facts != NULL && in->facts->verdicts.reached_base_safely) {
+    if (in->facts != NULL && in->facts->verdicts.reached_base_safely) {
         if (mood->target_excitement < 0.52f) mood->target_excitement = 0.52f;
         mood->cheer_bias = batting_sign;
     }

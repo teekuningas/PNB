@@ -230,8 +230,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "PNB tukee näppäimistöä, peliohjaimia, hiirtä ja kosketusnäyttöä. Jokaisella ohjaimella on samat "
                     "viisi roolia:\n\n"
                     "- Suunnat: liikkuminen, valikot ja pesät (alas = koti, vasen = 1., oikea = 2., ylös = 3.).\n"
-                    "- 1. toiminto: vahvista, lyö, syötä, heitä ja vaihda ulkopelaajaa.\n"
-                    "- 2. toiminto: takaisin, peru lyönti, selaa lyöjiä/jokereita ja pudota koppi.\n"
+                    "- 1. toiminto: vahvista, lyö, syötä, heitä, vaihda ulkopelaajaa ja pudota koppi.\n"
+                    "- 2. toiminto: takaisin, peru lyönti ja selaa lyöjiä/jokereita.\n"
                     "- Sivuaskel (vasen / oikea): suuntaa lyöntiä sivusuunnassa; valikoissa vaihtaa välilehteä.\n"
                     "- Tauko: keskeyttää ottelun; valikoissa palaa takaisin.\n\n"
                     "Voit muokata näppäimistön 1 ja 2 sidontoja päävalikon Ohjaimet-näkymässä. Paikallisessa "
@@ -339,7 +339,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HINT_WAIT_BATTER] = "Odota lyöjää kotipesään",
                 [STR_HINT_BATTER_FIRST_PITCH] = "Lyöjä ei voi edetä ennen ensisyöttöä",
                 [STR_HINT_THROW_TOO_CLOSE] = "Olet jo sillä pesällä",
-                [STR_HINT_DROP_KOPPI_FMT] = "Pudota koppi: %s",
+                [STR_HINT_DROP_KOPPI] = "Pudota koppi?",
             },
         [LANG_EN] = {
             [STR_LOADING_TITLE] = "Loading resources...",
@@ -561,8 +561,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "PNB supports keyboards, gamepads, mouse, and touch screens. Every controller shares the same "
                 "five roles:\n\n"
                 "- Directions: movement, menus, and bases (down = home, left = 1st, right = 2nd, up = 3rd).\n"
-                "- Action 1: confirm, swing, pitch, throw, and switch fielder.\n"
-                "- Action 2: back, cancel swing, browse batters/jokers, and drop fly balls.\n"
+                "- Action 1: confirm, swing, pitch, throw, switch fielder, and drop fly balls.\n"
+                "- Action 2: back, cancel swing, and browse batters/jokers.\n"
                 "- Strafe (left / right): aim the batting angle sideways; in menus, turn tabs.\n"
                 "- Pause: pause the match; in menus, go back.\n\n"
                 "Customize Keyboard 1 and Keyboard 2 bindings in the Controls menu. For local multiplayer, "
@@ -674,7 +674,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HINT_WAIT_BATTER] = "Wait for the batter to step up",
             [STR_HINT_BATTER_FIRST_PITCH] = "Batter cannot leave before first pitch",
             [STR_HINT_THROW_TOO_CLOSE] = "Already on that base",
-            [STR_HINT_DROP_KOPPI_FMT] = "Drop fly ball: %s",
+            [STR_HINT_DROP_KOPPI] = "Drop the fly ball?",
         },
 };
 

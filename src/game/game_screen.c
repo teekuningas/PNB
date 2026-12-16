@@ -238,35 +238,6 @@ static void hud_observe_match_stats(HudState* hud, const MatchSession* match, co
     }
 }
 
-static void hud_reset_play_progress(HudPlayProgress* prog)
-{
-    *prog = (HudPlayProgress){
-        .prev_bat_team = -1,
-        .prev_inning = -1,
-    };
-}
-
-static void
-hud_observe_play_progress(HudState* hud, const MatchSession* match, const GameRulesState* rules, const TickFacts* facts)
-{
-    HudPlayProgress* prog = &hud->play_progress;
-    prog->free_walk_this_tick = false;
-
-    const Scoreboard* sb = &rules->scoreboard;
-    const int bat_team = get_batting_team_index(sb);
-    const int reset_boundary =
-        (facts->world_reset || bat_team != prog->prev_bat_team || sb->inning != prog->prev_inning);
-
-    if (reset_boundary) {
-        prog->prev_bat_team = bat_team;
-        prog->prev_inning = sb->inning;
-    } else if (match->return_play.kind == RETURN_NONE && match->offers.free_walk == 1 &&
-               prog->prev_free_walk_offer == 0) {
-        prog->free_walk_this_tick = true;
-    }
-    prog->prev_free_walk_offer = match->offers.free_walk;
-}
-
 // The crowd's lean while a match's winners celebrate: +1 for the home side, -1 for the away side, 0 when no match is
 // being won. The referee's own prediction names the winner from the moment the match is decided.
 static float celebrated_winner_bias(const MatchSession* match, const GameRulesState* rules, GameEventType announced)
@@ -348,7 +319,6 @@ void update_game_screen(
         return;
     }
     if (update_game_frame(stateInfo, menuInfo)) {
-        hud_observe_play_progress(hud, stateInfo->match, stateInfo->rules, &stateInfo->tick_facts);
         const GameEventType announced = stateInfo->announcement;
         const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
         const CrowdMoodInput mood_in = {
@@ -359,7 +329,6 @@ void update_game_screen(
             .ajolahto = is_ajolahto(stateInfo->match) ? 1 : 0,
             .decisive_moment = is_decisive_moment(stateInfo->rules) ? 1 : 0,
             .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
-            .free_walk_awarded = hud->play_progress.free_walk_this_tick ? 1 : 0,
             .winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced),
         };
         crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
@@ -915,19 +884,11 @@ static void draw_hud_top_banner_2d(
     const int catch_idx = (bat_idx + 1) % 2;
     const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
     const TeamControlMode catch_ctrl = sb->teams[catch_idx].control;
-    const InputProfile* profile = input_profile_get_active();
-    const KeyBindings* bindings = key_config_get_active();
-    const Language lang = i18n_get_language();
-
     // Dead-ball return skip button (top-right sky, never overlapping the center callout banner).
     if (scene->match->return_play.kind != RETURN_NONE && (!team_is_ai(bat_ctrl) || !team_is_ai(catch_ctrl))) {
-        const TeamControlMode human_ctrl = !team_is_ai(bat_ctrl) ? bat_ctrl : catch_ctrl;
-        const int pad_idx = (human_ctrl == CONTROL_PLAYER_2) ? 1 : 0;
-        const char* act_key = input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang);
-        char skip_lbl[64];
-        snprintf(skip_lbl, sizeof(skip_lbl), "%s  (%s)", i18n_get(STR_HUD_SKIP_RETURN), act_key);
         ui_draw_button(
-            hud_skip_return_rect(top_y, compact), skip_lbl, compact ? 30.0f : 24.0f, UI_BTN_NORMAL, 0, 1, pointer
+            hud_skip_return_rect(top_y, compact), i18n_get(STR_HUD_SKIP_RETURN), compact ? 30.0f : 24.0f, UI_BTN_NORMAL,
+            0, 1, pointer
         );
     }
 
@@ -945,25 +906,19 @@ static void draw_hud_top_banner_2d(
         render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.93f, 0.98f, 0.80f, 0.95f);
         ui_draw_border_2d(card, 2.5f, 0.08f, 0.13f, 0.05f, 0.92f);
 
-        const int pad_idx = (bat_ctrl == CONTROL_PLAYER_2) ? 1 : 0;
-        const char* act_key = input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang);
-        const char* sec_key =
-            input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_SECOND_ACTION, lang);
-
+        // The primary choice is Action 1's and the other Action 2's, as on every menu: the card names no key.
         char title[96];
-        char pri_lbl[64];
-        char sec_lbl[64];
+        const char* pri_lbl;
+        const char* sec_lbl;
         if (scene->match->offers.free_walk == 1) {
             snprintf(title, sizeof(title), "%s", i18n_get(STR_HUD_FREE_WALK_PROMPT));
-            snprintf(pri_lbl, sizeof(pri_lbl), "%s  (%s)", i18n_get(STR_HUD_OFFER_TAKE), act_key);
-            snprintf(sec_lbl, sizeof(sec_lbl), "%s  (%s)", i18n_get(STR_HUD_OFFER_DECLINE), sec_key);
+            pri_lbl = i18n_get(STR_HUD_OFFER_TAKE);
+            sec_lbl = i18n_get(STR_HUD_OFFER_DECLINE);
         } else {
-            char batter_name[64];
             int spd = 0, pow = 0;
-            format_hud_batter_labels(scene, figures, batter_name, sizeof(batter_name), &spd, &pow);
-            snprintf(title, sizeof(title), "%s", batter_name);
-            snprintf(pri_lbl, sizeof(pri_lbl), "%s  (%s)", i18n_get(STR_HUD_OFFER_SELECT), act_key);
-            snprintf(sec_lbl, sizeof(sec_lbl), "%s  (%s)", i18n_get(STR_HUD_OFFER_NEXT), sec_key);
+            format_hud_batter_labels(scene, figures, title, sizeof(title), &spd, &pow);
+            pri_lbl = i18n_get(STR_HUD_OFFER_SELECT);
+            sec_lbl = i18n_get(STR_HUD_OFFER_NEXT);
         }
 
         const float title_sz = compact ? 38.0f : 30.0f;
@@ -983,10 +938,7 @@ static void draw_hud_top_banner_2d(
     // as a slim ribbon directly beneath it in the open sky (compact), so neither ever hides the other.
     if (!team_is_ai(catch_ctrl) && scene->match->ball.holder != -1 &&
         scene->rules->referee.wounding_evaluation_active == 1) {
-        const int pad_idx = (catch_ctrl == CONTROL_PLAYER_2) ? 1 : 0;
-        const char* act_key = input_profile_control_label(profile, bindings, pad_idx, INPUT_CONTROL_ACTION, lang);
-        char cue[96];
-        snprintf(cue, sizeof(cue), i18n_get(STR_HINT_DROP_KOPPI_FMT), act_key);
+        const char* cue = i18n_get(STR_HINT_DROP_KOPPI);
 
         UiRect pill;
         if (has_offer) {
@@ -1621,7 +1573,6 @@ static void init_hud(HudState* hud)
     camera_director_init(&hud->director);
     hud->celebration_ticks = 0;
     hud->trophy_ticks = -1;
-    hud_reset_play_progress(&hud->play_progress);
 }
 
 static void hud_sample_meters(HudState* hud, const ClientInputState* input)

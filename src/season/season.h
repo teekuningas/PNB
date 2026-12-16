@@ -16,6 +16,13 @@
 #define SEASON_MAX_SERIES_GAMES 5
 #define SEASON_MAX_DAY_MATCHES (SEASON_MAX_CLUBS / 2)
 
+// How the game itself plays, measured on whole AI-vs-AI matches: the runs a team scores in an inning (a super inning is
+// one), and in a home-run contest. The matches the user does not play score at these rates, so the table reads as the
+// user's own matches do. The sim tier plays the game again and fails when it parts from them: a change to the AI names
+// these two numbers to measure anew.
+#define SEASON_RUNS_PER_TEAM_INNING 0.25f
+#define SEASON_RUNS_PER_TEAM_CONTEST 2.5f
+
 // Fixed named slots in Season.series[SEASON_MAX_PLAYOFF_SERIES]
 enum {
     SEASON_SERIES_QF0 = 0,
