@@ -211,3 +211,22 @@ int test_body_view_an_ended_match_lets_a_fade_finish(void)
     );
     return TEST_PASSED;
 }
+
+int test_body_view_a_body_carries_what_the_player_holds(void)
+{
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    BodyView view;
+    PlayerView players;
+    const PlayerAnimation walking_back = {
+        .model = PLAYER_ANIM_WALK_BARE, .frame_tick = 4, .frame_count = 16, .ticks_per_frame = 3
+    };
+    match.players[0].batting.presence.state = PLAYER_STATE_AT_BAT;
+    start(&view, &players, &match, walking_back);
+    ASSERT(view.players[0].now.dress == BODY_DRESS_BAT, "a batter walking back after a strike keeps his bat");
+    match.players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+    tick_to(&view, &players, &match, walking_back);
+    ASSERT(view.players[0].now.dress != BODY_DRESS_BAT, "the bat stays behind when he sets off");
+    ASSERT(view.pallopoika.now.dress == BODY_DRESS_BARE, "the pallopoika tosses bare-handed");
+    return TEST_PASSED;
+}

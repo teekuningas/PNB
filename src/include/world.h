@@ -493,4 +493,11 @@ static inline int player_wears_glove(const MatchSession* m, int id)
     return base;
 }
 
+// Whether player `id` holds the bat: the batter at the plate, from taking it until he sets off, walking back after a
+// strike included.
+static inline int player_holds_bat(const MatchSession* m, int id)
+{
+    return id >= 0 && id < TOTAL_PLAYERS && m->players[id].batting.presence.state == PLAYER_STATE_AT_BAT;
+}
+
 #endif /* WORLD_H */

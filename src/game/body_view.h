@@ -14,11 +14,12 @@
 #define BODY_FADE_TICKS 6
 
 // Which clip a body plays and where in it, counted in frames from 0; a looping clip's frames come round every `cycle`
-// frames (0 for a clip played once).
+// frames (0 for a clip played once); and what it carries, a fact about the player, never about the clip.
 typedef struct {
     BodyClipId clip;
     float frame;
     float cycle;
+    BodyDress dress;
 } BodyMoment;
 
 typedef struct {
@@ -33,7 +34,7 @@ typedef struct {
     BodyMotion pallopoika;
 } BodyView;
 
-// The moment an animation is in: its clip, and its frame from PlayerView's clock or, for a windup, the World's.
+// The moment an animation is in: its clip, and its frame from PlayerView's clock or, for a windup, the World's; bare.
 BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* match);
 
 void body_view_init(BodyView* view, const PlayerView* players, const MatchSession* match);

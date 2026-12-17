@@ -291,6 +291,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_body_view_a_reset_cuts);
     RUN_TEST(test_body_view_a_windup_follows_the_engines_clock);
     RUN_TEST(test_body_view_an_ended_match_lets_a_fade_finish);
+    RUN_TEST(test_body_view_a_body_carries_what_the_player_holds);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

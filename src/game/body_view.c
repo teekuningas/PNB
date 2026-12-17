@@ -12,18 +12,18 @@ static float clock_frame(const PlayerAnimation* animation)
 
 static BodyMoment played(BodyClipId clip, const PlayerAnimation* animation)
 {
-    return (BodyMoment){clip, clock_frame(animation), 0.0f};
+    return (BodyMoment){clip, clock_frame(animation), 0.0f, BODY_DRESS_BARE};
 }
 
 // A walk or a run comes round: PlayerView's clock wraps at the clip's frame count.
 static BodyMoment looped(BodyClipId clip, const PlayerAnimation* animation)
 {
-    return (BodyMoment){clip, clock_frame(animation), (float)animation->frame_count};
+    return (BodyMoment){clip, clock_frame(animation), (float)animation->frame_count, BODY_DRESS_BARE};
 }
 
 static BodyMoment held(BodyClipId clip, float frame)
 {
-    return (BodyMoment){clip, frame, 0.0f};
+    return (BodyMoment){clip, frame, 0.0f, BODY_DRESS_BARE};
 }
 
 // Through `frames` frames, 0 to the last, over `ticks` ticks of a segment, `t` ticks in.
@@ -99,6 +99,21 @@ BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* 
     return held(BODY_CLIP_STAND_BARE, 0.0f);
 }
 
+// What player `id` carries: the bat while he holds it, the glove while he wears it, else nothing.
+static BodyDress body_dress_of(const MatchSession* match, int id)
+{
+    if (player_holds_bat(match, id)) return BODY_DRESS_BAT;
+    return player_wears_glove(match, id) ? BODY_DRESS_GLOVE : BODY_DRESS_BARE;
+}
+
+// A player's moment: his clip's, in what he carries. The pallopoika carries nothing but the ball he tosses.
+static BodyMoment player_moment(const PlayerView* players, const MatchSession* match, int id)
+{
+    BodyMoment moment = body_moment_of(&players->players[id], match);
+    moment.dress = body_dress_of(match, id);
+    return moment;
+}
+
 static BodyMotion still_at(BodyMoment moment)
 {
     return (BodyMotion){.previous = moment, .now = moment, .fading_from = moment, .fade_ticks = BODY_FADE_TICKS};
@@ -148,14 +163,14 @@ static void step(BodyMotion* motion, BodyMoment moment, bool world_reset)
 void body_view_init(BodyView* view, const PlayerView* players, const MatchSession* match)
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        view->players[i] = still_at(body_moment_of(&players->players[i], match));
+        view->players[i] = still_at(player_moment(players, match, i));
     view->pallopoika = still_at(body_moment_of(&players->pallopoika, match));
 }
 
 void body_view_after_tick(BodyView* view, const PlayerView* players, const MatchSession* match, bool world_reset)
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        step(&view->players[i], body_moment_of(&players->players[i], match), world_reset);
+        step(&view->players[i], player_moment(players, match, i), world_reset);
     step(&view->pallopoika, body_moment_of(&players->pallopoika, match), world_reset);
 }
 

@@ -167,9 +167,6 @@ static int load_clip(BodyClip* clip, const char* directory, const char* name, in
         }
     }
     clip->loops = loops != 0;
-    clip->dress = (strcmp(dress, "glove") == 0) ? BODY_DRESS_GLOVE
-                  : (strcmp(dress, "bat") == 0) ? BODY_DRESS_BAT
-                                                : BODY_DRESS_BARE;
     if (ok) {
         clip->frames = calloc((size_t)clip->frame_count * (size_t)bone_count, sizeof(BoneMove));
         ok = clip->frames != NULL;

@@ -230,5 +230,6 @@ int test_body_view_a_loop_coming_round_its_end_moves_on(void);
 int test_body_view_a_reset_cuts(void);
 int test_body_view_a_windup_follows_the_engines_clock(void);
 int test_body_view_an_ended_match_lets_a_fade_finish(void);
+int test_body_view_a_body_carries_what_the_player_holds(void);
 
 #endif /* ALL_UNIT_H */

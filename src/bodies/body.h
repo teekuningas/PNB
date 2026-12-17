@@ -83,10 +83,10 @@ typedef enum {
     BODY_CLIP_COUNT
 } BodyClipId;
 
+// How a body moves; what it carries is no part of a clip (the dress the source shows it in is for the source alone).
 typedef struct {
     int frame_count;
     bool loops; // the frame after the last is the first
-    BodyDress dress;
     BoneMove* frames; // frame_count poses of the rig's bone_count bones, frame by frame
 } BodyClip;
 

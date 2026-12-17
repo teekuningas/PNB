@@ -348,12 +348,12 @@ void player_renderer_draw_standing(RenderTexture tex, float x, float z, float fa
     draw_body(&player_assets.standing, BODY_DRESS_BARE, tex, model, RENDER_SHADING_SHADOW);
 }
 
-// Pose a body for this frame and move its meshes there; the dress is the one its clip is played in.
+// Pose a body for this frame and move its meshes there, dressed in what it carries now.
 static BodyDress pose_body(const DrawnBody* body, const BodyMotion* motion, double alpha)
 {
     BodyPose pose;
     body_motion_pose_at(motion, &player_assets.bodies, alpha, &pose);
-    const BodyDress dress = player_assets.bodies.clips[motion->now.clip].dress;
+    const BodyDress dress = motion->now.dress;
     move_body(body, &pose, dress);
     return dress;
 }
