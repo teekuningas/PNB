@@ -6,7 +6,7 @@
 #include "session.h"
 #include "menu_types.h"
 #include "resource_manager.h"
-#include "player_view.h"
+#include "body_view.h"
 
 int init_game_frame(StateInfo* stateInfo, ResourceManager* rm);
 // One tick of the game, unless it is paused. Returns 1 if it ticked — the screen's clocks advance with the
@@ -14,7 +14,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm);
 int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo);
 void draw_game_frame(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const PlayerView* players, Vector3D referee_watches, double alpha
+    const BodyView* bodies, Vector3D referee_watches, double alpha
 );
 int clean_game_frame(void);
 

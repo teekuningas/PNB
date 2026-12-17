@@ -28,7 +28,6 @@ struct ResourceManager {
 static Resource* find_resource(ResourceManager* rm, const char* path);
 static void add_texture_resource(ResourceManager* rm, const char* path);
 static void add_model_resource(ResourceManager* rm, const char* path, const char* object_name);
-static void add_animation_sequence(ResourceManager* rm, const char* fmt, const char* object_name, int frames);
 
 ResourceManager* resource_manager_init(void)
 {
@@ -103,38 +102,6 @@ int resource_manager_load_all_game_assets(ResourceManager* rm)
     add_model_resource(rm, "data/models/plane.obj", "Plane");
     add_model_resource(rm, "data/models/pallo.obj", "Icosphere");
 
-    // Player standing models
-    add_model_resource(rm, "data/models/player_bare_hands_standing.obj", "Sphere");
-    add_model_resource(rm, "data/models/player_glove_with_ball_standing.obj", "Cube");
-    add_model_resource(rm, "data/models/player_glove_without_ball_standing.obj", "Cube");
-
-    // Player animation frame sequences
-    add_animation_sequence(
-        rm, "data/models/player_bare_hands_walking/player_bare_hands_walking_%06d.obj", "Sphere", 16
-    );
-    add_animation_sequence(
-        rm, "data/models/player_bare_hands_running/player_bare_hands_running_%06d.obj", "Sphere", 20
-    );
-    add_animation_sequence(
-        rm, "data/models/player_glove_without_ball_walking/player_glove_without_ball_walking_%06d.obj", "Cube", 16
-    );
-    add_animation_sequence(
-        rm, "data/models/player_glove_with_ball_walking/player_glove_with_ball_walking_%06d.obj", "Cube", 16
-    );
-    add_animation_sequence(
-        rm, "data/models/player_glove_without_ball_running/player_glove_without_ball_running_%06d.obj", "Cube", 20
-    );
-    add_animation_sequence(
-        rm, "data/models/player_glove_with_ball_running/player_glove_with_ball_running_%06d.obj", "Cube", 20
-    );
-    add_animation_sequence(rm, "data/models/pitch/pitch_down_%06d.obj", "Cube", 9);
-    add_animation_sequence(rm, "data/models/pitch/pitch_up_%06d.obj", "Cube", 13);
-    add_animation_sequence(rm, "data/models/throw/throw_load_%06d.obj", "Cube", 11);
-    add_animation_sequence(rm, "data/models/throw/throw_release_%06d.obj", "Cube", 21);
-    add_animation_sequence(rm, "data/models/batting/swing_%06d.obj", "Sphere", 34);
-    add_animation_sequence(rm, "data/models/batting/bunt_%06d.obj", "Sphere", 34);
-    add_animation_sequence(rm, "data/models/batting/batting_stop_%06d.obj", "Sphere", 34);
-
     printf("Loaded game assets. Total resources: %d\n", rm->count);
     return 0;
 }
@@ -147,15 +114,6 @@ static Resource* find_resource(ResourceManager* rm, const char* path)
         }
     }
     return NULL;
-}
-
-static void add_animation_sequence(ResourceManager* rm, const char* fmt, const char* object_name, int frames)
-{
-    char path[128];
-    for (int i = 1; i <= frames; i++) {
-        snprintf(path, sizeof(path), fmt, i);
-        add_model_resource(rm, path, object_name);
-    }
 }
 
 static void add_texture_resource(ResourceManager* rm, const char* path)

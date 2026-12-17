@@ -1,0 +1,26 @@
+# PNB clip stand_bare, baked from assets/bodies/bodies.blend by tools/bodies/bake.py
+clip stand_bare frames 1 loop 0 dress bare
+f 0
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1
+b 0 0 0 1 0 0 0 1 1 1

@@ -62,6 +62,9 @@ int test_the_screen_writes_nothing_into_the_world(void)
     PlayerView players;
     player_view_init(&players, screened->state->match);
     PlayerView replayed_players = players;
+    body_view_init(&hud.body_view, &players, screened->state->match);
+    BodyView bare_bodies;
+    body_view_init(&bare_bodies, &players, bare->state->match);
     PlayerView noisy_players = players;
     static TickFacts facts[SCREEN_TEST_FRAMES];
     static PlayerView player_views[SCREEN_TEST_FRAMES];
@@ -80,6 +83,12 @@ int test_the_screen_writes_nothing_into_the_world(void)
             same_ball_marks(&hud.ball_view, &bare_marks), "the ball's marks are derived from the ball and the facts"
         );
         marked_frames += hud.ball_view.trail[0].weight > 0.0f;
+        // Every body's moments are the bare game's World and the players' clips and clocks, and nothing else.
+        body_view_after_tick(&bare_bodies, &players, bare->state->match, facts[frame].world_reset);
+        ASSERT(
+            memcmp(&hud.body_view, &bare_bodies, sizeof(BodyView)) == 0,
+            "every body's moments are derived from the World and the players' clips"
+        );
         subjects[frame] = camera_subject(bare->state->match);
         poses[frame] = camera.pose;
         if (frame == 0) first_camera = camera;

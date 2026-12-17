@@ -34,7 +34,9 @@ along with this program (see the file COPYING). If not, see
 
 Applies to all original art, 3D models, textures, audio, and game data
 under data/ (data/models/, data/textures/, data/sounds/, data/teams.xml,
-data/controls.cfg).
+data/controls.cfg), and to the source files they are made from under
+assets/ (assets/bodies/bodies.blend, from which tools/bodies/bake.py bakes
+the players' models in data/models/).
 
 SPDX-License-Identifier: CC-BY-NC-SA-4.0
 

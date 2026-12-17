@@ -60,9 +60,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm)
 {
     int result;
 
-    // The init_player is now handled by init_player_renderer, which is called by init_player in player.c
-    // No direct call to init_player_renderer here.
-    result = init_player(rm);
+    result = init_player();
     if (result != 0) {
         printf("Could not init player. Exiting.");
         return -1;
@@ -144,19 +142,19 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
 }
 void draw_game_frame(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const PlayerView* players, Vector3D referee_watches, double alpha
+    const BodyView* bodies, Vector3D referee_watches, double alpha
 )
 {
     // players and ball are the building blocks of all the action on the screen.
 #ifndef NO_RENDER
-    draw_player_renderer(match, scoreboard, teams, num_teams, players, referee_watches, alpha);
+    draw_player_renderer(match, scoreboard, teams, num_teams, bodies, referee_watches, alpha);
     draw_ball(&(match->ball), alpha);
 #else
     (void)match;
     (void)scoreboard;
     (void)teams;
     (void)num_teams;
-    (void)players;
+    (void)bodies;
     (void)referee_watches;
     (void)alpha;
 #endif

@@ -1,8 +1,6 @@
 #ifndef PLAYER_H
 #define PLAYER_H
 
-#include "resource_manager.h"
-
-int init_player(ResourceManager* rm);
+int init_player(void);
 
 #endif /* PLAYER_H */

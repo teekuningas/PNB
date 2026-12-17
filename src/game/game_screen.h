@@ -14,6 +14,7 @@
 #include "menu_types.h"
 #include "resource_manager.h"
 #include "ball_view.h"
+#include "body_view.h"
 #include "camera_director.h"
 #include "camera_view.h"
 #include "player_view.h"
@@ -61,6 +62,7 @@ typedef struct _HudState {
     CrowdMood crowd_mood; // client-only crowd: its round of applause, its taputus and its pre-pitch hush
     CameraDirector director; // client-only dead-ball camera director wrapping CameraView
     BallView ball_view; // client-only marks of the ball's flight: its trail, sand thrown up, a high ball's soft shadow
+    BodyView body_view; // client-only moments of every body's clip at the last two ticks, and the fades between clips
     int celebration_ticks; // ticks the match's winners have celebrated, counting this one; 0 before the match is won
     int trophy_ticks; // ticks since the champions' trophy appeared on home plate as a final was won; -1 before
     MatchStatsObserver stats_observer;

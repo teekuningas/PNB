@@ -1,0 +1,213 @@
+#include "test_helpers.h"
+#include <math.h>
+#include <string.h>
+#include "actions_pure/pitching_physics.h"
+#include "body_load.h"
+#include "body_pose.h"
+#include "body_view.h"
+
+// Every body is drawn between its last two ticks, as every place is: on a tick it is exactly that tick's moment, a
+// change of clip or a jump within one fades from where the body was, a loop coming round its end moves on, a reset
+// cuts, a windup follows the engine's clock, and a match that has ended lets a fade finish.
+
+static BodyData* bodies(void)
+{
+    static BodyData data;
+    static int state = 0;
+    if (state == 0) state = (body_data_load(&data, "data/bodies") == 0) ? 1 : -1;
+    return (state == 1) ? &data : NULL;
+}
+
+static int same_pose(const BodyPose* a, const BodyPose* b, int bones)
+{
+    return memcmp(a->bones, b->bones, (size_t)bones * sizeof(BoneMove)) == 0;
+}
+
+static float pose_gap(const BodyPose* a, const BodyPose* b, int bones)
+{
+    float d = 0.0f;
+    for (int i = 0; i < bones; i++) {
+        for (int k = 0; k < 3; k++)
+            d = fmaxf(d, fabsf(a->bones[i].location[k] - b->bones[i].location[k]));
+        const float dot =
+            a->bones[i].rotation[0] * b->bones[i].rotation[0] + a->bones[i].rotation[1] * b->bones[i].rotation[1] +
+            a->bones[i].rotation[2] * b->bones[i].rotation[2] + a->bones[i].rotation[3] * b->bones[i].rotation[3];
+        d = fmaxf(d, 1.0f - fabsf(dot));
+    }
+    return d;
+}
+
+static PlayerAnimation walking(int frame_tick)
+{
+    return (PlayerAnimation){
+        .model = PLAYER_ANIM_WALK_NO_BALL, .frame_tick = frame_tick, .frame_count = 16, .ticks_per_frame = 3
+    };
+}
+
+// A view of one walking body, the others standing.
+static void start(BodyView* view, PlayerView* players, const MatchSession* match, PlayerAnimation first)
+{
+    memset(players, 0, sizeof(*players));
+    for (int i = 0; i < TOTAL_PLAYERS; i++)
+        players->players[i] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
+    players->players[0] = first;
+    body_view_init(view, players, match);
+}
+
+static void tick_to(BodyView* view, PlayerView* players, const MatchSession* match, PlayerAnimation next)
+{
+    players->players[0] = next;
+    body_view_after_tick(view, players, match, false);
+}
+
+int test_body_view_between_two_ticks_a_body_is_between_its_two_moments(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, walking(6));
+    tick_to(&view, &players, &match, walking(7));
+    BodyPose drawn, expected;
+    body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+    body_clip_sample(&data->clips[BODY_CLIP_WALK_GLOVE], data->rig.bone_count, 2.0f, &expected);
+    ASSERT(
+        same_pose(&drawn, &expected, data->rig.bone_count), "on the tick before, the body is that tick's moment exactly"
+    );
+    body_motion_pose_at(&view.players[0], data, 0.5, &drawn);
+    body_clip_sample(&data->clips[BODY_CLIP_WALK_GLOVE], data->rig.bone_count, 2.0f + 0.5f / 3.0f, &expected);
+    ASSERT(
+        pose_gap(&drawn, &expected, data->rig.bone_count) < 1e-6f, "half a tick on, it is half a tick into its clip"
+    );
+    return TEST_PASSED;
+}
+
+int test_body_view_a_change_of_clip_fades_from_where_the_body_was(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, walking(20));
+    BodyPose before, drawn, standing;
+    body_motion_pose_at(&view.players[0], data, 1.0, &before);
+    tick_to(&view, &players, &match, (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1});
+    ASSERT(view.players[0].fade_ticks == 0, "standing still after a walk begins a fade");
+    body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+    ASSERT(same_pose(&drawn, &before, data->rig.bone_count), "the fade starts exactly where the walk left the body");
+    body_clip_sample(&data->clips[BODY_CLIP_STAND_GLOVE], data->rig.bone_count, 0.0f, &standing);
+    const PlayerAnimation stand = {.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
+    for (int t = 0; t < BODY_FADE_TICKS / 2; t++)
+        tick_to(&view, &players, &match, stand);
+    body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+    ASSERT(
+        pose_gap(&drawn, &standing, data->rig.bone_count) > 1e-3f &&
+            pose_gap(&drawn, &before, data->rig.bone_count) > 1e-3f,
+        "half-way through the fade it is between the two"
+    );
+    for (int t = BODY_FADE_TICKS / 2; t < BODY_FADE_TICKS; t++)
+        tick_to(&view, &players, &match, stand);
+    body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+    ASSERT(same_pose(&drawn, &standing, data->rig.bone_count), "a fade's ticks later the body simply stands");
+    return TEST_PASSED;
+}
+
+int test_body_view_a_restart_fades_instead_of_sweeping_through_the_clip(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, walking(24));
+    BodyPose before, drawn;
+    body_motion_pose_at(&view.players[0], data, 1.0, &before);
+    tick_to(&view, &players, &match, walking(0)); // a walk begun again, from its first frame
+    ASSERT(view.players[0].fade_ticks == 0, "a walk begun again from mid-stride fades");
+    body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+    ASSERT(
+        same_pose(&drawn, &before, data->rig.bone_count),
+        "from exactly where it was, not by sweeping through half a stride"
+    );
+    return TEST_PASSED;
+}
+
+int test_body_view_a_loop_coming_round_its_end_moves_on(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, walking(47)); // the last tick of the cycle: frame 15 and two thirds
+    tick_to(&view, &players, &match, walking(0));
+    ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "coming round is no jump");
+    BodyPose drawn, expected;
+    body_motion_pose_at(&view.players[0], data, 0.5, &drawn);
+    body_clip_sample(&data->clips[BODY_CLIP_WALK_GLOVE], data->rig.bone_count, 47.5f / 3.0f, &expected);
+    ASSERT(
+        pose_gap(&drawn, &expected, data->rig.bone_count) < 1e-5f,
+        "half a tick on it is between the last frame and the first"
+    );
+    return TEST_PASSED;
+}
+
+int test_body_view_a_reset_cuts(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, walking(20));
+    players.players[0] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
+    body_view_after_tick(&view, &players, &match, true);
+    ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "a reset begins no fade");
+    BodyPose drawn, standing;
+    body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+    body_clip_sample(&data->clips[BODY_CLIP_STAND_GLOVE], data->rig.bone_count, 0.0f, &standing);
+    ASSERT(same_pose(&drawn, &standing, data->rig.bone_count), "the body is at once where the reset put it");
+    return TEST_PASSED;
+}
+
+int test_body_view_a_windup_follows_the_engines_clock(void)
+{
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    const PlayerAnimation windup = {
+        .model = PLAYER_ANIM_PITCH_WINDUP, .frame_count = PITCH_DOWN_MAX, .ticks_per_frame = 3
+    };
+    match.catching_action.kind = CATCHING_ACTION_PITCHING;
+    match.catching_action.as.pitch.power = 0.5f;
+    match.catching_action.timer = PITCH_WINDUP_DOWN_FRAMES / 2;
+    BodyMoment m = body_moment_of(&windup, &match);
+    ASSERT(m.clip == BODY_CLIP_PITCH_DOWN, "half-way down into the crouch, the pitcher crouches");
+    ASSERT(fabsf(m.frame - (float)(PITCH_DOWN_MAX - 1) * 0.5f) < 1e-5f, "half-way through the crouch's frames");
+    const int crouch = pitch_windup_crouch_frames(0.5f);
+    match.catching_action.timer = crouch + PITCH_WINDUP_UP_FRAMES;
+    m = body_moment_of(&windup, &match);
+    ASSERT(m.clip == BODY_CLIP_PITCH_UP && m.frame == (float)(PITCH_UP_MAX - 1), "risen at the windup's end");
+    match.catching_action.kind = CATCHING_ACTION_NONE;
+    m = body_moment_of(&windup, &match);
+    ASSERT(m.clip == BODY_CLIP_STAND_BALL, "a windup the engine no longer runs is the ball held");
+    return TEST_PASSED;
+}
+
+int test_body_view_an_ended_match_lets_a_fade_finish(void)
+{
+    static MatchSession match;
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, walking(20));
+    tick_to(&view, &players, &match, (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1});
+    for (int t = 0; t < BODY_FADE_TICKS; t++)
+        body_view_hold(&view);
+    ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "the fade has come to its end");
+    ASSERT(
+        memcmp(&view.players[0].previous, &view.players[0].now, sizeof(BodyMoment)) == 0,
+        "and the body stays where it is between ticks that never come"
+    );
+    return TEST_PASSED;
+}

@@ -217,5 +217,18 @@ int test_ball_view_marks_a_flight_by_its_kind(void);
 int test_ball_view_trail_retracts_behind_a_caught_ball_and_a_reset_cuts(void);
 int test_ball_view_throws_sand_only_where_the_ball_lands_on_the_field(void);
 int test_ball_view_soft_shadow_lies_under_a_high_batted_ball_along_the_sun(void);
+int test_body_skin_matches_blender_at_every_reference_frame(void);
+int test_body_clip_sample_on_a_frame_is_that_frame_and_between_two_is_between(void);
+int test_body_clip_a_loop_leads_from_its_last_frame_into_its_first(void);
+int test_body_clip_a_single_motion_holds_its_ends(void);
+int test_body_pose_blend_runs_from_one_pose_to_the_other_the_short_way(void);
+int test_body_data_load_refuses_what_it_cannot_read(void);
+int test_body_view_between_two_ticks_a_body_is_between_its_two_moments(void);
+int test_body_view_a_change_of_clip_fades_from_where_the_body_was(void);
+int test_body_view_a_restart_fades_instead_of_sweeping_through_the_clip(void);
+int test_body_view_a_loop_coming_round_its_end_moves_on(void);
+int test_body_view_a_reset_cuts(void);
+int test_body_view_a_windup_follows_the_engines_clock(void);
+int test_body_view_an_ended_match_lets_a_fade_finish(void);
 
 #endif /* ALL_UNIT_H */

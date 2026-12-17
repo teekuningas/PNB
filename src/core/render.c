@@ -71,6 +71,24 @@ void render_destroy_mesh(RenderMesh mesh)
     (void)mesh;
 }
 
+RenderMesh render_create_moving_mesh(
+    int corner_count, const float* corner_uvs, int triangle_count, const unsigned short* triangles
+)
+{
+    (void)corner_count;
+    (void)corner_uvs;
+    (void)triangle_count;
+    (void)triangles;
+    return RENDER_INVALID_MESH;
+}
+
+void render_move_mesh(RenderMesh mesh, const float* corner_points, const float* corner_normals)
+{
+    (void)mesh;
+    (void)corner_points;
+    (void)corner_normals;
+}
+
 RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int vertex_count)
 {
     (void)verts;
@@ -272,6 +290,11 @@ typedef struct {
     GLuint vbo;
     GLsizei vertex_count;
     int in_use;
+    // A moving mesh's: its triangles over its corners, and its corners as last moved (their places in the texture
+    // kept).
+    GLuint ibo;
+    GLsizei index_count;
+    RenderVertex3D* corners;
 } MeshSlot;
 
 typedef enum {
@@ -896,6 +919,7 @@ static void flush_2d_batch(void)
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(BATCH_2D_MAX_VERTS * sizeof(RenderVertex2D)), NULL, GL_DYNAMIC_DRAW);
     glBufferSubData(GL_ARRAY_BUFFER, 0, byte_size, rb.batch_verts);
 
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, rb.batch_ibo);
     glDrawElements(GL_TRIANGLES, rb.batch_quad_count * 6, GL_UNSIGNED_SHORT, (const void*)0);
     rb.batch_quad_count = 0;
 }
@@ -927,6 +951,17 @@ static void push_2d_quad(
     rb.batch_verts[base + 2] = (RenderVertex2D){{x1, y1}, {u1, v1}};
     rb.batch_verts[base + 3] = (RenderVertex2D){{x1, y0}, {u1, v0}};
     rb.batch_quad_count++;
+}
+
+// A mesh's triangles: drawn from its corners by index when it moves, straight from its vertices when it does not.
+static void draw_triangles(const MeshSlot* slot)
+{
+    if (slot->ibo != 0) {
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, slot->ibo);
+        glDrawElements(GL_TRIANGLES, slot->index_count, GL_UNSIGNED_SHORT, (const void*)0);
+    } else {
+        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+    }
 }
 
 static RenderMesh upload_vbo_3d(const RenderVertex3D* verts, GLsizei vertex_count)
@@ -1704,10 +1739,60 @@ void render_destroy_mesh(RenderMesh mesh)
             rb.bound_vbo = 0;
         }
         glDeleteBuffers(1, &slot->vbo);
-        slot->vbo = 0;
-        slot->vertex_count = 0;
-        slot->in_use = 0;
+        if (slot->ibo != 0) glDeleteBuffers(1, &slot->ibo);
+        free(slot->corners);
+        *slot = (MeshSlot){0};
     }
+}
+
+RenderMesh render_create_moving_mesh(
+    int corner_count, const float* corner_uvs, int triangle_count, const unsigned short* triangles
+)
+{
+    if (!rb.initialized || corner_count <= 0 || corner_count > 65535 || triangle_count <= 0 || corner_uvs == NULL ||
+        triangles == NULL) {
+        return RENDER_INVALID_MESH;
+    }
+    RenderVertex3D* corners = (RenderVertex3D*)calloc((size_t)corner_count, sizeof(RenderVertex3D));
+    if (corners == NULL) return RENDER_INVALID_MESH;
+    for (int i = 0; i < corner_count; i++) {
+        corners[i].normal[1] = 1.0f;
+        corners[i].uv[0] = corner_uvs[i * 2 + 0];
+        corners[i].uv[1] = corner_uvs[i * 2 + 1];
+    }
+    RenderMesh handle = upload_vbo_3d(corners, (GLsizei)corner_count);
+    if (handle == RENDER_INVALID_MESH) {
+        free(corners);
+        return RENDER_INVALID_MESH;
+    }
+    MeshSlot* slot = &rb.meshes[handle - 1];
+    glGenBuffers(1, &slot->ibo);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, slot->ibo);
+    glBufferData(
+        GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)((size_t)triangle_count * 3u * sizeof(unsigned short)), triangles,
+        GL_STATIC_DRAW
+    );
+    slot->index_count = (GLsizei)(triangle_count * 3);
+    slot->corners = corners;
+    return handle;
+}
+
+void render_move_mesh(RenderMesh mesh, const float* corner_points, const float* corner_normals)
+{
+    if (!rb.initialized || mesh == RENDER_INVALID_MESH || mesh > MAX_RENDER_MESHES) return;
+    MeshSlot* slot = &rb.meshes[mesh - 1];
+    if (!slot->in_use || slot->corners == NULL) return;
+    for (GLsizei i = 0; i < slot->vertex_count; i++) {
+        for (int k = 0; k < 3; k++) {
+            slot->corners[i].pos[k] = corner_points[i * 3 + k];
+            slot->corners[i].normal[k] = corner_normals[i * 3 + k];
+        }
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, slot->vbo);
+    glBufferSubData(
+        GL_ARRAY_BUFFER, 0, (GLsizeiptr)((size_t)slot->vertex_count * sizeof(RenderVertex3D)), slot->corners
+    );
+    rb.bound_vbo = 0; // the next draw re-binds its attribute pointers
 }
 
 RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int vertex_count)
@@ -1875,7 +1960,7 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
             );
             rb.bound_vbo = slot->vbo;
         }
-        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+        draw_triangles(slot);
         return;
     }
 
@@ -1940,11 +2025,11 @@ void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, Render
         glDepthMask(GL_FALSE);
         glEnable(GL_POLYGON_OFFSET_FILL);
         glPolygonOffset(-1.5f, -2.0f);
-        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+        draw_triangles(slot);
         glDisable(GL_POLYGON_OFFSET_FILL);
         glDepthMask(rb.depth_write_enabled ? GL_TRUE : GL_FALSE);
     } else {
-        glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+        draw_triangles(slot);
     }
 }
 
@@ -1991,7 +2076,7 @@ void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float
         rb.bound_vbo = slot->vbo;
     }
 
-    glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+    draw_triangles(slot);
 }
 
 void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)

@@ -93,6 +93,7 @@ int init_game_screen(
 
     camera_view_snap(camera, camera_subject(stateInfo->match));
     player_view_init(players, stateInfo->match);
+    body_view_init(&hud->body_view, players, stateInfo->match);
     return 0;
 }
 
@@ -283,6 +284,7 @@ void update_game_screen(
         stateInfo->updated = 1;
         load_game_screen_settings(stateInfo, hud, camera);
         player_view_init(players, stateInfo->match);
+        body_view_init(&hud->body_view, players, stateInfo->match);
     }
 
     if (stateInfo->paused == 0) {
@@ -342,6 +344,7 @@ void update_game_screen(
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts);
         ball_view_after_tick(&hud->ball_view, &stateInfo->match->ball, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
+        body_view_after_tick(&hud->body_view, players, stateInfo->match, stateInfo->tick_facts.world_reset);
         if (hud->trophy_ticks >= 0) {
             hud->trophy_ticks++;
         } else if (trophy_may_appear(stateInfo)) {
@@ -372,6 +375,7 @@ void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion)
     crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
     camera_director_after_match(&hud->director);
     ball_view_after_tick(&hud->ball_view, NULL, NULL);
+    body_view_hold(&hud->body_view);
     hud->sky_ticks++;
 }
 
@@ -509,7 +513,7 @@ void draw_match_scene(
     // The sideline pelituomari watches what the ball-following camera watches: its focus is already a calm spring on
     // the ball, so he turns smoothly without state of his own, even while the director frames something else.
     draw_game_frame(
-        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players,
+        scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, &hud->body_view,
         camera_view_pose_at(camera, alpha).target, alpha
     );
 

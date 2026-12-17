@@ -103,6 +103,14 @@ void render_destroy_texture(RenderTexture texture);
 RenderMesh render_create_mesh(const MeshObject* mesh);
 void render_destroy_mesh(RenderMesh mesh);
 
+// A mesh that moves: its corners keep their places in the texture and its triangles keep their corners, while the
+// corners' points and normals are given again each time it moves. Corners are at most 65535.
+RenderMesh render_create_moving_mesh(
+    int corner_count, const float* corner_uvs, int triangle_count, const unsigned short* triangles
+);
+// The corners' new points and normals, three floats each, in the order the mesh was created with.
+void render_move_mesh(RenderMesh mesh, const float* corner_points, const float* corner_normals);
+
 RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int vertex_count);
 void render_destroy_crowd_mesh(RenderCrowdMesh mesh);
 

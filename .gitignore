@@ -25,3 +25,6 @@ debug.log
 obj_asan/
 obj_wasm/
 dist/
+
+# Blender's backup of a saved .blend
+*.blend1
