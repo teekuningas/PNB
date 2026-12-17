@@ -1,6 +1,7 @@
 #ifndef MENU_TYPES_H
 #define MENU_TYPES_H
 
+#include "crowd.h"
 #include "foundation.h"
 #include "game_setup.h"
 #include "input_router.h"
@@ -135,6 +136,7 @@ typedef struct {
     int focus; // the choice card focus rests on: 0 bats first, 1 fields first
     int paused; // 1: Pause card is open over hutunkeitto (point of no return on the field)
     int pause_focus; // 0: Resume, 1: Exit to Main Menu / Season
+    CrowdMood crowd; // the stands behind the hutunkeitto, who greet its winner
 } HutunkeittoState;
 
 // State for the main menu screen

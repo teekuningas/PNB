@@ -20,8 +20,9 @@
 #define PALLOPOIKA_FOOT_OFFSET_Y (6.05f * PALLOPOIKA_SCALE)
 #define SIDELINE_REFEREE_X 9.40f
 #define SIDELINE_REFEREE_Z -1.40f
-#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.35f)
-#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.05f)
+// He stands just behind where his toss begins, so it leaves his raised hand.
+#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.11f)
+#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.07f)
 #define HALO_SEGMENTS 32
 
 #define WALK_FRAMES 16

@@ -168,3 +168,33 @@ int test_the_info_line_holds_its_message_while_paused(void)
     sim_destroy(g);
     return TEST_PASSED;
 }
+
+// The stands clap only what is heard. A pause stops the crowd's applause, so the round being clapped ends with it, and
+// play resumes before stands that are watching, not clapping on in silence.
+int test_a_pause_ends_the_round_the_stands_clap(void)
+{
+    GameSetup setup;
+    sim_make_normal_setup(&setup, 0, 1, CONTROL_AI, CONTROL_AI);
+    SimGame* g = sim_create(&setup, 0xC1A9u);
+    ASSERT_NOT_NULL(g, "sim_create returned NULL");
+    ASSERT(sim_skip_walk_out(g), "the walk-out is skipped");
+    HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
+    CameraView camera = {0};
+    PlayerView players;
+    player_view_init(&players, g->state->match);
+    int clapping = 0;
+    for (int i = 0; i < 20000 && !clapping; i++) {
+        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        clapping = hud.crowd_mood.applause.kind != APPLAUSE_NONE && hud.crowd_mood.applause.ticks > 5;
+    }
+    ASSERT(clapping, "the stands never clapped a round");
+
+    g->state->key_states->released[0][KEY_HOME] = 1;
+    update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+    ASSERT_EQ(1, g->state->paused, "the pause key pauses the match");
+    ASSERT_EQ(
+        APPLAUSE_NONE, hud.crowd_mood.applause.kind, "and the round the stands were clapping ends with its sound"
+    );
+    sim_destroy(g);
+    return TEST_PASSED;
+}

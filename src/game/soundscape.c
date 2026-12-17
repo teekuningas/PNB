@@ -4,10 +4,6 @@
 #include <stddef.h>
 
 #define BOUNCE_COOLDOWN_TICKS 4
-#define SHORT_APPLAUSE_COOLDOWN_TICKS 45
-// A celebration's applause starts again as the recording's last round begins to fade (4.2 s into its 5.35 s), so one
-// round rises under the other's tail and the clapping lasts as long as the celebration.
-#define CELEBRATION_APPLAUSE_PERIOD_TICKS 210
 
 static float clampf(float v, float lo, float hi)
 {
@@ -50,10 +46,14 @@ void soundscape_reset_match(SoundscapeState* state)
     };
 }
 
-// A celebration is applauded from its own clock: on its first tick, and again each time a round begins to fade.
-static bool celebration_round_due(int celebration_ticks)
+// The crowd's round of applause, on the tick it begins: its own recording, as loud as the round is strong. The crowd
+// decides the round (crowd.c) and claps it for as long as this recording lasts, so what is seen and heard is one.
+static void play_applause(SoundscapeFrame* frame, SoundscapeState* state, const CrowdApplause* applause)
 {
-    return celebration_ticks > 0 && (celebration_ticks - 1) % CELEBRATION_APPLAUSE_PERIOD_TICKS == 0;
+    if (!crowd_applause_begins(applause)) return;
+    const SoundClipKind clip = (applause->kind == APPLAUSE_CHEER) ? SOUND_CLIP_APPLAUSE : SOUND_CLIP_APPLAUSE_SHORT;
+    push_trigger(frame, clip, applause->strength, jitter_pitch(state, 0.03f));
+    state->crowd_ringing = true;
 }
 
 static float ball_speed(const MatchSession* match)
@@ -95,32 +95,24 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
     if (state == NULL || input == NULL) return frame;
 
     if (!input->in_match || input->paused) {
-        const bool celebrating = input->celebrating && !input->paused;
-        if (state->crowd_ringing && !celebrating) {
+        // Beyond live play the stands clap on only while they are on the screen — the hutunkeitto, a won match's last
+        // card, the champions' ceremony — and leaving them, or a pause, stops them.
+        const bool crowd_on_stage = input->crowd_on_stage && !input->paused;
+        if (state->crowd_ringing && !crowd_on_stage) {
             frame.stop_crowd = true;
             state->crowd_ringing = false;
         }
         if (!input->in_match && input->hutunkeitto_step) {
             push_trigger(&frame, SOUND_CLIP_HUTUNKEITTO_CLACK, 0.45f, jitter_pitch(state, 0.05f));
         }
-        // The stands greet the hutunkeitto's winner politely. It rings out by itself: the screens before a match
-        // stop only a crowd that was ringing in it.
-        if (!input->in_match && input->hutunkeitto_decided) {
-            push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.50f, jitter_pitch(state, 0.03f));
-        }
-        // The match's last card and the champions' ceremony keep the clapping going; leaving them stops it.
-        if (celebrating && celebration_round_due(input->celebration_ticks)) {
-            push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, jitter_pitch(state, 0.02f));
-            state->crowd_ringing = true;
+        if (crowd_on_stage) {
+            play_applause(&frame, state, &input->applause);
         }
         return frame;
     }
 
     if (state->bounce_cooldown_ticks > 0) {
         state->bounce_cooldown_ticks--;
-    }
-    if (state->short_applause_cooldown_ticks > 0) {
-        state->short_applause_cooldown_ticks--;
     }
 
     // 1. Crisp physical play effects from TickFacts (original swing.wav & catch.wav + dry secondary impacts).
@@ -156,66 +148,9 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
         }
     }
 
-    // 3. Real recorded crowd applause: runs get the longer full cheer; outs, haava, inning ends and safe base
-    //    arrivals get brief polite applause (throttled so simultaneous base advances don't stutter).
-    bool cheered_this_tick = false;
-    switch (input->announcement) {
-    case EVENT_DECISIVE_RUN:
-    case EVENT_MATCH_ENDING:
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, 1.02f * jitter_pitch(state, 0.02f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-        break;
-    case EVENT_INNING_ENDING:
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.54f, jitter_pitch(state, 0.025f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-        break;
-    case EVENT_TWO_RUNS_SCORED:
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.80f, 1.01f * jitter_pitch(state, 0.02f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-        break;
-    case EVENT_RUN_SCORED:
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.66f, jitter_pitch(state, 0.03f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-        break;
-    case EVENT_OUT:
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.38f, jitter_pitch(state, 0.03f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-        break;
-    case EVENT_WOUNDED:
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.34f, jitter_pitch(state, 0.03f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-        break;
-    default:
-        break;
-    }
-
-    // The winners' ring is applauded on: the announcement that decided the match was its first round.
-    if (!cheered_this_tick && celebration_round_due(input->celebration_ticks)) {
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE, 0.86f, jitter_pitch(state, 0.02f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-        cheered_this_tick = true;
-    }
-
-    // A runner safe on a base is clapped on the referee's ehtiminen, however he got there: a hit, a run, or a walk.
-    if (!cheered_this_tick && state->short_applause_cooldown_ticks == 0 && input->facts != NULL &&
-        input->facts->verdicts.reached_base_safely) {
-        push_trigger(&frame, SOUND_CLIP_APPLAUSE_SHORT, 0.34f, jitter_pitch(state, 0.03f));
-        state->crowd_ringing = true;
-        state->short_applause_cooldown_ticks = SHORT_APPLAUSE_COOLDOWN_TICKS;
-    }
+    // 3. The crowd's applause: real recordings, a cheer for runs and the match's end, a polite round for outs, a
+    //    wound, a side retired and a runner safe on a base.
+    play_applause(&frame, state, &input->applause);
 
     return frame;
 }

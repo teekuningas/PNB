@@ -110,12 +110,14 @@ typedef struct _ArenaGeometry {
 
 #define BALL_HEIGHT_WITH_PLAYER 1.45f
 
+// The pallopoika's toss into the lukkari's glove after every reset. It leaves his raised hand, at the height of the
+// junior's head, and arcs to the plate; the screen stands him just behind where it begins.
 #define BALL_INIT_SPEED_X 0.1207f
 #define BALL_INIT_SPEED_Z 0.0116f
-#define BALL_INIT_SPEED_Y 0.1193f
-#define BALL_INIT_LOCATION_X -8.40f
-#define BALL_INIT_LOCATION_Y 1.75f
-#define BALL_INIT_LOCATION_Z -0.95f
+#define BALL_INIT_SPEED_Y 0.1253f
+#define BALL_INIT_LOCATION_X -8.6414f
+#define BALL_INIT_LOCATION_Y 1.5024f
+#define BALL_INIT_LOCATION_Z -0.9732f
 
 #define BALL_SIZE 0.1f
 

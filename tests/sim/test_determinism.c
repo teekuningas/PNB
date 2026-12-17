@@ -307,7 +307,12 @@ static unsigned long long run_once(unsigned int seed)
 // koppi 13.31%, mean recovery 109.69 frames) - the engine's random stream is untouched and play itself does
 // not move. 18 whole matches (1,095,609 frames), world-only replays, and camera framing (0 cuts, 6441/6446
 // frames) pass.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x64d63cf6b0c1abd6ULL
+// Re-recorded 2026-12-16 deliberately: the pallopoika's toss leaves his raised hand. It begins two ticks earlier on the
+// very same arc (gravity alone acts on it, so the path is unchanged and the ball reaches the lukkari two ticks later),
+// and the ball he holds through the walk-out is out of sight as every held ball is. This seed's half-inning runs
+// 12723 -> 12725 frames; all AI-quality bands read the SAME numbers as before. 18 whole matches (1,074,615 frames)
+// pass, playing other games than before as the later random draws shift.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x2230168bfd4a7815ULL
 
 int test_ai_vs_ai_determinism(void)
 {

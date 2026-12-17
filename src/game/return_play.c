@@ -445,7 +445,9 @@ void return_play_begin_entrance(MatchSession* match, const FieldPositions* field
         rp->next_home_location[slot] = match->players[bat_base + slot].body.home_location;
     }
 
-    // The pallopoika keeps the fresh ball in his hand until both teams are out.
+    // The pallopoika keeps the fresh ball in his hand until both teams are out: a held ball, out of sight until the
+    // reset that ends the walk puts it in the air.
+    match->ball.visible = 0;
     match->ball.moving = 0;
     match->ball.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
     match->ball.previous_location = match->ball.location;

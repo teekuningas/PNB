@@ -1068,6 +1068,7 @@ int test_entrance_walked_and_skipped_reach_identical_world(void)
         Vector3D before_reset[TOTAL_PLAYERS];
         int ticks = 0;
         while (m->return_play.kind == RETURN_ENTRANCE && ticks < 2000) {
+            ASSERT(!m->ball.visible && !m->ball.moving, "the pallopoika holds the fresh ball out of sight meanwhile");
             for (int i = 0; i < TOTAL_PLAYERS; i++) {
                 before_reset[i] = m->players[i].body.location;
             }
@@ -1078,6 +1079,7 @@ int test_entrance_walked_and_skipped_reach_identical_world(void)
         ASSERT(ticks < 1700, "the teams arrive before the deadline");
         ASSERT_EQ(1, (int)walked->state->tick_facts.world_reset, "the half-inning is built again as they arrive");
         ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "a walked entrance is seamless");
+        ASSERT(m->ball.visible && m->ball.moving, "and his toss is in the air as play begins");
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
             ASSERT(
                 vec3_distance_xz(&before_reset[i], &m->players[i].body.location) < 0.01f,

@@ -4,14 +4,15 @@
 /*
  * Pure client-side matchday soundscape decision layer.
  *
- * Calm summer stillness is the canvas. Derives crisp physical play effects, the referee's §48
- * whistle signals, and natural recorded crowd applause reactions strictly from TickFacts,
- * referee announcements, and const World state. Writes nothing to World, includes no audio
- * backend, and is tested headlessly.
+ * Calm summer stillness is the canvas. Derives crisp physical play effects and the referee's §48
+ * whistle signals strictly from TickFacts and const World state, and plays the crowd's applause
+ * as the crowd begins each round (crowd.h). Writes nothing to World, includes no audio backend,
+ * and is tested headlessly.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "crowd.h"
 #include "tick_outputs.h"
 #include "world.h"
 
@@ -51,21 +52,18 @@ typedef struct {
 
 typedef struct {
     const TickFacts* facts;
-    GameEventType announcement;
     const MatchSession* match;
     bool in_match;
     bool paused;
     bool hutunkeitto_step; // captain hand climbed one step in hutunkeitto
-    bool hutunkeitto_decided; // the climb reached the bat's knob: a captain has won the hutunkeitto
-    bool celebrating; // a win is being celebrated: the winners' ring and the match's last card, or the champions'
-                      // ceremony. The crowd claps on until it ends.
-    int celebration_ticks; // the celebration's clock: ticks it has run, counting this one (0 on a tick it opened in)
+    bool crowd_on_stage; // the stands are on the screen beyond live play and clap on: the hutunkeitto, a won match's
+                         // ring and last card, or the champions' ceremony
+    CrowdApplause applause; // the crowd's round of applause: its recording plays on the tick the round begins
 } SoundscapeInput;
 
 typedef struct {
     uint32_t rng; // client-local micro-variation LCG (never touches engine RNG)
     int bounce_cooldown_ticks;
-    int short_applause_cooldown_ticks;
     bool crowd_ringing;
 } SoundscapeState;
 

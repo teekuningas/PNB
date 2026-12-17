@@ -129,22 +129,22 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
         .verdicts = {.burn = true},
     };
     in.facts = &play_facts;
-    in.announcement = EVENT_OUT;
+    in.applause = (CrowdApplause){.kind = APPLAUSE_POLITE, .strength = 0.38f, .side = -1.0f, .ticks = 0};
     SoundscapeFrame f = soundscape_step(&ss, &in);
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_CATCH), "catch triggers CATCH");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_SAND_BOUNCE), "ground bounce triggers SAND_BOUNCE");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_BOARD_KNOCK), "wall bounce triggers BOARD_KNOCK");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_LAKE_SPLASH), "lake splash triggers LAKE_SPLASH");
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_WHISTLE_BURN), "a burn blows the palo whistle");
-    ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT), "out announcement triggers light polite applause");
+    ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT), "the crowd's polite round begins with its recording");
 
     // Next-tick ground bounce is throttled; the side change blows its whistle and draws polite applause.
     play_facts.verdicts = (RefereeVerdicts){.half_inning_over = true};
-    in.announcement = EVENT_INNING_ENDING;
+    in.applause.ticks = 1;
     SoundscapeFrame f2 = soundscape_step(&ss, &in);
     ASSERT_TRUE(find_trigger(&f2, SOUND_CLIP_SAND_BOUNCE) == NULL, "rapid next-tick bounce is throttled");
     ASSERT_NOT_NULL(find_trigger(&f2, SOUND_CLIP_WHISTLE_SIDE_CHANGE), "the side change blows the vuoronvaihto");
-    ASSERT_NOT_NULL(find_trigger(&f2, SOUND_CLIP_APPLAUSE_SHORT), "inning ending triggers polite applause");
+    ASSERT_TRUE(find_trigger(&f2, SOUND_CLIP_APPLAUSE_SHORT) == NULL, "a round's recording plays once, as it begins");
 
     // 3. Pause silences ringing crowd applause cleanly and emits zero match triggers.
     in.paused = true;
@@ -157,13 +157,20 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     SoundscapeFrame hutu_f = soundscape_step(&ss, &menu_in);
     ASSERT_NOT_NULL(find_trigger(&hutu_f, SOUND_CLIP_HUTUNKEITTO_CLACK), "hutunkeitto climb emits wood clack");
 
-    // The stands applaud the hutunkeitto's winner, and the applause rings out rather than being cut a tick later.
-    SoundscapeInput decided_in = {.in_match = false, .paused = false, .hutunkeitto_decided = true};
+    // The stands greet the hutunkeitto's winner with a round of their own, which rings on while they are on the screen
+    // and into the match that follows; the screens with no stands stop it.
+    CrowdMood hutunkeitto_crowd;
+    crowd_mood_init(&hutunkeitto_crowd);
+    crowd_mood_after_tick(&hutunkeitto_crowd, &(CrowdMoodInput){.hutunkeitto_winner_side = -1.0f});
+    SoundscapeInput decided_in = {.in_match = false, .crowd_on_stage = true, .applause = hutunkeitto_crowd.applause};
     SoundscapeFrame decided_f = soundscape_step(&ss, &decided_in);
     ASSERT_NOT_NULL(find_trigger(&decided_f, SOUND_CLIP_APPLAUSE_SHORT), "deciding the hutunkeitto draws applause");
-    SoundscapeInput after_in = {.in_match = false, .paused = false};
+    crowd_mood_after_tick(&hutunkeitto_crowd, &(CrowdMoodInput){0});
+    SoundscapeInput after_in = {.in_match = false, .crowd_on_stage = true, .applause = hutunkeitto_crowd.applause};
     SoundscapeFrame after_f = soundscape_step(&ss, &after_in);
     ASSERT_TRUE(!after_f.stop_crowd, "the hutunkeitto applause is not cut off on the next tick");
+    ASSERT_EQ(0, after_f.trigger_count, "nor played twice");
+    soundscape_reset_match(&ss);
 
     // A celebration is applauded from its own clock: the champions' ceremony from its very first tick (a fixture opens
     // it before any tick has run), and again each time a round begins to fade, for as long as it lasts; leaving it
@@ -171,7 +178,9 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     int applause_ticks[4] = {0};
     int applause_rounds = 0;
     for (int tick = 1; tick <= 640; tick++) {
-        SoundscapeInput ceremony_in = {.in_match = false, .celebrating = true, .celebration_ticks = tick};
+        SoundscapeInput ceremony_in = {
+            .in_match = false, .crowd_on_stage = true, .applause = crowd_applause_of_celebration(tick, 0.0f)
+        };
         SoundscapeFrame ceremony_f = soundscape_step(&ss, &ceremony_in);
         ASSERT_TRUE(!ceremony_f.stop_crowd, "the ceremony never stops its own applause");
         if (find_trigger(&ceremony_f, SOUND_CLIP_APPLAUSE) != NULL && applause_rounds < 4) {
@@ -192,15 +201,23 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     memset(&won_match, 0, sizeof(won_match));
     const TickFacts still = {0};
     soundscape_reset_match(&ss);
+    CrowdMood ring_crowd;
+    crowd_mood_init(&ring_crowd);
     int ring_rounds = 0;
     for (int tick = 1; tick <= 420; tick++) {
-        SoundscapeInput ring_in = {
+        const CrowdMoodInput crowd_in = {
             .facts = &still,
             .announcement = (tick == 1) ? EVENT_MATCH_ENDING : EVENT_NONE,
+            .winner_bias = 1.0f,
+            .celebration_ticks = tick,
+        };
+        crowd_mood_after_tick(&ring_crowd, &crowd_in);
+        SoundscapeInput ring_in = {
+            .facts = &still,
             .match = &won_match,
             .in_match = true,
-            .celebrating = true,
-            .celebration_ticks = tick,
+            .crowd_on_stage = true,
+            .applause = ring_crowd.applause,
         };
         SoundscapeFrame ring_f = soundscape_step(&ss, &ring_in);
         int applause = 0;
@@ -212,26 +229,47 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
         ring_rounds += applause;
     }
     ASSERT_EQ(2, ring_rounds, "two rounds in the ring's first 420 ticks");
-    SoundscapeInput card_in = {.in_match = false, .celebrating = true, .celebration_ticks = 421};
+    const CrowdMoodInput card_crowd_in = {.winner_bias = 1.0f, .celebration_ticks = 421};
+    crowd_mood_after_tick(&ring_crowd, &card_crowd_in);
+    SoundscapeInput card_in = {.in_match = false, .crowd_on_stage = true, .applause = ring_crowd.applause};
     SoundscapeFrame card_f = soundscape_step(&ss, &card_in);
     ASSERT_TRUE(!card_f.stop_crowd, "the match's last card keeps the clapping");
     ASSERT_NOT_NULL(find_trigger(&card_f, SOUND_CLIP_APPLAUSE), "and its rounds go on under it");
     // A won final hands over to its ceremony on a tick the ceremony's clock has not yet run: still celebrating.
-    SoundscapeInput handover_in = {.in_match = false, .celebrating = true, .celebration_ticks = 0};
+    SoundscapeInput handover_in = {
+        .in_match = false, .crowd_on_stage = true, .applause = crowd_applause_of_celebration(0, 0.0f)
+    };
     SoundscapeFrame handover_f = soundscape_step(&ss, &handover_in);
     ASSERT_TRUE(!handover_f.stop_crowd, "the hand-over from the ring to the ceremony never cuts the clapping");
     ASSERT_EQ(0, handover_f.trigger_count, "nor starts a round before the ceremony's clock runs");
     SoundscapeInput after_card_in = {.in_match = false};
     ASSERT_TRUE(soundscape_step(&ss, &after_card_in).stop_crowd, "leaving the card stops the clapping");
     SoundscapeInput ring_again_in = {
-        .facts = &still, .match = &won_match, .in_match = true, .celebrating = true, .celebration_ticks = 211
+        .facts = &still,
+        .match = &won_match,
+        .in_match = true,
+        .crowd_on_stage = true,
+        .applause = crowd_applause_of_celebration(211, 1.0f),
     };
     const SoundscapeFrame ring_again_f = soundscape_step(&ss, &ring_again_in);
     ASSERT_NOT_NULL(find_trigger(&ring_again_f, SOUND_CLIP_APPLAUSE), "the ring claps on");
-    SoundscapeInput paused_ring_in = {.in_match = true, .paused = true, .celebrating = true, .celebration_ticks = 212};
+    SoundscapeInput paused_ring_in = {
+        .in_match = true, .paused = true, .crowd_on_stage = true, .applause = crowd_applause_of_celebration(212, 1.0f)
+    };
     ASSERT_TRUE(soundscape_step(&ss, &paused_ring_in).stop_crowd, "and a pause still silences it");
 
     return TEST_PASSED;
+}
+
+// One tick of the crowd and the soundscape together, as the app runs them: the crowd decides, the soundscape plays.
+static SoundscapeFrame crowd_and_sound_tick(
+    CrowdMood* crowd, SoundscapeState* ss, const MatchSession* match, const TickFacts* facts, GameEventType said
+)
+{
+    const CrowdMoodInput crowd_in = {.facts = facts, .announcement = said, .batting_team_slot = 0};
+    crowd_mood_after_tick(crowd, &crowd_in);
+    const SoundscapeInput in = {.facts = facts, .match = match, .in_match = true, .applause = crowd->applause};
+    return soundscape_step(ss, &in);
 }
 
 int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
@@ -241,66 +279,52 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
 
     SoundscapeState ss;
     soundscape_reset_match(&ss);
+    CrowdMood crowd;
+    crowd_mood_init(&crowd);
     const TickFacts quiet = {0};
+
+    SoundscapeFrame f;
 
     // 1. Calm pre-pitch waiting stays peacefully silent (zero organ music, zero mechanical claps).
     for (int t = 0; t < 200; t++) {
-        SoundscapeInput in = {.facts = &quiet, .match = &match, .in_match = true, .paused = false};
-        SoundscapeFrame f = soundscape_step(&ss, &in);
+        f = crowd_and_sound_tick(&crowd, &ss, &match, &quiet, EVENT_NONE);
         ASSERT_EQ(0, f.trigger_count, "calm waiting emits zero rhythmic/music clutter");
     }
 
-    // 2. Polite applause on a runner safe on a base (with cooldown), and haava (wounded). A free walk offered is no
-    //    ruling: the crowd waits for the walker to be ruled safe on his base, as every runner is.
+    // 2. A free walk offered is no ruling: the crowd waits for the walker to be ruled safe on his base.
     match.offers.free_walk = 1;
-    SoundscapeFrame offered_f =
-        soundscape_step(&ss, &(SoundscapeInput){.facts = &quiet, .match = &match, .in_match = true});
-    ASSERT_EQ(0, offered_f.trigger_count, "a free walk on offer is not applauded");
+    f = crowd_and_sound_tick(&crowd, &ss, &match, &quiet, EVENT_NONE);
+    ASSERT_EQ(0, f.trigger_count, "a free walk on offer is not applauded");
     match.offers.free_walk = 0;
 
+    // Every round heard is a round the stands clap, for exactly as long as its recording lasts.
     const TickFacts reached = {.verdicts = {.reached_base_safely = true}};
-    SoundscapeInput adv_in = {.facts = &reached, .match = &match, .in_match = true};
-    SoundscapeFrame first_adv = soundscape_step(&ss, &adv_in);
-    ASSERT_NOT_NULL(find_trigger(&first_adv, SOUND_CLIP_APPLAUSE_SHORT), "an ehtiminen triggers polite crowd applause");
-
-    // Rapid next-tick runner advance does not double-stutter the short applause.
-    SoundscapeFrame throttled_adv = soundscape_step(&ss, &adv_in);
-    ASSERT_TRUE(
-        find_trigger(&throttled_adv, SOUND_CLIP_APPLAUSE_SHORT) == NULL,
-        "rapid back-to-back base advance is throttled by applause cooldown"
-    );
-
-    // After cooldown expires, a runner safely advancing a base triggers light polite applause.
-    SoundscapeInput idle_in = {.facts = &quiet, .match = &match, .in_match = true};
-    for (int t = 0; t < 50; t++) {
-        (void)soundscape_step(&ss, &idle_in);
+    f = crowd_and_sound_tick(&crowd, &ss, &match, &reached, EVENT_NONE);
+    ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT), "an ehtiminen is applauded politely");
+    int clapped_ticks = 0;
+    for (int t = 0; t < APPLAUSE_POLITE_TICKS + 20; t++) {
+        clapped_ticks += crowd_applause_envelope(&crowd.applause, 0.0f) > 0.0f;
+        f = crowd_and_sound_tick(&crowd, &ss, &match, &quiet, EVENT_NONE);
+        ASSERT_TRUE(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT) == NULL, "and heard once");
     }
-    SoundscapeFrame adv_f = soundscape_step(&ss, &adv_in);
-    ASSERT_NOT_NULL(find_trigger(&adv_f, SOUND_CLIP_APPLAUSE_SHORT), "safe base advance triggers polite applause");
+    ASSERT(clapped_ticks > 90 && clapped_ticks <= APPLAUSE_POLITE_TICKS, "seen for as long as it is heard");
 
-    // 3. Scoring moments escalate naturally with the longer full applause (and supersede base-advance clap).
-    SoundscapeInput in = {.facts = &reached, .match = &match, .in_match = true, .paused = false};
-    in.announcement = EVENT_RUN_SCORED;
-    SoundscapeFrame run_f = soundscape_step(&ss, &in);
-    const SoundTrigger* run_app = find_trigger(&run_f, SOUND_CLIP_APPLAUSE);
-    ASSERT_NOT_NULL(run_app, "run scored triggers longer full crowd applause");
-    ASSERT_TRUE(
-        find_trigger(&run_f, SOUND_CLIP_APPLAUSE_SHORT) == NULL,
-        "run scored does not stack short applause on the same tick"
-    );
-
-    in.announcement = EVENT_TWO_RUNS_SCORED;
-    SoundscapeFrame two_f = soundscape_step(&ss, &in);
-    const SoundTrigger* two_app = find_trigger(&two_f, SOUND_CLIP_APPLAUSE);
-    ASSERT_NOT_NULL(two_app, "kunnari / two runs triggers full crowd applause");
-    ASSERT_TRUE(two_app->gain > run_app->gain, "two runs / kunnari applause is fuller than single run");
-
-    in.announcement = EVENT_DECISIVE_RUN;
-    SoundscapeFrame dec_f = soundscape_step(&ss, &in);
-    const SoundTrigger* dec_app = find_trigger(&dec_f, SOUND_CLIP_APPLAUSE);
-    ASSERT_NOT_NULL(dec_app, "decisive run triggers full crowd applause");
-    ASSERT_EQ(0, whistles_in(&dec_f), "what the screen announces is no whistle: the verdicts alone blow it");
-    ASSERT_TRUE(dec_app->gain > two_app->gain, "decisive run applause is the fullest peak");
+    // 3. Scoring moments are cheered, more fully the more they mean.
+    f = crowd_and_sound_tick(&crowd, &ss, &match, &reached, EVENT_RUN_SCORED);
+    const SoundTrigger* run_app = find_trigger(&f, SOUND_CLIP_APPLAUSE);
+    ASSERT_NOT_NULL(run_app, "run scored is cheered");
+    const float run_gain = run_app->gain;
+    ASSERT_TRUE(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT) == NULL, "one round at a time, not a polite one beside it");
+    f = crowd_and_sound_tick(&crowd, &ss, &match, &quiet, EVENT_TWO_RUNS_SCORED);
+    const SoundTrigger* two_app = find_trigger(&f, SOUND_CLIP_APPLAUSE);
+    ASSERT_NOT_NULL(two_app, "kunnari / two runs is cheered");
+    const float two_gain = two_app->gain;
+    ASSERT_TRUE(two_gain > run_gain, "two runs / kunnari more fully than a single run");
+    f = crowd_and_sound_tick(&crowd, &ss, &match, &quiet, EVENT_DECISIVE_RUN);
+    const SoundTrigger* dec_app = find_trigger(&f, SOUND_CLIP_APPLAUSE);
+    ASSERT_NOT_NULL(dec_app, "the decisive run is cheered");
+    ASSERT_EQ(0, whistles_in(&f), "what the screen announces is no whistle: the verdicts alone blow it");
+    ASSERT_TRUE(dec_app->gain > two_gain, "the decisive run most fully of all");
 
     // 4. Leaving match stops ringing applause cleanly.
     SoundscapeInput leave_in = {.in_match = false, .paused = false};

@@ -82,6 +82,7 @@ static void init_hutunkeitto_state(HutunkeittoState* state)
     state->focus = 0;
     state->paused = 0;
     state->pause_focus = 0;
+    crowd_mood_init(&state->crowd);
 }
 
 static void init_hutunkeitto_winner_choice(HutunkeittoState* state, int winner_slot)
@@ -107,7 +108,31 @@ void finish_hutunkeitto(const HutunkeittoState* state, GameSetup* setup)
     setup->plays_first = state->plays_first;
 }
 
+static ScreenResult advance_hutunkeitto(
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
+    unsigned int* rng_seed
+);
+
+// One tick of the hutunkeitto, and of the stands behind it: the tick the climb is decided, they greet the winner.
 ScreenResult update_hutunkeitto_menu(
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
+    unsigned int* rng_seed
+)
+{
+    const int was_paused = state->paused;
+    const HutunkeittoPhase before = state->phase;
+    const ScreenResult result = advance_hutunkeitto(state, keyStates, pointer, setup, rng_seed);
+    if (!was_paused) {
+        const int decided = (before == HUTUNKEITTO_LIFT && state->phase == HUTUNKEITTO_CHOICE);
+        const CrowdMoodInput crowd_in = {
+            .hutunkeitto_winner_side = !decided ? 0.0f : ((state->chooser == 0) ? 1.0f : -1.0f),
+        };
+        crowd_mood_after_tick(&state->crowd, &crowd_in);
+    }
+    return result;
+}
+
+static ScreenResult advance_hutunkeitto(
     HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
     unsigned int* rng_seed
 )
@@ -399,10 +424,8 @@ void draw_hutunkeitto_menu(
     const PointerState* pointer, const RenderState* rs, ResourceManager* rm
 )
 {
-    CrowdMood mood;
-    crowd_mood_init(&mood);
+    CrowdMood mood = state->crowd;
     mood.clock_seconds = backdrop_seconds;
-    mood.excitement = 0.22f;
     const StadiumBackdropParams backdrop = {
         .eye = {0.0f, 2.35f, 4.9f},
         .target = {0.0f, 1.85f, -14.0f},

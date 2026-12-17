@@ -57,11 +57,22 @@ typedef struct {
     float anim[4];
 } RenderCrowdVertex;
 
+// One vertex of the soft effects drawn over the scene (the ball's marks): a world position and a straight-alpha
+// colour. Effects are lit by whoever builds them; the backend only fades them into the haze.
+typedef struct {
+    float pos[3];
+    float color[4];
+} RenderEffectVertex;
+
 typedef struct {
     float time_seconds;
-    float excitement; // [0, 1]
-    float cheer_bias; // [-1 away, +1 home]
+    float liveliness; // [0, 1] how much the seated spectators sway; a pitch's hush stills them
     float taputus; // [0, 1] rhythmic clap intensity
+    float taputus_side; // whose supporters clap the taputus: +1 the home side's, -1 the away side's
+    float applause_level; // 0 watching, 1 a polite round clapped seated, 2 a cheer clapped standing
+    float applause_envelope; // [0, 1] how strongly the round is clapped now
+    float applause_side; // whose supporters are glad: +1 home, -1 away, 0 the whole ground
+    float applause_strength; // [0, 1] how many beyond the glad side's supporters join in
     float home_primary[3];
     float home_accent[3];
     float away_primary[3];
@@ -104,6 +115,8 @@ void render_set_depth_write(int enabled);
 void render_draw_mesh(RenderMesh mesh, RenderTexture texture, Mat4 model, RenderShadingMode shading);
 void render_draw_mesh_color(RenderMesh mesh, Mat4 model, float r, float g, float b, float a);
 void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params);
+// Translucent triangles that fade into the scene: tested against its depth, never hiding what lies behind them.
+void render_draw_effects(const RenderEffectVertex* verts, int vertex_count);
 
 // 2D pass (virtual 1920x1080 coordinates, top-left origin, Y down).
 void begin_2d_render(const RenderState* rs);

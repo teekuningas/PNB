@@ -4,16 +4,6 @@
 #include <math.h>
 #include <stddef.h>
 
-#define TICK_DT_SECONDS 0.02f
-#define BASELINE_EXCITEMENT 0.14f
-
-static float clampf(float v, float lo, float hi)
-{
-    if (v < lo) return lo;
-    if (v > hi) return hi;
-    return v;
-}
-
 static unsigned int hash_u32(unsigned int x)
 {
     x ^= x >> 16;
@@ -363,113 +353,6 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
     }
 
     return count;
-}
-
-void crowd_mood_init(CrowdMood* mood)
-{
-    if (mood == NULL) return;
-    mood->excitement = BASELINE_EXCITEMENT;
-    mood->target_excitement = BASELINE_EXCITEMENT;
-    mood->cheer_bias = 0.0f;
-    mood->taputus = 0.0f;
-    mood->hush = 0.0f;
-    mood->clock_seconds = 0.0f;
-}
-
-void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
-{
-    if (mood == NULL) return;
-
-    const CrowdMoodInput empty = {0};
-    const CrowdMoodInput* in = (input != NULL) ? input : &empty;
-
-    mood->clock_seconds += TICK_DT_SECONDS;
-    const float batting_sign = (in->batting_team_slot == 0) ? 1.0f : -1.0f;
-    const float baseline = in->decisive_moment ? 0.22f : BASELINE_EXCITEMENT;
-
-    // Gentle decay back toward a warm summer-evening baseline (slightly tenser in decisive moments).
-    mood->target_excitement += (baseline - mood->target_excitement) * 0.015f;
-    mood->cheer_bias *= 0.985f;
-
-    if (in->facts != NULL) {
-        if (in->facts->bat_met_ball) {
-            if (mood->target_excitement < 0.52f) mood->target_excitement = 0.52f;
-            mood->cheer_bias = clampf(mood->cheer_bias + batting_sign * 0.35f, -1.0f, 1.0f);
-        }
-        if (in->facts->ball_caught) {
-            if (mood->target_excitement < 0.36f) mood->target_excitement = 0.36f;
-        }
-        if (in->facts->ball_splashed_lake) {
-            if (mood->target_excitement < 0.48f) mood->target_excitement = 0.48f;
-        }
-    }
-
-    if (in->facts != NULL && in->facts->verdicts.reached_base_safely) {
-        if (mood->target_excitement < 0.52f) mood->target_excitement = 0.52f;
-        mood->cheer_bias = batting_sign;
-    }
-
-    // Dramatic events from the referee's announcement (same tick-derived facts the HUD reads).
-    switch (in->announcement) {
-    case EVENT_RUN_SCORED:
-    case EVENT_TWO_RUNS_SCORED:
-    case EVENT_DECISIVE_RUN:
-        mood->target_excitement = 1.0f;
-        mood->cheer_bias = batting_sign;
-        break;
-    case EVENT_MATCH_ENDING:
-        // The whole ground rises for the end of a match; which side cheers loudest is the celebration's, below.
-        mood->target_excitement = 1.0f;
-        break;
-    case EVENT_OUT:
-    case EVENT_INNING_ENDING:
-        mood->target_excitement = 0.68f;
-        mood->cheer_bias = -batting_sign;
-        break;
-    case EVENT_WOUNDED:
-        mood->target_excitement = 0.56f;
-        mood->cheer_bias = -batting_sign * 0.85f;
-        break;
-    case EVENT_BALL:
-        if (mood->target_excitement < 0.42f) mood->target_excitement = 0.42f;
-        mood->cheer_bias = batting_sign * 0.65f;
-        break;
-    case EVENT_OUT_OF_BOUNDS:
-        if (mood->target_excitement < 0.30f) mood->target_excitement = 0.30f;
-        break;
-    default:
-        break;
-    }
-
-    // For as long as the winners celebrate, the ground stays on its feet and their supporters cheer hardest.
-    if (in->winner_bias != 0.0f) {
-        if (mood->target_excitement < 0.9f) mood->target_excitement = 0.9f;
-        mood->cheer_bias = clampf(in->winner_bias, -1.0f, 1.0f);
-    }
-
-    // Classic Finnish pesäpallo *taputus* (steady on 3rd-base threat, full-stadium during §40 ajolähtö or decisive
-    // moments), gently leaning cheer_bias toward the batting team's supporters when neutral.
-    float taputus_goal = 0.0f;
-    if (in->scoring_threat) {
-        taputus_goal = (in->ajolahto || in->decisive_moment) ? 1.0f : 0.58f;
-        mood->cheer_bias += (batting_sign * 0.65f - mood->cheer_bias) * 0.04f;
-    }
-    mood->taputus += (taputus_goal - mood->taputus) * 0.08f;
-    if (in->scoring_threat) {
-        const float threat_floor = (in->ajolahto || in->decisive_moment) ? 0.40f : 0.32f;
-        if (mood->target_excitement < threat_floor) {
-            mood->target_excitement = threat_floor;
-        }
-    }
-
-    // Sacred pre-pitch hush during lukkari windup and vertical pitch flight; snaps open on contact.
-    const float hush_goal = (in->pitch_hush && !(in->facts != NULL && in->facts->bat_met_ball)) ? 1.0f : 0.0f;
-    const float hush_rate = (hush_goal > mood->hush) ? 0.22f : 0.30f;
-    mood->hush = clampf(mood->hush + (hush_goal - mood->hush) * hush_rate, 0.0f, 1.0f);
-
-    // Smooth spring-like blend so crowd motion rises briskly and settles naturally.
-    float rise = (mood->target_excitement > mood->excitement) ? 0.14f : 0.04f;
-    mood->excitement = clampf(mood->excitement + (mood->target_excitement - mood->excitement) * rise, 0.0f, 1.0f);
 }
 
 void stadium_layout_ceremony_view(float seconds, Vector3D* eye, Vector3D* target)

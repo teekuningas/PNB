@@ -43,6 +43,7 @@
 #define HINT_DURATION_TICKS 95
 #define HINT_COOLDOWN_TICKS 100
 #define HUD_COMPACT_HEIGHT_THRESHOLD 1220.0f
+#define BALL_MARKS_MAX_VERTICES 1024
 
 typedef struct {
     RenderTexture hud_background;
@@ -288,6 +289,8 @@ void update_game_screen(
         if (any_human_released(stateInfo->key_states, KEY_HOME)) {
             stateInfo->paused = 1;
             hud->pause_focus = 0;
+            // A pause stops the crowd's applause, so the round it was clapping ends with it: never clapped unheard.
+            hud->crowd_mood.applause = (CrowdApplause){0};
             state_validator_dump(stateInfo, "Manual Pause");
             clear_released_keys(stateInfo->key_states);
             pointer_clear_edges(pointer);
@@ -321,6 +324,8 @@ void update_game_screen(
     if (update_game_frame(stateInfo, menuInfo)) {
         const GameEventType announced = stateInfo->announcement;
         const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
+        const float winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced);
+        hud->celebration_ticks = (winner_bias != 0.0f) ? hud->celebration_ticks + 1 : 0;
         const CrowdMoodInput mood_in = {
             .facts = &stateInfo->tick_facts,
             .announcement = announced,
@@ -329,12 +334,13 @@ void update_game_screen(
             .ajolahto = is_ajolahto(stateInfo->match) ? 1 : 0,
             .decisive_moment = is_decisive_moment(stateInfo->rules) ? 1 : 0,
             .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
-            .winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced),
+            .winner_bias = winner_bias,
+            .celebration_ticks = hud->celebration_ticks,
         };
         crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
-        hud->celebration_ticks = (mood_in.winner_bias != 0.0f) ? hud->celebration_ticks + 1 : 0;
         camera_view_after_tick(camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts);
+        ball_view_after_tick(&hud->ball_view, &stateInfo->match->ball, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
         if (hud->trophy_ticks >= 0) {
             hud->trophy_ticks++;
@@ -356,14 +362,16 @@ void update_game_screen(
 void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion)
 {
     const int winner = (conclusion != NULL) ? conclusion->winner : -1;
+    hud->celebration_ticks++;
     const CrowdMoodInput mood_in = {
         .winner_bias = (winner == 0)   ? 1.0f
                        : (winner == 1) ? -1.0f
                                        : 0.0f,
+        .celebration_ticks = hud->celebration_ticks,
     };
     crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
     camera_director_after_match(&hud->director);
-    hud->celebration_ticks++;
+    ball_view_after_tick(&hud->ball_view, NULL, NULL);
     hud->sky_ticks++;
 }
 
@@ -504,6 +512,12 @@ void draw_match_scene(
         scene->match, &scene->rules->scoreboard, scene->teams, scene->num_teams, scene->players,
         camera_view_pose_at(camera, alpha).target, alpha
     );
+
+    // The ball's marks last, over everything they lie on or fly past.
+    static RenderEffectVertex marks[BALL_MARKS_MAX_VERTICES];
+    const int mark_count =
+        ball_view_build_marks(&hud->ball_view, alpha, pose.eye, &light, marks, BALL_MARKS_MAX_VERTICES);
+    render_draw_effects(marks, mark_count);
 }
 
 void draw_game_screen(
@@ -1571,6 +1585,7 @@ static void init_hud(HudState* hud)
     hud->sky_ticks = 0u;
     crowd_mood_init(&hud->crowd_mood);
     camera_director_init(&hud->director);
+    hud->ball_view = (BallView){0};
     hud->celebration_ticks = 0;
     hud->trophy_ticks = -1;
 }

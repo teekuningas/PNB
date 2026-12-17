@@ -122,12 +122,11 @@ void draw_season_ceremony(
     const int has_champion = (season->gold_club >= 0 && season->gold_club < season->num_clubs);
     const float seconds = ((float)state->ticks + (float)alpha) * CEREMONY_TICK_SECONDS;
 
-    // The whole ground on its feet, for whoever the champions are.
+    // The whole ground on its feet, cheering whoever the champions are, round after round as the soundscape claps.
     CrowdMood mood;
     crowd_mood_init(&mood);
     mood.clock_seconds = seconds;
-    mood.excitement = 1.0f;
-    mood.cheer_bias = 0.0f;
+    mood.applause = crowd_applause_of_celebration(state->ticks, 0.0f);
     int champion_wins = 0;
     int runner_up_wins = 0;
     final_series_wins(season, &champion_wins, &runner_up_wins);

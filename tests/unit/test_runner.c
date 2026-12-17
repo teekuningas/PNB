@@ -234,9 +234,9 @@ int main(int argc, char* argv[])
     RUN_TEST(test_scene_light_sun_dir_and_summer_evening);
     RUN_TEST(test_scene_light_eval_and_planar_shadow);
 
-    printf("\n--- Procedural stadium, clear-view guarantee, textures, meshes & crowd mood (stadium/) ---\n");
+    printf("\n--- Procedural stadium, clear-view guarantee, textures, meshes & the crowd (stadium/) ---\n");
     RUN_TEST(test_stadium_clear_view_across_entire_field);
-    RUN_TEST(test_stadium_seats_and_crowd_mood);
+    RUN_TEST(test_stadium_seats_surround_the_sand);
     RUN_TEST(test_stadium_procedural_textures_and_scoreboard);
     RUN_TEST(test_stadium_meshes_and_crowd_vertices_integrity);
 
@@ -269,6 +269,15 @@ int main(int argc, char* argv[])
     RUN_TEST(test_ui_button_scroll_list_and_tab_strip);
     RUN_TEST(test_ui_nav_and_spatial_focus);
     RUN_TEST(test_ui_screen_verbs_choose_step_lists_and_name_the_typist);
+    RUN_TEST(test_crowd_claps_a_round_for_each_ruling);
+    RUN_TEST(test_crowd_never_stutters_into_a_second_round);
+    RUN_TEST(test_crowd_applause_swells_and_fades_with_its_recording);
+    RUN_TEST(test_crowd_celebrates_a_won_match_round_after_round);
+    RUN_TEST(test_crowd_claps_the_taputus_and_hushes_for_a_pitch);
+    RUN_TEST(test_ball_view_marks_a_flight_by_its_kind);
+    RUN_TEST(test_ball_view_trail_retracts_behind_a_caught_ball_and_a_reset_cuts);
+    RUN_TEST(test_ball_view_throws_sand_only_where_the_ball_lands_on_the_field);
+    RUN_TEST(test_ball_view_soft_shadow_lies_under_a_high_batted_ball_along_the_sun);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

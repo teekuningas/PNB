@@ -11,6 +11,7 @@
 #include "mat4.h"
 #include "render.h"
 #include "resource_manager.h"
+#include "crowd.h"
 #include "stadium_layout.h"
 #include "stadium_textures.h"
 #include "team_data.h"

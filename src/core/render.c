@@ -134,6 +134,12 @@ void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)
     (void)params;
 }
 
+void render_draw_effects(const RenderEffectVertex* verts, int vertex_count)
+{
+    (void)verts;
+    (void)vertex_count;
+}
+
 void begin_2d_render(const RenderState* rs)
 {
     (void)rs;
@@ -243,6 +249,7 @@ void render_draw_font_quads_2d(
 #define BATCH_2D_MAX_QUADS 256
 #define BATCH_2D_MAX_VERTS (BATCH_2D_MAX_QUADS * 4)
 #define BATCH_2D_MAX_INDICES (BATCH_2D_MAX_QUADS * 6)
+#define EFFECT_MAX_VERTS 4096
 
 #define ATTR_POS 0
 #define ATTR_UV 1
@@ -274,6 +281,7 @@ typedef enum {
     PASS_SHADOW = 3,
     PASS_CROWD = 4,
     PASS_2D = 5,
+    PASS_EFFECT = 6,
 } RenderPass;
 
 typedef struct {
@@ -331,11 +339,20 @@ typedef struct {
     GLint ucr_sky_horizon;
     GLint ucr_sun_glow;
     GLint ucr_haze_params;
-    GLint ucr_mood; // (time_seconds, excitement, cheer_bias, taputus)
+    GLint ucr_mood; // (time_seconds, liveliness, taputus_side, taputus)
+    GLint ucr_applause; // (level, envelope, side, strength)
     GLint ucr_home_primary;
     GLint ucr_home_accent;
     GLint ucr_away_primary;
     GLint ucr_away_accent;
+
+    // Soft effects (the ball's marks): straight-alpha coloured triangles, faded into the haze
+    GLuint prog_effect;
+    GLint ufx_view_proj;
+    GLint ufx_camera_pos;
+    GLint ufx_haze_params;
+    GLint ufx_sky_horizon;
+    GLuint effect_vbo;
 
     // 2D shader program and uniform locations
     GLuint prog_2d;
@@ -380,9 +397,11 @@ typedef struct {
     int light_dirty_3d;
     int light_dirty_shadow;
     int light_dirty_crowd;
+    int light_dirty_effect;
     int camera_dirty_3d;
     int camera_dirty_shadow;
     int camera_dirty_crowd;
+    int camera_dirty_effect;
 
     // Cached GL state (avoids redundant driver calls)
     RenderPass active_pass;
@@ -573,64 +592,67 @@ static const char* FRAG_SHADOW_SRC =
                        "    gl_FragColor = vec4(u_shadow_color.rgb, u_shadow_color.a * (1.0 - ht));\n"
                        "}\n";
 
-static const char* VERT_CROWD_SRC =
-    VERT_SHADER_HEADER "attribute vec3 a_pos;\n"
-                       "attribute vec3 a_normal;\n"
-                       "attribute vec3 a_color;\n"
-                       "attribute vec4 a_anim;\n"
-                       "uniform mat4 u_view_proj;\n"
-                       "uniform vec4 u_mood;\n"
-                       "uniform vec3 u_home_primary;\n"
-                       "uniform vec3 u_home_accent;\n"
-                       "uniform vec3 u_away_primary;\n"
-                       "uniform vec3 u_away_accent;\n"
-                       "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
-                       "varying PNB_VARYING_PREC vec3 v_normal;\n"
-                       "varying PNB_VARYING_PREC vec3 v_color;\n"
-                       "void main() {\n"
-                       "    float seed = a_anim.x;\n"
-                       "    float part = a_anim.y;\n"
-                       "    float alleg = a_anim.z;\n"
-                       "    float role = a_anim.w;\n"
-                       "    float t = u_mood.x;\n"
-                       "    float exc = u_mood.y;\n"
-                       "    float bias = u_mood.z;\n"
-                       "    float tap = u_mood.w;\n"
-                       "    float side_align = alleg * bias;\n"
-                       "    float match_side = clamp(0.45 + 0.72 * side_align, 0.04, 1.18);\n"
-                       "    float energy = clamp(exc * match_side, 0.0, 1.0);\n"
-                       "    float phase = seed * 6.2831853;\n"
-                       "    float idle = sin(t * (1.7 + seed * 0.6) + phase);\n"
-                       "    float clap = max(sin(t * 9.424778 + phase * 0.25), 0.0);\n"
-                       "    float cheer_clap = max(sin(t * (12.0 + seed * 3.0) + phase), 0.0);\n"
-                       "    float bounce = abs(sin(t * (5.2 + seed * 1.4) + phase));\n"
-                       "    float stand = smoothstep(0.42, 0.86, energy + seed * 0.12 - 0.06);\n"
-                       "    vec3 p = a_pos;\n"
-                       "    if (part > 0.25) {\n"
-                       "        float torso_lift = stand * 0.36 + energy * bounce * 0.14;\n"
-                       "        p.y += torso_lift;\n"
-                       "        p.x += idle * (0.045 + energy * 0.035);\n"
-                       "        p.z += cos(t * 1.5 + phase) * 0.025;\n"
-                       "    }\n"
-                       "    if (part > 0.75) {\n"
-                       "        float arm_sign = (part > 1.5) ? 1.0 : -1.0;\n"
-                       "        float raise = smoothstep(0.32, 0.85, energy) * (0.48 + 0.14 * bounce);\n"
-                       "        float clap_energy = smoothstep(0.22, 0.55, energy) * cheer_clap;\n"
-                       "        float tap_side = clamp(0.55 + 0.55 * side_align, 0.12, 1.10);\n"
-                       "        float tap_bob = tap * tap_side * clap * 0.22;\n"
-                       "        p.y += raise + tap_bob + clap_energy * 0.16;\n"
-                       "        p.x += arm_sign * (0.06 * raise - 0.09 * tap * tap_side * clap - 0.08 * clap_energy);\n"
-                       "    }\n"
-                       "    vec3 col = a_color;\n"
-                       "    if (role > 0.5 && role < 1.5) col = u_home_primary;\n"
-                       "    else if (role >= 1.5 && role < 2.5) col = u_home_accent;\n"
-                       "    else if (role >= 2.5 && role < 3.5) col = u_away_primary;\n"
-                       "    else if (role >= 3.5) col = u_away_accent;\n"
-                       "    v_world_pos = p;\n"
-                       "    v_normal = a_normal;\n"
-                       "    v_color = col;\n"
-                       "    gl_Position = u_view_proj * vec4(p, 1.0);\n"
-                       "}\n";
+static const char* VERT_CROWD_SRC = VERT_SHADER_HEADER
+    "attribute vec3 a_pos;\n"
+    "attribute vec3 a_normal;\n"
+    "attribute vec3 a_color;\n"
+    "attribute vec4 a_anim;\n"
+    "uniform mat4 u_view_proj;\n"
+    "uniform vec4 u_mood;\n"
+    "uniform vec4 u_applause;\n"
+    "uniform vec3 u_home_primary;\n"
+    "uniform vec3 u_home_accent;\n"
+    "uniform vec3 u_away_primary;\n"
+    "uniform vec3 u_away_accent;\n"
+    "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+    "varying PNB_VARYING_PREC vec3 v_normal;\n"
+    "varying PNB_VARYING_PREC vec3 v_color;\n"
+    "void main() {\n"
+    "    float seed = a_anim.x;\n"
+    "    float part = a_anim.y;\n"
+    "    float alleg = a_anim.z;\n"
+    "    float role = a_anim.w;\n"
+    "    float t = u_mood.x;\n"
+    "    float lively = u_mood.y;\n"
+    "    float tap_side = u_mood.z;\n"
+    "    float tap = u_mood.w;\n"
+    "    float level = u_applause.x;\n"
+    "    float env = u_applause.y;\n"
+    "    float glad_side = u_applause.z;\n"
+    "    float strength = u_applause.w;\n"
+    "    float phase = seed * 6.2831853;\n"
+    "    float idle = sin(t * (1.7 + seed * 0.6) + phase);\n"
+    "    float glad = alleg * glad_side;\n"
+    "    float share = (abs(glad_side) < 0.01) ? 1.0 : ((glad > 0.5) ? 1.0 : ((glad < -0.5) ? 0.0 : strength));\n"
+    "    float joins = step(seed, share);\n"
+    "    float clapping = joins * smoothstep(seed * 0.35, seed * 0.35 + 0.25, env);\n"
+    "    float standing = (level > 1.5) ? clapping : 0.0;\n"
+    "    float beat = max(sin(t * (10.5 + seed * 3.0) + phase), 0.0);\n"
+    "    float tap_join = clamp(0.55 + 0.55 * alleg * tap_side, 0.12, 1.10);\n"
+    "    float tap_beat = max(sin(t * 9.424778 + phase * 0.25), 0.0);\n"
+    "    vec3 p = a_pos;\n"
+    "    if (part > 0.25) {\n"
+    "        p.y += standing * 0.36;\n"
+    "        p.x += idle * 0.045 * lively;\n"
+    "        p.z += cos(t * 1.5 + phase) * 0.025 * lively;\n"
+    "    }\n"
+    "    if (part > 0.75) {\n"
+    "        float arm_sign = (part > 1.5) ? 1.0 : -1.0;\n"
+    "        float hands = clapping * (0.16 + 0.26 * step(1.5, level));\n"
+    "        float tap_bob = tap * tap_join * tap_beat * 0.22;\n"
+    "        p.y += hands + tap_bob;\n"
+    "        p.x -= arm_sign * (0.09 * clapping * beat + 0.09 * tap * tap_join * tap_beat);\n"
+    "    }\n"
+    "    vec3 col = a_color;\n"
+    "    if (role > 0.5 && role < 1.5) col = u_home_primary;\n"
+    "    else if (role >= 1.5 && role < 2.5) col = u_home_accent;\n"
+    "    else if (role >= 2.5 && role < 3.5) col = u_away_primary;\n"
+    "    else if (role >= 3.5) col = u_away_accent;\n"
+    "    v_world_pos = p;\n"
+    "    v_normal = a_normal;\n"
+    "    v_color = col;\n"
+    "    gl_Position = u_view_proj * vec4(p, 1.0);\n"
+    "}\n";
 
 static const char* FRAG_CROWD_SRC =
     FRAG_SHADER_HEADER "uniform vec3 u_camera_pos;\n"
@@ -665,6 +687,31 @@ static const char* FRAG_CROWD_SRC =
                        "    vec3 haze_col = u_sky_horizon + u_sun_glow * (0.18 * sun_az3);\n"
                        "    shaded = mix(shaded, haze_col, ht);\n"
                        "    gl_FragColor = vec4(shaded, 1.0);\n"
+                       "}\n";
+
+static const char* VERT_EFFECT_SRC = VERT_SHADER_HEADER "attribute vec3 a_pos;\n"
+                                                        "attribute vec4 a_color;\n"
+                                                        "uniform mat4 u_view_proj;\n"
+                                                        "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                                                        "varying PNB_VARYING_PREC vec4 v_color;\n"
+                                                        "void main() {\n"
+                                                        "    v_world_pos = a_pos;\n"
+                                                        "    v_color = a_color;\n"
+                                                        "    gl_Position = u_view_proj * vec4(a_pos, 1.0);\n"
+                                                        "}\n";
+
+static const char* FRAG_EFFECT_SRC =
+    FRAG_SHADER_HEADER "uniform vec3 u_camera_pos;\n"
+                       "uniform vec3 u_haze_params;\n"
+                       "uniform vec3 u_sky_horizon;\n"
+                       "varying PNB_VARYING_PREC vec3 v_world_pos;\n"
+                       "varying PNB_VARYING_PREC vec4 v_color;\n"
+                       "void main() {\n"
+                       "    float dist = length(v_world_pos - u_camera_pos);\n"
+                       "    float haze_span = max(u_haze_params.y - u_haze_params.x, 1.0);\n"
+                       "    float ht = clamp((dist - u_haze_params.x) / haze_span, 0.0, 1.0);\n"
+                       "    ht = ht * ht * (3.0 - 2.0 * ht) * u_haze_params.z;\n"
+                       "    gl_FragColor = vec4(mix(v_color.rgb, u_sky_horizon, ht), v_color.a);\n"
                        "}\n";
 
 static const char* VERT_2D_SRC = VERT_SHADER_HEADER "attribute vec2 a_pos;\n"
@@ -816,6 +863,7 @@ static void apply_viewport(const RenderState* rs)
         rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
         rb.camera_dirty_shadow = 1;
         rb.camera_dirty_crowd = 1;
+        rb.camera_dirty_effect = 1;
         rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, bottom, top, -1.0f, 1.0f);
         rb.effective_aspect = aspect;
         rb.proj_2d_dirty = 1;
@@ -1005,6 +1053,20 @@ static void upload_crowd_scene_uniforms(void)
     }
 }
 
+static void upload_effect_scene_uniforms(void)
+{
+    if (rb.light_dirty_effect) {
+        glUniform3f(rb.ufx_haze_params, rb.light.haze_start, rb.light.haze_end, rb.light.haze_max);
+        glUniform3f(rb.ufx_sky_horizon, rb.light.sky_horizon.r, rb.light.sky_horizon.g, rb.light.sky_horizon.b);
+        rb.light_dirty_effect = 0;
+    }
+    if (rb.camera_dirty_effect) {
+        glUniformMatrix4fv(rb.ufx_view_proj, 1, GL_FALSE, rb.view_proj_3d.m);
+        glUniform3f(rb.ufx_camera_pos, rb.camera_pos.x, rb.camera_pos.y, rb.camera_pos.z);
+        rb.camera_dirty_effect = 0;
+    }
+}
+
 static void switch_pass(RenderPass next)
 {
     if (rb.active_pass == next) {
@@ -1019,6 +1081,9 @@ static void switch_pass(RenderPass next)
     } else if (rb.active_pass == PASS_CROWD) {
         glDisableVertexAttribArray(ATTR_COLOR);
         glDisableVertexAttribArray(ATTR_ANIM);
+    } else if (rb.active_pass == PASS_EFFECT) {
+        glDisableVertexAttribArray(ATTR_COLOR);
+        glDisable(GL_POLYGON_OFFSET_FILL);
     }
 
     switch (next) {
@@ -1078,6 +1143,23 @@ static void switch_pass(RenderPass next)
         rb.active_pass = PASS_CROWD;
         upload_crowd_scene_uniforms();
         break;
+    case PASS_EFFECT:
+        // Drawn over the scene and tested against it, but writing no depth, so an effect never hides another one or
+        // anything drawn after it. A small offset keeps a mark lying on the sand above the sand.
+        glUseProgram(rb.prog_effect);
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.0f, -1.0f);
+        set_blend_cached(1);
+        glDisableVertexAttribArray(ATTR_UV);
+        glDisableVertexAttribArray(ATTR_NORMAL);
+        glEnableVertexAttribArray(ATTR_COLOR);
+        rb.bound_vbo = 0;
+        rb.active_pass = PASS_EFFECT;
+        upload_effect_scene_uniforms();
+        break;
     case PASS_2D:
         glUseProgram(rb.prog_2d);
         glDisable(GL_DEPTH_TEST);
@@ -1120,10 +1202,11 @@ int render_init(void)
     rb.prog_sky = link_program(VERT_SKY_SRC, FRAG_SKY_SRC, "Sky", 0, 0, 0);
     rb.prog_shadow = link_program(VERT_SHADOW_SRC, FRAG_SHADOW_SRC, "Shadow", 0, 0, 0);
     rb.prog_crowd = link_program(VERT_CROWD_SRC, FRAG_CROWD_SRC, "Crowd", 0, 1, 1);
+    rb.prog_effect = link_program(VERT_EFFECT_SRC, FRAG_EFFECT_SRC, "Effect", 0, 0, 1);
     rb.prog_2d = link_program(VERT_2D_SRC, FRAG_2D_SRC, "2D", 1, 0, 0);
     rb.prog_blur = link_program(VERT_BLUR_SRC, FRAG_BLUR_SRC, "Blur", 0, 0, 0);
-    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_crowd == 0 || rb.prog_2d == 0 ||
-        rb.prog_blur == 0) {
+    if (rb.prog_3d == 0 || rb.prog_sky == 0 || rb.prog_shadow == 0 || rb.prog_crowd == 0 || rb.prog_effect == 0 ||
+        rb.prog_2d == 0 || rb.prog_blur == 0) {
         render_shutdown();
         return -1;
     }
@@ -1162,6 +1245,10 @@ int render_init(void)
     rb.ush_shadow_color = glGetUniformLocation(rb.prog_shadow, "u_shadow_color");
     rb.ush_haze_params = glGetUniformLocation(rb.prog_shadow, "u_haze_params");
 
+    rb.ufx_view_proj = glGetUniformLocation(rb.prog_effect, "u_view_proj");
+    rb.ufx_camera_pos = glGetUniformLocation(rb.prog_effect, "u_camera_pos");
+    rb.ufx_haze_params = glGetUniformLocation(rb.prog_effect, "u_haze_params");
+    rb.ufx_sky_horizon = glGetUniformLocation(rb.prog_effect, "u_sky_horizon");
     rb.ucr_view_proj = glGetUniformLocation(rb.prog_crowd, "u_view_proj");
     rb.ucr_camera_pos = glGetUniformLocation(rb.prog_crowd, "u_camera_pos");
     rb.ucr_sun_dir = glGetUniformLocation(rb.prog_crowd, "u_sun_dir");
@@ -1172,6 +1259,7 @@ int render_init(void)
     rb.ucr_sun_glow = glGetUniformLocation(rb.prog_crowd, "u_sun_glow");
     rb.ucr_haze_params = glGetUniformLocation(rb.prog_crowd, "u_haze_params");
     rb.ucr_mood = glGetUniformLocation(rb.prog_crowd, "u_mood");
+    rb.ucr_applause = glGetUniformLocation(rb.prog_crowd, "u_applause");
     rb.ucr_home_primary = glGetUniformLocation(rb.prog_crowd, "u_home_primary");
     rb.ucr_home_accent = glGetUniformLocation(rb.prog_crowd, "u_home_accent");
     rb.ucr_away_primary = glGetUniformLocation(rb.prog_crowd, "u_away_primary");
@@ -1200,6 +1288,11 @@ int render_init(void)
     glGenBuffers(1, &rb.sky_vbo);
     glBindBuffer(GL_ARRAY_BUFFER, rb.sky_vbo);
     glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)sizeof(sky_verts), sky_verts, GL_STATIC_DRAW);
+
+    // A streaming buffer for the soft effects, refilled on every draw.
+    glGenBuffers(1, &rb.effect_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER, rb.effect_vbo);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(EFFECT_MAX_VERTS * sizeof(RenderEffectVertex)), NULL, GL_STREAM_DRAW);
 
     // Pre-allocate dynamic 2D quad VBO and static uint16 index buffer.
     glGenBuffers(1, &rb.batch_vbo);
@@ -1239,9 +1332,11 @@ int render_init(void)
     rb.light_dirty_3d = 1;
     rb.light_dirty_shadow = 1;
     rb.light_dirty_crowd = 1;
+    rb.light_dirty_effect = 1;
     rb.camera_dirty_3d = 1;
     rb.camera_dirty_shadow = 1;
     rb.camera_dirty_crowd = 1;
+    rb.camera_dirty_effect = 1;
 
     // Bind sampler uniforms to texture unit 0 once.
     glActiveTexture(GL_TEXTURE0);
@@ -1316,6 +1411,12 @@ void render_shutdown(void)
     }
     if (rb.prog_crowd != 0) {
         glDeleteProgram(rb.prog_crowd);
+    }
+    if (rb.prog_effect != 0) {
+        glDeleteProgram(rb.prog_effect);
+    }
+    if (rb.effect_vbo != 0) {
+        glDeleteBuffers(1, &rb.effect_vbo);
     }
     if (rb.blur_fbo != 0) {
         glDeleteFramebuffers(1, &rb.blur_fbo);
@@ -1685,12 +1786,15 @@ void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up)
     rb.camera_dirty_3d = 1;
     rb.camera_dirty_shadow = 1;
     rb.camera_dirty_crowd = 1;
+    rb.camera_dirty_effect = 1;
     if (rb.active_pass == PASS_3D) {
         upload_3d_scene_uniforms();
     } else if (rb.active_pass == PASS_SHADOW) {
         upload_shadow_scene_uniforms();
     } else if (rb.active_pass == PASS_CROWD) {
         upload_crowd_scene_uniforms();
+    } else if (rb.active_pass == PASS_EFFECT) {
+        upload_effect_scene_uniforms();
     }
 }
 
@@ -1701,12 +1805,15 @@ void render_set_scene_light(const SceneLight* light)
     rb.light_dirty_3d = 1;
     rb.light_dirty_shadow = 1;
     rb.light_dirty_crowd = 1;
+    rb.light_dirty_effect = 1;
     if (rb.active_pass == PASS_3D) {
         upload_3d_scene_uniforms();
     } else if (rb.active_pass == PASS_SHADOW) {
         upload_shadow_scene_uniforms();
     } else if (rb.active_pass == PASS_CROWD) {
         upload_crowd_scene_uniforms();
+    } else if (rb.active_pass == PASS_EFFECT) {
+        upload_effect_scene_uniforms();
     }
 }
 
@@ -1900,7 +2007,11 @@ void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)
     switch_pass(PASS_CROWD);
     upload_crowd_scene_uniforms();
 
-    glUniform4f(rb.ucr_mood, params->time_seconds, params->excitement, params->cheer_bias, params->taputus);
+    glUniform4f(rb.ucr_mood, params->time_seconds, params->liveliness, params->taputus_side, params->taputus);
+    glUniform4f(
+        rb.ucr_applause, params->applause_level, params->applause_envelope, params->applause_side,
+        params->applause_strength
+    );
     glUniform3f(rb.ucr_home_primary, params->home_primary[0], params->home_primary[1], params->home_primary[2]);
     glUniform3f(rb.ucr_home_accent, params->home_accent[0], params->home_accent[1], params->home_accent[2]);
     glUniform3f(rb.ucr_away_primary, params->away_primary[0], params->away_primary[1], params->away_primary[2]);
@@ -1928,6 +2039,30 @@ void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)
     }
 
     glDrawArrays(GL_TRIANGLES, 0, slot->vertex_count);
+}
+
+void render_draw_effects(const RenderEffectVertex* verts, int vertex_count)
+{
+    if (!rb.initialized || verts == NULL || vertex_count < 3) return;
+    if (vertex_count > EFFECT_MAX_VERTS) vertex_count = EFFECT_MAX_VERTS;
+    vertex_count -= vertex_count % 3;
+
+    switch_pass(PASS_EFFECT);
+    upload_effect_scene_uniforms();
+    glBindBuffer(GL_ARRAY_BUFFER, rb.effect_vbo);
+    rb.bound_vbo = rb.effect_vbo;
+    // Orphan the last frame's storage so the driver never waits on a draw still reading it.
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(EFFECT_MAX_VERTS * sizeof(RenderEffectVertex)), NULL, GL_STREAM_DRAW);
+    glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)((size_t)vertex_count * sizeof(RenderEffectVertex)), verts);
+    glVertexAttribPointer(
+        ATTR_POS, 3, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderEffectVertex),
+        (const void*)offsetof(RenderEffectVertex, pos)
+    );
+    glVertexAttribPointer(
+        ATTR_COLOR, 4, GL_FLOAT, GL_FALSE, (GLsizei)sizeof(RenderEffectVertex),
+        (const void*)offsetof(RenderEffectVertex, color)
+    );
+    glDrawArrays(GL_TRIANGLES, 0, vertex_count);
 }
 
 void begin_2d_render(const RenderState* rs)

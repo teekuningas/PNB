@@ -169,9 +169,9 @@ int test_render_adaptive_aspect_and_hor_plus_fov(void);
 int test_scene_light_sun_dir_and_summer_evening(void);
 int test_scene_light_eval_and_planar_shadow(void);
 
-// Procedural stadium layout, clear-view guarantee, textures, meshes, and crowd mood (stadium/)
+// Procedural stadium layout, clear-view guarantee, textures, meshes and the crowd (stadium/)
 int test_stadium_clear_view_across_entire_field(void);
-int test_stadium_seats_and_crowd_mood(void);
+int test_stadium_seats_surround_the_sand(void);
 int test_stadium_procedural_textures_and_scoreboard(void);
 int test_stadium_meshes_and_crowd_vertices_integrity(void);
 
@@ -204,5 +204,18 @@ int test_pointer_latching_drag_slop_and_focus_reset(void);
 int test_ui_button_scroll_list_and_tab_strip(void);
 int test_ui_nav_and_spatial_focus(void);
 int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void);
+
+// The crowd's rounds of applause, its taputus and its hush (stadium/crowd.c).
+int test_crowd_claps_a_round_for_each_ruling(void);
+int test_crowd_never_stutters_into_a_second_round(void);
+int test_crowd_applause_swells_and_fades_with_its_recording(void);
+int test_crowd_celebrates_a_won_match_round_after_round(void);
+int test_crowd_claps_the_taputus_and_hushes_for_a_pitch(void);
+
+// The ball's marks: a trail by the flight's kind, sand only on the field, a soft shadow only under a high batted ball.
+int test_ball_view_marks_a_flight_by_its_kind(void);
+int test_ball_view_trail_retracts_behind_a_caught_ball_and_a_reset_cuts(void);
+int test_ball_view_throws_sand_only_where_the_ball_lands_on_the_field(void);
+int test_ball_view_soft_shadow_lies_under_a_high_batted_ball_along_the_sun(void);
 
 #endif /* ALL_UNIT_H */

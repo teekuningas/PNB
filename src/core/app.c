@@ -360,7 +360,6 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     const int in_hutunkeitto =
         (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const int prev_hutunkeitto_turns = in_hutunkeitto ? app->menu_data.hutunkeitto.turn_count : -1;
-    const HutunkeittoPhase prev_hutunkeitto_phase = app->menu_data.hutunkeitto.phase;
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
@@ -391,9 +390,6 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     const bool hutunkeitto_step =
         (!in_match && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO && prev_hutunkeitto_turns >= 0 &&
          app->menu_data.hutunkeitto.turn_count > prev_hutunkeitto_turns);
-    const bool hutunkeitto_decided =
-        (!in_match && in_hutunkeitto && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO &&
-         prev_hutunkeitto_phase == HUTUNKEITTO_LIFT && app->menu_data.hutunkeitto.phase == HUTUNKEITTO_CHOICE);
     const bool in_ceremony =
         (!in_match && app->menu_data.stage == MENU_STAGE_SEASON &&
          app->menu_data.season_menu.screen == SEASON_SCREEN_CEREMONY);
@@ -401,20 +397,18 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     // on: the menus' own record that they were entered at a match's end.
     const bool match_won =
         (in_match && app->hud.celebration_ticks > 0) || (!in_match && app->menu_info.mode == MENU_ENTRY_GAME_OVER);
-    const GameEventType announced =
-        (in_match && !paused && app->hud.info_event_timer == 0) ? app->hud.info_event : EVENT_NONE;
+    const bool on_hutunkeitto = (!in_match && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const SoundscapeInput sound_in = {
         .facts = in_match ? &app->state_info.tick_facts : NULL,
-        .announcement = announced,
         .match = in_match ? app->state_info.match : NULL,
         .in_match = in_match,
         .paused = paused,
         .hutunkeitto_step = hutunkeitto_step,
-        .hutunkeitto_decided = hutunkeitto_decided,
-        .celebrating = in_ceremony || match_won,
-        .celebration_ticks = in_ceremony ? app->menu_data.season_menu.ceremony.ticks
-                             : match_won ? app->hud.celebration_ticks
-                                         : 0,
+        .crowd_on_stage = in_ceremony || match_won || on_hutunkeitto,
+        .applause = in_ceremony ? crowd_applause_of_celebration(app->menu_data.season_menu.ceremony.ticks, 0.0f)
+                    : (in_match || match_won) ? app->hud.crowd_mood.applause
+                    : on_hutunkeitto          ? app->menu_data.hutunkeitto.crowd.applause
+                                              : (CrowdApplause){0},
     };
     const SoundscapeFrame sound_frame = soundscape_step(&app->soundscape, &sound_in);
     sound_apply_frame(app->state_info.sound_enabled, &sound_frame);

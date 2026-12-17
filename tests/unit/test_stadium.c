@@ -123,7 +123,7 @@ int test_stadium_clear_view_across_entire_field(void)
     return TEST_PASSED;
 }
 
-int test_stadium_seats_and_crowd_mood(void)
+int test_stadium_seats_surround_the_sand(void)
 {
     StadiumSeat seats[STADIUM_MAX_SEATS];
     int count = stadium_layout_generate_seats(seats, STADIUM_MAX_SEATS);
@@ -140,105 +140,6 @@ int test_stadium_seats_and_crowd_mood(void)
         ASSERT_TRUE(s->shirt_role >= 0 && s->shirt_role <= 4, "valid shirt color role");
     }
 
-    // Crowd mood spring: reacts to contact, runs, outs, decisive walk-offs, tiered taputus, and pitch hush.
-    CrowdMood mood;
-    crowd_mood_init(&mood);
-    float calm = mood.excitement;
-
-    TickFacts hit = {.bat_met_ball = true};
-    CrowdMoodInput in_hit = {.facts = &hit, .announcement = EVENT_NONE, .batting_team_slot = 0};
-    crowd_mood_after_tick(&mood, &in_hit);
-    ASSERT_TRUE(mood.excitement > calm, "bat contact excites the crowd");
-
-    CrowdMood splash_mood;
-    crowd_mood_init(&splash_mood);
-    TickFacts splash = {.ball_splashed_lake = true};
-    CrowdMoodInput in_splash = {.facts = &splash, .announcement = EVENT_NONE, .batting_team_slot = 0};
-    crowd_mood_after_tick(&splash_mood, &in_splash);
-    ASSERT_TRUE(splash_mood.excitement > calm, "a lake splash lifts crowd excitement");
-
-    // Steady 3rd-base taputus vs. full-stadium §40 ajolähtö taputus.
-    TickFacts quiet = {0};
-    CrowdMood third_only;
-    CrowdMood ajolahto_mood;
-    crowd_mood_init(&third_only);
-    crowd_mood_init(&ajolahto_mood);
-    CrowdMoodInput in_third = {.facts = &quiet, .batting_team_slot = 0, .scoring_threat = 1};
-    CrowdMoodInput in_ajo = {.facts = &quiet, .batting_team_slot = 0, .scoring_threat = 1, .ajolahto = 1};
-    for (int i = 0; i < 40; i++) {
-        crowd_mood_after_tick(&third_only, &in_third);
-        crowd_mood_after_tick(&ajolahto_mood, &in_ajo);
-    }
-    ASSERT_TRUE(third_only.taputus > 0.45f && third_only.taputus < 0.70f, "3rd-base runner engages steady taputus");
-    ASSERT_TRUE(ajolahto_mood.taputus > third_only.taputus + 0.25f, "§40 ajolähtö lifts taputus to full stadium");
-
-    // Pitch hush rises during windup/pitch and clears briskly on contact.
-    CrowdMoodInput in_hush = {.facts = &quiet, .batting_team_slot = 0, .scoring_threat = 1, .pitch_hush = 1};
-    for (int i = 0; i < 12; i++) {
-        crowd_mood_after_tick(&ajolahto_mood, &in_hush);
-    }
-    ASSERT_TRUE(ajolahto_mood.hush > 0.85f, "pitch windup hushes the stadium");
-    CrowdMoodInput in_contact = {.facts = &hit, .batting_team_slot = 0, .pitch_hush = 1};
-    crowd_mood_after_tick(&ajolahto_mood, &in_contact);
-    ASSERT_TRUE(ajolahto_mood.hush < 0.75f, "bat contact breaks the pre-pitch hush");
-
-    // Decisive walk-off run erupts excitement to maximum.
-    CrowdMood walkoff;
-    crowd_mood_init(&walkoff);
-    CrowdMoodInput in_decisive_run = {
-        .facts = &quiet, .announcement = EVENT_DECISIVE_RUN, .batting_team_slot = 1, .decisive_moment = 1
-    };
-    crowd_mood_after_tick(&walkoff, &in_decisive_run);
-    ASSERT_TRUE(walkoff.target_excitement >= 0.99f, "decisive run lifts target excitement to peak");
-    ASSERT_TRUE(walkoff.cheer_bias < -0.5f, "away team decisive run biases cheers toward visiting sections");
-
-    // A match won without a walk-off run: the whole ground rises, the winners' supporters loudest, and stays up for as
-    // long as the winners celebrate, whichever side was batting when it ended.
-    CrowdMood ending;
-    crowd_mood_init(&ending);
-    CrowdMoodInput in_ending = {
-        .facts = &quiet, .announcement = EVENT_MATCH_ENDING, .batting_team_slot = 0, .winner_bias = -1.0f
-    };
-    crowd_mood_after_tick(&ending, &in_ending);
-    ASSERT_TRUE(ending.target_excitement >= 0.99f, "the end of the match lifts the ground to its feet");
-    ASSERT_TRUE(ending.cheer_bias < -0.99f, "the visitors' win is cheered loudest by the visitors' supporters");
-    CrowdMoodInput in_celebration = {.facts = &quiet, .batting_team_slot = 0, .winner_bias = -1.0f};
-    for (int i = 0; i < 600; i++) {
-        crowd_mood_after_tick(&ending, &in_celebration);
-    }
-    ASSERT_TRUE(ending.excitement > 0.85f, "the ground stays on its feet through the celebration");
-    ASSERT_TRUE(ending.cheer_bias < -0.99f, "and the winners' supporters keep cheering hardest");
-
-    CrowdMoodInput in_run = {
-        .facts = &quiet, .announcement = EVENT_RUN_SCORED, .batting_team_slot = 0, .scoring_threat = 1
-    };
-    crowd_mood_after_tick(&mood, &in_run);
-    for (int i = 0; i < 20; i++) {
-        crowd_mood_after_tick(&mood, &in_third);
-    }
-    ASSERT_TRUE(mood.excitement > 0.45f, "scored run lifts crowd excitement strongly");
-    ASSERT_TRUE(mood.cheer_bias > 0.25f, "home team run biases cheers toward home sections");
-    ASSERT_TRUE(mood.taputus > 0.45f, "runner on third engages rhythmic taputus");
-
-    CrowdMoodInput in_out = {.facts = &quiet, .announcement = EVENT_OUT, .batting_team_slot = 0};
-    crowd_mood_after_tick(&mood, &in_out);
-    ASSERT_TRUE(mood.cheer_bias < 0.0f, "out while home bats flips cheer bias toward visiting defenders");
-
-    // Partisan cheering on a runner ruled safe on a base (a walk's runner among them).
-    CrowdMood adv_mood;
-    crowd_mood_init(&adv_mood);
-    const TickFacts reached = {.verdicts = {.reached_base_safely = true}};
-    CrowdMoodInput in_adv = {.facts = &reached, .batting_team_slot = 1};
-    crowd_mood_after_tick(&adv_mood, &in_adv);
-    ASSERT_TRUE(adv_mood.cheer_bias < -0.9f, "away base advance biases cheering strictly toward away stands");
-
-    CrowdMoodInput in_quiet = {.facts = &quiet, .batting_team_slot = 0};
-    for (int i = 0; i < 300; i++) {
-        crowd_mood_after_tick(&mood, &in_quiet);
-    }
-    ASSERT_TRUE(mood.excitement < 0.25f, "quiet ticks settle crowd back toward summer-evening baseline");
-    ASSERT_TRUE(mood.taputus < 0.05f, "taputus fades when scoring threat clears");
-    ASSERT_TRUE(mood.clock_seconds > 6.0f, "crowd clock advances in step with live ticks");
     return TEST_PASSED;
 }
 

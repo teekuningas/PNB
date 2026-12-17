@@ -168,12 +168,17 @@ void stadium_draw(Stadium* stadium, const StadiumDrawParams* params)
     // 6. Local ballpark planar shadows (boards, scoreboard, flagpole) projected along SceneLight.
     render_draw_mesh(stadium->shadow_mesh, RENDER_INVALID_TEXTURE, id, RENDER_SHADING_SHADOW);
 
-    // 7. Single-draw-call GPU-animated crowd driven by CrowdMood & club kits.
+    // 7. Single-draw-call GPU-animated crowd: it watches, claps the round of applause it is in, and claps the taputus.
     RenderCrowdParams cp;
+    const CrowdApplause* applause = &params->mood.applause;
     cp.time_seconds = params->mood.clock_seconds;
-    cp.excitement = params->mood.excitement * (1.0f - 0.55f * params->mood.hush);
-    cp.cheer_bias = params->mood.cheer_bias;
+    cp.liveliness = 1.0f - 0.55f * params->mood.hush;
     cp.taputus = params->mood.taputus * (1.0f - 0.85f * params->mood.hush);
+    cp.taputus_side = params->mood.taputus_side;
+    cp.applause_level = (float)applause->kind;
+    cp.applause_envelope = crowd_applause_envelope(applause, 0.0f);
+    cp.applause_side = applause->side;
+    cp.applause_strength = applause->strength;
     cp.home_primary[0] = (float)params->scoreboard.team_primary[0].r / 255.0f;
     cp.home_primary[1] = (float)params->scoreboard.team_primary[0].g / 255.0f;
     cp.home_primary[2] = (float)params->scoreboard.team_primary[0].b / 255.0f;

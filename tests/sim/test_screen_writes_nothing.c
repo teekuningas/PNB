@@ -21,6 +21,29 @@
 
 #define SCREEN_TEST_FRAMES 6000
 
+// Field by field, since a struct's padding is no part of what it says.
+static int same_ball_marks(const BallView* a, const BallView* b)
+{
+    if (a->trail_count != b->trail_count || a->puff_count != b->puff_count) return 0;
+    for (int i = 0; i < a->trail_count; i++) {
+        const BallTrailSample* x = &a->trail[i];
+        const BallTrailSample* y = &b->trail[i];
+        if (memcmp(&x->location, &y->location, sizeof(Vector3D)) != 0 || x->weight != y->weight ||
+            x->batted != y->batted) {
+            return 0;
+        }
+    }
+    for (int i = 0; i < a->puff_count; i++) {
+        const BallSandPuff* x = &a->puffs[i];
+        const BallSandPuff* y = &b->puffs[i];
+        if (memcmp(&x->location, &y->location, sizeof(Vector3D)) != 0 || x->strength != y->strength ||
+            x->ticks != y->ticks) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
 int test_the_screen_writes_nothing_into_the_world(void)
 {
     GameSetup setup;
@@ -45,10 +68,18 @@ int test_the_screen_writes_nothing_into_the_world(void)
     static CameraSubject subjects[SCREEN_TEST_FRAMES];
     static CameraPose poses[SCREEN_TEST_FRAMES];
     CameraView first_camera = camera;
+    BallView bare_marks = {0};
+    long marked_frames = 0;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
         update_game_screen(screened->state, &hud, &camera, &players, &screened->menu, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
+        // The ball's marks are the bare game's ball and facts, and nothing else the screen holds.
+        ball_view_after_tick(&bare_marks, &bare->state->match->ball, &facts[frame]);
+        ASSERT(
+            same_ball_marks(&hud.ball_view, &bare_marks), "the ball's marks are derived from the ball and the facts"
+        );
+        marked_frames += hud.ball_view.trail[0].weight > 0.0f;
         subjects[frame] = camera_subject(bare->state->match);
         poses[frame] = camera.pose;
         if (frame == 0) first_camera = camera;
@@ -68,6 +99,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
         }
     }
     ASSERT(camera.pose.eye.y != 0.0f, "and the screen really did run: its camera stands somewhere");
+    ASSERT(marked_frames > 100, "and the ball flew, marking the air");
 
     CameraView replayed = first_camera;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {

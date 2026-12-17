@@ -27,6 +27,7 @@ int test_ai_recalls_third_base_runner_on_vaara(void);
 // The tick's announcement is an output: the same game whether or not a screen consumes it.
 int test_announcements_do_not_depend_on_the_screen(void);
 int test_the_info_line_holds_its_message_while_paused(void);
+int test_a_pause_ends_the_round_the_stands_clap(void);
 
 // The screen writes nothing into the World, and the World holds no pointers: screened and bare, the same bytes.
 int test_the_screen_writes_nothing_into_the_world(void);

@@ -94,7 +94,6 @@ void draw_period_summary_menu(
     CrowdMood mood;
     crowd_mood_init(&mood);
     mood.clock_seconds = backdrop_seconds;
-    mood.excitement = 0.24f;
     const StadiumBackdropParams backdrop = {
         .eye =
             {-14.0f + 2.8f * sinf(backdrop_seconds * 0.14f), 8.8f + 0.35f * cosf(backdrop_seconds * 0.10f),

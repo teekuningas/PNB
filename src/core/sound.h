@@ -2,7 +2,7 @@
 #define SOUND_H
 
 // What the client plays. The engine never names a sound: the client's soundscape derives
-// crisp one-shot triggers from TickFacts, announcements, and CrowdMood, while the menus
+// crisp one-shot triggers from TickFacts and the crowd's rounds of applause, while the menus
 // start and stop the classic menu music (`data/sounds/menu.flac`). All audio assets live
 // uniformly under `data/sounds/` and are decoded once at startup.
 #include "soundscape.h"

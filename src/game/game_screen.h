@@ -13,6 +13,7 @@
 #include "client_input.h"
 #include "menu_types.h"
 #include "resource_manager.h"
+#include "ball_view.h"
 #include "camera_director.h"
 #include "camera_view.h"
 #include "player_view.h"
@@ -57,8 +58,9 @@ typedef struct _HudState {
     float viewport_bottom_y;
     int pause_focus; // 0 = Resume, 1 = Main menu
     unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
-    CrowdMood crowd_mood; // client-only stadium crowd excitement, hush, and taputus spring
+    CrowdMood crowd_mood; // client-only crowd: its round of applause, its taputus and its pre-pitch hush
     CameraDirector director; // client-only dead-ball camera director wrapping CameraView
+    BallView ball_view; // client-only marks of the ball's flight: its trail, sand thrown up, a high ball's soft shadow
     int celebration_ticks; // ticks the match's winners have celebrated, counting this one; 0 before the match is won
     int trophy_ticks; // ticks since the champions' trophy appeared on home plate as a final was won; -1 before
     MatchStatsObserver stats_observer;

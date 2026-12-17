@@ -1,0 +1,277 @@
+#include "ball_view.h"
+
+#include <math.h>
+#include <string.h>
+#include "display.h"
+#include "field.h"
+
+// How the marks look. The trail is as wide as the ball near the eye and never thinner than a few pixels far away,
+// so a ball deep in the field is still seen; it is warm white, as a sunlit ball is.
+#define TRAIL_ALPHA 0.85f
+#define TRAIL_FAINT_WEIGHT 0.22f
+#define TRAIL_MIN_SCREEN_WIDTH 0.0028f // world width per unit of distance from the eye: about 2 px at 900 px tall
+#define PUFF_BLOBS 3
+#define DISC_SEGMENTS 10
+#define SHADOW_DISC_SEGMENTS 16
+// A ball higher than this casts a soft shadow under it, full by the second height: the planar shadow alone is a
+// small hard spot far from a high ball, which the eye cannot tie to it.
+#define SOFT_SHADOW_FROM 1.0f
+#define SOFT_SHADOW_FULL 5.0f
+
+static const float TRAIL_COLOR[3] = {1.0f, 0.97f, 0.90f};
+static const float SAND_DUST_ALBEDO[3] = {0.80f, 0.56f, 0.42f};
+
+static float clampf(float v, float lo, float hi)
+{
+    return (v < lo) ? lo : ((v > hi) ? hi : v);
+}
+
+static float smoothstepf(float e0, float e1, float x)
+{
+    const float t = clampf((x - e0) / (e1 - e0), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
+static Vector3D v_sub(Vector3D a, Vector3D b)
+{
+    return (Vector3D){a.x - b.x, a.y - b.y, a.z - b.z};
+}
+
+static Vector3D v_add(Vector3D a, Vector3D b)
+{
+    return (Vector3D){a.x + b.x, a.y + b.y, a.z + b.z};
+}
+
+static Vector3D v_scale(Vector3D a, float s)
+{
+    return (Vector3D){a.x * s, a.y * s, a.z * s};
+}
+
+static Vector3D v_lerp(Vector3D a, Vector3D b, float t)
+{
+    return (Vector3D){a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t};
+}
+
+static Vector3D v_cross(Vector3D a, Vector3D b)
+{
+    return (Vector3D){a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+}
+
+static float v_len(Vector3D a)
+{
+    return sqrtf(a.x * a.x + a.y * a.y + a.z * a.z);
+}
+
+static Vector3D v_norm(Vector3D a, Vector3D fallback)
+{
+    const float l = v_len(a);
+    return (l > 1e-6f) ? v_scale(a, 1.0f / l) : fallback;
+}
+
+float ball_view_flight_weight(const BallInfo* ball)
+{
+    if (ball == NULL || ball->holder != -1 || ball->visible != 1 || ball->on_ground) return 0.0f;
+    if (!ball->batted_in_flight) return TRAIL_FAINT_WEIGHT;
+    // A batted ball: the harder it was hit, the crisper its trail. Measured over AI play, batted balls fly at 0.2 to
+    // 0.7 units a tick (median 0.45).
+    const Vector3D v = ball->velocity;
+    const float speed = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+    return 0.55f + 0.45f * smoothstepf(0.25f, 0.60f, speed);
+}
+
+void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts* facts)
+{
+    if (view == NULL) return;
+    if (facts != NULL && facts->world_reset) {
+        memset(view, 0, sizeof(*view));
+    }
+
+    // Every puff grows older, and the spent ones leave.
+    int kept = 0;
+    for (int i = 0; i < view->puff_count; i++) {
+        BallSandPuff p = view->puffs[i];
+        p.ticks++;
+        if (p.ticks < BALL_PUFF_TICKS) view->puffs[kept++] = p;
+    }
+    view->puff_count = kept;
+
+    // The trail moves one tick older; the newest sample is the ball as this tick left it. A ball nobody tracks any
+    // more marks nothing, so the trail retracts behind it.
+    memmove(&view->trail[1], &view->trail[0], sizeof(BallTrailSample) * (BALL_TRAIL_TICKS - 1));
+    if (ball != NULL) {
+        const float weight = ball_view_flight_weight(ball);
+        view->trail[0] = (BallTrailSample){
+            .location = ball->location,
+            .weight = weight,
+            .batted = weight > 0.0f && ball->batted_in_flight,
+        };
+    } else {
+        view->trail[0] = (BallTrailSample){.location = view->trail[1].location, .weight = 0.0f};
+    }
+    if (view->trail_count < BALL_TRAIL_TICKS) view->trail_count++;
+
+    // Sand is thrown up where the ball comes down on the field, never on the grass beyond its boards.
+    if (ball != NULL && facts != NULL && facts->ball_bounced_ground && !ball->left_arena) {
+        const Vector3D v = ball->velocity;
+        const float speed = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+        if (view->puff_count == BALL_PUFFS) {
+            memmove(&view->puffs[0], &view->puffs[1], sizeof(BallSandPuff) * (BALL_PUFFS - 1));
+            view->puff_count--;
+        }
+        view->puffs[view->puff_count++] = (BallSandPuff){
+            .location = {ball->location.x, 0.0f, ball->location.z},
+            .strength = clampf(speed / 0.45f, 0.25f, 1.0f),
+            .ticks = 0,
+        };
+    }
+}
+
+typedef struct {
+    RenderEffectVertex* out;
+    int count;
+    int max;
+} MarkWriter;
+
+static void emit_triangle(
+    MarkWriter* w, Vector3D a, const float ca[4], Vector3D b, const float cb[4], Vector3D c, const float cc[4]
+)
+{
+    if (w->count + 3 > w->max) return;
+    const Vector3D p[3] = {a, b, c};
+    const float* col[3] = {ca, cb, cc};
+    for (int i = 0; i < 3; i++) {
+        RenderEffectVertex* v = &w->out[w->count++];
+        v->pos[0] = p[i].x;
+        v->pos[1] = p[i].y;
+        v->pos[2] = p[i].z;
+        memcpy(v->color, col[i], sizeof(v->color));
+    }
+}
+
+// A soft disc: opaque as `rgba` at its centre and clear at its rim, spanned by the two unit axes.
+static void emit_soft_disc(
+    MarkWriter* w, Vector3D centre, Vector3D axis_u, Vector3D axis_v, float radius, const float rgba[4], int segments
+)
+{
+    const float rim[4] = {rgba[0], rgba[1], rgba[2], 0.0f};
+    for (int s = 0; s < segments; s++) {
+        const float a0 = (float)s / (float)segments * 2.0f * (float)PI;
+        const float a1 = (float)(s + 1) / (float)segments * 2.0f * (float)PI;
+        const Vector3D p0 =
+            v_add(centre, v_add(v_scale(axis_u, cosf(a0) * radius), v_scale(axis_v, sinf(a0) * radius)));
+        const Vector3D p1 =
+            v_add(centre, v_add(v_scale(axis_u, cosf(a1) * radius), v_scale(axis_v, sinf(a1) * radius)));
+        emit_triangle(w, centre, rgba, p0, rim, p1, rim);
+    }
+}
+
+// The trail through the remembered ball, from where it is drawn now back along its flight. Each segment is the flight
+// of one tick and carries that tick's weight; it fades with age and narrows toward the tail, and is soft at its edges.
+static void build_trail(MarkWriter* w, const BallView* view, float alpha, Vector3D eye)
+{
+    if (view->trail_count < 2) return;
+    const int n = view->trail_count;
+    for (int i = 0; i + 1 < n; i++) {
+        const float weight = view->trail[i].weight;
+        if (weight <= 0.0f) continue;
+        // The newest end moves with the drawn ball; the oldest end slides after it, so the trail never steps.
+        const Vector3D head =
+            (i == 0) ? v_lerp(view->trail[1].location, view->trail[0].location, alpha) : view->trail[i].location;
+        const Vector3D tail = (i + 2 == n) ? v_lerp(view->trail[i + 1].location, view->trail[i].location, alpha)
+                                           : view->trail[i + 1].location;
+        const float age_head = (i == 0) ? 0.0f : (float)i - alpha;
+        const float age_tail = (float)(i + 1) - alpha;
+        const float span = (float)(BALL_TRAIL_TICKS - 1);
+        const float fade_head = powf(clampf(1.0f - age_head / span, 0.0f, 1.0f), 2.0f);
+        const float fade_tail = powf(clampf(1.0f - age_tail / span, 0.0f, 1.0f), 2.0f);
+
+        const Vector3D dir = v_sub(head, tail);
+        if (v_len(dir) < 1e-4f) continue;
+        const Vector3D side_head = v_norm(v_cross(dir, v_sub(head, eye)), (Vector3D){1.0f, 0.0f, 0.0f});
+        const Vector3D side_tail = v_norm(v_cross(dir, v_sub(tail, eye)), side_head);
+        const float width_head =
+            fmaxf(2.0f * BALL_SIZE, v_len(v_sub(head, eye)) * TRAIL_MIN_SCREEN_WIDTH) * (0.4f + 0.6f * fade_head);
+        const float width_tail =
+            fmaxf(2.0f * BALL_SIZE, v_len(v_sub(tail, eye)) * TRAIL_MIN_SCREEN_WIDTH) * (0.4f + 0.6f * fade_tail);
+
+        const float core_head[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_ALPHA * weight * fade_head};
+        const float core_tail[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_ALPHA * weight * fade_tail};
+        const float edge[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], 0.0f};
+        for (int side = -1; side <= 1; side += 2) {
+            const Vector3D eh = v_add(head, v_scale(side_head, 0.5f * width_head * (float)side));
+            const Vector3D et = v_add(tail, v_scale(side_tail, 0.5f * width_tail * (float)side));
+            emit_triangle(w, head, core_head, tail, core_tail, et, edge);
+            emit_triangle(w, head, core_head, et, edge, eh, edge);
+        }
+    }
+}
+
+// Each bounce throws up a few soft blobs of sand dust that rise, spread and settle within a second, lit as the sand
+// is lit.
+static void build_puffs(MarkWriter* w, const BallView* view, float alpha, Vector3D eye, const SceneLight* light)
+{
+    float dust[3];
+    for (int c = 0; c < 3; c++) {
+        const float sun = (c == 0) ? light->sun_color.r : ((c == 1) ? light->sun_color.g : light->sun_color.b);
+        const float sky = (c == 0) ? light->sky_ambient.r : ((c == 1) ? light->sky_ambient.g : light->sky_ambient.b);
+        dust[c] = clampf(SAND_DUST_ALBEDO[c] * (sky + sun * 0.7f), 0.0f, 1.0f);
+    }
+    for (int i = 0; i < view->puff_count; i++) {
+        const BallSandPuff* p = &view->puffs[i];
+        const float t = clampf(((float)p->ticks + alpha) / (float)BALL_PUFF_TICKS, 0.0f, 1.0f);
+        const float opacity = 0.55f * p->strength * powf(1.0f - t, 1.5f) * clampf(t * 8.0f, 0.0f, 1.0f);
+        if (opacity <= 0.0f) continue;
+        const Vector3D to_eye = v_norm(v_sub(eye, p->location), (Vector3D){0.0f, 0.0f, 1.0f});
+        const Vector3D right = v_norm(v_cross((Vector3D){0.0f, 1.0f, 0.0f}, to_eye), (Vector3D){1.0f, 0.0f, 0.0f});
+        const Vector3D up = v_norm(v_cross(to_eye, right), (Vector3D){0.0f, 1.0f, 0.0f});
+        const float rgba[4] = {dust[0], dust[1], dust[2], opacity};
+        for (int b = 0; b < PUFF_BLOBS; b++) {
+            const float angle = (float)b * 2.1f + (float)i * 0.7f;
+            const float spread = 0.22f * t * p->strength;
+            const Vector3D centre = {
+                p->location.x + cosf(angle) * spread,
+                0.06f + 0.38f * t * (0.6f + 0.4f * p->strength),
+                p->location.z + sinf(angle) * spread,
+            };
+            const float radius = (0.10f + 0.40f * t) * (0.6f + 0.6f * p->strength);
+            emit_soft_disc(w, centre, right, up, radius, rgba, DISC_SEGMENTS);
+        }
+    }
+}
+
+// A batted ball flying high casts a soft shadow where the sun puts it, wider and softer the higher it is.
+static void build_soft_shadow(MarkWriter* w, const BallView* view, float alpha, const SceneLight* light)
+{
+    if (view->trail_count < 1 || !view->trail[0].batted) return;
+    const Vector3D ball = (view->trail_count >= 2) ? v_lerp(view->trail[1].location, view->trail[0].location, alpha)
+                                                   : view->trail[0].location;
+    const float height = ball.y - SHADOW_HEIGHT;
+    const float presence = smoothstepf(SOFT_SHADOW_FROM, SOFT_SHADOW_FULL, height);
+    if (presence <= 0.0f) return;
+    const float sun_y = fmaxf(light->sun_dir.y, 0.05f);
+    const Vector3D centre = {
+        ball.x - light->sun_dir.x / sun_y * height,
+        SHADOW_HEIGHT,
+        ball.z - light->sun_dir.z / sun_y * height,
+    };
+    const float rgba[4] = {
+        light->shadow_color.r, light->shadow_color.g, light->shadow_color.b, light->shadow_opacity * 0.45f * presence
+    };
+    emit_soft_disc(
+        w, centre, (Vector3D){1.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, 1.0f}, 0.25f + 0.07f * height, rgba,
+        SHADOW_DISC_SEGMENTS
+    );
+}
+
+int ball_view_build_marks(
+    const BallView* view, double alpha, Vector3D eye, const SceneLight* light, RenderEffectVertex* out, int max_vertices
+)
+{
+    if (view == NULL || light == NULL || out == NULL || max_vertices <= 0) return 0;
+    MarkWriter w = {.out = out, .count = 0, .max = max_vertices};
+    const float a = clampf((float)alpha, 0.0f, 1.0f);
+    build_soft_shadow(&w, view, a, light);
+    build_puffs(&w, view, a, eye, light);
+    build_trail(&w, view, a, eye);
+    return w.count;
+}
