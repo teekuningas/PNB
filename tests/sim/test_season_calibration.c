@@ -49,17 +49,20 @@ int test_the_seasons_other_matches_score_as_the_game_plays(void)
             ASSERT_NOT_NULL(g, "sim_create returned NULL");
             const GameConclusion* c = play_to_the_end(g);
             ASSERT_NOT_NULL(c, "a calibration match did not finish");
-            const long regulation = c->period0_runs[0] + c->period0_runs[1] + c->period1_runs[0] + c->period1_runs[1];
+            const long regulation =
+                game_record_completed_runs(&c->record, 0, 0) + game_record_completed_runs(&c->record, 0, 1) +
+                game_record_completed_runs(&c->record, 1, 0) + game_record_completed_runs(&c->record, 1, 1);
             period_runs += regulation;
             team_periods += 4;
             runs += regulation;
             team_innings += 4L * innings;
             if (c->final_period >= 2) { // a super inning was played: one inning a team
-                runs += c->period2_runs[0] + c->period2_runs[1];
+                runs += game_record_completed_runs(&c->record, 2, 0) + game_record_completed_runs(&c->record, 2, 1);
                 team_innings += 2;
             }
             if (c->final_period >= 3) { // a home-run contest decided it
-                contest_runs += c->period3_runs[0] + c->period3_runs[1];
+                contest_runs +=
+                    game_record_completed_runs(&c->record, 3, 0) + game_record_completed_runs(&c->record, 3, 1);
                 contest_teams += 2;
             }
             sim_destroy(g);

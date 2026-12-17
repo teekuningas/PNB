@@ -23,17 +23,18 @@
 
 static int expected_match_winner(const GameConclusion* c)
 {
-    int t0p0 = c->period0_runs[0], t1p0 = c->period0_runs[1];
-    int t0p1 = c->period1_runs[0], t1p1 = c->period1_runs[1];
+    int t0p0 = game_record_completed_runs(&c->record, 0, 0), t1p0 = game_record_completed_runs(&c->record, 0, 1);
+    int t0p1 = game_record_completed_runs(&c->record, 1, 0), t1p1 = game_record_completed_runs(&c->record, 1, 1);
 
     if (t0p0 >= t1p0 && t0p1 >= t1p1 && (t0p0 != t1p0 || t0p1 != t1p1)) return 0;
     if (t0p0 <= t1p0 && t0p1 <= t1p1 && (t0p0 != t1p0 || t0p1 != t1p1)) return 1;
 
-    if (c->period2_runs[0] > c->period2_runs[1]) return 0;
-    if (c->period2_runs[1] > c->period2_runs[0]) return 1;
+    const int super_diff = game_record_completed_runs(&c->record, 2, 0) - game_record_completed_runs(&c->record, 2, 1);
+    if (super_diff != 0) return super_diff > 0 ? 0 : 1;
 
-    if (c->period3_runs[0] > c->period3_runs[1]) return 0;
-    if (c->period3_runs[1] > c->period3_runs[0]) return 1;
+    const int contest_diff =
+        game_record_completed_runs(&c->record, 3, 0) - game_record_completed_runs(&c->record, 3, 1);
+    if (contest_diff != 0) return contest_diff > 0 ? 0 : 1;
 
     return -1;
 }
@@ -143,8 +144,8 @@ static void verdict_observer_hook(const SimGame* g, void* ctx)
     const int pair_ending =
         r->referee.next_pair_state == HR_PAIR_STATE_DETECTED && o->prev_next_pair == HR_PAIR_STATE_NONE;
     const int entrance_ended = o->prev_return == RETURN_ENTRANCE && m->return_play.kind != RETURN_ENTRANCE;
-    const int match_ending =
-        inning_ending && referee_predict_period_transition(&r->scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER;
+    const int match_ending = inning_ending && referee_predict_period_transition(&r->scoreboard, &r->record, NULL) ==
+                                                  PERIOD_TRANSITION_GAME_OVER;
     int arrived_safely = 0, arrived_without_safety = 0;
     // Live play is judged as the referee judged it: by the ball as the tick began, before ENFORCE could start a return.
     const int live = o->prev_return == RETURN_NONE && !g->state->tick_facts.world_reset;
@@ -235,12 +236,6 @@ typedef struct {
     long lineup_frames;
 } RecordObserver;
 
-static int record_scoreboard_runs(const Scoreboard* sb, int side)
-{
-    const TeamInfo* t = &sb->teams[side];
-    return t->runs + t->period0_runs + t->period1_runs + t->period2_runs + t->period3_runs;
-}
-
 static void record_observer_hook(const SimGame* g, void* ctx)
 {
     RecordObserver* o = (RecordObserver*)ctx;
@@ -248,12 +243,10 @@ static void record_observer_hook(const SimGame* g, void* ctx)
     const GameRecord* record = &g->state->rules->record;
     const Scoreboard* sb = &g->state->rules->scoreboard;
     for (int side = 0; side < 2; side++) {
-        int all = 0;
         int regular = 0;
         int tuodut = 0;
         for (int i = 0; i < record->phase_count; i++) {
             const int runs = game_record_phase_runs(&record->phases[i], side);
-            all += runs;
             if (record->phases[i].period < 4) regular += runs;
             if (i > 0 && record->phases[i].period <= record->phases[i - 1].period) {
                 snprintf(o->failure, sizeof(o->failure), "frame %ld: phase %d does not follow its period", g->frame, i);
@@ -262,10 +255,10 @@ static void record_observer_hook(const SimGame* g, void* ctx)
         }
         for (int slot = 0; slot < ROSTER_SIZE; slot++)
             tuodut += record->lines[side][slot].tuodut;
-        if (all != record_scoreboard_runs(sb, side) || tuodut != regular) {
+        if (tuodut != regular) {
             snprintf(
-                o->failure, sizeof(o->failure), "frame %ld side %d: record %d runs (%d regular, T %d), scoreboard %d",
-                g->frame, side, all, regular, tuodut, record_scoreboard_runs(sb, side)
+                o->failure, sizeof(o->failure), "frame %ld side %d: record %d regular runs, %d brought home", g->frame,
+                side, regular, tuodut
             );
             return;
         }
@@ -291,26 +284,6 @@ static void record_observer_hook(const SimGame* g, void* ctx)
         }
     }
     o->lineup_frames++;
-}
-
-// The record handed out with the conclusion: each phase's runs are the Scoreboard's total for its period.
-static int record_matches_conclusion(const GameConclusion* c)
-{
-    int contest[2] = {0, 0};
-    for (int i = 0; i < c->record.phase_count; i++) {
-        const RecordPhase* phase = &c->record.phases[i];
-        for (int side = 0; side < 2; side++) {
-            const int runs = game_record_phase_runs(phase, side);
-            if (phase->period >= 4) {
-                contest[side] += runs;
-            } else if (runs != (phase->period == 0   ? c->period0_runs[side]
-                                : phase->period == 1 ? c->period1_runs[side]
-                                                     : c->period2_runs[side])) {
-                return 0;
-            }
-        }
-    }
-    return contest[0] == c->period3_runs[0] && contest[1] == c->period3_runs[1];
 }
 
 typedef struct {
@@ -427,24 +400,14 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
         ok = 0;
     } else {
         const GameConclusion* c = g->state->game_conclusion;
-        const Scoreboard* sb = &g->state->rules->scoreboard;
-        if (c->period0_runs[0] != sb->teams[0].period0_runs || c->period0_runs[1] != sb->teams[1].period0_runs ||
-            c->period1_runs[0] != sb->teams[0].period1_runs || c->period1_runs[1] != sb->teams[1].period1_runs ||
-            c->period2_runs[0] != sb->teams[0].period2_runs || c->period2_runs[1] != sb->teams[1].period2_runs ||
-            c->period3_runs[0] != sb->teams[0].period3_runs || c->period3_runs[1] != sb->teams[1].period3_runs) {
-            printf("    [FAIL] seed=0x%08x GameConclusion disagrees with Scoreboard\n", seed);
-            ok = 0;
-        }
-        if (!record_matches_conclusion(c)) {
-            printf("    [FAIL] seed=0x%08x the conclusion's record disagrees with its period totals\n", seed);
+        if (memcmp(&c->record, &g->state->rules->record, sizeof(c->record)) != 0) {
+            printf("    [FAIL] seed=0x%08x GameConclusion did not carry the finished record\n", seed);
             ok = 0;
         }
         int expected_winner = expected_match_winner(c);
         if (expected_winner != c->winner) {
             printf(
-                "    [FAIL] seed=0x%08x winner=%d expected=%d (P1 %d-%d, P2 %d-%d, S %d-%d, HR %d-%d)\n", seed,
-                c->winner, expected_winner, c->period0_runs[0], c->period0_runs[1], c->period1_runs[0],
-                c->period1_runs[1], c->period2_runs[0], c->period2_runs[1], c->period3_runs[0], c->period3_runs[1]
+                "    [FAIL] seed=0x%08x winner=%d expected=%d from the line score\n", seed, c->winner, expected_winner
             );
             ok = 0;
         }

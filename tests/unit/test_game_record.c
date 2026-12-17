@@ -118,3 +118,50 @@ int test_game_record_counts_contest_runs_in_no_players_line(void)
     }
     return TEST_PASSED;
 }
+
+int test_game_record_keeps_the_deciding_run_after_many_tied_rounds(void)
+{
+    GameRecord record = {0};
+    Scoreboard sb = period_start(4, 10);
+    const int tied_rounds = GAME_RECORD_MAX_PHASES + 2;
+    for (int round = 0; round < tied_rounds; round++) {
+        game_record_open_phase(&record, &sb);
+        for (int half = 0; half < 2; half++) {
+            game_record_credit_run(&record, &sb, 0, RUN_KIND_REGULAR, -1);
+            game_record_close_half_inning(&record, &sb);
+            if (half == 0) sb.inning++;
+        }
+        game_record_finish_phase(&record, &sb);
+        sb.inning++;
+        sb.period++;
+    }
+    game_record_open_phase(&record, &sb);
+    sb.inning++;
+    const int winner = get_batting_team_index(&sb);
+    game_record_credit_run(&record, &sb, team_player_id(winner, 0), RUN_KIND_REGULAR, -1);
+    ASSERT_EQ(1, game_record_current_runs(&record, &sb, winner), "a late round still has a live score");
+    game_record_close_half_inning(&record, &sb);
+    game_record_finish_phase(&record, &sb);
+    ASSERT_EQ(0, game_record_current_runs(&record, &sb, winner), "the final score is no longer live");
+    ASSERT_EQ(tied_rounds + 1, game_record_completed_runs(&record, 3, winner), "the deciding run and all tied rounds");
+    ASSERT_EQ(tied_rounds, game_record_completed_runs(&record, 3, 1 - winner), "the other side keeps its tied runs");
+    return TEST_PASSED;
+}
+
+int test_game_record_final_roles_use_the_last_played_half(void)
+{
+    GameRecord record = {0};
+    Scoreboard sb = period_start(1, 8);
+    sb.teams[0].batter_order[0] = PLAYERS_IN_TEAM;
+    sb.teams[0].batter_order[PLAYERS_IN_TEAM] = 0;
+    game_record_open_phase(&record, &sb);
+    const int batting = get_batting_team_index(&sb);
+    game_record_close_half_inning(&record, &sb);
+    game_record_finish_phase(&record, &sb);
+    // At an early finish the scoreboard has stepped on, but the second half never started.
+    sb.inning++;
+    ASSERT_EQ(RECORD_ROLE_JOKER, game_record_final_role(&record, 0, 0), "the report uses the reordered lineup");
+    ASSERT_EQ(RECORD_ROLE_BATTING, game_record_final_role(&record, batting, 1), "the first half's batters stayed in");
+    ASSERT_EQ(RECORD_ROLE_FIELDING, game_record_final_role(&record, 1 - batting, 1), "no fielding-side switch");
+    return TEST_PASSED;
+}

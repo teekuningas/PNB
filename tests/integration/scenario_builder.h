@@ -23,6 +23,9 @@ typedef struct {
  */
 ScenarioContext* create_scenario(void);
 
+void scenario_set_phase_score(ScenarioContext* ctx, int runs0, int runs1);
+int scenario_phase_runs(const ScenarioContext* ctx, int side);
+
 /**
  * @brief Initialize referee state from physical world
  *

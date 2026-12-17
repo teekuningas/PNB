@@ -4,6 +4,29 @@
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
+#include "game_record.h"
+
+static inline void
+test_record_score(GameRecord* record, const Scoreboard* scoreboard, int first_inning, int runs0, int runs1)
+{
+    Scoreboard start = *scoreboard;
+    start.inning = first_inning;
+    game_record_open_phase(record, &start);
+    RecordPhase* phase = &record->phases[record->phase_count - 1];
+    phase->runs[0] = phase->first_batting_side == 0 ? runs0 : runs1;
+    phase->runs[1] = phase->first_batting_side == 0 ? runs1 : runs0;
+}
+
+static inline void test_record_completed_score(GameRecord* record, int period, int runs0, int runs1)
+{
+    Scoreboard start = {.period = period};
+    for (int side = 0; side < 2; side++)
+        for (int place = 0; place < ROSTER_SIZE; place++)
+            start.teams[side].batter_order[place] = place;
+    test_record_score(record, &start, 0, runs0, runs1);
+    game_record_close_half_inning(record, &(Scoreboard){.period = period, .inning = 1});
+    game_record_finish_phase(record, &start);
+}
 
 // Simple test framework macros
 #define TEST_PASSED 0

@@ -325,9 +325,9 @@ static void draw_hutunkeitto_toss_3d(
     Mat4 rig_root = mat4_identity();
     if (upright) {
         // Both club captains face each other across home plate, with the striped referee centered behind them.
-        player_renderer_draw_standing(team1_tex, -2.55f, -3.20f, 0.85f, 0.52f);
-        player_renderer_draw_standing(team2_tex, 2.55f, -3.20f, -0.85f, 0.52f);
-        player_renderer_draw_standing(player_renderer_get_referee_texture(), 0.0f, -4.60f, 0.0f, 1.0f);
+        player_renderer_draw_standing(team1_tex, BODY_DRESS_BARE, -2.55f, -3.20f, 0.85f, 0.52f);
+        player_renderer_draw_standing(team2_tex, BODY_DRESS_BARE, 2.55f, -3.20f, -0.85f, 0.52f);
+        player_renderer_draw_standing(player_renderer_get_referee_texture(), BODY_DRESS_BARE, 0.0f, -4.60f, 0.0f, 1.0f);
         if (!state->toss_held || state->phase == HUTUNKEITTO_CHOICE) return;
 
         // Soft macro depth-of-field blur over the sunlit stadium and standing figures so the foreground

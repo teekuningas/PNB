@@ -6,6 +6,7 @@
 #include "ui_draw.h"
 #include "render.h"
 #include "tick_outputs.h"
+#include "game_record.h"
 #include "i18n.h"
 #include "key_states.h"
 #include "team_data.h"
@@ -49,12 +50,10 @@ void draw_game_over_menu(
     const RenderState* rs
 )
 {
-    const int phase_runs[4][2] = {
-        {conclusion->period0_runs[0], conclusion->period0_runs[1]},
-        {conclusion->period1_runs[0], conclusion->period1_runs[1]},
-        {conclusion->period2_runs[0], conclusion->period2_runs[1]},
-        {conclusion->period3_runs[0], conclusion->period3_runs[1]},
-    };
+    int phase_runs[4][2];
+    for (int phase = 0; phase < 4; phase++)
+        for (int side = 0; side < 2; side++)
+            phase_runs[phase][side] = game_record_completed_runs(&conclusion->record, phase, side);
     const MatchPhaseKind first =
         conclusion->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
     const MatchPhaseKind last = match_phase_last_played(conclusion->final_period, conclusion->standalone_contest);

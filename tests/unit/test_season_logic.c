@@ -50,6 +50,20 @@ static SeasonMatchResult make_super_result(int p0_a, int p0_b, int p1_a, int p1_
     return r;
 }
 
+static void record_result(GameRecord* record, const SeasonMatchResult* result)
+{
+    test_record_completed_score(record, 0, result->p0_runs[0], result->p0_runs[1]);
+    test_record_completed_score(record, 1, result->p1_runs[0], result->p1_runs[1]);
+    if (result->decided_in != SEASON_DECIDED_REGULATION)
+        test_record_completed_score(record, 2, result->super_runs[0], result->super_runs[1]);
+}
+
+static void play_result(Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result)
+{
+    GameRecord record = {0};
+    record_result(&record, result);
+    season_record_match(season, slot, result->winner, &record);
+}
 int test_season_presets_and_schedule_even_and_odd(void)
 {
     TeamCatalog state;
@@ -190,7 +204,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
         } else {
             r = swapped ? make_reg_result(1, 3, 1, 3) : make_reg_result(3, 1, 3, 1);
         }
-        season_record_match(s, &slot, &r, NULL);
+        play_result(s, &slot, &r);
     }
 
     SeasonStandingRow rows[4];
@@ -211,8 +225,8 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     SeasonScheduledSlot m1 = {0, 1, s->regular_matches[1].club_a, s->regular_matches[1].club_b, 0, 0, 0, 0, 0};
     SeasonMatchResult r0 = make_reg_result(8, 2, 7, 1);
     SeasonMatchResult r1 = make_reg_result(2, 2, 5, 4);
-    season_record_match(s, &m0, &r0, NULL);
-    season_record_match(s, &m1, &r1, NULL);
+    play_result(s, &m0, &r0);
+    play_result(s, &m1, &r1);
 
     season_compute_standings(s, rows);
     ASSERT_EQ(m0.club_a, rows[0].club_index, "2-0 winner beats 1-0 winner on period diff (+2 vs +1)");
@@ -225,8 +239,8 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     m1 = (SeasonScheduledSlot){0, 1, s->regular_matches[1].club_a, s->regular_matches[1].club_b, 0, 0, 0, 0, 0};
     r0 = make_reg_result(3, 1, 3, 1); // 6-2, diff +4, scored 6
     r1 = make_reg_result(6, 4, 6, 4); // 12-8, diff +4, scored 12
-    season_record_match(s, &m0, &r0, NULL);
-    season_record_match(s, &m1, &r1, NULL);
+    play_result(s, &m0, &r0);
+    play_result(s, &m1, &r1);
 
     season_compute_standings(s, rows);
     ASSERT_EQ(m1.club_a, rows[0].club_index, "12-8 beats 6-2 on runs scored when P, 3p, J, and run diff tie");
@@ -258,7 +272,7 @@ int test_season_semifinal_reseeding_and_medals(void)
     for (int i = 0; i < total; i++) {
         SeasonScheduledSlot slot = {0, i, s->regular_matches[i].club_a, s->regular_matches[i].club_b, 0, 0, 0, 0, 0};
         SeasonMatchResult r = (slot.club_a < slot.club_b) ? make_reg_result(4, 1, 4, 1) : make_reg_result(1, 4, 1, 4);
-        season_record_match(s, &slot, &r, NULL);
+        play_result(s, &slot, &r);
     }
     // Advance regular rounds until playoffs start.
     int guard = 0;
@@ -280,10 +294,10 @@ int test_season_semifinal_reseeding_and_medals(void)
     SeasonScheduledSlot qf1 = {1, SEASON_SERIES_QF1, 1, 6, 2, 7, 0, 0, 1};
     SeasonScheduledSlot qf2 = {1, SEASON_SERIES_QF2, 2, 5, 3, 6, 0, 0, 1};
     SeasonScheduledSlot qf3 = {1, SEASON_SERIES_QF3, 3, 4, 4, 5, 0, 0, 1};
-    season_record_match(s, &qf0, &b_wins, NULL);
-    season_record_match(s, &qf1, &a_wins, NULL);
-    season_record_match(s, &qf2, &a_wins, NULL);
-    season_record_match(s, &qf3, &a_wins, NULL);
+    play_result(s, &qf0, &b_wins);
+    play_result(s, &qf1, &a_wins);
+    play_result(s, &qf2, &a_wins);
+    play_result(s, &qf3, &a_wins);
     season_finish_day(s, NULL, &seed);
 
     // Authentic Superpesis re-seeding: remaining seeds are #2 (1), #3 (2), #4 (3), #8 (7).
@@ -296,8 +310,8 @@ int test_season_semifinal_reseeding_and_medals(void)
     // Finish Semifinals: club 7 upsets club 1 too, club 2 beats club 3.
     SeasonScheduledSlot sf0 = {1, SEASON_SERIES_SF0, 1, 7, 2, 8, 0, 0, 1};
     SeasonScheduledSlot sf1 = {1, SEASON_SERIES_SF1, 2, 3, 3, 4, 0, 0, 1};
-    season_record_match(s, &sf0, &b_wins, NULL);
-    season_record_match(s, &sf1, &a_wins, NULL);
+    play_result(s, &sf0, &b_wins);
+    play_result(s, &sf1, &a_wins);
     season_finish_day(s, NULL, &seed);
 
     // Bronze match = SF losers (club 1 vs club 3), Final = SF winners (#3 club 2 vs #8 club 7).
@@ -309,8 +323,8 @@ int test_season_semifinal_reseeding_and_medals(void)
     // Finish Bronze (club 3 wins) and Final (club 7 wins Gold!).
     SeasonScheduledSlot br = {1, SEASON_SERIES_BRONZE, 1, 3, 2, 4, 0, 0, 1};
     SeasonScheduledSlot fn = {1, SEASON_SERIES_FINAL, 2, 7, 3, 8, 0, 0, 1};
-    season_record_match(s, &br, &b_wins, NULL);
-    season_record_match(s, &fn, &b_wins, NULL);
+    play_result(s, &br, &b_wins);
+    play_result(s, &fn, &b_wins);
     season_finish_day(s, NULL, &seed);
 
     ASSERT_EQ(1, season_is_finished(s), "season finished after Final + Bronze");
@@ -353,7 +367,7 @@ int test_season_user_plays_every_game_of_their_series(void)
         const int user_is_a = (slot.club_a == s->user_club);
         SeasonMatchResult won =
             make_reg_result(user_is_a ? 1 : 3, user_is_a ? 3 : 1, user_is_a ? 1 : 3, user_is_a ? 3 : 1);
-        season_record_match(s, &slot, &won, NULL);
+        play_result(s, &slot, &won);
         user_games++;
         season_finish_day(s, &slot, &seed);
         ASSERT_EQ(games_before + 1, series->num_games, "the user's game is the only game of their series that day");
@@ -394,11 +408,11 @@ int test_season_playoffs_only_and_best_of_three(void)
         1, SEASON_SERIES_SF0, s->series[SEASON_SERIES_SF0].club_a, s->series[SEASON_SERIES_SF0].club_b, 0, 0, 0, 0, 2
     };
 
-    season_record_match(s, &sf0, &a_wins, NULL);
+    play_result(s, &sf0, &a_wins);
     ASSERT_EQ(-1, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: no winner at 1-0");
-    season_record_match(s, &sf0, &b_wins, NULL);
+    play_result(s, &sf0, &b_wins);
     ASSERT_EQ(-1, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: no winner at 1-1");
-    season_record_match(s, &sf0, &a_wins, NULL);
+    play_result(s, &sf0, &a_wins);
     ASSERT_EQ(sf0.club_a, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: club A wins series 2-1");
 
     // Simulate remaining days to completion.
@@ -439,10 +453,11 @@ int test_season_matches_score_at_the_games_measured_rates(void)
             const int total = s->num_regular_rounds * s->games_per_round;
             for (int i = 0; i < total; i++) {
                 const SeasonMatch* m = &s->regular_matches[i];
-                period_runs += m->p0_runs[0] + m->p0_runs[1] + m->p1_runs[0] + m->p1_runs[1];
+                const SeasonMatchResult scores = season_match_result(m);
+                period_runs += scores.p0_runs[0] + scores.p0_runs[1] + scores.p1_runs[0] + scores.p1_runs[1];
                 team_periods += 4;
-                if (m->decided_in != SEASON_DECIDED_REGULATION) {
-                    super_runs += m->super_runs[0] + m->super_runs[1];
+                if (scores.decided_in != SEASON_DECIDED_REGULATION) {
+                    super_runs += scores.super_runs[0] + scores.super_runs[1];
                     super_teams += 2;
                 }
             }
@@ -521,19 +536,16 @@ int test_season_full_12_club_simulation_and_leaderboards(void)
     return TEST_PASSED;
 }
 
-int test_season_result_from_conclusion_all_outcomes(void)
+int test_season_match_result_all_outcomes(void)
 {
-    GameConclusion c;
+    SeasonMatch c;
 
     // 1. Regulation 2-0 (team 0 wins both periods, final_period = 1)
     memset(&c, 0, sizeof(c));
     c.winner = 0;
-    c.final_period = 1;
-    c.period0_runs[0] = 5;
-    c.period0_runs[1] = 2;
-    c.period1_runs[0] = 3;
-    c.period1_runs[1] = 1;
-    SeasonMatchResult r = season_result_from_conclusion(&c, 0);
+    test_record_completed_score(&c.record, 0, 5, 2);
+    test_record_completed_score(&c.record, 1, 3, 1);
+    SeasonMatchResult r = season_match_result(&c);
     ASSERT_EQ(0, r.winner, "2-0 winner is 0");
     ASSERT_EQ(5, r.p0_runs[0], "2-0 p0_runs[0]");
     ASSERT_EQ(1, r.p1_runs[1], "2-0 p1_runs[1]");
@@ -542,34 +554,25 @@ int test_season_result_from_conclusion_all_outcomes(void)
     // 2. Super inning 2-1s (team 1 wins super inning, final_period = 2)
     memset(&c, 0, sizeof(c));
     c.winner = 1;
-    c.final_period = 2;
-    c.period0_runs[0] = 4;
-    c.period0_runs[1] = 2;
-    c.period1_runs[0] = 1;
-    c.period1_runs[1] = 3;
-    c.period2_runs[0] = 0;
-    c.period2_runs[1] = 2;
-    r = season_result_from_conclusion(&c, 0);
+    test_record_completed_score(&c.record, 0, 4, 2);
+    test_record_completed_score(&c.record, 1, 1, 3);
+    test_record_completed_score(&c.record, 2, 0, 2);
+    r = season_match_result(&c);
     ASSERT_EQ(1, r.winner, "2-1s winner is 1");
     ASSERT_EQ(2, r.super_runs[1], "2-1s super_runs[1]");
     ASSERT_EQ(SEASON_DECIDED_SUPER, (int)r.decided_in, "2-1s decided in super inning");
 
-    // 3. Home-run contest 2-1k (final_period = 4) with swap_sides = 1
+    // 3. Home-run contest 2-1k (final period = 4)
     memset(&c, 0, sizeof(c));
     c.winner = 0;
-    c.final_period = 4;
-    c.period0_runs[0] = 2;
-    c.period0_runs[1] = 2;
-    c.period1_runs[0] = 1;
-    c.period1_runs[1] = 1;
-    c.period2_runs[0] = 1;
-    c.period2_runs[1] = 1;
-    c.period3_runs[0] = 3;
-    c.period3_runs[1] = 2;
-    r = season_result_from_conclusion(&c, 1);
-    ASSERT_EQ(1, r.winner, "swapped 2-1k winner flipped to 1");
-    ASSERT_EQ(2, r.contest_runs[0], "swapped contest_runs[0]");
-    ASSERT_EQ(3, r.contest_runs[1], "swapped contest_runs[1]");
+    test_record_completed_score(&c.record, 0, 2, 2);
+    test_record_completed_score(&c.record, 1, 1, 1);
+    test_record_completed_score(&c.record, 2, 1, 1);
+    test_record_completed_score(&c.record, 4, 3, 2);
+    r = season_match_result(&c);
+    ASSERT_EQ(0, r.winner, "2-1k winner is home");
+    ASSERT_EQ(3, r.contest_runs[0], "home contest score");
+    ASSERT_EQ(2, r.contest_runs[1], "away contest score");
     ASSERT_EQ(SEASON_DECIDED_CONTEST, (int)r.decided_in, "decided in contest");
 
     return TEST_PASSED;
@@ -604,12 +607,37 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     const int us = (slot.club_a == s->user_club) ? 0 : 1; // the user's side wins
     SeasonMatchResult won = (us == 0) ? make_reg_result(4, 1, 3, 2) : make_reg_result(1, 4, 2, 3);
     GameRecord record = {0};
+    record_result(&record, &won);
+    RecordPhase* deciding = &record.phases[1];
+    deciding->batting_order[us][0] = PLAYERS_IN_TEAM;
+    deciding->batting_order[us][PLAYERS_IN_TEAM] = 0;
+    deciding->first_batting_side = us;
+    // Keep the same totals with the champions fielding the last half.
+    deciding->runs[0] = won.p1_runs[us];
+    deciding->runs[1] = won.p1_runs[1 - us];
     record.lines[us][5] = (PlayerLine){.kunnarit = 2, .lyodyt = 1, .tuodut = 3}; // slot 5: 2 + 1 + 3 = 6 points
     record.lines[us][2] = (PlayerLine){.lyodyt = 4, .tuodut = 2}; // slot 2: 0 + 4 + 2 = 6 points, but fewer kunnarit
-    season_record_match(s, &slot, &won, &record);
+    season_record_match(s, &slot, won.winner, &record);
     season_finish_day(s, &slot, &seed);
     ASSERT_EQ(1, season_is_finished(s), "the final finished the season");
     ASSERT_EQ(5, season_best_player(s, s->gold_club), "level on points, more kunnarit is the better player");
+
+    const char* season_path = "/tmp/pnb_test_deciding_final.xml";
+    ASSERT_EQ(0, season_save(s, season_path), "the deciding match is saved");
+    Season* restored = season_load(season_path, NULL);
+    remove(season_path);
+    ASSERT_NOT_NULL(restored, "the finished Season loads");
+    const SeasonMatch* final = &restored->series[SEASON_SERIES_FINAL].games[0];
+    const SeasonMatchResult scores = season_match_result(final);
+    ASSERT_EQ(won.p1_runs[us], scores.p1_runs[us], "the deciding period score comes from the saved report");
+    ASSERT_EQ(RECORD_ROLE_JOKER, game_record_final_role(&final->record, us, 0), "the reordered joker stays a joker");
+    ASSERT_EQ(
+        RECORD_ROLE_FIELDING, game_record_final_role(&final->record, us, PLAYERS_IN_TEAM),
+        "the former joker finished at a fielding post"
+    );
+    ASSERT_EQ(RECORD_ROLE_BATTING, game_record_final_role(&final->record, 1 - us, 0), "the other side batted last");
+    ASSERT_EQ(5, season_best_player(restored, restored->gold_club), "the leaderboard is rebuilt from the match");
+    season_destroy(restored);
 
     ASSERT_EQ(1, hall_of_fame_record(&hall, s), "the champions are recorded");
     ASSERT_EQ(0, hall_of_fame_record(&hall, s), "and recorded again change nothing");

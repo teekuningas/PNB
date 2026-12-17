@@ -37,6 +37,8 @@ int test_game_record_credits_players_by_identity_whatever_the_order(void);
 int test_game_record_a_kunnari_is_its_batters_own(void);
 int test_game_record_keeps_the_line_score_half_inning_by_half_inning(void);
 int test_game_record_counts_contest_runs_in_no_players_line(void);
+int test_game_record_keeps_the_deciding_run_after_many_tied_rounds(void);
+int test_game_record_final_roles_use_the_last_played_half(void);
 
 // Fixtures (core/fixtures.c; defined in test_runner.c)
 int test_fixture_super_inning_setup(void);
@@ -53,7 +55,7 @@ int test_season_user_plays_every_game_of_their_series(void);
 int test_hall_of_fame_records_each_season_once_and_round_trips(void);
 int test_season_matches_score_at_the_games_measured_rates(void);
 int test_season_full_12_club_simulation_and_leaderboards(void);
-int test_season_result_from_conclusion_all_outcomes(void);
+int test_season_match_result_all_outcomes(void);
 
 // Match phase and on-screen labels (rules_pure/match_phase.c, core/match_labels.c)
 int test_match_phase_decodes_periods_super_inning_and_contest_rounds(void);

@@ -337,16 +337,16 @@ static Mat4 figure_model(float x, float z, float face_x, float face_z)
     );
 }
 
-void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z)
+void player_renderer_draw_standing(RenderTexture tex, BodyDress dress, float x, float z, float face_x, float face_z)
 {
     if (player_assets.bodies == NULL) return;
     const Mat4 model = figure_model(x, z, face_x, face_z);
-    draw_body(&player_assets.standing, BODY_DRESS_BARE, tex, model, RENDER_SHADING_LIT);
-    draw_body(&player_assets.standing, BODY_DRESS_BARE, tex, model, RENDER_SHADING_SHADOW);
+    draw_body(&player_assets.standing, dress, tex, model, RENDER_SHADING_LIT);
+    draw_body(&player_assets.standing, dress, tex, model, RENDER_SHADING_SHADOW);
 }
 
 void player_renderer_draw_celebrating(
-    RenderTexture tex, int who, int celebration_ticks, float x, float z, float face_x, float face_z
+    RenderTexture tex, BodyDress dress, int who, int celebration_ticks, float x, float z, float face_x, float face_z
 )
 {
     if (player_assets.bodies == NULL || who < 0 || who >= TOTAL_PLAYERS) return;
@@ -357,10 +357,10 @@ void player_renderer_draw_celebrating(
     );
     // Outside a match the players' own bodies stand idle, so a figure borrows the one of its number.
     const DrawnBody* body = &player_assets.players[who];
-    move_body(body, &pose, BODY_DRESS_BARE);
+    move_body(body, &pose, dress);
     const Mat4 model = figure_model(x, z, face_x, face_z);
-    draw_body(body, BODY_DRESS_BARE, tex, model, RENDER_SHADING_LIT);
-    draw_body(body, BODY_DRESS_BARE, tex, model, RENDER_SHADING_SHADOW);
+    draw_body(body, dress, tex, model, RENDER_SHADING_LIT);
+    draw_body(body, dress, tex, model, RENDER_SHADING_SHADOW);
 }
 
 // Pose a body for this frame and move its meshes there, dressed in what it carries now.
@@ -426,7 +426,7 @@ void draw_player_renderer(
 
     // Client-only sideline pelituomari (chief referee) outside kaari and the right foul line, watching the play.
     player_renderer_draw_standing(
-        player_renderer_get_referee_texture(), SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z,
+        player_renderer_get_referee_texture(), BODY_DRESS_BARE, SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z,
         referee_watches.x - SIDELINE_REFEREE_X, referee_watches.z - SIDELINE_REFEREE_Z
     );
     // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).

@@ -58,8 +58,7 @@ int test_normal_walkoff_run_announces_decisive_run_and_walks_to_home_circle(void
     r->scoreboard.half_innings_in_period = 4;
     r->scoreboard.inning = 3; // bottom of final inning (team 1 batting)
     r->scoreboard.plays_first = 0;
-    r->scoreboard.teams[0].runs = 2;
-    r->scoreboard.teams[1].runs = 2;
+    scenario_set_phase_score(ctx, 2, 2);
 
     place_runner_at_base(ctx, 0, BASE_THIRD, 0.0f);
     move_pitcher_away(ctx);

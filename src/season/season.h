@@ -68,13 +68,8 @@ typedef struct {
     int club_a; // Index into Season.clubs (home), or -1 if bye/TBD
     int club_b; // Index into Season.clubs (away), or -1 if bye/TBD
     int played; // 0 = upcoming, 1 = finished
-    int p0_runs[2];
-    int p1_runs[2];
-    int super_runs[2];
-    int contest_runs[2];
-    int periods_won[2]; // Regulation+extra period tally (2-0, 1-0, 2-1, 0-2, 0-1, 1-2)
     int winner; // 0 (club_a) or 1 (club_b), -1 if unplayed
-    SeasonDecidedIn decided_in;
+    GameRecord record; // in home/away order, as this fixture was played
 } SeasonMatch;
 
 typedef struct {
@@ -195,9 +190,7 @@ int season_get_todays_matches(const Season* season, SeasonScheduledSlot* out_slo
 int season_find_user_match_today(const Season* season, SeasonScheduledSlot* out_slot);
 
 // Record a completed match result (real played or simulated) and add its record's player lines to the season's.
-void season_record_match(
-    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result, const GameRecord* record
-);
+void season_record_match(Season* season, const SeasonScheduledSlot* slot, int winner, const GameRecord* record);
 
 // Simulate all remaining unplayed matches of today (realistic period scores + player stats) and advance.
 // `played_today` is the user's own match when they played it and its result is already recorded, else NULL: a
@@ -208,9 +201,8 @@ void season_finish_day(Season* season, const SeasonScheduledSlot* played_today, 
 // crowns the season's champions; 0 for any other match or result. Reads the season before the result is recorded.
 int season_match_crowns_champions(const Season* season, const SeasonScheduledSlot* slot, int winner_side);
 
-// Convert a real played match's GameConclusion into a SeasonMatchResult.
-// Set `swap_sides = 1` when slot club_a was match team2 and club_b was match team1.
-SeasonMatchResult season_result_from_conclusion(const GameConclusion* conclusion, int swap_sides);
+SeasonMatchResult season_match_result(const SeasonMatch* match);
+void season_result_periods_won(const SeasonMatchResult* result, int periods_won[2]);
 
 // Top batters (sorted by K+T desc, then K desc) and top runners (sorted by Tuodut desc).
 int season_get_top_batters(const Season* season, SeasonLeaderboardEntry* out, int max_out);
@@ -222,7 +214,13 @@ int season_best_player(const Season* season, int club);
 
 // Self-contained XML save/load (includes snapshotted club rosters & kits, schedule, playoffs, and stats).
 int season_save(const Season* season, const char* filename);
-Season* season_load(const char* filename);
+typedef enum {
+    SEASON_LOAD_MISSING,
+    SEASON_LOAD_OK,
+    SEASON_LOAD_INVALID,
+    SEASON_LOAD_UNSUPPORTED,
+} SeasonLoadStatus;
+Season* season_load(const char* filename, SeasonLoadStatus* status);
 
 // Pure team rating helper (shared with UI scout cards & AI match simulation).
 void season_team_stat_averages(const TeamData* team, float* out_avg_speed, float* out_avg_power);

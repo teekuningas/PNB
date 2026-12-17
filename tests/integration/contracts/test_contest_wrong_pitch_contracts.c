@@ -118,7 +118,7 @@ int test_contest_second_wrong_pitch_offers_walk_and_accept_ends_pair(void)
     simulate_frames(ctx, 1);
 
     ASSERT_EQ(0, ctx->state->match->offers.free_walk, "offer closes on accept");
-    ASSERT_EQ(1, ctx->state->rules->scoreboard.teams[batting_team].runs, "accepting 2-wrong walk awards 1 run");
+    ASSERT_EQ(1, scenario_phase_runs(ctx, batting_team), "accepting 2-wrong walk awards 1 run");
     ASSERT_EQ(0, ctx->state->rules->half_inning.balls, "balls resets to 0 after accepted walk");
     ASSERT_EQ(EVENT_RUN_SCORED, (int)ctx->state->announcement, "accepting 2-wrong walk announces EVENT_RUN_SCORED");
     ASSERT_EQ(1, ctx->state->rules->referee.batting_players[0].has_scored, "3rd-base runner is marked has_scored");
@@ -163,7 +163,7 @@ int test_contest_second_wrong_pitch_decline_preserves_balls_and_pair(void)
 
     ASSERT_EQ(0, ctx->state->match->offers.free_walk, "offer closes on decline");
     ASSERT_EQ(2, ctx->state->rules->half_inning.balls, "balls stays at 2 after declining");
-    ASSERT_EQ(0, ctx->state->rules->scoreboard.teams[batting_team].runs, "declining awards 0 runs");
+    ASSERT_EQ(0, scenario_phase_runs(ctx, batting_team), "declining awards 0 runs");
     ASSERT_EQ(0, ctx->state->rules->referee.batting_players[0].has_scored, "runner stays active on 3rd");
     ASSERT_EQ(HR_PAIR_STATE_NONE, (int)ctx->state->rules->referee.next_pair_state, "pair stays active");
     ASSERT_EQ(4, ctx->state->rules->homerun_contest.pair_index, "pair_index stays on Pair 4");
@@ -182,7 +182,7 @@ int test_contest_third_wrong_pitch_awards_two_runs_directly_no_offer(void)
     simulate_frames(ctx, 1);
 
     ASSERT_EQ(0, ctx->state->match->offers.free_walk, "3rd wrong pitch awards directly with no free-walk offer");
-    ASSERT_EQ(2, ctx->state->rules->scoreboard.teams[batting_team].runs, "3rd wrong pitch awards 2 runs immediately");
+    ASSERT_EQ(2, scenario_phase_runs(ctx, batting_team), "3rd wrong pitch awards 2 runs immediately");
     ASSERT_EQ(0, ctx->state->rules->half_inning.balls, "balls resets to 0 after 3-wrong award");
     ASSERT_EQ(EVENT_TWO_RUNS_SCORED, (int)ctx->state->announcement, "3rd wrong pitch announces EVENT_TWO_RUNS_SCORED");
     ASSERT_EQ(1, ctx->state->rules->referee.batting_players[0].has_scored, "runner is marked has_scored");
@@ -215,9 +215,7 @@ int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void)
         ScenarioContext* ctx = contest_wrong_pitch_ctx(1, 2, 5, 1);
         Scoreboard* sb = &ctx->state->rules->scoreboard;
         const int bat = get_batting_team_index(sb);
-        const int fld = (bat + 1) % 2;
-        sb->teams[bat].runs = 2;
-        sb->teams[fld].runs = 2;
+        scenario_set_phase_score(ctx, 2, 2);
 
         resolve_wrong_pitch_on_next_tick(ctx);
         simulate_frames(ctx, 1);
@@ -228,7 +226,7 @@ int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void)
         );
         simulate_frames(ctx, 1);
 
-        ASSERT_EQ(3, sb->teams[bat].runs, "walk-off free walk scores 1 run");
+        ASSERT_EQ(3, scenario_phase_runs(ctx, bat), "walk-off free walk scores 1 run");
         ASSERT_EQ(1, ctx->state->rules->half_inning.end_period, "end_period set on walk-off run");
         ASSERT_EQ(
             END_INNING_STATE_DETECTED, (int)ctx->state->rules->referee.end_of_inning_state,
@@ -246,14 +244,14 @@ int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void)
         ScenarioContext* ctx = contest_wrong_pitch_ctx(1, 3, 5, 2);
         Scoreboard* sb = &ctx->state->rules->scoreboard;
         const int bat = get_batting_team_index(sb);
-        const int fld = (bat + 1) % 2;
-        sb->teams[bat].runs = 1;
-        sb->teams[fld].runs = 2;
+        scenario_set_phase_score(ctx, bat == 0 ? 1 : 2, bat == 0 ? 2 : 1);
 
         resolve_wrong_pitch_on_next_tick(ctx);
         simulate_frames(ctx, 1);
 
-        ASSERT_EQ(3, sb->teams[bat].runs, "§8: both runs from 3rd wrong pitch count on the walk-off play (1 -> 3)");
+        ASSERT_EQ(
+            3, scenario_phase_runs(ctx, bat), "§8: both runs from 3rd wrong pitch count on the walk-off play (1 -> 3)"
+        );
         ASSERT_EQ(1, ctx->state->rules->half_inning.end_period, "end_period set on walk-off 2-run award");
         ASSERT_EQ(
             END_INNING_STATE_DETECTED, (int)ctx->state->rules->referee.end_of_inning_state,
@@ -274,7 +272,7 @@ int test_contest_wrong_pitch_walkoff_and_last_pair_upgrades(void)
         resolve_wrong_pitch_on_next_tick(ctx);
         simulate_frames(ctx, 1);
 
-        ASSERT_EQ(2, sb->teams[bat].runs, "last-pair 3rd wrong pitch awards 2 runs");
+        ASSERT_EQ(2, scenario_phase_runs(ctx, bat), "last-pair 3rd wrong pitch awards 2 runs");
         ASSERT_EQ(5, ctx->state->rules->homerun_contest.pair_index, "pair_index advances to pair_count");
         ASSERT_EQ(
             END_INNING_STATE_DETECTED, (int)ctx->state->rules->referee.end_of_inning_state,

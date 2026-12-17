@@ -11,6 +11,7 @@
 #include "fill_player_data.h"
 #include "font.h"
 #include "game_setup.h"
+#include "game_record.h"
 #include "i18n.h"
 #include "input.h"
 #include "intent_channel.h"
@@ -22,6 +23,7 @@
 #include "pointer.h"
 #include "rules_pure/player_utils.h"
 #include "season.h"
+#include "season_ceremony_menu.h"
 #include "season_menu.h"
 #include "sound.h"
 #include "state_validator.h"
@@ -366,6 +368,10 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     const int in_hutunkeitto =
         (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const int prev_hutunkeitto_turns = in_hutunkeitto ? app->menu_data.hutunkeitto.turn_count : -1;
+    const SeasonFixture* fixture = &app->state_info.season_fixture;
+    const bool was_on_final_card = app->state_info.screen == SCREEN_MAIN_MENU &&
+                                   app->menu_info.mode == MENU_ENTRY_GAME_OVER && fixture->active &&
+                                   fixture->is_playoff && fixture->match_index == SEASON_SERIES_FINAL;
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
@@ -399,6 +405,11 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     const bool in_ceremony =
         (!in_match && app->menu_data.stage == MENU_STAGE_SEASON &&
          app->menu_data.season_menu.screen == SEASON_SCREEN_CEREMONY);
+    if (in_ceremony && was_on_final_card) {
+        SeasonCeremonyState* ceremony = &app->menu_data.season_menu.ceremony;
+        ceremony->celebration_start_tick = app->hud.celebration_ticks;
+        ceremony->crowd = app->hud.crowd_mood;
+    }
     // A won match is celebrated from its deciding tick, in the ring and on through its last card, until the menus move
     // on: the menus' own record that they were entered at a match's end.
     const bool match_won =
@@ -411,7 +422,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         .paused = paused,
         .hutunkeitto_step = hutunkeitto_step,
         .crowd_on_stage = in_ceremony || match_won || on_hutunkeitto,
-        .applause = in_ceremony ? crowd_applause_of_celebration(app->menu_data.season_menu.ceremony.ticks, 0.0f)
+        .applause = in_ceremony               ? app->menu_data.season_menu.ceremony.crowd.applause
                     : (in_match || match_won) ? app->hud.crowd_mood.applause
                     : on_hutunkeitto          ? app->menu_data.hutunkeitto.crowd.applause
                                               : (CrowdApplause){0},
@@ -519,17 +530,35 @@ static void play_out_the_last_three_outs(AppContext* app)
 }
 
 // The last half-inning of the second period, side `leader` (0 or 1) ahead 3-1 in it and 2-1 in the first.
+static void
+fixture_complete_phase(GameRulesState* rules, int period, int first_inning, int halves, int runs0, int runs1)
+{
+    Scoreboard at = rules->scoreboard;
+    at.period = period;
+    at.inning = first_inning;
+    game_record_open_phase(&rules->record, &at);
+    RecordPhase* phase = &rules->record.phases[rules->record.phase_count - 1];
+    phase->runs[0] = phase->first_batting_side == 0 ? runs0 : runs1;
+    phase->runs[1] = phase->first_batting_side == 0 ? runs1 : runs0;
+    at.inning += halves - 1;
+    game_record_close_half_inning(&rules->record, &at);
+    game_record_finish_phase(&rules->record, &at);
+}
+
 static void set_up_the_last_half_inning(StateInfo* state_info, int leader)
 {
-    Scoreboard* sb = &state_info->rules->scoreboard;
+    GameRulesState* rules = state_info->rules;
+    Scoreboard* sb = &rules->scoreboard;
+    const int halves = sb->half_innings_in_period;
+    fixture_complete_phase(rules, 0, 0, halves, leader == 0 ? 2 : 1, leader == 0 ? 1 : 2);
     sb->period = 1;
-    sb->inning = sb->half_innings_in_period * 2 - 1;
-    sb->teams[leader].period0_runs = 2;
-    sb->teams[1 - leader].period0_runs = 1;
-    sb->teams[leader].period1_runs = 3;
-    sb->teams[1 - leader].period1_runs = 1;
-    sb->teams[leader].runs = 3;
-    sb->teams[1 - leader].runs = 1;
+    sb->inning = halves;
+    game_record_open_phase(&rules->record, sb);
+    RecordPhase* phase = &rules->record.phases[rules->record.phase_count - 1];
+    phase->runs[0] = phase->first_batting_side == leader ? 3 : 1;
+    phase->runs[1] = phase->first_batting_side == leader ? 1 : 3;
+    phase->half_innings = halves - 1;
+    sb->inning = halves * 2 - 1;
 }
 
 static int apply_fixture(const FixtureRequest* request, AppContext* app)
@@ -566,14 +595,9 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         state_info->season_fixture = (SeasonFixture){0};
         state_info->rules->scoreboard.period = 2;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;
-        state_info->rules->scoreboard.teams[0].period0_runs = 0;
-        state_info->rules->scoreboard.teams[1].period0_runs = 0;
-        state_info->rules->scoreboard.teams[0].period1_runs = 0;
-        state_info->rules->scoreboard.teams[1].period1_runs = 0;
-        state_info->rules->scoreboard.teams[0].period2_runs = 0;
-        state_info->rules->scoreboard.teams[1].period2_runs = 0;
-        state_info->rules->scoreboard.teams[0].runs = 0;
-        state_info->rules->scoreboard.teams[1].runs = 0;
+        const int halves = state_info->rules->scoreboard.half_innings_in_period;
+        fixture_complete_phase(state_info->rules, 0, 0, halves, 0, 0);
+        fixture_complete_phase(state_info->rules, 1, halves, halves, 0, 0);
     } else if (strcmp(request->name, "homerun-contest") == 0) {
         fixture_create_homerun_contest(
             &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
@@ -583,16 +607,6 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         state_info->season_fixture = (SeasonFixture){0};
         state_info->rules->scoreboard.period = 4;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2 + 2;
-        state_info->rules->scoreboard.teams[0].period0_runs = 0;
-        state_info->rules->scoreboard.teams[1].period0_runs = 0;
-        state_info->rules->scoreboard.teams[0].period1_runs = 0;
-        state_info->rules->scoreboard.teams[1].period1_runs = 0;
-        state_info->rules->scoreboard.teams[0].period2_runs = 0;
-        state_info->rules->scoreboard.teams[1].period2_runs = 0;
-        state_info->rules->scoreboard.teams[0].period3_runs = 0;
-        state_info->rules->scoreboard.teams[1].period3_runs = 0;
-        state_info->rules->scoreboard.teams[0].runs = 0;
-        state_info->rules->scoreboard.teams[1].runs = 0;
     } else if (strcmp(request->name, "season-final-super-inning") == 0) {
         SeasonScheduledSlot slot;
         if (create_two_club_final(request, state_info, rng_seed, &slot) != 0) return -1;
@@ -605,14 +619,9 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
 
         state_info->rules->scoreboard.period = 2;
         state_info->rules->scoreboard.inning = state_info->rules->scoreboard.half_innings_in_period * 2;
-        state_info->rules->scoreboard.teams[0].period0_runs = 0;
-        state_info->rules->scoreboard.teams[1].period0_runs = 0;
-        state_info->rules->scoreboard.teams[0].period1_runs = 0;
-        state_info->rules->scoreboard.teams[1].period1_runs = 0;
-        state_info->rules->scoreboard.teams[0].period2_runs = 0;
-        state_info->rules->scoreboard.teams[1].period2_runs = 0;
-        state_info->rules->scoreboard.teams[0].runs = 0;
-        state_info->rules->scoreboard.teams[1].runs = 0;
+        const int halves = state_info->rules->scoreboard.half_innings_in_period;
+        fixture_complete_phase(state_info->rules, 0, 0, halves, 0, 0);
+        fixture_complete_phase(state_info->rules, 1, halves, halves, 0, 0);
     } else if (strcmp(request->name, "match-end") == 0) {
         fixture_create_super_inning(
             &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
@@ -653,12 +662,21 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
             .winner = user_side,
             .decided_in = SEASON_DECIDED_REGULATION,
         };
-        GameRecord record = {0};
-        record.lines[user_side][3] = (PlayerLine){.kunnarit = 1, .lyodyt = 4};
-        record.lines[user_side][0].tuodut = 3;
-        record.lines[1 - user_side][3].lyodyt = 2;
-        record.lines[1 - user_side][0].tuodut = 2;
-        season_record_match(state_info->season, &slot, &res, &record);
+        GameRulesState final = {.scoreboard.half_innings_in_period = 8};
+        for (int side = 0; side < 2; side++)
+            for (int place = 0; place < ROSTER_SIZE; place++)
+                final.scoreboard.teams[side].batter_order[place] = place;
+        // The winners fielded last, with the lead-off player moved to a joker's place.
+        final.scoreboard.plays_first = 1 - user_side;
+        final.scoreboard.teams[user_side].batter_order[0] = 9;
+        final.scoreboard.teams[user_side].batter_order[9] = 0;
+        fixture_complete_phase(&final, 0, 0, 8, res.p0_runs[0], res.p0_runs[1]);
+        fixture_complete_phase(&final, 1, 8, 8, res.p1_runs[0], res.p1_runs[1]);
+        final.record.lines[user_side][3] = (PlayerLine){.kunnarit = 1, .lyodyt = 4, .tuodut = 1};
+        final.record.lines[user_side][0].tuodut = 6;
+        final.record.lines[1 - user_side][3].lyodyt = 2;
+        final.record.lines[1 - user_side][0].tuodut = 3;
+        season_record_match(state_info->season, &slot, res.winner, &final.record);
         season_finish_day(state_info->season, &slot, rng_seed);
 
         state_info->season_fixture = (SeasonFixture){0};

@@ -234,6 +234,7 @@ class GoldenToolsTest(unittest.TestCase):
                  *(["-DWIDE_FLAGS"] if profile == "wide" else []),
                  "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                  str(TOOLS / "test_hashes.c"), "tests/sim/sim_observers.c",
+                 "src/game/game_record.c",
                  "src/game/rules_pure/base_control.c", "src/game/rules_pure/player_utils.c",
                  "src/game/actions/batting_system.c", "src/game/action_invocations.c",
                  "src/core/vector_math.c", "-lm", "-o", str(binary)],

@@ -117,7 +117,7 @@ int test_contest_two_wrong_pitches_accept_scores_one_and_advances_pair(void)
     );
     simulate_frames(ctx, 1);
 
-    ASSERT_EQ(1, ctx->state->rules->scoreboard.teams[bat].runs, "accepting 2-wrong walk scores 1 run");
+    ASSERT_EQ(1, scenario_phase_runs(ctx, bat), "accepting 2-wrong walk scores 1 run");
     ASSERT_EQ(EVENT_RUN_SCORED, (int)ctx->state->announcement, "accepting emits EVENT_RUN_SCORED");
     ASSERT_EQ(
         PLAYER_STATE_SCORED, (int)ctx->state->match->players[0].batting.presence.state,
@@ -152,7 +152,7 @@ int test_contest_two_wrong_pitches_accept_scores_one_and_advances_pair(void)
     }
 
     ASSERT_EQ(1, reset_done, "pair transition completes cleanly to Pair 1");
-    ASSERT_EQ(1, ctx->state->rules->scoreboard.teams[bat].runs, "run count stays 1 after pair reset");
+    ASSERT_EQ(1, scenario_phase_runs(ctx, bat), "run count stays 1 after pair reset");
     ASSERT_EQ(0, ctx->state->rules->half_inning.balls, "Pair 1 starts with 0 balls");
     ASSERT_EQ(
         PLAYER_STATE_AT_BAT, (int)ctx->state->match->players[3].batting.presence.state,
@@ -185,7 +185,7 @@ int test_contest_decline_second_wrong_then_third_wrong_awards_two_runs(void)
 
     ASSERT_EQ(0, ctx->state->match->offers.free_walk, "offer closed after decline");
     ASSERT_EQ(2, ctx->state->rules->half_inning.balls, "balls remains 2 after decline");
-    ASSERT_EQ(0, ctx->state->rules->scoreboard.teams[bat].runs, "0 runs after decline");
+    ASSERT_EQ(0, scenario_phase_runs(ctx, bat), "0 runs after decline");
 
     // Pitch 3: 3rd wrong pitch -> immediate 2 runs, ZERO free-walk offer on any frame, both walk home.
     int saw_offer_3 = 0;
@@ -194,7 +194,7 @@ int test_contest_decline_second_wrong_then_third_wrong_awards_two_runs(void)
 
     ASSERT_EQ(0, saw_offer_3, "3rd wrong pitch must NEVER raise a free-walk offer");
     ASSERT_EQ(0, ctx->state->match->offers.free_walk, "no offer standing after 3rd wrong pitch");
-    ASSERT_EQ(2, ctx->state->rules->scoreboard.teams[bat].runs, "3rd wrong pitch immediately awards 2 runs");
+    ASSERT_EQ(2, scenario_phase_runs(ctx, bat), "3rd wrong pitch immediately awards 2 runs");
     ASSERT_EQ(EVENT_TWO_RUNS_SCORED, (int)last_ann, "3rd wrong pitch announces EVENT_TWO_RUNS_SCORED");
     ASSERT_EQ(
         PLAYER_STATE_SCORED, (int)ctx->state->match->players[0].batting.presence.state,
@@ -223,7 +223,7 @@ int test_contest_decline_second_wrong_then_third_wrong_awards_two_runs(void)
         }
     }
     ASSERT_EQ(1, reset_done, "3rd wrong pitch transitions cleanly to Pair 1");
-    ASSERT_EQ(2, ctx->state->rules->scoreboard.teams[bat].runs, "2 runs preserved after pair reset");
+    ASSERT_EQ(2, scenario_phase_runs(ctx, bat), "2 runs preserved after pair reset");
     ASSERT_EQ(0, ctx->state->rules->half_inning.balls, "Pair 1 starts with 0 balls");
 
     cleanup_scenario(ctx);
@@ -236,9 +236,7 @@ int test_contest_third_wrong_pitch_walkoff_credits_both_runs_and_ends_match(void
     ScenarioContext* ctx = setup_contest_wrong_pitch_scenario(1, 4, 5);
     Scoreboard* sb = &ctx->state->rules->scoreboard;
     const int bat = get_batting_team_index(sb);
-    const int fld = (bat + 1) % 2;
-    sb->teams[bat].runs = 1;
-    sb->teams[fld].runs = 2;
+    scenario_set_phase_score(ctx, bat == 0 ? 1 : 2, bat == 0 ? 2 : 1);
 
     // 1st wrong -> 2nd wrong -> decline (chasing 2 runs!) -> 3rd wrong -> walk-off 3-2!
     ASSERT_EQ(1, throw_real_wrong_pitch(ctx, NULL, NULL), "1st wrong pitch resolves");
@@ -255,7 +253,7 @@ int test_contest_third_wrong_pitch_walkoff_credits_both_runs_and_ends_match(void
     ASSERT_EQ(1, throw_real_wrong_pitch(ctx, &saw_offer_3, &last_ann), "3rd wrong pitch resolves");
 
     ASSERT_EQ(0, saw_offer_3, "walk-off 3rd wrong pitch never raises an offer");
-    ASSERT_EQ(3, sb->teams[bat].runs, "§8: BOTH runs credited on walk-off 3rd wrong pitch (1 -> 3 vs 2)");
+    ASSERT_EQ(3, scenario_phase_runs(ctx, bat), "§8: BOTH runs credited on walk-off 3rd wrong pitch (1 -> 3 vs 2)");
     ASSERT_EQ(EVENT_DECISIVE_RUN, (int)last_ann, "walk-off 3rd wrong pitch announces EVENT_DECISIVE_RUN");
     ASSERT_EQ(
         END_INNING_STATE_DETECTED, (int)ctx->state->rules->referee.end_of_inning_state,

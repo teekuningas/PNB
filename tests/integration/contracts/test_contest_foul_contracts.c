@@ -127,9 +127,9 @@ int test_contest_pair_end_blocks_post_play_runs(void)
     ctx->state->match->players[0].batting.presence.state = PLAYER_STATE_ON_BASE;
     ctx->state->match->events.player_arrived_at_base = 1;
 
-    int runsBefore = ctx->state->rules->scoreboard.teams[0].runs + ctx->state->rules->scoreboard.teams[1].runs;
+    int runsBefore = scenario_phase_runs(ctx, 0) + scenario_phase_runs(ctx, 1);
     simulate_frames(ctx, 1);
-    int runsAfter = ctx->state->rules->scoreboard.teams[0].runs + ctx->state->rules->scoreboard.teams[1].runs;
+    int runsAfter = scenario_phase_runs(ctx, 0) + scenario_phase_runs(ctx, 1);
 
     ASSERT_EQ(runsBefore, runsAfter, "no run may be awarded while HR_PAIR_STATE_DETECTED is active");
     ASSERT_EQ(0, ctx->state->rules->referee.batting_players[0].has_scored, "runner must not be marked scored");

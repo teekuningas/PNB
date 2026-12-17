@@ -22,13 +22,13 @@ static void scan_season_save_slots(SeasonSlotsState* state)
 {
     for (int i = 0; i < SEASON_SLOT_COUNT; i++) {
         memset(&state->info[i], 0, sizeof(state->info[i]));
+        SeasonSaveSlotInfo* info = &state->info[i];
+        info->status = SEASON_LOAD_INVALID;
         char path[PATH_MAX];
         if (platform_get_save_path(path, sizeof(path), i) != 0) continue;
-        Season* s = season_load(path);
+        Season* s = season_load(path, &info->status);
         if (!s) continue;
 
-        SeasonSaveSlotInfo* info = &state->info[i];
-        info->exists = 1;
         info->has_regular_season = s->config.has_regular_season;
         info->phase = s->phase;
         info->current_round = s->current_round;
@@ -60,7 +60,7 @@ static int load_season_from_slot(Season** season_ref, int slot)
 {
     char path[PATH_MAX];
     if (platform_get_save_path(path, sizeof(path), slot) != 0) return 1;
-    Season* loaded = season_load(path);
+    Season* loaded = season_load(path, NULL);
     if (!loaded) return 1;
     season_destroy((*season_ref));
     (*season_ref) = loaded;
@@ -77,7 +77,7 @@ void enter_season_slots(SeasonSlotsState* state)
 static void slots_focus_items(const SeasonSlotsState* state, int is_save, UiFocusItem items[SEASON_SLOT_COUNT])
 {
     for (int i = 0; i < SEASON_SLOT_COUNT; i++) {
-        items[i] = (UiFocusItem){slot_card_rect(i), is_save || state->info[i].exists};
+        items[i] = (UiFocusItem){slot_card_rect(i), is_save || state->info[i].status == SEASON_LOAD_OK};
     }
 }
 
@@ -88,7 +88,9 @@ static ScreenResult slots_activate(SeasonSlotsState* state, int is_save, int slo
         state->failed = (save_season_to_slot(*season_ref, slot) != 0);
         return state->failed ? SCREEN_STAY : SCREEN_DONE;
     }
-    return (load_season_from_slot(season_ref, slot) == 0) ? SCREEN_DONE : SCREEN_STAY;
+    state->failed = load_season_from_slot(season_ref, slot);
+    if (state->failed) scan_season_save_slots(state);
+    return state->failed ? SCREEN_STAY : SCREEN_DONE;
 }
 
 ScreenResult update_season_slots(
@@ -116,7 +118,7 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
     for (int i = 0; i < SEASON_SLOT_COUNT; i++) {
         UiRect r = slot_card_rect(i);
         const SeasonSaveSlotInfo* info = &state->info[i];
-        int enabled = is_save || info->exists;
+        int enabled = is_save || info->status == SEASON_LOAD_OK;
         UiButtonResult st = ui_button_interact(r, pointer, enabled);
         int light = ui_draw_row_bg(r, state->focus == i, 0, st.hovered, st.pressed, !enabled);
         float tr = light ? 0.96f : 0.08f;
@@ -127,9 +129,13 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
         snprintf(slot_num, sizeof(slot_num), "%d.", i + 1);
         print_text_2d_rgba(slot_num, (unsigned int)strlen(slot_num), r.x + 28.0f, r.y + 38.0f, 34.0f, tr, tg, tb, 1.0f);
 
-        if (!info->exists) {
-            const char* empty = i18n_get(STR_SEASON_EMPTY_SLOT);
-            print_text_2d_rgba(empty, (unsigned int)strlen(empty), r.x + 110.0f, r.y + 38.0f, 32.0f, tr, tg, tb, 0.70f);
+        if (info->status != SEASON_LOAD_OK) {
+            const char* label = i18n_get(
+                info->status == SEASON_LOAD_MISSING       ? STR_SEASON_EMPTY_SLOT
+                : info->status == SEASON_LOAD_UNSUPPORTED ? STR_SEASON_SAVE_INCOMPATIBLE
+                                                          : STR_SEASON_LOAD_FAILED
+            );
+            print_text_2d_rgba(label, (unsigned int)strlen(label), r.x + 110.0f, r.y + 38.0f, 32.0f, tr, tg, tb, 0.70f);
         } else {
             ui_draw_kit_swatch((UiRect){r.x + 96.0f, r.y + 28.0f, 36.0f, 56.0f}, &info->user_club_kit);
             print_text_2d_rgba(
@@ -157,7 +163,10 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
         }
     }
 
-    if (is_save && state->failed) {
-        draw_text_2d(i18n_get(STR_SEASON_SAVE_FAILED), VIRTUAL_WIDTH * 0.5f, 896.0f, 32.0f, TEXT_ALIGN_CENTER);
+    if (state->failed) {
+        draw_text_2d(
+            i18n_get(is_save ? STR_SEASON_SAVE_FAILED : STR_SEASON_LOAD_FAILED), VIRTUAL_WIDTH * 0.5f, 896.0f, 32.0f,
+            TEXT_ALIGN_CENTER
+        );
     }
 }

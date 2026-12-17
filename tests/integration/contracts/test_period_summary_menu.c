@@ -18,14 +18,10 @@ int test_period_summary_menu_transitions(void)
     sb->teams[1].value = 2;
     sb->teams[0].control = CONTROL_PLAYER_1;
     sb->teams[1].control = CONTROL_AI;
-    sb->teams[0].period0_runs = 3;
-    sb->teams[1].period0_runs = 1;
-    sb->teams[0].period1_runs = 0;
-    sb->teams[1].period1_runs = 2;
-    sb->teams[0].period2_runs = 1;
-    sb->teams[1].period2_runs = 1;
-    sb->teams[0].period3_runs = 2;
-    sb->teams[1].period3_runs = 2;
+    test_record_completed_score(&ctx->state->rules->record, 0, 3, 1);
+    test_record_completed_score(&ctx->state->rules->record, 1, 0, 2);
+    test_record_completed_score(&ctx->state->rules->record, 2, 1, 1);
+    test_record_completed_score(&ctx->state->rules->record, 4, 2, 2);
 
     MenuData menuData;
     MenuInfo menuInfo;

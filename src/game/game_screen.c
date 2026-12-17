@@ -32,6 +32,7 @@
 #include "game_screen.h"
 #include "state_validator.h"
 #include "referee.h"
+#include "game_record.h"
 #include "base_control.h"
 #include "rules_pure/base_logic.h"
 #include "rules_pure/player_utils.h"
@@ -186,7 +187,8 @@ static float celebrated_winner_bias(const MatchSession* match, const GameRulesSt
 {
     if (match->return_play.kind != RETURN_MATCH_END && announced != EVENT_MATCH_ENDING) return 0.0f;
     int winner = -1;
-    if (referee_predict_period_transition(&rules->scoreboard, &winner) != PERIOD_TRANSITION_GAME_OVER) return 0.0f;
+    if (referee_predict_period_transition(&rules->scoreboard, &rules->record, &winner) != PERIOD_TRANSITION_GAME_OVER)
+        return 0.0f;
     return (winner == 0) ? 1.0f : (winner == 1) ? -1.0f : 0.0f;
 }
 
@@ -200,7 +202,8 @@ static int trophy_may_appear(const StateInfo* stateInfo)
     const MatchSession* match = stateInfo->match;
     if (!stateInfo->season_fixture.active || match->return_play.kind != RETURN_MATCH_END) return 0;
     int winner = -1;
-    if (referee_predict_period_transition(&stateInfo->rules->scoreboard, &winner) != PERIOD_TRANSITION_GAME_OVER) {
+    if (referee_predict_period_transition(&stateInfo->rules->scoreboard, &stateInfo->rules->record, &winner) !=
+        PERIOD_TRANSITION_GAME_OVER) {
         return 0;
     }
     if ((winner != 0 && winner != 1) || !stateInfo->season_fixture.crowns_champions[winner]) return 0;
@@ -427,16 +430,10 @@ void draw_match_scene(
     const HudFigures figures = hud_figures(scene);
     int board_runs[2] = {figures.runs[0], figures.runs[1]};
     if (scene->ended != NULL) {
-        const int ended_runs[4][2] = {
-            {scene->ended->period0_runs[0], scene->ended->period0_runs[1]},
-            {scene->ended->period1_runs[0], scene->ended->period1_runs[1]},
-            {scene->ended->period2_runs[0], scene->ended->period2_runs[1]},
-            {scene->ended->period3_runs[0], scene->ended->period3_runs[1]},
-        };
         const MatchPhaseKind last =
             match_phase_last_played(scene->ended->final_period, scene->ended->standalone_contest);
-        board_runs[0] = ended_runs[last][0];
-        board_runs[1] = ended_runs[last][1];
+        board_runs[0] = game_record_completed_runs(&scene->ended->record, last, 0);
+        board_runs[1] = game_record_completed_runs(&scene->ended->record, last, 1);
     }
     const StadiumDrawParams stadium_params = {
         .scoreboard = stadium_scoreboard_for_matchup(
@@ -521,8 +518,8 @@ HudFigures hud_figures(const SceneView* scene)
     f.outs = contest ? -1 : half_inning->outs;
     f.balls = half_inning->balls;
     f.strikes = half_inning->strikes;
-    f.runs[0] = scoreboard->teams[0].runs;
-    f.runs[1] = scoreboard->teams[1].runs;
+    f.runs[0] = game_record_current_runs(&scene->rules->record, scoreboard, 0);
+    f.runs[1] = game_record_current_runs(&scene->rules->record, scoreboard, 1);
     f.pair_count = contest ? scoreboard->pair_count : 0;
     f.pair_number = 0;
     f.batter_index = -1;

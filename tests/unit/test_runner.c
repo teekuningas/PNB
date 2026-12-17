@@ -108,6 +108,8 @@ int main(int argc, char* argv[])
     RUN_TEST(test_game_record_a_kunnari_is_its_batters_own);
     RUN_TEST(test_game_record_keeps_the_line_score_half_inning_by_half_inning);
     RUN_TEST(test_game_record_counts_contest_runs_in_no_players_line);
+    RUN_TEST(test_game_record_keeps_the_deciding_run_after_many_tied_rounds);
+    RUN_TEST(test_game_record_final_roles_use_the_last_played_half);
     RUN_TEST(test_should_period_end_homerun_contest);
 
     // Fixture tests
@@ -125,7 +127,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_hall_of_fame_records_each_season_once_and_round_trips);
     RUN_TEST(test_season_matches_score_at_the_games_measured_rates);
     RUN_TEST(test_season_full_12_club_simulation_and_leaderboards);
-    RUN_TEST(test_season_result_from_conclusion_all_outcomes);
+    RUN_TEST(test_season_match_result_all_outcomes);
 
     // Match phase and on-screen labels
     RUN_TEST(test_match_phase_decodes_periods_super_inning_and_contest_rounds);

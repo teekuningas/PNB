@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include "match_phase.h"
+#include "game_record.h"
 
 static bool is_active_runner_state(PlayerUnitState state)
 {
@@ -50,7 +51,7 @@ bool is_decisive_moment(const GameRulesState* rules)
     if (half_in_period < sb->half_innings_in_period - 1) {
         return false;
     }
-    int diff = sb->teams[0].runs - sb->teams[1].runs;
+    int diff = game_record_current_runs(&rules->record, sb, 0) - game_record_current_runs(&rules->record, sb, 1);
     if (diff < 0) diff = -diff;
     return diff <= 1;
 }

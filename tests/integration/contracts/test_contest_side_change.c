@@ -61,10 +61,7 @@ int test_contest_side_change_starts_from_the_first_pair(void)
     // Early bottom-half end (walk-off on pair 2 of 5): pair_index also resets unconditionally to 0
     // when the inning ends into GAME_OVER (no vestigial mid-range preservation).
     sb->inning = sb->half_innings_in_period * 2 + 3; // bottom half of round 1
-    sb->teams[0].period3_runs = 0;
-    sb->teams[1].period3_runs = 0;
-    sb->teams[nextBattingTeam].runs = 2;
-    sb->teams[(nextBattingTeam + 1) % 2].runs = 1;
+    scenario_set_phase_score(ctx, nextBattingTeam == 0 ? 2 : 1, nextBattingTeam == 0 ? 1 : 2);
     ctx->state->rules->homerun_contest.pair_index = 2;
     referee->end_of_inning_state = END_INNING_STATE_DETECTED;
     referee->end_of_inning_timer = 200;
@@ -96,10 +93,7 @@ int test_contest_extra_rounds_batting_parity(void)
     sb->period = 4;
     sb->inning = sb->half_innings_in_period * 2 + 3; // bottom half of Round 1 (team 1 batting)
     sb->pair_count = 5;
-    sb->teams[0].runs = 2;
-    sb->teams[1].runs = 2;
-    sb->teams[0].period3_runs = 0;
-    sb->teams[1].period3_runs = 0;
+    scenario_set_phase_score(ctx, 2, 2);
     ctx->state->rules->homerun_contest.pair_index = 5;
 
     ASSERT_EQ(1, get_batting_team_index(sb), "setup: team 1 has tasoittava in Round 1");
@@ -116,8 +110,7 @@ int test_contest_extra_rounds_batting_parity(void)
     sb->inning += 1;
     ASSERT_EQ(0, get_batting_team_index(sb), "§8: team 0 bats bottom half of Round 2");
     sb->pair_count = 3;
-    sb->teams[0].runs = 1;
-    sb->teams[1].runs = 1;
+    scenario_set_phase_score(ctx, 1, 1);
     ctx->state->rules->homerun_contest.pair_index = 3;
     ctx->state->screen = SCREEN_GAME;
     referee->end_of_inning_state = END_INNING_STATE_DETECTED;

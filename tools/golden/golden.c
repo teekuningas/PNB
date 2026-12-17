@@ -22,6 +22,7 @@
 #include "fixtures.h" // src/include/fixtures.h — the GameSetup of each mode
 #include "key_states.h"
 #include "rules_state.h"
+#include "game_record.h"
 #include "world.h"
 #include "session.h"
 #include "action_invocations.h"
@@ -34,8 +35,8 @@
 #include <string.h>
 
 #define NSEC 12
-static const char* SEC_NAMES[NSEC] = {"players", "ball", "possession", "play", "flow", "pitch",
-                                      "throw", "swing", "rules", "client", "ai", "out"};
+static const char* SEC_NAMES[NSEC] = {"players", "ball",  "possession", "play",   "flow", "pitch",
+                                      "throw",   "swing", "rules",      "client", "ai",   "out"};
 static char buf[NSEC][1 << 16];
 static int len[NSEC];
 
@@ -82,13 +83,16 @@ static void observe(const SimGame* g, void* ctx)
 {
     Presentation* view = ctx;
     player_view_after_tick(&view->players, &g->state->tick_facts);
-    for (int s = 0; s < NSEC; s++) len[s] = 0, buf[s][0] = 0;
+    for (int s = 0; s < NSEC; s++)
+        len[s] = 0, buf[s][0] = 0;
     project(g->state, &view->players);
     fprintf(out, "%ld", g->frame);
-    for (int s = 0; s < NSEC; s++) fprintf(out, " %016llx", fnv(buf[s], len[s], 1469598103934665603ULL));
+    for (int s = 0; s < NSEC; s++)
+        fprintf(out, " %016llx", fnv(buf[s], len[s], 1469598103934665603ULL));
     fprintf(out, "\n");
     if (g->frame >= dumpFrom && g->frame <= dumpTo) {
-        for (int s = 0; s < NSEC; s++) fprintf(stderr, "[%ld %s] %s\n", g->frame, SEC_NAMES[s], buf[s]);
+        for (int s = 0; s < NSEC; s++)
+            fprintf(stderr, "[%ld %s] %s\n", g->frame, SEC_NAMES[s], buf[s]);
     }
     const MatchSession* m = g->state->match;
     int cca = catching_action_code(m);
@@ -97,8 +101,10 @@ static void observe(const SimGame* g, void* ctx)
     if (cca == 2 && cov.lastCca != 2) cov.windups++;
     if (cca == 1 && cov.lastCca != 1) cov.throws++;
     if (cov.lastCca == 2 && cca != 2) {
-        if (airborne) cov.pitches++;
-        else cov.fakes++;
+        if (airborne)
+            cov.pitches++;
+        else
+            cov.fakes++;
     }
     if (hit && !cov.lastHit) cov.hits++;
     int walk = m->offers.free_walk;
@@ -112,8 +118,11 @@ static void observe(const SimGame* g, void* ctx)
     cov.frames++;
 
     const GameRulesState* r = g->state->rules;
-    int runs = r->scoreboard.teams[0].runs + r->scoreboard.teams[1].runs, honors = 0;
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) honors += r->referee.batting_players[i].run_of_honor_scored != 0;
+    int runs = game_record_current_runs(&r->record, &r->scoreboard, 0) +
+               game_record_current_runs(&r->record, &r->scoreboard, 1),
+        honors = 0;
+    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++)
+        honors += r->referee.batting_players[i].run_of_honor_scored != 0;
     int foul = r->referee.foul_state == FOUL_STATE_DETECTED;
     int pair = r->referee.next_pair_state == HR_PAIR_STATE_DETECTED;
     if (cov.started) {
@@ -140,7 +149,10 @@ static unsigned int xr(Fuzzer* f)
     f->rng ^= f->rng << 5;
     return f->rng;
 }
-static int rnd(Fuzzer* f, int n) { return (int)(xr(f) % (unsigned)n); }
+static int rnd(Fuzzer* f, int n)
+{
+    return (int)(xr(f) % (unsigned)n);
+}
 
 #define MAXQ 400
 typedef struct {
@@ -150,7 +162,8 @@ typedef struct {
 
 static void q_hold(Queue* q, int mask, int frames)
 {
-    for (int i = 0; i < frames && q->n < MAXQ; i++) q->mask[q->n++] = mask;
+    for (int i = 0; i < frames && q->n < MAXQ; i++)
+        q->mask[q->n++] = mask;
 }
 
 static const int ARROWS[4] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT};
@@ -163,8 +176,8 @@ static int situation(const StateInfo* st, int pad)
     int batting = get_batting_team_index(sb);
     int catching = (batting + 1) % 2;
     int p = m->fielding_posts.baseman[0];
-    if ((int)sb->teams[catching].control == pad && p != -1 && m->ball.holder == p && m->catching.controlled_fielder == p &&
-        m->players[p].fielding.near_home)
+    if ((int)sb->teams[catching].control == pad && p != -1 && m->ball.holder == p &&
+        m->catching.controlled_fielder == p && m->players[p].fielding.near_home)
         return 1;
     if ((int)sb->teams[batting].control == pad && batter_stands_ready(&m->at_bat)) return 2;
     if ((int)sb->teams[catching].control == pad && m->catching.controlled_fielder != -1) {
@@ -205,8 +218,12 @@ static void plan_gesture(Fuzzer* f, Queue* q, int sit)
         }
     }
     switch (pick) {
-    case 0: q_hold(q, 0, 1 + rnd(f, 60)); break; // idle
-    case 1: q_hold(q, k2, 1 + rnd(f, 3)); break; // tap
+    case 0:
+        q_hold(q, 0, 1 + rnd(f, 60));
+        break; // idle
+    case 1:
+        q_hold(q, k2, 1 + rnd(f, 3));
+        break; // tap
     case 2: // the pitch / swing dance: tap, wait, tap, wait, tap
     case 3:
         q_hold(q, k2, 1 + rnd(f, 2));
@@ -215,8 +232,12 @@ static void plan_gesture(Fuzzer* f, Queue* q, int sit)
         q_hold(q, 0, rnd(f, 90));
         q_hold(q, k2, 1 + rnd(f, 2));
         break;
-    case 4: q_hold(q, k2, 1 + rnd(f, 80)); break; // long hold
-    case 5: q_hold(q, k2 | a, 1 + rnd(f, 70)); break; // throw gesture
+    case 4:
+        q_hold(q, k2, 1 + rnd(f, 80));
+        break; // long hold
+    case 5:
+        q_hold(q, k2 | a, 1 + rnd(f, 70));
+        break; // throw gesture
     case 6: // Enter first, then an arrow joins
         q_hold(q, k2, 1 + rnd(f, 6));
         q_hold(q, k2 | a, 1 + rnd(f, 60));
@@ -228,21 +249,29 @@ static void plan_gesture(Fuzzer* f, Queue* q, int sit)
         q_hold(q, 0, rnd(f, 6));
         q_hold(q, k2, 1 + rnd(f, 3));
         break;
-    case 8: q_hold(q, a | (rnd(f, 3) == 0 ? 1 << ARROWS[rnd(f, 4)] : 0), 1 + rnd(f, 90)); break; // move
+    case 8:
+        q_hold(q, a | (rnd(f, 3) == 0 ? 1 << ARROWS[rnd(f, 4)] : 0), 1 + rnd(f, 90));
+        break; // move
     case 9: // double tap an arrow (run now)
         q_hold(q, a, 1 + rnd(f, 3));
         q_hold(q, 0, 1 + rnd(f, 8));
         q_hold(q, a, 1 + rnd(f, 3));
         break;
-    case 10: q_hold(q, k1, 1 + rnd(f, 3)); break; // withdraw / change batter / refuse walk
-    case 11: q_hold(q, 1 << (rnd(f, 2) ? KEY_PLUS : KEY_MINUS), 1 + rnd(f, 40)); break; // aim
+    case 10:
+        q_hold(q, k1, 1 + rnd(f, 3));
+        break; // withdraw / change batter / refuse walk
+    case 11:
+        q_hold(q, 1 << (rnd(f, 2) ? KEY_PLUS : KEY_MINUS), 1 + rnd(f, 40));
+        break; // aim
     case 12: // pitch power then abandon the aim (valesyöttö)
         q_hold(q, k2, 1);
         q_hold(q, 0, 1 + rnd(f, 60));
         q_hold(q, k2, 1);
         q_hold(q, 0, 150);
         break;
-    default: q_hold(q, 0, 1 + rnd(f, 20)); break;
+    default:
+        q_hold(q, 0, 1 + rnd(f, 20));
+        break;
     }
 }
 
@@ -250,12 +279,16 @@ typedef enum { MODE_NORMAL, MODE_SUPER, MODE_CONTEST } Mode;
 
 static void make_setup(GameSetup* setup, Mode mode, TeamControlMode c1, TeamControlMode c2)
 {
-    if (mode == MODE_SUPER) fixture_create_super_inning(setup, 0, 1, c1, c2);
-    else if (mode == MODE_CONTEST) fixture_create_homerun_contest(setup, 0, 1, c1, c2);
-    else sim_make_normal_setup(setup, 0, 1, c1, c2);
+    if (mode == MODE_SUPER)
+        fixture_create_super_inning(setup, 0, 1, c1, c2);
+    else if (mode == MODE_CONTEST)
+        fixture_create_homerun_contest(setup, 0, 1, c1, c2);
+    else
+        sim_make_normal_setup(setup, 0, 1, c1, c2);
 }
 
-static int run_scripted(Mode mode, TeamControlMode c1, TeamControlMode c2, unsigned int seed, unsigned int fuzzSeed, long cap)
+static int
+run_scripted(Mode mode, TeamControlMode c1, TeamControlMode c2, unsigned int seed, unsigned int fuzzSeed, long cap)
 {
     GameSetup setup;
     make_setup(&setup, mode, c1, c2);
@@ -273,8 +306,10 @@ static int run_scripted(Mode mode, TeamControlMode c1, TeamControlMode c2, unsig
             int mask = q[pad].mask[q[pad].at++];
             for (int k = 0; k < KEY_COUNT; k++) {
                 if (k == KEY_HOME) continue;
-                if (mask & (1 << k)) scripted_hold(g, pad, k);
-                else scripted_release(g, pad, k);
+                if (mask & (1 << k))
+                    scripted_hold(g, pad, k);
+                else
+                    scripted_release(g, pad, k);
             }
         }
         if (!scripted_tick(g)) break;
@@ -308,10 +343,12 @@ static int run_sim(Mode mode, unsigned int seed, long cap)
 int main(int argc, char** argv)
 {
     if (argc < 3) {
-        fprintf(stderr, "usage: golden OUTDIR RUN [dumpFrom dumpTo]\n"
-                        "  RUN: sim0-5, catch0-11, bat0-11, h2h0-11   (normal game)\n"
-                        "       supsim0-5, suph2h0-5                  (super inning)\n"
-                        "       hrsim0-5, hrh2h0-5                    (home-run contest)\n");
+        fprintf(
+            stderr, "usage: golden OUTDIR RUN [dumpFrom dumpTo]\n"
+                    "  RUN: sim0-5, catch0-11, bat0-11, h2h0-11   (normal game)\n"
+                    "       supsim0-5, suph2h0-5                  (super inning)\n"
+                    "       hrsim0-5, hrh2h0-5                    (home-run contest)\n"
+        );
         return 2;
     }
     const char* dir = argv[1];
@@ -330,28 +367,39 @@ int main(int argc, char** argv)
     int rc = 1;
     // sscanf matches each literal prefix whole, so "supsim3" is never read as "sim3": one prefix, one family.
     if (sscanf(run, "sim%u", &n) == 1) {
-        static const unsigned int seeds[] = {0x1234ABCDu, 0x0000AAAAu, 0xBBBB0000u, 0x5EED0001u, 0x5EED0002u, 0x5EED0003u};
+        static const unsigned int seeds[] = {0x1234ABCDu, 0x0000AAAAu, 0xBBBB0000u,
+                                             0x5EED0001u, 0x5EED0002u, 0x5EED0003u};
         rc = run_sim(MODE_NORMAL, seeds[n % 6], 60000);
     } else if (sscanf(run, "catch%u", &n) == 1) {
         rc = run_scripted(MODE_NORMAL, CONTROL_AI, CONTROL_PLAYER_1, 0xC0000000u + n, 0xF0000000u + n * 7919u, 40000);
     } else if (sscanf(run, "bat%u", &n) == 1) {
         rc = run_scripted(MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_AI, 0xB0000000u + n, 0xE0000000u + n * 7919u, 40000);
     } else if (sscanf(run, "h2h%u", &n) == 1) {
-        rc = run_scripted(MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0xD0000000u + n, 0xD1000000u + n * 7919u, 40000);
+        rc = run_scripted(
+            MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0xD0000000u + n, 0xD1000000u + n * 7919u, 40000
+        );
     } else if (sscanf(run, "supsim%u", &n) == 1) {
         rc = run_sim(MODE_SUPER, 0x50500000u + n, 60000);
     } else if (sscanf(run, "suph2h%u", &n) == 1) {
-        rc = run_scripted(MODE_SUPER, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0x50510000u + n, 0x50520000u + n * 7919u, 40000);
+        rc = run_scripted(
+            MODE_SUPER, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0x50510000u + n, 0x50520000u + n * 7919u, 40000
+        );
     } else if (sscanf(run, "hrsim%u", &n) == 1) {
         rc = run_sim(MODE_CONTEST, 0x48520000u + n, 60000);
     } else if (sscanf(run, "hrh2h%u", &n) == 1) {
-        rc = run_scripted(MODE_CONTEST, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0x48530000u + n, 0x48540000u + n * 7919u, 40000);
+        rc = run_scripted(
+            MODE_CONTEST, CONTROL_PLAYER_1, CONTROL_PLAYER_2, 0x48530000u + n, 0x48540000u + n * 7919u, 40000
+        );
     }
-    fprintf(out, "# coverage frames=%ld windups=%ld pitches=%ld fakes=%ld throws=%ld hits=%ld\n", cov.frames,
-            cov.windups, cov.pitches, cov.fakes, cov.throws, cov.hits);
+    fprintf(
+        out, "# coverage frames=%ld windups=%ld pitches=%ld fakes=%ld throws=%ld hits=%ld\n", cov.frames, cov.windups,
+        cov.pitches, cov.fakes, cov.throws, cov.hits
+    );
     fprintf(out, "# walks offers=%ld midWindup=%ld\n", cov.walkOffers, cov.walkOffersMidWindup);
-    fprintf(out, "# flow halfInnings=%ld runs=%ld honors=%ld fouls=%ld pairEnds=%ld foulDuringPairEnd=%ld\n",
-            cov.halfInnings, cov.runs, cov.honors, cov.fouls, cov.pairEnds, cov.foulDuringPairEnd);
+    fprintf(
+        out, "# flow halfInnings=%ld runs=%ld honors=%ld fouls=%ld pairEnds=%ld foulDuringPairEnd=%ld\n",
+        cov.halfInnings, cov.runs, cov.honors, cov.fouls, cov.pairEnds, cov.foulDuringPairEnd
+    );
     int write_failed = ferror(out);
     if (fclose(out) != 0 || write_failed) {
         fprintf(stderr, "golden: could not write complete trace %s\n", path);

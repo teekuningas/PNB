@@ -21,6 +21,7 @@
 #include "raw_input.h"
 #include "scenario_builder.h"
 #include "season.h"
+#include "season_ceremony_menu.h"
 #include "season_menu.h"
 #include "season_entry_menu.h"
 #include "season_pick_menu.h"
@@ -731,13 +732,30 @@ int test_season_champions_are_enshrined_once_and_shown(void)
 
     SeasonScheduledSlot slot;
     ASSERT_EQ(1, season_find_user_match_today(season, &slot), "the user's final");
-    SeasonMatchResult won = {.p0_runs = {3, 1}, .p1_runs = {2, 0}, .winner = 0};
-    season_record_match(season, &slot, &won, NULL);
+    GameRecord report = {0};
+    test_record_completed_score(&report, 0, 3, 1);
+    test_record_completed_score(&report, 1, 2, 0);
+    season_record_match(season, &slot, 0, &report);
     season_finish_day(season, &slot, &seed);
     ASSERT_EQ(1, season_is_finished(season), "the final is won");
     open_season_ceremony(&sm, season);
     open_season_ceremony(&sm, season);
     ASSERT_EQ(SEASON_SCREEN_CEREMONY, (int)sm.screen, "the ceremony opens");
+    KeyStates idle = {0};
+    SeasonMatch* deciding = &season->series[SEASON_SERIES_FINAL].games[0];
+    for (int winner = 0; winner < 2; winner++) {
+        deciding->winner = winner;
+        enter_season_ceremony(&sm.ceremony);
+        update_season_ceremony(&sm.ceremony, season, &idle, NULL);
+        ASSERT_EQ(APPLAUSE_CHEER, sm.ceremony.crowd.applause.kind, "the stands begin cheering");
+        ASSERT_EQ(winner == 0 ? 1 : -1, sm.ceremony.crowd.applause.side, "only the winning side leads the cheer");
+        sm.ceremony.celebration_start_tick = 30;
+        sm.ceremony.crowd.applause.ticks = 30;
+        update_season_ceremony(&sm.ceremony, season, &idle, NULL);
+        ASSERT_EQ(31, sm.ceremony.crowd.applause.ticks, "the live cheer keeps its envelope");
+        ASSERT_EQ(2, sm.ceremony.ticks, "the camera reel still starts from the beginning");
+    }
+    deciding->winner = 0;
 
     // The front door's last button is Mestarit, and it shows the one season, once.
     Season* none_under_way = NULL;
@@ -771,6 +789,18 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     open_season_ceremony(&sm, season);
     HallOfFame after;
     ASSERT_EQ(-1, hall_of_fame_load(&after, hall_path), "the unreadable Hall is still there, untouched");
+    broken = fopen(hall_path, "w");
+    ASSERT_NOT_NULL(broken, "a Hall from a newer release can be placed here");
+    const char* future = "<hall_of_fame version=\"2\" />\n";
+    fputs(future, broken);
+    fclose(broken);
+    open_season_ceremony(&sm, season);
+    broken = fopen(hall_path, "r");
+    ASSERT_NOT_NULL(broken, "the newer Hall was not removed");
+    char content[64];
+    const int preserved = fgets(content, sizeof(content), broken) != NULL && strcmp(future, content) == 0;
+    fclose(broken);
+    ASSERT(preserved, "a newer Hall is never overwritten by the ceremony");
 
     remove(hall_path);
     season_destroy(season);
@@ -851,7 +881,7 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     Season* existing = *season;
     sm.screen = SEASON_SCREEN_LOAD;
     sm.slots.focus = 4;
-    sm.slots.info[4].exists = 0;
+    sm.slots.info[4].status = SEASON_LOAD_MISSING;
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_LOAD, (int)sm.screen, "an empty slot cannot be loaded");
     ASSERT(*season == existing, "and the season under way is kept");
@@ -865,7 +895,7 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     init_season_menu(&sm, *season);
     sm.screen = SEASON_SCREEN_LOAD;
     sm.slots.focus = 0;
-    sm.slots.info[0].exists = 1;
+    sm.slots.info[0].status = SEASON_LOAD_OK;
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
     ASSERT_NOT_NULL(*season, "loading the slot restores the season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "and opens its Hub");
@@ -1412,7 +1442,7 @@ static UiRect clubs_opening(const void* s)
 
 static void open_period_summary(void* s, ProbeWorld* w)
 {
-    enter_period_summary(s, MATCH_FLOW_BETWEEN_PERIODS, &w->ctx->state->rules->scoreboard);
+    enter_period_summary(s, MATCH_FLOW_BETWEEN_PERIODS, w->ctx->state->rules);
 }
 static ScreenResult step_period_summary(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {

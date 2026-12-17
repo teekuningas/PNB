@@ -362,7 +362,8 @@ void return_play_begin_if_needed(
     int winner = -1;
 
     if (rules->referee.end_of_inning_state == END_INNING_STATE_DETECTED) {
-        PeriodTransitionType transition = referee_predict_period_transition(&rules->scoreboard, &winner);
+        PeriodTransitionType transition =
+            referee_predict_period_transition(&rules->scoreboard, &rules->record, &winner);
         if (transition == PERIOD_TRANSITION_NONE) {
             kind = RETURN_SIDE_CHANGE;
             hold_ticks = RETURN_SIDE_CHANGE_HOLD_TICKS;

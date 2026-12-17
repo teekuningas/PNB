@@ -72,8 +72,7 @@ int test_contest_first_strike_foul_resumes_same_pair(void)
         ASSERT_EQ(HR_PAIR_STATE_NONE, (int)ref->next_pair_state, "1st-strike foul must never start pair-end");
         ASSERT_EQ(0, ctx->state->rules->homerun_contest.pair_index, "pair_index must stay on Pair 0");
         ASSERT_EQ(
-            0, ctx->state->rules->scoreboard.teams[0].runs + ctx->state->rules->scoreboard.teams[1].runs,
-            "1st-strike foul must not award any run"
+            0, scenario_phase_runs(ctx, 0) + scenario_phase_runs(ctx, 1), "1st-strike foul must not award any run"
         );
 
         if (ref->foul_state == FOUL_STATE_DETECTED) {
@@ -149,8 +148,7 @@ int test_contest_third_strike_foul_advances_pair_cleanly(void)
         );
         ASSERT_EQ(FOUL_STATE_NONE, (int)ref->foul_state, "3rd-strike foul in contest must be subsumed immediately");
         ASSERT_EQ(
-            0, ctx->state->rules->scoreboard.teams[0].runs + ctx->state->rules->scoreboard.teams[1].runs,
-            "3rd-strike foul must never award a run"
+            0, scenario_phase_runs(ctx, 0) + scenario_phase_runs(ctx, 1), "3rd-strike foul must never award a run"
         );
 
         if (ref->batting_players[1].status == PLAYER_STATUS_OUT) {

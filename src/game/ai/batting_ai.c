@@ -1,6 +1,7 @@
 #include <math.h>
 #include "field.h"
 #include "rules_state.h"
+#include "game_record.h"
 #include "intents.h"
 #include "world.h"
 #include "ai/ai_memory.h"
@@ -256,8 +257,9 @@ void update_batting_ai(
         const int batting_team = get_batting_team_index(sb);
         const int catching_team = (batting_team + 1) % 2;
         const int accept = should_accept_free_walk(
-            sb->period, sb->inning, rules->homerun_contest.pair_index, sb->pair_count, sb->teams[batting_team].runs,
-            sb->teams[catching_team].runs
+            sb->period, sb->inning, rules->homerun_contest.pair_index, sb->pair_count,
+            game_record_current_runs(&rules->record, sb, batting_team),
+            game_record_current_runs(&rules->record, sb, catching_team)
         );
         intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = accept}});
     }

@@ -1,12 +1,18 @@
 #include "season.h"
+#include "game_record.h"
 
 #include <math.h>
+#include <errno.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "fill_player_data.h"
 #include "rng.h"
 #include "tiny_xml.h"
+#include "version.h"
+
+enum { SEASON_SAVE_SCHEMA = 2 };
 
 static float season_team_win_probability(const TeamData* team_a, const TeamData* team_b);
 
@@ -334,7 +340,7 @@ int season_is_finished(const Season* season)
     return (season != NULL && season->phase == SEASON_PHASE_FINISHED) ? 1 : 0;
 }
 
-static void compute_periods_won(const SeasonMatchResult* r, int out_periods[2])
+void season_result_periods_won(const SeasonMatchResult* r, int out_periods[2])
 {
     int p0 = 0;
     int p1 = 0;
@@ -359,6 +365,24 @@ static void compute_periods_won(const SeasonMatchResult* r, int out_periods[2])
     out_periods[1] = p1;
 }
 
+static SeasonDecidedIn record_decision(const GameRecord* record)
+{
+    const int last = record->phase_count > 0 ? record->phases[record->phase_count - 1].period : 0;
+    return last >= 4 ? SEASON_DECIDED_CONTEST : last == 2 ? SEASON_DECIDED_SUPER : SEASON_DECIDED_REGULATION;
+}
+
+SeasonMatchResult season_match_result(const SeasonMatch* match)
+{
+    SeasonMatchResult result = {.winner = match->winner, .decided_in = record_decision(&match->record)};
+    for (int side = 0; side < 2; side++) {
+        result.p0_runs[side] = game_record_completed_runs(&match->record, 0, side);
+        result.p1_runs[side] = game_record_completed_runs(&match->record, 1, side);
+        result.super_runs[side] = game_record_completed_runs(&match->record, 2, side);
+        result.contest_runs[side] = game_record_completed_runs(&match->record, 3, side);
+    }
+    return result;
+}
+
 static int head_to_head_points_diff(const Season* season, int club_a, int club_b)
 {
     if (!season || !season->regular_matches) return 0;
@@ -369,7 +393,7 @@ static int head_to_head_points_diff(const Season* season, int club_a, int club_b
         const SeasonMatch* m = &season->regular_matches[i];
         if (!m->played) continue;
         if ((m->club_a == club_a && m->club_b == club_b) || (m->club_a == club_b && m->club_b == club_a)) {
-            int is_reg = (m->decided_in == SEASON_DECIDED_REGULATION);
+            int is_reg = (record_decision(&m->record) == SEASON_DECIDED_REGULATION);
             int win_pts = is_reg ? 3 : 2;
             int lose_pts = is_reg ? 0 : 1;
             int winner_club = (m->winner == 0) ? m->club_a : m->club_b;
@@ -421,30 +445,31 @@ void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
             SeasonStandingRow* rb = &out_rows[m->club_b];
             ra->played++;
             rb->played++;
+            const SeasonMatchResult scores = season_match_result(m);
 
             // Regulation runs (periods 1 & 2)
-            ra->runs_for += m->p0_runs[0] + m->p1_runs[0];
-            ra->runs_against += m->p0_runs[1] + m->p1_runs[1];
-            rb->runs_for += m->p0_runs[1] + m->p1_runs[1];
-            rb->runs_against += m->p0_runs[0] + m->p1_runs[0];
+            ra->runs_for += scores.p0_runs[0] + scores.p1_runs[0];
+            ra->runs_against += scores.p0_runs[1] + scores.p1_runs[1];
+            rb->runs_for += scores.p0_runs[1] + scores.p1_runs[1];
+            rb->runs_against += scores.p0_runs[0] + scores.p1_runs[0];
 
             // Regulation periods won/lost
-            if (m->p0_runs[0] > m->p0_runs[1]) {
+            if (scores.p0_runs[0] > scores.p0_runs[1]) {
                 ra->periods_for++;
                 rb->periods_against++;
-            } else if (m->p0_runs[1] > m->p0_runs[0]) {
+            } else if (scores.p0_runs[1] > scores.p0_runs[0]) {
                 rb->periods_for++;
                 ra->periods_against++;
             }
-            if (m->p1_runs[0] > m->p1_runs[1]) {
+            if (scores.p1_runs[0] > scores.p1_runs[1]) {
                 ra->periods_for++;
                 rb->periods_against++;
-            } else if (m->p1_runs[1] > m->p1_runs[0]) {
+            } else if (scores.p1_runs[1] > scores.p1_runs[0]) {
                 rb->periods_for++;
                 ra->periods_against++;
             }
 
-            int is_reg = (m->decided_in == SEASON_DECIDED_REGULATION);
+            int is_reg = (scores.decided_in == SEASON_DECIDED_REGULATION);
             SeasonStandingRow* win_row = (m->winner == 0) ? ra : rb;
             SeasonStandingRow* lose_row = (m->winner == 0) ? rb : ra;
             win_row->wins++;
@@ -683,26 +708,18 @@ static void advance_playoffs_if_stage_done(Season* season)
     }
 }
 
-void season_record_match(
-    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result, const GameRecord* record
-)
+void season_record_match(Season* season, const SeasonScheduledSlot* slot, int winner, const GameRecord* record)
 {
-    if (!season || !slot || !result) return;
+    if (!season || !slot || !record || record->phase_count == 0 || (winner != 0 && winner != 1)) {
+        fprintf(stderr, "Cannot record a Season match without a finished match report and winner.\n");
+        return;
+    }
 
     SeasonMatch recorded;
     init_empty_match(&recorded, slot->club_a, slot->club_b);
     recorded.played = 1;
-    recorded.p0_runs[0] = result->p0_runs[0];
-    recorded.p0_runs[1] = result->p0_runs[1];
-    recorded.p1_runs[0] = result->p1_runs[0];
-    recorded.p1_runs[1] = result->p1_runs[1];
-    recorded.super_runs[0] = result->super_runs[0];
-    recorded.super_runs[1] = result->super_runs[1];
-    recorded.contest_runs[0] = result->contest_runs[0];
-    recorded.contest_runs[1] = result->contest_runs[1];
-    recorded.winner = (result->winner == 1) ? 1 : 0;
-    recorded.decided_in = result->decided_in;
-    compute_periods_won(result, recorded.periods_won);
+    recorded.winner = winner;
+    recorded.record = *record;
 
     if (!slot->is_playoff) {
         int total = season->num_regular_rounds * season->games_per_round;
@@ -788,6 +805,44 @@ static int pick_weighted_player(const TeamData* club, int for_power, unsigned in
     return 0;
 }
 
+static void
+open_sampled_phase(GameRecord* record, Scoreboard* scoreboard, int halves, const int runs[2], unsigned int* rng_seed)
+{
+    game_record_open_phase(record, scoreboard);
+    RecordPhase* phase = &record->phases[record->phase_count - 1];
+    for (int side = 0; side < 2; side++) {
+        const int offset = (side != phase->first_batting_side);
+        for (int run = 0; run < runs[side]; run++) {
+            const int half = offset + 2 * seeded_rand(rng_seed, halves / 2);
+            phase->runs[half]++;
+        }
+    }
+    scoreboard->inning += halves - 1;
+    game_record_close_half_inning(record, scoreboard);
+    game_record_finish_phase(record, scoreboard);
+    scoreboard->inning++;
+}
+
+static void
+sample_line_score(const Season* season, const SeasonMatchResult* result, unsigned int rng_seed, GameRecord* record)
+{
+    const int halves = season->config.innings_per_period * 2;
+    Scoreboard scoreboard = {.half_innings_in_period = halves, .plays_first = seeded_rand(&rng_seed, 2)};
+    for (int side = 0; side < 2; side++)
+        for (int slot = 0; slot < ROSTER_SIZE; slot++)
+            scoreboard.teams[side].batter_order[slot] = slot;
+
+    open_sampled_phase(record, &scoreboard, halves, result->p0_runs, &rng_seed);
+    scoreboard.period = 1;
+    open_sampled_phase(record, &scoreboard, halves, result->p1_runs, &rng_seed);
+    if (result->decided_in == SEASON_DECIDED_REGULATION) return;
+    scoreboard.period = 2;
+    open_sampled_phase(record, &scoreboard, 2, result->super_runs, &rng_seed);
+    if (result->decided_in == SEASON_DECIDED_SUPER) return;
+    scoreboard.period = 4;
+    open_sampled_phase(record, &scoreboard, 2, result->contest_runs, &rng_seed);
+}
+
 static void simulate_ai_match(
     const Season* season, int club_a, int club_b, unsigned int* rng_seed, SeasonMatchResult* out_res,
     GameRecord* out_record
@@ -851,8 +906,10 @@ static void simulate_ai_match(
         }
     }
 
-    // A simulated game's record holds its players' lines alone: each non-contest run is a kunnari (K and T to its
-    // batter) or a run another batter batted in (L to him, T to the runner).
+    // Sample the half-innings without changing the Season's stream for results or player lines.
+    sample_line_score(season, out_res, *rng_seed, out_record);
+    // Each non-contest run is a kunnari (K and T to its batter) or a run another batter batted in (L to him, T to the
+    // runner).
     const TeamData* pair[2] = {ta, tb};
     int total_runs[2] = {
         out_res->p0_runs[0] + out_res->p1_runs[0] + out_res->super_runs[0],
@@ -891,7 +948,7 @@ void season_finish_day(Season* season, const SeasonScheduledSlot* played_today, 
         SeasonMatchResult res;
         GameRecord record;
         simulate_ai_match(season, slots[i].club_a, slots[i].club_b, &local_seed, &res, &record);
-        season_record_match(season, &slots[i], &res, &record);
+        season_record_match(season, &slots[i], res.winner, &record);
     }
 
     if (season->phase == SEASON_PHASE_REGULAR) {
@@ -924,37 +981,6 @@ int season_match_crowns_champions(const Season* season, const SeasonScheduledSlo
     if (winner_club == final->club_a) return final->wins_a + 1 >= final->wins_needed;
     if (winner_club == final->club_b) return final->wins_b + 1 >= final->wins_needed;
     return 0;
-}
-
-SeasonMatchResult season_result_from_conclusion(const GameConclusion* conclusion, int swap_sides)
-{
-    SeasonMatchResult res;
-    memset(&res, 0, sizeof(res));
-    if (!conclusion) return res;
-
-    int s0 = swap_sides ? 1 : 0;
-    int s1 = swap_sides ? 0 : 1;
-
-    res.p0_runs[0] = conclusion->period0_runs[s0];
-    res.p0_runs[1] = conclusion->period0_runs[s1];
-    res.p1_runs[0] = conclusion->period1_runs[s0];
-    res.p1_runs[1] = conclusion->period1_runs[s1];
-    res.super_runs[0] = conclusion->period2_runs[s0];
-    res.super_runs[1] = conclusion->period2_runs[s1];
-    res.contest_runs[0] = conclusion->period3_runs[s0];
-    res.contest_runs[1] = conclusion->period3_runs[s1];
-
-    int w = (conclusion->winner == 1) ? 1 : 0;
-    res.winner = swap_sides ? (1 - w) : w;
-
-    if (conclusion->final_period >= 4) {
-        res.decided_in = SEASON_DECIDED_CONTEST;
-    } else if (conclusion->final_period >= 2) {
-        res.decided_in = SEASON_DECIDED_SUPER;
-    } else {
-        res.decided_in = SEASON_DECIDED_REGULATION;
-    }
-    return res;
 }
 
 static int collect_leaderboard(const Season* season, int by_runners, SeasonLeaderboardEntry* out, int max_out)
@@ -1052,17 +1078,121 @@ int season_best_player(const Season* season, int club)
 // Self-contained XML Persistence
 // =============================================================================
 
+static void write_record_numbers(FILE* fp, const char* name, const int* values, int count)
+{
+    fprintf(fp, " %s=\"", name);
+    for (int i = 0; i < count; i++)
+        fprintf(fp, "%s%d", i ? " " : "", values[i]);
+    fputc('"', fp);
+}
+
+static int parse_record_numbers(const XmlNode* node, const char* name, int* values, int count)
+{
+    const char* text = xml_attr(node, name);
+    if (text == NULL) return -1;
+    for (int i = 0; i < count; i++) {
+        char* end;
+        errno = 0;
+        const long value = strtol(text, &end, 10);
+        if (end == text || errno == ERANGE || value < 0 || value > INT_MAX || *end != (i + 1 == count ? '\0' : ' ')) {
+            return -1;
+        }
+        values[i] = (int)value;
+        text = end + 1;
+    }
+    return 0;
+}
+
 static void write_match_xml(FILE* fp, const char* tag, int index, const SeasonMatch* m, int indent)
 {
-    for (int i = 0; i < indent; i++)
-        fputc(' ', fp);
     fprintf(
-        fp,
-        "<%s idx=\"%d\" a=\"%d\" b=\"%d\" played=\"%d\" p0a=\"%d\" p0b=\"%d\" p1a=\"%d\" p1b=\"%d\" "
-        "sa=\"%d\" sb=\"%d\" ca=\"%d\" cb=\"%d\" w=\"%d\" dec=\"%d\" />\n",
-        tag, index, m->club_a, m->club_b, m->played, m->p0_runs[0], m->p0_runs[1], m->p1_runs[0], m->p1_runs[1],
-        m->super_runs[0], m->super_runs[1], m->contest_runs[0], m->contest_runs[1], m->winner, (int)m->decided_in
+        fp, "%*s<%s idx=\"%d\" a=\"%d\" b=\"%d\" played=\"%d\" w=\"%d\"", indent, "", tag, index, m->club_a, m->club_b,
+        m->played, m->winner
     );
+    if (!m->played) {
+        fprintf(fp, " />\n");
+        return;
+    }
+    const GameRecord* record = &m->record;
+    fprintf(fp, " tied_runs=\"%d\">\n", record->earlier_tied_contest_runs);
+    for (int i = 0; i < record->phase_count; i++) {
+        const RecordPhase* phase = &record->phases[i];
+        fprintf(
+            fp, "%*s<phase period=\"%d\" first=\"%d\" side=\"%d\" halves=\"%d\"", indent + 2, "", phase->period,
+            phase->first_inning, phase->first_batting_side, phase->half_innings
+        );
+        write_record_numbers(fp, "home", phase->batting_order[0], ROSTER_SIZE);
+        write_record_numbers(fp, "away", phase->batting_order[1], ROSTER_SIZE);
+        write_record_numbers(fp, "runs", phase->runs, phase->half_innings);
+        fprintf(fp, " />\n");
+    }
+    for (int side = 0; side < 2; side++) {
+        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+            const PlayerLine* line = &record->lines[side][slot];
+            if (line->kunnarit == 0 && line->lyodyt == 0 && line->tuodut == 0) continue;
+            fprintf(
+                fp, "%*s<line side=\"%d\" slot=\"%d\" k=\"%d\" l=\"%d\" t=\"%d\" />\n", indent + 2, "", side, slot,
+                line->kunnarit, line->lyodyt, line->tuodut
+            );
+        }
+    }
+    fprintf(fp, "%*s</%s>\n", indent, "", tag);
+}
+
+// Leave room for every saved fixture's three player-line categories in a Season leaderboard total.
+#define MAX_SAVED_ROUNDS (2 * SEASON_MAX_CLUBS)
+#define MAX_SAVED_MATCH_VALUE                                                                                          \
+    (INT_MAX / (3 * (MAX_SAVED_ROUNDS * SEASON_MAX_DAY_MATCHES + SEASON_MAX_PLAYOFF_SERIES * SEASON_MAX_SERIES_GAMES)))
+
+static int parse_match_record(const XmlNode* node, GameRecord* record)
+{
+    record->earlier_tied_contest_runs = xml_attr_int(node, "tied_runs", -1);
+    if (record->earlier_tied_contest_runs < 0) return -1;
+    long long total_runs = record->earlier_tied_contest_runs;
+    int last_period = -1;
+    for (const XmlNode* pn = xml_find_child(node, "phase"); pn != NULL; pn = xml_next_sibling(pn, "phase")) {
+        if (record->phase_count == GAME_RECORD_MAX_PHASES) return -1;
+        RecordPhase* phase = &record->phases[record->phase_count++];
+        phase->period = xml_attr_int(pn, "period", -1);
+        phase->first_inning = xml_attr_int(pn, "first", -1);
+        phase->first_batting_side = xml_attr_int(pn, "side", -1);
+        phase->half_innings = xml_attr_int(pn, "halves", -1);
+        if (phase->period <= last_period || phase->period == 3 || phase->first_inning < 0 ||
+            phase->first_batting_side < 0 || phase->first_batting_side > 1 || phase->half_innings < 1 ||
+            phase->half_innings > (phase->period < 2 ? GAME_RECORD_MAX_HALF_INNINGS : 2))
+            return -1;
+        last_period = phase->period;
+        phase->complete = 1;
+        if (parse_record_numbers(pn, "home", phase->batting_order[0], ROSTER_SIZE) != 0 ||
+            parse_record_numbers(pn, "away", phase->batting_order[1], ROSTER_SIZE) != 0 ||
+            parse_record_numbers(pn, "runs", phase->runs, phase->half_innings) != 0)
+            return -1;
+        for (int half = 0; half < phase->half_innings; half++)
+            total_runs += phase->runs[half];
+        if (total_runs > MAX_SAVED_MATCH_VALUE) return -1;
+        for (int side = 0; side < 2; side++) {
+            unsigned int seen = 0;
+            for (int i = 0; i < ROSTER_SIZE; i++) {
+                const int slot = phase->batting_order[side][i];
+                if (slot >= ROSTER_SIZE || (seen & (1u << slot))) return -1;
+                seen |= 1u << slot;
+            }
+        }
+    }
+    unsigned int seen[2] = {0, 0};
+    for (const XmlNode* ln = xml_find_child(node, "line"); ln != NULL; ln = xml_next_sibling(ln, "line")) {
+        const int side = xml_attr_int(ln, "side", -1), slot = xml_attr_int(ln, "slot", -1);
+        if (side < 0 || side > 1 || slot < 0 || slot >= ROSTER_SIZE || (seen[side] & (1u << slot))) return -1;
+        seen[side] |= 1u << slot;
+        PlayerLine* line = &record->lines[side][slot];
+        line->kunnarit = xml_attr_int(ln, "k", -1);
+        line->lyodyt = xml_attr_int(ln, "l", -1);
+        line->tuodut = xml_attr_int(ln, "t", -1);
+        if (line->kunnarit < 0 || line->kunnarit > MAX_SAVED_MATCH_VALUE || line->lyodyt < 0 ||
+            line->lyodyt > MAX_SAVED_MATCH_VALUE || line->tuodut < 0 || line->tuodut > MAX_SAVED_MATCH_VALUE)
+            return -1;
+    }
+    return record->phase_count > 0 ? 0 : -1;
 }
 
 static int parse_match_xml(const XmlNode* node, int num_clubs, SeasonMatch* out)
@@ -1071,42 +1201,27 @@ static int parse_match_xml(const XmlNode* node, int num_clubs, SeasonMatch* out)
     int b = xml_attr_int(node, "b", -1);
     int played = xml_attr_int(node, "played", 0);
     int w = xml_attr_int(node, "w", -1);
-    int dec = xml_attr_int(node, "dec", 0);
 
     if (a < -1 || a >= num_clubs || b < -1 || b >= num_clubs) return -1;
     if (played != 0 && played != 1) return -1;
     if (played && (a < 0 || b < 0 || a == b || (w != 0 && w != 1))) return -1;
-    if (dec < 0 || dec > (int)SEASON_DECIDED_CONTEST) return -1;
 
     init_empty_match(out, a, b);
     out->played = played;
-    out->p0_runs[0] = xml_attr_int(node, "p0a", 0);
-    out->p0_runs[1] = xml_attr_int(node, "p0b", 0);
-    out->p1_runs[0] = xml_attr_int(node, "p1a", 0);
-    out->p1_runs[1] = xml_attr_int(node, "p1b", 0);
-    out->super_runs[0] = xml_attr_int(node, "sa", 0);
-    out->super_runs[1] = xml_attr_int(node, "sb", 0);
-    out->contest_runs[0] = xml_attr_int(node, "ca", 0);
-    out->contest_runs[1] = xml_attr_int(node, "cb", 0);
     out->winner = w;
-    out->decided_in = (SeasonDecidedIn)dec;
-    if (played) {
-        SeasonMatchResult res = {
-            {out->p0_runs[0], out->p0_runs[1]},
-            {out->p1_runs[0], out->p1_runs[1]},
-            {out->super_runs[0], out->super_runs[1]},
-            {out->contest_runs[0], out->contest_runs[1]},
-            out->winner,
-            out->decided_in,
-        };
-        compute_periods_won(&res, out->periods_won);
-    }
-    return 0;
+    return played ? parse_match_record(node, &out->record) : 0;
 }
 
 int season_save(const Season* season, const char* filename)
 {
     if (!season || !filename || filename[0] == '\0') return -1;
+
+    const int total_reg = season->num_regular_rounds * season->games_per_round;
+    for (int i = 0; i < total_reg; i++)
+        if (season->regular_matches[i].played && season->regular_matches[i].record.phase_count == 0) return -1;
+    for (int i = 0; i < SEASON_MAX_PLAYOFF_SERIES; i++)
+        for (int j = 0; j < season->series[i].num_games; j++)
+            if (season->series[i].games[j].record.phase_count == 0) return -1;
 
     FILE* fp = fopen(filename, "w");
     if (!fp) return -1;
@@ -1114,14 +1229,16 @@ int season_save(const Season* season, const char* filename)
     fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     fprintf(
         fp,
-        "<season version=\"1\" id=\"%u\" has_regular=\"%d\" rounds_mult=\"%d\" playoff_teams=\"%d\" "
+        "<season version=\"%d\" game_version=\"%s\" id=\"%u\" has_regular=\"%d\" rounds_mult=\"%d\" "
+        "playoff_teams=\"%d\" "
         "wins_to_advance=\"%d\" innings=\"%d\" num_clubs=\"%d\" user_club=\"%d\" phase=\"%d\" current_round=\"%d\" "
         "num_regular_rounds=\"%d\" games_per_round=\"%d\" playoff_step=\"%d\" gold=\"%d\" silver=\"%d\" "
         "bronze=\"%d\">\n",
-        season->id, season->config.has_regular_season, season->config.rounds_multiplier, season->config.playoff_teams,
-        season->config.wins_to_advance, season->config.innings_per_period, season->num_clubs, season->user_club,
-        (int)season->phase, season->current_round, season->num_regular_rounds, season->games_per_round,
-        season->playoff_round_step, season->gold_club, season->silver_club, season->bronze_club
+        SEASON_SAVE_SCHEMA, PNB_VERSION, season->id, season->config.has_regular_season,
+        season->config.rounds_multiplier, season->config.playoff_teams, season->config.wins_to_advance,
+        season->config.innings_per_period, season->num_clubs, season->user_club, (int)season->phase,
+        season->current_round, season->num_regular_rounds, season->games_per_round, season->playoff_round_step,
+        season->gold_club, season->silver_club, season->bronze_club
     );
 
     // 1. Snapshotted clubs (rosters + procedural kits)
@@ -1136,7 +1253,6 @@ int season_save(const Season* season, const char* filename)
 
     // 2. Regular season schedule & results
     fprintf(fp, "  <regular_matches>\n");
-    int total_reg = season->num_regular_rounds * season->games_per_round;
     for (int i = 0; i < total_reg; i++) {
         write_match_xml(fp, "m", i, &season->regular_matches[i], 4);
     }
@@ -1165,20 +1281,6 @@ int season_save(const Season* season, const char* filename)
     }
     fprintf(fp, "  </playoffs>\n");
 
-    // 4. Player stats (sparse — only non-zero entries)
-    fprintf(fp, "  <player_stats>\n");
-    for (int c = 0; c < season->num_clubs; c++) {
-        for (int p = 0; p < SEASON_MAX_PLAYERS; p++) {
-            const SeasonPlayerStat* st = &season->stats[c][p];
-            if (st->matches == 0 && st->kunnarit == 0 && st->lyodyt == 0 && st->tuodut == 0) continue;
-            fprintf(
-                fp, "    <ps c=\"%d\" p=\"%d\" k=\"%d\" t=\"%d\" r=\"%d\" m=\"%d\" />\n", c, p, st->kunnarit,
-                st->lyodyt, st->tuodut, st->matches
-            );
-        }
-    }
-    fprintf(fp, "  </player_stats>\n");
-
     fprintf(fp, "</season>\n");
 
     int had_err = ferror(fp);
@@ -1186,34 +1288,26 @@ int season_save(const Season* season, const char* filename)
     return 0;
 }
 
-// An identity for a season saved before seasons had one: a hash of its clubs, its settings and its user's club.
-static unsigned int legacy_season_id(const Season* season)
+Season* season_load(const char* filename, SeasonLoadStatus* status)
 {
-    unsigned int h = 2166136261u;
-    for (int i = 0; i < season->num_clubs; i++) {
-        for (const char* p = season->clubs[i].name; p != NULL && *p != '\0'; p++) {
-            h = (h ^ (unsigned char)*p) * 16777619u;
-        }
-    }
-    const int settings[6] = {season->config.has_regular_season, season->config.rounds_multiplier,
-                             season->config.playoff_teams,      season->config.wins_to_advance,
-                             season->config.innings_per_period, season->user_club};
-    for (int i = 0; i < 6; i++) {
-        h = (h ^ (unsigned int)settings[i]) * 16777619u;
-    }
-    return h | 1u;
-}
-
-Season* season_load(const char* filename)
-{
+    if (status != NULL) *status = SEASON_LOAD_INVALID;
     if (!filename || filename[0] == '\0') return NULL;
     FILE* probe = fopen(filename, "rb");
-    if (!probe) return NULL;
+    if (!probe) {
+        if (status != NULL && errno == ENOENT) *status = SEASON_LOAD_MISSING;
+        return NULL;
+    }
     fclose(probe);
 
     XmlNode* root = xml_parse_file(filename);
     if (!root) return NULL;
     if (strcmp(root->tag, "season") != 0) {
+        xml_free(root);
+        return NULL;
+    }
+    const int version = xml_attr_int(root, "version", 0);
+    if (version != SEASON_SAVE_SCHEMA) {
+        if (status != NULL && version > 0) *status = SEASON_LOAD_UNSUPPORTED;
         xml_free(root);
         return NULL;
     }
@@ -1234,7 +1328,7 @@ Season* season_load(const char* filename)
     if (num_clubs < 2 || num_clubs > SEASON_MAX_CLUBS || user_club < 0 || user_club >= num_clubs || phase < 0 ||
         phase > (int)SEASON_PHASE_FINISHED || (playoff_teams != 2 && playoff_teams != 4 && playoff_teams != 8) ||
         wins_to_advance < 1 || wins_to_advance > 3 || innings < 1 || innings > 4 || playoff_step < 0 ||
-        playoff_step > 2 || num_reg_rounds < 0 || num_reg_rounds > 64 || games_per_round < 0 ||
+        playoff_step > 2 || num_reg_rounds < 0 || num_reg_rounds > MAX_SAVED_ROUNDS || games_per_round < 0 ||
         games_per_round > SEASON_MAX_DAY_MATCHES || current_round < 0 ||
         (has_regular && current_round > num_reg_rounds)) {
         xml_free(root);
@@ -1244,7 +1338,7 @@ Season* season_load(const char* filename)
     const XmlNode* clubs_node = xml_find_child(root, "clubs");
     const XmlNode* reg_node = xml_find_child(root, "regular_matches");
     const XmlNode* po_node = xml_find_child(root, "playoffs");
-    if (!clubs_node || !po_node) {
+    if (!clubs_node || !reg_node || !po_node) {
         xml_free(root);
         return NULL;
     }
@@ -1267,9 +1361,17 @@ Season* season_load(const char* filename)
     season->num_regular_rounds = num_reg_rounds;
     season->games_per_round = games_per_round;
     season->playoff_round_step = playoff_step;
-    // A save from before seasons had an identity is given one from its clubs and settings, the same on every load.
     const char* id_text = xml_attr(root, "id");
-    season->id = (id_text != NULL) ? (unsigned int)strtoul(id_text, NULL, 10) : 0u;
+    char* id_end = NULL;
+    errno = 0;
+    const unsigned long id = id_text != NULL ? strtoul(id_text, &id_end, 10) : 0;
+    if (!id || id > UINT_MAX || errno == ERANGE || id_end == NULL || *id_end != '\0' || id_text[0] < '0' ||
+        id_text[0] > '9') {
+        season_destroy(season);
+        xml_free(root);
+        return NULL;
+    }
+    season->id = (unsigned int)id;
     season->gold_club = xml_attr_int(root, "gold", -1);
     season->silver_club = xml_attr_int(root, "silver", -1);
     season->bronze_club = xml_attr_int(root, "bronze", -1);
@@ -1298,24 +1400,27 @@ Season* season_load(const char* filename)
     }
 
     int total_reg = num_reg_rounds * games_per_round;
+    const XmlNode* mn = xml_find_child(reg_node, "m");
     if (total_reg > 0) {
         season->regular_matches = (SeasonMatch*)calloc((size_t)total_reg, sizeof(SeasonMatch));
-        if (!season->regular_matches || !reg_node) {
+        if (!season->regular_matches) {
             season_destroy(season);
             xml_free(root);
             return NULL;
         }
-        for (int i = 0; i < total_reg; i++) {
-            init_empty_match(&season->regular_matches[i], -1, -1);
-        }
-        for (const XmlNode* mn = xml_find_child(reg_node, "m"); mn != NULL; mn = xml_next_sibling(mn, "m")) {
-            int idx = xml_attr_int(mn, "idx", -1);
-            if (idx < 0 || idx >= total_reg || parse_match_xml(mn, num_clubs, &season->regular_matches[idx]) != 0) {
+        for (int i = 0; i < total_reg; i++, mn = xml_next_sibling(mn, "m")) {
+            if (mn == NULL || xml_attr_int(mn, "idx", -1) != i ||
+                parse_match_xml(mn, num_clubs, &season->regular_matches[i]) != 0) {
                 season_destroy(season);
                 xml_free(root);
                 return NULL;
             }
         }
+    }
+    if (mn != NULL) {
+        season_destroy(season);
+        xml_free(root);
+        return NULL;
     }
 
     setup_playoff_structure(season);
@@ -1331,9 +1436,9 @@ Season* season_load(const char* filename)
         season->playoff_seeds[i] = s;
     }
 
-    for (const XmlNode* sn = xml_find_child(po_node, "series"); sn != NULL; sn = xml_next_sibling(sn, "series")) {
-        int idx = xml_attr_int(sn, "idx", -1);
-        if (idx < 0 || idx >= SEASON_MAX_PLAYOFF_SERIES) {
+    const XmlNode* sn = xml_find_child(po_node, "series");
+    for (int idx = 0; idx < SEASON_MAX_PLAYOFF_SERIES; idx++, sn = xml_next_sibling(sn, "series")) {
+        if (sn == NULL || xml_attr_int(sn, "idx", -1) != idx) {
             season_destroy(season);
             xml_free(root);
             return NULL;
@@ -1360,30 +1465,40 @@ Season* season_load(const char* filename)
             return NULL;
         }
 
-        for (const XmlNode* gn = xml_find_child(sn, "g"); gn != NULL; gn = xml_next_sibling(gn, "g")) {
-            int gidx = xml_attr_int(gn, "idx", -1);
-            if (gidx < 0 || gidx >= SEASON_MAX_SERIES_GAMES || parse_match_xml(gn, num_clubs, &ser->games[gidx]) != 0) {
+        const XmlNode* gn = xml_find_child(sn, "g");
+        for (int gidx = 0; gidx < ser->num_games; gidx++, gn = xml_next_sibling(gn, "g")) {
+            if (gn == NULL || xml_attr_int(gn, "idx", -1) != gidx ||
+                parse_match_xml(gn, num_clubs, &ser->games[gidx]) != 0 || !ser->games[gidx].played) {
                 season_destroy(season);
                 xml_free(root);
                 return NULL;
             }
         }
+        if (gn != NULL) {
+            season_destroy(season);
+            xml_free(root);
+            return NULL;
+        }
+    }
+    if (sn != NULL) {
+        season_destroy(season);
+        xml_free(root);
+        return NULL;
     }
 
-    const XmlNode* stats_node = xml_find_child(root, "player_stats");
-    if (stats_node) {
-        for (const XmlNode* psn = xml_find_child(stats_node, "ps"); psn != NULL; psn = xml_next_sibling(psn, "ps")) {
-            int c = xml_attr_int(psn, "c", -1);
-            int p = xml_attr_int(psn, "p", -1);
-            if (c < 0 || c >= num_clubs || p < 0 || p >= SEASON_MAX_PLAYERS) continue;
-            season->stats[c][p].kunnarit = xml_attr_int(psn, "k", 0);
-            season->stats[c][p].lyodyt = xml_attr_int(psn, "t", 0);
-            season->stats[c][p].tuodut = xml_attr_int(psn, "r", 0);
-            season->stats[c][p].matches = xml_attr_int(psn, "m", 0);
+    for (int i = 0; i < total_reg; i++) {
+        const SeasonMatch* m = &season->regular_matches[i];
+        if (m->played) accumulate_player_stats(season, m->club_a, m->club_b, &m->record);
+    }
+    for (int i = 0; i < SEASON_MAX_PLAYOFF_SERIES; i++) {
+        const PlayoffSeries* ser = &season->series[i];
+        for (int j = 0; j < ser->num_games; j++) {
+            const SeasonMatch* m = &ser->games[j];
+            accumulate_player_stats(season, m->club_a, m->club_b, &m->record);
         }
     }
 
-    if (season->id == 0u) season->id = legacy_season_id(season);
+    if (status != NULL) *status = SEASON_LOAD_OK;
     xml_free(root);
     return season;
 }

@@ -11,7 +11,7 @@
 #include "menu_types.h"
 
 // The summary shown before `flow`'s line-ups: the score so far, from the scoreboard.
-void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const Scoreboard* scoreboard);
+void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const GameRulesState* rules);
 
 // Any human pad, or the pointer, continues to the line-ups.
 ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer);

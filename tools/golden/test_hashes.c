@@ -76,7 +76,8 @@ int main(void)
     rules.between_pitch.catch_has_been_made = 1;
     rules.between_pitch.has_ball_hit_ground = 1;
     print_semantic_hashes(&game);
-    rules.scoreboard.teams[0].runs = 3;
+    game_record_open_phase(&rules.record, &rules.scoreboard);
+    rules.record.phases[0].runs[0] = 3;
     print_semantic_hashes(&game);
     return 0;
 }

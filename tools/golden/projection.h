@@ -16,7 +16,11 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     unsigned long long h = 1469598103934665603ULL;
     // Four-byte values in declaration order preserve the old all-integer fingerprint,
     // without inheriting a future bool's width or a struct's padding.
-#define RULE_VALUE(v) do { const uint32_t word = (v); h = fnv(&word, sizeof(word), h); } while (0)
+#define RULE_VALUE(v)                                                                                                  \
+    do {                                                                                                               \
+        const uint32_t word = (v);                                                                                     \
+        h = fnv(&word, sizeof(word), h);                                                                               \
+    } while (0)
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         const RefereePlayerState* p = &r->referee.batting_players[i];
         RULE_VALUE(p->status);
@@ -66,13 +70,9 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
         const TeamInfo* t = &r->scoreboard.teams[i];
         RULE_VALUE(t->value);
         RULE_VALUE(t->control);
-        RULE_VALUE(t->runs);
-        RULE_VALUE(t->period0_runs);
-        RULE_VALUE(t->period1_runs);
-        RULE_VALUE(t->period2_runs);
-        RULE_VALUE(t->period3_runs);
         for (size_t role = 0; role < sizeof(t->batter_runner_indices) / sizeof(t->batter_runner_indices[0]); role++)
-            for (size_t pair = 0; pair < sizeof(t->batter_runner_indices[0]) / sizeof(t->batter_runner_indices[0][0]); pair++)
+            for (size_t pair = 0; pair < sizeof(t->batter_runner_indices[0]) / sizeof(t->batter_runner_indices[0][0]);
+                 pair++)
                 RULE_VALUE(t->batter_runner_indices[role][pair]);
         for (size_t slot = 0; slot < sizeof(t->batter_order) / sizeof(t->batter_order[0]); slot++)
             RULE_VALUE(t->batter_order[slot]);
@@ -97,6 +97,7 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
         RULE_VALUE(phase->half_innings);
         for (int half = 0; half < GAME_RECORD_MAX_HALF_INNINGS; half++)
             RULE_VALUE(phase->runs[half]);
+        RULE_VALUE(phase->complete);
     }
     for (int side = 0; side < 2; side++) {
         for (int slot = 0; slot < ROSTER_SIZE; slot++) {
@@ -105,6 +106,7 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
             RULE_VALUE(r->record.lines[side][slot].tuodut);
         }
     }
+    RULE_VALUE(r->record.earlier_tied_contest_runs);
 #undef RULE_VALUE
     return h;
 }
@@ -113,10 +115,14 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
 static int catching_action_code(const MatchSession* m)
 {
     switch (m->catching_action.kind) {
-    case CATCHING_ACTION_THROWING: return 1;
-    case CATCHING_ACTION_PITCHING: return 2;
-    case CATCHING_ACTION_NONE: return 0;
-    default: return 9;
+    case CATCHING_ACTION_THROWING:
+        return 1;
+    case CATCHING_ACTION_PITCHING:
+        return 2;
+    case CATCHING_ACTION_NONE:
+        return 0;
+    default:
+        return 9;
     }
 }
 
@@ -185,24 +191,28 @@ static void project(const StateInfo* st, const PlayerView* players)
         b->hit_ground_to_unwound, b->dropped_in_flight, b->batted_in_flight, b->left_arena, b->needs_move_update,
         b->sync_previous_location, b->catch_delay_ticks);
 
-    for (int i = 0; i < 4; i++) put(2, "%d,%d;", m->fielding_posts.baseman[i], m->fielding_posts.cover[i]);
-    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++) put(2, "%d,", m->catching.chase_ranking[i]);
+    for (int i = 0; i < 4; i++)
+        put(2, "%d,%d;", m->fielding_posts.baseman[i], m->fielding_posts.cover[i]);
+    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++)
+        put(2, "%d,", m->catching.chase_ranking[i]);
     int jokers[JOKER_COUNT];
     batting_team_jokers(&r->scoreboard, jokers);
-    for (int i = 0; i < JOKER_COUNT; i++) put(2, "j%d,", jokers[i]);
+    for (int i = 0; i < JOKER_COUNT; i++)
+        put(2, "j%d,", jokers[i]);
     put(2, "has=%d last=%d ctl=%d chg=%d", m->ball.holder, m->ball.released_by, m->catching.controlled_fielder,
         m->catching.ranking_cursor);
 
     put(3, "air=%d ", m->ball.pitch_in_flight);
-    for (int i = 0; i < BASE_COUNT; i++) put(3, "w%d,", m->runner_commitments.armed[i]);
+    for (int i = 0; i < BASE_COUNT; i++)
+        put(3, "w%d,", m->runner_commitments.armed[i]);
     const AtBat* ab = &m->at_bat;
     // The batting cycle, printed as the three flags it used to be: arrived (setup pending), standing ready, open.
     put(3, "ib=%d br=%d bgo=%d bca=%d rcc=%d ips=%d", ab->cycle == BATTING_CYCLE_ARRIVED, batter_stands_ready(ab),
         batting_cycle_is_open(ab), r->half_inning.batter_may_leave_home, m->chase_replan != CHASE_REPLAN_NONE,
         m->chase_replan == CHASE_REPLAN_AND_HAND_OVER);
 
-    put(4, "pause=%d wbd=%d wfw=%d fwi=%d fwb=%d;", st->paused, m->offers.batter_seat,
-        m->offers.free_walk, m->free_walk.runner, (int)m->free_walk.from);
+    put(4, "pause=%d wbd=%d wfw=%d fwi=%d fwb=%d;", st->paused, m->offers.batter_seat, m->offers.free_walk,
+        m->free_walk.runner, (int)m->free_walk.from);
     put(4, "bh=%d;", ball_is_home(m, st->field_positions));
     V(4, m->catching.controlled_move_target);
     put(4, "%d,%d;", m->catching.controlled_move_target_active, m->catching.controlled_move_target_for);
@@ -226,12 +236,13 @@ static void project(const StateInfo* st, const PlayerView* players)
     put(8, "%016llx", rules_projection_hash(r));
 
     const ClientInputState* c = st->client_input;
-    for (int i = 0; i < BASE_COUNT; i++) put(9, "rp%d,", c->run_press_window[i]);
+    for (int i = 0; i < BASE_COUNT; i++)
+        put(9, "rp%d,", c->run_press_window[i]);
     project_widget("pw", &c->pitch_widget.meter);
     project_widget("tw", &c->throw_widget.meter);
     put(9, "twp=%d,%a;", c->throw_widget.power_committed, (double)c->throw_widget.power);
-    put(9, "mv=%d,%d,%d,%d;", c->move_widget.held, c->move_widget.control_index,
-        c->move_widget.declared, c->move_widget.frames_since_declared);
+    put(9, "mv=%d,%d,%d,%d;", c->move_widget.held, c->move_widget.control_index, c->move_widget.declared,
+        c->move_widget.frames_since_declared);
     V(9, c->move_widget.point);
     put(9, "bs=%d,%d;", c->batter_widget.highlight, c->batter_widget.selected);
     project_widget("sw", &c->swing_widget.meter);

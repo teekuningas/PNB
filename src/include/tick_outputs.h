@@ -93,10 +93,6 @@ typedef enum { SCREEN_LOADING, SCREEN_MAIN_MENU, SCREEN_GAME } ScreenState;
 typedef struct _GameConclusion {
     int winner; // Match slot index (0 or 1)
     int team_ids[2]; // Roster indices into StateInfo.match_rosters (value - 1)
-    int period0_runs[2];
-    int period1_runs[2];
-    int period2_runs[2];
-    int period3_runs[2];
     int final_period; // The scoreboard period the match ended in; screens name it through match_phase_of
     int standalone_contest; // 1 when the match started directly as a standalone home-run contest
     GameRecord record; // the game's record as the referee kept it, to its last run

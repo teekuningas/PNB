@@ -806,7 +806,6 @@ static void award_run(
 )
 {
     const int battingTeamIndex = get_batting_team_index(scoreboard);
-    scoreboard->teams[battingTeamIndex].runs += 1;
     halfInningState->runs_in_inning += 1;
     calls->announcement = EVENT_RUN_SCORED;
     const int batted_in_by = (betweenPitchState->bat_outcome == BAT_OUTCOME_HIT) ? betweenPitchState->batter : -1;
@@ -830,14 +829,17 @@ static void award_run(
 // The period-end test that follows every award. `should_period_end` (rules_pure) is the rule itself; the
 // duplication was only ever the four scoreboard-derived arguments it always reads. Bug #1 was one of these
 // five sites missing the check entirely — a shape that is now unrepresentable.
-static void end_period_if_decided(HalfInningState* halfInningState, const Scoreboard* scoreboard)
+static void
+end_period_if_decided(HalfInningState* halfInningState, const Scoreboard* scoreboard, const GameRecord* record)
 {
     const int battingTeamIndex = get_batting_team_index(scoreboard);
     const int catchingTeamIndex = (battingTeamIndex + 1) % 2;
 
     if (should_period_end(
-            scoreboard, scoreboard->teams[battingTeamIndex].runs, scoreboard->teams[catchingTeamIndex].runs,
-            scoreboard->teams[battingTeamIndex].period0_runs, scoreboard->teams[catchingTeamIndex].period0_runs
+            scoreboard, game_record_current_runs(record, scoreboard, battingTeamIndex),
+            game_record_current_runs(record, scoreboard, catchingTeamIndex),
+            game_record_completed_runs(record, 0, battingTeamIndex),
+            game_record_completed_runs(record, 0, catchingTeamIndex)
         )) {
         halfInningState->end_period = 1;
     }
@@ -931,7 +933,7 @@ static void update_runs(
                 }
             }
 
-            end_period_if_decided(halfInningState, scoreboard);
+            end_period_if_decided(halfInningState, scoreboard, record);
         }
     }
 }
@@ -1036,7 +1038,7 @@ static int update_contest_three_wrong_pitches(
     }
 
     calls->announcement = EVENT_TWO_RUNS_SCORED;
-    end_period_if_decided(halfInningState, scoreboard);
+    end_period_if_decided(halfInningState, scoreboard, record);
     halfInningState->balls = 0;
     return 1;
 }
@@ -1070,7 +1072,7 @@ static int update_free_walk_resolution(
             referee->batting_players[i].has_scored = 1;
 
             award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
-            end_period_if_decided(halfInningState, scoreboard);
+            end_period_if_decided(halfInningState, scoreboard, record);
             contest_pair_resolved = 1;
             halfInningState->balls = 0;
 
@@ -1099,7 +1101,7 @@ static int update_free_walk_resolution(
                 // Add run
                 award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
 
-                end_period_if_decided(halfInningState, scoreboard);
+                end_period_if_decided(halfInningState, scoreboard, record);
             }
         }
 
@@ -1159,7 +1161,7 @@ static void resolve_pending_runs(
                 }
             }
 
-            end_period_if_decided(halfInningState, scoreboard);
+            end_period_if_decided(halfInningState, scoreboard, record);
         }
     }
     // Trigger 2: Catch Confirmed (Wounding Evaluation Finished)
@@ -1187,7 +1189,7 @@ static void resolve_pending_runs(
             }
         }
 
-        end_period_if_decided(halfInningState, scoreboard);
+        end_period_if_decided(halfInningState, scoreboard, record);
     }
 }
 
@@ -1402,7 +1404,8 @@ static void start_contest_half_inning_at_its_first_pair(HomeRunContestState* hrc
     hrcs->pair_index = 0;
 }
 
-PeriodTransitionType referee_predict_period_transition(const Scoreboard* scoreboard, int* out_winner)
+PeriodTransitionType
+referee_predict_period_transition(const Scoreboard* scoreboard, const GameRecord* record, int* out_winner)
 {
     if (out_winner != NULL) *out_winner = -1;
     if (scoreboard == NULL) return PERIOD_TRANSITION_NONE;
@@ -1410,24 +1413,26 @@ PeriodTransitionType referee_predict_period_transition(const Scoreboard* scorebo
     const int battingTeamIndex = get_batting_team_index(scoreboard);
     const int catchingTeamIndex = (battingTeamIndex + 1) % 2;
     const int next_inning = scoreboard->inning + 1;
+    const int runs[2] = {
+        game_record_current_runs(record, scoreboard, 0), game_record_current_runs(record, scoreboard, 1)
+    };
+    const int first[2] = {game_record_completed_runs(record, 0, 0), game_record_completed_runs(record, 0, 1)};
 
     if (scoreboard->period == 0 &&
         (next_inning == scoreboard->half_innings_in_period ||
-         (next_inning == scoreboard->half_innings_in_period - 1 &&
-          scoreboard->teams[catchingTeamIndex].runs > scoreboard->teams[battingTeamIndex].runs))) {
+         (next_inning == scoreboard->half_innings_in_period - 1 && runs[catchingTeamIndex] > runs[battingTeamIndex]))) {
         return PERIOD_TRANSITION_INTER_PERIOD;
     }
 
     if (scoreboard->period == 1 &&
         (next_inning == scoreboard->half_innings_in_period * 2 ||
          (next_inning == scoreboard->half_innings_in_period * 2 - 1 &&
-          (scoreboard->teams[catchingTeamIndex].runs > scoreboard->teams[battingTeamIndex].runs ||
-           (scoreboard->teams[catchingTeamIndex].period0_runs > scoreboard->teams[battingTeamIndex].period0_runs &&
-            scoreboard->teams[catchingTeamIndex].runs == scoreboard->teams[battingTeamIndex].runs))))) {
-        const int t0p0 = scoreboard->teams[0].period0_runs;
-        const int t0p1 = scoreboard->teams[0].runs;
-        const int t1p0 = scoreboard->teams[1].period0_runs;
-        const int t1p1 = scoreboard->teams[1].runs;
+          (runs[catchingTeamIndex] > runs[battingTeamIndex] || (first[catchingTeamIndex] > first[battingTeamIndex] &&
+                                                                runs[catchingTeamIndex] == runs[battingTeamIndex]))))) {
+        const int t0p0 = first[0];
+        const int t0p1 = runs[0];
+        const int t1p0 = first[1];
+        const int t1p1 = runs[1];
         if (t0p0 >= t1p0 && t0p1 >= t1p1 && (t0p0 != t1p0 || t0p1 != t1p1)) {
             if (out_winner != NULL) *out_winner = 0;
             return PERIOD_TRANSITION_GAME_OVER;
@@ -1440,11 +1445,11 @@ PeriodTransitionType referee_predict_period_transition(const Scoreboard* scorebo
     }
 
     if (scoreboard->period == 2 && next_inning == scoreboard->half_innings_in_period * 2 + 2) {
-        if (scoreboard->teams[0].runs > scoreboard->teams[1].runs) {
+        if (runs[0] > runs[1]) {
             if (out_winner != NULL) *out_winner = 0;
             return PERIOD_TRANSITION_GAME_OVER;
         }
-        if (scoreboard->teams[0].runs < scoreboard->teams[1].runs) {
+        if (runs[0] < runs[1]) {
             if (out_winner != NULL) *out_winner = 1;
             return PERIOD_TRANSITION_GAME_OVER;
         }
@@ -1452,13 +1457,12 @@ PeriodTransitionType referee_predict_period_transition(const Scoreboard* scorebo
     }
 
     if (scoreboard->period >= 4 && (next_inning % 2) == 0) {
-        const int t0 = scoreboard->teams[0].period3_runs + scoreboard->teams[0].runs;
-        const int t1 = scoreboard->teams[1].period3_runs + scoreboard->teams[1].runs;
-        if (t0 > t1) {
+        // Every earlier round was tied, so only the live round can decide the winner.
+        if (runs[0] > runs[1]) {
             if (out_winner != NULL) *out_winner = 0;
             return PERIOD_TRANSITION_GAME_OVER;
         }
-        if (t0 < t1) {
+        if (runs[0] < runs[1]) {
             if (out_winner != NULL) *out_winner = 1;
             return PERIOD_TRANSITION_GAME_OVER;
         }
@@ -1475,9 +1479,10 @@ PeriodTransitionType referee_predict_period_transition(const Scoreboard* scorebo
 static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreboard* scoreboard, GameRecord* record)
 {
     int winner = -1;
-    const PeriodTransitionType transition = referee_predict_period_transition(scoreboard, &winner);
+    const PeriodTransitionType transition = referee_predict_period_transition(scoreboard, record, &winner);
 
     game_record_close_half_inning(record, scoreboard);
+    if (transition != PERIOD_TRANSITION_NONE) game_record_finish_phase(record, scoreboard);
     scoreboard->inning++;
     refereeState->period_transition = transition;
     if (transition == PERIOD_TRANSITION_NONE) {
@@ -1486,18 +1491,10 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
 
     if (scoreboard->period == 0) {
         scoreboard->period = 1;
-        for (int i = 0; i < 2; i++) {
-            scoreboard->teams[i].period0_runs = scoreboard->teams[i].runs;
-            scoreboard->teams[i].runs = 0;
-        }
         if (scoreboard->inning == scoreboard->half_innings_in_period - 1) {
             scoreboard->inning++; // skip the last half-inning
         }
     } else if (scoreboard->period == 1) {
-        for (int i = 0; i < 2; i++) {
-            scoreboard->teams[i].period1_runs = scoreboard->teams[i].runs;
-            scoreboard->teams[i].runs = 0;
-        }
         if (transition == PERIOD_TRANSITION_SUPER_INNING) {
             scoreboard->period = 2;
         }
@@ -1505,18 +1502,10 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
             scoreboard->inning++; // skip the last half-inning
         }
     } else if (scoreboard->period == 2) {
-        for (int i = 0; i < 2; i++) {
-            scoreboard->teams[i].period2_runs = scoreboard->teams[i].runs;
-            scoreboard->teams[i].runs = 0;
-        }
         if (transition == PERIOD_TRANSITION_HOMERUN_CONTEST) {
             scoreboard->period = 4;
         }
     } else if (scoreboard->period >= 4) {
-        for (int i = 0; i < 2; i++) {
-            scoreboard->teams[i].period3_runs += scoreboard->teams[i].runs;
-            scoreboard->teams[i].runs = 0;
-        }
         if (transition == PERIOD_TRANSITION_HOMERUN_CONTEST) {
             // §8: Next homerun contest round (4 -> 5 -> 6 ...; get_batting_team_index gives
             // extra rounds odd period parity so Round 1's tasoittava team continues in Round 2
@@ -1716,8 +1705,8 @@ void update_referee(
 
         int battingTeamIndex = get_batting_team_index(scoreboard);
         int catchingTeamIndex = (battingTeamIndex + 1) % 2;
-        int battingRuns = scoreboard->teams[battingTeamIndex].runs;
-        int catchingRuns = scoreboard->teams[catchingTeamIndex].runs;
+        int battingRuns = game_record_current_runs(record, scoreboard, battingTeamIndex);
+        int catchingRuns = game_record_current_runs(record, scoreboard, catchingTeamIndex);
 
         // If this is the last pair, or uncatchable, the inning ends directly
         if (nextPairCounter >= scoreboard->pair_count ||
@@ -1799,7 +1788,8 @@ void update_referee(
             refereeState->end_of_inning_timer = 0;
             const int run_announced =
                 (calls->announcement == EVENT_RUN_SCORED || calls->announcement == EVENT_TWO_RUNS_SCORED);
-            const int match_over = referee_predict_period_transition(scoreboard, NULL) == PERIOD_TRANSITION_GAME_OVER;
+            const int match_over =
+                referee_predict_period_transition(scoreboard, record, NULL) == PERIOD_TRANSITION_GAME_OVER;
             calls->verdicts.half_inning_over = true;
             calls->verdicts.match_over = match_over;
             if (run_announced && halfInningState->end_period == 1) {

@@ -65,13 +65,13 @@ int test_wounded_runner_cannot_score_run(void)
 
     // Record runs before
     int battingTeamIndex = get_batting_team_index(&ctx->state->rules->scoreboard);
-    int runsBefore = ctx->state->rules->scoreboard.teams[battingTeamIndex].runs;
+    int runsBefore = scenario_phase_runs(ctx, battingTeamIndex);
 
     // Run 1 frame — update_runs Case B should fire but NOT award a run
     simulate_frames(ctx, 1);
 
     // Assert: no run scored
-    int runsAfter = ctx->state->rules->scoreboard.teams[battingTeamIndex].runs;
+    int runsAfter = scenario_phase_runs(ctx, battingTeamIndex);
     ASSERT_EQ(runsBefore, runsAfter, "Wounded runner (WOUND_PENDING) must not score a run");
 
     // Assert: runner was NOT marked as having scored

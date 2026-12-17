@@ -225,7 +225,7 @@ typedef enum {
 } SeasonHubTab;
 
 typedef struct {
-    int exists;
+    SeasonLoadStatus status;
     int has_regular_season;
     SeasonPhase phase;
     int current_round;
@@ -270,6 +270,8 @@ typedef struct {
 // and the credits rolling beneath it are all derived from it.
 typedef struct {
     int ticks;
+    int celebration_start_tick;
+    CrowdMood crowd;
 } SeasonCeremonyState;
 
 // The save slots, for saving the season under way or loading one.

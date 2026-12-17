@@ -268,7 +268,7 @@ int test_scripted_homerun_contest_pair(void)
     int scored = 0;
     for (int i = 0; i < 600 && !scored; i++) {
         ASSERT(scripted_tick(g), "contest ended unexpectedly while pair 0 was in play");
-        if (r->scoreboard.teams[0].runs >= 1) scored = 1;
+        if (game_record_current_runs(&r->record, &r->scoreboard, 0) >= 1) scored = 1;
     }
     ASSERT(scored, "the third-base runner must score on the fair human hit");
     ASSERT_EQ((int)BAT_OUTCOME_HIT, (int)r->between_pitch.bat_outcome, "the human swing must have made contact");
@@ -295,7 +295,7 @@ int test_scripted_homerun_contest_pair(void)
     ASSERT_EQ(1, obs.saw_pair_detected, "referee must have entered HR_PAIR_STATE_DETECTED");
     ASSERT_EQ(1, obs.saw_next_pair_announcement, "referee must announce EVENT_NEXT_PAIR");
     ASSERT_EQ(0, obs.batter_seat_ever_offered, "contest must never open a batter-selection offer");
-    ASSERT_EQ(1, r->scoreboard.teams[0].runs, "pair 0's run must persist after the pair reset");
+    ASSERT_EQ(1, game_record_current_runs(&r->record, &r->scoreboard, 0), "pair 0's run persists after the pair reset");
 
     // Second-unit-of-play check: pair 1 reaches pitch-ready with clean widgets and begins a fresh pitch.
     ASSERT(tick_until_pitch_ready(g, 1200), "pair 1 never became pitch-ready after the pair reset");
@@ -401,8 +401,8 @@ int test_scripted_super_inning_walkoff(void)
     }
     ASSERT(in_bottom, "super inning must transition cleanly into inning 9 (bottom half)");
     ASSERT_EQ(1, get_batting_team_index(&r->scoreboard), "team 1 must bat in the bottom of the super inning");
-    ASSERT_EQ(0, r->scoreboard.teams[0].runs, "top half must have ended scoreless");
-    ASSERT_EQ(0, r->scoreboard.teams[1].runs, "bottom half must start tied 0-0");
+    ASSERT_EQ(0, game_record_current_runs(&r->record, &r->scoreboard, 0), "top half must have ended scoreless");
+    ASSERT_EQ(0, game_record_current_runs(&r->record, &r->scoreboard, 1), "bottom half must start tied 0-0");
 
     // Bottom half (inning 9): team 1 selects a batter, hits a clean drive into the field, and circles the
     // bases via real human base-running keys to score the walk-off run with zero outs.
@@ -442,8 +442,8 @@ int test_scripted_super_inning_walkoff(void)
     snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
     MenuMode end_menu = g->sim->menu.mode;
     int winner = st->game_conclusion->winner;
-    int p2_t0 = st->game_conclusion->period2_runs[0];
-    int p2_t1 = st->game_conclusion->period2_runs[1];
+    int p2_t0 = game_record_completed_runs(&st->game_conclusion->record, 2, 0);
+    int p2_t1 = game_record_completed_runs(&st->game_conclusion->record, 2, 1);
     scripted_destroy(g);
 
     ASSERT(!failed, reason);

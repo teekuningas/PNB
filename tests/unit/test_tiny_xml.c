@@ -133,8 +133,10 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_EQ(0, season_save(s, path), "season_save writes XML cleanly");
     clean_player_data(&catalog); // Catalog gone — loaded Season must still hold full club snapshots!
 
-    Season* loaded = season_load(path);
+    SeasonLoadStatus status;
+    Season* loaded = season_load(path, &status);
     ASSERT_NOT_NULL(loaded, "season_load parses saved XML cleanly");
+    ASSERT_EQ(SEASON_LOAD_OK, status, "current save schema loads");
     ASSERT_EQ(s->num_clubs, loaded->num_clubs, "num_clubs matches");
     ASSERT_EQ(s->user_club, loaded->user_club, "user_club matches");
     ASSERT_EQ(s->current_round, loaded->current_round, "current_round matches");
@@ -144,8 +146,10 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     int total_reg = s->num_regular_rounds * s->games_per_round;
     for (int i = 0; i < total_reg; i++) {
         ASSERT_EQ(s->regular_matches[i].played, loaded->regular_matches[i].played, "match played flag matches");
-        ASSERT_EQ(s->regular_matches[i].p0_runs[0], loaded->regular_matches[i].p0_runs[0], "match p0_runs[0] matches");
-        ASSERT_EQ(s->regular_matches[i].p1_runs[1], loaded->regular_matches[i].p1_runs[1], "match p1_runs[1] matches");
+        ASSERT(
+            memcmp(&s->regular_matches[i].record, &loaded->regular_matches[i].record, sizeof(GameRecord)) == 0,
+            "match report survives, not only its totals"
+        );
     }
     for (int c = 0; c < s->num_clubs; c++) {
         for (int p = 0; p < 12; p++) {
@@ -157,13 +161,35 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     season_destroy(s);
     season_destroy(loaded);
 
+    FILE* fp = fopen(path, "r+b");
+    ASSERT_NOT_NULL(fp, "saved Season opened for a malformed payload check");
+    long line_start = 0;
+    char row[1024];
+    const char* match_prefix = "    <m idx=\"";
+    while (fgets(row, sizeof(row), fp) != NULL && !strstr(row, "    <m idx=\"1\""))
+        line_start = ftell(fp);
+    ASSERT(!feof(fp), "the second regular match exists");
+    ASSERT(fseek(fp, line_start + (long)strlen(match_prefix), SEEK_SET) == 0, "seek to the second index");
+    ASSERT(fputc('0', fp) == '0', "make the second fixture repeat the first index");
+    ASSERT(fclose(fp) == 0, "flush the malformed file");
+    ASSERT(season_load(path, &status) == NULL, "duplicate match indexes are refused");
+    ASSERT_EQ(SEASON_LOAD_INVALID, status, "duplicate indexes are invalid in the supported schema");
+
     // Corrupt Season save and corrupt teams XML must return errors without leaking.
-    FILE* fp = fopen(path, "w");
+    fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp corrupt file opened");
     fputs("<season version=\"1\" user_club=\"99\"><clubs><team ", fp);
     fclose(fp);
-    ASSERT(season_load(path) == NULL, "corrupt/truncated season XML rejected cleanly");
-
+    ASSERT(season_load(path, &status) == NULL, "corrupt/truncated season XML rejected cleanly");
+    ASSERT_EQ(SEASON_LOAD_INVALID, status, "corrupt XML is distinct from an unsupported version");
+    for (int version = 1; version <= 3; version += 2) {
+        fp = fopen(path, "w");
+        ASSERT_NOT_NULL(fp, "temp incompatible file opened");
+        fprintf(fp, "<season version=\"%d\" />", version);
+        fclose(fp);
+        ASSERT(season_load(path, &status) == NULL, "older development and newer schema are both refused");
+        ASSERT_EQ(SEASON_LOAD_UNSUPPORTED, status, "the slots screen can name the incompatibility");
+    }
     TeamCatalog state;
     memset(&state, 0, sizeof(state));
     ASSERT_EQ(-1, fill_player_data(&state, path), "wrong-schema teams XML rejected cleanly");
@@ -267,9 +293,9 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     // Season save with < 2 clubs or out-of-range user_club must be rejected cleanly.
     fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp invalid-season XML opened");
-    fputs("<season version=\"1\" user_club=\"5\"><config has_regular_season=\"1\"/><clubs/></season>", fp);
+    fputs("<season version=\"2\" user_club=\"5\"><config has_regular_season=\"1\"/><clubs/></season>", fp);
     fclose(fp);
-    ASSERT(season_load(path) == NULL, "Season XML with < 2 clubs rejected cleanly");
+    ASSERT(season_load(path, NULL) == NULL, "Season XML with < 2 clubs rejected cleanly");
 
     remove(path);
     return TEST_PASSED;

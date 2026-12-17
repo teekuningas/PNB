@@ -323,8 +323,7 @@ int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(void
     r->scoreboard.half_innings_in_period = 4;
     r->scoreboard.inning = 3; // last half-inning (team 1 batting)
     r->scoreboard.plays_first = 0;
-    r->scoreboard.teams[0].runs = 1;
-    r->scoreboard.teams[1].runs = 1;
+    scenario_set_phase_score(ctx, 1, 1);
 
     const int runner = 0;
     place_runner_at_base(ctx, runner, BASE_THIRD, 0.0f);
@@ -338,7 +337,7 @@ int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(void
     intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
     simulate_frames(ctx, 1);
 
-    ASSERT_EQ(2, r->scoreboard.teams[1].runs, "3rd-base free walk scores the winning run");
+    ASSERT_EQ(2, game_record_current_runs(&r->record, &r->scoreboard, 1), "3rd-base free walk scores the winning run");
     ASSERT_EQ(1, r->half_inning.end_period, "decisive run ends the period");
     ASSERT_EQ(
         END_INNING_STATE_DETECTED, (int)r->referee.end_of_inning_state,

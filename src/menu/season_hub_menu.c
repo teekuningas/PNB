@@ -320,20 +320,23 @@ static void format_match_scoreline(const SeasonMatch* m, char* out, size_t out_s
         snprintf(out, out_size, "vs");
         return;
     }
-    if (m->decided_in == SEASON_DECIDED_REGULATION) {
+    const SeasonMatchResult scores = season_match_result(m);
+    int periods[2];
+    season_result_periods_won(&scores, periods);
+    if (scores.decided_in == SEASON_DECIDED_REGULATION) {
         snprintf(
-            out, out_size, "%d-%d (%d-%d, %d-%d)", m->periods_won[0], m->periods_won[1], m->p0_runs[0], m->p0_runs[1],
-            m->p1_runs[0], m->p1_runs[1]
+            out, out_size, "%d-%d (%d-%d, %d-%d)", periods[0], periods[1], scores.p0_runs[0], scores.p0_runs[1],
+            scores.p1_runs[0], scores.p1_runs[1]
         );
-    } else if (m->decided_in == SEASON_DECIDED_SUPER) {
+    } else if (scores.decided_in == SEASON_DECIDED_SUPER) {
         snprintf(
-            out, out_size, "%d-%ds (%d-%d, %d-%d, %d-%d)", m->periods_won[0], m->periods_won[1], m->p0_runs[0],
-            m->p0_runs[1], m->p1_runs[0], m->p1_runs[1], m->super_runs[0], m->super_runs[1]
+            out, out_size, "%d-%ds (%d-%d, %d-%d, %d-%d)", periods[0], periods[1], scores.p0_runs[0], scores.p0_runs[1],
+            scores.p1_runs[0], scores.p1_runs[1], scores.super_runs[0], scores.super_runs[1]
         );
     } else {
         snprintf(
-            out, out_size, "%d-%dk (%d-%d, %d-%d, %d-%d)", m->periods_won[0], m->periods_won[1], m->p0_runs[0],
-            m->p0_runs[1], m->p1_runs[0], m->p1_runs[1], m->contest_runs[0], m->contest_runs[1]
+            out, out_size, "%d-%dk (%d-%d, %d-%d, %d-%d)", periods[0], periods[1], scores.p0_runs[0], scores.p0_runs[1],
+            scores.p1_runs[0], scores.p1_runs[1], scores.contest_runs[0], scores.contest_runs[1]
         );
     }
 }

@@ -1,9 +1,13 @@
 #include "hall_of_fame.h"
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "tiny_xml.h"
+#include "version.h"
+
+#define HALL_SAVE_SCHEMA 1
 
 static void copy_text(char* out, const char* text)
 {
@@ -78,11 +82,12 @@ int hall_of_fame_load(HallOfFame* hall, const char* path)
     memset(hall, 0, sizeof(*hall));
     if (path == NULL || path[0] == '\0') return 0;
     FILE* probe = fopen(path, "rb");
-    if (probe == NULL) return 0;
+    if (probe == NULL) return errno == ENOENT ? 0 : -1;
     fclose(probe);
 
     XmlNode* root = xml_parse_file(path);
-    if (root == NULL || strcmp(root->tag, "hall_of_fame") != 0) {
+    if (root == NULL || strcmp(root->tag, "hall_of_fame") != 0 ||
+        xml_attr_int(root, "version", 0) != HALL_SAVE_SCHEMA) {
         xml_free(root);
         return -1;
     }
@@ -120,7 +125,10 @@ int hall_of_fame_save(const HallOfFame* hall, const char* path)
     if (hall == NULL || path == NULL || path[0] == '\0') return -1;
     FILE* fp = fopen(path, "w");
     if (fp == NULL) return -1;
-    fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<hall_of_fame version=\"1\">\n");
+    fprintf(
+        fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<hall_of_fame version=\"%d\" game_version=\"%s\">\n",
+        HALL_SAVE_SCHEMA, PNB_VERSION
+    );
     for (int i = 0; i < hall->count; i++) {
         const HallOfFameEntry* e = &hall->entries[i];
         fprintf(fp, "  <champions season=\"%u\"", e->season_id);

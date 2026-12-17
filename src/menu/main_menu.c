@@ -178,7 +178,7 @@ static void enter_flow_step(MenuData* menuData, StateInfo* stateInfo, InputRoute
         enter_hutunkeitto(&menuData->hutunkeitto, spec->toss, &menuData->setup);
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
-        enter_period_summary(&menuData->period_summary, menuData->flow, &stateInfo->rules->scoreboard);
+        enter_period_summary(&menuData->period_summary, menuData->flow, stateInfo->rules);
         break;
     default:
         break;
@@ -321,8 +321,9 @@ static void game_over_continued(
     menuInfo->mode = MENU_ENTRY_NORMAL;
     if (stateInfo->season_fixture.active && stateInfo->season != NULL) {
         const SeasonScheduledSlot slot = season_fixture_slot(&stateInfo->season_fixture);
-        SeasonMatchResult res = season_result_from_conclusion(stateInfo->game_conclusion, 0);
-        season_record_match(stateInfo->season, &slot, &res, &stateInfo->game_conclusion->record);
+        season_record_match(
+            stateInfo->season, &slot, stateInfo->game_conclusion->winner, &stateInfo->game_conclusion->record
+        );
         season_finish_day(stateInfo->season, &slot, rng_seed);
     }
     reset_menu_for_new_game(menuData, stateInfo);

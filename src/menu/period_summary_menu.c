@@ -1,5 +1,6 @@
 #include "period_summary_menu.h"
 #include "camera_reels.h"
+#include "game_record.h"
 #include <math.h>
 #include <stdio.h>
 #include "display.h"
@@ -15,17 +16,18 @@ static UiRect period_summary_continue_rect(void)
     return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 790.0f, 440.0f, 72.0f};
 }
 
-void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const Scoreboard* scoreboard)
+void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const GameRulesState* rules)
 {
+    const Scoreboard* scoreboard = &rules->scoreboard;
     state->flow = flow;
     state->period = scoreboard->period;
     state->standalone_contest = (scoreboard->mode == GAME_MODE_HOMERUN_CONTEST) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
         state->team_ids[i] = scoreboard->teams[i].value - 1;
-        state->period0_runs[i] = scoreboard->teams[i].period0_runs;
-        state->period1_runs[i] = scoreboard->teams[i].period1_runs;
-        state->period2_runs[i] = scoreboard->teams[i].period2_runs;
-        state->period3_runs[i] = scoreboard->teams[i].period3_runs;
+        state->period0_runs[i] = game_record_completed_runs(&rules->record, 0, i);
+        state->period1_runs[i] = game_record_completed_runs(&rules->record, 1, i);
+        state->period2_runs[i] = game_record_completed_runs(&rules->record, 2, i);
+        state->period3_runs[i] = game_record_completed_runs(&rules->record, 3, i);
     }
 }
 

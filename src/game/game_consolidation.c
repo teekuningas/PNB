@@ -472,14 +472,6 @@ static void populate_game_conclusion(
     game_conclusion->team_ids[1] = scoreboard->teams[1].value - 1;
     game_conclusion->final_period = scoreboard->period;
     game_conclusion->standalone_contest = (scoreboard->mode == GAME_MODE_HOMERUN_CONTEST) ? 1 : 0;
-    game_conclusion->period0_runs[0] = scoreboard->teams[0].period0_runs;
-    game_conclusion->period0_runs[1] = scoreboard->teams[1].period0_runs;
-    game_conclusion->period1_runs[0] = scoreboard->teams[0].period1_runs;
-    game_conclusion->period1_runs[1] = scoreboard->teams[1].period1_runs;
-    game_conclusion->period2_runs[0] = scoreboard->teams[0].period2_runs;
-    game_conclusion->period2_runs[1] = scoreboard->teams[1].period2_runs;
-    game_conclusion->period3_runs[0] = scoreboard->teams[0].period3_runs;
-    game_conclusion->period3_runs[1] = scoreboard->teams[1].period3_runs;
 }
 
 // §26 — decide who is entitled to a free walk on this wrong pitch.

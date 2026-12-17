@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include "rules_state.h"
+#include "game_record.h"
 #include "world.h"
 #include "ai/ai_memory.h"
 #include "actions/batting_system.h"
@@ -45,8 +46,8 @@ void invariant_observer_hook(const SimGame* g, void* ctx)
     int outs = h->outs;
     int balls = h->balls;
     int strikes = h->strikes;
-    int runs0 = sb->teams[0].runs;
-    int runs1 = sb->teams[1].runs;
+    int runs0 = game_record_current_runs(&r->record, sb, 0);
+    int runs1 = game_record_current_runs(&r->record, sb, 1);
     int inning = sb->inning;
     int hasBall = g->state->match->ball.holder;
     int pitch_in_flight = g->state->match->ball.pitch_in_flight;
@@ -153,7 +154,7 @@ void invariant_observer_hook(const SimGame* g, void* ctx)
 
     // --- Monotonicity (runs/inning never go backwards) ---
     //
-    // With ONE carve-out, which is a rule of pesäpallo rather than a concession: teams[].runs is the
+    // With ONE carve-out, which is a rule of pesäpallo rather than a concession: the live score is the
     // count for the CURRENT period, and the referee zeroes both teams' counts as it rolls the inning
     // over into a new one (advance_scoreboard_for_inning_end — every reset there sits after the
     // inning++ in the same call, and every one of them zeroes BOTH teams). So a decrease is legal
@@ -233,7 +234,8 @@ void trace_observer_hook(const SimGame* g, void* ctx)
     fprintf(
         o->f, "%ld,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", g->frame,
         r->scoreboard.period, r->scoreboard.inning, r->half_inning.outs, r->half_inning.balls, r->half_inning.strikes,
-        r->scoreboard.teams[0].runs, r->scoreboard.teams[1].runs, sim_runners_on_base(g),
+        game_record_current_runs(&r->record, &r->scoreboard, 0),
+        game_record_current_runs(&r->record, &r->scoreboard, 1), sim_runners_on_base(g),
         ball_is_home(m, g->state->field_positions), m->ball.pitch_in_flight, (int)m->catching_action.kind,
         m->ball.holder, m->offers.batter_seat, m->offers.free_walk, batter_stands_ready(&m->at_bat), ai->swing.decided,
         m->catching_action.as.pitch.aimed, m->catching_action.timer, ai->batter_ready_timer,
@@ -323,8 +325,8 @@ void checksum_observer_hook(const SimGame* g, void* ctx)
     FOLD_INTEGER(h, r->half_inning.strikes);
     FOLD_INTEGER(h, r->scoreboard.inning);
     FOLD_INTEGER(h, r->scoreboard.period);
-    FOLD_INTEGER(h, r->scoreboard.teams[0].runs);
-    FOLD_INTEGER(h, r->scoreboard.teams[1].runs);
+    FOLD_INTEGER(h, game_record_current_runs(&r->record, &r->scoreboard, 0));
+    FOLD_INTEGER(h, game_record_current_runs(&r->record, &r->scoreboard, 1));
     FOLD_INTEGER(h, r->scoreboard.teams[0].batter_order_index);
     FOLD_INTEGER(h, r->scoreboard.teams[1].batter_order_index);
 
@@ -377,6 +379,8 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
     int batOutcome = (int)r->between_pitch.bat_outcome;
     int foulState = (int)r->referee.foul_state;
     int woundingEval = r->referee.wounding_evaluation_active;
+    const int runs0 = game_record_current_runs(&r->record, sb, 0);
+    const int runs1 = game_record_current_runs(&r->record, sb, 1);
 
     if (!o->initialized) {
         o->initialized = 1;
@@ -387,8 +391,8 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
         o->p_outs = h->outs;
         o->p_balls = h->balls;
         o->p_strikes = h->strikes;
-        o->p_runs0 = sb->teams[0].runs;
-        o->p_runs1 = sb->teams[1].runs;
+        o->p_runs0 = runs0;
+        o->p_runs1 = runs1;
         o->p_inning = sb->inning;
         o->p_period = sb->period;
         o->p_throwing = (m->catching_action.kind == CATCHING_ACTION_THROWING);
@@ -474,10 +478,10 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
         o->outs_made += h->outs - o->p_outs;
         pbp(o, g, r, "OUT");
     }
-    if (sb->teams[0].runs > o->p_runs0 || sb->teams[1].runs > o->p_runs1) {
-        o->runs_scored += (sb->teams[0].runs - o->p_runs0) + (sb->teams[1].runs - o->p_runs1);
+    if (runs0 > o->p_runs0 || runs1 > o->p_runs1) {
+        o->runs_scored += (runs0 - o->p_runs0) + (runs1 - o->p_runs1);
         char buf[64];
-        snprintf(buf, sizeof(buf), "RUN scored! (%d–%d)", sb->teams[0].runs, sb->teams[1].runs);
+        snprintf(buf, sizeof(buf), "RUN scored! (%d–%d)", runs0, runs1);
         pbp(o, g, r, buf);
     }
 
@@ -570,8 +574,8 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
     o->p_outs = h->outs;
     o->p_balls = h->balls;
     o->p_strikes = h->strikes;
-    o->p_runs0 = sb->teams[0].runs;
-    o->p_runs1 = sb->teams[1].runs;
+    o->p_runs0 = runs0;
+    o->p_runs1 = runs1;
     o->p_inning = sb->inning;
     o->p_period = sb->period;
 }

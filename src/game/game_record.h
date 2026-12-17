@@ -22,7 +22,23 @@ void game_record_credit_run(
 // Close the half-inning being played: it counts among its phase's half-innings from now on.
 void game_record_close_half_inning(GameRecord* record, const Scoreboard* scoreboard);
 
+void game_record_finish_phase(GameRecord* record, const Scoreboard* scoreboard);
+
 // The runs one side scored in one phase.
 int game_record_phase_runs(const RecordPhase* phase, int side);
+
+int game_record_current_runs(const GameRecord* record, const Scoreboard* scoreboard, int side);
+
+// For the line score, periods 0, 1 and 2 stand alone; slot 3 is the contest as a whole.
+int game_record_completed_runs(const GameRecord* record, int score_slot, int side);
+
+typedef enum {
+    RECORD_ROLE_UNPLAYED,
+    RECORD_ROLE_JOKER,
+    RECORD_ROLE_BATTING,
+    RECORD_ROLE_FIELDING,
+} RecordPlayerRole;
+
+RecordPlayerRole game_record_final_role(const GameRecord* record, int side, int slot);
 
 #endif /* GAME_RECORD_H */

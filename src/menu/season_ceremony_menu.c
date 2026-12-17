@@ -1,5 +1,6 @@
 #include "season_ceremony_menu.h"
 #include "camera_reels.h"
+#include "game_record.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -27,13 +28,33 @@ static UiRect ceremony_continue_rect(void)
 
 void enter_season_ceremony(SeasonCeremonyState* state)
 {
-    state->ticks = 0;
+    *state = (SeasonCeremonyState){0};
+    crowd_mood_init(&state->crowd);
+}
+
+// Keep the deciding fixture's home/away sides, even when the series used another order.
+static const SeasonMatch* deciding_final_game(const Season* season)
+{
+    const PlayoffSeries* final = &season->series[SEASON_SERIES_FINAL];
+    if (!final->active || final->num_games <= 0 || final->num_games > SEASON_MAX_SERIES_GAMES) return NULL;
+    const SeasonMatch* game = &final->games[final->num_games - 1];
+    return game->played && (game->winner == 0 || game->winner == 1) ? game : NULL;
 }
 
 // One control, Continue, back to the season; Back goes there too.
-ScreenResult update_season_ceremony(SeasonCeremonyState* state, const KeyStates* keyStates, const PointerState* pointer)
+ScreenResult update_season_ceremony(
+    SeasonCeremonyState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer
+)
 {
     state->ticks++;
+    const SeasonMatch* game = deciding_final_game(season);
+    if (game != NULL) {
+        const CrowdMoodInput in = {
+            .winner_bias = game->winner == 0 ? 1.0f : -1.0f,
+            .celebration_ticks = state->celebration_start_tick + state->ticks,
+        };
+        crowd_mood_after_tick(&state->crowd, &in);
+    }
 
     const UiFocusItem items[1] = {{ceremony_continue_rect(), 1}};
     int focus = 0;
@@ -55,30 +76,24 @@ static void final_series_wins(const Season* season, int* champion_wins, int* run
     }
 }
 
-// The final's deciding game: the ceremony keeps its sides, so each club wears the kit it won or lost in and the
-// runners-up stand in the dugout they walked to as it ended.
-static const SeasonMatch* deciding_final_game(const Season* season)
-{
-    const PlayoffSeries* final = &season->series[SEASON_SERIES_FINAL];
-    if (!final->active || final->num_games <= 0 || final->num_games > SEASON_MAX_SERIES_GAMES) return NULL;
-    return &final->games[final->num_games - 1];
-}
-
 // The champions in their voittorinki round the trophy on home plate, and the runners-up in their own dugout.
-static void draw_ceremony_3d(const Season* season, Stadium* stadium, int ticks)
+static void draw_ceremony_3d(const Season* season, const SeasonMatch* game, Stadium* stadium, int ticks)
 {
-    const SeasonMatch* game = deciding_final_game(season);
-    const int home = (game != NULL) ? game->club_a : season->gold_club;
-    const int away = (game != NULL) ? game->club_b : season->silver_club;
-    const int champions_side = (home == season->gold_club) ? 0 : 1;
+    const int home = game->club_a;
+    const int away = game->club_b;
+    const int champions_side = game->winner;
 
     stadium_draw_trophy(stadium, 0.0f, 0.0f, STADIUM_TROPHY_ARRIVAL_SECONDS);
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {
-        const int joker = slot >= PLAYERS_IN_TEAM;
+        const RecordPlayerRole role = game_record_final_role(&game->record, champions_side, slot);
         const Vector3D at = field_voittorinki_offset(slot);
-        const RenderTexture kit =
-            player_renderer_get_team_texture(season->clubs, season->num_clubs, home, away, champions_side, joker);
-        player_renderer_draw_celebrating(kit, slot, ticks, at.x, at.z, -at.x, -at.z);
+        const RenderTexture kit = player_renderer_get_team_texture(
+            season->clubs, season->num_clubs, home, away, champions_side, role == RECORD_ROLE_JOKER
+        );
+        const BodyDress dress = role == RECORD_ROLE_FIELDING ? BODY_DRESS_GLOVE : BODY_DRESS_BARE;
+        player_renderer_draw_celebrating(
+            kit, dress, team_player_id(champions_side, slot), ticks, at.x, at.z, -at.x, -at.z
+        );
     }
 
     const int has_runners_up = (season->silver_club >= 0 && season->silver_club < season->num_clubs);
@@ -89,10 +104,12 @@ static void draw_ceremony_3d(const Season* season, Stadium* stadium, int ticks)
         const Vector3D offset = field_dugout_offset(slot);
         const float x = bench_x + offset.x;
         const float z = ARENA_BENCH_Z + offset.z;
+        const RecordPlayerRole role = game_record_final_role(&game->record, runners_up_side, slot);
         const RenderTexture kit = player_renderer_get_team_texture(
-            season->clubs, season->num_clubs, home, away, runners_up_side, slot >= PLAYERS_IN_TEAM
+            season->clubs, season->num_clubs, home, away, runners_up_side, role == RECORD_ROLE_JOKER
         );
-        player_renderer_draw_standing(kit, x, z, -x, -z);
+        const BodyDress dress = role == RECORD_ROLE_FIELDING ? BODY_DRESS_GLOVE : BODY_DRESS_BARE;
+        player_renderer_draw_standing(kit, dress, x, z, -x, -z);
     }
 }
 
@@ -122,29 +139,27 @@ void draw_season_ceremony(
 {
     const int has_champion = (season->gold_club >= 0 && season->gold_club < season->num_clubs);
     const float seconds = ((float)state->ticks + (float)alpha) * CEREMONY_TICK_SECONDS;
+    const SeasonMatch* game = deciding_final_game(season);
 
-    // The whole ground on its feet, cheering whoever the champions are, round after round as the soundscape claps.
-    CrowdMood mood;
-    crowd_mood_init(&mood);
-    mood.clock_seconds = seconds;
-    mood.applause = crowd_applause_of_celebration(state->ticks, 0.0f);
     int champion_wins = 0;
     int runner_up_wins = 0;
     final_series_wins(season, &champion_wins, &runner_up_wins);
     StadiumBackdropParams backdrop = {
         .sky_time = seconds,
         .scoreboard = stadium_scoreboard_for_matchup(
-            season->clubs, season->num_clubs, season->gold_club, season->silver_club, champion_wins, runner_up_wins,
-            i18n_get_language()
+            season->clubs, season->num_clubs, game != NULL ? game->club_a : season->gold_club,
+            game != NULL ? game->club_b : season->silver_club,
+            game != NULL && game->winner == 1 ? runner_up_wins : champion_wins,
+            game != NULL && game->winner == 1 ? champion_wins : runner_up_wins, i18n_get_language()
         ),
-        .mood = mood,
+        .mood = state->crowd,
     };
     const CameraPose view = camera_reel_pose(&CAMERA_REEL_CEREMONY, seconds);
     backdrop.eye = view.eye;
     backdrop.target = view.target;
-    const int has_stadium = has_champion && stadium_draw_backdrop(stadium, &backdrop, rs);
+    const int has_stadium = has_champion && game != NULL && stadium_draw_backdrop(stadium, &backdrop, rs);
     if (has_stadium) {
-        draw_ceremony_3d(season, stadium, state->ticks);
+        draw_ceremony_3d(season, game, stadium, state->celebration_start_tick + state->ticks);
     }
 
     begin_2d_render(rs);

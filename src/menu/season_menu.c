@@ -157,7 +157,7 @@ static ScreenResult update_season_page(
     case SEASON_SCREEN_HUB:
         return update_season_hub(&state->hub, *season_ref, keyStates, pointer);
     case SEASON_SCREEN_CEREMONY:
-        return update_season_ceremony(&state->ceremony, keyStates, pointer);
+        return update_season_ceremony(&state->ceremony, *season_ref, keyStates, pointer);
     case SEASON_SCREEN_LOAD:
     case SEASON_SCREEN_SAVE:
         return update_season_slots(&state->slots, state->screen == SEASON_SCREEN_SAVE, season_ref, keyStates, pointer);

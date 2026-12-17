@@ -21,12 +21,12 @@ RenderTexture player_renderer_get_team_texture(
 RenderTexture player_renderer_get_referee_texture(void);
 
 // Draw one standing bare-handed figure (a captain, a referee, a runner-up) at (x, z) with its planar shadow.
-void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z);
+void player_renderer_draw_standing(RenderTexture tex, BodyDress dress, float x, float z, float face_x, float face_z);
 
-// Draw one bare-handed figure celebrating, the `who`-th of TOTAL_PLAYERS, on the celebration's clock, as a winner in
+// Draw one figure celebrating, the `who`-th of TOTAL_PLAYERS, on the celebration's clock, as a winner in
 // his ring does (body_celebration_moment), at (x, z) with its planar shadow.
 void player_renderer_draw_celebrating(
-    RenderTexture tex, int who, int celebration_ticks, float x, float z, float face_x, float face_z
+    RenderTexture tex, BodyDress dress, int who, int celebration_ticks, float x, float z, float face_x, float face_z
 );
 
 // Draw every player: posed between the last two ticks, in the team's kit, with its shadow and a controlled fielder's

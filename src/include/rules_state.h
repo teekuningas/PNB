@@ -117,11 +117,6 @@ typedef struct _RefereeState {
 typedef struct _TeamInfo {
     int value; // which team, like 1 for ankkurit, 2 for vimpeli etc.
     TeamControlMode control; // who controls, 0 player 1, 1, player 2, 2 AI
-    int runs; // how many runs has this team
-    int period0_runs;
-    int period1_runs;
-    int period2_runs;
-    int period3_runs;
     int batter_runner_indices[2][5];
     int batter_order[12]; // this teams' batting order, used in many innings
     int batter_order_index; // what player is next
@@ -242,6 +237,7 @@ typedef struct _RecordPhase {
     int batting_order[2][ROSTER_SIZE];
     int half_innings; // how many of its half-innings have been played to their end
     int runs[GAME_RECORD_MAX_HALF_INNINGS]; // the runs of each half-inning, scored by the side that batted it
+    int complete;
 } RecordPhase;
 
 typedef struct _GameRecord {
@@ -250,6 +246,7 @@ typedef struct _GameRecord {
     // Each player's line, by side and roster slot (his identity), over the regular periods and the super inning:
     // the contest's runs count for no player's line, as in Superpesis.
     PlayerLine lines[2][ROSTER_SIZE];
+    int earlier_tied_contest_runs; // per side, for tied rounds displaced from the end of the phase array
 } GameRecord;
 
 // GameRulesState — Referee-owned state, structurally separated from physical/action state.

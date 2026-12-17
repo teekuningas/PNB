@@ -2,6 +2,7 @@
 #include "field.h"
 #include "field_layout.h"
 #include "rules_state.h"
+#include "game_record.h"
 #include "world.h"
 #include "session.h"
 #include <stdio.h>
@@ -133,13 +134,16 @@ static void print_game_json(
         fprintf(f, "%s  \"inning\": %d,\n", sp, scoreboard->inning);
         fprintf(f, "%s  \"period\": %d,\n", sp, scoreboard->period);
         fprintf(f, "%s  \"pair_count\": %d,\n", sp, scoreboard->pair_count);
-        fprintf(f, "%s  \"team0_runs\": %d,\n", sp, scoreboard->teams[0].runs);
-        fprintf(f, "%s  \"team1_runs\": %d,\n", sp, scoreboard->teams[1].runs);
+        const int runs0 = game_record_current_runs(&rules->record, scoreboard, 0);
+        const int runs1 = game_record_current_runs(&rules->record, scoreboard, 1);
+        fprintf(f, "%s  \"team0_runs\": %d,\n", sp, runs0);
+        fprintf(f, "%s  \"team1_runs\": %d,\n", sp, runs1);
         fprintf(
             f, "%s  \"period_runs\": [[%d, %d], [%d, %d], [%d, %d], [%d, %d]],\n", sp,
-            scoreboard->teams[0].period0_runs, scoreboard->teams[1].period0_runs, scoreboard->teams[0].period1_runs,
-            scoreboard->teams[1].period1_runs, scoreboard->teams[0].period2_runs, scoreboard->teams[1].period2_runs,
-            scoreboard->teams[0].period3_runs, scoreboard->teams[1].period3_runs
+            game_record_completed_runs(&rules->record, 0, 0), game_record_completed_runs(&rules->record, 0, 1),
+            game_record_completed_runs(&rules->record, 1, 0), game_record_completed_runs(&rules->record, 1, 1),
+            game_record_completed_runs(&rules->record, 2, 0), game_record_completed_runs(&rules->record, 2, 1),
+            game_record_completed_runs(&rules->record, 3, 0), game_record_completed_runs(&rules->record, 3, 1)
         );
 
         // Detailed Team Info (Batter Orders)
@@ -151,9 +155,7 @@ static void print_game_json(
             }
             fprintf(f, "],\n");
         }
-        fprintf(
-            f, "%s  \"runs\": [%d, %d]\n", sp, scoreboard->teams[0].runs, scoreboard->teams[1].runs
-        ); // Redundant but convenient
+        fprintf(f, "%s  \"runs\": [%d, %d]\n", sp, runs0, runs1); // Redundant but convenient
         fprintf(f, "%s},\n", sp);
     }
 

@@ -18,6 +18,7 @@
 #include "referee.h"
 #include "intent_channel.h"
 #include "action_invocations.h"
+#include "test_helpers.h"
 #include <stdlib.h>
 #include <string.h>
 
@@ -66,6 +67,24 @@ ScenarioContext* create_scenario(void)
     ctx->currentFrame = 0;
 
     return ctx;
+}
+
+static int current_phase_start(const Scoreboard* scoreboard)
+{
+    if (scoreboard->period >= 4) return scoreboard->inning - scoreboard->inning % 2;
+    return scoreboard->period * scoreboard->half_innings_in_period;
+}
+
+void scenario_set_phase_score(ScenarioContext* ctx, int runs0, int runs1)
+{
+    GameRulesState* rules = ctx->state->rules;
+    test_record_score(&rules->record, &rules->scoreboard, current_phase_start(&rules->scoreboard), runs0, runs1);
+}
+
+int scenario_phase_runs(const ScenarioContext* ctx, int side)
+{
+    const GameRulesState* rules = ctx->state->rules;
+    return game_record_current_runs(&rules->record, &rules->scoreboard, side);
 }
 
 void initialize_referee_from_physical_state(ScenarioContext* ctx)
@@ -290,6 +309,12 @@ int simulate_frames(ScenarioContext* ctx, int maxFrames)
         printf("WARNING: simulate_frames capped at 10000 frames (requested %d)\n", maxFrames);
         maxFrames = 10000;
     }
+
+    // Scenarios can start directly in a later phase, without the menu's field-entry recipe.
+    GameRulesState* rules = ctx->state->rules;
+    Scoreboard start = rules->scoreboard;
+    start.inning = current_phase_start(&start);
+    if (ctx->state->screen == SCREEN_GAME) game_record_open_phase(&rules->record, &start);
 
     for (int i = 0; i < maxFrames; i++) {
         // action_invocations() is intentionally omitted here: in this tier the TEST is the producer.

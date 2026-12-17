@@ -31,11 +31,11 @@ static int play_to_the_period_end(SimGame* g)
 // (the contest's rounds accumulate), so the score that decided the period is read from there.
 static int super_inning_runs(const SimGame* g, int t)
 {
-    return g->state->rules->scoreboard.teams[t].period2_runs;
+    return game_record_completed_runs(&g->state->rules->record, 2, t);
 }
 static int contest_runs(const SimGame* g, int t)
 {
-    return g->state->rules->scoreboard.teams[t].period3_runs;
+    return game_record_completed_runs(&g->state->rules->record, 3, t);
 }
 
 // Either the period was tied and the next menu continues the game, or it was not, and the game-over

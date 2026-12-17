@@ -549,10 +549,8 @@ int test_return_targets_are_mutually_disjoint(void)
         r->scoreboard.period = 1;
         r->scoreboard.half_innings_in_period = 4;
         r->scoreboard.inning = 7; // the last half-inning of the second period
-        r->scoreboard.teams[0].period0_runs = 2;
-        r->scoreboard.teams[1].period0_runs = 1;
-        r->scoreboard.teams[0].runs = 3;
-        r->scoreboard.teams[1].runs = 1;
+        test_record_completed_score(&r->record, 0, 2, 1);
+        scenario_set_phase_score(ctx, 3, 1);
         r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
         return_play_begin_if_needed(m, ctx->state->field_positions, r);
         ASSERT_EQ(RETURN_MATCH_END, (int)m->return_play.kind, "match end planned");
@@ -1117,10 +1115,8 @@ int test_match_end_gathers_the_winners_in_their_voittorinki(void)
     r->scoreboard.half_innings_in_period = 4;
     r->scoreboard.period = 1;
     r->scoreboard.inning = 7; // Team 1 bats the last half-inning of the second period, Team 0 leads both periods
-    r->scoreboard.teams[0].period0_runs = 2;
-    r->scoreboard.teams[1].period0_runs = 1;
-    r->scoreboard.teams[0].runs = 3;
-    r->scoreboard.teams[1].runs = 1;
+    test_record_completed_score(&r->record, 0, 2, 1);
+    scenario_set_phase_score(ctx, 3, 1);
     reset_for_new_half_inning(m, field, ctx->state->match_rosters, r);
     initialize_referee_from_physical_state(ctx);
 

@@ -56,33 +56,27 @@ int test_rules_situation_decisive_moment_and_pitch_hush(void)
     // Period 0, early inning, tied -> not yet decisive.
     rules.scoreboard.period = 0;
     rules.scoreboard.inning = 1;
-    rules.scoreboard.teams[0].runs = 2;
-    rules.scoreboard.teams[1].runs = 2;
+    test_record_score(&rules.record, &rules.scoreboard, 0, 2, 2);
     ASSERT_TRUE(!is_decisive_moment(&rules), "early tied inning is not a decisive moment");
 
     // Period 0, final half-inning (inning 3), separated by 1 run -> decisive.
     rules.scoreboard.inning = 3;
-    rules.scoreboard.teams[0].runs = 3;
-    rules.scoreboard.teams[1].runs = 2;
+    test_record_score(&rules.record, &rules.scoreboard, 0, 3, 2);
     ASSERT_TRUE(is_decisive_moment(&rules), "final half-inning of Period 1 within 1 run is decisive");
 
     // Blowout in final half-inning -> not decisive.
-    rules.scoreboard.teams[0].runs = 7;
-    rules.scoreboard.teams[1].runs = 2;
+    test_record_score(&rules.record, &rules.scoreboard, 0, 7, 2);
     ASSERT_TRUE(!is_decisive_moment(&rules), "final half-inning with 5-run gap is not decisive");
 
     // Period 1 final half-inning (inning 7), tied -> decisive.
     rules.scoreboard.period = 1;
     rules.scoreboard.inning = 7;
-    rules.scoreboard.teams[0].runs = 4;
-    rules.scoreboard.teams[1].runs = 4;
+    test_record_score(&rules.record, &rules.scoreboard, 4, 4, 4);
     ASSERT_TRUE(is_decisive_moment(&rules), "tied final half-inning of Period 2 is decisive");
 
     // Super inning & home-run contest are always decisive.
     rules.scoreboard.period = 2;
     rules.scoreboard.inning = 8;
-    rules.scoreboard.teams[0].runs = 0;
-    rules.scoreboard.teams[1].runs = 3;
     ASSERT_TRUE(is_decisive_moment(&rules), "super inning is always decisive");
 
     rules.scoreboard.period = 4;

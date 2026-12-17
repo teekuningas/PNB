@@ -43,15 +43,13 @@ int test_no_pending_runs_during_end_of_inning(void)
     ctx->state->rules->between_pitch.has_ball_hit_ground = 1;
     ctx->state->rules->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
 
-    int runsBefore = ctx->state->rules->scoreboard.teams[0].runs;
+    int runsBefore = scenario_phase_runs(ctx, 0);
 
     // Run 1 frame
     simulate_frames(ctx, 1);
 
     // Assert: no run was awarded
-    ASSERT_EQ(
-        runsBefore, ctx->state->rules->scoreboard.teams[0].runs, "Pending runs must NOT be cashed during end-of-inning"
-    );
+    ASSERT_EQ(runsBefore, scenario_phase_runs(ctx, 0), "Pending runs must NOT be cashed during end-of-inning");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -87,16 +85,13 @@ int test_no_free_walk_runs_during_end_of_inning(void)
     ctx->state->match->free_walk.runner = 0;
     ctx->state->match->free_walk.from = BASE_THIRD;
 
-    int runsBefore = ctx->state->rules->scoreboard.teams[0].runs;
+    int runsBefore = scenario_phase_runs(ctx, 0);
 
     // Run 1 frame
     simulate_frames(ctx, 1);
 
     // Assert: no run was awarded
-    ASSERT_EQ(
-        runsBefore, ctx->state->rules->scoreboard.teams[0].runs,
-        "Free walk runs must NOT be awarded during end-of-inning"
-    );
+    ASSERT_EQ(runsBefore, scenario_phase_runs(ctx, 0), "Free walk runs must NOT be awarded during end-of-inning");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -166,7 +161,7 @@ int test_pending_run_not_double_counted_on_same_tick_other_arrival(void)
         &r->homerun_contest, &r->record, &calls
     );
 
-    ASSERT_EQ(1, r->scoreboard.teams[0].runs, "pending regular run must be counted once, never double-counted");
+    ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "pending regular run must be counted once, never double-counted");
     ASSERT_EQ(0, r->referee.batting_players[0].has_pending_run, "pending flag cleared after scoring");
     ASSERT_EQ(1, r->referee.batting_players[0].has_scored, "runner marked scored");
     cleanup_scenario(ctx);
@@ -197,7 +192,7 @@ int test_pending_run_not_double_counted_on_same_tick_other_arrival(void)
         &r->homerun_contest, &r->record, &calls
     );
 
-    ASSERT_EQ(1, r->scoreboard.teams[0].runs, "pending run of honor must be counted once, never double-counted");
+    ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "pending run of honor must be counted once, never double-counted");
     ASSERT_EQ(0, r->referee.batting_players[1].has_pending_run_of_honor, "pending run-of-honor flag cleared");
     ASSERT_EQ(1, r->referee.batting_players[1].run_of_honor_scored, "run of honor marked scored");
     cleanup_scenario(ctx);
@@ -232,7 +227,7 @@ int test_immediate_run_after_non_fly_catch_without_ground_bounce(void)
     );
 
     ASSERT_EQ(
-        1, r->scoreboard.teams[0].runs,
+        1, scenario_phase_runs(ctx, 0),
         "runner arriving with catch_has_been_made=1 and wounding_evaluation_active=0 must score immediately"
     );
     ASSERT_EQ(1, r->referee.batting_players[0].has_scored, "runner marked scored immediately");
@@ -266,7 +261,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
     );
     ASSERT_EQ(PLAYER_STATUS_OUT, r->referee.batting_players[0].status, "runner burned at home stays OUT");
     ASSERT_EQ(0, r->referee.batting_players[0].has_scored, "OUT runner must not also be marked has_scored");
-    ASSERT_EQ(0, r->scoreboard.teams[0].runs, "OUT runner must not be awarded a free-walk run");
+    ASSERT_EQ(0, scenario_phase_runs(ctx, 0), "OUT runner must not be awarded a free-walk run");
     cleanup_scenario(ctx);
 
     // 2. Runner already arriving at BASE_HOME_SCORED on the same tick free_walk_accepted fires must not double-score.
@@ -290,7 +285,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
         &r->homerun_contest, &r->record, &calls
     );
-    ASSERT_EQ(1, r->scoreboard.teams[0].runs, "same-tick home arrival + free-walk accept must award 1 run, not 2");
+    ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "same-tick home arrival + free-walk accept must award 1 run, not 2");
     cleanup_scenario(ctx);
 
     // 3. Runner entitled from BASE_FIRST who already holds BASE_THIRD safety must not be downgraded to BASE_SECOND.

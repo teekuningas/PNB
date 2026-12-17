@@ -513,10 +513,8 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     memset(st->game_conclusion, 0, sizeof(GameConclusion));
     st->game_conclusion->winner = 0;
     st->game_conclusion->final_period = 1;
-    st->game_conclusion->period0_runs[0] = 4;
-    st->game_conclusion->period0_runs[1] = 1;
-    st->game_conclusion->period1_runs[0] = 3;
-    st->game_conclusion->period1_runs[1] = 2;
+    test_record_completed_score(&st->game_conclusion->record, 0, 4, 1);
+    test_record_completed_score(&st->game_conclusion->record, 1, 3, 2);
     st->game_conclusion->record.lines[0][2] = (PlayerLine){.kunnarit = 1, .lyodyt = 3};
     st->game_conclusion->record.lines[0][0].tuodut = 2;
     run.menu.setup.plays_first = 1;
@@ -609,8 +607,7 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void)
     reset_for_new_half_inning(
         ctx->state->match, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->rules
     );
-    ctx->state->rules->scoreboard.teams[0].runs = 2;
-    ctx->state->rules->scoreboard.teams[1].runs = 0;
+    scenario_set_phase_score(ctx, 2, 0);
     ctx->state->rules->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
     simulate_frames(ctx, 1);
     intent_push(&ctx->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
@@ -624,7 +621,7 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void)
     ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "a decided round ends the contest");
     ASSERT_EQ(0, ctx->state->game_conclusion->winner, "Team 1 wins");
     ASSERT_EQ(1, ctx->state->game_conclusion->standalone_contest, "a standalone contest");
-    ASSERT_EQ(2, ctx->state->game_conclusion->period3_runs[0], "with its runs");
+    ASSERT_EQ(2, game_record_completed_runs(&ctx->state->game_conclusion->record, 3, 0), "with its runs");
 
     close_menu_run(&run);
     return TEST_PASSED;

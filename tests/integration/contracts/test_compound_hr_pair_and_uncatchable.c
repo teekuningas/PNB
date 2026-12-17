@@ -14,8 +14,7 @@ int test_compound_hr_pair_and_uncatchable(void)
 
     // Set up uncatchable score: Inning 1 (bottom of 1st), Catching team (0) has 10, Batting team (1) has 0
     ctx->state->rules->scoreboard.inning = 1;
-    ctx->state->rules->scoreboard.teams[0].runs = 10;
-    ctx->state->rules->scoreboard.teams[1].runs = 0;
+    scenario_set_phase_score(ctx, 10, 0);
 
     // Setup physical players to trigger the pair end
     // Pair 0 is active (Runner 0, Batter 1)
