@@ -1,4 +1,5 @@
 #include <math.h>
+#include "test_bodies.h"
 #include <stdio.h>
 #include "test_helpers.h"
 #include "all_sims.h"
@@ -76,7 +77,7 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
     int velocity_known = 0;
     for (int frame = 0; frame < CAMERA_SIM_FRAMES && g->state->screen == SCREEN_GAME; frame++) {
-        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
         if (g->state->match->return_play.kind == RETURN_NONE && !hud.director.opening_intro_active) {
             ASSERT(
                 hud.director.active_rig == CAMERA_RIG_PLAY, "CameraDirector must stay on PLAY on every live-play frame"

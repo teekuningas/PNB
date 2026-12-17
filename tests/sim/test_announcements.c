@@ -1,4 +1,5 @@
 #include "test_helpers.h"
+#include "test_bodies.h"
 #include <stdio.h>
 #include "tick_outputs.h"
 #include "sim_harness.h"
@@ -126,7 +127,7 @@ int test_announcements_do_not_depend_on_the_screen(void)
 static int an_announcement_is_on_the_line(HudState* hud, CameraView* camera, PlayerView* players, SimGame* g)
 {
     for (long i = 0; i < PERIOD_MAX_FRAMES; i++) {
-        update_game_screen(g->state, hud, camera, players, &g->menu, NULL);
+        update_game_screen(g->state, hud, camera, players, test_bodies(), &g->menu, NULL);
         if (hud->info_event_timer == 0) return 1;
     }
     return 0;
@@ -149,7 +150,7 @@ int test_the_info_line_holds_its_message_while_paused(void)
     const CameraView paused_camera = camera;
     PlayerView paused_players = players;
     for (int i = 0; i < 500; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
     }
     ASSERT_EQ((int)shown, (int)hud.info_event, "the paused screen still shows the message");
     ASSERT_EQ(0, hud.info_event_timer, "and its clock has not moved: 500 screen frames, no game time");
@@ -161,7 +162,7 @@ int test_the_info_line_holds_its_message_while_paused(void)
     g->state->paused = 0;
     int cleared = 0;
     for (int i = 0; i < 500 && !cleared; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
         cleared = (hud.info_event_timer == -1);
     }
     ASSERT(cleared, "once play resumes the message runs out as usual");
@@ -184,13 +185,13 @@ int test_a_pause_ends_the_round_the_stands_clap(void)
     player_view_init(&players, g->state->match);
     int clapping = 0;
     for (int i = 0; i < 20000 && !clapping; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
         clapping = hud.crowd_mood.applause.kind != APPLAUSE_NONE && hud.crowd_mood.applause.ticks > 5;
     }
     ASSERT(clapping, "the stands never clapped a round");
 
     g->state->key_states->released[0][KEY_HOME] = 1;
-    update_game_screen(g->state, &hud, &camera, &players, &g->menu, NULL);
+    update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
     ASSERT_EQ(1, g->state->paused, "the pause key pauses the match");
     ASSERT_EQ(
         APPLAUSE_NONE, hud.crowd_mood.applause.kind, "and the round the stands were clapping ends with its sound"

@@ -24,6 +24,7 @@
 #include "input_profile.h"
 #include "key_config.h"
 #include "kit_atlas.h"
+#include "player_renderer.h"
 #include "pointer.h"
 #include "text_layout.h"
 #include "ui_draw.h"
@@ -66,7 +67,8 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
 static const Vector3D CAMERA_UP = {0.0f, 1.0f, 0.0f};
 
 int init_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium, ResourceManager* rm
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium,
+    const BodyData* bodies, ResourceManager* rm
 )
 {
     int result;
@@ -90,6 +92,7 @@ int init_game_screen(
         printf("Could not init ball. Exiting.");
         return -1;
     }
+    init_player_renderer(bodies);
 
     camera_view_snap(camera, camera_subject(stateInfo->match));
     player_view_init(players, stateInfo->match);
@@ -274,8 +277,8 @@ static int trophy_may_appear(const StateInfo* stateInfo)
 }
 
 void update_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
-    PointerState* pointer
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, const BodyData* bodies,
+    MenuInfo* menuInfo, PointerState* pointer
 )
 {
     // if we just changed here, load basic settings.
@@ -344,7 +347,7 @@ void update_game_screen(
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts);
         ball_view_after_tick(&hud->ball_view, &stateInfo->match->ball, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
-        body_view_after_tick(&hud->body_view, players, stateInfo->match, stateInfo->tick_facts.world_reset);
+        body_view_after_tick(&hud->body_view, bodies, players, stateInfo->match, stateInfo->tick_facts.world_reset);
         if (hud->trophy_ticks >= 0) {
             hud->trophy_ticks++;
         } else if (trophy_may_appear(stateInfo)) {
@@ -1640,6 +1643,7 @@ int clean_game_screen(Stadium* stadium)
         printf("Could not clean mutable world properly.\n");
         return -1;
     }
+    clean_player_renderer();
 
     return 0;
 }

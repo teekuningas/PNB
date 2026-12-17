@@ -286,6 +286,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_body_data_load_refuses_what_it_cannot_read);
     RUN_TEST(test_body_view_between_two_ticks_a_body_is_between_its_two_moments);
     RUN_TEST(test_body_view_a_change_of_clip_fades_from_where_the_body_was);
+    RUN_TEST(test_body_view_a_fade_begun_inside_a_fade_starts_where_the_body_was);
     RUN_TEST(test_body_view_a_restart_fades_instead_of_sweeping_through_the_clip);
     RUN_TEST(test_body_view_a_loop_coming_round_its_end_moves_on);
     RUN_TEST(test_body_view_a_reset_cuts);

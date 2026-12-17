@@ -103,12 +103,14 @@ typedef struct {
 
 HudFigures hud_figures(const SceneView* scene);
 
+// `bodies` are the app's, read once and kept as long as the screen.
 int init_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium, ResourceManager* rm
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium,
+    const BodyData* bodies, ResourceManager* rm
 );
 void update_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menuInfo,
-    PointerState* pointer
+    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, const BodyData* bodies,
+    MenuInfo* menuInfo, PointerState* pointer
 );
 void draw_game_screen(
     const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,

@@ -59,7 +59,11 @@ static int load_rig(Rig* rig, const char* directory)
     rig->bone_count = 0;
     while (fgets(line, sizeof(line), file) != NULL) {
         if (strncmp(line, "bone ", 5) != 0) continue;
-        if (rig->bone_count >= BODY_MAX_BONES) break;
+        if (rig->bone_count >= BODY_MAX_BONES) {
+            fclose(file);
+            fprintf(stderr, "body_data_load: rig.txt has more bones than the game's %d\n", BODY_MAX_BONES);
+            return -1;
+        }
         RigBone* bone = &rig->bones[rig->bone_count];
         float rows[16];
         const int read = sscanf(

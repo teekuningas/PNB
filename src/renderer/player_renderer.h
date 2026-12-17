@@ -7,8 +7,9 @@
 #include "team_data.h"
 #include "world.h"
 
-// Read the players' bodies (data/bodies) and make their meshes; once, however often a match screen opens.
-int init_player_renderer(void);
+// Make the players' meshes from the bodies the app lends, which must outlive the renderer; once, however often a match
+// screen opens.
+void init_player_renderer(const BodyData* bodies);
 
 // Synthesize/cache and return the GPU kit texture for `side` (0 or 1) of a matchup between
 // `team0_idx` and `team1_idx`, resolving kit clashes automatically for `side == 1`.
@@ -29,6 +30,6 @@ void draw_player_renderer(
     const BodyView* bodies, Vector3D referee_watches, double alpha
 );
 
-int clean_player_renderer(void);
+void clean_player_renderer(void);
 
 #endif /* PLAYER_RENDERER_H */

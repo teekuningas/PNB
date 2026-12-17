@@ -1,9 +1,10 @@
 #ifndef BODY_VIEW_H
 #define BODY_VIEW_H
 
-// Client-only: the moment of its clip each body was in at the last two ticks, and the moment it is fading from, so the
+// Client-only: the moment of its clip each body was in at the last two ticks, and the pose it is fading from, so the
 // screen draws every body between two ticks as it draws every place between two ticks. Derived from PlayerView's clips
-// and clocks and from the const World alone (a windup's frame is the engine's windup clock); a reset cuts.
+// and clocks, the const World (a windup's frame is the engine's windup clock) and the bodies' clips alone; a reset
+// cuts.
 
 #include <stdbool.h>
 #include "body.h"
@@ -25,7 +26,7 @@ typedef struct {
 typedef struct {
     BodyMoment previous; // at the tick before the last
     BodyMoment now; // at the last tick
-    BodyMoment fading_from; // where the body was when its clip last changed or jumped
+    BodyPose fading_from; // the body as drawn when its clip last changed or jumped; read only while a fade is under way
     int fade_ticks; // ticks since that change; BODY_FADE_TICKS or more when no fade is under way
 } BodyMotion;
 
@@ -39,15 +40,18 @@ BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* 
 
 void body_view_init(BodyView* view, const PlayerView* players, const MatchSession* match);
 
-// After a tick: every body's new moment, a fade begun wherever the clip changed or jumped, and a cut on a reset.
-void body_view_after_tick(BodyView* view, const PlayerView* players, const MatchSession* match, bool world_reset);
+// After a tick: every body's new moment, a fade begun wherever the clip changed or jumped, from the body exactly as it
+// was drawn (mid-fade too, where no moment of any clip is that body), and a cut on a reset.
+void body_view_after_tick(
+    BodyView* view, const BodyData* bodies, const PlayerView* players, const MatchSession* match, bool world_reset
+);
 
 // A tick in which nothing moves (the match has ended and the engine no longer ticks): every body stays where it was,
 // and a fade under way still comes to its end.
 void body_view_hold(BodyView* view);
 
 // The pose to draw a fraction `alpha` of a tick past the last one: between the last two moments, and faded from the
-// moment it changed from while the fade lasts.
+// pose it changed from while the fade lasts.
 void body_motion_pose_at(const BodyMotion* motion, const BodyData* data, double alpha, BodyPose* out);
 
 #endif

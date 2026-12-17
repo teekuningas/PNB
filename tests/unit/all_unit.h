@@ -225,6 +225,7 @@ int test_body_pose_blend_runs_from_one_pose_to_the_other_the_short_way(void);
 int test_body_data_load_refuses_what_it_cannot_read(void);
 int test_body_view_between_two_ticks_a_body_is_between_its_two_moments(void);
 int test_body_view_a_change_of_clip_fades_from_where_the_body_was(void);
+int test_body_view_a_fade_begun_inside_a_fade_starts_where_the_body_was(void);
 int test_body_view_a_restart_fades_instead_of_sweeping_through_the_clip(void);
 int test_body_view_a_loop_coming_round_its_end_moves_on(void);
 int test_body_view_a_reset_cuts(void);

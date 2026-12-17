@@ -116,7 +116,7 @@ static BodyMoment player_moment(const PlayerView* players, const MatchSession* m
 
 static BodyMotion still_at(BodyMoment moment)
 {
-    return (BodyMotion){.previous = moment, .now = moment, .fading_from = moment, .fade_ticks = BODY_FADE_TICKS};
+    return (BodyMotion){.previous = moment, .now = moment, .fade_ticks = BODY_FADE_TICKS};
 }
 
 // How far a fade has come a fraction `alpha` of a tick past the last one: eased in and out.
@@ -142,16 +142,17 @@ static bool jumped(BodyMoment from, BodyMoment to)
     return to.clip != from.clip || forward < 0.0f || forward > 1.0f;
 }
 
-static void step(BodyMotion* motion, BodyMoment moment, bool world_reset)
+static void step(BodyMotion* motion, const BodyData* bodies, BodyMoment moment, bool world_reset)
 {
     if (world_reset) {
         *motion = still_at(moment);
         return;
     }
     if (jumped(motion->now, moment)) {
-        // A fade under way that has not yet come half-way still fades from where it began.
-        const bool keep_source = motion->fade_ticks < BODY_FADE_TICKS && fade_weight(motion->fade_ticks, 1.0) < 0.5f;
-        if (!keep_source) motion->fading_from = motion->now;
+        // The fade begins where the body was drawn as the tick ended, a fade still under way included.
+        BodyPose drawn = {0}; // bones past the rig's stay zero, so two views of the same moments are byte-identical
+        body_motion_pose_at(motion, bodies, 1.0, &drawn);
+        motion->fading_from = drawn;
         motion->fade_ticks = 0;
     } else if (motion->fade_ticks < BODY_FADE_TICKS) {
         motion->fade_ticks++;
@@ -167,11 +168,13 @@ void body_view_init(BodyView* view, const PlayerView* players, const MatchSessio
     view->pallopoika = still_at(body_moment_of(&players->pallopoika, match));
 }
 
-void body_view_after_tick(BodyView* view, const PlayerView* players, const MatchSession* match, bool world_reset)
+void body_view_after_tick(
+    BodyView* view, const BodyData* bodies, const PlayerView* players, const MatchSession* match, bool world_reset
+)
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        step(&view->players[i], player_moment(players, match, i), world_reset);
-    step(&view->pallopoika, body_moment_of(&players->pallopoika, match), world_reset);
+        step(&view->players[i], bodies, player_moment(players, match, i), world_reset);
+    step(&view->pallopoika, bodies, body_moment_of(&players->pallopoika, match), world_reset);
 }
 
 static void hold(BodyMotion* motion)
@@ -198,8 +201,7 @@ void body_motion_pose_at(const BodyMotion* motion, const BodyData* data, double 
         body_clip_sample(&data->clips[motion->now.clip], bones, frame, out);
         return;
     }
-    BodyPose source, target;
-    body_clip_sample(&data->clips[motion->fading_from.clip], bones, motion->fading_from.frame, &source);
+    BodyPose target;
     body_clip_sample(&data->clips[motion->now.clip], bones, frame, &target);
-    body_pose_blend(&source, &target, bones, fade_weight(motion->fade_ticks, alpha), out);
+    body_pose_blend(&motion->fading_from, &target, bones, fade_weight(motion->fade_ticks, alpha), out);
 }

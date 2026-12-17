@@ -5,6 +5,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "body_load.h"
 #include "clubs_menu.h"
 #include "controls_menu.h"
 #include "fill_player_data.h"
@@ -163,8 +164,12 @@ void app_draw_loading(AppContext* app)
 
 int app_init_game(AppContext* app, const AppConfig* config)
 {
+    if (body_data_load(&app->bodies, BODY_DATA_DIRECTORY) != 0) {
+        printf("Could not read the players' bodies. Exiting.\n");
+        return -1;
+    }
     if (init_game_screen(
-            &app->state_info, &app->hud, &app->camera, &app->players, &app->stadium, app->resource_manager
+            &app->state_info, &app->hud, &app->camera, &app->players, &app->stadium, &app->bodies, app->resource_manager
         ) != 0) {
         printf("Could not init game screen. Exiting.\n");
         return -1;
@@ -334,6 +339,7 @@ int app_shutdown(AppContext* app)
         printf("Could not clean game screen completely\n");
         retvalue = -1;
     }
+    body_data_free(&app->bodies);
     if (clean_main_menu() != 0) {
         printf("Could not clean main menu completely\n");
         retvalue = -1;
@@ -365,7 +371,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     case SCREEN_GAME:
         hud_set_viewport(&app->hud, &app->render_state);
         update_game_screen(
-            &app->state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state
+            &app->state_info, &app->hud, &app->camera, &app->players, &app->bodies, &app->menu_info, &app->pointer_state
         );
         break;
     case SCREEN_MAIN_MENU:
@@ -502,9 +508,13 @@ static void play_out_the_last_three_outs(AppContext* app)
     StateInfo* state_info = &app->state_info;
     state_info->screen = SCREEN_GAME;
     state_info->change_screen = 1;
-    update_game_screen(state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state);
+    update_game_screen(
+        state_info, &app->hud, &app->camera, &app->players, &app->bodies, &app->menu_info, &app->pointer_state
+    );
     intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-    update_game_screen(state_info, &app->hud, &app->camera, &app->players, &app->menu_info, &app->pointer_state);
+    update_game_screen(
+        state_info, &app->hud, &app->camera, &app->players, &app->bodies, &app->menu_info, &app->pointer_state
+    );
     state_info->rules->half_inning.outs = 3;
 }
 

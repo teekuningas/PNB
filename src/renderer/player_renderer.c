@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "body_load.h"
 #include "body_pose.h"
 #include "display.h"
 #include "field.h"
@@ -26,8 +25,6 @@
 #define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.07f)
 #define HALO_SEGMENTS 32
 
-#define BODIES_DIRECTORY "data/bodies"
-
 // One body on the screen: a moving mesh for each piece it may wear, moved to its pose each frame it is drawn.
 typedef struct {
     RenderMesh pieces[BODY_PIECE_COUNT];
@@ -45,8 +42,7 @@ typedef struct {
     RenderMesh halo_glow_mesh;
     RenderMesh halo_ring_mesh;
 
-    BodyData bodies;
-    int bodies_loaded;
+    const BodyData* bodies; // the app's, lent at init; NULL before it
     DrawnBody players[TOTAL_PLAYERS];
     DrawnBody pallopoika;
     DrawnBody standing; // the bare body standing, posed once: captains, referees and champions
@@ -258,7 +254,7 @@ static RenderMesh moving_mesh_of(const BodyPiece* piece)
 static void create_drawn_body(DrawnBody* body)
 {
     for (int i = 0; i < BODY_PIECE_COUNT; i++)
-        body->pieces[i] = moving_mesh_of(&player_assets.bodies.pieces[i]);
+        body->pieces[i] = moving_mesh_of(&player_assets.bodies->pieces[i]);
 }
 
 static void destroy_drawn_body(DrawnBody* body)
@@ -276,9 +272,9 @@ static BodyPieceId piece_of_dress(BodyDress dress)
 
 static void move_piece(RenderMesh mesh, BodyPieceId id, const Mat4 deform[BODY_MAX_BONES])
 {
-    const BodyPiece* piece = &player_assets.bodies.pieces[id];
+    const BodyPiece* piece = &player_assets.bodies->pieces[id];
     if (piece->point_count > 1024 || piece->corner_count > 4096) return;
-    body_skin(&player_assets.bodies.rig, deform, piece, skinned_points, skinned_normals);
+    body_skin(&player_assets.bodies->rig, deform, piece, skinned_points, skinned_normals);
     for (int c = 0; c < piece->corner_count; c++) {
         const Vector3D p = skinned_points[piece->corners[c].point];
         const Vector3D n = skinned_normals[piece->corners[c].point];
@@ -296,7 +292,7 @@ static void move_piece(RenderMesh mesh, BodyPieceId id, const Mat4 deform[BODY_M
 static void move_body(const DrawnBody* body, const BodyPose* pose, BodyDress dress)
 {
     Mat4 deform[BODY_MAX_BONES];
-    body_pose_deform(&player_assets.bodies.rig, pose, deform);
+    body_pose_deform(&player_assets.bodies->rig, pose, deform);
     move_piece(body->pieces[BODY_PIECE_BODY], BODY_PIECE_BODY, deform);
     const BodyPieceId piece = piece_of_dress(dress);
     if (piece != BODY_PIECE_BODY) move_piece(body->pieces[piece], piece, deform);
@@ -310,35 +306,30 @@ static void draw_body(const DrawnBody* body, BodyDress dress, RenderTexture tex,
     if (piece != BODY_PIECE_BODY) render_draw_mesh(body->pieces[piece], texture, model, shading);
 }
 
-int init_player_renderer(void)
+void init_player_renderer(const BodyData* bodies)
 {
-    if (player_assets.bodies_loaded) return 0;
+    if (player_assets.bodies != NULL) return;
     memset(&player_assets, 0, sizeof(player_assets));
 
     player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.55f);
     player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.48f, 0.76f);
     player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.55f, 0.64f);
 
-    if (body_data_load(&player_assets.bodies, BODIES_DIRECTORY) != 0) {
-        fprintf(stderr, "player_renderer: the players' bodies cannot be read from %s\n", BODIES_DIRECTORY);
-        return -1;
-    }
-    player_assets.bodies_loaded = 1;
+    player_assets.bodies = bodies;
     for (int i = 0; i < TOTAL_PLAYERS; i++)
         create_drawn_body(&player_assets.players[i]);
     create_drawn_body(&player_assets.pallopoika);
     create_drawn_body(&player_assets.standing);
     BodyPose standing;
     body_clip_sample(
-        &player_assets.bodies.clips[BODY_CLIP_STAND_BARE], player_assets.bodies.rig.bone_count, 0.0f, &standing
+        &player_assets.bodies->clips[BODY_CLIP_STAND_BARE], player_assets.bodies->rig.bone_count, 0.0f, &standing
     );
     move_body(&player_assets.standing, &standing, BODY_DRESS_BARE);
-    return 0;
 }
 
 void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z)
 {
-    if (!player_assets.bodies_loaded) return;
+    if (player_assets.bodies == NULL) return;
     const float angle = (float)(atan2(-(double)face_z, (double)face_x) * 180.0 / PI);
     const Mat4 model = mat4_mul(
         mat4_mul(mat4_translate(x, BALL_HEIGHT_WITH_PLAYER, z), mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)),
@@ -352,7 +343,7 @@ void player_renderer_draw_standing(RenderTexture tex, float x, float z, float fa
 static BodyDress pose_body(const DrawnBody* body, const BodyMotion* motion, double alpha)
 {
     BodyPose pose;
-    body_motion_pose_at(motion, &player_assets.bodies, alpha, &pose);
+    body_motion_pose_at(motion, player_assets.bodies, alpha, &pose);
     const BodyDress dress = motion->now.dress;
     move_body(body, &pose, dress);
     return dress;
@@ -363,7 +354,7 @@ void draw_player_renderer(
     const BodyView* bodies, Vector3D referee_watches, double alpha
 )
 {
-    if (!player_assets.bodies_loaded) return;
+    if (player_assets.bodies == NULL) return;
     const int player_count = TOTAL_PLAYERS;
     const PlayerInfo* player_info = match->players;
     const Mat4 player_scale = mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE);
@@ -443,7 +434,7 @@ void draw_player_renderer(
     render_set_depth_write(1);
 }
 
-int clean_player_renderer(void)
+void clean_player_renderer(void)
 {
     destroy_cached_kit_textures();
     if (player_assets.referee_cached) {
@@ -452,13 +443,11 @@ int clean_player_renderer(void)
     render_destroy_mesh(player_assets.halo_wash_mesh);
     render_destroy_mesh(player_assets.halo_glow_mesh);
     render_destroy_mesh(player_assets.halo_ring_mesh);
-    if (player_assets.bodies_loaded) {
+    if (player_assets.bodies != NULL) {
         for (int i = 0; i < TOTAL_PLAYERS; i++)
             destroy_drawn_body(&player_assets.players[i]);
         destroy_drawn_body(&player_assets.pallopoika);
         destroy_drawn_body(&player_assets.standing);
-        body_data_free(&player_assets.bodies);
     }
     memset(&player_assets, 0, sizeof(player_assets));
-    return 0;
 }

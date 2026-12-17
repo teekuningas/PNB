@@ -6,6 +6,7 @@
 // (web/main_wasm.c) hosts are thin wrappers that supply windowing, timing, and input polling.
 
 #include "ai/ai_memory.h"
+#include "body.h"
 #include "client_input.h"
 #include "field.h"
 #include "fixtures.h"
@@ -43,6 +44,7 @@ typedef struct {
     HudState hud;
     CameraView camera;
     PlayerView players;
+    BodyData bodies; // read once at start-up, lent to the renderer and the match screen
     Stadium stadium;
     SoundscapeState soundscape;
     GameRulesState rules;

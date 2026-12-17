@@ -7,8 +7,8 @@
 #include "body_view.h"
 
 // Every body is drawn between its last two ticks, as every place is: on a tick it is exactly that tick's moment, a
-// change of clip or a jump within one fades from where the body was, a loop coming round its end moves on, a reset
-// cuts, a windup follows the engine's clock, and a match that has ended lets a fade finish.
+// change of clip or a jump within one fades from where the body was, a fade under way included, a loop coming round
+// its end moves on, a reset cuts, a windup follows the engine's clock, and a match that has ended lets a fade finish.
 
 static BodyData* bodies(void)
 {
@@ -57,7 +57,7 @@ static void start(BodyView* view, PlayerView* players, const MatchSession* match
 static void tick_to(BodyView* view, PlayerView* players, const MatchSession* match, PlayerAnimation next)
 {
     players->players[0] = next;
-    body_view_after_tick(view, players, match, false);
+    body_view_after_tick(view, bodies(), players, match, false);
 }
 
 int test_body_view_between_two_ticks_a_body_is_between_its_two_moments(void)
@@ -114,6 +114,35 @@ int test_body_view_a_change_of_clip_fades_from_where_the_body_was(void)
     return TEST_PASSED;
 }
 
+// A fielder runs, stops and sets off again before the fade into standing has finished: mid-fade the body drawn is a
+// blend no moment of any clip is, and the second fade must begin from that body, at every tick of the first fade.
+int test_body_view_a_fade_begun_inside_a_fade_starts_where_the_body_was(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    const PlayerAnimation stand = {.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
+    for (int into = 0; into < BODY_FADE_TICKS; into++) {
+        BodyView view;
+        PlayerView players;
+        start(&view, &players, &match, walking(20));
+        tick_to(&view, &players, &match, stand);
+        for (int t = 0; t < into; t++)
+            tick_to(&view, &players, &match, stand);
+        ASSERT(view.players[0].fade_ticks < BODY_FADE_TICKS, "the fade into standing is still under way");
+        BodyPose before, drawn;
+        body_motion_pose_at(&view.players[0], data, 1.0, &before);
+        tick_to(&view, &players, &match, walking(0));
+        ASSERT(view.players[0].fade_ticks == 0, "setting off again begins a new fade");
+        body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
+        ASSERT(
+            same_pose(&drawn, &before, data->rig.bone_count),
+            "the new fade starts exactly where the body was drawn, never from a pose it was fading from or to"
+        );
+    }
+    return TEST_PASSED;
+}
+
 int test_body_view_a_restart_fades_instead_of_sweeping_through_the_clip(void)
 {
     BodyData* data = bodies();
@@ -163,7 +192,7 @@ int test_body_view_a_reset_cuts(void)
     PlayerView players;
     start(&view, &players, &match, walking(20));
     players.players[0] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
-    body_view_after_tick(&view, &players, &match, true);
+    body_view_after_tick(&view, data, &players, &match, true);
     ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "a reset begins no fade");
     BodyPose drawn, standing;
     body_motion_pose_at(&view.players[0], data, 0.0, &drawn);

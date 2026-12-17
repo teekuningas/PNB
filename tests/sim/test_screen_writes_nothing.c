@@ -1,4 +1,5 @@
 #include "test_helpers.h"
+#include "test_bodies.h"
 #include <stdio.h>
 #include "tick_outputs.h"
 #include "rules_state.h"
@@ -52,6 +53,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
     SimGame* bare = sim_create(&setup, 0x5C2EE1u);
     ASSERT_NOT_NULL(screened, "sim_create returned NULL");
     ASSERT_NOT_NULL(bare, "sim_create returned NULL");
+    ASSERT_NOT_NULL(test_bodies(), "the players' bodies load");
     ASSERT(
         screened->state->match_rosters != bare->state->match_rosters,
         "the two rosters must live apart for this to see pointers"
@@ -74,7 +76,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
     BallView bare_marks = {0};
     long marked_frames = 0;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
-        update_game_screen(screened->state, &hud, &camera, &players, &screened->menu, NULL);
+        update_game_screen(screened->state, &hud, &camera, &players, test_bodies(), &screened->menu, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
         // The ball's marks are the bare game's ball and facts, and nothing else the screen holds.
@@ -84,7 +86,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
         );
         marked_frames += hud.ball_view.trail[0].weight > 0.0f;
         // Every body's moments are the bare game's World and the players' clips and clocks, and nothing else.
-        body_view_after_tick(&bare_bodies, &players, bare->state->match, facts[frame].world_reset);
+        body_view_after_tick(&bare_bodies, test_bodies(), &players, bare->state->match, facts[frame].world_reset);
         ASSERT(
             memcmp(&hud.body_view, &bare_bodies, sizeof(BodyView)) == 0,
             "every body's moments are derived from the World and the players' clips"

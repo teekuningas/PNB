@@ -24,7 +24,6 @@
 #include "world.h"
 #include "session.h"
 #include "ball.h"
-#include "player.h"
 #include "actualize.h"
 #include "action_invocations.h"
 #include "ai/ai_controller.h"
@@ -59,12 +58,6 @@ static void route_menu(MenuInfo* menuInfo, PeriodTransitionType transition)
 int init_game_frame(StateInfo* stateInfo, ResourceManager* rm)
 {
     int result;
-
-    result = init_player();
-    if (result != 0) {
-        printf("Could not init player. Exiting.");
-        return -1;
-    }
 
     result = init_ball(rm);
     if (result != 0) {
@@ -167,12 +160,5 @@ int clean_game_frame(void)
         printf("Could not clean ball properly.\n");
         return -1;
     }
-#ifndef NO_RENDER
-    result = clean_player_renderer();
-    if (result != 0) {
-        printf("Could not clean player properly.\n");
-        return -1;
-    }
-#endif
     return 0;
 }

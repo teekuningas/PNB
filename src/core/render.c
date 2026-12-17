@@ -1538,8 +1538,10 @@ static int ensure_blur_targets(int w, int h)
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
     if (rb.blur_src_w != w || rb.blur_src_h != h) {
+        // RGB, as the screen is: WebGL copies a framebuffer only into a texture whose channels it has, and the
+        // browser's canvas has no alpha. The blur reads colour alone.
         glBindTexture(GL_TEXTURE_2D, rb.blur_src_tex);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, w, h, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
         rb.blur_src_w = w;
         rb.blur_src_h = h;
     }
