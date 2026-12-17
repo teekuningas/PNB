@@ -42,8 +42,7 @@ typedef struct {
     ClientInputState client_input;
     AIControllerState ai_controller;
     HudState hud;
-    CameraView camera;
-    PlayerView players;
+    MatchSceneState match_scene;
     BodyData bodies; // read once at start-up, lent to the renderer and the match screen
     Stadium stadium;
     SoundscapeState soundscape;

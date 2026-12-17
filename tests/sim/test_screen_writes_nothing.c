@@ -60,43 +60,43 @@ int test_the_screen_writes_nothing_into_the_world(void)
     );
 
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-    CameraView camera = {0};
-    PlayerView players;
-    player_view_init(&players, screened->state->match);
-    PlayerView replayed_players = players;
-    body_view_init(&hud.body_view, &players, screened->state->match);
+    MatchSceneState view = {0};
+    player_view_init(&view.players, screened->state->match);
+    PlayerView replayed_players = view.players;
+    body_view_init(&view.body_view, &view.players, screened->state->match);
     BodyView bare_bodies;
-    body_view_init(&bare_bodies, &players, bare->state->match);
-    PlayerView noisy_players = players;
+    body_view_init(&bare_bodies, &view.players, bare->state->match);
+    PlayerView noisy_players = view.players;
     static TickFacts facts[SCREEN_TEST_FRAMES];
     static PlayerView player_views[SCREEN_TEST_FRAMES];
     static CameraSubject subjects[SCREEN_TEST_FRAMES];
     static CameraPose poses[SCREEN_TEST_FRAMES];
-    CameraView first_camera = camera;
+    CameraView first_camera = view.camera;
     BallView bare_marks = {0};
     long marked_frames = 0;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
-        update_game_screen(screened->state, &hud, &camera, &players, test_bodies(), &screened->menu, NULL);
+        update_game_screen(screened->state, &hud, &view, test_bodies(), &screened->menu, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
         // The ball's marks are the bare game's ball and facts, and nothing else the screen holds.
         ball_view_after_tick(&bare_marks, &bare->state->match->ball, &facts[frame]);
         ASSERT(
-            same_ball_marks(&hud.ball_view, &bare_marks), "the ball's marks are derived from the ball and the facts"
+            same_ball_marks(&view.ball_view, &bare_marks), "the ball's marks are derived from the ball and the facts"
         );
-        marked_frames += hud.ball_view.trail[0].weight > 0.0f;
+        marked_frames += view.ball_view.trail[0].weight > 0.0f;
         // Every body's moments are the bare game's World and the players' clips and clocks, and nothing else.
         body_view_after_tick(
-            &bare_bodies, test_bodies(), &players, bare->state->match, facts[frame].world_reset, hud.celebration_ticks
+            &bare_bodies, test_bodies(), &view.players, bare->state->match, facts[frame].world_reset,
+            view.celebration_ticks
         );
         ASSERT(
-            memcmp(&hud.body_view, &bare_bodies, sizeof(BodyView)) == 0,
+            memcmp(&view.body_view, &bare_bodies, sizeof(BodyView)) == 0,
             "every body's moments are derived from the World and the players' clips"
         );
         subjects[frame] = camera_subject(bare->state->match);
-        poses[frame] = camera.pose;
-        if (frame == 0) first_camera = camera;
-        player_views[frame] = players;
+        poses[frame] = view.camera.pose;
+        if (frame == 0) first_camera = view.camera;
+        player_views[frame] = view.players;
         noisy_players.players[frame % TOTAL_PLAYERS] =
             (PlayerAnimation){.model = PLAYER_ANIM_BUNT, .frame_count = 1, .ticks_per_frame = 1};
         for (int extra = 0; extra < frame % 5; extra++) {
@@ -111,7 +111,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
             ASSERT(0, "the screen must not change the legal world");
         }
     }
-    ASSERT(camera.pose.eye.y != 0.0f, "and the screen really did run: its camera stands somewhere");
+    ASSERT(view.camera.pose.eye.y != 0.0f, "and the screen really did run: its camera stands somewhere");
     ASSERT(marked_frames > 100, "and the ball flew, marking the air");
 
     CameraView replayed = first_camera;

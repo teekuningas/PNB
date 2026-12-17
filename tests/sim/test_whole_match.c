@@ -66,7 +66,6 @@ static void hud_observer_hook(const SimGame* g, void* ctx)
         .field = g->state->field_positions,
         .teams = g->state->match_rosters,
         .input = g->state->client_input,
-        .players = NULL,
         .paused = 0,
     };
     const HudFigures f = hud_figures(&scene);

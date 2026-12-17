@@ -125,10 +125,10 @@ int test_announcements_do_not_depend_on_the_screen(void)
 // runs out once play resumes. Driven through the real update_game_screen, which is where the clock
 // lives, on a real headless game — the owner paused with "OUT" showing and watched it vanish anyway,
 // because the clock counted screen frames and the screen keeps running under a pause.
-static int an_announcement_is_on_the_line(HudState* hud, CameraView* camera, PlayerView* players, SimGame* g)
+static int an_announcement_is_on_the_line(HudState* hud, MatchSceneState* view, SimGame* g)
 {
     for (long i = 0; i < PERIOD_MAX_FRAMES; i++) {
-        update_game_screen(g->state, hud, camera, players, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, hud, view, test_bodies(), &g->menu, NULL);
         if (hud->info_event_timer == 0) return 1;
     }
     return 0;
@@ -141,29 +141,33 @@ int test_the_info_line_holds_its_message_while_paused(void)
     SimGame* g = sim_create(&setup, 0x9A05Eu);
     ASSERT_NOT_NULL(g, "sim_create returned NULL");
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-    CameraView camera = {0};
-    PlayerView players;
-    player_view_init(&players, g->state->match);
-    ASSERT(an_announcement_is_on_the_line(&hud, &camera, &players, g), "the referee never announced anything");
+    MatchSceneState view = {0};
+    player_view_init(&view.players, g->state->match);
+    ASSERT(an_announcement_is_on_the_line(&hud, &view, g), "the referee never announced anything");
     const GameEventType shown = hud.info_event;
 
     g->state->paused = 1;
-    const CameraView paused_camera = camera;
-    PlayerView paused_players = players;
+    const CameraView paused_camera = view.camera;
+    const PlayerView paused_players = view.players;
+    const unsigned int paused_sky = view.sky_ticks;
     for (int i = 0; i < 500; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
     }
     ASSERT_EQ((int)shown, (int)hud.info_event, "the paused screen still shows the message");
     ASSERT_EQ(0, hud.info_event_timer, "and its clock has not moved: 500 screen frames, no game time");
-    ASSERT(memcmp(&paused_camera, &camera, sizeof(camera)) == 0, "screen updates without ticks cannot move the camera");
     ASSERT(
-        memcmp(&paused_players, &players, sizeof(players)) == 0, "paused screen updates cannot advance player clips"
+        memcmp(&paused_camera, &view.camera, sizeof(paused_camera)) == 0, "paused screen updates cannot move the camera"
     );
+    ASSERT(
+        memcmp(&paused_players, &view.players, sizeof(paused_players)) == 0,
+        "paused screen updates cannot advance player clips"
+    );
+    ASSERT_EQ(paused_sky, view.sky_ticks, "paused screen updates cannot move the sky");
 
     g->state->paused = 0;
     int cleared = 0;
     for (int i = 0; i < 500 && !cleared; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
         cleared = (hud.info_event_timer == -1);
     }
     ASSERT(cleared, "once play resumes the message runs out as usual");
@@ -181,21 +185,20 @@ int test_a_pause_ends_the_round_the_stands_clap(void)
     ASSERT_NOT_NULL(g, "sim_create returned NULL");
     ASSERT(sim_skip_walk_out(g), "the walk-out is skipped");
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-    CameraView camera = {0};
-    PlayerView players;
-    player_view_init(&players, g->state->match);
+    MatchSceneState view = {0};
+    player_view_init(&view.players, g->state->match);
     int clapping = 0;
     for (int i = 0; i < 20000 && !clapping; i++) {
-        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
-        clapping = hud.crowd_mood.applause.kind != APPLAUSE_NONE && hud.crowd_mood.applause.ticks > 5;
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+        clapping = view.crowd_mood.applause.kind != APPLAUSE_NONE && view.crowd_mood.applause.ticks > 5;
     }
     ASSERT(clapping, "the stands never clapped a round");
 
     g->state->key_states->released[0][KEY_HOME] = 1;
-    update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
+    update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
     ASSERT_EQ(1, g->state->paused, "the pause key pauses the match");
     ASSERT_EQ(
-        APPLAUSE_NONE, hud.crowd_mood.applause.kind, "and the round the stands were clapping ends with its sound"
+        APPLAUSE_NONE, view.crowd_mood.applause.kind, "and the round the stands were clapping ends with its sound"
     );
     sim_destroy(g);
     return TEST_PASSED;
@@ -214,14 +217,13 @@ int test_a_won_match_is_celebrated_to_its_last_tick(void)
         SimGame* g = sim_create(&setup, seed);
         ASSERT_NOT_NULL(g, "sim_create returned NULL");
         HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-        CameraView camera = {0};
-        PlayerView players;
-        player_view_init(&players, g->state->match);
+        MatchSceneState view = {0};
+        player_view_init(&view.players, g->state->match);
         int clock = 0;
         for (long i = 0; i < PERIOD_MAX_FRAMES && g->state->screen == SCREEN_GAME; i++) {
-            update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
-            if (clock > 0) ASSERT_EQ(clock + 1, hud.celebration_ticks, "a celebration's clock never falls back");
-            clock = hud.celebration_ticks;
+            update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+            if (clock > 0) ASSERT_EQ(clock + 1, view.celebration_ticks, "a celebration's clock never falls back");
+            clock = view.celebration_ticks;
         }
         if (g->state->screen == SCREEN_GAME || g->menu.mode != MENU_ENTRY_GAME_OVER) {
             sim_destroy(g); // tied: the contest comes next, and another seed is played
@@ -230,18 +232,21 @@ int test_a_won_match_is_celebrated_to_its_last_tick(void)
         won = 1;
         int cheering = 0;
         for (int p = 0; p < TOTAL_PLAYERS; p++)
-            cheering += hud.body_view.players[p].now.clip == BODY_CLIP_CHEER;
+            cheering += view.body_view.players[p].now.clip == BODY_CLIP_CHEER;
         ASSERT(clock > 0 && cheering >= PLAYERS_IN_TEAM, "the winners in their ring cheer as the match ends");
-        const BodyMotion first = hud.body_view.players[0];
+        const BodyMotion first = view.body_view.players[0];
+        const unsigned int sky = view.sky_ticks;
         for (int t = 0; t < 30; t++)
-            update_ended_match_scene(&hud, test_bodies(), g->state->game_conclusion);
-        ASSERT_EQ(clock + 30, hud.celebration_ticks, "and the clock runs on behind the last card");
+            update_ended_match_scene(&view, test_bodies(), g->state->game_conclusion);
+        ASSERT_EQ(clock + 30, view.celebration_ticks, "and the clock runs on behind the last card");
+        ASSERT_EQ(sky + 30, view.sky_ticks, "the sky keeps moving without the HUD");
         int still_cheering = 0;
         for (int p = 0; p < TOTAL_PLAYERS; p++)
-            still_cheering += hud.body_view.players[p].now.clip == BODY_CLIP_CHEER;
+            still_cheering += view.body_view.players[p].now.clip == BODY_CLIP_CHEER;
         ASSERT_EQ(cheering, still_cheering, "with every winner cheering on");
         ASSERT(
-            first.now.clip != BODY_CLIP_CHEER || first.now.frame != hud.body_view.players[0].now.frame, "not held still"
+            first.now.clip != BODY_CLIP_CHEER || first.now.frame != view.body_view.players[0].now.frame,
+            "not held still"
         );
         sim_destroy(g);
     }

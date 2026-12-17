@@ -28,7 +28,7 @@
  * It asserts the CLAIM ("nothing declared survives a reset"), not the mechanism, which is why it kept its
  * meaning when the declarations merged into the catching action they describe.
  */
-static void skip_the_walk_out(StateInfo* st, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menu);
+static void skip_the_walk_out(StateInfo* st, HudState* hud, MatchSceneState* view, MenuInfo* menu);
 
 int test_reset_clears_declared_intent(void)
 {
@@ -157,13 +157,11 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
         .info_event_timer = 12,
         .pause_focus = 1
     };
-    CameraView camera = {0};
-    PlayerView players;
-    player_view_init(&players, st->match);
+    MatchSceneState view = {0};
     MenuInfo menu = {0};
 
     st->change_screen = 1;
-    update_game_screen(st, &hud, &camera, &players, test_bodies(), &menu, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
 
     ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "screen entry resets pitch widget");
     ASSERT_EQ(SWING_BEAT_POWER, st->client_input->swing_widget.beat, "screen entry resets swing widget");
@@ -174,22 +172,22 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     ASSERT_FLOAT_EQ(0.0f, hud.curr_catching_meter, 1e-5f, "screen entry resets catching meter");
     ASSERT_FLOAT_EQ(-1.0f, hud.curr_swing_meter, 1e-5f, "screen entry clears swing meter sentinel");
     // Camera must have snapped on entry rather than interpolating from origin (0,0,0) on Frame 1.
-    ASSERT(fabsf(camera.last_pose.eye.z) > 5.0f, "entry frame snaps the previous pose to the ball, not origin");
-    ASSERT(fabsf(camera.last_pose.eye.y) > 1.0f, "entry frame snaps the previous eye above ground");
+    ASSERT(fabsf(view.camera.last_pose.eye.z) > 5.0f, "entry frame snaps the previous pose to the ball, not origin");
+    ASSERT(fabsf(view.camera.last_pose.eye.y) > 1.0f, "entry frame snaps the previous eye above ground");
 
     // Tick-side meter sampling advances prev -> curr once per tick while a real catching widget runs.
-    skip_the_walk_out(st, &hud, &camera, &players, &menu);
+    skip_the_walk_out(st, &hud, &view, &menu);
     st->rules->scoreboard.teams[0].control = CONTROL_AI;
     st->rules->scoreboard.teams[1].control = CONTROL_AI;
     st->match->catching_action.kind = CATCHING_ACTION_THROWING;
     st->match->catching_action.as.throw.target = BASE_FIRST;
     st->client_input->throw_widget.meter = (InputWidget){.mode = WIDGET_CHARGE, .counter = 25, .counter_max = 100};
-    update_game_screen(st, &hud, &camera, &players, test_bodies(), &menu, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
     ASSERT_FLOAT_EQ(0.0f, hud.prev_catching_meter, 1e-5f, "prev_catching_meter holds prior tick value");
     ASSERT_FLOAT_EQ(0.25f, hud.curr_catching_meter, 1e-5f, "curr_catching_meter captures current tick value");
 
     st->client_input->throw_widget.meter.counter = 50;
-    update_game_screen(st, &hud, &camera, &players, test_bodies(), &menu, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
     ASSERT_FLOAT_EQ(0.25f, hud.prev_catching_meter, 1e-5f, "next tick shifts previous curr into prev");
     ASSERT_FLOAT_EQ(0.50f, hud.curr_catching_meter, 1e-5f, "next tick samples updated curr");
 
@@ -199,10 +197,10 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
 
 // Entering the field begins with both teams walking out of their dugouts; a test of live play skips that walk the
 // way any producer does, with INTENT_SKIP_RETURN on its channel.
-static void skip_the_walk_out(StateInfo* st, HudState* hud, CameraView* camera, PlayerView* players, MenuInfo* menu)
+static void skip_the_walk_out(StateInfo* st, HudState* hud, MatchSceneState* view, MenuInfo* menu)
 {
     intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-    update_game_screen(st, hud, camera, players, test_bodies(), menu, NULL);
+    update_game_screen(st, hud, view, test_bodies(), menu, NULL);
 }
 
 int test_hud_refusal_hints_and_offer_pointer_buttons(void)
@@ -257,13 +255,11 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
     ASSERT_EQ(0, hud.hint_timer, "distinct rule replaces active hint immediately");
 
     // 3. Clicking the primary Free Walk button in the top-center banner resolves the offer via KEY_2.
-    CameraView camera = {0};
-    PlayerView players;
-    player_view_init(&players, st->match);
+    MatchSceneState view = {0};
     MenuInfo menu = {0};
     st->change_screen = 1;
-    update_game_screen(st, &hud, &camera, &players, test_bodies(), &menu, NULL);
-    skip_the_walk_out(st, &hud, &camera, &players, &menu);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    skip_the_walk_out(st, &hud, &view, &menu);
 
     // Open a free walk offer for the human batting side (team 0, CONTROL_PLAYER_1).
     place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
@@ -284,7 +280,7 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
         .start_x = 740.0f,
         .start_y = 92.0f,
     };
-    update_game_screen(st, &hud, &camera, &players, test_bodies(), &menu, &ptr);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, &ptr);
     ASSERT_EQ(0, st->match->offers.free_walk, "clicking primary HUD Free Walk button accepts and closes the offer");
 
     cleanup_scenario(ctx);

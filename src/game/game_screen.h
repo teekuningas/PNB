@@ -48,14 +48,20 @@ typedef struct _HudState {
     float viewport_top_y; // cached 2D ortho bounds for matching pointer hitboxes on HUD offers
     float viewport_bottom_y;
     int pause_focus; // 0 = Resume, 1 = Main menu
+} HudState;
+
+// Client-side scene memory, also used when the result card takes over from the HUD.
+typedef struct {
+    CameraView camera;
+    CameraDirector director;
+    PlayerView players;
+    BallView ball_view;
+    BodyView body_view;
+    CrowdMood crowd_mood;
     unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
-    CrowdMood crowd_mood; // client-only crowd: its round of applause, its taputus and its pre-pitch hush
-    CameraDirector director; // client-only dead-ball camera director wrapping CameraView
-    BallView ball_view; // client-only marks of the ball's flight: its trail, sand thrown up, a high ball's soft shadow
-    BodyView body_view; // client-only moments of every body's clip at the last two ticks, and the fades between clips
     int celebration_ticks; // ticks the match's winners have celebrated, counting this one; 0 before the match is won
     int trophy_ticks; // ticks since the champions' trophy appeared on home plate as a final was won; -1 before
-} HudState;
+} MatchSceneState;
 
 // What the screen draws from, const all the way down: the two worlds, the field's geometry, the rosters, this
 // machine's widgets and player presentation, and whether the session is paused. A const StateInfo
@@ -68,7 +74,6 @@ typedef struct _SceneView {
     const TeamData* teams;
     int num_teams;
     const ClientInputState* input;
-    const PlayerView* players;
     int paused;
     int season_fixture; // 1 when the match is a Season fixture: the pause card's way out leads to the Season
     const GameConclusion* ended; // how the match ended, once it has; NULL while it is played
@@ -94,26 +99,25 @@ HudFigures hud_figures(const SceneView* scene);
 
 // `bodies` are the app's, read once and kept as long as the screen.
 int init_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, Stadium* stadium,
-    const BodyData* bodies, ResourceManager* rm
+    StateInfo* stateInfo, HudState* hud, MatchSceneState* view, Stadium* stadium, const BodyData* bodies,
+    ResourceManager* rm
 );
 void update_game_screen(
-    StateInfo* stateInfo, HudState* hud, CameraView* camera, PlayerView* players, const BodyData* bodies,
-    MenuInfo* menuInfo, PointerState* pointer
+    StateInfo* stateInfo, HudState* hud, MatchSceneState* view, const BodyData* bodies, MenuInfo* menuInfo,
+    PointerState* pointer
 );
 void draw_game_screen(
-    const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
+    const SceneView* scene, const HudState* hud, const MatchSceneState* view, Stadium* stadium, double alpha,
     const PointerState* pointer, const RenderState* rs
 );
 // The match's 3D scene alone, at sub-tick `alpha`: the sky, the stadium and its crowd, and every body where the World
 // holds it. The game screen draws its HUD over it; once the match has ended, its last card floats over it.
 void draw_match_scene(
-    const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
-    const RenderState* rs
+    const SceneView* scene, const MatchSceneState* view, Stadium* stadium, double alpha, const RenderState* rs
 );
 // One tick of the ended match's scene, behind its last card: the engine no longer ticks and nobody walks, but the
 // winners and their supporters keep cheering, the celebration's camera keeps telling it, and the clouds drift on.
-void update_ended_match_scene(HudState* hud, const BodyData* bodies, const GameConclusion* conclusion);
+void update_ended_match_scene(MatchSceneState* view, const BodyData* bodies, const GameConclusion* conclusion);
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse);
 

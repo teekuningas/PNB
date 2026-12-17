@@ -171,7 +171,7 @@ int app_init_game(AppContext* app, const AppConfig* config)
         return -1;
     }
     if (init_game_screen(
-            &app->state_info, &app->hud, &app->camera, &app->players, &app->stadium, &app->bodies, app->resource_manager
+            &app->state_info, &app->hud, &app->match_scene, &app->stadium, &app->bodies, app->resource_manager
         ) != 0) {
         printf("Could not init game screen. Exiting.\n");
         return -1;
@@ -377,13 +377,13 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     case SCREEN_GAME:
         hud_set_viewport(&app->hud, &app->render_state);
         update_game_screen(
-            &app->state_info, &app->hud, &app->camera, &app->players, &app->bodies, &app->menu_info, &app->pointer_state
+            &app->state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->pointer_state
         );
         break;
     case SCREEN_MAIN_MENU:
         app->menu_backdrop_seconds += 0.02f;
         if (app->menu_info.mode == MENU_ENTRY_GAME_OVER) {
-            update_ended_match_scene(&app->hud, &app->bodies, app->state_info.game_conclusion);
+            update_ended_match_scene(&app->match_scene, &app->bodies, app->state_info.game_conclusion);
         }
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,
@@ -407,13 +407,13 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
          app->menu_data.season_menu.screen == SEASON_SCREEN_CEREMONY);
     if (in_ceremony && was_on_final_card) {
         SeasonCeremonyState* ceremony = &app->menu_data.season_menu.ceremony;
-        ceremony->celebration_start_tick = app->hud.celebration_ticks;
-        ceremony->crowd = app->hud.crowd_mood;
+        ceremony->celebration_start_tick = app->match_scene.celebration_ticks;
+        ceremony->crowd = app->match_scene.crowd_mood;
     }
     // A won match is celebrated from its deciding tick, in the ring and on through its last card, until the menus move
     // on: the menus' own record that they were entered at a match's end.
-    const bool match_won =
-        (in_match && app->hud.celebration_ticks > 0) || (!in_match && app->menu_info.mode == MENU_ENTRY_GAME_OVER);
+    const bool match_won = (in_match && app->match_scene.celebration_ticks > 0) ||
+                           (!in_match && app->menu_info.mode == MENU_ENTRY_GAME_OVER);
     const bool on_hutunkeitto = (!in_match && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const SoundscapeInput sound_in = {
         .facts = in_match ? &app->state_info.tick_facts : NULL,
@@ -423,7 +423,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         .hutunkeitto_step = hutunkeitto_step,
         .crowd_on_stage = in_ceremony || match_won || on_hutunkeitto,
         .applause = in_ceremony               ? app->menu_data.season_menu.ceremony.crowd.applause
-                    : (in_match || match_won) ? app->hud.crowd_mood.applause
+                    : (in_match || match_won) ? app->match_scene.crowd_mood.applause
                     : on_hutunkeitto          ? app->menu_data.hutunkeitto.crowd.applause
                                               : (CrowdApplause){0},
     };
@@ -444,7 +444,6 @@ static SceneView app_scene_view(const AppContext* app)
         .teams = app->state_info.match_rosters,
         .num_teams = app->state_info.match_roster_count,
         .input = app->state_info.client_input,
-        .players = &app->players,
         .paused = app->state_info.paused,
         .season_fixture = app->state_info.season_fixture.active,
     };
@@ -458,7 +457,7 @@ static void app_draw(AppContext* app, double alpha)
     case SCREEN_GAME: {
         const SceneView scene = app_scene_view(app);
         draw_game_screen(
-            &scene, &app->hud, &app->camera, &app->stadium, alpha, &app->pointer_state, &app->render_state
+            &scene, &app->hud, &app->match_scene, &app->stadium, alpha, &app->pointer_state, &app->render_state
         );
         break;
     }
@@ -467,7 +466,7 @@ static void app_draw(AppContext* app, double alpha)
         if (app->menu_data.stage == MENU_STAGE_GAME_OVER) {
             SceneView scene = app_scene_view(app);
             scene.ended = app->state_info.game_conclusion;
-            draw_match_scene(&scene, &app->hud, &app->camera, &app->stadium, alpha, &app->render_state);
+            draw_match_scene(&scene, &app->match_scene, &app->stadium, alpha, &app->render_state);
         }
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
@@ -519,13 +518,9 @@ static void play_out_the_last_three_outs(AppContext* app)
     StateInfo* state_info = &app->state_info;
     state_info->screen = SCREEN_GAME;
     state_info->change_screen = 1;
-    update_game_screen(
-        state_info, &app->hud, &app->camera, &app->players, &app->bodies, &app->menu_info, &app->pointer_state
-    );
+    update_game_screen(state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->pointer_state);
     intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-    update_game_screen(
-        state_info, &app->hud, &app->camera, &app->players, &app->bodies, &app->menu_info, &app->pointer_state
-    );
+    update_game_screen(state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->pointer_state);
     state_info->rules->half_inning.outs = 3;
 }
 

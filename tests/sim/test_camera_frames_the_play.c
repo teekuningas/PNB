@@ -66,10 +66,9 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     ASSERT_NOT_NULL(g, "sim_create returned NULL");
 
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
-    CameraView camera;
-    camera_view_snap(&camera, camera_subject(g->state->match));
-    PlayerView players;
-    player_view_init(&players, g->state->match);
+    MatchSceneState view = {0};
+    camera_view_snap(&view.camera, camera_subject(g->state->match));
+    player_view_init(&view.players, g->state->match);
 
     int resets = 0, smooth_returns = 0, ball_framed = 0, ball_shown = 0, windup_ticks = 0, was_winding_up = 0;
     int side_change_reel_ticks = 0, glides = 0;
@@ -77,23 +76,24 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
     int velocity_known = 0;
     for (int frame = 0; frame < CAMERA_SIM_FRAMES && g->state->screen == SCREEN_GAME; frame++) {
-        update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
-        if (g->state->match->return_play.kind == RETURN_NONE && hud.director.glide_ticks < 0) {
-            ASSERT(hud.director.reel == NULL, "the camera follows the ball on every frame of live play");
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+        if (g->state->match->return_play.kind == RETURN_NONE && view.director.glide_ticks < 0) {
+            ASSERT(view.director.reel == NULL, "the camera follows the ball on every frame of live play");
         }
-        if (hud.director.reel == &CAMERA_REEL_SIDE_CHANGE) {
+        if (view.director.reel == &CAMERA_REEL_SIDE_CHANGE) {
             side_change_reel_ticks++;
         }
         // A walked return glides into play from its reel's last shot: the reels are timed so the teams arrive there.
-        if (hud.director.glide_ticks == 0 && !hud.director.reel->loops) {
+        if (view.director.glide_ticks == 0 && !view.director.reel->loops) {
             glides++;
             ASSERT_EQ(
-                hud.director.reel->count - 1,
-                camera_reel_shot_at(hud.director.reel, (float)hud.director.ticks * (float)UPDATE_INTERVAL / 1000.0f),
+                view.director.reel->count - 1,
+                camera_reel_shot_at(view.director.reel, (float)view.director.ticks * (float)UPDATE_INTERVAL / 1000.0f),
                 "a walked return arrives on its reel's last shot"
             );
         }
-        const Vector3D velocity = minus(camera.pose.eye, camera.last_pose.eye);
+        const CameraView* camera = &view.camera;
+        const Vector3D velocity = minus(camera->pose.eye, camera->last_pose.eye);
         if (g->state->tick_facts.world_reset && !g->state->tick_facts.return_completed_smoothly) {
             resets++;
             ASSERT(length(velocity) == 0.0f, "a reset is a cut: nothing is interpolated across it");
@@ -104,8 +104,8 @@ int test_the_camera_frames_every_play_without_a_jump(void)
             }
             const float swerve = length(minus(velocity, last_velocity));
             if (velocity_known && swerve > largest_swerve) largest_swerve = swerve;
-            const Vector3D was = unit(minus(camera.last_pose.target, camera.last_pose.eye));
-            const Vector3D is = unit(minus(camera.pose.target, camera.pose.eye));
+            const Vector3D was = unit(minus(camera->last_pose.target, camera->last_pose.eye));
+            const Vector3D is = unit(minus(camera->pose.target, camera->pose.eye));
             const float turn = acosf(fminf(1.0f, dot(was, is))) * 180.0f / (float)PI;
             if (turn > largest_turn) largest_turn = turn;
             last_velocity = velocity;
@@ -114,13 +114,13 @@ int test_the_camera_frames_every_play_without_a_jump(void)
         const int winding_up = g->state->match->catching_action.kind == CATCHING_ACTION_PITCHING;
         if (winding_up && was_winding_up) {
             windup_ticks++;
-            const float step = length(velocity) + length(minus(camera.pose.target, camera.last_pose.target));
+            const float step = length(velocity) + length(minus(camera->pose.target, camera->last_pose.target));
             if (step > largest_windup_step) largest_windup_step = step;
         }
         was_winding_up = winding_up;
         if (g->state->match->ball.visible && !g->state->match->return_play.dead_ball_settled) {
             ball_shown++;
-            ball_framed += pose_frames(camera.pose, g->state->match->ball.location);
+            ball_framed += pose_frames(camera->pose, g->state->match->ball.location);
         }
     }
     printf(
