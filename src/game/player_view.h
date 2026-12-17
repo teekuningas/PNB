@@ -9,6 +9,7 @@
 #define PITCH_FINISH_FRAMES 12 // the lukkari lowering his arms after the toss
 #define THROW_LOAD_FRAMES 11
 #define BATTING_FRAMES 34 // the swing, the bunt and the withdrawal, each from ready
+#define SIDESTEP_FRAMES 8 // one step along the batter's arc, from ready back to ready
 
 typedef enum {
     PLAYER_ANIM_STAND_NO_BALL = 0,
@@ -25,9 +26,9 @@ typedef enum {
     PLAYER_ANIM_WALK_BARE = 11,
     PLAYER_ANIM_RUN_BARE = 12,
     PLAYER_ANIM_BATTER_READY = 13,
-    PLAYER_ANIM_BAT_SWING_1 = 14,
-    PLAYER_ANIM_BAT_SWING_2 = 15,
-    PLAYER_ANIM_BAT_SWING_3 = 16
+    PLAYER_ANIM_SWING = 14,
+    PLAYER_ANIM_BUNT = 15,
+    PLAYER_ANIM_WITHDRAW = 16
 } PlayerAnimationModel;
 
 typedef struct _PlayerAnimation {

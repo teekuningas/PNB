@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include <math.h>
 #include <string.h>
+#include "actions/batting_system.h"
 #include "actions_pure/throwing_physics.h"
 #include "actions_pure/pitching_physics.h"
 #include "body_load.h"
@@ -58,7 +59,7 @@ static void start(BodyView* view, PlayerView* players, const MatchSession* match
 static void tick_to(BodyView* view, PlayerView* players, const MatchSession* match, PlayerAnimation next)
 {
     players->players[0] = next;
-    body_view_after_tick(view, bodies(), players, match, false);
+    body_view_after_tick(view, bodies(), players, match, false, 0);
 }
 
 int test_body_view_between_two_ticks_a_body_is_between_its_two_moments(void)
@@ -193,7 +194,7 @@ int test_body_view_a_reset_cuts(void)
     PlayerView players;
     start(&view, &players, &match, walking(20));
     players.players[0] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
-    body_view_after_tick(&view, data, &players, &match, true);
+    body_view_after_tick(&view, data, &players, &match, true, 0);
     ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "a reset begins no fade");
     BodyPose drawn, standing;
     body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
@@ -243,6 +244,118 @@ int test_body_view_a_windup_follows_the_engines_clock(void)
     return TEST_PASSED;
 }
 
+// A winner celebrates whenever he stands while the win is celebrated: where the win finds him, then he walks to his
+// ring with his hands down, and there he cheers again.
+int test_body_view_a_winner_cheers_whenever_he_stands(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    match.return_play.kind = RETURN_MATCH_END;
+    for (int i = 0; i < 4; i++)
+        match.return_play.arrival_pose[i] = RETURN_ARRIVAL_VOITTORINKI;
+    BodyView view;
+    PlayerView players;
+    const PlayerAnimation standing = {.model = PLAYER_ANIM_STAND_BARE, .ticks_per_frame = 1};
+    start(&view, &players, &match, standing);
+    players.players[1] = standing;
+    players.players[2] = standing;
+    players.players[3] = walking(4);
+    match.return_play.arrival_pose[2] = RETURN_ARRIVAL_DEFAULT; // a loser, standing at his dugout
+
+    body_view_after_tick(&view, data, &players, &match, false, 0);
+    ASSERT(view.players[0].now.clip != BODY_CLIP_CHEER, "nobody cheers while no win is celebrated");
+
+    body_view_after_tick(&view, data, &players, &match, false, 40);
+    const BodyMoment cheer = body_celebration_moment(data, 40, 0);
+    ASSERT(
+        view.players[0].now.clip == BODY_CLIP_CHEER && view.players[0].now.frame == cheer.frame,
+        "a winner standing where the win finds him cheers, on the celebration's clock"
+    );
+    ASSERT(view.players[0].fade_ticks == 0, "fading into it from where he stood");
+    ASSERT(view.players[1].now.frame != view.players[0].now.frame, "two winners hop at moments of their own");
+    ASSERT(view.players[2].now.clip != BODY_CLIP_CHEER, "a loser does not cheer");
+    ASSERT(view.players[3].now.clip == BODY_CLIP_WALK_GLOVE, "a winner walking to his ring walks");
+
+    // The beat over, he walks to his ring, and standing there he cheers again.
+    players.players[0] = walking(0);
+    body_view_after_tick(&view, data, &players, &match, false, 41);
+    ASSERT(view.players[0].now.clip == BODY_CLIP_WALK_GLOVE, "he walks to his ring with his hands down");
+    players.players[0] = standing;
+    body_view_after_tick(&view, data, &players, &match, false, 42);
+    ASSERT(view.players[0].now.clip == BODY_CLIP_CHEER, "and in his ring he cheers again");
+
+    // On the match's last tick the engine clears the return, ring and all: a winner already celebrating goes on.
+    match.return_play = (ReturnPlayState){0};
+    body_view_after_tick(&view, data, &players, &match, false, 43);
+    ASSERT(
+        view.players[0].now.clip == BODY_CLIP_CHEER &&
+            view.players[0].now.frame == body_celebration_moment(data, 43, 0).frame,
+        "a winner who has begun to celebrate goes on while the win is celebrated"
+    );
+    // The match ends and the engine stops: the winners celebrate on, with the crowd.
+    for (int t = 44; t < 44 + 30; t++) {
+        body_view_hold(&view, data, t);
+        ASSERT(
+            view.players[0].now.frame == body_celebration_moment(data, t, 0).frame,
+            "after the match a winner cheers on, on the same clock"
+        );
+    }
+    return TEST_PASSED;
+}
+
+// Where the batter stands on his arc, in frames of the sidestep: one step a SIDESTEP_FRAMES ticks at his fastest.
+static void walk_the_arc_to(BodyView* view, PlayerView* players, MatchSession* match, float arc_angle)
+{
+    match->at_bat.arc_angle = arc_angle;
+    match->players[0].body.previous_location = match->players[0].body.location;
+    match->players[0].body.location.x += 0.07f;
+    body_view_after_tick(view, bodies(), players, match, false, 0);
+}
+
+int test_body_view_a_batter_steps_as_he_walks_his_arc(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    BodyView view;
+    PlayerView players;
+    start(&view, &players, &match, (PlayerAnimation){.model = PLAYER_ANIM_BATTER_READY, .ticks_per_frame = 1});
+    const float frames_per_arc = (float)SIDESTEP_FRAMES / (BATTER_ANGLE_SPEED_CONSTANT * (float)SIDESTEP_FRAMES);
+
+    walk_the_arc_to(&view, &players, &match, 0.05f);
+    ASSERT(view.players[0].now.clip == BODY_CLIP_SIDESTEP, "a batter walking his arc steps");
+    ASSERT(fabsf(view.players[0].now.frame - 0.05f * frames_per_arc) < 1e-4f, "in step with where he stands on it");
+    // Walked at his fastest, as the engine walks it, a step a tick added on: a frame a tick, never a jump.
+    for (int t = 0; t < 4 * SIDESTEP_FRAMES; t++) {
+        walk_the_arc_to(&view, &players, &match, match.at_bat.arc_angle + BATTER_ANGLE_SPEED_CONSTANT);
+        ASSERT(view.players[0].fade_ticks > 0, "stepping on at his fastest is a frame a tick, never a jump");
+    }
+    walk_the_arc_to(&view, &players, &match, 0.07f);
+
+    // Back the other way the same step plays backwards, round its seam too, without a fade.
+    for (float arc = 0.05f; arc > -0.02f; arc -= BATTER_ANGLE_SPEED_CONSTANT) {
+        walk_the_arc_to(&view, &players, &match, arc);
+        ASSERT(view.players[0].fade_ticks > 0, "walking back is stepping backwards, round the seam too, never a jump");
+    }
+    walk_the_arc_to(&view, &players, &match, 0.01f);
+    walk_the_arc_to(&view, &players, &match, -0.01f);
+    BodyPose drawn, expected;
+    body_motion_pose_at(&view.players[0], data, 0.5, &drawn);
+    body_clip_sample(&data->clips[BODY_CLIP_SIDESTEP], data->rig.bone_count, 0.0f, &expected);
+    ASSERT(
+        pose_gap(&drawn, &expected, data->rig.bone_count) < 1e-5f, "half a tick across the seam is drawn at the seam"
+    );
+
+    // Standing still on his aim, he stands ready.
+    match.players[0].body.previous_location = match.players[0].body.location;
+    body_view_after_tick(&view, data, &players, &match, false, 0);
+    ASSERT(view.players[0].now.clip == BODY_CLIP_READY, "a batter standing on his aim stands ready");
+    return TEST_PASSED;
+}
+
 int test_body_view_an_ended_match_lets_a_fade_finish(void)
 {
     static MatchSession match;
@@ -251,7 +364,7 @@ int test_body_view_an_ended_match_lets_a_fade_finish(void)
     start(&view, &players, &match, walking(20));
     tick_to(&view, &players, &match, (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1});
     for (int t = 0; t < BODY_FADE_TICKS; t++)
-        body_view_hold(&view);
+        body_view_hold(&view, bodies(), 0);
     ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "the fade has come to its end");
     ASSERT(
         memcmp(&view.players[0].previous, &view.players[0].now, sizeof(BodyMoment)) == 0,

@@ -178,6 +178,10 @@ int test_stadium_seats_surround_the_sand(void);
 int test_stadium_procedural_textures_and_scoreboard(void);
 int test_stadium_meshes_and_crowd_vertices_integrity(void);
 
+// Every camera outside play as a reel of shots (game/camera_reels.c)
+int test_camera_reels_see_what_they_frame(void);
+int test_camera_reels_drift_within_a_shot_and_cut_between(void);
+
 // Keybinding configuration & labels (core/key_config.c)
 int test_key_config_defaults_and_file_match(void);
 int test_key_config_parse_overrides_and_fallbacks(void);
@@ -233,6 +237,8 @@ int test_body_view_a_restart_fades_instead_of_sweeping_through_the_clip(void);
 int test_body_view_a_loop_coming_round_its_end_moves_on(void);
 int test_body_view_a_reset_cuts(void);
 int test_body_view_a_windup_follows_the_engines_clock(void);
+int test_body_view_a_winner_cheers_whenever_he_stands(void);
+int test_body_view_a_batter_steps_as_he_walks_his_arc(void);
 int test_body_view_an_ended_match_lets_a_fade_finish(void);
 int test_body_view_a_body_carries_what_the_player_holds(void);
 

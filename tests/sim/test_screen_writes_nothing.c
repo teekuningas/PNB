@@ -86,7 +86,9 @@ int test_the_screen_writes_nothing_into_the_world(void)
         );
         marked_frames += hud.ball_view.trail[0].weight > 0.0f;
         // Every body's moments are the bare game's World and the players' clips and clocks, and nothing else.
-        body_view_after_tick(&bare_bodies, test_bodies(), &players, bare->state->match, facts[frame].world_reset);
+        body_view_after_tick(
+            &bare_bodies, test_bodies(), &players, bare->state->match, facts[frame].world_reset, hud.celebration_ticks
+        );
         ASSERT(
             memcmp(&hud.body_view, &bare_bodies, sizeof(BodyView)) == 0,
             "every body's moments are derived from the World and the players' clips"
@@ -96,7 +98,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
         if (frame == 0) first_camera = camera;
         player_views[frame] = players;
         noisy_players.players[frame % TOTAL_PLAYERS] =
-            (PlayerAnimation){.model = PLAYER_ANIM_BAT_SWING_2, .frame_count = 1, .ticks_per_frame = 1};
+            (PlayerAnimation){.model = PLAYER_ANIM_BUNT, .frame_count = 1, .ticks_per_frame = 1};
         for (int extra = 0; extra < frame % 5; extra++) {
             player_view_after_tick(&noisy_players, &facts[frame]);
         }

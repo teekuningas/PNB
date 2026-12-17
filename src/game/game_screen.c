@@ -330,7 +330,9 @@ void update_game_screen(
         const GameEventType announced = stateInfo->announcement;
         const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
         const float winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced);
-        hud->celebration_ticks = (winner_bias != 0.0f) ? hud->celebration_ticks + 1 : 0;
+        // A win, once celebrated, is celebrated until the match screen closes: the engine clears the winners' ring on
+        // the match's last tick, and the celebration outlives the match.
+        if (winner_bias != 0.0f || hud->celebration_ticks > 0) hud->celebration_ticks++;
         const CrowdMoodInput mood_in = {
             .facts = &stateInfo->tick_facts,
             .announcement = announced,
@@ -347,7 +349,10 @@ void update_game_screen(
         camera_director_after_tick(&hud->director, stateInfo->match, &stateInfo->tick_facts);
         ball_view_after_tick(&hud->ball_view, &stateInfo->match->ball, &stateInfo->tick_facts);
         player_view_after_tick(players, &stateInfo->tick_facts);
-        body_view_after_tick(&hud->body_view, bodies, players, stateInfo->match, stateInfo->tick_facts.world_reset);
+        body_view_after_tick(
+            &hud->body_view, bodies, players, stateInfo->match, stateInfo->tick_facts.world_reset,
+            hud->celebration_ticks
+        );
         if (hud->trophy_ticks >= 0) {
             hud->trophy_ticks++;
         } else if (trophy_may_appear(stateInfo)) {
@@ -365,7 +370,7 @@ void update_game_screen(
     }
 }
 
-void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion)
+void update_ended_match_scene(HudState* hud, const BodyData* bodies, const GameConclusion* conclusion)
 {
     const int winner = (conclusion != NULL) ? conclusion->winner : -1;
     hud->celebration_ticks++;
@@ -378,7 +383,7 @@ void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion)
     crowd_mood_after_tick(&hud->crowd_mood, &mood_in);
     camera_director_after_match(&hud->director);
     ball_view_after_tick(&hud->ball_view, NULL, NULL);
-    body_view_hold(&hud->body_view);
+    body_view_hold(&hud->body_view, bodies, hud->celebration_ticks);
     hud->sky_ticks++;
 }
 

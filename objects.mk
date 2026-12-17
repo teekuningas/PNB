@@ -8,5 +8,5 @@ _OBJ_COMMON += menu/main_menu.o menu/match_flow.o menu/menu_helpers.o menu/front
 _OBJ_COMMON += menu/season_menu.o menu/season_entry_menu.o menu/season_setup_menu.o menu/season_pick_menu.o menu/season_hub_menu.o menu/season_ceremony_menu.o menu/season_slots_menu.o menu/season_champions_menu.o
 _OBJ_COMMON += season/season.o
 _OBJ_COMMON += season/hall_of_fame.o
-_OBJ_COMMON += game/camera_view.o game/camera_director.o game/soundscape.o game/ball_view.o
+_OBJ_COMMON += game/camera_view.o game/camera_reels.o game/camera_director.o game/soundscape.o game/ball_view.o
 _OBJ_COMMON += bodies/body_load.o bodies/body_pose.o game/body_view.o

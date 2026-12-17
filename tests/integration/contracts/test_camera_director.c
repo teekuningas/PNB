@@ -1,10 +1,10 @@
 #include <math.h>
-#include <stdio.h>
 #include <string.h>
 #include "test_helpers.h"
 #include "all_contracts.h"
 #include "camera_director.h"
-#include "stadium_layout.h"
+
+#define TICK_SECONDS 0.02f
 
 static int poses_equal(CameraPose a, CameraPose b)
 {
@@ -12,35 +12,20 @@ static int poses_equal(CameraPose a, CameraPose b)
            a.target.y == b.target.y && a.target.z == b.target.z;
 }
 
-int test_camera_director_story_rigs_have_clear_sightlines(void)
+static float pose_gap(CameraPose a, CameraPose b)
 {
-    const CameraRig rigs[] = {
-        CAMERA_RIG_ESTABLISHING,
-        CAMERA_RIG_SIDE_CHANGE,
-        CAMERA_RIG_CELEBRATION,
-    };
-    const int n_rigs = (int)(sizeof(rigs) / sizeof(rigs[0]));
+    return fmaxf(
+        fmaxf(fabsf(a.eye.x - b.eye.x), fmaxf(fabsf(a.eye.y - b.eye.y), fabsf(a.eye.z - b.eye.z))),
+        fmaxf(fabsf(a.target.x - b.target.x), fmaxf(fabsf(a.target.y - b.target.y), fabsf(a.target.z - b.target.z)))
+    );
+}
 
-    for (int r = 0; r < n_rigs; r++) {
-        for (int step = 0; step <= 60; step++) {
-            const float t = (float)step * 0.5f;
-            const CameraPose p = camera_director_rig_pose(rigs[r], t);
-            if (!stadium_layout_clear_view(p.eye, p.target)) {
-                printf(
-                    "  FAIL: rig %d obstructed at t=%.1f eye=(%.2f, %.2f, %.2f) target=(%.2f, %.2f, %.2f)\n",
-                    (int)rigs[r], t, p.eye.x, p.eye.y, p.eye.z, p.target.x, p.target.y, p.target.z
-                );
-                return TEST_FAILED;
-            }
-        }
-    }
-
-    // Verify ESTABLISHING finishes seamlessly on the exact behind-home PLAY pose at t = 3.0 s.
-    const CameraPose intro_end = camera_director_rig_pose(CAMERA_RIG_ESTABLISHING, 3.0f);
-    const CameraPose play_home = camera_director_rig_pose(CAMERA_RIG_PLAY, 0.0f);
-    ASSERT_TRUE(poses_equal(intro_end, play_home), "opening glide converges smoothly onto exact PLAY pose at 3.0 s");
-
-    return TEST_PASSED;
+// One tick of a dead ball: the World's clock of it runs on.
+static void tick_of_return(CameraDirector* dir, MatchSession* match)
+{
+    const TickFacts quiet = {0};
+    match->return_play.phase_ticks++;
+    camera_director_after_tick(dir, match, &quiet);
 }
 
 int test_camera_director_never_cuts_during_live_play_or_fouls(void)
@@ -54,91 +39,92 @@ int test_camera_director_never_cuts_during_live_play_or_fouls(void)
     camera_view_snap(&play, (CameraSubject){.location = {0.0f, 1.45f, 0.0f}});
     CameraDirector dir;
     camera_director_enter_match(&dir, &match);
-    ASSERT_EQ(CAMERA_RIG_ESTABLISHING, dir.active_rig, "entering the field opens on the postcard over the walk-out");
+    ASSERT(dir.reel == &CAMERA_REEL_WALK_OUT, "entering the field opens on the walk-out's reel");
 
-    // The postcard holds still while the teams walk into it.
-    const TickFacts quiet = {0};
-    const CameraPose postcard = dir.pose;
+    // The walk-out is its reel, on the World's own clock of the walk.
     for (int i = 0; i < 300; i++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_ESTABLISHING, dir.active_rig, "the walk-out keeps the postcard");
+        tick_of_return(&dir, &match);
+        ASSERT(dir.reel == &CAMERA_REEL_WALK_OUT, "the walk-out keeps its reel");
     }
-    ASSERT_TRUE(
-        poses_equal(postcard, camera_director_pose_at(&dir, &play, 0.5)), "the postcard does not move during the walk"
+    const float arrived_at = (float)match.return_play.phase_ticks * TICK_SECONDS;
+    ASSERT(
+        poses_equal(camera_director_pose_at(&dir, &play, 0.0), camera_reel_pose(&CAMERA_REEL_WALK_OUT, arrived_at)),
+        "the reel shows the moment of the walk the World is at"
     );
 
-    // The teams arrive without a skip: the same shot glides down into the batting seat, no cut.
-    match.return_play.kind = RETURN_NONE;
+    // The teams arrive without a skip: the camera glides from where the reel stands, with no jump and no cut.
+    const TickFacts quiet = {0};
+    match.return_play = (ReturnPlayState){.kind = RETURN_NONE};
     match.ball.moving = 1;
     const TickFacts arrived = {.world_reset = true, .return_completed_smoothly = true};
     camera_director_after_tick(&dir, &match, &arrived);
-    ASSERT_EQ(CAMERA_RIG_ESTABLISHING, dir.active_rig, "arriving turns the postcard into the glide");
-    ASSERT_TRUE(!dir.cut_this_tick, "arriving does not cut");
+    ASSERT(dir.glide_ticks == 0, "arriving begins the glide");
+    ASSERT(
+        poses_equal(camera_director_pose_at(&dir, &play, 0.0), camera_reel_pose(&CAMERA_REEL_WALK_OUT, arrived_at)),
+        "the glide begins exactly where the reel stood"
+    );
 
-    // Catching the pallopoika toss does NOT cut the calm glide short.
+    // Catching the pallopoika's toss does not cut the glide short.
     for (int i = 0; i < 40; i++) {
         camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_ESTABLISHING, dir.active_rig, "holds calm glide during toss");
+        ASSERT(dir.glide_ticks > 0, "the glide goes on through the toss");
     }
     match.ball.holder = 12;
     const TickFacts caught = {.ball_caught = true};
     camera_director_after_tick(&dir, &match, &caught);
-    ASSERT_EQ(CAMERA_RIG_ESTABLISHING, dir.active_rig, "glide continues calmly after pallopoika catch");
+    ASSERT(dir.glide_ticks > 0, "and through the catch");
 
-    // Completing the 3-second glide hands off seamlessly to PLAY without a hard cut.
-    for (int i = 0; i < 120; i++) {
+    // The glide ends in the camera that follows the ball, exactly, and hands over to it.
+    int glided = 40 + 1;
+    while (dir.reel != NULL) {
         camera_director_after_tick(&dir, &match, &quiet);
+        glided++;
     }
-    ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "glide settles onto PLAY by 3.0 s");
+    ASSERT_EQ(150, glided, "the glide lasts three seconds");
+    ASSERT(poses_equal(camera_director_pose_at(&dir, &play, 0.5), camera_view_pose_at(&play, 0.5)), "then the ball");
 
-    // A skipped walk-out cuts straight to PLAY.
+    // A skipped walk-out cuts straight to the ball.
     match.return_play.kind = RETURN_ENTRANCE;
     camera_director_enter_match(&dir, &match);
     match.return_play.kind = RETURN_NONE;
     const TickFacts skipped = {.world_reset = true, .return_completed_smoothly = false};
     camera_director_after_tick(&dir, &match, &skipped);
-    ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "a skipped walk-out cuts to PLAY");
-    ASSERT_TRUE(dir.cut_this_tick, "and it is a hard cut");
+    ASSERT(dir.reel == NULL, "a skipped walk-out cuts to the ball");
 
-    // Starting a pitch windup during the glide cuts immediately to PLAY so live play is never missed.
+    // A windup during the glide cuts to the ball at once, so live play is never missed.
     match.return_play.kind = RETURN_ENTRANCE;
     camera_director_enter_match(&dir, &match);
     match.return_play.kind = RETURN_NONE;
     camera_director_after_tick(&dir, &match, &arrived);
     match.catching_action.kind = CATCHING_ACTION_PITCHING;
     camera_director_after_tick(&dir, &match, &quiet);
-    ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "pitch windup cuts immediately to PLAY");
-    ASSERT_TRUE(dir.cut_this_tick, "early interrupt to PLAY is a hard cut");
-    ASSERT_TRUE(
-        poses_equal(camera_director_pose_at(&dir, &play, 0.0), play.pose) &&
-            poses_equal(camera_director_pose_at(&dir, &play, 0.5), play.pose),
-        "hard cut back to PLAY does not swoop across alpha"
+    ASSERT(dir.reel == NULL, "a windup cuts the glide to the ball");
+    ASSERT(
+        poses_equal(camera_director_pose_at(&dir, &play, 0.5), camera_view_pose_at(&play, 0.5)),
+        "and the screen is the ball's camera at once"
     );
 
-    // Live play: pitching, hitting, throwing, running — director NEVER leaves PLAY.
+    // Live play: pitching, hitting, throwing, running — the camera follows the ball.
     for (int i = 0; i < 40; i++) {
         camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "never cuts during pitch windup");
+        ASSERT(dir.reel == NULL, "never a reel during a windup");
     }
     match.catching_action.kind = CATCHING_ACTION_NONE;
     match.ball.holder = -1;
     match.ball.batted_in_flight = 1;
     for (int i = 0; i < 60; i++) {
         camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "never cuts during live batted ball");
+        ASSERT(dir.reel == NULL, "never a reel during a batted ball");
     }
 
-    // Ordinary fouls and Kotiutuskilpailu pair changes stay on PLAY so lake splashes and smooth glides run uncut.
-    match.return_play.kind = RETURN_FOUL;
-    for (int i = 0; i < 120; i++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "foul return keeps PLAY rig uninterrupted");
-    }
-
-    match.return_play.kind = RETURN_CONTEST_PAIR;
-    for (int i = 0; i < 120; i++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "contest pair change keeps PLAY rig uninterrupted");
+    // Fouls and contest pairs stay on the ball, so its flight and the walk back run uncut.
+    const ReturnKind on_the_ball[] = {RETURN_FOUL, RETURN_CONTEST_PAIR};
+    for (int k = 0; k < 2; k++) {
+        match.return_play = (ReturnPlayState){.kind = on_the_ball[k]};
+        for (int i = 0; i < 600; i++) {
+            tick_of_return(&dir, &match);
+            ASSERT(dir.reel == NULL, "a foul or a contest pair stays on the ball");
+        }
     }
     return TEST_PASSED;
 }
@@ -153,90 +139,61 @@ int test_camera_director_side_change_and_match_end_choreography(void)
     camera_view_snap(&play, (CameraSubject){.location = {0.0f, 1.45f, 0.0f}});
     CameraDirector dir;
     camera_director_enter_match(&dir, &match);
-    ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "no walk-out underway starts directly on PLAY");
+    ASSERT(dir.reel == NULL, "no walk-out under way starts on the ball");
 
-    const TickFacts quiet = {0};
-
-    // 1. Half-inning side change: holds PLAY for reaction beat, cuts once to calm SIDE_CHANGE dolly,
-    //    stays unbroken across the entire crossing, and returns cleanly to PLAY on world_reset.
-    match.return_play.kind = RETURN_SIDE_CHANGE;
-    for (int t = 0; t < 34; t++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "holds PLAY during initial reaction beat");
+    // 1. A side change watches the play end, then opens its reel, timed from the World's clock of the return.
+    match.return_play = (ReturnPlayState){.kind = RETURN_SIDE_CHANGE};
+    const int opens = (int)(CAMERA_REEL_SIDE_CHANGE.opens_after / TICK_SECONDS + 0.5f);
+    for (int t = 1; t < opens; t++) {
+        tick_of_return(&dir, &match);
+        ASSERT(dir.reel == NULL, "the end of the play is watched first");
     }
-    camera_director_after_tick(&dir, &match, &quiet);
-    ASSERT_EQ(CAMERA_RIG_SIDE_CHANGE, dir.active_rig, "cuts to sideline crossing dolly after reaction beat");
-    ASSERT_TRUE(dir.cut_this_tick, "rig entry is a hard cut");
-    ASSERT_TRUE(
-        poses_equal(camera_director_pose_at(&dir, &play, 0.0), camera_director_pose_at(&dir, &play, 1.0)),
-        "hard cut produces identical pose across alpha [0, 1]"
+    tick_of_return(&dir, &match);
+    ASSERT(dir.reel == &CAMERA_REEL_SIDE_CHANGE && dir.ticks == 0, "then the side change's reel opens at its start");
+    for (int t = 0; t < 1200; t++) {
+        tick_of_return(&dir, &match);
+        ASSERT(dir.reel == &CAMERA_REEL_SIDE_CHANGE, "the side change keeps its reel to the end");
+    }
+    const CameraPose stood = camera_director_pose_at(&dir, &play, 0.0);
+    ASSERT(
+        poses_equal(stood, camera_reel_pose(&CAMERA_REEL_SIDE_CHANGE, 1200.0f * TICK_SECONDS)), "on the World's clock"
     );
 
-    const Vector3D start_eye = dir.pose.eye;
-    for (int t = 35; t < 320; t++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_SIDE_CHANGE, dir.active_rig, "side change stays calmly on one unbroken crossing dolly");
-    }
-    const float dx = dir.pose.eye.x - start_eye.x;
-    const float dz = dir.pose.eye.z - start_eye.z;
-    ASSERT_TRUE(sqrtf(dx * dx + dz * dz) > 5.0f, "side-change dolly glides visibly with calm parallax");
+    // Walked to its end, it glides down into the ball's camera from where it stood, like the walk-out.
+    match.return_play = (ReturnPlayState){.kind = RETURN_NONE};
+    const TickFacts arrived = {.world_reset = true, .return_completed_smoothly = true};
+    camera_director_after_tick(&dir, &match, &arrived);
+    ASSERT(dir.glide_ticks == 0, "a walked side change glides into play");
+    ASSERT(poses_equal(camera_director_pose_at(&dir, &play, 0.0), stood), "from exactly where the reel stood");
+    ASSERT(
+        pose_gap(camera_director_pose_at(&dir, &play, 1.0), stood) < 0.05f, "and leaves it gently, never with a jump"
+    );
 
-    const TickFacts reset = {.world_reset = true, .return_completed_smoothly = true};
-    match.return_play.kind = RETURN_NONE;
-    camera_director_after_tick(&dir, &match, &reset);
-    ASSERT_EQ(CAMERA_RIG_PLAY, dir.active_rig, "world_reset immediately restores PLAY");
-    ASSERT_TRUE(dir.cut_this_tick, "return from side-change rig to PLAY is a hard cut");
+    // 2. A break walks the teams into their dugouts under its own reel.
+    match.return_play = (ReturnPlayState){.kind = RETURN_BREAK_EXIT};
+    for (int t = 0; t < 40; t++)
+        tick_of_return(&dir, &match);
+    ASSERT(dir.reel == &CAMERA_REEL_INTO_THE_DUGOUTS, "a break watches the teams walk into their dugouts");
 
-    // 2. A period break walks to the dugouts under the sideline dolly.
-    match.return_play.kind = RETURN_BREAK_EXIT;
-    for (int t = 0; t < 40; t++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-    }
-    ASSERT_EQ(CAMERA_RIG_SIDE_CHANGE, dir.active_rig, "inter-period dugout exit uses calm sideline dolly");
-
-    // 3. The match end is its own return, and the celebration its own rig: calm shots joined by hard cuts.
+    // 3. The match end is the winners' ring.
     const TickFacts skipped = {.world_reset = true, .return_completed_smoothly = false};
-    match.return_play.kind = RETURN_NONE;
+    match.return_play = (ReturnPlayState){.kind = RETURN_NONE};
     camera_director_after_tick(&dir, &match, &skipped);
-    match.return_play.kind = RETURN_MATCH_END;
-    for (int t = 0; t < 40; t++) {
-        camera_director_after_tick(&dir, &match, &quiet);
-    }
-    ASSERT_EQ(CAMERA_RIG_CELEBRATION, dir.active_rig, "match end cuts to the CELEBRATION rig");
-    int cuts = 0;
-    for (int t = 0; t < 1200; t++) {
-        const CameraPose before = dir.pose;
-        camera_director_after_tick(&dir, &match, &quiet);
-        ASSERT_EQ(CAMERA_RIG_CELEBRATION, dir.active_rig, "the celebration stays on its rig");
-        if (dir.cut_this_tick) {
-            cuts++;
-            ASSERT_TRUE(
-                poses_equal(camera_director_pose_at(&dir, &play, 0.0), camera_director_pose_at(&dir, &play, 1.0)),
-                "a cut between celebration shots never blends across alpha"
-            );
-        } else {
-            const float step = sqrtf(
-                (dir.pose.eye.x - before.eye.x) * (dir.pose.eye.x - before.eye.x) +
-                (dir.pose.eye.z - before.eye.z) * (dir.pose.eye.z - before.eye.z)
-            );
-            ASSERT_TRUE(step < 0.1f, "within a shot the camera only drifts");
-        }
-    }
-    ASSERT_TRUE(cuts >= 3, "the celebration is told in several shots");
+    ASSERT(dir.reel == NULL, "a skipped walk cuts to the ball");
+    match.return_play = (ReturnPlayState){.kind = RETURN_MATCH_END};
+    for (int t = 0; t < 40; t++)
+        tick_of_return(&dir, &match);
+    ASSERT(dir.reel == &CAMERA_REEL_VOITTORINKI, "the match end plays the winners' ring");
 
-    // 4. Once the match has ended and the engine stops, the celebration goes on telling itself behind the last card,
-    //    and a match whose walk to the ring was skipped before the celebration began cuts straight to it.
-    const int rig_ticks = dir.rig_ticks;
-    for (int t = 0; t < 10; t++) {
+    // 4. Once the engine no longer ticks, the ring goes on behind the last card on the director's own clock, and a
+    //    walk to the ring skipped before its reel opened cuts straight to it.
+    const int ticks = dir.ticks;
+    for (int t = 0; t < 10; t++)
         camera_director_after_match(&dir);
-    }
-    ASSERT_EQ(CAMERA_RIG_CELEBRATION, dir.active_rig, "after the match the celebration stays on");
-    ASSERT_EQ(rig_ticks + 10, dir.rig_ticks, "and its clock runs on");
+    ASSERT(dir.reel == &CAMERA_REEL_VOITTORINKI && dir.ticks == ticks + 10, "after the match the ring runs on");
     CameraDirector skipped_dir;
     camera_director_init(&skipped_dir);
     camera_director_after_match(&skipped_dir);
-    ASSERT_EQ(CAMERA_RIG_CELEBRATION, skipped_dir.active_rig, "a skipped walk to the ring cuts to the celebration");
-    ASSERT_TRUE(skipped_dir.cut_this_tick, "by a hard cut");
-
+    ASSERT(skipped_dir.reel == &CAMERA_REEL_VOITTORINKI && skipped_dir.ticks == 0, "a skipped walk cuts to the ring");
     return TEST_PASSED;
 }

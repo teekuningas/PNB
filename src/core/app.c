@@ -377,7 +377,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     case SCREEN_MAIN_MENU:
         app->menu_backdrop_seconds += 0.02f;
         if (app->menu_info.mode == MENU_ENTRY_GAME_OVER) {
-            update_ended_match_scene(&app->hud, app->state_info.game_conclusion);
+            update_ended_match_scene(&app->hud, &app->bodies, app->state_info.game_conclusion);
         }
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,

@@ -294,35 +294,6 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
     ASSERT_TRUE(vert_count > 10000 && (vert_count % 3) == 0, "crowd mesh has valid triangle list");
     free(verts);
 
-    // Ceremonial menu backdrop cameras (Hutunkeitto, Period Summary, Game Over) stay clear of stands and roofs.
-    ASSERT_EQ(
-        1, stadium_layout_clear_view((Vector3D){0.0f, 2.35f, 4.9f}, (Vector3D){0.0f, 1.85f, -14.0f}),
-        "hutunkeitto home-plate view is unobstructed"
-    );
-    for (int s = 0; s <= 12; s++) {
-        float t = (float)s * 3.0f;
-        Vector3D ps_eye = {
-            -14.0f + 2.8f * sinf(t * 0.14f), 8.8f + 0.35f * cosf(t * 0.10f), 15.5f + 1.2f * cosf(t * 0.14f)
-        };
-        ASSERT_EQ(
-            1, stadium_layout_clear_view(ps_eye, (Vector3D){1.0f, 1.8f, -24.0f}),
-            "period summary establishing orbit is unobstructed"
-        );
-        float az = 0.62f + 0.36f * sinf(t * 0.14f);
-        Vector3D go_eye = {sinf(az) * 15.5f, 3.6f, 1.5f - cosf(az) * 15.5f};
-        ASSERT_EQ(
-            1, stadium_layout_clear_view(go_eye, (Vector3D){-0.5f, 2.0f, 3.5f}),
-            "game over celebration sweep is unobstructed"
-        );
-    }
-    // The champions' ceremony turns a whole circle round home plate without anything between it and the trophy.
-    for (int s = 0; s <= 200; s++) {
-        Vector3D eye;
-        Vector3D target;
-        stadium_layout_ceremony_view((float)s * 0.5f, &eye, &target);
-        ASSERT_EQ(1, stadium_layout_clear_view(eye, target), "the champions' ceremony orbit is unobstructed");
-    }
-
     // The trophy builds as a real mesh.
     MeshObject trophy;
     ASSERT_EQ(0, stadium_build_trophy_mesh(&trophy), "the championship trophy builds");

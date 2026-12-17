@@ -1,61 +1,40 @@
 #ifndef CAMERA_DIRECTOR_H
 #define CAMERA_DIRECTOR_H
 
-/*
- * Client-only dead-ball Camera Director wrapping CameraView's live play rig.
- *
- * Hard invariant: live play NEVER cuts. While any pitch, hit, throw, or run is active, the
- * active rig is always CAMERA_RIG_PLAY and the pose comes directly from CameraView. Story
- * rigs run only on a dead ball, and which one is the dead ball's own kind of return:
- *   - CAMERA_RIG_ESTABLISHING: an elevated postcard of the ground held while the teams walk out
- *     (RETURN_ENTRANCE); when they arrive it glides down into PLAY over 3 seconds (ending at once if
- *     a pitch begins early). A skipped walk-out cuts straight to PLAY.
- *   - CAMERA_RIG_SIDE_CHANGE: one calm, continuous sideline-crossing dolly during half-inning
- *     side changes and inter-period breaks.
- *   - CAMERA_RIG_CELEBRATION: a few calm shots of the winners' voittorinki at match end
- *     (RETURN_MATCH_END), joined by hard cuts.
- */
+// Client-only: the screen's camera outside live play. Live play has one camera, the one that follows the ball
+// (CameraView), and it never cuts. A dead ball the director frames plays that dead ball's reel (camera_reels.h): the
+// teams walking out, the sides changing, the teams walking into their dugouts at a break, and the winners' ring. A
+// reel runs on the World's own clock of its return, so its shots keep time with the bodies they show. A walked return
+// glides from the reel down into the camera that follows the ball; a skipped one, or play beginning, cuts to it.
+// Fouls and contest pairs stay on the ball: its flight, and the walk back, are the show.
 
 #include <stdbool.h>
+#include "camera_reels.h"
 #include "camera_view.h"
 #include "tick_outputs.h"
 #include "world.h"
 
-typedef enum {
-    CAMERA_RIG_PLAY = 0, // live ball-following spring camera (CameraView)
-    CAMERA_RIG_ESTABLISHING = 1, // elevated postcard over the walk-out, gliding down into PLAY when it ends
-    CAMERA_RIG_SIDE_CHANGE = 2, // calm continuous sideline dolly watching teams cross the field
-    CAMERA_RIG_CELEBRATION = 3, // calm shots of the voittorinki round home plate, cut between
-} CameraRig;
-
 typedef struct _CameraDirector {
-    CameraRig active_rig;
-    int rig_ticks; // ticks spent in the current non-play rig
-    int return_ticks; // ticks elapsed in the current dead-ball return
-    bool opening_intro_active; // gliding down from the postcard into PLAY after the walk-out
-    bool cut_this_tick; // true on the exact tick a rig cut occurred (no interpolation across a cut)
-    CameraPose pose; // current story-rig pose
-    CameraPose last_pose; // previous tick's story-rig pose
+    const CameraReel* reel; // NULL: the camera that follows the ball
+    int ticks; // the reel's clock: the World's while its return lasts, its own once the match has ended
+    int glide_ticks; // ticks into the glide from the reel down into the ball's camera; -1 while not gliding
 } CameraDirector;
 
-// Pure rig geometry for any non-play story rig at elapsed time `time_seconds`.
-// Calling with CAMERA_RIG_PLAY returns the standard behind-home pose.
-CameraPose camera_director_rig_pose(CameraRig rig, float time_seconds);
-
-// Reset to a quiet default state on CAMERA_RIG_PLAY (used on cold init and tests).
+// The camera that follows the ball.
 void camera_director_init(CameraDirector* director);
 
-// Enter the field: the postcard over the teams' walk-out, or PLAY when no walk-out is underway.
+// Entering the field: the walk-out's reel when the teams are walking out, else the ball.
 void camera_director_enter_match(CameraDirector* director, const MatchSession* match);
 
-// Advance the director by one simulated 50 Hz tick, after engine_tick and camera_view_after_tick.
+// After a tick of the match (and of CameraView): the reel of the dead ball under way, the glide down from it when
+// the teams arrive, or the ball.
 void camera_director_after_tick(CameraDirector* director, const MatchSession* match, const TickFacts* facts);
 
-// Advance the director by one tick after the match has ended and the engine no longer ticks: the celebration goes
-// on telling itself behind the match's last card, cutting to it if it had not begun (a skipped walk to the ring).
+// A tick after the match has ended and the engine no longer ticks: the winners' ring goes on behind the last card,
+// cut to at once if its walk was skipped before the reel opened.
 void camera_director_after_match(CameraDirector* director);
 
-// Effective interpolated camera pose for rendering at sub-tick fraction `alpha` in [0, 1].
+// Where the screen looks from, a fraction `alpha` of a tick past the last one.
 CameraPose camera_director_pose_at(const CameraDirector* director, const CameraView* play_view, double alpha);
 
-#endif /* CAMERA_DIRECTOR_H */
+#endif

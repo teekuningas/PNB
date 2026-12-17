@@ -122,9 +122,9 @@ void draw_match_scene(
     const SceneView* scene, const HudState* hud, const CameraView* camera, Stadium* stadium, double alpha,
     const RenderState* rs
 );
-// One tick of the ended match's scene, behind its last card: the engine no longer ticks and nobody moves, but the
-// winners' supporters keep cheering, the celebration's camera keeps telling it, and the clouds drift on.
-void update_ended_match_scene(HudState* hud, const GameConclusion* conclusion);
+// One tick of the ended match's scene, behind its last card: the engine no longer ticks and nobody walks, but the
+// winners and their supporters keep cheering, the celebration's camera keeps telling it, and the clouds drift on.
+void update_ended_match_scene(HudState* hud, const BodyData* bodies, const GameConclusion* conclusion);
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse);
 

@@ -5,7 +5,8 @@
 #   tools/bodies/bake.sh OUTDIR REFERENCE   # writes elsewhere
 #
 # Blender is a large download and only needed when the source changes, so it is not part of the dev shell or
-# `make check`; what it bakes is committed beside the source it comes from.
+# `make check`; what it bakes is committed beside the source it comes from. The source is changed in Blender by hand, or
+# by a script through tools/bodies/edit.sh.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd -P)"
 OUT="$(realpath -m "${1:-$REPO/data/bodies}")"

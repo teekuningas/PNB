@@ -92,13 +92,13 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
         animation->model = PLAYER_ANIM_BATTER_READY;
         break;
     case PLAYER_ACTIVITY_SWINGING:
-        animation->model = PLAYER_ANIM_BAT_SWING_1;
+        animation->model = PLAYER_ANIM_SWING;
         break;
     case PLAYER_ACTIVITY_BUNTING:
-        animation->model = PLAYER_ANIM_BAT_SWING_2;
+        animation->model = PLAYER_ANIM_BUNT;
         break;
     case PLAYER_ACTIVITY_WITHDRAWING:
-        animation->model = PLAYER_ANIM_BAT_SWING_3;
+        animation->model = PLAYER_ANIM_WITHDRAW;
         break;
     case PLAYER_ACTIVITY_NONE:
         break;
@@ -128,9 +128,9 @@ static void advance_animation(PlayerAnimation* animation, bool throw_recovering)
         // Fall through - a release holds its final mesh until physical recovery ends.
     case PLAYER_ANIM_PITCH_WINDUP:
     case PLAYER_ANIM_PITCH_THROW:
-    case PLAYER_ANIM_BAT_SWING_1:
-    case PLAYER_ANIM_BAT_SWING_2:
-    case PLAYER_ANIM_BAT_SWING_3:
+    case PLAYER_ANIM_SWING:
+    case PLAYER_ANIM_BUNT:
+    case PLAYER_ANIM_WITHDRAW:
         if (animation->frame_tick != animation->frame_count * animation->ticks_per_frame - 1) {
             animation->frame_tick++;
         }

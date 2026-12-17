@@ -1,4 +1,5 @@
 #include "hutunkeitto_menu.h"
+#include "camera_reels.h"
 #include <stdio.h>
 #include "display.h"
 #include "menu_helpers.h"
@@ -426,9 +427,10 @@ void draw_hutunkeitto_menu(
 {
     CrowdMood mood = state->crowd;
     mood.clock_seconds = backdrop_seconds;
+    const CameraPose view = camera_reel_pose(&CAMERA_REEL_HUTUNKEITTO, backdrop_seconds);
     const StadiumBackdropParams backdrop = {
-        .eye = {0.0f, 2.35f, 4.9f},
-        .target = {0.0f, 1.85f, -14.0f},
+        .eye = view.eye,
+        .target = view.target,
         .sky_time = backdrop_seconds,
         .scoreboard = stadium_scoreboard_for_matchup(
             teams->team_data, teams->num_teams, teams->team_ids[0], teams->team_ids[1], 0, 0, i18n_get_language()

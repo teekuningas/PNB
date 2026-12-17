@@ -38,6 +38,7 @@ int main(void)
     RUN_TEST(test_announcements_do_not_depend_on_the_screen);
     RUN_TEST(test_the_info_line_holds_its_message_while_paused);
     RUN_TEST(test_a_pause_ends_the_round_the_stands_clap);
+    RUN_TEST(test_a_won_match_is_celebrated_to_its_last_tick);
     RUN_TEST(test_the_screen_writes_nothing_into_the_world);
     RUN_TEST(test_the_camera_frames_every_play_without_a_jump);
 

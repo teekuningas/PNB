@@ -5,6 +5,7 @@
 #include "sim_harness.h"
 #include "sim_observers.h"
 #include "game_screen.h"
+#include "fixtures.h"
 #include <string.h>
 
 // What the referee announces — OUT, STRIKE, RUN — is an output of the tick, and nothing that decides the
@@ -197,5 +198,53 @@ int test_a_pause_ends_the_round_the_stands_clap(void)
         APPLAUSE_NONE, hud.crowd_mood.applause.kind, "and the round the stands were clapping ends with its sound"
     );
     sim_destroy(g);
+    return TEST_PASSED;
+}
+
+// A won match is celebrated to its last tick and beyond: the celebration's clock, once begun, never falls back while
+// the match screen is open, and the winners who stand in their ring are cheering as the match ends and go on behind its
+// last card. The engine clears the ring on the match's last tick, which once stopped the clock, and the cheer, right
+// there.
+int test_a_won_match_is_celebrated_to_its_last_tick(void)
+{
+    int won = 0;
+    for (unsigned int seed = 0xCE1E0u; seed < 0xCE1E0u + 8 && !won; seed++) {
+        GameSetup setup;
+        fixture_create_super_inning(&setup, 0, 1, CONTROL_AI, CONTROL_AI);
+        SimGame* g = sim_create(&setup, seed);
+        ASSERT_NOT_NULL(g, "sim_create returned NULL");
+        HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
+        CameraView camera = {0};
+        PlayerView players;
+        player_view_init(&players, g->state->match);
+        int clock = 0;
+        for (long i = 0; i < PERIOD_MAX_FRAMES && g->state->screen == SCREEN_GAME; i++) {
+            update_game_screen(g->state, &hud, &camera, &players, test_bodies(), &g->menu, NULL);
+            if (clock > 0) ASSERT_EQ(clock + 1, hud.celebration_ticks, "a celebration's clock never falls back");
+            clock = hud.celebration_ticks;
+        }
+        if (g->state->screen == SCREEN_GAME || g->menu.mode != MENU_ENTRY_GAME_OVER) {
+            sim_destroy(g); // tied: the contest comes next, and another seed is played
+            continue;
+        }
+        won = 1;
+        int cheering = 0;
+        for (int p = 0; p < TOTAL_PLAYERS; p++)
+            cheering += hud.body_view.players[p].now.clip == BODY_CLIP_CHEER;
+        ASSERT(clock > 0 && cheering >= PLAYERS_IN_TEAM, "the winners in their ring cheer as the match ends");
+        const BodyMotion first = hud.body_view.players[0];
+        for (int t = 0; t < 30; t++)
+            update_ended_match_scene(&hud, test_bodies(), g->state->game_conclusion);
+        ASSERT_EQ(clock + 30, hud.celebration_ticks, "and the clock runs on behind the last card");
+        int still_cheering = 0;
+        for (int p = 0; p < TOTAL_PLAYERS; p++)
+            still_cheering += hud.body_view.players[p].now.clip == BODY_CLIP_CHEER;
+        ASSERT_EQ(cheering, still_cheering, "with every winner cheering on");
+        ASSERT(
+            first.now.clip != BODY_CLIP_CHEER || first.now.frame != hud.body_view.players[0].now.frame, "not held still"
+        );
+        sim_destroy(g);
+    }
+    ASSERT(won, "a super inning was won outright");
     return TEST_PASSED;
 }

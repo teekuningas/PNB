@@ -108,10 +108,6 @@ int stadium_segment_hits_box(Vector3D a, Vector3D b, StadiumObstacle box);
 // Pure clear-view test: 1 if no stadium obstacle crosses the line from eye to target, 0 if blocked.
 int stadium_layout_clear_view(Vector3D eye, Vector3D target);
 
-// The champions' ceremony: one slow orbit round home plate at `seconds`, looking at the trophy and the ring of
-// champions round it, with the stands, the far end and the countryside turning past behind them.
-void stadium_layout_ceremony_view(float seconds, Vector3D* eye, Vector3D* target);
-
 // Pure shoreline guard: 1 if (x, z) falls inside the lake footprint expanded by `margin`, 0 if dry land.
 int stadium_point_in_lake(float x, float z, float margin);
 

@@ -7,24 +7,16 @@
 #define BODY_LINE 1024
 
 static const char* const CLIP_NAMES[BODY_CLIP_COUNT] = {
-    [BODY_CLIP_STAND_BARE] = "stand_bare",
-    [BODY_CLIP_WALK_BARE] = "walk_bare",
-    [BODY_CLIP_RUN_BARE] = "run_bare",
-    [BODY_CLIP_STAND_GLOVE] = "stand_glove",
-    [BODY_CLIP_STAND_BALL] = "stand_ball",
-    [BODY_CLIP_WALK_GLOVE] = "walk_glove",
-    [BODY_CLIP_WALK_BALL] = "walk_ball",
-    [BODY_CLIP_RUN_GLOVE] = "run_glove",
-    [BODY_CLIP_RUN_BALL] = "run_ball",
-    [BODY_CLIP_PITCH_DOWN] = "pitch_down",
-    [BODY_CLIP_PITCH_UP] = "pitch_up",
-    [BODY_CLIP_PITCH_FINISH] = "pitch_finish",
-    [BODY_CLIP_THROW_LOAD] = "throw_load",
-    [BODY_CLIP_THROW_RELEASE] = "throw_release",
-    [BODY_CLIP_READY] = "ready",
-    [BODY_CLIP_SWING] = "swing",
-    [BODY_CLIP_BUNT] = "bunt",
-    [BODY_CLIP_WITHDRAW] = "withdraw",
+    [BODY_CLIP_STAND_BARE] = "stand_bare", [BODY_CLIP_WALK_BARE] = "walk_bare",
+    [BODY_CLIP_RUN_BARE] = "run_bare",     [BODY_CLIP_STAND_GLOVE] = "stand_glove",
+    [BODY_CLIP_STAND_BALL] = "stand_ball", [BODY_CLIP_WALK_GLOVE] = "walk_glove",
+    [BODY_CLIP_WALK_BALL] = "walk_ball",   [BODY_CLIP_RUN_GLOVE] = "run_glove",
+    [BODY_CLIP_RUN_BALL] = "run_ball",     [BODY_CLIP_PITCH_DOWN] = "pitch_down",
+    [BODY_CLIP_PITCH_UP] = "pitch_up",     [BODY_CLIP_PITCH_FINISH] = "pitch_finish",
+    [BODY_CLIP_THROW_LOAD] = "throw_load", [BODY_CLIP_THROW_RELEASE] = "throw_release",
+    [BODY_CLIP_READY] = "ready",           [BODY_CLIP_SIDESTEP] = "sidestep",
+    [BODY_CLIP_SWING] = "swing",           [BODY_CLIP_BUNT] = "bunt",
+    [BODY_CLIP_WITHDRAW] = "withdraw",     [BODY_CLIP_CHEER] = "cheer",
 };
 
 static const char* const PIECE_NAMES[BODY_PIECE_COUNT] = {"body", "glove", "bat"};

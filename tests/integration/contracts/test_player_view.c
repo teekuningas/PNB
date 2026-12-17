@@ -134,6 +134,7 @@ int test_player_view_clocks_every_clip_for_as_long_as_it_lasts(void)
     ASSERT_EQ(bodies->clips[BODY_CLIP_PITCH_DOWN].frame_count, PITCH_DOWN_MAX, "the crouch's frames");
     ASSERT_EQ(bodies->clips[BODY_CLIP_PITCH_UP].frame_count, PITCH_UP_MAX, "the rise's frames");
     ASSERT_EQ(bodies->clips[BODY_CLIP_THROW_LOAD].frame_count, THROW_LOAD_FRAMES, "the gather's frames");
+    ASSERT_EQ(bodies->clips[BODY_CLIP_SIDESTEP].frame_count, SIDESTEP_FRAMES, "the sidestep's frames");
     return TEST_PASSED;
 }
 
@@ -178,7 +179,7 @@ int test_player_view_resets_before_batter_readiness(void)
     ctx->state->rules->referee.batting_players[0].base_at_pitch_start = BASE_HOME;
     ctx->state->rules->referee.foul_state = FOUL_STATE_RESETTING;
     view.players[0] = (PlayerAnimation){
-        .model = PLAYER_ANIM_BAT_SWING_1, .frame_tick = 37, .frame_count = BATTING_FRAMES, .ticks_per_frame = 3
+        .model = PLAYER_ANIM_SWING, .frame_tick = 37, .frame_count = BATTING_FRAMES, .ticks_per_frame = 3
     };
     ASSERT_EQ(1, update_game_frame(ctx->state, &ctx->menu), "the foul reset runs through the pipeline");
     const TickFacts* facts = &ctx->state->tick_facts;

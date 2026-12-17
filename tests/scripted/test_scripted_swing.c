@@ -197,7 +197,7 @@ int test_scripted_swing_can_be_withdrawn_after_the_power_is_committed(void)
     int batter = get_active_batter_index(m);
     ASSERT(moving && batter != -1, "the batter's body never started its motion");
     ASSERT_EQ(
-        PLAYER_ANIM_BAT_SWING_3, view.players[batter].model,
+        PLAYER_ANIM_WITHDRAW, view.players[batter].model,
         "a swing withdrawn before the motion began must never start as a swing"
     );
     scripted_destroy(g);
@@ -490,7 +490,7 @@ int test_scripted_swing_a_batter_who_declares_nothing_does_not_swing(void)
     int batter = get_active_batter_index(m);
     ASSERT(batter != -1, "there must be a batter to look at");
     ASSERT_EQ(
-        PLAYER_ANIM_BAT_SWING_3, view.players[batter].model,
+        PLAYER_ANIM_WITHDRAW, view.players[batter].model,
         "a batter who has declared nothing must not be making a swing with his body"
     );
 
@@ -606,7 +606,7 @@ int test_scripted_swing_withdrawal_reshapes_the_body_mid_motion(void)
     ASSERT(moving, "the batter's body never started its motion");
     int batter = get_active_batter_index(m);
     ASSERT(batter != -1, "there must be a batter to look at");
-    ASSERT(view.players[batter].model != PLAYER_ANIM_BAT_SWING_3, "the premise: he is swinging, not already spread");
+    ASSERT(view.players[batter].model != PLAYER_ANIM_WITHDRAW, "the premise: he is swinging, not already spread");
 
     // ...and think better of it, with the bat already on its way.
     scripted_tap(g, HUMAN_PAD, KEY_1);
@@ -614,7 +614,7 @@ int test_scripted_swing_withdrawal_reshapes_the_body_mid_motion(void)
 
     ASSERT_EQ(1, m->at_bat.swing_stopped, "the withdrawal must stop the swing");
     ASSERT_EQ(
-        PLAYER_ANIM_BAT_SWING_3, view.players[batter].model,
+        PLAYER_ANIM_WITHDRAW, view.players[batter].model,
         "and the BODY must follow it — a withdrawal the batter cannot see is not a withdrawal"
     );
 

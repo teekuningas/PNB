@@ -1,4 +1,5 @@
 #include "season_ceremony_menu.h"
+#include "camera_reels.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -64,7 +65,7 @@ static const SeasonMatch* deciding_final_game(const Season* season)
 }
 
 // The champions in their voittorinki round the trophy on home plate, and the runners-up in their own dugout.
-static void draw_ceremony_3d(const Season* season, Stadium* stadium)
+static void draw_ceremony_3d(const Season* season, Stadium* stadium, int ticks)
 {
     const SeasonMatch* game = deciding_final_game(season);
     const int home = (game != NULL) ? game->club_a : season->gold_club;
@@ -77,7 +78,7 @@ static void draw_ceremony_3d(const Season* season, Stadium* stadium)
         const Vector3D at = field_voittorinki_offset(slot);
         const RenderTexture kit =
             player_renderer_get_team_texture(season->clubs, season->num_clubs, home, away, champions_side, joker);
-        player_renderer_draw_standing(kit, at.x, at.z, -at.x, -at.z);
+        player_renderer_draw_celebrating(kit, slot, ticks, at.x, at.z, -at.x, -at.z);
     }
 
     const int has_runners_up = (season->silver_club >= 0 && season->silver_club < season->num_clubs);
@@ -138,10 +139,12 @@ void draw_season_ceremony(
         ),
         .mood = mood,
     };
-    stadium_layout_ceremony_view(seconds, &backdrop.eye, &backdrop.target);
+    const CameraPose view = camera_reel_pose(&CAMERA_REEL_CEREMONY, seconds);
+    backdrop.eye = view.eye;
+    backdrop.target = view.target;
     const int has_stadium = has_champion && stadium_draw_backdrop(stadium, &backdrop, rs);
     if (has_stadium) {
-        draw_ceremony_3d(season, stadium);
+        draw_ceremony_3d(season, stadium, state->ticks);
     }
 
     begin_2d_render(rs);

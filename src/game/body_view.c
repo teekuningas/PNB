@@ -2,6 +2,9 @@
 
 #include "actions_pure/throwing_physics.h" // the gather's length for a declared power, and the longest
 #include "actions_pure/pitching_physics.h" // the pitch windup's physical segments
+#include "actions/batting_system.h" // how fast the batter walks his arc
+#include <math.h>
+#include <stddef.h>
 #include "body_pose.h"
 
 // A clock-driven clip's frame: its ticks over the ticks each frame lasts.
@@ -91,11 +94,11 @@ BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* 
         return looped(BODY_CLIP_RUN_BARE, animation);
     case PLAYER_ANIM_BATTER_READY:
         return held(BODY_CLIP_READY, 0.0f);
-    case PLAYER_ANIM_BAT_SWING_1:
+    case PLAYER_ANIM_SWING:
         return played(BODY_CLIP_SWING, animation);
-    case PLAYER_ANIM_BAT_SWING_2:
+    case PLAYER_ANIM_BUNT:
         return played(BODY_CLIP_BUNT, animation);
-    case PLAYER_ANIM_BAT_SWING_3:
+    case PLAYER_ANIM_WITHDRAW:
         return played(BODY_CLIP_WITHDRAW, animation);
     }
     return held(BODY_CLIP_STAND_BARE, 0.0f);
@@ -108,10 +111,64 @@ static BodyDress body_dress_of(const MatchSession* match, int id)
     return player_wears_glove(match, id) ? BODY_DRESS_GLOVE : BODY_DRESS_BARE;
 }
 
-// A player's moment: his clip's, in what he carries. The pallopoika carries nothing but the ball he tosses.
-static BodyMoment player_moment(const PlayerView* players, const MatchSession* match, int id)
+#define CHEER_TICKS_PER_FRAME 3
+// How far apart, in ticks, two bodies one after the other join the cheer.
+#define CHEER_STAGGER_TICKS 7
+
+BodyMoment body_celebration_moment(const BodyData* bodies, int celebration_ticks, int who)
 {
-    BodyMoment moment = body_moment_of(&players->players[id], match);
+    const int frames = bodies->clips[BODY_CLIP_CHEER].frame_count;
+    const int tick = (celebration_ticks + who * CHEER_STAGGER_TICKS) % (frames * CHEER_TICKS_PER_FRAME);
+    return (BodyMoment){BODY_CLIP_CHEER, (float)tick / CHEER_TICKS_PER_FRAME, (float)frames, BODY_DRESS_BARE};
+}
+
+static bool stands(PlayerAnimationModel model)
+{
+    return model == PLAYER_ANIM_STAND_BARE || model == PLAYER_ANIM_STAND_NO_BALL ||
+           model == PLAYER_ANIM_STAND_WITH_BALL;
+}
+
+// A winner celebrates whenever he stands while the win is celebrated: where the win finds him, through the beat before
+// the teams walk, and in his ring once he has walked there. The World knows the winners by where their walk leads; it
+// clears that on the match's last tick, but a celebration under way outlives the match.
+static bool
+celebrates(const PlayerView* players, const MatchSession* match, int id, BodyClipId was, int celebration_ticks)
+{
+    const bool a_winner = match->return_play.kind == RETURN_MATCH_END &&
+                          match->return_play.arrival_pose[id] == RETURN_ARRIVAL_VOITTORINKI;
+    return celebration_ticks > 0 && stands(players->players[id].model) && (a_winner || was == BODY_CLIP_CHEER);
+}
+
+// The batter steps as he walks his arc round the pitching plate: a step's phase is where he stands on it, one step to
+// so much arc that at his fastest the sidestep moves on a frame a tick, so his feet go exactly as far as he does, and
+// walking the other way plays it backwards, a step to his other side.
+#define SIDESTEP_ARC (BATTER_ANGLE_SPEED_CONSTANT * (float)SIDESTEP_FRAMES)
+
+static bool sidesteps(const PlayerView* players, const MatchSession* match, int id)
+{
+    const PlayerBody* body = &match->players[id].body;
+    return players->players[id].model == PLAYER_ANIM_BATTER_READY &&
+           (body->location.x != body->previous_location.x || body->location.z != body->previous_location.z);
+}
+
+static BodyMoment sidestep_moment(const MatchSession* match)
+{
+    float phase = fmodf(match->at_bat.arc_angle / SIDESTEP_ARC, 1.0f);
+    phase = (phase < 0.0f) ? phase + 1.0f : phase;
+    return (BodyMoment){BODY_CLIP_SIDESTEP, phase * (float)SIDESTEP_FRAMES, (float)SIDESTEP_FRAMES, BODY_DRESS_BARE};
+}
+
+// A player's moment: his clip's, the celebration's, or the batter's sidestep, in what he carries. The pallopoika
+// carries nothing but the ball he tosses.
+static BodyMoment player_moment(
+    const BodyData* bodies, const PlayerView* players, const MatchSession* match, int id, BodyClipId was,
+    int celebration_ticks
+)
+{
+    BodyMoment moment =
+        celebrates(players, match, id, was, celebration_ticks)
+            ? body_celebration_moment(bodies, celebration_ticks, id)
+            : (sidesteps(players, match, id) ? sidestep_moment(match) : body_moment_of(&players->players[id], match));
     moment.dress = body_dress_of(match, id);
     return moment;
 }
@@ -129,19 +186,28 @@ static float fade_weight(int fade_ticks, double alpha)
     return w * w * (3.0f - 2.0f * w);
 }
 
-// How far a body's clip moved on in a tick, in frames: a loop coming round its end is still moving forward.
+// How far a body's clip moved on in a tick, in frames. A loop goes the short way round its cycle, forward or back: one
+// coming round its end moves on, and a sidestep walked the other way plays backwards.
 static float advance(BodyMoment from, BodyMoment to)
 {
     float forward = to.frame - from.frame;
-    if (to.cycle > 0.0f && forward < 0.0f) forward += to.cycle;
+    if (to.cycle > 0.0f) {
+        if (forward > 0.5f * to.cycle) forward -= to.cycle;
+        if (forward <= -0.5f * to.cycle) forward += to.cycle;
+    }
     return forward;
 }
 
-// A clip played on moves forward by at most a frame a tick (a frame lasts at least a tick); anything else is a jump.
+// A clip moves on by at most a frame a tick (a frame lasts at least a tick), and only a loop may go back; anything else
+// is a jump. A clock moving exactly a frame a tick, as the batter's sidestep does at his fastest, may round just past
+// one.
+#define FRAME_ROUNDING 1e-4f
+
 static bool jumped(BodyMoment from, BodyMoment to)
 {
     const float forward = advance(from, to);
-    return to.clip != from.clip || forward < 0.0f || forward > 1.0f;
+    const float most_back = (to.cycle > 0.0f) ? -1.0f - FRAME_ROUNDING : 0.0f;
+    return to.clip != from.clip || forward > 1.0f + FRAME_ROUNDING || forward < most_back;
 }
 
 static void step(BodyMotion* motion, const BodyData* bodies, BodyMoment moment, bool world_reset)
@@ -165,17 +231,22 @@ static void step(BodyMotion* motion, const BodyData* bodies, BodyMoment moment, 
 
 void body_view_init(BodyView* view, const PlayerView* players, const MatchSession* match)
 {
+    // No win is celebrated as a view begins, so the bodies' clips are not needed.
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        view->players[i] = still_at(player_moment(players, match, i));
+        view->players[i] = still_at(player_moment(NULL, players, match, i, BODY_CLIP_STAND_BARE, 0));
     view->pallopoika = still_at(body_moment_of(&players->pallopoika, match));
 }
 
 void body_view_after_tick(
-    BodyView* view, const BodyData* bodies, const PlayerView* players, const MatchSession* match, bool world_reset
+    BodyView* view, const BodyData* bodies, const PlayerView* players, const MatchSession* match, bool world_reset,
+    int celebration_ticks
 )
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        step(&view->players[i], bodies, player_moment(players, match, i), world_reset);
+        step(
+            &view->players[i], bodies,
+            player_moment(bodies, players, match, i, view->players[i].now.clip, celebration_ticks), world_reset
+        );
     step(&view->pallopoika, bodies, body_moment_of(&players->pallopoika, match), world_reset);
 }
 
@@ -185,10 +256,17 @@ static void hold(BodyMotion* motion)
     if (motion->fade_ticks < BODY_FADE_TICKS) motion->fade_ticks++;
 }
 
-void body_view_hold(BodyView* view)
+void body_view_hold(BodyView* view, const BodyData* bodies, int celebration_ticks)
 {
-    for (int i = 0; i < TOTAL_PLAYERS; i++)
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
         hold(&view->players[i]);
+        BodyMoment* now = &view->players[i].now;
+        if (now->clip == BODY_CLIP_CHEER) {
+            const BodyDress dress = now->dress;
+            *now = body_celebration_moment(bodies, celebration_ticks, i);
+            now->dress = dress;
+        }
+    }
     hold(&view->pallopoika);
 }
 

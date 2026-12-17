@@ -241,6 +241,10 @@ int main(int argc, char* argv[])
     RUN_TEST(test_stadium_procedural_textures_and_scoreboard);
     RUN_TEST(test_stadium_meshes_and_crowd_vertices_integrity);
 
+    printf("\n--- Every camera outside play as a reel of shots (game/camera_reels.c) ---\n");
+    RUN_TEST(test_camera_reels_see_what_they_frame);
+    RUN_TEST(test_camera_reels_drift_within_a_shot_and_cut_between);
+
     printf("\n--- Keybinding configuration & labels (core/key_config.c) ---\n");
     RUN_TEST(test_key_config_defaults_and_file_match);
     RUN_TEST(test_key_config_parse_overrides_and_fallbacks);
@@ -292,6 +296,8 @@ int main(int argc, char* argv[])
     RUN_TEST(test_body_view_a_loop_coming_round_its_end_moves_on);
     RUN_TEST(test_body_view_a_reset_cuts);
     RUN_TEST(test_body_view_a_windup_follows_the_engines_clock);
+    RUN_TEST(test_body_view_a_winner_cheers_whenever_he_stands);
+    RUN_TEST(test_body_view_a_batter_steps_as_he_walks_his_arc);
     RUN_TEST(test_body_view_an_ended_match_lets_a_fade_finish);
     RUN_TEST(test_body_view_a_body_carries_what_the_player_holds);
 

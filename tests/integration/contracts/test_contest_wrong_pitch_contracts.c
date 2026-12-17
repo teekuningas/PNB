@@ -298,7 +298,7 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     PlayerView view;
     player_view_init(&view, m);
 
-    // Batter is mid-follow-through (BATTING_CYCLE_FACING_PITCH, bat held up in BAT_SWING_3)
+    // Batter is mid-withdrawal (BATTING_CYCLE_FACING_PITCH, drawing the bat back in PLAYER_ANIM_WITHDRAW)
     // right as the 2nd wrong pitch lands and the batting side accepts the free walk.
     m->at_bat.cycle = BATTING_CYCLE_FACING_PITCH;
     m->at_bat.flight_clock_running = 1;
@@ -307,7 +307,7 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     m->at_bat.swing_started = 1;
     m->at_bat.swing_stopped = 1;
     view.players[1] = (PlayerAnimation){
-        .model = PLAYER_ANIM_BAT_SWING_3, .frame_tick = 65, .frame_count = BATTING_FRAMES, .ticks_per_frame = 3
+        .model = PLAYER_ANIM_WITHDRAW, .frame_tick = 65, .frame_count = BATTING_FRAMES, .ticks_per_frame = 3
     };
 
     resolve_wrong_pitch_on_next_tick(ctx);
@@ -334,7 +334,7 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     ASSERT_EQ(0, during_follow.allowed, "no zombie pitch may begin during follow-through of ended contest pair");
 
     // Step through the remaining follow-through and walk-back (~45 ticks): the batter must NOT
-    // freeze in PLAYER_ANIM_BAT_SWING_3 — they must finish cleanly back to PLAYER_ANIM_BATTER_READY,
+    // freeze in PLAYER_ANIM_WITHDRAW — they must finish cleanly back to PLAYER_ANIM_BATTER_READY,
     // and at_bat.cycle must then close so no pitch can begin for the rest of the grace window.
     int reached_ready = 0;
     for (int f = 0; f < 120; f++) {

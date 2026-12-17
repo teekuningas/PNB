@@ -1,4 +1,5 @@
 #include "period_summary_menu.h"
+#include "camera_reels.h"
 #include <math.h>
 #include <stdio.h>
 #include "display.h"
@@ -94,11 +95,10 @@ void draw_period_summary_menu(
     CrowdMood mood;
     crowd_mood_init(&mood);
     mood.clock_seconds = backdrop_seconds;
+    const CameraPose view = camera_reel_pose(&CAMERA_REEL_PERIOD_CARD, backdrop_seconds);
     const StadiumBackdropParams backdrop = {
-        .eye =
-            {-14.0f + 2.8f * sinf(backdrop_seconds * 0.14f), 8.8f + 0.35f * cosf(backdrop_seconds * 0.10f),
-             15.5f + 1.2f * cosf(backdrop_seconds * 0.14f)},
-        .target = {1.0f, 1.8f, -24.0f},
+        .eye = view.eye,
+        .target = view.target,
         .sky_time = backdrop_seconds,
         .scoreboard = stadium_scoreboard_for_matchup(
             teamData, num_teams, state->team_ids[0], state->team_ids[1], phase_runs[last_idx][0],

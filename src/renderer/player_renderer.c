@@ -45,7 +45,7 @@ typedef struct {
     const BodyData* bodies; // the app's, lent at init; NULL before it
     DrawnBody players[TOTAL_PLAYERS];
     DrawnBody pallopoika;
-    DrawnBody standing; // the bare body standing, posed once: captains, referees and champions
+    DrawnBody standing; // the bare body standing, posed once: captains, referees and runners-up
 } PlayerRenderAssets;
 
 static PlayerRenderAssets player_assets;
@@ -327,16 +327,40 @@ void init_player_renderer(const BodyData* bodies)
     move_body(&player_assets.standing, &standing, BODY_DRESS_BARE);
 }
 
-void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z)
+// Where a figure outside the match stands, facing along (face_x, face_z).
+static Mat4 figure_model(float x, float z, float face_x, float face_z)
 {
-    if (player_assets.bodies == NULL) return;
     const float angle = (float)(atan2(-(double)face_z, (double)face_x) * 180.0 / PI);
-    const Mat4 model = mat4_mul(
+    return mat4_mul(
         mat4_mul(mat4_translate(x, BALL_HEIGHT_WITH_PLAYER, z), mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)),
         mat4_rotate_y(angle + 90.0f)
     );
+}
+
+void player_renderer_draw_standing(RenderTexture tex, float x, float z, float face_x, float face_z)
+{
+    if (player_assets.bodies == NULL) return;
+    const Mat4 model = figure_model(x, z, face_x, face_z);
     draw_body(&player_assets.standing, BODY_DRESS_BARE, tex, model, RENDER_SHADING_LIT);
     draw_body(&player_assets.standing, BODY_DRESS_BARE, tex, model, RENDER_SHADING_SHADOW);
+}
+
+void player_renderer_draw_celebrating(
+    RenderTexture tex, int who, int celebration_ticks, float x, float z, float face_x, float face_z
+)
+{
+    if (player_assets.bodies == NULL || who < 0 || who >= TOTAL_PLAYERS) return;
+    const BodyMoment moment = body_celebration_moment(player_assets.bodies, celebration_ticks, who);
+    BodyPose pose;
+    body_clip_sample(
+        &player_assets.bodies->clips[moment.clip], player_assets.bodies->rig.bone_count, moment.frame, &pose
+    );
+    // Outside a match the players' own bodies stand idle, so a figure borrows the one of its number.
+    const DrawnBody* body = &player_assets.players[who];
+    move_body(body, &pose, BODY_DRESS_BARE);
+    const Mat4 model = figure_model(x, z, face_x, face_z);
+    draw_body(body, BODY_DRESS_BARE, tex, model, RENDER_SHADING_LIT);
+    draw_body(body, BODY_DRESS_BARE, tex, model, RENDER_SHADING_SHADOW);
 }
 
 // Pose a body for this frame and move its meshes there, dressed in what it carries now.

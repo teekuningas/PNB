@@ -354,13 +354,3 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
 
     return count;
 }
-
-void stadium_layout_ceremony_view(float seconds, Vector3D* eye, Vector3D* target)
-{
-    // Opens from the field looking back down into the ring with the main stand behind it, high enough to see the
-    // trophy over the champions' shoulders, then turns once in ~100 s.
-    const float radius = 10.5f;
-    const float azimuth = (float)PI + 0.063f * seconds;
-    *eye = (Vector3D){radius * sinf(azimuth), 5.4f + 0.4f * sinf(0.21f * seconds), radius * cosf(azimuth)};
-    *target = (Vector3D){0.0f, 1.0f, 0.0f};
-}
