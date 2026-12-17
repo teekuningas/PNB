@@ -37,7 +37,7 @@ static int entry_from_season(const Season* season, HallOfFameEntry* out)
         const SeasonPlayerStat* stat = &season->stats[season->gold_club][best];
         copy_text(out->best_player, champions->players[best].name);
         out->best_kunnarit = stat->kunnarit;
-        out->best_tavalliset = stat->tavalliset;
+        out->best_lyodyt = stat->lyodyt;
         out->best_tuodut = stat->tuodut;
     }
     return 1;
@@ -100,7 +100,7 @@ int hall_of_fame_load(HallOfFame* hall, const char* path)
         e->user_club = xml_attr_int(n, "user", 0) ? 1 : 0;
         copy_text(e->best_player, xml_attr(n, "best"));
         e->best_kunnarit = xml_attr_int(n, "k", 0);
-        e->best_tavalliset = xml_attr_int(n, "l", 0);
+        e->best_lyodyt = xml_attr_int(n, "l", 0);
         e->best_tuodut = xml_attr_int(n, "t", 0);
         if (e->club_name[0] != '\0') hall->count++;
     }
@@ -129,7 +129,7 @@ int hall_of_fame_save(const HallOfFame* hall, const char* path)
         write_attr(fp, "runner_up", e->runner_up_name);
         fprintf(fp, " won=\"%d\" lost=\"%d\" user=\"%d\"", e->final_wins, e->final_losses, e->user_club);
         write_attr(fp, "best", e->best_player);
-        fprintf(fp, " k=\"%d\" l=\"%d\" t=\"%d\" />\n", e->best_kunnarit, e->best_tavalliset, e->best_tuodut);
+        fprintf(fp, " k=\"%d\" l=\"%d\" t=\"%d\" />\n", e->best_kunnarit, e->best_lyodyt, e->best_tuodut);
     }
     fprintf(fp, "</hall_of_fame>\n");
     return (fclose(fp) == 0) ? 0 : -1;

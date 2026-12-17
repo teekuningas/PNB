@@ -180,69 +180,6 @@ static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, 
     }
 }
 
-static void hud_reset_stats_half_inning(MatchStatsObserver* obs, const Scoreboard* sb)
-{
-    int bat_team = get_batting_team_index(sb);
-    obs->prev_bat_team = bat_team;
-    obs->prev_inning = sb->inning;
-    obs->prev_runs = sb->teams[bat_team].runs;
-    obs->last_batter_roster = -1;
-    memset(obs->prev_scored, 0, sizeof(obs->prev_scored));
-    memset(obs->prev_roh, 0, sizeof(obs->prev_roh));
-}
-
-static int batting_slot_to_roster(const Scoreboard* sb, int bat_team, int slot)
-{
-    if (slot < 0 || slot >= PLAYERS_IN_TEAM + JOKER_COUNT) return -1;
-    int r = sb->teams[bat_team].batter_order[slot];
-    if (r < 0 || r >= PLAYERS_IN_TEAM + JOKER_COUNT) return slot;
-    return r;
-}
-
-static void hud_observe_match_stats(HudState* hud, const MatchSession* match, const GameRulesState* rules)
-{
-    MatchStatsObserver* obs = &hud->stats_observer;
-    const Scoreboard* sb = &rules->scoreboard;
-    if (sb->period >= 4) return; // Home-run contest runs do not count toward season player stats.
-
-    int bat_team = get_batting_team_index(sb);
-    if (bat_team != obs->prev_bat_team || sb->inning != obs->prev_inning) {
-        hud_reset_stats_half_inning(obs, sb);
-        return;
-    }
-
-    int active_batter = get_active_batter_index(match);
-    if (active_batter >= 0) {
-        obs->last_batter_roster = batting_slot_to_roster(sb, bat_team, player_slot(active_batter));
-    }
-
-    int runs_delta = sb->teams[bat_team].runs - obs->prev_runs;
-    obs->prev_runs = sb->teams[bat_team].runs;
-
-    int credited_runs = 0;
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        int roh = rules->referee.batting_players[i].run_of_honor_scored;
-        int scored = rules->referee.batting_players[i].has_scored;
-        int roster_idx = batting_slot_to_roster(sb, bat_team, i);
-
-        if (roh && !obs->prev_roh[i] && runs_delta > credited_runs && roster_idx >= 0) {
-            obs->totals.kunnarit[bat_team][roster_idx]++;
-            obs->totals.tuodut[bat_team][roster_idx]++;
-            credited_runs++;
-        }
-        if (scored && !obs->prev_scored[i] && runs_delta > credited_runs && roster_idx >= 0) {
-            obs->totals.tuodut[bat_team][roster_idx]++;
-            if (rules->between_pitch.bat_outcome == BAT_OUTCOME_HIT && obs->last_batter_roster >= 0) {
-                obs->totals.tavalliset[bat_team][obs->last_batter_roster]++;
-            }
-            credited_runs++;
-        }
-
-        obs->prev_roh[i] = roh;
-        obs->prev_scored[i] = scored;
-    }
-}
-
 // The crowd's lean while a match's winners celebrate: +1 for the home side, -1 for the away side, 0 when no match is
 // being won. The referee's own prediction names the winner from the moment the match is decided.
 static float celebrated_winner_bias(const MatchSession* match, const GameRulesState* rules, GameEventType announced)
@@ -363,10 +300,6 @@ void update_game_screen(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
         );
         hud_sample_meters(hud, stateInfo->client_input);
-        hud_observe_match_stats(hud, stateInfo->match, stateInfo->rules);
-        if (stateInfo->change_screen == 1 && menuInfo->mode == MENU_ENTRY_GAME_OVER && stateInfo->game_conclusion) {
-            stateInfo->game_conclusion->player_stats = hud->stats_observer.totals;
-        }
     }
 }
 
@@ -1630,10 +1563,6 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Camer
     // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
     camera_view_snap(camera, camera_subject(stateInfo->match));
     camera_director_enter_match(&hud->director, stateInfo->match);
-    if (stateInfo->rules->scoreboard.period == 0 && stateInfo->rules->scoreboard.inning == 0) {
-        memset(&hud->stats_observer.totals, 0, sizeof(hud->stats_observer.totals));
-    }
-    hud_reset_stats_half_inning(&hud->stats_observer, &stateInfo->rules->scoreboard);
 }
 
 int clean_game_screen(Stadium* stadium)

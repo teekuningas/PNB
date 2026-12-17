@@ -695,9 +695,9 @@ draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderSt
         draw_text_2d(buf, c.x + 1220.0f, ry + 6.0f, 25.0f, TEXT_ALIGN_CENTER);
 
         if (state->stats_mode == 0) {
-            snprintf(buf, sizeof(buf), "%d+%d", e->kunnarit, e->tavalliset);
+            snprintf(buf, sizeof(buf), "%d+%d", e->kunnarit, e->lyodyt);
             draw_text_2d(buf, c.x + 1420.0f, ry + 6.0f, 25.0f, TEXT_ALIGN_CENTER);
-            snprintf(buf, sizeof(buf), "%d", e->kunnarit + e->tavalliset);
+            snprintf(buf, sizeof(buf), "%d", e->kunnarit + e->lyodyt);
             draw_text_2d(buf, c.x + 1610.0f, ry + 5.0f, 27.0f, TEXT_ALIGN_CENTER);
         } else {
             snprintf(buf, sizeof(buf), "%d", e->tuodut);

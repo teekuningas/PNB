@@ -37,6 +37,8 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
         stateInfo->rules->scoreboard.teams[t].control = gameSetup->teams[t].control;
     }
     stateInfo->rules->scoreboard.half_innings_in_period = gameSetup->half_innings_in_period;
+    // A new match begins its record empty: the phases open as the teams walk onto the field for each.
+    stateInfo->rules->record = (GameRecord){0};
 
     if (gameSetup->game_mode == GAME_MODE_NORMAL) {
         stateInfo->rules->scoreboard.mode = GAME_MODE_NORMAL;

@@ -189,7 +189,7 @@ int test_batter_commit_on_pitch_release_tick_is_refused_at_frame_top(void)
     // ADJUDICATE promotes pitch_released into legal batter_may_leave_home = 1.
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     ASSERT_EQ(1, r->half_inning.batter_may_leave_home, "referee grants §32 right on pitch_released");
 
@@ -221,7 +221,7 @@ int test_batter_leave_home_lifecycle_through_referee(void)
     m->events.pitch_released = 1;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     m->events.pitch_released = 0;
     ASSERT_EQ(1, r->half_inning.batter_may_leave_home, "pitch_released grants batter_may_leave_home");
@@ -231,7 +231,7 @@ int test_batter_leave_home_lifecycle_through_referee(void)
     r->referee.foul_timer = 1000;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     ASSERT_EQ(FOUL_STATE_RESETTING, (int)r->referee.foul_state, "foul transitions to RESETTING");
     reset_for_foul_play(m, ctx->state->field_positions, r);
@@ -242,7 +242,7 @@ int test_batter_leave_home_lifecycle_through_referee(void)
     m->events.batter_entered = 1;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     m->events.batter_entered = 0;
     ASSERT_EQ(0, r->half_inning.batter_may_leave_home, "batter_entered clears batter_may_leave_home");
@@ -252,7 +252,7 @@ int test_batter_leave_home_lifecycle_through_referee(void)
     m->events.pitch_released = 1;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     m->events.pitch_released = 0;
     ASSERT_EQ(1, r->half_inning.batter_may_leave_home, "pitch_released grants right before 3rd-strike foul");
@@ -264,7 +264,7 @@ int test_batter_leave_home_lifecycle_through_referee(void)
     m->events.ball_hit_ground = 1;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     m->events.ball_hit_ground = 0;
     ASSERT_EQ(0, r->half_inning.batter_may_leave_home, "3rd-strike foul burn clears batter_may_leave_home");

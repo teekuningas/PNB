@@ -5,6 +5,7 @@
 #include "rules_pure/rules_batting_order.h"
 #include "game_screen.h"
 #include "referee.h"
+#include "game_record.h"
 #include <stdio.h>
 
 // Whole-match simulation proof: play full AI-vs-AI matches across every period boundary —
@@ -226,6 +227,92 @@ static void verdict_observer_init(VerdictObserver* o, const SimGame* g)
     verdict_observer_resync(o, g);
 }
 
+// The game's record, held to the Scoreboard on every frame. Every run the Scoreboard holds is in the record's phases
+// and nothing more; every non-contest run is one T in a player's line; the phases' periods only rise; and while play
+// is live, the catching side's nine posts are held by the regulars of the line-up the record says, place by place.
+typedef struct {
+    char failure[160];
+    long lineup_frames;
+} RecordObserver;
+
+static int record_scoreboard_runs(const Scoreboard* sb, int side)
+{
+    const TeamInfo* t = &sb->teams[side];
+    return t->runs + t->period0_runs + t->period1_runs + t->period2_runs + t->period3_runs;
+}
+
+static void record_observer_hook(const SimGame* g, void* ctx)
+{
+    RecordObserver* o = (RecordObserver*)ctx;
+    if (o->failure[0] != '\0') return;
+    const GameRecord* record = &g->state->rules->record;
+    const Scoreboard* sb = &g->state->rules->scoreboard;
+    for (int side = 0; side < 2; side++) {
+        int all = 0;
+        int regular = 0;
+        int tuodut = 0;
+        for (int i = 0; i < record->phase_count; i++) {
+            const int runs = game_record_phase_runs(&record->phases[i], side);
+            all += runs;
+            if (record->phases[i].period < 4) regular += runs;
+            if (i > 0 && record->phases[i].period <= record->phases[i - 1].period) {
+                snprintf(o->failure, sizeof(o->failure), "frame %ld: phase %d does not follow its period", g->frame, i);
+                return;
+            }
+        }
+        for (int slot = 0; slot < ROSTER_SIZE; slot++)
+            tuodut += record->lines[side][slot].tuodut;
+        if (all != record_scoreboard_runs(sb, side) || tuodut != regular) {
+            snprintf(
+                o->failure, sizeof(o->failure), "frame %ld side %d: record %d runs (%d regular, T %d), scoreboard %d",
+                g->frame, side, all, regular, tuodut, record_scoreboard_runs(sb, side)
+            );
+            return;
+        }
+    }
+    if (record->phase_count <= 0) return;
+    const RecordPhase* phase = &record->phases[record->phase_count - 1];
+    const MatchSession* match = g->state->match;
+    // Live play only: no walk under way, and both worlds agree who bats (a period's last tick has the Scoreboard
+    // moved on while the bodies wait for the menus).
+    if (phase->period != sb->period || phase->period >= 4 || match->return_play.kind != RETURN_NONE ||
+        match->batting_team != get_batting_team_index(sb)) {
+        return;
+    }
+    const int catching = 1 - match->batting_team;
+    for (int place = 0; place < PLAYERS_IN_TEAM; place++) {
+        const int id = team_player_id(catching, phase->batting_order[catching][place]);
+        if (match->players[id].fielding.post != place) {
+            snprintf(
+                o->failure, sizeof(o->failure), "frame %ld: place %d of the record's line-up does not hold post %d",
+                g->frame, place, place
+            );
+            return;
+        }
+    }
+    o->lineup_frames++;
+}
+
+// The record handed out with the conclusion: each phase's runs are the Scoreboard's total for its period.
+static int record_matches_conclusion(const GameConclusion* c)
+{
+    int contest[2] = {0, 0};
+    for (int i = 0; i < c->record.phase_count; i++) {
+        const RecordPhase* phase = &c->record.phases[i];
+        for (int side = 0; side < 2; side++) {
+            const int runs = game_record_phase_runs(phase, side);
+            if (phase->period >= 4) {
+                contest[side] += runs;
+            } else if (runs != (phase->period == 0   ? c->period0_runs[side]
+                                : phase->period == 1 ? c->period1_runs[side]
+                                                     : c->period2_runs[side])) {
+                return 0;
+            }
+        }
+    }
+    return contest[0] == c->period3_runs[0] && contest[1] == c->period3_runs[1];
+}
+
 typedef struct {
     int reached_inter_period;
     int reached_super_inning;
@@ -237,6 +324,7 @@ typedef struct {
     long hud_contest_batter_frames;
     int verdicts_seen[SIGNALLED_KINDS];
     int arrivals_without_safety;
+    long record_lineup_frames;
 } WholeMatchStats;
 
 static int play_whole_match(unsigned int seed, int half_innings_in_period, WholeMatchStats* stats)
@@ -256,6 +344,8 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
     VerdictObserver verdicts;
     verdict_observer_init(&verdicts, g);
     sim_attach(g, verdict_observer_hook, &verdicts);
+    RecordObserver record = {0};
+    sim_attach(g, record_observer_hook, &record);
 
     *stats = (WholeMatchStats){0};
 
@@ -345,6 +435,10 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
             printf("    [FAIL] seed=0x%08x GameConclusion disagrees with Scoreboard\n", seed);
             ok = 0;
         }
+        if (!record_matches_conclusion(c)) {
+            printf("    [FAIL] seed=0x%08x the conclusion's record disagrees with its period totals\n", seed);
+            ok = 0;
+        }
         int expected_winner = expected_match_winner(c);
         if (expected_winner != c->winner) {
             printf(
@@ -360,6 +454,11 @@ static int play_whole_match(unsigned int seed, int half_innings_in_period, Whole
         printf("    [FAIL] seed=0x%08x HUD %s\n", seed, hud.failure);
         ok = 0;
     }
+    if (record.failure[0] != '\0') {
+        printf("    [FAIL] seed=0x%08x record %s\n", seed, record.failure);
+        ok = 0;
+    }
+    stats->record_lineup_frames = record.lineup_frames;
     if (verdicts.failure[0] != '\0') {
         printf("    [FAIL] seed=0x%08x whistle %s\n", seed, verdicts.failure);
         ok = 0;
@@ -393,6 +492,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
     long hud_contest_batter_frames = 0;
     int verdicts_seen[SIGNALLED_KINDS] = {0};
     int arrivals_without_safety = 0;
+    long record_lineup_frames = 0;
 
     // 16 short-period matches (2 half-innings/period = 1 full inning per period): fast enough to
     // sweep broadly and reliably hit 2-period finishes, Super Inning, and Home-Run Contest.
@@ -410,6 +510,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
         for (int i = 0; i < SIGNALLED_KINDS; i++)
             verdicts_seen[i] += st.verdicts_seen[i];
         arrivals_without_safety += st.arrivals_without_safety;
+        record_lineup_frames += st.record_lineup_frames;
     }
 
     // Also play 2 full-length matches (4 half-innings/period = standard 2 innings/period).
@@ -427,6 +528,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
         for (int i = 0; i < SIGNALLED_KINDS; i++)
             verdicts_seen[i] += st.verdicts_seen[i];
         arrivals_without_safety += st.arrivals_without_safety;
+        record_lineup_frames += st.record_lineup_frames;
     }
 
     printf(
@@ -441,6 +543,8 @@ int test_whole_match_crosses_all_period_boundaries(void)
         "    HUD read on %ld game frames (%ld with a batter, %ld with a contest batter)\n", hud_frames,
         hud_batter_frames, hud_contest_batter_frames
     );
+    printf("    the record's line-up held against the fielding posts on %ld frames\n", record_lineup_frames);
+    ASSERT(record_lineup_frames > 0, "the record's line-up check must see live play");
     ASSERT(hud_batter_frames > 0, "the HUD check must see batters");
     ASSERT(hud_contest_batter_frames > 0, "the HUD check must see contest batters, where a stored number once lied");
     printf(

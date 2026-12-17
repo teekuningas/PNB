@@ -163,7 +163,7 @@ int test_pending_run_not_double_counted_on_same_tick_other_arrival(void)
     RefereeCalls calls;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
 
     ASSERT_EQ(1, r->scoreboard.teams[0].runs, "pending regular run must be counted once, never double-counted");
@@ -194,7 +194,7 @@ int test_pending_run_not_double_counted_on_same_tick_other_arrival(void)
 
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
 
     ASSERT_EQ(1, r->scoreboard.teams[0].runs, "pending run of honor must be counted once, never double-counted");
@@ -228,7 +228,7 @@ int test_immediate_run_after_non_fly_catch_without_ground_bounce(void)
     RefereeCalls calls;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
 
     ASSERT_EQ(
@@ -262,7 +262,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
     RefereeCalls calls;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     ASSERT_EQ(PLAYER_STATUS_OUT, r->referee.batting_players[0].status, "runner burned at home stays OUT");
     ASSERT_EQ(0, r->referee.batting_players[0].has_scored, "OUT runner must not also be marked has_scored");
@@ -288,7 +288,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
 
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     ASSERT_EQ(1, r->scoreboard.teams[0].runs, "same-tick home arrival + free-walk accept must award 1 run, not 2");
     cleanup_scenario(ctx);
@@ -308,7 +308,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
 
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
     ASSERT_EQ(
         BASE_THIRD, r->referee.batting_players[0].current_safety_base,
@@ -344,7 +344,7 @@ int test_tuplahaava_third_base_runner_out_when_ball_at_home(void)
     RefereeCalls calls;
     update_referee(
         m, ctx->state->field_positions, &r->referee, &r->half_inning, &r->between_pitch, &r->scoreboard,
-        &r->homerun_contest, &calls
+        &r->homerun_contest, &r->record, &calls
     );
 
     ASSERT_EQ(

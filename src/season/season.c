@@ -548,7 +548,7 @@ int season_find_user_match_today(const Season* season, SeasonScheduledSlot* out_
     return 0;
 }
 
-static void accumulate_player_stats(Season* season, int club_a, int club_b, const MatchPlayerStats* ps)
+static void accumulate_player_stats(Season* season, int club_a, int club_b, const GameRecord* record)
 {
     if (!season || club_a < 0 || club_b < 0 || club_a >= season->num_clubs || club_b >= season->num_clubs) return;
     int clubs[2] = {club_a, club_b};
@@ -556,10 +556,11 @@ static void accumulate_player_stats(Season* season, int club_a, int club_b, cons
         int c = clubs[side];
         for (int p = 0; p < SEASON_MAX_PLAYERS; p++) {
             season->stats[c][p].matches++;
-            if (ps) {
-                season->stats[c][p].kunnarit += ps->kunnarit[side][p];
-                season->stats[c][p].tavalliset += ps->tavalliset[side][p];
-                season->stats[c][p].tuodut += ps->tuodut[side][p];
+            if (record) {
+                const PlayerLine* line = &record->lines[side][p];
+                season->stats[c][p].kunnarit += line->kunnarit;
+                season->stats[c][p].lyodyt += line->lyodyt;
+                season->stats[c][p].tuodut += line->tuodut;
             }
         }
     }
@@ -683,8 +684,7 @@ static void advance_playoffs_if_stage_done(Season* season)
 }
 
 void season_record_match(
-    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result,
-    const MatchPlayerStats* player_stats
+    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result, const GameRecord* record
 )
 {
     if (!season || !slot || !result) return;
@@ -709,7 +709,7 @@ void season_record_match(
         if (slot->index < 0 || slot->index >= total) return;
         if (season->regular_matches[slot->index].played) return;
         season->regular_matches[slot->index] = recorded;
-        accumulate_player_stats(season, slot->club_a, slot->club_b, player_stats);
+        accumulate_player_stats(season, slot->club_a, slot->club_b, record);
         return;
     }
 
@@ -737,7 +737,7 @@ void season_record_match(
         ser->loser_club = ser->club_a;
     }
 
-    accumulate_player_stats(season, slot->club_a, slot->club_b, player_stats);
+    accumulate_player_stats(season, slot->club_a, slot->club_b, record);
 }
 
 // Runs a team scores when it expects `expected`: a binomial of 12 trials, close to Poisson at these rates.
@@ -790,11 +790,11 @@ static int pick_weighted_player(const TeamData* club, int for_power, unsigned in
 
 static void simulate_ai_match(
     const Season* season, int club_a, int club_b, unsigned int* rng_seed, SeasonMatchResult* out_res,
-    MatchPlayerStats* out_stats
+    GameRecord* out_record
 )
 {
     memset(out_res, 0, sizeof(*out_res));
-    memset(out_stats, 0, sizeof(*out_stats));
+    memset(out_record, 0, sizeof(*out_record));
 
     const TeamData* ta = &season->clubs[club_a];
     const TeamData* tb = &season->clubs[club_b];
@@ -851,7 +851,8 @@ static void simulate_ai_match(
         }
     }
 
-    // Attribute realistic lyödyt (K+T) and tuodut for non-contest runs.
+    // A simulated game's record holds its players' lines alone: each non-contest run is a kunnari (K and T to its
+    // batter) or a run another batter batted in (L to him, T to the runner).
     const TeamData* pair[2] = {ta, tb};
     int total_runs[2] = {
         out_res->p0_runs[0] + out_res->p1_runs[0] + out_res->super_runs[0],
@@ -864,11 +865,11 @@ static void simulate_ai_match(
             int pwr = (pair[side]->players && batter < pair[side]->num_players) ? pair[side]->players[batter].power : 3;
             int kunnari_pct = (pwr >= 5) ? 14 : ((pwr >= 4) ? 8 : 3);
             if (seeded_rand(rng_seed, 100) < kunnari_pct) {
-                out_stats->kunnarit[side][batter]++;
-                out_stats->tuodut[side][batter]++;
+                out_record->lines[side][batter].kunnarit++;
+                out_record->lines[side][batter].tuodut++;
             } else {
-                out_stats->tavalliset[side][batter]++;
-                out_stats->tuodut[side][runner]++;
+                out_record->lines[side][batter].lyodyt++;
+                out_record->lines[side][runner].tuodut++;
             }
         }
     }
@@ -888,9 +889,9 @@ void season_finish_day(Season* season, const SeasonScheduledSlot* played_today, 
             continue;
         }
         SeasonMatchResult res;
-        MatchPlayerStats ps;
-        simulate_ai_match(season, slots[i].club_a, slots[i].club_b, &local_seed, &res, &ps);
-        season_record_match(season, &slots[i], &res, &ps);
+        GameRecord record;
+        simulate_ai_match(season, slots[i].club_a, slots[i].club_b, &local_seed, &res, &record);
+        season_record_match(season, &slots[i], &res, &record);
     }
 
     if (season->phase == SEASON_PHASE_REGULAR) {
@@ -965,9 +966,9 @@ static int collect_leaderboard(const Season* season, int by_runners, SeasonLeade
     for (int c = 0; c < season->num_clubs; c++) {
         for (int p = 0; p < SEASON_MAX_PLAYERS; p++) {
             const SeasonPlayerStat* st = &season->stats[c][p];
-            int score = by_runners ? st->tuodut : (st->kunnarit + st->tavalliset);
+            int score = by_runners ? st->tuodut : (st->kunnarit + st->lyodyt);
             if (score <= 0 && st->matches <= 0) continue;
-            SeasonLeaderboardEntry e = {c, p, st->kunnarit, st->tavalliset, st->tuodut, st->matches};
+            SeasonLeaderboardEntry e = {c, p, st->kunnarit, st->lyodyt, st->tuodut, st->matches};
             all[total++] = e;
         }
     }
@@ -982,8 +983,8 @@ static int collect_leaderboard(const Season* season, int by_runners, SeasonLeade
                 if (key.tuodut != b->tuodut) {
                     better = key.tuodut > b->tuodut;
                 } else {
-                    int ka = key.kunnarit + key.tavalliset;
-                    int kb = b->kunnarit + b->tavalliset;
+                    int ka = key.kunnarit + key.lyodyt;
+                    int kb = b->kunnarit + b->lyodyt;
                     if (ka != kb)
                         better = ka > kb;
                     else
@@ -991,8 +992,8 @@ static int collect_leaderboard(const Season* season, int by_runners, SeasonLeade
                                                                    : (key.player_index < b->player_index);
                 }
             } else {
-                int ka = key.kunnarit + key.tavalliset;
-                int kb = b->kunnarit + b->tavalliset;
+                int ka = key.kunnarit + key.lyodyt;
+                int kb = b->kunnarit + b->lyodyt;
                 if (ka != kb) {
                     better = ka > kb;
                 } else if (key.kunnarit != b->kunnarit) {
@@ -1040,8 +1041,8 @@ int season_best_player(const Season* season, int club)
             continue;
         }
         const SeasonPlayerStat* b = &season->stats[club][best];
-        const int points = s->kunnarit + s->tavalliset + s->tuodut;
-        const int best_points = b->kunnarit + b->tavalliset + b->tuodut;
+        const int points = s->kunnarit + s->lyodyt + s->tuodut;
+        const int best_points = b->kunnarit + b->lyodyt + b->tuodut;
         if (points > best_points || (points == best_points && s->kunnarit > b->kunnarit)) best = p;
     }
     return best;
@@ -1169,10 +1170,10 @@ int season_save(const Season* season, const char* filename)
     for (int c = 0; c < season->num_clubs; c++) {
         for (int p = 0; p < SEASON_MAX_PLAYERS; p++) {
             const SeasonPlayerStat* st = &season->stats[c][p];
-            if (st->matches == 0 && st->kunnarit == 0 && st->tavalliset == 0 && st->tuodut == 0) continue;
+            if (st->matches == 0 && st->kunnarit == 0 && st->lyodyt == 0 && st->tuodut == 0) continue;
             fprintf(
                 fp, "    <ps c=\"%d\" p=\"%d\" k=\"%d\" t=\"%d\" r=\"%d\" m=\"%d\" />\n", c, p, st->kunnarit,
-                st->tavalliset, st->tuodut, st->matches
+                st->lyodyt, st->tuodut, st->matches
             );
         }
     }
@@ -1376,7 +1377,7 @@ Season* season_load(const char* filename)
             int p = xml_attr_int(psn, "p", -1);
             if (c < 0 || c >= num_clubs || p < 0 || p >= SEASON_MAX_PLAYERS) continue;
             season->stats[c][p].kunnarit = xml_attr_int(psn, "k", 0);
-            season->stats[c][p].tavalliset = xml_attr_int(psn, "t", 0);
+            season->stats[c][p].lyodyt = xml_attr_int(psn, "t", 0);
             season->stats[c][p].tuodut = xml_attr_int(psn, "r", 0);
             season->stats[c][p].matches = xml_attr_int(psn, "m", 0);
         }

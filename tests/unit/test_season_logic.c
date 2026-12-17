@@ -499,10 +499,10 @@ int test_season_full_12_club_simulation_and_leaderboards(void)
     SeasonLeaderboardEntry rbi[20];
     int n_rbi = season_get_top_batters(s, rbi, 20);
     ASSERT_EQ(20, n_rbi, "top-20 RBI leaders returned");
-    ASSERT(rbi[0].kunnarit + rbi[0].tavalliset > 0, "top RBI leader has non-zero runs batted in");
+    ASSERT(rbi[0].kunnarit + rbi[0].lyodyt > 0, "top RBI leader has non-zero runs batted in");
     for (int i = 1; i < n_rbi; i++) {
-        int prev = rbi[i - 1].kunnarit + rbi[i - 1].tavalliset;
-        int cur = rbi[i].kunnarit + rbi[i].tavalliset;
+        int prev = rbi[i - 1].kunnarit + rbi[i - 1].lyodyt;
+        int cur = rbi[i].kunnarit + rbi[i].lyodyt;
         ASSERT(prev >= cur, "RBI leaderboard sorted descending");
     }
 
@@ -603,14 +603,10 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     ASSERT_EQ(1, season_find_user_match_today(s, &slot), "the user's final");
     const int us = (slot.club_a == s->user_club) ? 0 : 1; // the user's side wins
     SeasonMatchResult won = (us == 0) ? make_reg_result(4, 1, 3, 2) : make_reg_result(1, 4, 2, 3);
-    MatchPlayerStats stats;
-    memset(&stats, 0, sizeof(stats));
-    stats.kunnarit[us][5] = 2; // slot 5: 2 + 1 + 3 = 6 points
-    stats.tavalliset[us][5] = 1;
-    stats.tuodut[us][5] = 3;
-    stats.tavalliset[us][2] = 4; // slot 2: 0 + 4 + 2 = 6 points, but fewer kunnarit
-    stats.tuodut[us][2] = 2;
-    season_record_match(s, &slot, &won, &stats);
+    GameRecord record = {0};
+    record.lines[us][5] = (PlayerLine){.kunnarit = 2, .lyodyt = 1, .tuodut = 3}; // slot 5: 2 + 1 + 3 = 6 points
+    record.lines[us][2] = (PlayerLine){.lyodyt = 4, .tuodut = 2}; // slot 2: 0 + 4 + 2 = 6 points, but fewer kunnarit
+    season_record_match(s, &slot, &won, &record);
     season_finish_day(s, &slot, &seed);
     ASSERT_EQ(1, season_is_finished(s), "the final finished the season");
     ASSERT_EQ(5, season_best_player(s, s->gold_club), "level on points, more kunnarit is the better player");
@@ -626,7 +622,7 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     ASSERT_EQ(1, e->user_club, "the user's club won it");
     ASSERT(strcmp(e->best_player, s->clubs[s->gold_club].players[5].name) == 0, "the best player's name");
     ASSERT_EQ(2, e->best_kunnarit, "his kunnarit");
-    ASSERT_EQ(1, e->best_tavalliset, "his other runs batted in");
+    ASSERT_EQ(1, e->best_lyodyt, "his other runs batted in");
     ASSERT_EQ(3, e->best_tuodut, "his runs brought home");
     ASSERT_EQ(1, hall_of_fame_titles(&hall, s->clubs[s->gold_club].id), "the champions have one star");
     ASSERT_EQ(0, hall_of_fame_titles(&hall, s->clubs[s->silver_club].id), "the runners-up none");

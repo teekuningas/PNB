@@ -60,6 +60,7 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->between_pitch.has_ball_hit_ground);
     RULE_VALUE(r->between_pitch.pitch_result);
     RULE_VALUE(r->between_pitch.bat_outcome);
+    RULE_VALUE(r->between_pitch.batter);
     RULE_VALUE(r->homerun_contest.pair_index);
     for (int i = 0; i < 2; i++) {
         const TeamInfo* t = &r->scoreboard.teams[i];
@@ -84,6 +85,26 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->scoreboard.pair_count);
     RULE_VALUE(r->scoreboard.plays_first);
     RULE_VALUE(r->scoreboard.hutunkeitto_winner);
+    RULE_VALUE(r->record.phase_count);
+    for (int i = 0; i < GAME_RECORD_MAX_PHASES; i++) {
+        const RecordPhase* phase = &r->record.phases[i];
+        RULE_VALUE(phase->period);
+        RULE_VALUE(phase->first_inning);
+        RULE_VALUE(phase->first_batting_side);
+        for (int side = 0; side < 2; side++)
+            for (int place = 0; place < ROSTER_SIZE; place++)
+                RULE_VALUE(phase->batting_order[side][place]);
+        RULE_VALUE(phase->half_innings);
+        for (int half = 0; half < GAME_RECORD_MAX_HALF_INNINGS; half++)
+            RULE_VALUE(phase->runs[half]);
+    }
+    for (int side = 0; side < 2; side++) {
+        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+            RULE_VALUE(r->record.lines[side][slot].kunnarit);
+            RULE_VALUE(r->record.lines[side][slot].lyodyt);
+            RULE_VALUE(r->record.lines[side][slot].tuodut);
+        }
+    }
 #undef RULE_VALUE
     return h;
 }

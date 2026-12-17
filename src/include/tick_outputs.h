@@ -5,6 +5,7 @@
 #include "foundation.h"
 #include "intents.h"
 #include "player_events.h"
+#include "rules_state.h"
 
 #define TICK_REFUSALS_MAX 8
 
@@ -88,15 +89,6 @@ typedef enum {
 // Which screen the program is on; the tick may ask for another (a period or the match ending).
 typedef enum { SCREEN_LOADING, SCREEN_MAIN_MENU, SCREEN_GAME } ScreenState;
 
-// Client/session-observed per-player offensive statistics for one match (regulation + super inning,
-// excluding home-run contest per official Superpesis rules). Indexed by [team_slot 0..1][roster_idx 0..11].
-// Never World state and never read by the simulation engine.
-typedef struct _MatchPlayerStats {
-    int kunnarit[2][PLAYERS_IN_TEAM + JOKER_COUNT];
-    int tavalliset[2][PLAYERS_IN_TEAM + JOKER_COUNT];
-    int tuodut[2][PLAYERS_IN_TEAM + JOKER_COUNT];
-} MatchPlayerStats;
-
 // How a match ended, written by ENFORCE when it ends and read by the game-over screen.
 typedef struct _GameConclusion {
     int winner; // Match slot index (0 or 1)
@@ -107,7 +99,7 @@ typedef struct _GameConclusion {
     int period3_runs[2];
     int final_period; // The scoreboard period the match ended in; screens name it through match_phase_of
     int standalone_contest; // 1 when the match started directly as a standalone home-run contest
-    MatchPlayerStats player_stats;
+    GameRecord record; // the game's record as the referee kept it, to its last run
 } GameConclusion;
 
 #endif /* TICK_OUTPUTS_H */

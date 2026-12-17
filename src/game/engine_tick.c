@@ -19,6 +19,7 @@
 #include "frame_events.h"
 #include "game_reset.h"
 #include "return_play.h"
+#include "game_record.h"
 
 static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
 {
@@ -38,6 +39,7 @@ void engine_enter_field(
     reset_for_new_half_inning(match, field_positions, team_data, rules);
     referee_reset_for_new_inning(&rules->referee, &rules->half_inning, &rules->between_pitch);
     initialize_referee(match, &rules->scoreboard, &rules->referee);
+    game_record_open_phase(&rules->record, &rules->scoreboard);
     return_play_begin_entrance(match, field_positions, rules);
 }
 
@@ -72,7 +74,7 @@ void engine_tick(
     RefereeCalls calls;
     update_referee(
         match, field_positions, &rules->referee, &rules->half_inning, &rules->between_pitch, &rules->scoreboard,
-        &rules->homerun_contest, &calls
+        &rules->homerun_contest, &rules->record, &calls
     );
     outputs->announcement = calls.announcement;
     facts.verdicts = calls.verdicts;

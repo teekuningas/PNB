@@ -26,7 +26,7 @@ static void adjudicate_one_frame(ScenarioContext* ctx)
     StateInfo* st = ctx->state;
     update_referee(
         st->match, st->field_positions, &st->rules->referee, &st->rules->half_inning, &st->rules->between_pitch,
-        &st->rules->scoreboard, &st->rules->homerun_contest, &calls
+        &st->rules->scoreboard, &st->rules->homerun_contest, &st->rules->record, &calls
     );
     st->match->events = (GameEvents){0};
 }

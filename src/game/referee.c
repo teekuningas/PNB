@@ -14,6 +14,7 @@
 #include "rules_side_change.h"
 #include "rules_resolution.h"
 #include "rules_pitch_rights.h"
+#include "game_record.h"
 
 // Referee-specific timing thresholds (in frames)
 // BASE_RADIUS, HOME_RADIUS, HOME_LINE_Z come from field.h
@@ -42,6 +43,7 @@ static void clear_between_pitch_state(BetweenPitchState* bps)
     bps->has_ball_hit_ground = 0;
     bps->pitch_result = PITCH_RESULT_NONE;
     bps->bat_outcome = BAT_OUTCOME_NONE;
+    bps->batter = -1;
 }
 
 // ============================================================================
@@ -130,8 +132,9 @@ static void update_initialization_events(
 
     // Pitch Released: Snapshot state for the new pitch
     if (events->pitch_released) {
-        // 1. Reset Sticky Flags
+        // 1. Reset Sticky Flags, and name the batter this pitch is thrown to: a run his hit brings is his to bat in
         clear_between_pitch_state(betweenPitchState);
+        betweenPitchState->batter = get_active_batter_index(game);
         referee->wounding_evaluation_finished = 0;
         referee->wounding_evaluation_active = 0;
         referee->wounding_evaluation_timer = -1;
@@ -790,17 +793,24 @@ static void update_tuplahaava_logic(
     }
 }
 
-// §41/§42: the batting team scores one run. Every scoring path ends in exactly these three writes, and
-// they are the ONLY thing those paths share. What the run then implies is specific to the rule that
-// awarded it and deliberately stays at the call site: which player flag it sets (`has_scored` removes the
-// player; `run_of_honor_scored` leaves them on third unless displaced under §42). Folding those in would
-// need a mode flag per rule — four rules wearing one name.
-static void award_run(Scoreboard* scoreboard, HalfInningState* halfInningState, RefereeCalls* calls)
+// §41/§42: the batting team scores one run, made by the batting team's player in roster slot `slot`. Every
+// scoring path ends here, and this is the ONLY thing those paths share: the score, the half-inning's count, the
+// announcement and the game's record, which credits the run to whoever batted the pitch in play when his hit
+// brought it. What the run then implies is specific to the rule that awarded it and deliberately stays at the
+// call site: which player flag it sets (`has_scored` removes the player; `run_of_honor_scored` leaves them on
+// third unless displaced under §42). Folding those in would need a mode flag per rule — four rules wearing one
+// name.
+static void award_run(
+    Scoreboard* scoreboard, HalfInningState* halfInningState, GameRecord* record,
+    const BetweenPitchState* betweenPitchState, int slot, RunKind kind, RefereeCalls* calls
+)
 {
     const int battingTeamIndex = get_batting_team_index(scoreboard);
     scoreboard->teams[battingTeamIndex].runs += 1;
     halfInningState->runs_in_inning += 1;
     calls->announcement = EVENT_RUN_SCORED;
+    const int batted_in_by = (betweenPitchState->bat_outcome == BAT_OUTCOME_HIT) ? betweenPitchState->batter : -1;
+    game_record_credit_run(record, scoreboard, team_player_id(battingTeamIndex, slot), kind, batted_in_by);
 
     // §12: "kahden saadun juoksun ja kunkin kahden lisäjuoksun jälkeen" — every EVEN-numbered run of
     // the half-inning re-designates the last batter, and the official interpretation says exactly
@@ -835,7 +845,7 @@ static void end_period_if_decided(HalfInningState* halfInningState, const Scoreb
 
 static void update_runs(
     const MatchSession* game, RefereeState* referee, HalfInningState* halfInningState,
-    BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, RefereeCalls* calls
+    BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, GameRecord* record, RefereeCalls* calls
 )
 {
 
@@ -902,11 +912,11 @@ static void update_runs(
                     // right after this stage) or already scored, preventing same-tick double-counts.
                     if (regularRun && !referee->batting_players[i].has_scored &&
                         !referee->batting_players[i].has_pending_run) {
-                        award_run(scoreboard, halfInningState, calls);
+                        award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
 
                         referee->batting_players[i].has_scored = 1;
                     } else if (runOfHonor && !referee->batting_players[i].has_pending_run_of_honor) {
-                        award_run(scoreboard, halfInningState, calls);
+                        award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_KUNNARI, calls);
 
                         referee->batting_players[i].run_of_honor_scored = 1;
                         if (scoreboard->period >= 4) {
@@ -984,7 +994,8 @@ static void update_pitch_resolution(
 // 2 runs (runner and batter) with no free-walk offer, and the pair ends.
 static int update_contest_three_wrong_pitches(
     const MatchSession* game, RefereeState* referee, HalfInningState* halfInningState,
-    const BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, const GameEvents* events, RefereeCalls* calls
+    const BetweenPitchState* betweenPitchState, Scoreboard* scoreboard, GameRecord* record, const GameEvents* events,
+    RefereeCalls* calls
 )
 {
     if (scoreboard->period < 4 || play_has_ended(referee)) return 0;
@@ -1013,7 +1024,7 @@ static int update_contest_three_wrong_pitches(
         referee->batting_players[runnerIndex].base_at_pitch_start = BASE_HOME_SCORED;
         referee->batting_players[runnerIndex].current_safety_base = BASE_HOME_SCORED;
         referee->batting_players[runnerIndex].has_scored = 1;
-        award_run(scoreboard, halfInningState, calls);
+        award_run(scoreboard, halfInningState, record, betweenPitchState, runnerIndex, RUN_KIND_REGULAR, calls);
     }
 
     if (batterIndex != -1 && !referee->batting_players[batterIndex].has_scored &&
@@ -1021,7 +1032,7 @@ static int update_contest_three_wrong_pitches(
         referee->batting_players[batterIndex].base_at_pitch_start = BASE_HOME_SCORED;
         referee->batting_players[batterIndex].current_safety_base = BASE_HOME_SCORED;
         referee->batting_players[batterIndex].has_scored = 1;
-        award_run(scoreboard, halfInningState, calls);
+        award_run(scoreboard, halfInningState, record, betweenPitchState, batterIndex, RUN_KIND_REGULAR, calls);
     }
 
     calls->announcement = EVENT_TWO_RUNS_SCORED;
@@ -1031,8 +1042,9 @@ static int update_contest_three_wrong_pitches(
 }
 
 static int update_free_walk_resolution(
-    RefereeState* referee, HalfInningState* halfInningState, Scoreboard* scoreboard,
-    const FreeWalkEntitlement* freeWalk, const GameEvents* events, RefereeCalls* calls
+    RefereeState* referee, HalfInningState* halfInningState, const BetweenPitchState* betweenPitchState,
+    Scoreboard* scoreboard, GameRecord* record, const FreeWalkEntitlement* freeWalk, const GameEvents* events,
+    RefereeCalls* calls
 )
 {
     // No free walk processing once end-of-inning or contest pair end has been decided
@@ -1057,7 +1069,7 @@ static int update_free_walk_resolution(
             referee->batting_players[i].current_safety_base = BASE_HOME_SCORED;
             referee->batting_players[i].has_scored = 1;
 
-            award_run(scoreboard, halfInningState, calls);
+            award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
             end_period_if_decided(halfInningState, scoreboard);
             contest_pair_resolved = 1;
             halfInningState->balls = 0;
@@ -1085,7 +1097,7 @@ static int update_free_walk_resolution(
                 referee->batting_players[i].has_scored = 1;
 
                 // Add run
-                award_run(scoreboard, halfInningState, calls);
+                award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
 
                 end_period_if_decided(halfInningState, scoreboard);
             }
@@ -1099,7 +1111,7 @@ static int update_free_walk_resolution(
 
 static void resolve_pending_runs(
     RefereeState* referee, HalfInningState* halfInningState, BetweenPitchState* betweenPitchState,
-    Scoreboard* scoreboard, RefereeCalls* calls
+    Scoreboard* scoreboard, GameRecord* record, RefereeCalls* calls
 )
 {
     // No run resolution once end-of-inning or contest pair end has been decided
@@ -1122,7 +1134,7 @@ static void resolve_pending_runs(
                 if (referee->batting_players[i].has_pending_run) {
                     if (!referee->batting_players[i].has_scored) {
                         // Award Regular Run
-                        award_run(scoreboard, halfInningState, calls);
+                        award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
                         referee->batting_players[i].has_scored = 1;
                     }
                     referee->batting_players[i].has_pending_run = 0;
@@ -1130,7 +1142,7 @@ static void resolve_pending_runs(
                 if (referee->batting_players[i].has_pending_run_of_honor) {
                     if (!referee->batting_players[i].run_of_honor_scored) {
                         // Award Run of Honor
-                        award_run(scoreboard, halfInningState, calls);
+                        award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_KUNNARI, calls);
                         referee->batting_players[i].run_of_honor_scored = 1;
                         // §8 (Kotiutuskilpailu): no tuplajuoksu — batter leaves 3rd immediately.
                         // §42 (normal play): if an overtaken runner already displaced this batter off 3rd while the
@@ -1162,7 +1174,7 @@ static void resolve_pending_runs(
                 if (referee->batting_players[i].status < PLAYER_STATUS_WOUND_MARKED &&
                     !referee->batting_players[i].has_scored) {
                     // Award Regular Run
-                    award_run(scoreboard, halfInningState, calls);
+                    award_run(scoreboard, halfInningState, record, betweenPitchState, i, RUN_KIND_REGULAR, calls);
 
                     referee->batting_players[i].has_scored = 1;
                 }
@@ -1460,11 +1472,12 @@ PeriodTransitionType referee_predict_period_transition(const Scoreboard* scorebo
 // referee_predict_period_transition (single source of truth shared with dead-ball return planning).
 // Called by referee at DETECTED→RESETTING time. Consolidation reads period_transition
 // to know what menu/screen action to take.
-static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreboard* scoreboard)
+static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreboard* scoreboard, GameRecord* record)
 {
     int winner = -1;
     const PeriodTransitionType transition = referee_predict_period_transition(scoreboard, &winner);
 
+    game_record_close_half_inning(record, scoreboard);
     scoreboard->inning++;
     refereeState->period_transition = transition;
     if (transition == PERIOD_TRANSITION_NONE) {
@@ -1520,7 +1533,7 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
 void update_referee(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* refereeState,
     HalfInningState* halfInningState, BetweenPitchState* betweenPitchState, Scoreboard* scoreboard,
-    HomeRunContestState* homeRunContestState, RefereeCalls* calls
+    HomeRunContestState* homeRunContestState, GameRecord* record, RefereeCalls* calls
 )
 {
     // What the referee pronounces — OUT, STRIKE, RUN, and the verdicts it whistles — is an output of this tick,
@@ -1562,22 +1575,23 @@ void update_referee(
         update_safety_status(game, refereeState, &calls->verdicts);
         update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
         update_tuplahaava_logic(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
-        update_runs(game, refereeState, halfInningState, betweenPitchState, scoreboard, calls);
+        update_runs(game, refereeState, halfInningState, betweenPitchState, scoreboard, record, calls);
 
         // 3.5 Resolve Pending Runs (Milestone 17)
-        resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, calls);
+        resolve_pending_runs(refereeState, halfInningState, betweenPitchState, scoreboard, record, calls);
 
         // 4. Strikes & wrong-pitch resolutions (§8, §18(1), §23, §26, §28)
         update_strikes(refereeState, halfInningState, &game->events);
         update_pitch_resolution(game, refereeState, halfInningState, betweenPitchState, &game->events, calls);
         strip_home_safety_on_strike_three(refereeState, halfInningState);
         if (update_contest_three_wrong_pitches(
-                game, refereeState, halfInningState, betweenPitchState, scoreboard, &game->events, calls
+                game, refereeState, halfInningState, betweenPitchState, scoreboard, record, &game->events, calls
             )) {
             contest_walk_ended_pair = 1;
         }
         if (update_free_walk_resolution(
-                refereeState, halfInningState, scoreboard, &game->free_walk, &game->events, calls
+                refereeState, halfInningState, betweenPitchState, scoreboard, record, &game->free_walk, &game->events,
+                calls
             )) {
             contest_walk_ended_pair = 1;
         }
@@ -1804,7 +1818,7 @@ void update_referee(
             refereeState->end_of_inning_state = END_INNING_STATE_RESETTING;
             refereeState->end_of_inning_timer = -1;
             clear_referee_for_inning_end(refereeState, halfInningState, betweenPitchState);
-            advance_scoreboard_for_inning_end(refereeState, scoreboard);
+            advance_scoreboard_for_inning_end(refereeState, scoreboard, record);
             start_contest_half_inning_at_its_first_pair(homeRunContestState, scoreboard);
         }
     } else if (endState == END_INNING_STATE_RESETTING) {

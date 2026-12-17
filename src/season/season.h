@@ -102,9 +102,9 @@ typedef struct {
 } PlayoffSeries;
 
 typedef struct {
-    int kunnarit; // K (runs of honor)
-    int tavalliset; // T (regular runs driven in)
-    int tuodut; // Runs scored
+    int kunnarit; // K: his kunnarit, each a run of his own hit
+    int lyodyt; // L: the other runs he batted in
+    int tuodut; // T: the runs he brought home
     int matches;
 } SeasonPlayerStat;
 
@@ -140,7 +140,7 @@ typedef struct {
     int club_index;
     int player_index;
     int kunnarit;
-    int tavalliset;
+    int lyodyt;
     int tuodut;
     int matches;
 } SeasonLeaderboardEntry;
@@ -194,10 +194,9 @@ int season_get_todays_matches(const Season* season, SeasonScheduledSlot* out_slo
 // Locate the user's unplayed match for today, if any. Returns 1 if found, 0 otherwise.
 int season_find_user_match_today(const Season* season, SeasonScheduledSlot* out_slot);
 
-// Record a completed match result (real played or simulated) and accumulate player stats.
+// Record a completed match result (real played or simulated) and add its record's player lines to the season's.
 void season_record_match(
-    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result,
-    const MatchPlayerStats* player_stats
+    Season* season, const SeasonScheduledSlot* slot, const SeasonMatchResult* result, const GameRecord* record
 );
 
 // Simulate all remaining unplayed matches of today (realistic period scores + player stats) and advance.
@@ -217,7 +216,7 @@ SeasonMatchResult season_result_from_conclusion(const GameConclusion* conclusion
 int season_get_top_batters(const Season* season, SeasonLeaderboardEntry* out, int max_out);
 int season_get_top_runners(const Season* season, SeasonLeaderboardEntry* out, int max_out);
 
-// The best player of club `club` this season by the Superpesis tehotilasto: kunnarit + tavalliset + tuodut (K+L+T).
+// The best player of club `club` this season by the Superpesis tehotilasto: kunnarit + lyödyt + tuodut (K+L+T).
 // Ties go to more kunnarit, then to the earlier roster slot. Returns his roster index, or -1 for no such club.
 int season_best_player(const Season* season, int club);
 

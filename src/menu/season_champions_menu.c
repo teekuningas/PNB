@@ -65,7 +65,7 @@ static void draw_champions_row(const HallOfFameEntry* e, int season_number, UiRe
     draw_text_2d_fit(line, row.x + 820.0f, row.y + 16.0f, 560.0f, 28.0f, TEXT_ALIGN_LEFT);
     if (e->best_player[0] != '\0') {
         snprintf(
-            line, sizeof(line), i18n_get(STR_HALL_BEST_FMT), e->best_player, e->best_kunnarit, e->best_tavalliset,
+            line, sizeof(line), i18n_get(STR_HALL_BEST_FMT), e->best_player, e->best_kunnarit, e->best_lyodyt,
             e->best_tuodut
         );
         draw_text_2d_fit(line, row.x + 820.0f, row.y + 62.0f, 560.0f, 28.0f, TEXT_ALIGN_LEFT);

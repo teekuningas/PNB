@@ -104,6 +104,10 @@ int main(int argc, char* argv[])
     RUN_TEST(test_should_period_end_period1_last);
     RUN_TEST(test_should_period_end_period0_tiebreaker);
     RUN_TEST(test_should_period_end_super_inning);
+    RUN_TEST(test_game_record_credits_players_by_identity_whatever_the_order);
+    RUN_TEST(test_game_record_a_kunnari_is_its_batters_own);
+    RUN_TEST(test_game_record_keeps_the_line_score_half_inning_by_half_inning);
+    RUN_TEST(test_game_record_counts_contest_runs_in_no_players_line);
     RUN_TEST(test_should_period_end_homerun_contest);
 
     // Fixture tests

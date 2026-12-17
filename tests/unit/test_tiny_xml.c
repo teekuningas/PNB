@@ -150,7 +150,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     for (int c = 0; c < s->num_clubs; c++) {
         for (int p = 0; p < 12; p++) {
             ASSERT_EQ(s->stats[c][p].kunnarit, loaded->stats[c][p].kunnarit, "kunnarit round-trip");
-            ASSERT_EQ(s->stats[c][p].tavalliset, loaded->stats[c][p].tavalliset, "tavalliset round-trip");
+            ASSERT_EQ(s->stats[c][p].lyodyt, loaded->stats[c][p].lyodyt, "lyodyt round-trip");
             ASSERT_EQ(s->stats[c][p].tuodut, loaded->stats[c][p].tuodut, "tuodut round-trip");
         }
     }

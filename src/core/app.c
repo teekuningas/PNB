@@ -653,14 +653,12 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
             .winner = user_side,
             .decided_in = SEASON_DECIDED_REGULATION,
         };
-        MatchPlayerStats stats;
-        memset(&stats, 0, sizeof(stats));
-        stats.kunnarit[user_side][3] = 1;
-        stats.tavalliset[user_side][3] = 4;
-        stats.tuodut[user_side][0] = 3;
-        stats.tavalliset[1 - user_side][3] = 2;
-        stats.tuodut[1 - user_side][0] = 2;
-        season_record_match(state_info->season, &slot, &res, &stats);
+        GameRecord record = {0};
+        record.lines[user_side][3] = (PlayerLine){.kunnarit = 1, .lyodyt = 4};
+        record.lines[user_side][0].tuodut = 3;
+        record.lines[1 - user_side][3].lyodyt = 2;
+        record.lines[1 - user_side][0].tuodut = 2;
+        season_record_match(state_info->season, &slot, &res, &record);
         season_finish_day(state_info->season, &slot, rng_seed);
 
         state_info->season_fixture = (SeasonFixture){0};

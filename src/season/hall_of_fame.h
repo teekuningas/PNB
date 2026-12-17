@@ -25,7 +25,7 @@ typedef struct {
     int user_club; // 1 when the champions were the user's own club
     char best_player[HALL_OF_FAME_TEXT]; // the champions' best by the tehotilasto, K+L+T
     int best_kunnarit;
-    int best_tavalliset;
+    int best_lyodyt;
     int best_tuodut;
 } HallOfFameEntry;
 

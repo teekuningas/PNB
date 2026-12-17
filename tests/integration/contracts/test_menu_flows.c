@@ -517,9 +517,8 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     st->game_conclusion->period0_runs[1] = 1;
     st->game_conclusion->period1_runs[0] = 3;
     st->game_conclusion->period1_runs[1] = 2;
-    st->game_conclusion->player_stats.kunnarit[0][2] = 1;
-    st->game_conclusion->player_stats.tavalliset[0][2] = 3;
-    st->game_conclusion->player_stats.tuodut[0][0] = 2;
+    st->game_conclusion->record.lines[0][2] = (PlayerLine){.kunnarit = 1, .lyodyt = 3};
+    st->game_conclusion->record.lines[0][0].tuodut = 2;
     run.menu.setup.plays_first = 1;
 
     ASSERT_EQ(1, st->season_fixture.crowns_champions[0], "a win for either side of a one-game final crowns it");
@@ -534,7 +533,7 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     ASSERT_EQ(0, st->season_fixture.active, "the fixture ends with its match");
     ASSERT_EQ(slot.club_a, st->season->gold_club, "the final's winner has gold");
     ASSERT_EQ(1, st->season->stats[slot.club_a][2].kunnarit, "the match's kunnari is in the season's stats");
-    ASSERT_EQ(3, st->season->stats[slot.club_a][2].tavalliset, "and its tavalliset");
+    ASSERT_EQ(3, st->season->stats[slot.club_a][2].lyodyt, "and its lyödyt");
     ASSERT_EQ(2, st->season->stats[slot.club_a][0].tuodut, "and its tuodut");
 
     // 3. The first game of a best-of-three final crowns nobody, so its result waits on its card like any match's.

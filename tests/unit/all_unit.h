@@ -32,6 +32,12 @@ int test_should_period_end_period0_tiebreaker(void);
 int test_should_period_end_super_inning(void);
 int test_should_period_end_homerun_contest(void);
 
+// The game's record (game_record.c)
+int test_game_record_credits_players_by_identity_whatever_the_order(void);
+int test_game_record_a_kunnari_is_its_batters_own(void);
+int test_game_record_keeps_the_line_score_half_inning_by_half_inning(void);
+int test_game_record_counts_contest_runs_in_no_players_line(void);
+
 // Fixtures (core/fixtures.c; defined in test_runner.c)
 int test_fixture_super_inning_setup(void);
 int test_fixture_homerun_contest_setup(void);

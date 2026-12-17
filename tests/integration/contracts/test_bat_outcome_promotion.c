@@ -1,5 +1,6 @@
 #include "scenario_builder.h"
 #include "rules_state.h"
+#include "rules_pure/player_utils.h"
 #include "test_helpers.h"
 #include "all_contracts.h"
 
@@ -67,8 +68,10 @@ int test_bat_outcome_promotion(void)
         ScenarioContext* ctx = create_scenario();
         initialize_referee_from_physical_state(ctx);
 
-        // Dirty bat_outcome to simulate residue from a previous pitch
+        // Dirty bat_outcome and the pitch's batter to simulate residue from a previous pitch
         ctx->state->rules->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        ctx->state->rules->between_pitch.batter = TOTAL_PLAYERS - 1;
+        const int at_plate = get_active_batter_index(ctx->state->match);
 
         // Fire pitch_released (signals new pitch cycle)
         ctx->state->match->events.pitch_released = 1;
@@ -81,17 +84,22 @@ int test_bat_outcome_promotion(void)
             BAT_OUTCOME_NONE, ctx->state->rules->between_pitch.bat_outcome,
             "pitch_released should reset bat_outcome to NONE"
         );
+        ASSERT(at_plate != TOTAL_PLAYERS - 1, "the residue names somebody other than the batter at the plate");
+        ASSERT_EQ(
+            at_plate, ctx->state->rules->between_pitch.batter,
+            "pitch_released names the batter at the plate as the pitch's batter"
+        );
 
         cleanup_scenario(ctx);
     }
 
     // === Size guard: catch BetweenPitchState struct growth ===
-    // 4 fields: catch_has_been_made (int), has_ball_hit_ground (int),
-    //           pitch_result (PitchResult enum), bat_outcome (BatOutcome enum)
+    // 5 fields: catch_has_been_made (int), has_ball_hit_ground (int),
+    //           pitch_result (PitchResult enum), bat_outcome (BatOutcome enum), batter (int)
     // Update clear_between_pitch_state(), the field checks above, AND this count
     // if BetweenPitchState gains new fields.
     ASSERT_EQ(
-        2 * sizeof(int) + sizeof(PitchResult) + sizeof(BatOutcome), sizeof(BetweenPitchState),
+        3 * sizeof(int) + sizeof(PitchResult) + sizeof(BatOutcome), sizeof(BetweenPitchState),
         "BetweenPitchState size changed — update clear_between_pitch_state and this test"
     );
 

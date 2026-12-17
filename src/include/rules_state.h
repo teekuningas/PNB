@@ -195,6 +195,7 @@ typedef struct _BetweenPitchState {
     int has_ball_hit_ground; // Ball has touched ground (promoted from ball_hit_ground)
     PitchResult pitch_result; // Referee's pitch adjudication (NONE until resolved)
     BatOutcome bat_outcome; // Bat hit or missed (promoted from ball_hit_by_bat/ball_missed_by_bat)
+    int batter; // the PlayerId at the plate as this pitch left the hand; -1 before the first pitch
 } BetweenPitchState;
 
 typedef struct _HomeRunContestState {
@@ -212,6 +213,45 @@ typedef struct _Scoreboard {
     int hutunkeitto_winner; // §11: team slot whose captain won the opening toss; chooses the super inning's side
 } Scoreboard;
 
+// The game's record, the ottelupöytäkirja: what was played, as the sport's own match report keeps it. The referee
+// writes it as the game is played, only ever adding to it; a new match clears it. Game lifetime, like the Scoreboard,
+// whose period totals it records half-inning by half-inning. When the match ends it is handed out with the
+// conclusion, and a season keeps it.
+#define GAME_RECORD_MAX_PHASES 16
+#define GAME_RECORD_MAX_HALF_INNINGS 8
+
+// What kind of run the referee awarded: a run brought home, or a kunnari, the run of honour a batter earns on his
+// own hit by reaching third base (§41, §42).
+typedef enum { RUN_KIND_REGULAR = 0, RUN_KIND_KUNNARI = 1 } RunKind;
+
+// A player's line as Superpesis keeps it: K his kunnarit, L the other runs he batted in (lyödyt), T the runs he
+// brought home (tuodut). Shown K+L+T; lyödyt in the wider sense are K+L.
+typedef struct _PlayerLine {
+    int kunnarit;
+    int lyodyt;
+    int tuodut;
+} PlayerLine;
+
+// One phase of the game as it was played: a regular period, the super inning, or a round of the kotiutuskilpailu.
+typedef struct _RecordPhase {
+    int period; // the Scoreboard's period: 0 and 1 the regular periods, 2 the super inning, 4 on the contest's rounds
+    int first_inning; // the Scoreboard's half-inning count as the phase began
+    int first_batting_side; // the side that batted its first half-inning; the sides then alternate
+    // Each side's line-up as played, its roster slots by place: places 0-8 are the regulars, who hold fielding posts
+    // 0-8 in that order, and places 9-11 the jokers. A contest round's pairs are not yet recorded here.
+    int batting_order[2][ROSTER_SIZE];
+    int half_innings; // how many of its half-innings have been played to their end
+    int runs[GAME_RECORD_MAX_HALF_INNINGS]; // the runs of each half-inning, scored by the side that batted it
+} RecordPhase;
+
+typedef struct _GameRecord {
+    int phase_count;
+    RecordPhase phases[GAME_RECORD_MAX_PHASES];
+    // Each player's line, by side and roster slot (his identity), over the regular periods and the super inning:
+    // the contest's runs count for no player's line, as in Superpesis.
+    PlayerLine lines[2][ROSTER_SIZE];
+} GameRecord;
+
 // GameRulesState — Referee-owned state, structurally separated from physical/action state.
 // Only the referee writes these at runtime. Other stages receive const pointers.
 typedef struct _GameRulesState {
@@ -220,6 +260,7 @@ typedef struct _GameRulesState {
     BetweenPitchState between_pitch;
     HomeRunContestState homerun_contest;
     Scoreboard scoreboard;
+    GameRecord record;
 } GameRulesState;
 
 #endif /* RULES_STATE_H */

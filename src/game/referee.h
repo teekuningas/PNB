@@ -55,14 +55,14 @@ typedef struct _RefereeCalls {
  * but never move it" is the compiler's to hold — a `const StateInfo*` would leave its pointer members
  * writable, which is how the draw code once cleared legal state the referee then read back.
  *
- * @param refereeState, halfInningState, betweenPitchState, scoreboard, homeRunContestState  the legal
- *        world, which the referee alone writes.
+ * @param refereeState, halfInningState, betweenPitchState, scoreboard, homeRunContestState, record  the legal
+ *        world, which the referee alone writes: all six members of GameRulesState.
  * @param calls An out-parameter of the tick: what the referee pronounced this frame, for the screen and the whistle.
  */
 void update_referee(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* refereeState,
     HalfInningState* halfInningState, BetweenPitchState* betweenPitchState, Scoreboard* scoreboard,
-    HomeRunContestState* homeRunContestState, RefereeCalls* calls
+    HomeRunContestState* homeRunContestState, GameRecord* record, RefereeCalls* calls
 );
 
 #endif // REFEREE_H

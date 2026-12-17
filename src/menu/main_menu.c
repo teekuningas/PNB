@@ -322,7 +322,7 @@ static void game_over_continued(
     if (stateInfo->season_fixture.active && stateInfo->season != NULL) {
         const SeasonScheduledSlot slot = season_fixture_slot(&stateInfo->season_fixture);
         SeasonMatchResult res = season_result_from_conclusion(stateInfo->game_conclusion, 0);
-        season_record_match(stateInfo->season, &slot, &res, &stateInfo->game_conclusion->player_stats);
+        season_record_match(stateInfo->season, &slot, &res, &stateInfo->game_conclusion->record);
         season_finish_day(stateInfo->season, &slot, rng_seed);
     }
     reset_menu_for_new_game(menuData, stateInfo);

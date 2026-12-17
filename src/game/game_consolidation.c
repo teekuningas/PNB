@@ -50,7 +50,9 @@ static int check_field_entrance(
 static int check_next_pair(
     MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules, ConsolidationOutput* output
 );
-static void populate_game_conclusion(GameConclusion* game_conclusion, const Scoreboard* scoreboard, int winner);
+static void populate_game_conclusion(
+    GameConclusion* game_conclusion, const Scoreboard* scoreboard, const GameRecord* record, int winner
+);
 
 // ===============================================================================================
 // PUBLIC API
@@ -402,7 +404,7 @@ static int check_end_of_inning(
     } else {
         // Period transition — the session routes to the menu this transition calls for
         if (transition == PERIOD_TRANSITION_GAME_OVER) {
-            populate_game_conclusion(game_conclusion, scoreboard, referee->period_transition_winner);
+            populate_game_conclusion(game_conclusion, scoreboard, &rules->record, referee->period_transition_winner);
         }
         match->return_play = (ReturnPlayState){0};
         output->period_transition = transition;
@@ -460,8 +462,11 @@ static int check_next_pair(
     return 0; // No reset
 }
 
-static void populate_game_conclusion(GameConclusion* game_conclusion, const Scoreboard* scoreboard, int winner)
+static void populate_game_conclusion(
+    GameConclusion* game_conclusion, const Scoreboard* scoreboard, const GameRecord* record, int winner
+)
 {
+    game_conclusion->record = *record;
     game_conclusion->winner = winner;
     game_conclusion->team_ids[0] = scoreboard->teams[0].value - 1;
     game_conclusion->team_ids[1] = scoreboard->teams[1].value - 1;
