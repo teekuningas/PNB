@@ -1,5 +1,5 @@
 # PNB clip run_ball, baked from assets/bodies/bodies.blend by tools/bodies/bake.py
-clip run_ball frames 20 loop 1 dress glove
+clip run_ball frames 20 loop 1 dress glove begins - ends -
 f 0
 b 0 0 0 1 0 0 0 1 1 1
 b 0 0 0 0.9950867 0.0990072 -2.23141e-16 -2.980232e-08 1 0.9999999 0.9999999

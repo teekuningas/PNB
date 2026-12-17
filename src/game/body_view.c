@@ -1,6 +1,6 @@
 #include "body_view.h"
 
-#include "actions/throwing_system.h" // THROW_WINDUP_MAX_FRAMES: the gather's whole length
+#include "actions_pure/throwing_physics.h" // the gather's length for a declared power, and the longest
 #include "actions_pure/pitching_physics.h" // the pitch windup's physical segments
 #include "body_pose.h"
 
@@ -48,14 +48,16 @@ static BodyMoment pitch_windup_moment(const MatchSession* match)
     return held(BODY_CLIP_PITCH_UP, through_segment(t - (float)crouch, PITCH_WINDUP_UP_FRAMES, PITCH_UP_MAX));
 }
 
-// The throw's gather follows the engine's windup clock, so every producer's throw winds up alike.
+// The throw's gather follows the engine's windup clock, so every producer's throw winds up alike, and it is fully
+// wound as the ball leaves: over the windup the declared power asks for, or, while no power is known yet, over the
+// longest windup, resting fully wound at its end.
 static BodyMoment throw_windup_moment(const MatchSession* match)
 {
     const CatchingAction* action = &match->catching_action;
     if (action->kind != CATCHING_ACTION_THROWING) return held(BODY_CLIP_STAND_BALL, 0.0f);
-    return held(
-        BODY_CLIP_THROW_LOAD, through_segment((float)action->timer, THROW_WINDUP_MAX_FRAMES, THROW_LOAD_FRAMES)
-    );
+    const int windup =
+        action->as.throw.powered ? throw_windup_total_frames(action->as.throw.power) : THROW_WINDUP_MAX_FRAMES;
+    return held(BODY_CLIP_THROW_LOAD, through_segment((float)action->timer, windup, THROW_LOAD_FRAMES));
 }
 
 BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* match)
@@ -76,7 +78,7 @@ BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* 
     case PLAYER_ANIM_PITCH_WINDUP:
         return pitch_windup_moment(match);
     case PLAYER_ANIM_PITCH_THROW:
-        return played(BODY_CLIP_PITCH_UP, animation);
+        return played(BODY_CLIP_PITCH_FINISH, animation);
     case PLAYER_ANIM_THROW_WINDUP:
         return throw_windup_moment(match);
     case PLAYER_ANIM_THROW_RELEASE:
@@ -88,7 +90,7 @@ BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* 
     case PLAYER_ANIM_RUN_BARE:
         return looped(BODY_CLIP_RUN_BARE, animation);
     case PLAYER_ANIM_BATTER_READY:
-        return held(BODY_CLIP_SWING, 0.0f);
+        return held(BODY_CLIP_READY, 0.0f);
     case PLAYER_ANIM_BAT_SWING_1:
         return played(BODY_CLIP_SWING, animation);
     case PLAYER_ANIM_BAT_SWING_2:

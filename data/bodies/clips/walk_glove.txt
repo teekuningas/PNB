@@ -1,5 +1,5 @@
 # PNB clip walk_glove, baked from assets/bodies/bodies.blend by tools/bodies/bake.py
-clip walk_glove frames 16 loop 1 dress glove
+clip walk_glove frames 16 loop 1 dress glove begins - ends -
 f 0
 b 0 0 0 1 0 0 0 1 1 1
 b 0 0 0 0.9985722 0.05341861 0 0 1 1 1

@@ -15,6 +15,7 @@ BODIES = REPO / "data" / "bodies"
 BAKED = "# PNB "
 PIECES = ("body", "glove", "bat")
 DRESSES = {"bare", "glove", "bat"}
+HEADER_WORDS = ("name", "frames", "loop", "dress", "begins", "ends")
 
 
 def lines(path, tag):
@@ -29,6 +30,27 @@ def clip_names_the_game_reads():
     source = (REPO / "src" / "bodies" / "body_load.c").read_text()
     table = source[source.index("CLIP_NAMES[BODY_CLIP_COUNT]"):source.index("};", source.index("CLIP_NAMES[BODY_CLIP_COUNT]"))]
     return re.findall(r'= "([a-z_]+)"', table)
+
+
+def clip_header(name):
+    """A clip's header as words by name: `clip NAME frames N loop L dress D begins B ends E`."""
+    words = lines(BODIES / "clips" / (name + ".txt"), "clip")[0]
+    return dict(zip(words[1::2], words[2::2]), name=words[0])
+
+
+def clip_frames(name):
+    """Every frame of a clip, each a list of its bones' moves (place, turn, scale)."""
+    path = BODIES / "clips" / (name + ".txt")
+    moves = [[float(x) for x in m] for m in lines(path, "b")]
+    bones = bone_count()
+    return [moves[i:i + bones] for i in range(0, len(moves), bones)]
+
+
+def same_move(a, b):
+    """Two moves of a bone are the same pose: one place and scale to 1e-5, and one turn (q and -q are one turn) to
+    about a sixth of a degree, just above the seven digits the bake writes."""
+    turn = abs(sum(x * y for x, y in zip(a[3:7], b[3:7])))
+    return all(abs(x - y) <= 1e-5 for x, y in zip(a[:3] + a[7:], b[:3] + b[7:])) and turn >= 1.0 - 1e-6
 
 
 def kit_cuts():
@@ -76,16 +98,42 @@ class BodiesTest(unittest.TestCase):
         self.assertEqual(sorted(p.stem for p in (BODIES / "clips").glob("*.txt")), sorted(names))
         for name in names:
             path = BODIES / "clips" / (name + ".txt")
-            header = lines(path, "clip")
-            self.assertEqual(len(header), 1, f"{name}: one header")
-            _name, frames_word, frames, loop_word, loop, dress_word, dress = header[0]
-            self.assertEqual((_name, frames_word, loop_word, dress_word), (name, "frames", "loop", "dress"))
-            self.assertIn(dress, DRESSES, f"{name}: a dress the game knows")
-            self.assertIn(loop, ("0", "1"))
+            self.assertEqual(len(lines(path, "clip")), 1, f"{name}: one header")
+            header = clip_header(name)
+            self.assertEqual(sorted(header), sorted(HEADER_WORDS), f"{name}: a header of {HEADER_WORDS}")
+            self.assertEqual(header["name"], name)
+            self.assertIn(header["dress"], DRESSES, f"{name}: a dress the game knows")
+            self.assertIn(header["loop"], ("0", "1"))
+            frames = header["frames"]
             self.assertEqual(len(lines(path, "f")), int(frames), f"{name}: as many frames as it says")
             moves = lines(path, "b")
             self.assertEqual(len(moves), int(frames) * bones, f"{name}: every bone moved in every frame")
             self.assertTrue(all(len(m) == 10 for m in moves), f"{name}: place, turn and scale in every move")
+
+    def test_every_clip_played_once_meets_its_neighbours(self):
+        """A clip played once begins on the last frame of the clip it names as `begins` and ends on the first frame of
+        the one it names as `ends` (a resting pose is a clip of one frame), so bodies meet there without a fade. A
+        loop names neither: it comes round on itself. A swing names no end, since play decides what follows it."""
+        names = clip_names_the_game_reads()
+        joins = 0
+        for name in names:
+            header = clip_header(name)
+            if header["loop"] == "1":
+                self.assertEqual((header["begins"], header["ends"]), ("-", "-"), f"{name}: a loop names no neighbour")
+                continue
+            if header["frames"] == "1":
+                continue
+            self.assertNotEqual(header["begins"], "-", f"{name}: a clip played once begins somewhere")
+            for side, neighbour in (("begins", header["begins"]), ("ends", header["ends"])):
+                if neighbour == "-":
+                    continue
+                self.assertIn(neighbour, names, f"{name} {side} on {neighbour}, a clip the game draws")
+                ours = clip_frames(name)[0 if side == "begins" else -1]
+                theirs = clip_frames(neighbour)[-1 if side == "begins" else 0]
+                for bone, (a, b) in enumerate(zip(ours, theirs)):
+                    self.assertTrue(same_move(a, b), f"{name} {side} on {neighbour}, but bone {bone} differs")
+                joins += 1
+        self.assertGreater(joins, 0)
 
     def test_every_piece_is_one_closed_surface(self):
         for name in PIECES:

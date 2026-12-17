@@ -7,13 +7,17 @@ Run through tools/bodies/bake.sh, which opens the source in the Blender the repo
 
 The source holds one rig (`rig`), the one `body` bound to it, the two pieces a player may be dressed in (`glove`,
 `bat`), and one action per clip, which names its dress (the custom property `dress`: bare, glove or bat) and the
-frames that make it (its manual frame range). The game draws them as src/bodies/ reads them:
+frames that make it (its manual frame range). A clip played once also names the clips it meets: `begins`, the clip on
+whose last frame it begins, and `ends`, the clip on whose first frame it ends; a resting pose is a clip of one frame,
+so a withdrawal `ends` on `ready`. tools/test_bodies.py holds every such meeting exact. The game draws them as
+src/bodies/ reads them:
 
     rig.txt        each bone: its name, its parent, and its rest in the armature's space
     body.txt, glove.txt, bat.txt
                    each piece: its points at rest with the bones that move them and how much, the corners the screen
                    draws (a point and its place in the kit's texture), and the triangles over those corners
-    clips/NAME.txt each clip: its dress, whether it loops, and every frame's pose, each bone moved from its rest
+    clips/NAME.txt each clip: its dress, whether it loops, the clips it meets (below), and every frame's pose, each
+                   bone moved from its rest
 
 Blender is Z-up with -Y forward; the game is Y-up with +Z forward, and everything is written in the game's axes. The
 reference holds a few frames as Blender deforms them, so the unit tier can hold the game's skinning to Blender's.
@@ -26,8 +30,8 @@ import bpy
 from mathutils import Matrix
 
 PIECES = ("body", "glove", "bat")
-# Frames the parity test holds the game to: a loop, the left leg's scaled bones, the glove raised, the bat and both
-# hands at the withdrawal's turn, and a throw at full stretch.
+# Frames the parity test holds the game to: a loop, the left leg's scaled bones, the glove raised, the bat in both
+# hands as the withdrawal draws it back, and a throw at full stretch.
 REFERENCE_FRAMES = (("walk_bare", 5), ("run_glove", 13), ("pitch_up", 13), ("withdraw", 29), ("throw_load", 9))
 GAME_AXES = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
 HEADER = "# PNB %s, baked from assets/bodies/bodies.blend by tools/bodies/bake.py\n"
@@ -89,7 +93,9 @@ def write_clip(path, rig, action):
     previous = {}
     with open(path, "w") as f:
         f.write(HEADER % ("clip " + action.name))
-        f.write("clip %s frames %d loop %d dress %s\n" % (action.name, last - first + 1, int(action.use_cyclic), action["dress"]))
+        f.write("clip %s frames %d loop %d dress %s begins %s ends %s\n" % (
+            action.name, last - first + 1, int(action.use_cyclic), action["dress"],
+            action.get("begins") or "-", action.get("ends") or "-"))
         for frame in range(first, last + 1):
             scene.frame_set(frame)
             f.write("f %d\n" % (frame - first))

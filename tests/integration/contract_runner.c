@@ -26,6 +26,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_soundscape_play_effects_whistles_and_pause_muting);
     RUN_TEST(test_soundscape_crowd_applause_tiers_and_calm_stillness);
     RUN_TEST(test_player_view_preserves_phase_and_restart_boundaries);
+    RUN_TEST(test_player_view_a_stride_keeps_its_step);
+    RUN_TEST(test_player_view_clocks_every_clip_for_as_long_as_it_lasts);
     RUN_TEST(test_player_activity_facts_survive_same_tick_arrival);
     RUN_TEST(test_player_view_resets_before_batter_readiness);
     RUN_TEST(test_player_view_uses_wears_glove_across_all_24_players);
@@ -128,7 +130,6 @@ static void run_contract_tests(void)
     RUN_TEST(test_batter_leave_home_lifecycle_through_referee);
 
     // Throw contracts (a declared target and power → the engine windup clock)
-    RUN_TEST(test_throw_windup_frames_scale_with_power);
     RUN_TEST(test_throw_declared_whole_releases_sized_to_power);
     RUN_TEST(test_throw_target_then_power_engine_times_release);
     RUN_TEST(test_throw_recovery_preserves_the_movement_boundary);

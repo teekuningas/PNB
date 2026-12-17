@@ -16,6 +16,8 @@ int test_soundscape_whistles_one_section_48_signal_a_tick(void);
 int test_soundscape_play_effects_whistles_and_pause_muting(void);
 int test_soundscape_crowd_applause_tiers_and_calm_stillness(void);
 int test_player_view_preserves_phase_and_restart_boundaries(void);
+int test_player_view_a_stride_keeps_its_step(void);
+int test_player_view_clocks_every_clip_for_as_long_as_it_lasts(void);
 int test_player_activity_facts_survive_same_tick_arrival(void);
 int test_player_view_resets_before_batter_readiness(void);
 int test_player_view_uses_wears_glove_across_all_24_players(void);
@@ -111,7 +113,6 @@ int test_batter_commit_on_pitch_release_tick_is_refused_at_frame_top(void);
 int test_batter_leave_home_lifecycle_through_referee(void);
 
 // Throw contracts (a declared target and power → the engine windup clock)
-int test_throw_windup_frames_scale_with_power(void);
 int test_throw_declared_whole_releases_sized_to_power(void);
 int test_throw_target_then_power_engine_times_release(void);
 int test_throw_recovery_preserves_the_movement_boundary(void);

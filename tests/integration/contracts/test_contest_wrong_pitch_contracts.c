@@ -306,8 +306,9 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     m->at_bat.swing.contact_frame = 80;
     m->at_bat.swing_started = 1;
     m->at_bat.swing_stopped = 1;
-    view.players[1] =
-        (PlayerAnimation){.model = PLAYER_ANIM_BAT_SWING_3, .frame_tick = 65, .frame_count = 34, .ticks_per_frame = 3};
+    view.players[1] = (PlayerAnimation){
+        .model = PLAYER_ANIM_BAT_SWING_3, .frame_tick = 65, .frame_count = BATTING_FRAMES, .ticks_per_frame = 3
+    };
 
     resolve_wrong_pitch_on_next_tick(ctx);
     simulate_frames(ctx, 1);

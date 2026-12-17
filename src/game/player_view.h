@@ -6,7 +6,9 @@
 
 #define PITCH_DOWN_MAX 9
 #define PITCH_UP_MAX 13
+#define PITCH_FINISH_FRAMES 12 // the lukkari lowering his arms after the toss
 #define THROW_LOAD_FRAMES 11
+#define BATTING_FRAMES 34 // the swing, the bunt and the withdrawal, each from ready
 
 typedef enum {
     PLAYER_ANIM_STAND_NO_BALL = 0,

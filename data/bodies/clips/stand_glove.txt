@@ -1,5 +1,5 @@
 # PNB clip stand_glove, baked from assets/bodies/bodies.blend by tools/bodies/bake.py
-clip stand_glove frames 1 loop 0 dress glove
+clip stand_glove frames 1 loop 0 dress glove begins - ends -
 f 0
 b 0 0 0 1 4.470348e-08 0 0 1 1 1
 b 0 0 0 1 -6.286428e-08 7.098488e-15 9.825475e-15 1 0.9999998 0.9999999

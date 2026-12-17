@@ -4,6 +4,8 @@
 #include "game_frame.h"
 #include "player_view.h"
 #include "player_motion.h"
+#include "body_view.h"
+#include "test_bodies.h"
 
 int test_player_view_preserves_phase_and_restart_boundaries(void)
 {
@@ -60,6 +62,81 @@ int test_player_view_preserves_phase_and_restart_boundaries(void)
     return TEST_PASSED;
 }
 
+// A walker sent somewhere new keeps his step, and so does a runner, whatever he now carries; a new gait starts at its
+// first frame. (A walk begun again from its first frame is the largest seam a match draws: every fielder re-targets.)
+int test_player_view_a_stride_keeps_its_step(void)
+{
+    PlayerView view = {0};
+    const PlayerActivityEvents walk_on = {
+        .latest = PLAYER_ACTIVITY_WALKING_TO_TARGET, .started = PLAYER_ACTIVITY_WALKING_TO_TARGET
+    };
+    const PlayerActivityEvents run_on = {
+        .latest = PLAYER_ACTIVITY_CONTROLLED_RUNNING, .started = PLAYER_ACTIVITY_CONTROLLED_RUNNING
+    };
+    TickFacts facts = {0};
+
+    view.players[3] =
+        (PlayerAnimation){.model = PLAYER_ANIM_WALK_NO_BALL, .frame_tick = 20, .frame_count = 16, .ticks_per_frame = 3};
+    facts.simulated_players[3] = (PlayerTickFacts){.activity = walk_on, .wears_glove = true};
+    player_view_after_tick(&view, &facts);
+    ASSERT_EQ(PLAYER_ANIM_WALK_NO_BALL, view.players[3].model, "still walking");
+    ASSERT_EQ(21, view.players[3].frame_tick, "a walker sent somewhere new carries on in step");
+
+    facts.simulated_players[3] = (PlayerTickFacts){.activity = walk_on, .wears_glove = false};
+    player_view_after_tick(&view, &facts);
+    ASSERT_EQ(PLAYER_ANIM_WALK_BARE, view.players[3].model, "walking on without the glove");
+    ASSERT_EQ(22, view.players[3].frame_tick, "and still in step: his legs walk alike, whatever he carries");
+
+    facts.simulated_players[3] = (PlayerTickFacts){.activity = run_on, .wears_glove = true};
+    player_view_after_tick(&view, &facts);
+    ASSERT_EQ(PLAYER_ANIM_RUN_NO_BALL, view.players[3].model, "breaking into a run");
+    ASSERT_EQ(1, view.players[3].frame_tick, "a new gait starts at its first frame");
+
+    view.players[3].frame_tick = 40;
+    facts.simulated_players[3] = (PlayerTickFacts){.activity = run_on, .wears_glove = true, .holds_ball = true};
+    player_view_after_tick(&view, &facts);
+    ASSERT_EQ(PLAYER_ANIM_RUN_WITH_BALL, view.players[3].model, "running on with the ball");
+    ASSERT_EQ(41, view.players[3].frame_tick, "a runner sent on carries on in step");
+
+    view.players[4] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .frame_tick = 7, .ticks_per_frame = 1};
+    facts = (TickFacts){0};
+    facts.simulated_players[4] = (PlayerTickFacts){.activity = walk_on, .wears_glove = true};
+    player_view_after_tick(&view, &facts);
+    ASSERT_EQ(1, view.players[4].frame_tick, "a body standing still sets off from the walk's first frame");
+    return TEST_PASSED;
+}
+
+// PlayerView clocks each clip in ticks and must know how many frames it has, and the windups pass through their clips
+// by frame counts of their own; data/bodies says how long each clip really is. A clip re-authored longer or shorter
+// must fail here, not be cut short or held on screen.
+int test_player_view_clocks_every_clip_for_as_long_as_it_lasts(void)
+{
+    const BodyData* bodies = test_bodies();
+    ASSERT_NOT_NULL(bodies, "the players' bodies load");
+    const PlayerActivity begun[] = {
+        PLAYER_ACTIVITY_WALKING_TO_TARGET, PLAYER_ACTIVITY_RUNNING_ROUTE,  PLAYER_ACTIVITY_CONTROLLED_RUNNING,
+        PLAYER_ACTIVITY_PITCH_RELEASED,    PLAYER_ACTIVITY_THROW_RELEASED, PLAYER_ACTIVITY_SWINGING,
+        PLAYER_ACTIVITY_BUNTING,           PLAYER_ACTIVITY_WITHDRAWING,
+    };
+    static MatchSession match;
+    for (size_t i = 0; i < sizeof(begun) / sizeof(begun[0]); i++) {
+        for (int glove = 0; glove < 2; glove++) {
+            PlayerView view = {0};
+            view.players[0] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_BARE, .ticks_per_frame = 1};
+            TickFacts facts = {0};
+            facts.enforced_players[0] =
+                (PlayerTickFacts){.activity = {.latest = begun[i], .started = begun[i]}, .wears_glove = glove == 1};
+            player_view_after_tick(&view, &facts);
+            const BodyMoment moment = body_moment_of(&view.players[0], &match);
+            ASSERT_EQ(bodies->clips[moment.clip].frame_count, view.players[0].frame_count, body_clip_name(moment.clip));
+        }
+    }
+    ASSERT_EQ(bodies->clips[BODY_CLIP_PITCH_DOWN].frame_count, PITCH_DOWN_MAX, "the crouch's frames");
+    ASSERT_EQ(bodies->clips[BODY_CLIP_PITCH_UP].frame_count, PITCH_UP_MAX, "the rise's frames");
+    ASSERT_EQ(bodies->clips[BODY_CLIP_THROW_LOAD].frame_count, THROW_LOAD_FRAMES, "the gather's frames");
+    return TEST_PASSED;
+}
+
 int test_player_activity_facts_survive_same_tick_arrival(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -100,8 +177,9 @@ int test_player_view_resets_before_batter_readiness(void)
     player_view_after_tick(&view, &ctx->state->tick_facts);
     ctx->state->rules->referee.batting_players[0].base_at_pitch_start = BASE_HOME;
     ctx->state->rules->referee.foul_state = FOUL_STATE_RESETTING;
-    view.players[0] =
-        (PlayerAnimation){.model = PLAYER_ANIM_BAT_SWING_1, .frame_tick = 37, .frame_count = 34, .ticks_per_frame = 3};
+    view.players[0] = (PlayerAnimation){
+        .model = PLAYER_ANIM_BAT_SWING_1, .frame_tick = 37, .frame_count = BATTING_FRAMES, .ticks_per_frame = 3
+    };
     ASSERT_EQ(1, update_game_frame(ctx->state, &ctx->menu), "the foul reset runs through the pipeline");
     const TickFacts* facts = &ctx->state->tick_facts;
     ASSERT(facts->world_reset, "the physical reset must really have happened");

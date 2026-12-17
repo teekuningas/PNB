@@ -62,6 +62,9 @@ int test_batted_ball_velocity(void);
 int test_pitch_velocity_from_aim(void);
 int test_pitch_minimum_height_meets_rule_23_floor(void);
 
+// Throwing physics (actions_pure/throwing_physics.c)
+int test_throw_windup_frames_scale_with_power(void);
+
 // Collision physics (physics/collision.c)
 int test_collision_resolve_boundaries_no_collision(void);
 int test_collision_resolve_boundaries_z_front(void);

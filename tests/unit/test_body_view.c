@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include <math.h>
 #include <string.h>
+#include "actions_pure/throwing_physics.h"
 #include "actions_pure/pitching_physics.h"
 #include "body_load.h"
 #include "body_pose.h"
@@ -221,6 +222,24 @@ int test_body_view_a_windup_follows_the_engines_clock(void)
     match.catching_action.kind = CATCHING_ACTION_NONE;
     m = body_moment_of(&windup, &match);
     ASSERT(m.clip == BODY_CLIP_STAND_BALL, "a windup the engine no longer runs is the ball held");
+
+    // The throw's gather is fully wound as the ball leaves, whatever the power, so the release begins where it ended.
+    const PlayerAnimation gather = {.model = PLAYER_ANIM_THROW_WINDUP, .ticks_per_frame = 3};
+    match.catching_action = (CatchingAction){.kind = CATCHING_ACTION_THROWING};
+    match.catching_action.as.throw = (ThrowWindup){.powered = 1, .power = 0.5f};
+    match.catching_action.timer = throw_windup_total_frames(0.5f);
+    m = body_moment_of(&gather, &match);
+    ASSERT(
+        m.clip == BODY_CLIP_THROW_LOAD && m.frame == (float)(THROW_LOAD_FRAMES - 1),
+        "a throw of middling power is fully wound on the tick it is released"
+    );
+    match.catching_action.as.throw = (ThrowWindup){.powered = 0};
+    match.catching_action.timer = THROW_WINDUP_MAX_FRAMES / 2;
+    m = body_moment_of(&gather, &match);
+    ASSERT(m.frame < (float)(THROW_LOAD_FRAMES - 1) * 0.5f + 0.5f, "while the power is unknown, it winds up slowly");
+    match.catching_action.timer = THROW_WINDUP_MAX_FRAMES;
+    m = body_moment_of(&gather, &match);
+    ASSERT(m.frame == (float)(THROW_LOAD_FRAMES - 1), "and rests fully wound at the longest windup's end");
     return TEST_PASSED;
 }
 

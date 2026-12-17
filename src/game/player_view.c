@@ -1,5 +1,17 @@
 #include "player_view.h"
 
+static bool walks(PlayerAnimationModel model)
+{
+    return model == PLAYER_ANIM_WALK_NO_BALL || model == PLAYER_ANIM_WALK_WITH_BALL || model == PLAYER_ANIM_WALK_BARE;
+}
+
+static bool runs(PlayerAnimationModel model)
+{
+    return model == PLAYER_ANIM_RUN_NO_BALL || model == PLAYER_ANIM_RUN_WITH_BALL || model == PLAYER_ANIM_RUN_BARE;
+}
+
+// A stride keeps its step: a body already walking that walks somewhere else, or already running that runs on, carries
+// on from where its feet were, whatever it now carries; only a new gait starts from its first frame.
 static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* facts)
 {
     const bool bare = !facts->wears_glove;
@@ -10,18 +22,17 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
         animation->ticks_per_frame = 1;
         break;
     case PLAYER_ACTIVITY_WALKING_TO_TARGET:
-        *animation = (PlayerAnimation){.frame_count = 16, .ticks_per_frame = 3};
+        if (!walks(animation->model)) *animation = (PlayerAnimation){.frame_count = 16, .ticks_per_frame = 3};
         break;
     case PLAYER_ACTIVITY_RUNNING_ROUTE:
     case PLAYER_ACTIVITY_CONTROLLED_RUNNING:
-        *animation = (PlayerAnimation){.frame_count = 20, .ticks_per_frame = 3};
+        if (!runs(animation->model)) *animation = (PlayerAnimation){.frame_count = 20, .ticks_per_frame = 3};
         break;
     case PLAYER_ACTIVITY_PITCH_BEGUN:
         *animation = (PlayerAnimation){.frame_count = PITCH_DOWN_MAX, .ticks_per_frame = 3};
         break;
     case PLAYER_ACTIVITY_PITCH_RELEASED:
-        *animation =
-            (PlayerAnimation){.frame_tick = PITCH_UP_MAX * 3 - 1, .frame_count = PITCH_UP_MAX, .ticks_per_frame = 3};
+        *animation = (PlayerAnimation){.frame_count = PITCH_FINISH_FRAMES, .ticks_per_frame = 3};
         break;
     case PLAYER_ACTIVITY_THROW_BEGUN:
         *animation = (PlayerAnimation){.frame_count = THROW_LOAD_FRAMES, .ticks_per_frame = 3};
@@ -32,7 +43,7 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
     case PLAYER_ACTIVITY_SWINGING:
     case PLAYER_ACTIVITY_BUNTING:
     case PLAYER_ACTIVITY_WITHDRAWING:
-        *animation = (PlayerAnimation){.frame_count = 34, .ticks_per_frame = 3};
+        *animation = (PlayerAnimation){.frame_count = BATTING_FRAMES, .ticks_per_frame = 3};
         break;
     default:
         break;
