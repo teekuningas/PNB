@@ -78,6 +78,18 @@ def check_pad(page, cdp):
 
     page.evaluate("pnbOnUiState(8, 1)")  # Chasing allows diagonals.
     dpad = center(page, ".vp-dpad", 1)
+    held_up = {**dpad, "y": dpad["y"] - page.locator(".vp-dpad").bounding_box()["height"] / 3}
+    touch(cdp, "touchStart", held_up)
+    page.wait_for_timeout(1100)
+    expect_edges(page, [6, 1])
+    # Browser and emulator long presses do not all synthesize this event in automation.
+    for selector, canceled in ((".vp-dpad", True), ("#canvas", True), ("#game-stage a", False)):
+        assert page.locator(selector).evaluate("""el =>
+            !el.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))
+        """) == canceled, selector
+    touch(cdp, "touchEnd")
+    expect_edges(page, [6, 0])
+
     touch(cdp, "touchStart", dpad)
     expect_edges(page)
     moved = {**dpad, "x": dpad["x"] + 30, "y": dpad["y"] - 30}
@@ -166,19 +178,62 @@ def check_return(page, cdp, url, html, screenshots, width, height):
 
 def check_desktop_return(browser, url, html, screenshots):
     page = browser.new_page(viewport={"width": 960, "height": 540}, service_workers="block")
+    page.add_init_script("""(() => {
+        const gl = WebGLRenderingContext.prototype;
+        const location = gl.getUniformLocation;
+        const vec3 = gl.uniform3f;
+        const names = new WeakMap();
+        let eye;
+        window.cameraFrames = [];
+        gl.getUniformLocation = function (program, name) {
+            const result = location.call(this, program, name);
+            if (result !== null) names.set(result, name);
+            return result;
+        };
+        gl.uniform3f = function (uniform, x, y, z) {
+            if (names.get(uniform) === 'u_camera_pos') eye = [x, y, z];
+            if (names.get(uniform) === 'u_cam_forward') {
+                cameraFrames.push([eye, [x, y, z]]);
+                if (cameraFrames.length > 2) cameraFrames.shift();
+            }
+            vec3.call(this, uniform, x, y, z);
+        };
+    })();""")
     page.route(url, lambda route: route.fulfill(content_type="text/html", body=html))
     page.goto(url)
     page.wait_for_function("window.__pnbReady && Module._pnb_wasm_get_ui_context() === 12")
     assert not page.locator('[data-vp-action="ACTION"]').is_visible()
     if screenshots:
         page.screenshot(path=screenshots / "return-desktop.png")
+    page.wait_for_function("""cameraFrames.length === 2 && cameraFrames[1][0] &&
+        JSON.stringify(cameraFrames[0]) !== JSON.stringify(cameraFrames[1])
+    """)
+    page.evaluate("""() => {
+        const onState = pnbOnUiState;
+        window.pnbOnUiState = (...args) => {
+            if (args[0] === 10) window.pauseCameras = cameraFrames.slice();
+            onState(...args);
+        };
+    }""")
+    page.keyboard.press("Escape")
+    wait_context(page, 10, 3000)
+    before_pause, paused = page.evaluate("pauseCameras")
+    assert paused == before_pause, f"pause changed camera: {before_pause} -> {paused}"
+    page.wait_for_timeout(250)
+    assert page.evaluate("cameraFrames[1]") == paused, "camera moved behind the pause card"
+    if screenshots:
+        page.screenshot(path=screenshots / "return-desktop-paused.png")
+    page.keyboard.press("Escape")
+    wait_context(page, 12, 3000)
+    page.wait_for_function("pose => JSON.stringify(cameraFrames[1]) !== JSON.stringify(pose)", arg=paused)
+
     # Center of the wide-layout canvas Skip button, in the 1920x1080 HUD.
     canvas = page.locator("#canvas").bounding_box()
     page.mouse.click(canvas["x"] + canvas["width"] * 1758 / 1920,
                      canvas["y"] + canvas["height"] * 52 / 1080)
     page.wait_for_function("Module._pnb_wasm_get_ui_context() === 3", timeout=3000)
     page.close()
-    print("Desktop canvas Skip passed")
+    print("Desktop walk-out pause camera and canvas Skip passed")
 
 
 def install_gamepad(page, count=1):

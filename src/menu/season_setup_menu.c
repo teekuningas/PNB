@@ -1,6 +1,5 @@
 #include "season_setup_menu.h"
 
-#include <stdio.h>
 #include <string.h>
 #include "display.h"
 #include "menu_helpers.h"
@@ -18,18 +17,12 @@ static UiScrollListSpec setup_club_list_spec(int catalog_count)
 {
     UiRect p = setup_left_panel();
     return (UiScrollListSpec){
-        .viewport = {p.x + 20.0f, p.y + 68.0f, p.w - 40.0f, p.h - 392.0f},
+        .viewport = {p.x + 20.0f, p.y + 68.0f, p.w - 40.0f, p.h - 88.0f},
         .item_count = catalog_count,
         .row_height = 54.0f,
         .row_gap = 6.0f,
         .scrollbar_w = 16.0f,
     };
-}
-
-static UiRect setup_scout_rect(void)
-{
-    UiRect p = setup_left_panel();
-    return (UiRect){p.x + 20.0f, p.y + p.h - 312.0f, p.w - 40.0f, 292.0f};
 }
 
 static UiRect setup_right_panel(void)
@@ -262,18 +255,17 @@ void draw_season_setup(
 {
     draw_text_2d(i18n_get(STR_SEASON_NEW), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
 
-    // Left: Your Club selector + Scout Card
     UiRect lp = setup_left_panel();
     ui_draw_panel(lp);
     draw_text_2d(i18n_get(STR_SEASON_YOUR_CLUB), lp.x + 24.0f, lp.y + 18.0f, 34.0f, TEXT_ALIGN_LEFT);
     if (catalog && catalog_count > 0) {
+        draw_text_2d(i18n_get(STR_COL_SPEED), lp.x + lp.w - 184.0f, lp.y + 24.0f, 24.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_COL_POWER), lp.x + lp.w - 84.0f, lp.y + 24.0f, 24.0f, TEXT_ALIGN_CENTER);
         UiScrollListSpec spec = setup_club_list_spec(catalog_count);
         ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, pointer, rs);
         if (state->focus == SETUP_FOCUS_CLUB_LIST) {
             ui_draw_focus_ring(spec.viewport);
         }
-        int idx = (state->user_club >= 0 && state->user_club < catalog_count) ? state->user_club : 0;
-        ui_draw_team_scout_card(setup_scout_rect(), &catalog[idx]);
     }
 
     // Right: Presets + Inline Rules
@@ -348,26 +340,6 @@ void draw_season_setup(
             setup_innings_pill_rect(i), inn_strs[i], 28.0f, st, state->focus == SETUP_FOCUS_INNINGS + i, 1, pointer
         );
     }
-
-    // Concise live summary card
-    render_draw_rect_2d(rp.x + 28.0f, rp.y + 602.0f, rp.w - 56.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
-    char summary[160];
-    int season_clubs = (catalog_count > SEASON_MAX_CLUBS) ? SEASON_MAX_CLUBS : catalog_count;
-    int base_rounds = (season_clubs & 1) ? season_clubs : (season_clubs - 1);
-    const char* inn_unit = (i18n_get_language() == LANG_FI) ? "vp" : "inn";
-    if (cfg->has_regular_season) {
-        snprintf(
-            summary, sizeof(summary), "%d · %dx (%d) · Top %d · %s · %d %s", season_clubs, cfg->rounds_multiplier,
-            base_rounds * cfg->rounds_multiplier, cfg->playoff_teams, i18n_get(bo_strs[cfg->wins_to_advance - 1]),
-            cfg->innings_per_period, inn_unit
-        );
-    } else {
-        snprintf(
-            summary, sizeof(summary), "%s · %d · %s · %d %s", i18n_get(STR_SEASON_FMT_PLAYOFFS), cfg->playoff_teams,
-            i18n_get(bo_strs[cfg->wins_to_advance - 1]), cfg->innings_per_period, inn_unit
-        );
-    }
-    draw_text_2d_fit(summary, rp.x + 28.0f, rp.y + 634.0f, rp.w - 56.0f, 30.0f, TEXT_ALIGN_LEFT);
 
     const char* cta = (!cfg->has_regular_season && catalog_count > cfg->playoff_teams) ? i18n_get(STR_SEASON_PICK_CLUBS)
                                                                                        : i18n_get(STR_SEASON_START);

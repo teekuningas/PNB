@@ -54,6 +54,7 @@ typedef struct _HudState {
 typedef struct {
     CameraView camera;
     CameraDirector director;
+    CameraPose presented_camera; // the last rendered viewpoint, held while paused
     PlayerView players;
     BallView ball_view;
     BodyView body_view;

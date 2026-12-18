@@ -43,9 +43,6 @@ void ui_draw_kit_swatch(UiRect r, const TeamKit* kit);
 // Crisp ink-framed horizontal stat bar (is_power=0: forest-emerald speed; is_power=1: crimson power).
 void ui_draw_rating_bar(float x, float y, float w, float h, float value, float max_value, int is_power);
 
-// Team Scout Card showing club name, visual Speed/Power rating bars, and club standout leaders.
-void ui_draw_team_scout_card(UiRect r, const TeamData* team);
-
 // Scrollable, scissor-clipped club list with inline Speed/Power bars and scrollbar.
 void ui_draw_team_list(
     const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,

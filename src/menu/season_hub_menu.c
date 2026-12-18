@@ -493,17 +493,9 @@ static void draw_hub_playoffs(const Season* season)
     UiRect c = hub_card_rect();
     const int n = season->config.playoff_teams;
 
-    // Live projected seeding during Regular Season so the Playoffs tab is informative from Round 1!
-    int projected = (season->phase == SEASON_PHASE_REGULAR);
-    int proj_seeds[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
-    if (projected) {
-        SeasonStandingRow rows[SEASON_MAX_CLUBS];
-        season_compute_standings(season, rows);
-        for (int i = 0; i < n && i < season->num_clubs; i++) {
-            proj_seeds[i] = rows[i].club_index;
-        }
+    if (season->phase == SEASON_PHASE_REGULAR) {
         draw_text_2d_fit(
-            i18n_get(STR_SEASON_PROJECTED_NOTE), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f, 26.0f, TEXT_ALIGN_CENTER
+            i18n_get(STR_SEASON_PLAYOFFS_PENDING), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f, 26.0f, TEXT_ALIGN_CENTER
         );
     } else if (season->config.has_regular_season && n == 8) {
         draw_text_2d_fit(
@@ -522,20 +514,12 @@ static void draw_hub_playoffs(const Season* season)
         draw_text_2d(i18n_get(STR_SEASON_PHASE_SF), col1_x + col_w * 0.5f, c.y + 56.0f, 28.0f, TEXT_ALIGN_CENTER);
         draw_text_2d(i18n_get(STR_SEASON_PHASE_FINAL), col2_x + col_w * 0.5f, c.y + 56.0f, 28.0f, TEXT_ALIGN_CENTER);
 
-        const int qf_pairs[4][2] = {{0, 7}, {1, 6}, {2, 5}, {3, 4}};
         for (int i = 0; i < 4; i++) {
             UiRect r = {col0_x, c.y + 104.0f + (float)i * 144.0f, col_w, card_h};
             const PlayoffSeries* s = &season->series[SEASON_SERIES_QF0 + i];
-            if (projected) {
-                draw_series_card(
-                    r, season, NULL, proj_seeds[qf_pairs[i][0]], proj_seeds[qf_pairs[i][1]], qf_pairs[i][0] + 1,
-                    qf_pairs[i][1] + 1, 0, 0, -1
-                );
-            } else {
-                draw_series_card(
-                    r, season, NULL, s->club_a, s->club_b, s->seed_a, s->seed_b, s->wins_a, s->wins_b, s->winner_club
-                );
-            }
+            draw_series_card(
+                r, season, NULL, s->club_a, s->club_b, s->seed_a, s->seed_b, s->wins_a, s->wins_b, s->winner_club
+            );
         }
 
         UiRect sf0 = {col1_x, c.y + 176.0f, col_w, card_h};
@@ -583,19 +567,12 @@ static void draw_hub_playoffs(const Season* season)
         UiRect sf1 = {col0_x, c.y + 422.0f, col_w, 140.0f};
         const PlayoffSeries* s0 = &season->series[SEASON_SERIES_SF0];
         const PlayoffSeries* s1 = &season->series[SEASON_SERIES_SF1];
-        if (projected) {
-            draw_series_card(sf0, season, NULL, proj_seeds[0], proj_seeds[3], 1, 4, 0, 0, -1);
-            draw_series_card(sf1, season, NULL, proj_seeds[1], proj_seeds[2], 2, 3, 0, 0, -1);
-        } else {
-            draw_series_card(
-                sf0, season, NULL, s0->club_a, s0->club_b, s0->seed_a, s0->seed_b, s0->wins_a, s0->wins_b,
-                s0->winner_club
-            );
-            draw_series_card(
-                sf1, season, NULL, s1->club_a, s1->club_b, s1->seed_a, s1->seed_b, s1->wins_a, s1->wins_b,
-                s1->winner_club
-            );
-        }
+        draw_series_card(
+            sf0, season, NULL, s0->club_a, s0->club_b, s0->seed_a, s0->seed_b, s0->wins_a, s0->wins_b, s0->winner_club
+        );
+        draw_series_card(
+            sf1, season, NULL, s1->club_a, s1->club_b, s1->seed_a, s1->seed_b, s1->wins_a, s1->wins_b, s1->winner_club
+        );
 
         UiRect fin = {col1_x, c.y + 152.0f, col_w, 152.0f};
         UiRect brz = {col1_x, c.y + 422.0f, col_w, 152.0f};
@@ -620,16 +597,10 @@ static void draw_hub_playoffs(const Season* season)
         // 2-club Final
         UiRect fin = {c.x + (c.w - 680.0f) * 0.5f, c.y + 220.0f, 680.0f, 190.0f};
         const PlayoffSeries* sf = &season->series[SEASON_SERIES_FINAL];
-        if (projected) {
-            draw_series_card(
-                fin, season, i18n_get(STR_SEASON_PHASE_FINAL), proj_seeds[0], proj_seeds[1], 1, 2, 0, 0, -1
-            );
-        } else {
-            draw_series_card(
-                fin, season, i18n_get(STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b,
-                sf->wins_a, sf->wins_b, sf->winner_club
-            );
-        }
+        draw_series_card(
+            fin, season, i18n_get(STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b, sf->wins_a,
+            sf->wins_b, sf->winner_club
+        );
     }
 }
 
@@ -660,7 +631,7 @@ draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderSt
     draw_text_2d(i18n_get(STR_CLUBS_TITLE), c.x + 680.0f, hy, 25.0f, TEXT_ALIGN_LEFT);
     draw_text_2d(i18n_get(STR_SEASON_COL_O), c.x + 1220.0f, hy, 25.0f, TEXT_ALIGN_CENTER);
     if (state->stats_mode == 0) {
-        draw_text_2d(i18n_get(STR_SEASON_COL_KT), c.x + 1420.0f, hy, 25.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(STR_SEASON_COL_KL), c.x + 1420.0f, hy, 25.0f, TEXT_ALIGN_CENTER);
         draw_text_2d(i18n_get(STR_SEASON_COL_YHT), c.x + 1610.0f, hy, 25.0f, TEXT_ALIGN_CENTER);
     } else {
         draw_text_2d(i18n_get(STR_SEASON_COL_TUODUT), c.x + 1540.0f, hy, 25.0f, TEXT_ALIGN_CENTER);

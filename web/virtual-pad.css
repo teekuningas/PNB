@@ -38,9 +38,6 @@ html, body {
     font-family: var(--vp-ui-font);
     overscroll-behavior: none;
     touch-action: none;
-    user-select: none;
-    -webkit-user-select: none;
-    -webkit-touch-callout: none;
 }
 
 /* Main stage holds canvas + (when touch active) utility corners + tactile controller zones */
@@ -53,6 +50,13 @@ html, body {
     justify-content: center;
     position: relative;
     background: #000;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.vp-stage a {
+    -webkit-touch-callout: default;
 }
 
 .vp-canvas-wrap {

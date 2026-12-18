@@ -423,7 +423,7 @@ void draw_match_scene(
 )
 {
     begin_3d_render(rs);
-    const CameraPose pose = camera_director_pose_at(&view->director, &view->camera, alpha);
+    const CameraPose pose = view->presented_camera;
     const SceneLight light = scene_light_summer_evening();
     const float sky_time = (float)((double)view->sky_ticks + alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
     render_set_3d_camera(pose.eye, pose.target, CAMERA_UP);
@@ -1542,6 +1542,7 @@ static void init_match_scene(MatchSceneState* view, const MatchSession* match)
     view->celebration_ticks = 0;
     view->trophy_ticks = -1;
     camera_view_snap(&view->camera, camera_subject(match));
+    view->presented_camera = camera_director_pose_at(&view->director, &view->camera, 0.0);
     player_view_init(&view->players, match);
     body_view_init(&view->body_view, &view->players, match);
 }
@@ -1574,6 +1575,7 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Match
     // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
     init_match_scene(view, stateInfo->match);
     camera_director_enter_match(&view->director, stateInfo->match);
+    view->presented_camera = camera_director_pose_at(&view->director, &view->camera, 0.0);
 }
 
 int clean_game_screen(Stadium* stadium)

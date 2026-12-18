@@ -121,7 +121,7 @@
 <body>
     <main class="vp-stage" id="game-stage">
         <div class="vp-canvas-wrap">
-            <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+            <canvas id="canvas" tabindex="0"></canvas>
         </div>
     </main>
 
@@ -165,6 +165,10 @@
             var statusText = document.getElementById("status-text");
             var progressFill = document.getElementById("progress-fill");
             var errorText = document.getElementById("error-text");
+
+            stage.addEventListener("contextmenu", function (e) {
+                if (!e.target.closest("a")) e.preventDefault();
+            });
 
             // Mirrors src/include/key_states.h
             var KEY_MAP = {

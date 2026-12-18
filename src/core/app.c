@@ -460,12 +460,12 @@ static void app_draw(AppContext* app, double alpha)
 {
     render_begin_frame(&app->render_state);
 
+    MatchSceneState* view = &app->match_scene;
     switch (app->state_info.screen) {
     case SCREEN_GAME: {
         const SceneView scene = app_scene_view(app);
-        draw_game_screen(
-            &scene, &app->hud, &app->match_scene, &app->stadium, alpha, &app->pointer_state, &app->render_state
-        );
+        if (!scene.paused) view->presented_camera = camera_director_pose_at(&view->director, &view->camera, alpha);
+        draw_game_screen(&scene, &app->hud, view, &app->stadium, alpha, &app->pointer_state, &app->render_state);
         break;
     }
     case SCREEN_MAIN_MENU:
@@ -473,7 +473,8 @@ static void app_draw(AppContext* app, double alpha)
         if (app->menu_data.stage == MENU_STAGE_GAME_OVER) {
             SceneView scene = app_scene_view(app);
             scene.ended = app->state_info.game_conclusion;
-            draw_match_scene(&scene, &app->match_scene, &app->stadium, alpha, &app->render_state);
+            view->presented_camera = camera_director_pose_at(&view->director, &view->camera, alpha);
+            draw_match_scene(&scene, view, &app->stadium, alpha, &app->render_state);
         }
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,

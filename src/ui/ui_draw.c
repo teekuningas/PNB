@@ -218,68 +218,6 @@ void ui_draw_rating_bar(float x, float y, float w, float h, float value, float m
     draw_rect_border((UiRect){x, y, w, h}, 1.5f, 0.07f, 0.11f, 0.05f, 0.65f);
 }
 
-void ui_draw_team_scout_card(UiRect r, const TeamData* team)
-{
-    if (!team) return;
-
-    ui_draw_panel(r);
-
-    const float pad_x = 32.0f;
-    const float inner_w = r.w - pad_x * 2.0f;
-    const float left = r.x + pad_x;
-    const float cx = r.x + r.w * 0.5f;
-
-    draw_centered_fit_rgba(team->name, cx, r.y + 52.0f, inner_w - 76.0f, 44.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    ui_draw_kit_swatch((UiRect){left, r.y + 34.0f, 34.0f, 34.0f}, &team->kit);
-    render_draw_rect_2d(left, r.y + 92.0f, inner_w, 2.0f, 0.08f, 0.12f, 0.05f, 0.24f);
-
-    float avg_speed = 0.0f;
-    float avg_power = 0.0f;
-    season_team_stat_averages(team, &avg_speed, &avg_power);
-
-    const float bar_w = inner_w - 84.0f;
-    const float bar_h = 26.0f;
-    char val_buf[24];
-
-    // Speed bar
-    float y_speed = r.y + 132.0f;
-    draw_left_fit_rgba(i18n_get(STR_COL_SPEED), left, y_speed, inner_w * 0.6f, 28.0f, 0.0f, 0.0f, 0.0f, 0.90f);
-    snprintf(val_buf, sizeof(val_buf), "%.1f", avg_speed);
-    draw_left_fit_rgba(val_buf, left + bar_w + 18.0f, y_speed + 36.0f, 68.0f, 30.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    ui_draw_rating_bar(left, y_speed + 23.0f, bar_w, bar_h, avg_speed, 5.0f, 0);
-
-    // Power bar
-    float y_power = r.y + 224.0f;
-    draw_left_fit_rgba(i18n_get(STR_COL_POWER), left, y_power, inner_w * 0.6f, 28.0f, 0.0f, 0.0f, 0.0f, 0.90f);
-    snprintf(val_buf, sizeof(val_buf), "%.1f", avg_power);
-    draw_left_fit_rgba(val_buf, left + bar_w + 18.0f, y_power + 36.0f, 68.0f, 30.0f, 0.0f, 0.0f, 0.0f, 1.0f);
-    ui_draw_rating_bar(left, y_power + 23.0f, bar_w, bar_h, avg_power, 5.0f, 1);
-
-    // Standout players preview if roster is loaded and card is tall enough
-    if (team->players != NULL && team->num_players > 0 && r.h >= 360.0f) {
-        int fast_idx = 0;
-        int pow_idx = 0;
-        for (int i = 1; i < team->num_players; i++) {
-            if (team->players[i].speed > team->players[fast_idx].speed) fast_idx = i;
-            if (team->players[i].power > team->players[pow_idx].power) pow_idx = i;
-        }
-        render_draw_rect_2d(left, r.y + 296.0f, inner_w, 2.0f, 0.08f, 0.12f, 0.05f, 0.18f);
-
-        char line[96];
-        snprintf(
-            line, sizeof(line), i18n_get(STR_UI_SCOUT_FASTEST_FMT), team->players[fast_idx].name,
-            team->players[fast_idx].speed
-        );
-        draw_left_fit_rgba(line, left, r.y + 332.0f, inner_w, 24.0f, 0.0f, 0.0f, 0.0f, 0.85f);
-
-        snprintf(
-            line, sizeof(line), i18n_get(STR_UI_SCOUT_STRONGEST_FMT), team->players[pow_idx].name,
-            team->players[pow_idx].power
-        );
-        draw_left_fit_rgba(line, left, r.y + 372.0f, inner_w, 24.0f, 0.0f, 0.0f, 0.0f, 0.85f);
-    }
-}
-
 void ui_draw_team_list(
     const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
     const PointerState* ptr, const RenderState* rs
