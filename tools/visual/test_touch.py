@@ -380,7 +380,7 @@ def main():
     if screenshots:
         screenshots.mkdir(parents=True, exist_ok=True)
     site = Path(__file__).resolve().parents[2] / "dist/web"
-    assert (site / "play/index.wasm").is_file(), "build the browser game first"
+    assert (site / "play/build-id").is_file(), "build the browser game first"
     html = (site / "play/index.html").read_text()
     assert html.count("window.Module = {") == 1, "cannot set fixture arguments in the browser shell"
     fixture = html.replace(

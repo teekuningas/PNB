@@ -11,11 +11,11 @@ const PRECACHE_URLS = [
     "./screenshot.png",
     "./play/",
     "./play/index.html",
-    "./play/index.js",
-    "./play/index.wasm",
-    "./play/index.data",
-    "./play/virtual-pad.css",
-    "./play/virtual-pad.js"
+    "./play/build-__PNB_BUILD_ID__/index.js",
+    "./play/build-__PNB_BUILD_ID__/index.wasm",
+    "./play/build-__PNB_BUILD_ID__/index.data",
+    "./play/build-__PNB_BUILD_ID__/virtual-pad.css",
+    "./play/build-__PNB_BUILD_ID__/virtual-pad.js"
 ];
 
 self.addEventListener("install", function (event) {

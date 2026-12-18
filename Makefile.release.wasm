@@ -1,7 +1,7 @@
 # WebAssembly (Emscripten) release build for PNB.
 # Outputs a static site in dist/web/ with:
 #   - dist/web/index.html (+ landing assets): fast, crawlable landing page (zero WASM loaded on /)
-#   - dist/web/play/index.{html,js,wasm,data} (+ virtual-pad.*): playable browser game
+#   - dist/web/play/index.html and a versioned asset directory: playable browser game
 # Build inside the Nix wasm shell:
 #   nix develop .#wasm --command make -f Makefile.release.wasm
 
@@ -16,6 +16,7 @@ DEPFLAGS = -MMD -MP
 ODIR = obj_wasm
 DISTDIR = dist/web
 PLAYDIR = $(DISTDIR)/play
+BUNDLEDIR = $(ODIR)/bundle
 
 include objects.mk
 OBJ_COMMON = $(patsubst %,$(ODIR)/%,$(_OBJ_COMMON))
@@ -35,10 +36,11 @@ EM_LDFLAGS = -O2 \
 
 LANDING_FILES = web/index.html web/landing.css web/favicon.svg web/manifest.json web/robots.txt web/screenshot.png
 PLAY_ASSETS = web/virtual-pad.css web/virtual-pad.js
+BUNDLE_FILES = $(addprefix $(BUNDLEDIR)/,index.html index.js index.wasm index.data)
 
-.PHONY: all clean serve
+.PHONY: all verify clean serve
 
-all: $(DISTDIR)/index.html $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.css $(PLAYDIR)/virtual-pad.js $(DISTDIR)/sw.js
+all: $(addprefix $(DISTDIR)/,$(notdir $(LANDING_FILES))) $(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js
 
 $(ODIR)/web/%.o: web/%.c
 	@mkdir -p $(@D)
@@ -50,26 +52,35 @@ $(ODIR)/%.o: src/%.c
 
 DATA_FILES := $(shell find data -type f)
 
-$(PLAYDIR)/index.html: $(OBJ_WASM) web/shell.html $(DATA_FILES)
-	@mkdir -p $(PLAYDIR)
-	$(EMCC) $(OBJ_WASM) -o $(PLAYDIR)/index.html $(EM_LDFLAGS)
+$(BUNDLE_FILES) &: $(OBJ_WASM) web/shell.html $(DATA_FILES)
+	@mkdir -p $(BUNDLEDIR)
+	$(EMCC) $(OBJ_WASM) -o $(BUNDLEDIR)/index.html $(EM_LDFLAGS)
 
-$(PLAYDIR)/virtual-pad.css: web/virtual-pad.css
-	@mkdir -p $(PLAYDIR)
+$(DISTDIR)/%: web/%
+	@mkdir -p $(DISTDIR)
 	cp $< $@
 
-$(PLAYDIR)/virtual-pad.js: web/virtual-pad.js
-	@mkdir -p $(PLAYDIR)
-	cp $< $@
+# An older service worker must never answer a new page's asset requests with its cached bundle.
+$(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js &: $(BUNDLE_FILES) $(PLAY_ASSETS) $(LANDING_FILES) web/sw.js Makefile.release.wasm
+	@set -eu; \
+	build_id=$$(sha256sum $(BUNDLE_FILES) $(PLAY_ASSETS) $(LANDING_FILES) web/sw.js | sha256sum | cut -c1-12); \
+	bundle="build-$$build_id"; \
+	mkdir -p "$(PLAYDIR)/$$bundle"; \
+	cp $(filter-out $(BUNDLEDIR)/index.html,$(BUNDLE_FILES)) $(PLAY_ASSETS) "$(PLAYDIR)/$$bundle/"; \
+	sed -e "s|__PNB_PLAY_BUNDLE__|$$bundle|g" -e "s|src=\"index.js\"|src=\"$$bundle/index.js\"|" $(BUNDLEDIR)/index.html > "$(PLAYDIR)/index.html"; \
+	grep -Fq "src=\"$$bundle/index.js\"" "$(PLAYDIR)/index.html"; \
+	sed "s/__PNB_BUILD_ID__/$$build_id/g" web/sw.js > "$(DISTDIR)/sw.js"; \
+	printf '%s\n' "$$build_id" > "$(PLAYDIR)/build-id"
 
-$(DISTDIR)/index.html: $(LANDING_FILES)
-	@mkdir -p $(DISTDIR)
-	cp $(LANDING_FILES) $(DISTDIR)/
-
-$(DISTDIR)/sw.js: web/sw.js $(DISTDIR)/index.html $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.css $(PLAYDIR)/virtual-pad.js
-	@mkdir -p $(DISTDIR)
-	@BUILD_ID=$$(sha256sum $(PLAYDIR)/index.wasm $(PLAYDIR)/index.data $(PLAYDIR)/index.js $(PLAYDIR)/index.html $(PLAYDIR)/virtual-pad.js $(PLAYDIR)/virtual-pad.css $(DISTDIR)/index.html | sha256sum | cut -c1-12); \
-	sed "s/__PNB_BUILD_ID__/$$BUILD_ID/g" web/sw.js > $@
+verify: all
+	@set -eu; \
+	build_id=$$(cat "$(PLAYDIR)/build-id"); \
+	printf '%s\n' "$$build_id" | grep -Eq '^[0-9a-f]{12}$$'; \
+	bundle="$(PLAYDIR)/build-$$build_id"; \
+	for f in $(addprefix $(DISTDIR)/,$(notdir $(LANDING_FILES))) "$(DISTDIR)/sw.js" "$(PLAYDIR)/index.html" \
+		"$$bundle/index.js" "$$bundle/index.wasm" "$$bundle/index.data" "$$bundle/virtual-pad.css" "$$bundle/virtual-pad.js"; do \
+		test -s "$$f" || { echo "Missing WebAssembly output: $$f" >&2; exit 1; }; \
+	done
 
 serve: all
 	python3 -m http.server 8080 --directory $(DISTDIR)

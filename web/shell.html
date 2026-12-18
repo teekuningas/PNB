@@ -10,7 +10,7 @@
     <title>PNB – Pelaa selaimessa</title>
     <link rel="icon" type="image/svg+xml" href="../favicon.svg">
     <link rel="manifest" href="../manifest.json">
-    <link rel="stylesheet" href="./virtual-pad.css">
+    <link rel="stylesheet" href="./__PNB_PLAY_BUNDLE__/virtual-pad.css">
     <style>
         :root {
             --vp-accent: #b7ed52;
@@ -154,7 +154,7 @@
         <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
-    <script src="./virtual-pad.js"></script>
+    <script src="./__PNB_PLAY_BUNDLE__/virtual-pad.js"></script>
     <script>
         (function () {
             var canvas = document.getElementById("canvas");
@@ -483,6 +483,7 @@
             window.__pnbPad = pad;
 
             window.Module = {
+                locateFile: function (name) { return "./__PNB_PLAY_BUNDLE__/" + name; },
                 canvas: canvas,
                 setStatus: function (text) {
                     if (!text) return;
