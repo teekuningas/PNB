@@ -8,8 +8,8 @@
 // nothing of the ground in the way, moves only as a drift within a shot, and a reel comes round or holds its end.
 
 static const CameraReel* const REELS[] = {
-    &CAMERA_REEL_WALK_OUT,    &CAMERA_REEL_SIDE_CHANGE, &CAMERA_REEL_INTO_THE_DUGOUTS, &CAMERA_REEL_VOITTORINKI,
-    &CAMERA_REEL_PERIOD_CARD, &CAMERA_REEL_HUTUNKEITTO, &CAMERA_REEL_CEREMONY,
+    &CAMERA_REEL_WALK_OUT,    &CAMERA_REEL_SIDE_CHANGE, &CAMERA_REEL_INTO_THE_DUGOUTS,
+    &CAMERA_REEL_VOITTORINKI, &CAMERA_REEL_HUTUNKEITTO, &CAMERA_REEL_CEREMONY,
 };
 #define REEL_COUNT ((int)(sizeof(REELS) / sizeof(REELS[0])))
 #define STEP_SECONDS 0.02f

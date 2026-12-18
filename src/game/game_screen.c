@@ -39,6 +39,7 @@
 #include "rules_pure/rules_situation.h"
 #include "engine_tick.h"
 #include "match_labels.h"
+#include "period_summary_menu.h"
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
 
 #define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
@@ -147,7 +148,13 @@ static TeamControlMode canvas_skip_control(const Scoreboard* scoreboard)
     return control;
 }
 
-static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, PointerState* pointer)
+static bool period_break_in_view(const MatchSession* match, const MatchSceneState* view)
+{
+    return match->return_play.kind == RETURN_BREAK_EXIT && view->director.reel == &CAMERA_REEL_INTO_THE_DUGOUTS;
+}
+
+static void
+handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, const MatchSceneState* view, PointerState* pointer)
 {
     if (!stateInfo || !hud || !pointer || !pointer->clicked) return;
 
@@ -162,7 +169,9 @@ static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, 
     const Scoreboard* sb = &stateInfo->rules->scoreboard;
     if (stateInfo->match->return_play.kind != RETURN_NONE) {
         const TeamControlMode human_ctrl = canvas_skip_control(sb);
-        if (!team_is_ai(human_ctrl) && ui_button_interact(hud_skip_return_rect(top_y, compact), pointer, 1).clicked) {
+        const UiRect skip_rect = period_break_in_view(stateInfo->match, view) ? period_summary_action_rect()
+                                                                              : hud_skip_return_rect(top_y, compact);
+        if (!team_is_ai(human_ctrl) && ui_button_interact(skip_rect, pointer, 1).clicked) {
             stateInfo->key_states->released[human_ctrl][KEY_2] = 1;
             pointer_clear_edges(pointer);
         }
@@ -246,7 +255,7 @@ void update_game_screen(
             pointer_clear_edges(pointer);
             return;
         }
-        handle_hud_offer_pointer(stateInfo, hud, pointer);
+        handle_hud_offer_pointer(stateInfo, hud, view, pointer);
     } else {
         PauseAction action = update_pause_menu(&hud->pause_focus, stateInfo->key_states, pointer);
         if (action == PAUSE_ACTION_RESUME) {
@@ -282,16 +291,17 @@ void update_game_screen(
             .facts = &stateInfo->tick_facts,
             .announcement = announced,
             .batting_team_slot = bat_team,
-            .scoring_threat = has_scoring_threat(stateInfo->match) ? 1 : 0,
-            .ajolahto = is_ajolahto(stateInfo->match) ? 1 : 0,
-            .decisive_moment = is_decisive_moment(stateInfo->rules) ? 1 : 0,
             .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
             .winner_bias = winner_bias,
             .celebration_ticks = view->celebration_ticks,
         };
         crowd_mood_after_tick(&view->crowd_mood, &mood_in);
         camera_view_after_tick(&view->camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
-        camera_director_after_tick(&view->director, stateInfo->match, &stateInfo->tick_facts);
+        if (stateInfo->screen == SCREEN_MAIN_MENU && menuInfo->mode != MENU_ENTRY_GAME_OVER) {
+            camera_director_hold_dugouts(&view->director);
+        } else {
+            camera_director_after_tick(&view->director, stateInfo->match, &stateInfo->tick_facts);
+        }
         ball_view_after_tick(&view->ball_view, &stateInfo->match->ball, &stateInfo->tick_facts);
         player_view_after_tick(&view->players, &stateInfo->tick_facts);
         body_view_after_tick(
@@ -441,6 +451,11 @@ void draw_match_scene(
             match_phase_last_played(scene->ended->final_period, scene->ended->standalone_contest);
         board_runs[0] = game_record_completed_runs(&scene->ended->record, last, 0);
         board_runs[1] = game_record_completed_runs(&scene->ended->record, last, 1);
+    } else if (scene->settled_dugouts && scene->rules->record.phase_count > 0) {
+        const RecordPhase* last = &scene->rules->record.phases[scene->rules->record.phase_count - 1];
+        for (int side = 0; side < 2; side++) {
+            board_runs[side] = game_record_phase_runs(last, side);
+        }
     }
     const StadiumDrawParams stadium_params = {
         .scoreboard = stadium_scoreboard_for_matchup(
@@ -459,7 +474,7 @@ void draw_match_scene(
     // the ball, so he turns smoothly without state of his own, even while the director frames something else.
     draw_game_frame(
         scene->match, scoreboard, scene->teams, scene->num_teams, &view->body_view,
-        camera_view_pose_at(&view->camera, alpha).target, alpha
+        camera_view_pose_at(&view->camera, alpha).target, alpha, scene->settled_dugouts
     );
 
     // The ball's marks last, over everything they lie on or fly past.
@@ -479,9 +494,16 @@ void draw_game_screen(
     const double effective_alpha = scene->paused ? 1.0 : alpha;
     draw_match_scene(scene, view, stadium, effective_alpha, rs);
 
-    // statistics - Switch to 2D
     begin_2d_render(rs);
-    draw_statistics_2d(scene, hud, effective_alpha, scene->paused ? NULL : pointer, rs);
+    PeriodSummaryState summary;
+    if (period_break_in_view(scene->match, view) && period_summary_during_break(&summary, scene->rules)) {
+        const bool can_skip = !scene->paused && !team_is_ai(canvas_skip_control(&scene->rules->scoreboard));
+        draw_period_summary_menu(
+            &summary, scene->teams, scene->num_teams, can_skip ? STR_HUD_SKIP_RETURN : STR_COUNT, pointer
+        );
+    } else {
+        draw_statistics_2d(scene, hud, effective_alpha, scene->paused ? NULL : pointer, rs);
+    }
     if (scene->paused) {
         render_blur_screen(rs, 1.35f);
         begin_2d_render(rs);
@@ -1564,7 +1586,10 @@ static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, Match
     stateInfo->channels = (IntentChannels){0};
     init_client_input(stateInfo->client_input);
     init_hud(hud);
-    engine_enter_field(stateInfo->match, stateInfo->rules, stateInfo->field_positions, stateInfo->match_rosters);
+    engine_enter_field(
+        stateInfo->match, stateInfo->rules, stateInfo->field_positions, stateInfo->match_rosters, stateInfo->entrance
+    );
+    stateInfo->entrance = ENTRANCE_DUGOUTS;
     // A new half-inning is a cut: the first frame drawn must not swoop in from wherever the camera was
     init_match_scene(view, stateInfo->match);
     camera_director_enter_match(&view->director, stateInfo->match);

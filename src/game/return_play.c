@@ -22,7 +22,7 @@
 #define RETURN_SIDE_CHANGE_HOLD_TICKS 18
 #define RETURN_SIDE_CHANGE_DEADLINE_TICKS 1700
 #define RETURN_BREAK_HOLD_TICKS 25
-#define RETURN_BREAK_DEADLINE_TICKS 220
+#define RETURN_BREAK_DEADLINE_TICKS 1700
 #define RETURN_ENTRANCE_HOLD_TICKS 25
 #define RETURN_ENTRANCE_DEADLINE_TICKS 1700
 #define RETURN_MATCH_END_HOLD_TICKS 25
@@ -432,10 +432,13 @@ static int is_contest_runner(const GameRulesState* rules, int team, int slot)
     return 0;
 }
 
-void return_play_begin_entrance(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
+void return_play_begin_entrance(
+    MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules, EntranceFormation formation
+)
 {
     match->return_play = (ReturnPlayState){
         .kind = RETURN_ENTRANCE,
+        .entrance = formation,
         .hold_ticks = RETURN_ENTRANCE_HOLD_TICKS,
         .deadline_ticks = RETURN_ENTRANCE_DEADLINE_TICKS,
         .has_next_home_locations = 1,
@@ -457,16 +460,23 @@ void return_play_begin_entrance(MatchSession* match, const FieldPositions* field
     // the plate, everyone else toward the pallopoika.
     for (int pid = 0; pid < TOTAL_PLAYERS; pid++) {
         PlayerInfo* p = &match->players[pid];
+        const int side = player_team(pid);
+        const int slot = player_slot(pid);
+        const bool at_toss = formation == ENTRANCE_TOSS && slot == rules->scoreboard.teams[side].batter_order[0];
         const Vector3D destination = p->body.location;
-        const int runner =
-            player_is_batting(match, pid) && is_contest_runner(rules, player_team(pid), player_slot(pid));
-        p->body.location = reset_dugout_spot(field_positions, pid);
+        const Vector3D dugout = reset_dugout_spot(field_positions, pid);
+        const FieldFigure toss = field_toss_captain(side);
+        const bool runner = player_is_batting(match, pid) && is_contest_runner(rules, side, slot);
+        const ReturnArrivalPose pose = runner ? RETURN_ARRIVAL_CONTEST_RUNNER : RETURN_ARRIVAL_DEFAULT;
+        p->body.location = at_toss ? toss.position : dugout;
         p->body.previous_location = p->body.location;
-        p->body.orientation = (Vector3D){destination.x - p->body.location.x, 0.0f, destination.z - p->body.location.z};
-        assign_target(
-            rp, pid, p->body.location, destination, field_positions, 0,
-            runner ? RETURN_ARRIVAL_CONTEST_RUNNER : RETURN_ARRIVAL_DEFAULT
-        );
+        p->body.orientation =
+            at_toss ? toss.facing : (Vector3D){destination.x - dugout.x, 0.0f, destination.z - dugout.z};
+        if (at_toss && player_is_fielding(match, pid)) {
+            assign_bench_exchange_target(rp, pid, p->body.location, dugout, destination, field_positions, 0, pose);
+        } else {
+            assign_target(rp, pid, p->body.location, destination, field_positions, 0, pose);
+        }
     }
 }
 

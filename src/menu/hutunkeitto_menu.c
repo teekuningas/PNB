@@ -2,6 +2,7 @@
 #include "camera_reels.h"
 #include <stdio.h>
 #include "display.h"
+#include "field_layout.h"
 #include "menu_helpers.h"
 #include "player_renderer.h"
 #include "rng.h"
@@ -315,19 +316,28 @@ static void draw_hutunkeitto_toss_3d(
 {
     const int team1_idx = teams->team_ids[0];
     const int team2_idx = teams->team_ids[1];
-    RenderTexture team1_tex =
-        player_renderer_get_team_texture(teams->team_data, teams->num_teams, team1_idx, team2_idx, 0, 0);
-    RenderTexture team2_tex =
-        player_renderer_get_team_texture(teams->team_data, teams->num_teams, team1_idx, team2_idx, 1, 0);
+    RenderTexture captain_tex[2];
+    for (int side = 0; side < 2; side++)
+        captain_tex[side] =
+            player_renderer_get_team_texture(teams->team_data, teams->num_teams, team1_idx, team2_idx, side, 0);
     // The referee wears stripes no club kit has, so the third hand never reads as either team's.
     RenderTexture ref_tex = resource_manager_get_texture(rm, "data/textures/referee.png");
 
     Mat4 rig_root = mat4_identity();
     if (upright) {
         // Both club captains face each other across home plate, with the striped referee centered behind them.
-        player_renderer_draw_standing(team1_tex, BODY_DRESS_BARE, -2.55f, -3.20f, 0.85f, 0.52f);
-        player_renderer_draw_standing(team2_tex, BODY_DRESS_BARE, 2.55f, -3.20f, -0.85f, 0.52f);
-        player_renderer_draw_standing(player_renderer_get_referee_texture(), BODY_DRESS_BARE, 0.0f, -4.60f, 0.0f, 1.0f);
+        for (int side = 0; side < 2; side++) {
+            const FieldFigure captain = field_toss_captain(side);
+            player_renderer_draw_standing(
+                captain_tex[side], BODY_DRESS_BARE, captain.position.x, captain.position.z, captain.facing.x,
+                captain.facing.z
+            );
+        }
+        const FieldFigure referee = field_toss_referee();
+        player_renderer_draw_standing(
+            player_renderer_get_referee_texture(), BODY_DRESS_BARE, referee.position.x, referee.position.z,
+            referee.facing.x, referee.facing.z
+        );
         if (!state->toss_held || state->phase == HUTUNKEITTO_CHOICE) return;
 
         // Soft macro depth-of-field blur over the sunlit stadium and standing figures so the foreground
@@ -368,7 +378,7 @@ static void draw_hutunkeitto_toss_3d(
             rx_neg
         )
     );
-    render_draw_mesh(bat_model, team1_tex, bat_mat, RENDER_SHADING_LIT);
+    render_draw_mesh(bat_model, captain_tex[0], bat_mat, RENDER_SHADING_LIT);
 
     // Right hand (team 2)
     Mat4 right_mat = mat4_mul(
@@ -386,7 +396,7 @@ static void draw_hutunkeitto_toss_3d(
                       rx_neg
                   )
     );
-    render_draw_mesh(hand_model, team2_tex, right_mat, RENDER_SHADING_LIT);
+    render_draw_mesh(hand_model, captain_tex[1], right_mat, RENDER_SHADING_LIT);
 
     // Left hand (team 1)
     Mat4 left_mat = mat4_mul(
@@ -404,7 +414,7 @@ static void draw_hutunkeitto_toss_3d(
                       rx_neg
                   )
     );
-    render_draw_mesh(hand_model, team1_tex, left_mat, RENDER_SHADING_LIT);
+    render_draw_mesh(hand_model, captain_tex[0], left_mat, RENDER_SHADING_LIT);
 
     // Referee hand
     Mat4 ref_mat = mat4_mul(

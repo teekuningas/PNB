@@ -3,6 +3,8 @@
 #include "all_contracts.h"
 #include "soundscape.h"
 
+static const CrowdAudience TEST_AUDIENCE = {.home = 110, .away = 60, .neutral = 100};
+
 static const SoundTrigger* find_trigger(const SoundscapeFrame* frame, SoundClipKind clip)
 {
     for (int i = 0; i < frame->trigger_count; i++) {
@@ -138,6 +140,7 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
         .verdicts = {.burn = true},
     };
     in.facts = &play_facts;
+    in.audience = TEST_AUDIENCE;
     in.applause = (CrowdApplause){.kind = APPLAUSE_POLITE, .strength = 0.38f, .side = -1.0f, .ticks = 0};
     SoundscapeFrame f = soundscape_step(&ss, &in);
     ASSERT_NOT_NULL(find_trigger(&f, SOUND_CLIP_CATCH), "catch triggers CATCH");
@@ -171,11 +174,14 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     CrowdMood hutunkeitto_crowd;
     crowd_mood_init(&hutunkeitto_crowd);
     crowd_mood_after_tick(&hutunkeitto_crowd, &(CrowdMoodInput){.hutunkeitto_winner_side = -1.0f});
-    SoundscapeInput decided_in = {.in_match = false, .crowd_on_stage = true, .applause = hutunkeitto_crowd.applause};
+    SoundscapeInput decided_in = {
+        .crowd_on_stage = true, .audience = TEST_AUDIENCE, .applause = hutunkeitto_crowd.applause
+    };
     SoundscapeFrame decided_f = soundscape_step(&ss, &decided_in);
     ASSERT_NOT_NULL(find_trigger(&decided_f, SOUND_CLIP_APPLAUSE_SHORT), "deciding the hutunkeitto draws applause");
     crowd_mood_after_tick(&hutunkeitto_crowd, &(CrowdMoodInput){0});
-    SoundscapeInput after_in = {.in_match = false, .crowd_on_stage = true, .applause = hutunkeitto_crowd.applause};
+    SoundscapeInput after_in = decided_in;
+    after_in.applause = hutunkeitto_crowd.applause;
     SoundscapeFrame after_f = soundscape_step(&ss, &after_in);
     ASSERT_TRUE(!after_f.stop_crowd, "the hutunkeitto applause is not cut off on the next tick");
     ASSERT_EQ(0, after_f.trigger_count, "nor played twice");
@@ -188,7 +194,9 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     int applause_rounds = 0;
     for (int tick = 1; tick <= 640; tick++) {
         SoundscapeInput ceremony_in = {
-            .in_match = false, .crowd_on_stage = true, .applause = crowd_applause_of_celebration(tick, 0.0f)
+            .crowd_on_stage = true,
+            .audience = TEST_AUDIENCE,
+            .applause = crowd_applause_of_celebration(tick, 0.0f),
         };
         SoundscapeFrame ceremony_f = soundscape_step(&ss, &ceremony_in);
         ASSERT_TRUE(!ceremony_f.stop_crowd, "the ceremony never stops its own applause");
@@ -226,6 +234,7 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
             .match = &won_match,
             .in_match = true,
             .crowd_on_stage = true,
+            .audience = TEST_AUDIENCE,
             .applause = ring_crowd.applause,
         };
         SoundscapeFrame ring_f = soundscape_step(&ss, &ring_in);
@@ -240,14 +249,13 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     ASSERT_EQ(2, ring_rounds, "two rounds in the ring's first 420 ticks");
     const CrowdMoodInput card_crowd_in = {.winner_bias = 1.0f, .celebration_ticks = 421};
     crowd_mood_after_tick(&ring_crowd, &card_crowd_in);
-    SoundscapeInput card_in = {.in_match = false, .crowd_on_stage = true, .applause = ring_crowd.applause};
+    SoundscapeInput card_in = {.crowd_on_stage = true, .audience = TEST_AUDIENCE, .applause = ring_crowd.applause};
     SoundscapeFrame card_f = soundscape_step(&ss, &card_in);
     ASSERT_TRUE(!card_f.stop_crowd, "the match's last card keeps the clapping");
     ASSERT_NOT_NULL(find_trigger(&card_f, SOUND_CLIP_APPLAUSE), "and its rounds go on under it");
     // A won final hands over to its ceremony on a tick the ceremony's clock has not yet run: still celebrating.
-    SoundscapeInput handover_in = {
-        .in_match = false, .crowd_on_stage = true, .applause = crowd_applause_of_celebration(0, 0.0f)
-    };
+    SoundscapeInput handover_in = card_in;
+    handover_in.applause = crowd_applause_of_celebration(0, 0.0f);
     SoundscapeFrame handover_f = soundscape_step(&ss, &handover_in);
     ASSERT_TRUE(!handover_f.stop_crowd, "the hand-over from the ring to the ceremony never cuts the clapping");
     ASSERT_EQ(0, handover_f.trigger_count, "nor starts a round before the ceremony's clock runs");
@@ -258,6 +266,7 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
         .match = &won_match,
         .in_match = true,
         .crowd_on_stage = true,
+        .audience = TEST_AUDIENCE,
         .applause = crowd_applause_of_celebration(211, 1.0f),
     };
     const SoundscapeFrame ring_again_f = soundscape_step(&ss, &ring_again_in);
@@ -277,7 +286,9 @@ static SoundscapeFrame crowd_and_sound_tick(
 {
     const CrowdMoodInput crowd_in = {.facts = facts, .announcement = said, .batting_team_slot = 0};
     crowd_mood_after_tick(crowd, &crowd_in);
-    const SoundscapeInput in = {.facts = facts, .match = match, .in_match = true, .applause = crowd->applause};
+    const SoundscapeInput in = {
+        .facts = facts, .match = match, .in_match = true, .audience = TEST_AUDIENCE, .applause = crowd->applause
+    };
     return soundscape_step(ss, &in);
 }
 
@@ -340,5 +351,55 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
     SoundscapeFrame leave_f = soundscape_step(&ss, &leave_in);
     ASSERT_TRUE(leave_f.stop_crowd, "leaving match stops ringing applause cleanly");
 
+    return TEST_PASSED;
+}
+
+static float applause_gain(SoundscapeInput input)
+{
+    SoundscapeState ss;
+    soundscape_init(&ss, 7u);
+    const SoundscapeFrame frame = soundscape_step(&ss, &input);
+    const SoundClipKind clip =
+        (input.applause.kind == APPLAUSE_CHEER) ? SOUND_CLIP_APPLAUSE : SOUND_CLIP_APPLAUSE_SHORT;
+    const SoundTrigger* trigger = find_trigger(&frame, clip);
+    return trigger != NULL ? trigger->gain : 0.0f;
+}
+
+int test_soundscape_applause_reflects_turnout(void)
+{
+    const float strength = 0.80f;
+    SoundscapeInput in = {
+        .in_match = true,
+        .audience = TEST_AUDIENCE,
+        .applause = {.kind = APPLAUSE_POLITE, .strength = strength, .side = -1.0f},
+    };
+    const float away_polite = applause_gain(in);
+    in.applause.side = 1.0f;
+    const float home_polite = applause_gain(in);
+    ASSERT_TRUE(home_polite > away_polite, "more clapping supporters make the same event louder");
+    ASSERT_TRUE(away_polite > strength * 0.70f, "a smaller away section still has a clear voice");
+
+    in.applause.side = 0.0f;
+    const float supporters_polite = applause_gain(in);
+    ASSERT_TRUE(
+        supporters_polite > home_polite && supporters_polite < strength, "neutrals sit out even a shared polite round"
+    );
+
+    in.applause.kind = APPLAUSE_CHEER;
+    ASSERT_FLOAT_EQ(strength, applause_gain(in), 0.0001f, "a whole-ground cheer keeps its base gain");
+    in.applause.side = -1.0f;
+    const float away_cheer = applause_gain(in);
+    in.applause.side = 1.0f;
+    const float home_cheer = applause_gain(in);
+    ASSERT_TRUE(away_cheer > away_polite && home_cheer > home_polite, "neutrals strengthen cheers for either side");
+    ASSERT_TRUE(home_cheer > away_cheer && home_cheer < strength, "only the groups that join count toward full volume");
+
+    in.in_match = false;
+    in.crowd_on_stage = true;
+    ASSERT_FLOAT_EQ(home_cheer, applause_gain(in), 0.0001f, "celebrations outside the match use the same mix");
+
+    in.audience = (CrowdAudience){.neutral = 100};
+    in.applause.kind = APPLAUSE_POLITE;
+    ASSERT_FLOAT_EQ(0.0f, applause_gain(in), 0.0001f, "no clapping spectators means no recording");
     return TEST_PASSED;
 }

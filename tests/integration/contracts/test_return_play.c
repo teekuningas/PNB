@@ -64,6 +64,7 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
     snapshot_pitch_start_state(walked);
 
     // Displace batter, runner, and two fielders mid-play; ball bounces foul behind home.
+    m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
     m->players[0].body.location = (Vector3D){-10.0f, BALL_HEIGHT_WITH_PLAYER, -11.0f};
     m->players[1].body.location = (Vector3D){4.0f, BALL_HEIGHT_WITH_PLAYER, -34.0f};
     m->players[14].body.location = (Vector3D){18.0f, BALL_HEIGHT_WITH_PLAYER, -26.0f};
@@ -79,6 +80,7 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
     simulate_frames(walked, 1);
     ASSERT_EQ(FOUL_STATE_DETECTED, (int)r->referee.foul_state, "foul detected");
     ASSERT_EQ(RETURN_FOUL, (int)m->return_play.kind, "foul return started on detection tick");
+    ASSERT(!player_holds_bat(m, 0), "the batter left his bat when he set off");
 
     // Fork identical worlds at the start of the return.
     clone_world(walked, skipped);
@@ -86,6 +88,7 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
     // Path A: walk the return to completion, checking monotonic progress (no ping-pong) during walking.
     int walk_ticks = 0;
     int saw_walking = 0;
+    int saw_batter_ready = 0;
     float prev_dist_batter = 1e9f;
     float prev_dist_fielder = 1e9f;
     for (int t = 0; t < 700 && r->referee.foul_state != FOUL_STATE_NONE; t++) {
@@ -98,6 +101,10 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
                 d0 <= prev_dist_batter + 1e-4f, "batter distance to ready spot decreases monotonically (no ping-pong)"
             );
             prev_dist_batter = d0;
+            if (m->return_play.arrived[0]) {
+                ASSERT(player_holds_bat(m, 0), "the batter takes his bat as soon as he reaches the ready spot");
+                saw_batter_ready = 1;
+            }
         }
         if (m->return_play.kind == RETURN_FOUL && m->return_play.walking && !m->return_play.has_waypoint[19]) {
             float d19 = vec3_distance_xz(&m->players[19].body.location, &m->return_play.target_location[19]);
@@ -109,6 +116,8 @@ int test_foul_return_walked_and_skipped_reach_identical_world(void)
     ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "return_play cleared after foul reset");
     ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "walked foul marks smooth return");
     ASSERT_EQ(1, saw_walking, "bodies walked back during foul return");
+    ASSERT_EQ(1, saw_batter_ready, "observed the batter ready before the return finished");
+    ASSERT(player_holds_bat(m, 0), "the batter still has the bat when play resumes");
     ASSERT(walk_ticks > 40, "foul return took real hold + walk ticks rather than instant teleport");
 
     // Kaari home_locations must be preserved verbatim (no musical chairs on fouls).
@@ -1022,6 +1031,13 @@ int test_contest_pair_and_break_exit_converge_poses_and_drop_equipment(void)
             }
         }
         ASSERT_EQ(1, dropped_at_bench, "fielder reaching dugout during break exit drops glove and carried ball");
+        while (!m->return_play.finished && m->return_play.phase_ticks < 1700) {
+            return_play_step(m, fp);
+        }
+        ASSERT(m->return_play.finished, "the break walk finishes");
+        for (int pid = 0; pid < TOTAL_PLAYERS; pid++) {
+            ASSERT(m->return_play.arrived[pid], "the break holds for the outfielders to reach their dugouts");
+        }
         cleanup_scenario(ctx);
     }
 
@@ -1029,13 +1045,15 @@ int test_contest_pair_and_break_exit_converge_poses_and_drop_equipment(void)
 }
 
 /**
- * CONTRACT: Every entry onto the field is a walk out of the dugouts. Walked to the end and skipped on its first
- * tick, the entrance reaches the byte-identical World, in normal play and in the contest; nobody pops on the
- * tick it ends; and the legal world the entry built is the one play begins with.
+ * CONTRACT: Every entry onto the field is a walk from the dugouts or hutunkeitto. Walked to the end and skipped on
+ * its first tick, the entrance reaches the byte-identical World, in normal play and in the contest; nobody pops on
+ * the tick it ends; and the legal world the entry built is the one play begins with.
  */
 int test_entrance_walked_and_skipped_reach_identical_world(void)
 {
-    for (int contest = 0; contest < 2; contest++) {
+    for (int variant = 0; variant < 6; variant++) {
+        const int contest = variant % 2;
+        const EntranceFormation formation = variant < 2 ? ENTRANCE_DUGOUTS : ENTRANCE_TOSS;
         ScenarioContext* walked = create_scenario();
         ScenarioContext* skipped = create_scenario();
         MatchSession* m = walked->state->match;
@@ -1054,19 +1072,64 @@ int test_entrance_walked_and_skipped_reach_identical_world(void)
             r->homerun_contest.pair_index = 0;
         }
 
-        engine_enter_field(m, r, field, walked->state->match_rosters);
+        const int captain_slots[2] = {2, 4};
+        if (formation == ENTRANCE_TOSS) {
+            r->scoreboard.plays_first = (variant - 2) / 2;
+            for (int side = 0; side < 2; side++) {
+                r->scoreboard.teams[side].batter_order[captain_slots[side]] = 0;
+                r->scoreboard.teams[side].batter_order[0] = captain_slots[side];
+                if (contest) {
+                    for (int role = 0; role < 2; role++) {
+                        for (int pair = 0; pair < 3; pair++) {
+                            int* slot = &r->scoreboard.teams[side].batter_runner_indices[role][pair];
+                            if (*slot == captain_slots[side])
+                                *slot = 0;
+                            else if (*slot == 0)
+                                *slot = captain_slots[side];
+                        }
+                    }
+                }
+            }
+        }
+        engine_enter_field(m, r, field, walked->state->match_rosters, formation);
         ASSERT_EQ(RETURN_ENTRANCE, (int)m->return_play.kind, "entering the field begins the walk-out");
+        const int fielding_captain = team_player_id(1 - m->batting_team, captain_slots[1 - m->batting_team]);
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
-            const Vector3D spot = reset_dugout_spot(field, i);
-            ASSERT(vec3_distance_xz(&spot, &m->players[i].body.location) < 1e-4f, "everyone sets off from his dugout");
+            const int side = player_team(i);
+            const bool at_toss = formation == ENTRANCE_TOSS && player_slot(i) == captain_slots[side];
+            const FieldFigure toss = field_toss_captain(side);
+            const Vector3D spot = at_toss ? toss.position : reset_dugout_spot(field, i);
+            ASSERT(vec3_distance_xz(&spot, &m->players[i].body.location) < 1e-4f, "players start at their own spots");
+            if (at_toss) {
+                ASSERT(!player_wears_glove(m, i) && !player_holds_bat(m, i), "the two captains start bare-handed");
+                ASSERT(
+                    vec3_distance_xz(&toss.facing, &m->players[i].body.orientation) < 1e-4f,
+                    "the captain still faces the toss"
+                );
+            }
+            const ReturnBenchStage expected =
+                at_toss && i == fielding_captain ? RETURN_BENCH_PENDING : RETURN_BENCH_NONE;
+            ASSERT_EQ((int)expected, (int)m->return_play.bench_stage[i], "only the fielding captain fetches gear");
         }
         const GameRulesState legal_at_entry = *r;
         clone_world(walked, skipped);
 
         Vector3D before_reset[TOTAL_PLAYERS];
         int ticks = 0;
+        bool exchanged = false;
         while (m->return_play.kind == RETURN_ENTRANCE && ticks < 2000) {
             ASSERT(!m->ball.visible && !m->ball.moving, "the pallopoika holds the fresh ball out of sight meanwhile");
+            if (formation == ENTRANCE_TOSS && m->return_play.bench_stage[fielding_captain] == RETURN_BENCH_DONE &&
+                !exchanged) {
+                const Vector3D stall = reset_dugout_spot(field, fielding_captain);
+                ASSERT(
+                    vec3_distance_xz(&stall, &m->players[fielding_captain].body.location) < 1e-4f,
+                    "the captain picks his glove up at his own dugout"
+                );
+                exchanged = true;
+            }
+            if (formation == ENTRANCE_TOSS)
+                ASSERT(player_wears_glove(m, fielding_captain) == exchanged, "the glove follows the dugout exchange");
             for (int i = 0; i < TOTAL_PLAYERS; i++) {
                 before_reset[i] = m->players[i].body.location;
             }
@@ -1075,6 +1138,7 @@ int test_entrance_walked_and_skipped_reach_identical_world(void)
         }
         ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "the walk-out ends");
         ASSERT(ticks < 1700, "the teams arrive before the deadline");
+        ASSERT(formation == ENTRANCE_DUGOUTS || exchanged, "the fielding captain actually visits his dugout");
         ASSERT_EQ(1, (int)walked->state->tick_facts.world_reset, "the half-inning is built again as they arrive");
         ASSERT_EQ(1, (int)walked->state->tick_facts.return_completed_smoothly, "a walked entrance is seamless");
         ASSERT(m->ball.visible && m->ball.moving, "and his toss is in the air as play begins");

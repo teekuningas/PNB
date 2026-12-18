@@ -222,6 +222,7 @@ static void start_match(MenuData* menuData, StateInfo* stateInfo, MenuInfo* menu
 {
     menuData->setup.launch_type = match_flow_spec(menuData->flow)->launch;
     launch_game_from_menu(stateInfo, &menuData->setup, rng_seed);
+    if (menuData->stage == MENU_STAGE_HUTUNKEITTO) stateInfo->entrance = ENTRANCE_TOSS;
     menuInfo->mode = MENU_ENTRY_NORMAL;
 }
 
@@ -562,9 +563,8 @@ void draw_main_menu(
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
-        draw_period_summary_menu(
-            &menuData->period_summary, team_data, num_teams, stadium, backdrop_seconds, pointer, rs, rm
-        );
+        begin_2d_render(rs);
+        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, STR_CONTINUE, pointer);
         break;
     case MENU_STAGE_GAME_OVER:
         draw_game_over_menu(conclusion, team_data, num_teams, pointer, rs);

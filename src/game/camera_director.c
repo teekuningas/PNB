@@ -6,11 +6,11 @@
 // The glide from a reel down into the camera that follows the ball.
 #define GLIDE_TICKS 150
 
-static const CameraReel* reel_of_return(ReturnKind kind)
+static const CameraReel* reel_of_return(const ReturnPlayState* rp)
 {
-    switch (kind) {
+    switch (rp->kind) {
     case RETURN_ENTRANCE:
-        return &CAMERA_REEL_WALK_OUT;
+        return (rp->entrance == ENTRANCE_TOSS) ? &CAMERA_REEL_WALK_OUT_FROM_TOSS : &CAMERA_REEL_WALK_OUT;
     case RETURN_SIDE_CHANGE:
         return &CAMERA_REEL_SIDE_CHANGE;
     case RETURN_BREAK_EXIT:
@@ -33,7 +33,7 @@ static void follow_the_ball(CameraDirector* director)
 // The reel of the dead ball under way, on the World's clock of it, once the reel has opened.
 static void frame_the_world(CameraDirector* director, const MatchSession* match)
 {
-    const CameraReel* reel = reel_of_return(match->return_play.kind);
+    const CameraReel* reel = reel_of_return(&match->return_play);
     const int ticks =
         (reel != NULL) ? match->return_play.phase_ticks - (int)(reel->opens_after / TICK_SECONDS + 0.5f) : -1;
     if (ticks < 0) {
@@ -88,6 +88,13 @@ void camera_director_after_match(CameraDirector* director)
         return;
     }
     director->ticks++;
+}
+
+void camera_director_hold_dugouts(CameraDirector* director)
+{
+    if (director->reel != &CAMERA_REEL_INTO_THE_DUGOUTS) {
+        *director = (CameraDirector){.reel = &CAMERA_REEL_INTO_THE_DUGOUTS, .ticks = 0, .glide_ticks = -1};
+    }
 }
 
 static Vector3D between(Vector3D a, Vector3D b, float w)

@@ -54,6 +54,16 @@ bool crowd_applause_begins(const CrowdApplause* applause)
     return applause != NULL && applause->kind != APPLAUSE_NONE && applause->ticks == 0;
 }
 
+CrowdParticipation crowd_applause_participation(const CrowdApplause* applause)
+{
+    if (applause == NULL || applause->kind == APPLAUSE_NONE) return (CrowdParticipation){0};
+    return (CrowdParticipation){
+        .home = applause->side >= 0.0f,
+        .away = applause->side <= 0.0f,
+        .neutral = applause->kind == APPLAUSE_CHEER,
+    };
+}
+
 static void begin_round(CrowdApplause* applause, ApplauseKind kind, float strength, float side)
 {
     const float carried = crowd_applause_envelope(applause, 0.0f);
@@ -78,7 +88,7 @@ CrowdApplause crowd_applause_of_celebration(int celebration_ticks, float side)
 void crowd_mood_init(CrowdMood* mood)
 {
     if (mood == NULL) return;
-    *mood = (CrowdMood){.taputus_side = 1.0f};
+    *mood = (CrowdMood){0};
 }
 
 // A round about to begin: its kind, how strongly, and whose supporters are glad.
@@ -125,7 +135,7 @@ static void applause_after_tick(CrowdApplause* applause, const CrowdMoodInput* i
     if (announced.kind != APPLAUSE_NONE) {
         begin_round(applause, announced.kind, announced.strength, announced.side);
     } else if (in->hutunkeitto_winner_side != 0.0f) {
-        // The stands greet the captain who won the hutunkeitto, his side's supporters first.
+        // The winning captain's supporters greet him.
         begin_round(applause, APPLAUSE_POLITE, 0.50f, (in->hutunkeitto_winner_side > 0.0f) ? 1.0f : -1.0f);
     } else if (celebration_round_due) {
         begin_round(applause, APPLAUSE_CHEER, 0.86f, clampf(in->winner_bias, -1.0f, 1.0f));
@@ -146,15 +156,6 @@ void crowd_mood_after_tick(CrowdMood* mood, const CrowdMoodInput* input)
 
     mood->clock_seconds += TICK_DT_SECONDS;
     applause_after_tick(&mood->applause, in, batting_sign);
-
-    // Classic Finnish pesäpallo taputus: the batting side's supporters clap steadily while a runner threatens from
-    // third, and the whole stand joins in during §40 ajolähtö or a decisive moment.
-    float taputus_goal = 0.0f;
-    if (in->scoring_threat) {
-        taputus_goal = (in->ajolahto || in->decisive_moment) ? 1.0f : 0.58f;
-        mood->taputus_side = batting_sign;
-    }
-    mood->taputus += (taputus_goal - mood->taputus) * 0.08f;
 
     // The sacred pre-pitch hush during the lukkari's windup and the pitch's flight; contact snaps it open.
     const float hush_goal = (in->pitch_hush && !(in->facts != NULL && in->facts->bat_met_ball)) ? 1.0f : 0.0f;

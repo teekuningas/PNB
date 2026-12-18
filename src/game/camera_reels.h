@@ -31,11 +31,11 @@ typedef struct {
 // The match's dead balls: the teams walking out, the sides changing, the teams walking into their dugouts at a break,
 // and the winners' ring.
 extern const CameraReel CAMERA_REEL_WALK_OUT;
+extern const CameraReel CAMERA_REEL_WALK_OUT_FROM_TOSS;
 extern const CameraReel CAMERA_REEL_SIDE_CHANGE;
 extern const CameraReel CAMERA_REEL_INTO_THE_DUGOUTS;
 extern const CameraReel CAMERA_REEL_VOITTORINKI;
 // The screens that stand in the ground: the period card, the hutunkeitto and the champions' ceremony.
-extern const CameraReel CAMERA_REEL_PERIOD_CARD;
 extern const CameraReel CAMERA_REEL_HUTUNKEITTO;
 extern const CameraReel CAMERA_REEL_CEREMONY;
 

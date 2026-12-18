@@ -89,11 +89,11 @@ static int hub_enum_to_visible_tab(int has_regular, SeasonHubTab tab)
     return 2;
 }
 
-const char* season_playoff_step_name(int step)
+const char* season_playoff_step_name(int step, int has_bronze)
 {
     if (step == 0) return i18n_get(STR_SEASON_PHASE_QF);
     if (step == 1) return i18n_get(STR_SEASON_PHASE_SF);
-    return i18n_get(STR_SEASON_PHASE_FINALS_DAY);
+    return i18n_get(has_bronze ? STR_SEASON_PHASE_FINALS_DAY : STR_SEASON_PHASE_FINAL);
 }
 
 static UiRect hub_body_viewport(void)
@@ -347,8 +347,8 @@ static void draw_hub_schedule(const SeasonHubState* state, const Season* season,
     if (!season->config.has_regular_season || season->num_regular_rounds <= 0) {
         // Playoffs-only schedule: list today's active series cleanly.
         draw_text_2d(
-            season_playoff_step_name(season->playoff_round_step), c.x + c.w * 0.5f, c.y + 30.0f, 38.0f,
-            TEXT_ALIGN_CENTER
+            season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active),
+            c.x + c.w * 0.5f, c.y + 30.0f, 38.0f, TEXT_ALIGN_CENTER
         );
         SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
         int count = season_get_todays_matches(season, slots, SEASON_MAX_DAY_MATCHES);
@@ -760,10 +760,10 @@ void draw_season_hub(
             );
         } else {
             const char* stage_lbl =
-                (user_slot.index == SEASON_SERIES_BRONZE)
-                    ? i18n_get(STR_SEASON_PHASE_BRONZE)
-                    : ((user_slot.index == SEASON_SERIES_FINAL) ? i18n_get(STR_SEASON_PHASE_FINAL)
-                                                                : season_playoff_step_name(season->playoff_round_step));
+                (user_slot.index == SEASON_SERIES_BRONZE) ? i18n_get(STR_SEASON_PHASE_BRONZE)
+                : (user_slot.index == SEASON_SERIES_FINAL)
+                    ? i18n_get(STR_SEASON_PHASE_FINAL)
+                    : season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active);
             snprintf(meta, sizeof(meta), "%s  ·  %d - %d", stage_lbl, user_slot.wins_a, user_slot.wins_b);
         }
         draw_text_2d(meta, dock.x + 32.0f, dock.y + 18.0f, 24.0f, TEXT_ALIGN_LEFT);

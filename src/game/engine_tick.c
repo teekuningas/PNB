@@ -33,14 +33,15 @@ static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
 }
 
 void engine_enter_field(
-    MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data
+    MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data,
+    EntranceFormation formation
 )
 {
     reset_for_new_half_inning(match, field_positions, team_data, rules);
     referee_reset_for_new_inning(&rules->referee, &rules->half_inning, &rules->between_pitch);
     initialize_referee(match, &rules->scoreboard, &rules->referee);
     game_record_open_phase(&rules->record, &rules->scoreboard);
-    return_play_begin_entrance(match, field_positions, rules);
+    return_play_begin_entrance(match, field_positions, rules, formation);
 }
 
 void engine_tick(

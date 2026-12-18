@@ -80,7 +80,9 @@ SimGame* sim_create(const GameSetup* setup, unsigned int seed)
     }
 
     // Enter the field as the screen does on SCREEN_GAME (initialize_game_from_menu set change_screen=1).
-    engine_enter_field(g->state->match, g->state->rules, g->state->field_positions, g->state->match_rosters);
+    engine_enter_field(
+        g->state->match, g->state->rules, g->state->field_positions, g->state->match_rosters, ENTRANCE_DUGOUTS
+    );
 
     g->state->change_screen = 0; // consumed
     g->state->updated = 1;
@@ -234,7 +236,7 @@ void sim_apply_period_transition(
         rules->homerun_contest.pair_index = 0;
     }
 
-    engine_enter_field(match, rules, field_positions, team_data);
+    engine_enter_field(match, rules, field_positions, team_data, ENTRANCE_DUGOUTS);
 }
 
 int sim_advance_period(SimGame* g)

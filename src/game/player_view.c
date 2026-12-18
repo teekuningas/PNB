@@ -22,7 +22,8 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
         animation->ticks_per_frame = 1;
         break;
     case PLAYER_ACTIVITY_WALKING_TO_TARGET:
-        if (!walks(animation->model)) *animation = (PlayerAnimation){.frame_count = 16, .ticks_per_frame = 3};
+        if (!walks(animation->model))
+            *animation = (PlayerAnimation){.frame_count = 16, .ticks_per_frame = PLAYER_WALK_TICKS_PER_FRAME};
         break;
     case PLAYER_ACTIVITY_RUNNING_ROUTE:
     case PLAYER_ACTIVITY_CONTROLLED_RUNNING:

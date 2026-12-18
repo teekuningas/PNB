@@ -34,6 +34,7 @@ static void scan_season_save_slots(SeasonSlotsState* state)
         info->current_round = s->current_round;
         info->num_regular_rounds = s->num_regular_rounds;
         info->playoff_step = s->playoff_round_step;
+        info->has_bronze = s->series[SEASON_SERIES_BRONZE].active;
         if (s->user_club >= 0 && s->user_club < s->num_clubs) {
             snprintf(info->user_club_name, sizeof(info->user_club_name), "%s", s->clubs[s->user_club].name);
             info->user_club_kit = s->clubs[s->user_club].kit;
@@ -165,7 +166,7 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
             } else {
                 snprintf(
                     detail, sizeof(detail), i18n_get(STR_SEASON_SLOT_PO_FMT),
-                    season_playoff_step_name(info->playoff_step)
+                    season_playoff_step_name(info->playoff_step, info->has_bronze)
                 );
             }
             print_text_2d_rgba(

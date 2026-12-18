@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
   PNB team rosters (12 teams x 12 players: slots 1-9 default batting order, 10-12 jokers).
-  Surnames echo club and municipal heritage, not individual players. The stock roster
-  rule is at least two players with distinct first names in the same club's senior men's
-  records. Attributes speed and power range from 1 to 5.
+  The characters in the game are never based on specific real players, though their names may echo local pesäpallo legends.
+  The stock roster rule is at least two players with distinct first names in the same
+  club's senior men's records. Attributes speed and power range from 1 to 5.
   <kit> and <alternate_kit> define each club's two uniform palettes; desktop players may
   customize or override clubs via ~/.pnb/teams/ (teams.xml or drop-in *.xml files).
 -->

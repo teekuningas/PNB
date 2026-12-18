@@ -125,9 +125,22 @@ int stadium_init(Stadium* stadium, const FieldPositions* field, ResourceManager*
     stadium->plate_mesh = resource_manager_get_model(rm, "data/models/plate.obj");
     stadium->plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.5f, PLATE_WIDTH / 2.0f);
 
-    // Build single static VBO for all ~240 GPU-animated spectators.
+    // Build a single static VBO for the GPU-animated spectators.
     StadiumSeat seats[STADIUM_MAX_SEATS];
     int seat_count = stadium_layout_generate_seats(seats, STADIUM_MAX_SEATS);
+    for (int i = 0; i < seat_count; i++) {
+        switch (seats[i].allegiance) {
+        case STADIUM_ALLEGIANCE_HOME:
+            stadium->audience.home++;
+            break;
+        case STADIUM_ALLEGIANCE_AWAY:
+            stadium->audience.away++;
+            break;
+        case STADIUM_ALLEGIANCE_NEUTRAL:
+            stadium->audience.neutral++;
+            break;
+        }
+    }
     RenderCrowdVertex* crowd_verts = NULL;
     int crowd_vert_count = 0;
     if (stadium_build_crowd_vertices(seats, seat_count, &crowd_verts, &crowd_vert_count) == 0 && crowd_verts != NULL) {
@@ -168,17 +181,17 @@ void stadium_draw(Stadium* stadium, const StadiumDrawParams* params)
     // 6. Local ballpark planar shadows (boards, scoreboard, flagpole) projected along SceneLight.
     render_draw_mesh(stadium->shadow_mesh, RENDER_INVALID_TEXTURE, id, RENDER_SHADING_SHADOW);
 
-    // 7. Single-draw-call GPU-animated crowd: it watches, claps the round of applause it is in, and claps the taputus.
+    // 7. Single-draw-call GPU-animated crowd: watching or clapping the current round of applause.
     RenderCrowdParams cp;
     const CrowdApplause* applause = &params->mood.applause;
+    const CrowdParticipation joins = crowd_applause_participation(applause);
     cp.time_seconds = params->mood.clock_seconds;
     cp.liveliness = 1.0f - 0.55f * params->mood.hush;
-    cp.taputus = params->mood.taputus * (1.0f - 0.85f * params->mood.hush);
-    cp.taputus_side = params->mood.taputus_side;
     cp.applause_level = (float)applause->kind;
     cp.applause_envelope = crowd_applause_envelope(applause, 0.0f);
-    cp.applause_side = applause->side;
-    cp.applause_strength = applause->strength;
+    cp.applause_groups[0] = joins.home;
+    cp.applause_groups[1] = joins.away;
+    cp.applause_groups[2] = joins.neutral;
     cp.home_primary[0] = (float)params->scoreboard.team_primary[0].r / 255.0f;
     cp.home_primary[1] = (float)params->scoreboard.team_primary[0].g / 255.0f;
     cp.home_primary[2] = (float)params->scoreboard.team_primary[0].b / 255.0f;

@@ -1576,7 +1576,7 @@ int stadium_build_crowd_vertices(
                 0.5f, alleg, cap_role
             );
         }
-        // Rounded left arm (part = 1.0) and right arm (part = 2.0) — clap during taputus & shoot up on runs!
+        // Rounded left arm (part = 1.0) and right arm (part = 2.0), raised during applause.
         cb_cylinder(
             &cb, s->position, c, sn, -0.49f, 0.56f * hv, 1.14f * hv, 0.0f, 0.11f, 0.11f, 0.12f, 0.12f, 5, casual_col,
             s->seed, 1.0f, alleg, shirt_role, 1

@@ -86,6 +86,14 @@ static const CameraReelShot WALK_OUT[] = {
 };
 const CameraReel CAMERA_REEL_WALK_OUT = REEL(WALK_OUT, false, 0.0f);
 
+static const CameraReelShot WALK_OUT_FROM_TOSS[] = {
+    {&BEHIND_THE_BAT, 2.0f},
+    {&STAND_AND_DUGOUTS, 3.5f},
+    {&FROM_THE_FAR_END, 5.5f},
+    {&POSTCARD, 6.6f},
+};
+const CameraReel CAMERA_REEL_WALK_OUT_FROM_TOSS = REEL(WALK_OUT_FROM_TOSS, false, 0.0f);
+
 // The sides change (at least 21 s): the crossing, the far end, then the postcard until the next half-inning begins.
 static const CameraReelShot SIDE_CHANGE[] = {
     {&SIDELINE, 7.0f},
@@ -105,14 +113,6 @@ static const CameraReelShot VOITTORINKI[] = {
     {&RING_WIDE, 6.0f},
 };
 const CameraReel CAMERA_REEL_VOITTORINKI = REEL(VOITTORINKI, true, AFTER_THE_PLAY);
-
-// The ground resting between periods.
-static const CameraReelShot PERIOD_CARD[] = {
-    {&POSTCARD, 9.0f},
-    {&FROM_THE_FAR_END, 9.0f},
-    {&SIDELINE, 9.0f},
-};
-const CameraReel CAMERA_REEL_PERIOD_CARD = REEL(PERIOD_CARD, true, 0.0f);
 
 static const CameraReelShot HUTUNKEITTO[] = {
     {&BEHIND_THE_BAT, 1.0f},

@@ -1,6 +1,8 @@
 #ifndef PLAYER_VIEW_H
 #define PLAYER_VIEW_H
 
+#define PLAYER_WALK_TICKS_PER_FRAME 3
+
 #include "tick_outputs.h"
 #include "world.h"
 

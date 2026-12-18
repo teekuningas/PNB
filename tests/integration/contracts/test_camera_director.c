@@ -40,6 +40,14 @@ int test_camera_director_never_cuts_during_live_play_or_fouls(void)
     CameraDirector dir;
     camera_director_enter_match(&dir, &match);
     ASSERT(dir.reel == &CAMERA_REEL_WALK_OUT, "entering the field opens on the walk-out's reel");
+    match.return_play.entrance = ENTRANCE_TOSS;
+    camera_director_enter_match(&dir, &match);
+    ASSERT(
+        poses_equal(camera_director_pose_at(&dir, &play, 0.0), camera_reel_pose(&CAMERA_REEL_HUTUNKEITTO, 0.0f)),
+        "the toss entrance starts on the same shot the menu left"
+    );
+    match.return_play.entrance = ENTRANCE_DUGOUTS;
+    camera_director_enter_match(&dir, &match);
 
     // The walk-out is its reel, on the World's own clock of the walk.
     for (int i = 0; i < 300; i++) {

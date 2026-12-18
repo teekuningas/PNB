@@ -20,8 +20,11 @@ RenderTexture player_renderer_get_team_texture(
 // Return the cached striped referee kit texture synthesized on the standard player UV atlas.
 RenderTexture player_renderer_get_referee_texture(void);
 
-// Draw one standing bare-handed figure (a captain, a referee, a runner-up) at (x, z) with its planar shadow.
+// Draw a bare-handed or gloved standing figure at (x, z) with its planar shadow.
 void player_renderer_draw_standing(RenderTexture tex, BodyDress dress, float x, float z, float face_x, float face_z);
+
+// Draw a resting player in the same dugout spot the team walks to.
+void player_renderer_draw_in_dugout(RenderTexture tex, BodyDress dress, int side, int slot);
 
 // Draw one figure celebrating, the `who`-th of TOTAL_PLAYERS, on the celebration's clock, as a winner in
 // his ring does (body_celebration_moment), at (x, z) with its planar shadow.
@@ -33,7 +36,7 @@ void player_renderer_draw_celebrating(
 // halo.
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const BodyView* bodies, Vector3D referee_watches, double alpha
+    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts
 );
 
 void clean_player_renderer(void);

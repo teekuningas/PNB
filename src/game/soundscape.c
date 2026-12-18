@@ -41,13 +41,21 @@ void soundscape_reset_match(SoundscapeState* state)
     soundscape_init(state, state->rng_seed);
 }
 
-// The crowd's round of applause, on the tick it begins: its own recording, as loud as the round is strong. The crowd
-// decides the round (crowd.c) and claps it for as long as this recording lasts, so what is seen and heard is one.
-static void play_applause(SoundscapeFrame* frame, SoundscapeState* state, const CrowdApplause* applause)
+static void play_applause(SoundscapeFrame* frame, SoundscapeState* state, const SoundscapeInput* input)
 {
+    const CrowdApplause* applause = &input->applause;
     if (!crowd_applause_begins(applause)) return;
+    const CrowdParticipation joins = crowd_applause_participation(applause);
+    const CrowdAudience audience = input->audience;
+    const int clappers =
+        (joins.home ? audience.home : 0) + (joins.away ? audience.away : 0) + (joins.neutral ? audience.neutral : 0);
+    if (clappers == 0) return;
+
+    // Keep a small section audible and leave a whole-ground cheer at the round's original gain.
+    const float turnout = (float)clappers / (float)(audience.home + audience.away + audience.neutral);
+    const float turnout_gain = 0.65f + 0.35f * turnout;
     const SoundClipKind clip = (applause->kind == APPLAUSE_CHEER) ? SOUND_CLIP_APPLAUSE : SOUND_CLIP_APPLAUSE_SHORT;
-    push_trigger(frame, clip, applause->strength, jitter_pitch(state, 0.03f));
+    push_trigger(frame, clip, applause->strength * turnout_gain, jitter_pitch(state, 0.03f));
     state->crowd_ringing = true;
 }
 
@@ -101,7 +109,7 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
             push_trigger(&frame, SOUND_CLIP_HUTUNKEITTO_CLACK, 0.45f, jitter_pitch(state, 0.05f));
         }
         if (crowd_on_stage) {
-            play_applause(&frame, state, &input->applause);
+            play_applause(&frame, state, input);
         }
         return frame;
     }
@@ -145,7 +153,7 @@ SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* i
 
     // 3. The crowd's applause: real recordings, a cheer for runs and the match's end, a polite round for outs, a
     //    wound, a side retired and a runner safe on a base.
-    play_applause(&frame, state, &input->applause);
+    play_applause(&frame, state, input);
 
     return frame;
 }

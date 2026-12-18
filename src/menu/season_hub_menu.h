@@ -22,8 +22,8 @@ update_season_hub(SeasonHubState* state, const Season* season, const KeyStates* 
 SeasonHubItem season_hub_chosen(const SeasonHubState* state);
 // After a simulated day: the schedule shows the new round, or the playoffs once they begin.
 void season_hub_show_day(SeasonHubState* state, const Season* season);
-// "Quarterfinals", "Semifinals", "Finals day".
-const char* season_playoff_step_name(int step);
+// Quarterfinals, Semifinals, or Final (with Bronze when that series exists).
+const char* season_playoff_step_name(int step, int has_bronze);
 void draw_season_hub(
     const SeasonHubState* state, const Season* season, const PointerState* pointer, const RenderState* rs
 );

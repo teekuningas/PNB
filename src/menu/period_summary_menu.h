@@ -5,20 +5,20 @@
 #include "pointer_state.h"
 #include "rules_state.h"
 #include "team_data.h"
-#include "render.h"
-#include "resource_manager.h"
-#include "stadium.h"
+#include "i18n.h"
 #include "menu_types.h"
 
 // The summary shown before `flow`'s line-ups: the score so far, from the scoreboard.
 void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const GameRulesState* rules);
+bool period_summary_during_break(PeriodSummaryState* state, const GameRulesState* rules);
 
 // Any human pad, or the pointer, continues to the line-ups.
 ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer);
+UiRect period_summary_action_rect(void);
 
 void draw_period_summary_menu(
-    const PeriodSummaryState* state, const TeamData* teamData, int num_teams, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const PeriodSummaryState* state, const TeamData* team_data, int num_teams, StringId action,
+    const PointerState* pointer
 );
 
 #endif /* PERIOD_SUMMARY_MENU_H */

@@ -24,6 +24,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_soundscape_whistles_one_section_48_signal_a_tick);
     RUN_TEST(test_soundscape_play_effects_whistles_and_pause_muting);
     RUN_TEST(test_soundscape_crowd_applause_tiers_and_calm_stillness);
+    RUN_TEST(test_soundscape_applause_reflects_turnout);
     RUN_TEST(test_player_view_preserves_phase_and_restart_boundaries);
     RUN_TEST(test_player_view_a_stride_keeps_its_step);
     RUN_TEST(test_player_view_clocks_every_clip_for_as_long_as_it_lasts);

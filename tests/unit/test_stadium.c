@@ -129,6 +129,9 @@ int test_stadium_seats_surround_the_sand(void)
     int count = stadium_layout_generate_seats(seats, STADIUM_MAX_SEATS);
     ASSERT_TRUE(count >= 180 && count <= STADIUM_MAX_SEATS, "stadium seats around two hundred spectators");
 
+    enum { HOME_WING, AWAY_WING, MIDDLE, SECTION_COUNT };
+    int total[SECTION_COUNT] = {0};
+    int supporters[SECTION_COUNT] = {0};
     for (int i = 0; i < count; i++) {
         const StadiumSeat* s = &seats[i];
         int inside_sand =
@@ -138,7 +141,21 @@ int test_stadium_seats_surround_the_sand(void)
         ASSERT_TRUE(s->position.y > 1.0f, "every spectator sits elevated on a stand tier");
         ASSERT_TRUE(s->seed >= 0.0f && s->seed <= 1.0f, "seat seed in [0, 1]");
         ASSERT_TRUE(s->shirt_role >= 0 && s->shirt_role <= 4, "valid shirt color role");
+
+        int section = MIDDLE;
+        if (fabsf(s->yaw_rad + 0.5f * STADIUM_PI) < 0.1f) section = HOME_WING;
+        if (fabsf(s->yaw_rad - 0.5f * STADIUM_PI) < 0.1f) section = AWAY_WING;
+        total[section]++;
+        if (s->allegiance != STADIUM_ALLEGIANCE_NEUTRAL) {
+            const StadiumAllegiance side = (section == AWAY_WING) ? STADIUM_ALLEGIANCE_AWAY : STADIUM_ALLEGIANCE_HOME;
+            ASSERT_EQ(side, s->allegiance, "each section mixes neutrals with supporters of the intended side");
+            supporters[section]++;
+        }
     }
+    ASSERT_TRUE(total[HOME_WING] > 0 && total[AWAY_WING] > 0 && total[MIDDLE] > 0, "all three sections are seated");
+    ASSERT_FLOAT_EQ(0.75f * total[HOME_WING], supporters[HOME_WING], 0.51f, "three quarters home in their wing");
+    ASSERT_FLOAT_EQ(0.75f * total[AWAY_WING], supporters[AWAY_WING], 0.51f, "three quarters away in their wing");
+    ASSERT_FLOAT_EQ(0.50f * total[MIDDLE], supporters[MIDDLE], 0.51f, "half home in the middle");
 
     return TEST_PASSED;
 }

@@ -38,6 +38,7 @@ typedef struct {
     RenderMesh flag_mesh;
     RenderMesh trophy_mesh;
     RenderCrowdMesh crowd_mesh;
+    CrowdAudience audience;
 
     Mat4 plate_transform;
     StadiumScoreboardData last_scoreboard;

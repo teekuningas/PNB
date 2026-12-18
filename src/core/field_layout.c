@@ -356,6 +356,17 @@ Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* 
 
 #define DUGOUT_ROW_LENGTH 6
 
+FieldFigure field_toss_captain(int side)
+{
+    const float sign = (side == 0) ? -1.0f : 1.0f;
+    return (FieldFigure){{sign * 2.55f, BALL_HEIGHT_WITH_PLAYER, -3.20f}, {-sign * 0.85f, 0.0f, 0.52f}};
+}
+
+FieldFigure field_toss_referee(void)
+{
+    return (FieldFigure){{0.0f, BALL_HEIGHT_WITH_PLAYER, -4.60f}, {0.0f, 0.0f, 1.0f}};
+}
+
 Vector3D field_dugout_offset(int slot)
 {
     const int row = slot / DUGOUT_ROW_LENGTH;

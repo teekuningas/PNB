@@ -193,13 +193,10 @@ typedef struct {
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
 typedef struct {
     MatchFlow flow; // what comes next: the second period, the super inning, or a home-run contest round
-    int period; // Next period about to begin (1, 2, 4, 6, ...)
+    int last_period; // The period the teams have just played
     int standalone_contest; // 1 when match started directly as a standalone home-run contest
     int team_ids[2]; // Roster indices into StateInfo.match_rosters (value - 1)
-    int period0_runs[2];
-    int period1_runs[2];
-    int period2_runs[2];
-    int period3_runs[2];
+    int phase_runs[4][2];
 } PeriodSummaryState;
 
 // A team's home-run contest line-up: who bats and who runs in each pair.
@@ -238,6 +235,7 @@ typedef struct {
     int current_round;
     int num_regular_rounds;
     int playoff_step;
+    int has_bronze;
     char user_club_name[40];
     TeamKit user_club_kit;
     char champion_name[40];

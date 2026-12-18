@@ -57,6 +57,7 @@ typedef struct {
     bool hutunkeitto_step; // captain hand climbed one step in hutunkeitto
     bool crowd_on_stage; // the stands are on the screen beyond live play and clap on: the hutunkeitto, a won match's
                          // ring and last card, or the champions' ceremony
+    CrowdAudience audience; // occupied seats, shared with the stadium scene
     CrowdApplause applause; // the crowd's round of applause: its recording plays on the tick the round begins
 } SoundscapeInput;
 

@@ -150,9 +150,8 @@ int test_player_has_reached_final_resolution(void);
 int test_advance_pitch_rights_round_trip(void);
 int test_pitch_rights_after_foul_reset(void);
 
-// Rules: match situation predicates (rules_pure/rules_situation.c — §40 ajolähtö, decisive moments, pitch hush)
-int test_rules_situation_ajolahto_and_scoring_threat(void);
-int test_rules_situation_decisive_moment_and_pitch_hush(void);
+// Rules: the quiet live-play beat during a pitch.
+int test_rules_situation_pitch_hush(void);
 
 // RNG stream splitting (core/rng.c)
 int test_rng_split_parent_and_child_do_not_share_a_sequence(void);
@@ -223,12 +222,12 @@ int test_ui_button_scroll_list_and_tab_strip(void);
 int test_ui_nav_and_spatial_focus(void);
 int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void);
 
-// The crowd's rounds of applause, its taputus and its hush (stadium/crowd.c).
+// The crowd's rounds of applause and its hush (stadium/crowd.c).
 int test_crowd_claps_a_round_for_each_ruling(void);
 int test_crowd_never_stutters_into_a_second_round(void);
 int test_crowd_applause_swells_and_fades_with_its_recording(void);
 int test_crowd_celebrates_a_won_match_round_after_round(void);
-int test_crowd_claps_the_taputus_and_hushes_for_a_pitch(void);
+int test_crowd_hushes_for_a_pitch(void);
 
 // The ball's marks: a trail by the flight's kind, sand only on the field, a soft shadow only under a high batted ball.
 int test_ball_view_marks_a_flight_by_its_kind(void);

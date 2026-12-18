@@ -2,6 +2,7 @@
 #include "field_layout.h"
 
 #include <math.h>
+#include <stdbool.h>
 #include <stddef.h>
 
 static unsigned int hash_u32(unsigned int x)
@@ -105,7 +106,7 @@ static int pick_shirt_role(StadiumAllegiance allegiance, unsigned int h)
 
 static void add_wing_seats(
     StadiumSeat* out, int* count, int max_seats, float front_x, float outward_sign, float z0, float z1, int rows,
-    int cols, StadiumAllegiance allegiance, unsigned int salt
+    int cols, unsigned int salt
 )
 {
     const float seat_base_y = STADIUM_BASE_Y + 0.18f;
@@ -124,12 +125,10 @@ static void add_wing_seats(
             float y = seat_base_y + (float)r * STADIUM_ROW_RISE;
             float z = z0 + t * (z1 - z0) + jitter_z;
 
-            StadiumSeat s;
+            StadiumSeat s = {0};
             s.position = (Vector3D){x, y, z};
             s.yaw_rad = yaw + (hash_unit(key + 7u) - 0.5f) * 0.14f;
             s.seed = hash_unit(key + 11u);
-            s.allegiance = allegiance;
-            s.shirt_role = pick_shirt_role(allegiance, h >> 8);
             out[(*count)++] = s;
         }
     }
@@ -137,7 +136,7 @@ static void add_wing_seats(
 
 static void add_corner_seats(
     StadiumSeat* out, int* count, int max_seats, float cx, float cz, float yaw_rad, float half_len, int rows, int cols,
-    StadiumAllegiance allegiance, unsigned int salt
+    unsigned int salt
 )
 {
     const float seat_base_y = STADIUM_BASE_Y + 0.18f;
@@ -155,12 +154,10 @@ static void add_corner_seats(
             float lz = 1.10f + (float)r * STADIUM_ROW_DEPTH;
             float y = seat_base_y + (float)r * STADIUM_ROW_RISE;
 
-            StadiumSeat s;
+            StadiumSeat s = {0};
             s.position = (Vector3D){cx + lx * cos_y + lz * sin_y, y, cz - lx * sin_y + lz * cos_y};
             s.yaw_rad = yaw_rad + (hash_unit(key + 9u) - 0.5f) * 0.12f;
             s.seed = hash_unit(key + 13u);
-            s.allegiance = allegiance;
-            s.shirt_role = pick_shirt_role(allegiance, h >> 8);
             out[(*count)++] = s;
         }
     }
@@ -186,15 +183,24 @@ static void add_main_stand_seats(
             float y = seat_base_y + (float)r * STADIUM_ROW_RISE;
             float z = front_z + 1.10f + (float)r * STADIUM_ROW_DEPTH;
 
-            StadiumAllegiance alleg = (t < 0.72f) ? STADIUM_ALLEGIANCE_HOME : STADIUM_ALLEGIANCE_NEUTRAL;
-            StadiumSeat s;
+            StadiumSeat s = {0};
             s.position = (Vector3D){x, y, z};
             s.yaw_rad = (hash_unit(key + 9u) - 0.5f) * 0.14f;
             s.seed = hash_unit(key + 13u);
-            s.allegiance = alleg;
-            s.shirt_role = pick_shirt_role(alleg, h >> 8);
             out[(*count)++] = s;
         }
+    }
+}
+
+static void assign_supporters(StadiumSeat* seats, int count, StadiumAllegiance team, int supporters, unsigned int salt)
+{
+    // Draw without replacement from each section's quota, so empty seats cannot skew the mix.
+    for (int i = 0; i < count; i++) {
+        const unsigned int h = hash_u32(salt + (unsigned int)i);
+        const bool supporter = h % (unsigned int)(count - i) < (unsigned int)supporters;
+        seats[i].allegiance = supporter ? team : STADIUM_ALLEGIANCE_NEUTRAL;
+        seats[i].shirt_role = pick_shirt_role(seats[i].allegiance, h >> 8);
+        supporters -= supporter;
     }
 }
 
@@ -205,32 +211,31 @@ int stadium_layout_generate_seats(StadiumSeat* out, int max_seats)
     int count = 0;
     const int rows = STADIUM_TIER_COUNT;
 
-    // Left wing (home supporters flanking 1st & 3rd base)
     add_wing_seats(
         out, &count, max_seats, STADIUM_LEFT_WALL_X, -1.0f, STADIUM_WING_MIN_Z + 2.5f, STADIUM_WING_MAX_Z - 2.5f, rows,
-        19, STADIUM_ALLEGIANCE_HOME, 1001u
+        19, 1001u
     );
-    // Right wing (visiting supporters & neutral fans flanking 2nd base)
+    const int away_begin = count;
     add_wing_seats(
         out, &count, max_seats, STADIUM_RIGHT_WALL_X, 1.0f, STADIUM_WING_MIN_Z + 2.5f, STADIUM_WING_MAX_Z - 2.5f, rows,
-        19, STADIUM_ALLEGIANCE_AWAY, 4007u
+        19, 4007u
     );
+    const int middle_begin = count;
     // Angled horseshoe corners wrapping smoothly around home (same yaw as ArenaGeometry & stadium_mesh.c)
     const float corner_yaw =
         atan2f(STADIUM_MAIN_FRONT_Z - STADIUM_WING_MAX_Z, STADIUM_RIGHT_WALL_X - STADIUM_MAIN_MAX_X);
-    add_corner_seats(
-        out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, 9.5f, rows, 7,
-        STADIUM_ALLEGIANCE_HOME, 5501u
-    );
-    add_corner_seats(
-        out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, 9.5f, rows, 7,
-        STADIUM_ALLEGIANCE_NEUTRAL, 6103u
-    );
+    add_corner_seats(out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, 9.5f, rows, 7, 5501u);
+    add_corner_seats(out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, 9.5f, rows, 7, 6103u);
     // Roofed main stand behind home
     add_main_stand_seats(
         out, &count, max_seats, STADIUM_MAIN_MIN_X + 2.5f, STADIUM_MAIN_MAX_X - 2.5f, STADIUM_MAIN_FRONT_Z, rows, 17,
         7013u
     );
+    const int away_count = middle_begin - away_begin;
+    const int middle_count = count - middle_begin;
+    assign_supporters(out, away_begin, STADIUM_ALLEGIANCE_HOME, (3 * away_begin + 2) / 4, 8107u);
+    assign_supporters(out + away_begin, away_count, STADIUM_ALLEGIANCE_AWAY, (3 * away_count + 2) / 4, 9209u);
+    assign_supporters(out + middle_begin, middle_count, STADIUM_ALLEGIANCE_HOME, (middle_count + 1) / 2, 9413u);
     return count;
 }
 

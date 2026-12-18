@@ -144,37 +144,24 @@ int test_crowd_celebrates_a_won_match_round_after_round(void)
     return TEST_PASSED;
 }
 
-int test_crowd_claps_the_taputus_and_hushes_for_a_pitch(void)
+int test_crowd_hushes_for_a_pitch(void)
 {
     const TickFacts quiet = {0};
     const TickFacts hit = {.bat_met_ball = true};
-    CrowdMood third_only;
-    CrowdMood ajolahto;
-    crowd_mood_init(&third_only);
-    crowd_mood_init(&ajolahto);
-    const CrowdMoodInput in_third = {.facts = &quiet, .batting_team_slot = 1, .scoring_threat = 1};
-    const CrowdMoodInput in_ajo = {.facts = &quiet, .batting_team_slot = 1, .scoring_threat = 1, .ajolahto = 1};
-    for (int i = 0; i < 40; i++) {
-        crowd_mood_after_tick(&third_only, &in_third);
-        crowd_mood_after_tick(&ajolahto, &in_ajo);
-    }
-    ASSERT_TRUE(third_only.taputus > 0.45f && third_only.taputus < 0.70f, "a runner on third draws a steady taputus");
-    ASSERT_TRUE(third_only.taputus_side < -0.99f, "from the batting side's supporters");
-    ASSERT_TRUE(ajolahto.taputus > third_only.taputus + 0.25f, "§40 ajolähtö lifts it to the whole stand");
-    ASSERT_EQ(APPLAUSE_NONE, third_only.applause.kind, "a taputus is no round of applause");
-
-    const CrowdMoodInput in_hush = {.facts = &quiet, .batting_team_slot = 1, .scoring_threat = 1, .pitch_hush = 1};
+    CrowdMood crowd;
+    crowd_mood_init(&crowd);
+    const CrowdMoodInput in_hush = {.facts = &quiet, .pitch_hush = 1};
     for (int i = 0; i < 12; i++)
-        crowd_mood_after_tick(&ajolahto, &in_hush);
-    ASSERT_TRUE(ajolahto.hush > 0.85f, "the windup hushes the stands");
-    const CrowdMoodInput in_contact = {.facts = &hit, .batting_team_slot = 1, .pitch_hush = 1};
-    crowd_mood_after_tick(&ajolahto, &in_contact);
-    ASSERT_TRUE(ajolahto.hush < 0.75f, "contact breaks the hush");
+        crowd_mood_after_tick(&crowd, &in_hush);
+    ASSERT_TRUE(crowd.hush > 0.85f, "the windup hushes the stands");
+    const CrowdMoodInput in_contact = {.facts = &hit, .pitch_hush = 1};
+    crowd_mood_after_tick(&crowd, &in_contact);
+    ASSERT_TRUE(crowd.hush < 0.75f, "contact breaks the hush");
 
-    const CrowdMoodInput in_calm = {.facts = &quiet, .batting_team_slot = 1};
+    const CrowdMoodInput in_calm = {.facts = &quiet};
     for (int i = 0; i < 300; i++)
-        crowd_mood_after_tick(&ajolahto, &in_calm);
-    ASSERT_TRUE(ajolahto.taputus < 0.05f, "the taputus fades when the threat is gone");
-    ASSERT_TRUE(ajolahto.clock_seconds > 6.0f, "the crowd's clock runs with the ticks");
+        crowd_mood_after_tick(&crowd, &in_calm);
+    ASSERT_TRUE(crowd.hush < 0.01f, "the hush fades in open play");
+    ASSERT_TRUE(crowd.clock_seconds > 6.0f, "the crowd's clock runs with the ticks");
     return TEST_PASSED;
 }

@@ -33,6 +33,7 @@ void camera_director_after_tick(CameraDirector* director, const MatchSession* ma
 // A tick after the match has ended and the engine no longer ticks: the winners' ring goes on behind the last card,
 // cut to at once if its walk was skipped before the reel opened.
 void camera_director_after_match(CameraDirector* director);
+void camera_director_hold_dugouts(CameraDirector* director);
 
 // Where the screen looks from, a fraction `alpha` of a tick past the last one.
 CameraPose camera_director_pose_at(const CameraDirector* director, const CameraView* play_view, double alpha);

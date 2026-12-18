@@ -19,9 +19,13 @@ int test_period_summary_menu_transitions(void)
     sb->teams[0].control = CONTROL_PLAYER_1;
     sb->teams[1].control = CONTROL_AI;
     test_record_completed_score(&ctx->state->rules->record, 0, 3, 1);
-    test_record_completed_score(&ctx->state->rules->record, 1, 0, 2);
-    test_record_completed_score(&ctx->state->rules->record, 2, 1, 1);
-    test_record_completed_score(&ctx->state->rules->record, 4, 2, 2);
+    RecordPhase* last = &ctx->state->rules->record.phases[0];
+    last->complete = 0;
+    sb->inning = sb->half_innings_in_period - 1;
+    PeriodSummaryState during_walk;
+    ASSERT(period_summary_during_break(&during_walk, st->rules), "the period result is visible during the walk");
+    ASSERT(!last->complete, "the preview does not close the live phase");
+    last->complete = 1;
 
     MenuData menuData;
     MenuInfo menuInfo;
@@ -38,8 +42,10 @@ int test_period_summary_menu_transitions(void)
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "INTER_PERIOD opens period summary first");
     ASSERT_EQ(MATCH_FLOW_BETWEEN_PERIODS, (int)menuData.period_summary.flow, "the summary knows what comes next");
-    ASSERT_EQ(3, menuData.period_summary.period0_runs[0], "summary snapshots team 0 period 1 runs");
-    ASSERT_EQ(1, menuData.period_summary.period0_runs[1], "summary snapshots team 1 period 1 runs");
+    ASSERT_EQ(3, during_walk.phase_runs[0][0], "the preview already shows the first team's score");
+    ASSERT_EQ(1, during_walk.phase_runs[0][1], "the preview already shows the other team's score");
+    ASSERT_EQ(during_walk.phase_runs[0][0], menuData.period_summary.phase_runs[0][0], "the score survives the walk");
+    ASSERT_EQ(during_walk.phase_runs[0][1], menuData.period_summary.phase_runs[0][1], "for both teams");
     ASSERT_EQ(0, menuData.period_summary.team_ids[0], "summary snapshots team 0 roster index");
     ASSERT_EQ(1, menuData.period_summary.team_ids[1], "summary snapshots team 1 roster index");
 
@@ -57,19 +63,21 @@ int test_period_summary_menu_transitions(void)
     // 2. Before a super inning: the summary, then the first batting order
     memset(&menuData, 0, sizeof(menuData));
     memset(&keys, 0, sizeof(keys));
+    test_record_completed_score(&ctx->state->rules->record, 1, 0, 2);
     sb->period = 2;
     menuInfo.mode = MENU_ENTRY_SUPER_INNING;
     st->change_screen = 1;
 
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "SUPER_INNING opens period summary first");
-    ASSERT_EQ(2, menuData.period_summary.period1_runs[1], "summary snapshots period 2 runs");
+    ASSERT_EQ(2, menuData.period_summary.phase_runs[1][1], "summary snapshots period 2 runs");
 
     keys.released[1][KEY_2] = 1; // Pad 2 can also dismiss
     update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER, (int)menuData.stage, "Action 1 opens the super inning's first order");
 
     // 3. A contest round (period 4: five pairs; the extra rounds, periods 5 and 6: three) opens Team 1's line-up.
+    test_record_completed_score(&ctx->state->rules->record, 2, 1, 1);
     const int contest_periods[3] = {4, 5, 6};
     const int expected_pairs[3] = {5, 3, 3};
     for (int c = 0; c < 3; c++) {
@@ -81,13 +89,16 @@ int test_period_summary_menu_transitions(void)
 
         update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
         ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "HOMERUN_CONTEST opens period summary first");
-        ASSERT_EQ(contest_periods[c], menuData.period_summary.period, "summary records contest period");
+        ASSERT_EQ(
+            c ? contest_periods[c - 1] : 2, menuData.period_summary.last_period, "summary records the last phase"
+        );
 
         keys.released[0][KEY_2] = 1;
         update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
         ASSERT_EQ(MENU_STAGE_CONTEST_LINE_UP, (int)menuData.stage, "Action 1 opens Team 1's contest line-up");
         ASSERT_EQ(expected_pairs[c], menuData.contest_line_up.pairs, "its pairs match the round");
         ASSERT_EQ(expected_pairs[c], menuData.setup.contest_pairs, "and the setup's");
+        test_record_completed_score(&ctx->state->rules->record, contest_periods[c], 2, 2);
     }
 
     cleanup_scenario(ctx);

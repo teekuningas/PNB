@@ -371,6 +371,8 @@ typedef enum {
     RETURN_BENCH_DONE = 2 // exchanged equipment at bench, heading to final destination
 } ReturnBenchStage;
 
+typedef enum { ENTRANCE_DUGOUTS = 0, ENTRANCE_TOSS } EntranceFormation;
+
 typedef enum {
     RETURN_ARRIVAL_DEFAULT = 0, // idle stance facing pallopoika (BALL_INIT_LOCATION)
     RETURN_ARRIVAL_BATTER_READY = 1, // batter-ready stance at the plate
@@ -382,6 +384,7 @@ typedef enum {
 
 typedef struct _ReturnPlayState {
     ReturnKind kind;
+    EntranceFormation entrance; // starting formation for RETURN_ENTRANCE
     int phase_ticks; // ticks elapsed since the return began
     int hold_ticks; // brief reaction beat before bodies start returning
     int ball_settle_ticks; // consecutive ticks the dead ball has been settled (held or stopped/slow)
@@ -479,13 +482,16 @@ static inline int player_is_bench_joker(const MatchSession* m, int id)
 }
 
 // Whether player `id` is currently wearing a fielding glove: active fielders during live play,
-// switching individually at each player's team dugout bench during side-change and break returns.
+// switching individually at each player's team dugout bench during entrances, side changes and breaks.
 static inline int player_wears_glove(const MatchSession* m, int id)
 {
     if (id < 0 || id >= TOTAL_PLAYERS) return 0;
     const int base = player_is_fielding(m, id);
     if (m->return_play.kind == RETURN_SIDE_CHANGE && m->return_play.bench_stage[id] == RETURN_BENCH_DONE) {
         return !base;
+    }
+    if (m->return_play.kind == RETURN_ENTRANCE && m->return_play.bench_stage[id] == RETURN_BENCH_PENDING) {
+        return 0;
     }
     if (m->return_play.kind == RETURN_BREAK_EXIT && m->return_play.bench_stage[id] == RETURN_BENCH_DONE) {
         return 0;
@@ -494,10 +500,17 @@ static inline int player_wears_glove(const MatchSession* m, int id)
 }
 
 // Whether player `id` holds the bat: the batter at the plate, from taking it until he sets off, walking back after a
-// strike included.
+// strike included. A dead-ball return hands it back when the batter reaches his ready spot.
 static inline int player_holds_bat(const MatchSession* m, int id)
 {
-    return id >= 0 && id < TOTAL_PLAYERS && m->players[id].batting.presence.state == PLAYER_STATE_AT_BAT;
+    if (id < 0 || id >= TOTAL_PLAYERS) return 0;
+    const ReturnPlayState* rp = &m->return_play;
+    if (rp->kind == RETURN_ENTRANCE && rp->entrance == ENTRANCE_TOSS && !rp->arrived[id]) return 0;
+    if (rp->arrived[id]) {
+        if (rp->arrival_pose[id] == RETURN_ARRIVAL_BATTER_READY) return 1;
+        if (rp->kind == RETURN_BREAK_EXIT) return 0;
+    }
+    return m->players[id].batting.presence.state == PLAYER_STATE_AT_BAT;
 }
 
 #endif /* WORLD_H */

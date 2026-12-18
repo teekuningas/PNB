@@ -39,6 +39,7 @@ typedef struct _StateInfo {
     int play_sound_effect;
     int stop_sound_effect;
     int sound_enabled;
+    EntranceFormation entrance; // starting formation requested for the next field entry
     SeasonFixture season_fixture;
     // Whether the match is paused: SESSION control, which decides whether a tick runs at all, so it is not
     // game state and lives with whoever runs the session rather than in the World. The player pauses it

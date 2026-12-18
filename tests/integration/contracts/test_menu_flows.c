@@ -227,6 +227,7 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     ASSERT(same_walk(seen, n, quick, 5), "a quick match: Matchup, Side Select, both orders, the toss");
     ASSERT_EQ(GAME_LAUNCH_NEW, (int)run.menu.setup.launch_type, "it starts a new match");
     ASSERT_EQ(GAME_MODE_NORMAL, (int)run.ctx->state->rules->scoreboard.mode, "a normal one");
+    ASSERT_EQ(ENTRANCE_TOSS, (int)run.ctx->state->entrance, "the opening toss hands off the captains");
     close_menu_run(&run);
 
     open_menu_run(&run);
@@ -247,6 +248,7 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     n = walk_forward(&run, 1, seen, 16);
     ASSERT(same_walk(seen, n, fixture, 3), "a season fixture: controller, the user's order, the toss");
     ASSERT(run.ctx->state->match_rosters == run.ctx->state->season->clubs, "it plays the season's clubs");
+    ASSERT_EQ(ENTRANCE_TOSS, (int)run.ctx->state->entrance, "the season fixture uses the same toss formation");
     close_menu_run(&run);
 
     open_menu_run(&run);
@@ -255,6 +257,7 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     n = walk_forward(&run, 2, seen, 16);
     ASSERT(same_walk(seen, n, between, 3), "between periods: the summary, both orders");
     ASSERT_EQ(GAME_LAUNCH_RETURN_INTER_PERIOD, (int)run.menu.setup.launch_type, "the match resumes");
+    ASSERT_EQ(ENTRANCE_DUGOUTS, (int)run.ctx->state->entrance, "ordinary period breaks resume from the dugouts");
     close_menu_run(&run);
 
     open_menu_run(&run);
@@ -271,6 +274,7 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     n = walk_forward(&run, 2, seen, 16);
     ASSERT(same_walk(seen, n, round, 3), "before a contest round: the summary, both line-ups");
     ASSERT_EQ(GAME_LAUNCH_RETURN_HOMERUN_CONTEST, (int)run.menu.setup.launch_type, "the round starts");
+    ASSERT_EQ(ENTRANCE_DUGOUTS, (int)run.ctx->state->entrance, "subsequent contest rounds resume from the dugouts");
     ASSERT_EQ(5, run.ctx->state->rules->scoreboard.pair_count, "the first round has five pairs");
     close_menu_run(&run);
 
@@ -465,6 +469,7 @@ int test_super_inning_side_is_chosen_by_the_opening_hutunkeitto_winner(void)
     ASSERT_EQ(1, run.menu.hutunkeitto.focus, "the winner moves the choice");
     tick(&run, release_key(1, KEY_2), NULL);
     ASSERT_EQ(SCREEN_GAME, (int)st->screen, "the choice starts the super inning");
+    ASSERT_EQ(ENTRANCE_TOSS, (int)st->entrance, "the visible captains carry through from the super inning choice");
     ASSERT_EQ(1, st->rules->scoreboard.plays_first, "the winner's choice decides who bats first");
     ASSERT_EQ(1, st->rules->scoreboard.hutunkeitto_winner, "the super inning does not change the winner");
 
@@ -607,6 +612,7 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void)
     for (int t = 0; t < 600 && ctx->state->screen != SCREEN_GAME; t++)
         tick(&run, (KeyStates){0}, NULL);
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "the toss starts the contest");
+    ASSERT_EQ(ENTRANCE_TOSS, (int)ctx->state->entrance, "the visible toss carries through even with two AI teams");
     ASSERT_EQ(GAME_MODE_HOMERUN_CONTEST, (int)ctx->state->rules->scoreboard.mode, "in contest mode");
     ASSERT_EQ(4, ctx->state->rules->scoreboard.period, "at period 4");
     ASSERT_EQ(0, ctx->state->rules->scoreboard.inning, "inning 0");

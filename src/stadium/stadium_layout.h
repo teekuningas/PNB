@@ -111,7 +111,7 @@ int stadium_layout_clear_view(Vector3D eye, Vector3D target);
 // Pure shoreline guard: 1 if (x, z) falls inside the lake footprint expanded by `margin`, 0 if dry land.
 int stadium_point_in_lake(float x, float z, float margin);
 
-// Generate deterministic seated spectator positions across the horseshoe stand (~240 seats).
+// Generate fixed seats across the horseshoe, with 3/4 supporters in each wing and 1/2 home in the middle.
 // Returns the number of seats written (at most max_seats).
 int stadium_layout_generate_seats(StadiumSeat* out, int max_seats);
 

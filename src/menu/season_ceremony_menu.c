@@ -99,17 +99,13 @@ static void draw_ceremony_3d(const Season* season, const SeasonMatch* game, Stad
     const int has_runners_up = (season->silver_club >= 0 && season->silver_club < season->num_clubs);
     if (!has_runners_up || (champions_side == 0 ? away : home) != season->silver_club) return;
     const int runners_up_side = 1 - champions_side;
-    const float bench_x = (runners_up_side == 0) ? -ARENA_BENCH_X : ARENA_BENCH_X;
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {
-        const Vector3D offset = field_dugout_offset(slot);
-        const float x = bench_x + offset.x;
-        const float z = ARENA_BENCH_Z + offset.z;
         const RecordPlayerRole role = game_record_final_role(&game->record, runners_up_side, slot);
         const RenderTexture kit = player_renderer_get_team_texture(
             season->clubs, season->num_clubs, home, away, runners_up_side, role == RECORD_ROLE_JOKER
         );
         const BodyDress dress = role == RECORD_ROLE_FIELDING ? BODY_DRESS_GLOVE : BODY_DRESS_BARE;
-        player_renderer_draw_standing(kit, dress, x, z, -x, -z);
+        player_renderer_draw_in_dugout(kit, dress, runners_up_side, slot);
     }
 }
 

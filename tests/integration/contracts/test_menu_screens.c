@@ -1873,10 +1873,18 @@ static int hutunkeitto_arrow(void* s, void* ctx, int key, int* view)
 static int help_arrow(void* s, void* ctx, int key, int* view)
 {
     (void)ctx;
-    KeyStates ks = release_key(0, key);
-    update_help_menu(s, &ks, NULL);
-    *view = ((HelpMenuState*)s)->page;
-    return ((HelpMenuState*)s)->focus;
+    HelpMenuState* help = s;
+    const KeyStates ks = release_key(0, key);
+    const int page = help->page;
+    const int focus = help->focus;
+    float scroll;
+    // The reachability walk keys states by page and focus, not by scroll offset.
+    do {
+        scroll = help->scroll.scroll_y;
+        update_help_menu(help, &ks, NULL);
+    } while (help->page == page && help->focus == focus && help->scroll.scroll_y != scroll);
+    *view = help->page;
+    return help->focus;
 }
 
 static int pause_arrow(void* s, void* ctx, int key, int* view)

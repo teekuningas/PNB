@@ -49,7 +49,7 @@ typedef enum {
 
 // One vertex of the static GPU-animated stadium crowd mesh.
 // anim = (seed [0..1], part_weight {0=static, 0.5=torso/head, 1=left arm, 2=right arm},
-//         section_allegiance {-1=away, 0=neutral, +1=home}, color_role {0=literal, 1..4=team palette}).
+//         allegiance {-1=away, 0=neutral, +1=home}, color_role {0=literal, 1..4=team palette}).
 typedef struct {
     float pos[3];
     float normal[3];
@@ -67,12 +67,9 @@ typedef struct {
 typedef struct {
     float time_seconds;
     float liveliness; // [0, 1] how much the seated spectators sway; a pitch's hush stills them
-    float taputus; // [0, 1] rhythmic clap intensity
-    float taputus_side; // whose supporters clap the taputus: +1 the home side's, -1 the away side's
     float applause_level; // 0 watching, 1 a polite round clapped seated, 2 a cheer clapped standing
     float applause_envelope; // [0, 1] how strongly the round is clapped now
-    float applause_side; // whose supporters are glad: +1 home, -1 away, 0 the whole ground
-    float applause_strength; // [0, 1] how many beyond the glad side's supporters join in
+    float applause_groups[3]; // participation flags for home, away, neutral
     float home_primary[3];
     float home_accent[3];
     float away_primary[3];

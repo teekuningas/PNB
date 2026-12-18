@@ -25,7 +25,7 @@ Näppäimet voi vaihtaa päävalikon **Ohjaimet**-näkymässä. Valikoissa 1. to
 
 ### Joukkueet ja pelaajat
 
-Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.
+Pelissä esiintyvät hahmot eivät koskaan perustu yksittäisiin todellisiin pelaajiin, mutta nimissä saattaa esiintyä kaikuja paikallisista pesäpallolegendoista.
 
 ---
 
@@ -56,7 +56,7 @@ Keys can be rebound in the **Controls** menu. In menus, Action 1 selects and Act
 
 ### Teams and players
 
-Player surnames do not depict specific real people; they honor the shared heritage and spirit of each municipality and club.
+The characters in the game are never based on specific real players, though their names may echo local pesäpallo legends.
 
 ---
 

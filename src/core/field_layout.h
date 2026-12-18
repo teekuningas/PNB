@@ -17,6 +17,14 @@ void field_init_arena(ArenaGeometry* arena);
  */
 void field_init_positions(FieldPositions* positions);
 
+typedef struct {
+    Vector3D position;
+    Vector3D facing;
+} FieldFigure;
+
+FieldFigure field_toss_captain(int side);
+FieldFigure field_toss_referee(void);
+
 /**
  * @brief Where roster slot `slot` of twelve stands in a voittorinki, the winners' ring, as an offset from its
  *        centre (home plate): a step and a half apart, facing in. The match's end and the champions' ceremony

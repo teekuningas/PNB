@@ -7,6 +7,7 @@
 #include "body_pose.h"
 #include "display.h"
 #include "field.h"
+#include "field_layout.h"
 #include "kit_atlas.h"
 #include "loadobj.h"
 #include "mat4.h"
@@ -45,7 +46,9 @@ typedef struct {
     const BodyData* bodies; // the app's, lent at init; NULL before it
     DrawnBody players[TOTAL_PLAYERS];
     DrawnBody pallopoika;
-    DrawnBody standing; // the bare body standing, posed once: captains, referees and runners-up
+    DrawnBody referee;
+    DrawnBody standing_bare;
+    DrawnBody standing_glove;
 } PlayerRenderAssets;
 
 static PlayerRenderAssets player_assets;
@@ -306,12 +309,18 @@ void init_player_renderer(const BodyData* bodies)
     for (int i = 0; i < TOTAL_PLAYERS; i++)
         create_drawn_body(&player_assets.players[i]);
     create_drawn_body(&player_assets.pallopoika);
-    create_drawn_body(&player_assets.standing);
+    create_drawn_body(&player_assets.referee);
+    create_drawn_body(&player_assets.standing_bare);
+    create_drawn_body(&player_assets.standing_glove);
     BodyPose standing;
     body_clip_sample(
         &player_assets.bodies->clips[BODY_CLIP_STAND_BARE], player_assets.bodies->rig.bone_count, 0.0f, &standing
     );
-    move_body(&player_assets.standing, &standing, BODY_DRESS_BARE);
+    move_body(&player_assets.standing_bare, &standing, BODY_DRESS_BARE);
+    body_clip_sample(
+        &player_assets.bodies->clips[BODY_CLIP_STAND_GLOVE], player_assets.bodies->rig.bone_count, 0.0f, &standing
+    );
+    move_body(&player_assets.standing_glove, &standing, BODY_DRESS_GLOVE);
 }
 
 // Where a figure outside the match stands, facing along (face_x, face_z).
@@ -324,12 +333,32 @@ static Mat4 figure_model(float x, float z, float face_x, float face_z)
     );
 }
 
+static void draw_standing_model(RenderTexture tex, BodyDress dress, Mat4 model)
+{
+    const DrawnBody* standing =
+        (dress == BODY_DRESS_GLOVE) ? &player_assets.standing_glove : &player_assets.standing_bare;
+    draw_body(standing, dress, tex, model, RENDER_SHADING_LIT);
+    draw_body(standing, dress, tex, model, RENDER_SHADING_SHADOW);
+}
+
 void player_renderer_draw_standing(RenderTexture tex, BodyDress dress, float x, float z, float face_x, float face_z)
 {
     if (player_assets.bodies == NULL) return;
-    const Mat4 model = figure_model(x, z, face_x, face_z);
-    draw_body(&player_assets.standing, dress, tex, model, RENDER_SHADING_LIT);
-    draw_body(&player_assets.standing, dress, tex, model, RENDER_SHADING_SHADOW);
+    draw_standing_model(tex, dress, figure_model(x, z, face_x, face_z));
+}
+
+static Mat4 dugout_model(int side, int slot)
+{
+    const Vector3D offset = field_dugout_offset(slot);
+    const float x = ((side == 0) ? -ARENA_BENCH_X : ARENA_BENCH_X) + offset.x;
+    const float z = ARENA_BENCH_Z + offset.z;
+    return figure_model(x, z, BALL_INIT_LOCATION_X - x, BALL_INIT_LOCATION_Z - z);
+}
+
+void player_renderer_draw_in_dugout(RenderTexture tex, BodyDress dress, int side, int slot)
+{
+    if (player_assets.bodies == NULL) return;
+    draw_standing_model(tex, dress, dugout_model(side, slot));
 }
 
 void player_renderer_draw_celebrating(
@@ -360,9 +389,51 @@ static BodyDress pose_body(const DrawnBody* body, const BodyMotion* motion, doub
     return dress;
 }
 
+// The pelituomari is a client figure, not a match player. He walks to his usual sideline spot on the entrance clock.
+static void draw_referee(const ReturnPlayState* rp, Vector3D watches, double alpha)
+{
+    const RenderTexture tex = player_renderer_get_referee_texture();
+    if (rp->kind == RETURN_ENTRANCE && rp->entrance == ENTRANCE_TOSS) {
+        const FieldFigure toss = field_toss_referee();
+        const float dx = SIDELINE_REFEREE_X - toss.position.x;
+        const float dz = SIDELINE_REFEREE_Z - toss.position.z;
+        const float duration = hypotf(dx, dz) / WALK_SPEED;
+        const float ticks = (float)(rp->phase_ticks - rp->hold_ticks) + (float)alpha;
+        if (!rp->walking || ticks <= 0.0f) {
+            player_renderer_draw_standing(
+                tex, BODY_DRESS_BARE, toss.position.x, toss.position.z, toss.facing.x, toss.facing.z
+            );
+            return;
+        }
+        if (ticks < duration) {
+            const BodyData* data = player_assets.bodies;
+            BodyPose stride;
+            body_clip_sample(
+                &data->clips[BODY_CLIP_WALK_BARE], data->rig.bone_count, ticks / PLAYER_WALK_TICKS_PER_FRAME, &stride
+            );
+            const float edge = fminf(ticks, duration - ticks);
+            if (edge < BODY_FADE_TICKS) {
+                BodyPose standing;
+                body_clip_sample(&data->clips[BODY_CLIP_STAND_BARE], data->rig.bone_count, 0.0f, &standing);
+                body_pose_blend(&standing, &stride, data->rig.bone_count, edge / BODY_FADE_TICKS, &stride);
+            }
+            move_body(&player_assets.referee, &stride, BODY_DRESS_BARE);
+            const float u = ticks / duration;
+            const Mat4 model = figure_model(toss.position.x + u * dx, toss.position.z + u * dz, dx, dz);
+            draw_body(&player_assets.referee, BODY_DRESS_BARE, tex, model, RENDER_SHADING_LIT);
+            draw_body(&player_assets.referee, BODY_DRESS_BARE, tex, model, RENDER_SHADING_SHADOW);
+            return;
+        }
+    }
+    player_renderer_draw_standing(
+        tex, BODY_DRESS_BARE, SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z, watches.x - SIDELINE_REFEREE_X,
+        watches.z - SIDELINE_REFEREE_Z
+    );
+}
+
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const BodyView* bodies, Vector3D referee_watches, double alpha
+    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts
 )
 {
     if (player_assets.bodies == NULL) return;
@@ -375,6 +446,14 @@ void draw_player_renderer(
 
     // Pass 1: every body posed, moved and lit (keeps lit shading and depth-write state steady).
     for (int i = 0; i < player_count; i++) {
+        textures[i] =
+            select_player_texture(scoreboard, teams, num_teams, i, player_info[i].batting.joker != JOKER_REGULAR);
+        if (settled_dugouts) {
+            models[i] = dugout_model(player_team(i), player_slot(i));
+            dresses[i] = BODY_DRESS_BARE;
+            draw_body(&player_assets.standing_bare, dresses[i], textures[i], models[i], RENDER_SHADING_LIT);
+            continue;
+        }
         float x =
             (float)(alpha * player_info[i].body.location.x + (1.0 - alpha) * player_info[i].body.previous_location.x);
         float y = (float)player_info[i].body.location.y;
@@ -385,8 +464,6 @@ void draw_player_renderer(
 
         models[i] = mat4_mul(mat4_mul(mat4_translate(x, y, z), player_scale), mat4_rotate_y(angle + 90.0f));
         dresses[i] = pose_body(&player_assets.players[i], &bodies->players[i], alpha);
-        textures[i] =
-            select_player_texture(scoreboard, teams, num_teams, i, player_info[i].batting.joker != JOKER_REGULAR);
         draw_body(&player_assets.players[i], dresses[i], textures[i], models[i], RENDER_SHADING_LIT);
     }
 
@@ -407,15 +484,12 @@ void draw_player_renderer(
 
     // Pass 2: planar shadows of the very bodies just drawn, projected along the active SceneLight sun.
     for (int i = 0; i < player_count; i++) {
-        draw_body(&player_assets.players[i], dresses[i], RENDER_INVALID_TEXTURE, models[i], RENDER_SHADING_SHADOW);
+        const DrawnBody* body = settled_dugouts ? &player_assets.standing_bare : &player_assets.players[i];
+        draw_body(body, dresses[i], RENDER_INVALID_TEXTURE, models[i], RENDER_SHADING_SHADOW);
     }
     draw_body(&player_assets.pallopoika, pp_dress, RENDER_INVALID_TEXTURE, pp_model, RENDER_SHADING_SHADOW);
 
-    // Client-only sideline pelituomari (chief referee) outside kaari and the right foul line, watching the play.
-    player_renderer_draw_standing(
-        player_renderer_get_referee_texture(), BODY_DRESS_BARE, SIDELINE_REFEREE_X, SIDELINE_REFEREE_Z,
-        referee_watches.x - SIDELINE_REFEREE_X, referee_watches.z - SIDELINE_REFEREE_Z
-    );
+    draw_referee(&match->return_play, referee_watches, alpha);
     // Subtle grounded active-fielder ring for human-controlled fielders only (AI gets no marker).
     // Tight near home plate so it never touches the pitching plate; gently scales up in the deep outfield.
     render_set_depth_write(0);
@@ -458,7 +532,9 @@ void clean_player_renderer(void)
         for (int i = 0; i < TOTAL_PLAYERS; i++)
             destroy_drawn_body(&player_assets.players[i]);
         destroy_drawn_body(&player_assets.pallopoika);
-        destroy_drawn_body(&player_assets.standing);
+        destroy_drawn_body(&player_assets.referee);
+        destroy_drawn_body(&player_assets.standing_bare);
+        destroy_drawn_body(&player_assets.standing_glove);
     }
     memset(&player_assets, 0, sizeof(player_assets));
 }

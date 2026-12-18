@@ -14,7 +14,7 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm);
 int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo);
 void draw_game_frame(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const BodyView* bodies, Vector3D referee_watches, double alpha
+    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts
 );
 int clean_game_frame(void);
 

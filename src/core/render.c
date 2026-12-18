@@ -362,8 +362,9 @@ typedef struct {
     GLint ucr_sky_horizon;
     GLint ucr_sun_glow;
     GLint ucr_haze_params;
-    GLint ucr_mood; // (time_seconds, liveliness, taputus_side, taputus)
-    GLint ucr_applause; // (level, envelope, side, strength)
+    GLint ucr_mood; // (time_seconds, liveliness)
+    GLint ucr_applause; // (level, envelope)
+    GLint ucr_clap_groups; // (home, away, neutral)
     GLint ucr_home_primary;
     GLint ucr_home_accent;
     GLint ucr_away_primary;
@@ -621,8 +622,9 @@ static const char* VERT_CROWD_SRC = VERT_SHADER_HEADER
     "attribute vec3 a_color;\n"
     "attribute vec4 a_anim;\n"
     "uniform mat4 u_view_proj;\n"
-    "uniform vec4 u_mood;\n"
-    "uniform vec4 u_applause;\n"
+    "uniform vec2 u_mood;\n"
+    "uniform vec2 u_applause;\n"
+    "uniform vec3 u_clap_groups;\n"
     "uniform vec3 u_home_primary;\n"
     "uniform vec3 u_home_accent;\n"
     "uniform vec3 u_away_primary;\n"
@@ -637,22 +639,15 @@ static const char* VERT_CROWD_SRC = VERT_SHADER_HEADER
     "    float role = a_anim.w;\n"
     "    float t = u_mood.x;\n"
     "    float lively = u_mood.y;\n"
-    "    float tap_side = u_mood.z;\n"
-    "    float tap = u_mood.w;\n"
     "    float level = u_applause.x;\n"
     "    float env = u_applause.y;\n"
-    "    float glad_side = u_applause.z;\n"
-    "    float strength = u_applause.w;\n"
     "    float phase = seed * 6.2831853;\n"
     "    float idle = sin(t * (1.7 + seed * 0.6) + phase);\n"
-    "    float glad = alleg * glad_side;\n"
-    "    float share = (abs(glad_side) < 0.01) ? 1.0 : ((glad > 0.5) ? 1.0 : ((glad < -0.5) ? 0.0 : strength));\n"
-    "    float joins = step(seed, share);\n"
+    "    bool cheer = level > 1.5;\n"
+    "    float joins = alleg > 0.5 ? u_clap_groups.x : (alleg < -0.5 ? u_clap_groups.y : u_clap_groups.z);\n"
     "    float clapping = joins * smoothstep(seed * 0.35, seed * 0.35 + 0.25, env);\n"
-    "    float standing = (level > 1.5) ? clapping : 0.0;\n"
+    "    float standing = cheer ? clapping : 0.0;\n"
     "    float beat = max(sin(t * (10.5 + seed * 3.0) + phase), 0.0);\n"
-    "    float tap_join = clamp(0.55 + 0.55 * alleg * tap_side, 0.12, 1.10);\n"
-    "    float tap_beat = max(sin(t * 9.424778 + phase * 0.25), 0.0);\n"
     "    vec3 p = a_pos;\n"
     "    if (part > 0.25) {\n"
     "        p.y += standing * 0.36;\n"
@@ -662,9 +657,8 @@ static const char* VERT_CROWD_SRC = VERT_SHADER_HEADER
     "    if (part > 0.75) {\n"
     "        float arm_sign = (part > 1.5) ? 1.0 : -1.0;\n"
     "        float hands = clapping * (0.16 + 0.26 * step(1.5, level));\n"
-    "        float tap_bob = tap * tap_join * tap_beat * 0.22;\n"
-    "        p.y += hands + tap_bob;\n"
-    "        p.x -= arm_sign * (0.09 * clapping * beat + 0.09 * tap * tap_join * tap_beat);\n"
+    "        p.y += hands;\n"
+    "        p.x -= arm_sign * 0.09 * clapping * beat;\n"
     "    }\n"
     "    vec3 col = a_color;\n"
     "    if (role > 0.5 && role < 1.5) col = u_home_primary;\n"
@@ -1295,6 +1289,7 @@ int render_init(void)
     rb.ucr_haze_params = glGetUniformLocation(rb.prog_crowd, "u_haze_params");
     rb.ucr_mood = glGetUniformLocation(rb.prog_crowd, "u_mood");
     rb.ucr_applause = glGetUniformLocation(rb.prog_crowd, "u_applause");
+    rb.ucr_clap_groups = glGetUniformLocation(rb.prog_crowd, "u_clap_groups");
     rb.ucr_home_primary = glGetUniformLocation(rb.prog_crowd, "u_home_primary");
     rb.ucr_home_accent = glGetUniformLocation(rb.prog_crowd, "u_home_accent");
     rb.ucr_away_primary = glGetUniformLocation(rb.prog_crowd, "u_away_primary");
@@ -2094,11 +2089,9 @@ void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params)
     switch_pass(PASS_CROWD);
     upload_crowd_scene_uniforms();
 
-    glUniform4f(rb.ucr_mood, params->time_seconds, params->liveliness, params->taputus_side, params->taputus);
-    glUniform4f(
-        rb.ucr_applause, params->applause_level, params->applause_envelope, params->applause_side,
-        params->applause_strength
-    );
+    glUniform2f(rb.ucr_mood, params->time_seconds, params->liveliness);
+    glUniform2f(rb.ucr_applause, params->applause_level, params->applause_envelope);
+    glUniform3fv(rb.ucr_clap_groups, 1, params->applause_groups);
     glUniform3f(rb.ucr_home_primary, params->home_primary[0], params->home_primary[1], params->home_primary[2]);
     glUniform3f(rb.ucr_home_accent, params->home_accent[0], params->home_accent[1], params->home_accent[2]);
     glUniform3f(rb.ucr_away_primary, params->away_primary[0], params->away_primary[1], params->away_primary[2]);

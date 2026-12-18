@@ -430,6 +430,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         .paused = paused,
         .hutunkeitto_step = hutunkeitto_step,
         .crowd_on_stage = in_ceremony || match_won || on_hutunkeitto,
+        .audience = app->stadium.audience,
         .applause = in_ceremony               ? app->menu_data.season_menu.ceremony.crowd.applause
                     : (in_match || match_won) ? app->match_scene.crowd_mood.applause
                     : on_hutunkeitto          ? app->menu_data.hutunkeitto.crowd.applause
@@ -470,12 +471,13 @@ static void app_draw(AppContext* app, double alpha)
         break;
     }
     case SCREEN_MAIN_MENU:
-        // The match's last card floats over the match itself, the teams still where its end left them.
-        if (app->menu_data.stage == MENU_STAGE_GAME_OVER) {
+        if (app->menu_data.stage == MENU_STAGE_GAME_OVER || app->menu_data.stage == MENU_STAGE_PERIOD_SUMMARY) {
             SceneView scene = app_scene_view(app);
-            scene.ended = app->state_info.game_conclusion;
-            view->presented_camera = camera_director_pose_at(&view->director, &view->camera, alpha);
-            draw_match_scene(&scene, view, &app->stadium, alpha, &app->render_state);
+            scene.settled_dugouts = (app->menu_data.stage == MENU_STAGE_PERIOD_SUMMARY);
+            scene.ended = scene.settled_dugouts ? NULL : app->state_info.game_conclusion;
+            const double scene_alpha = scene.settled_dugouts ? 1.0 : alpha;
+            view->presented_camera = camera_director_pose_at(&view->director, &view->camera, scene_alpha);
+            draw_match_scene(&scene, view, &app->stadium, scene_alpha, &app->render_state);
         }
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,

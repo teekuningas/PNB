@@ -14,6 +14,7 @@ int test_camera_director_side_change_and_match_end_choreography(void);
 int test_soundscape_whistles_one_section_48_signal_a_tick(void);
 int test_soundscape_play_effects_whistles_and_pause_muting(void);
 int test_soundscape_crowd_applause_tiers_and_calm_stillness(void);
+int test_soundscape_applause_reflects_turnout(void);
 int test_player_view_preserves_phase_and_restart_boundaries(void);
 int test_player_view_a_stride_keeps_its_step(void);
 int test_player_view_clocks_every_clip_for_as_long_as_it_lasts(void);

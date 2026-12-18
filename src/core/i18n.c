@@ -3,6 +3,13 @@
 #include <ctype.h>
 #include <stddef.h>
 
+#define ROSTER_NAMES_NOTE_FI                                                                                           \
+    "Pelissä esiintyvät hahmot eivät koskaan perustu yksittäisiin todellisiin pelaajiin, "                             \
+    "mutta nimissä saattaa esiintyä kaikuja paikallisista pesäpallolegendoista."
+#define ROSTER_NAMES_NOTE_EN                                                                                           \
+    "The characters in the game are never based on specific real players, "                                            \
+    "though their names may echo local pesäpallo legends."
+
 static Language current_language = LANG_FI;
 
 static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
@@ -226,8 +233,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_PREVIEW_HOME] = "Kotiasu",
                 [STR_CLUBS_PREVIEW_AWAY] = "Vierasasu",
                 [STR_CLUBS_KIT_CLASH] = "Valitse selvemmin erottuvat paidat.",
-                [STR_ROSTER_NAMES_NOTE] =
-                    "Sukunimet kunnioittavat paikkakuntien pesisperinnettä eivätkä kuvaa yksittäisiä oikeita pelaajia.",
+                [STR_ROSTER_NAMES_NOTE] = ROSTER_NAMES_NOTE_FI,
                 [STR_KEYBOARD_SPACE] = "välilyönti",
                 [STR_KEYBOARD_ERASE] = "Pyyhi",
                 [STR_KEYBOARD_DONE] = "Valmis",
@@ -288,9 +294,12 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "Heti ilmasta kiinnioton jälkeen kaikilla ulkopelaajilla, myös lukkarilla lautasen vieressä, "
                     "on puoli sekuntia aikaa tehdä taktinen pudotus (Pudota). Silloin kiinniottoa ei lasketa kopiksi.",
                 [STR_HELP_ABOUT_TITLE] = "Tietoja",
-                [STR_HELP_ABOUT_BODY] = "PNB on suomalainen pesäpallopeli, jota on kehitetty vuodesta 2013.\n\n"
-                                        "Pelaajat ovat kuvitteellisia. Sukunimet kunnioittavat seurojen ja "
-                                        "paikkakuntien pesäpalloperinnettä.",
+                [STR_HELP_ABOUT_BODY] =
+                    "PNB (Not Baseball) on videopeli suomalaisesta pesäpallosta. Vuoden 2012 ensiversioiden "
+                    "jälkeen peli on nyt kirjoitushetkellä jo lähestulkoon 15 vuotta vanha, ja se näin juhlan "
+                    "kunniaksi julkaistaan uudestaan perinteitä kunnioittaen mutta nykyaikaan "
+                    "tuotuna.\n\n" ROSTER_NAMES_NOTE_FI "\n\n"
+                    "Tuokoon peli iloa niin vanhoille kuin uusille pesäpallon ystäville!",
 
                 [STR_PAUSE_TITLE] = "TAUKO",
                 [STR_PAUSE_RESUME] = "Jatka",
@@ -340,7 +349,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HINT_PITCH_RIGHTS] = "Käytä pallo pesällä",
                 [STR_HINT_PITCHER_OFF_PLATE] = "Palaa lautaselle syöttämään",
                 [STR_HINT_WAIT_FREE_WALK] = "Odota vapaataivalpäätöstä",
-                [STR_HINT_WAIT_BATTER] = "Odota lyöjää kotipesään",
+                [STR_HINT_WAIT_BATTER] = "Odota lyöjää",
                 [STR_HINT_BATTER_FIRST_PITCH] = "Lyöjä ei voi edetä ennen ensisyöttöä",
                 [STR_HINT_THROW_TOO_CLOSE] = "Olet jo sillä pesällä",
                 [STR_HINT_DROP_KOPPI] = "Pudota koppi?",
@@ -561,8 +570,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_PREVIEW_HOME] = "Home Kit",
             [STR_CLUBS_PREVIEW_AWAY] = "Away Kit",
             [STR_CLUBS_KIT_CLASH] = "Choose more distinct jersey colors.",
-            [STR_ROSTER_NAMES_NOTE] =
-                "Surnames honour each town's pesäpallo heritage and do not depict specific real individuals.",
+            [STR_ROSTER_NAMES_NOTE] = ROSTER_NAMES_NOTE_EN,
             [STR_KEYBOARD_SPACE] = "space",
             [STR_KEYBOARD_ERASE] = "Erase",
             [STR_KEYBOARD_DONE] = "Done",
@@ -621,8 +629,11 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "half a second to make a tactical drop (Drop). The play then doesn't count as a fly catch.",
             [STR_HELP_ABOUT_TITLE] = "About",
             [STR_HELP_ABOUT_BODY] =
-                "PNB is a game about pesäpallo (Finnish baseball), in development since 2013.\n\n"
-                "The players are fictional. Their surnames honor the pesäpallo heritage of the clubs and their towns.",
+                "PNB (Not Baseball) is a video game about pesäpallo, also known as Finnish baseball. The first "
+                "versions date back to 2012, and as I write this, the game is nearly 15 years old. To mark the "
+                "occasion, it's being released again, brought up to date while staying true to its "
+                "roots.\n\n" ROSTER_NAMES_NOTE_EN "\n\n"
+                "May the game bring joy to pesäpallo fans old and new!",
 
             [STR_PAUSE_TITLE] = "PAUSED",
             [STR_PAUSE_RESUME] = "Resume",
@@ -672,7 +683,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HINT_PITCH_RIGHTS] = "Throw to a base first",
             [STR_HINT_PITCHER_OFF_PLATE] = "Step onto the plate to pitch",
             [STR_HINT_WAIT_FREE_WALK] = "Waiting for free walk decision",
-            [STR_HINT_WAIT_BATTER] = "Wait for the batter to step up",
+            [STR_HINT_WAIT_BATTER] = "Wait for the batter",
             [STR_HINT_BATTER_FIRST_PITCH] = "Batter cannot leave before first pitch",
             [STR_HINT_THROW_TOO_CLOSE] = "Already on that base",
             [STR_HINT_DROP_KOPPI] = "Drop the fly ball?",

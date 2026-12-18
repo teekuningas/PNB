@@ -13,6 +13,7 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
     stateInfo->screen = SCREEN_GAME;
     stateInfo->change_screen = 1;
     stateInfo->updated = 0;
+    stateInfo->entrance = ENTRANCE_DUGOUTS;
 
     // A match starts here, so this is where its random streams are born. The caller's seed is the
     // app-level stream (menus, season simulation); the match gets two independent children of it:
@@ -103,6 +104,7 @@ void return_to_game(StateInfo* stateInfo)
     stateInfo->screen = SCREEN_GAME;
     stateInfo->change_screen = 1;
     stateInfo->updated = 0;
+    stateInfo->entrance = ENTRANCE_DUGOUTS;
 
     // Initialization will be handled by update_game_screen() → loadGameScreenSettings()
     // This makes the flow consistent with initialize_game_from_menu()
