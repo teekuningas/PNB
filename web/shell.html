@@ -192,7 +192,8 @@
                 FIELDING_CHASE: 8,
                 WATCHING: 9,
                 PAUSED: 10,
-                FIELDING_DROP: 11
+                FIELDING_DROP: 11,
+                RETURN: 12
             };
 
             var wasmReady = false;
@@ -209,6 +210,7 @@
             }
 
             function applyUiState(ctx, lang) {
+                var returnChanged = (ctx === CTX.RETURN) !== (currentCtx === CTX.RETURN);
                 currentCtx = ctx;
                 currentLang = lang;
                 var en = (lang === 1);
@@ -224,17 +226,18 @@
                     pauseLabel: en ? "❚❚ Pause" : "❚❚ Tauko",
                     wakeLabel: en ? "Controls" : "Ohjain",
                     cardinalOnly: true,
+                    leftHidden: false,
+                    resetPrimary: returnChanged,
                     watching: false,
                     dpadSubs: emptySubs,
                     dpadDimmed: noDim,
-                    primaryBadge: "A",
                     primaryLabel: en ? "Select" : "Valitse",
                     primaryHidden: false,
-                    secondaryBadge: "B",
                     secondaryLabel: en ? "Back" : "Paluu",
                     secondaryHidden: false,
                     secondaryDimmed: false,
-                    showAux: false
+                    showAux: false,
+                    auxLabel: en ? "Aim" : "Suuntaus"
                 };
 
                 switch (ctx) {
@@ -301,6 +304,12 @@
                     view.primaryLabel = en ? "Switch" : "Vaihda";
                     view.secondaryHidden = true;
                     break;
+                case CTX.RETURN:
+                    view.showPause = true;
+                    view.leftHidden = true;
+                    view.primaryLabel = en ? "Skip" : "Ohita";
+                    view.secondaryHidden = true;
+                    break;
                 case CTX.WATCHING:
                     view.hidePad = true;
                     view.showPause = true;
@@ -323,11 +332,11 @@
                 leftMode: "dpad",
                 cardinalWhileActionHeld: true,
                 auxButtons: [
-                    { action: "STRAFE_L", badge: "<", ariaLabel: "Aim left" },
-                    { action: "STRAFE_R", badge: ">", ariaLabel: "Aim right" }
+                    { action: "STRAFE_L", badge: "‹", ariaLabel: "Aim left" },
+                    { action: "STRAFE_R", badge: "›", ariaLabel: "Aim right" }
                 ],
-                primaryButton: { action: "ACTION", badge: "A", label: "Valitse" },
-                secondaryButton: { action: "SECOND_ACTION", badge: "B", label: "Paluu" },
+                primaryButton: { action: "ACTION", label: "Valitse" },
+                secondaryButton: { action: "SECOND_ACTION", label: "Paluu" },
                 pauseAction: { action: "PAUSE", label: "❚❚ Tauko" },
                 backHref: "../",
                 wakeLabel: "Ohjain",

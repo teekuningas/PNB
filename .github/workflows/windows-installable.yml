@@ -44,7 +44,9 @@ jobs:
             gh release upload $tag "PNB-$tag.zip" --clobber
           } else {
             $args = @("release", "create", $tag, "PNB-$tag.zip", "--title", "Release $tag", "--generate-notes")
-            if ($tag -notmatch '^v?[0-9]+(\.[0-9]+)*$') {
+            if ($tag -match '^v?1\.6rc[1-9][0-9]*$') {
+              $args += "--latest"
+            } elseif ($tag -notmatch '^v?[0-9]+(\.[0-9]+)*$') {
               $args += "--prerelease"
             }
             gh @args

@@ -1,0 +1,261 @@
+#!/usr/bin/env python3
+"""Probe the touch shell of the built game: playwright-python tools/visual/test_touch.py."""
+
+import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from operator import itemgetter
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+
+def center(page, selector, finger):
+    box = page.locator(selector).bounding_box()
+    assert box, f"not visible: {selector}"
+    return {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2, "id": finger}
+
+
+def action(page, key, finger):
+    return center(page, f'[data-vp-action="{key}"]', finger)
+
+
+def touch(cdp, kind, *fingers):
+    cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": list(fingers)})
+
+
+def expect_edges(page, *expected):
+    actual = page.evaluate("window.keyEdges.splice(0)")
+    assert sorted(actual, key=itemgetter(0)) == sorted(expected, key=itemgetter(0)), (
+        f"expected {expected}, got {actual}"
+    )
+
+
+def check_pad(page, cdp):
+    page.evaluate("""() => {
+        window.keyEdges = [];
+        const write = Module._pnb_wasm_set_virtual_key;
+        Module._pnb_wasm_set_virtual_key = (key, down) => {
+            keyEdges.push([key, down]);
+            write(key, down);
+        };
+        pnbOnUiState(3, 1); // Batting
+    }""")
+    aim = action(page, "STRAFE_L", 1)
+    aim_again = {**aim, "id": 2}
+    primary = action(page, "ACTION", 3)
+    cancel = action(page, "SECOND_ACTION", 4)
+    touch(cdp, "touchStart", aim, aim_again, primary, cancel)
+    expect_edges(page, [3, 1], [5, 1], [4, 1])
+
+    page.evaluate("pnbOnUiState(6, 1)")  # Fielding: aim and Cancel disappear, Pitch stays.
+    expect_edges(page, [3, 0], [4, 0])
+    assert not page.locator('[data-vp-action="STRAFE_L"]').is_visible()
+    assert page.locator('[data-vp-action="ACTION"]').evaluate("el => el.classList.contains('pressed')")
+    page.evaluate("pnbOnUiState(3, 0)")  # Showing a control again cannot re-press it.
+    expect_edges(page)
+    assert "Lyö" in page.locator('[data-vp-action="ACTION"]').inner_text()
+    touch(cdp, "touchEnd")
+    expect_edges(page, [5, 0])
+
+    pause = action(page, "PAUSE", 1)
+    dpad = center(page, ".vp-dpad", 2)
+    dpad["y"] -= page.locator(".vp-dpad").bounding_box()["height"] / 3
+    touch(cdp, "touchStart", pause, dpad)
+    expect_edges(page, [10, 1], [6, 1])
+    page.evaluate("pnbOnUiState(9, 0)")  # Watching still offers Pause, not the direction pad.
+    expect_edges(page, [6, 0])
+    page.evaluate("pnbOnUiState(0, 0)")  # Menu hides Pause too.
+    expect_edges(page, [10, 0])
+    touch(cdp, "touchCancel")
+    expect_edges(page)
+
+    page.evaluate("pnbOnUiState(8, 1)")  # Chasing allows diagonals.
+    dpad = center(page, ".vp-dpad", 1)
+    touch(cdp, "touchStart", dpad)
+    expect_edges(page)
+    moved = {**dpad, "x": dpad["x"] + 30, "y": dpad["y"] - 30}
+    touch(cdp, "touchMove", moved)
+    expect_edges(page, [6, 1], [9, 1])
+    page.evaluate("window.dispatchEvent(new Event('orientationchange'))")
+    expect_edges(page, [6, 0], [9, 0])
+    touch(cdp, "touchMove", dpad)
+    touch(cdp, "touchMove", moved)
+    touch(cdp, "touchEnd")
+    expect_edges(page)
+
+    page.evaluate("pnbOnUiState(3, 1)")
+    primary = action(page, "ACTION", 1)
+    touch(cdp, "touchStart", primary)
+    expect_edges(page, [5, 1])
+    page.evaluate("pnbOnUiState(12, 1)")  # Return owns a new gesture on the primary button.
+    expect_edges(page, [5, 0])
+    assert "Skip" in page.locator('[data-vp-action="ACTION"]').inner_text()
+    touch(cdp, "touchEnd")
+    expect_edges(page)
+    page.evaluate("pnbOnUiState(3, 1)")
+
+    aim = action(page, "STRAFE_L", 1)
+    touch(cdp, "touchStart", aim)
+    touch(cdp, "touchCancel")
+    expect_edges(page, [3, 1], [3, 0])
+    touch(cdp, "touchStart", aim)
+    page.evaluate("pnbOnExternalController()")
+    expect_edges(page, [3, 1], [3, 0])
+    assert not page.evaluate("__pnbPad.isActive()")
+    touch(cdp, "touchEnd")
+    expect_edges(page)
+
+
+def check_return(page, cdp, url, html, screenshots, width, height):
+    page.route(url, lambda route: route.fulfill(content_type="text/html", body=html))
+    page.goto(url)
+    page.wait_for_function("window.__pnbReady && Module._pnb_wasm_get_ui_context() === 12")
+    primary = page.locator('[data-vp-action="ACTION"]')
+    canvas = page.locator("#canvas")
+    assert not page.locator(".vp-dpad").is_visible()
+    assert ("Ohita" if height > width else "Skip") in primary.inner_text()
+    before = canvas.bounding_box()
+    anchor = primary.bounding_box()
+    if screenshots:
+        page.screenshot(path=screenshots / f"return-{width}x{height}.png")
+
+    if width > height:
+        primary.tap()
+        timeout = 3000
+    else:
+        # A held Skip does not act until released. Let this walk complete on its own.
+        touch(cdp, "touchStart", action(page, "ACTION", 1))
+        page.wait_for_timeout(300)
+        assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12")
+        timeout = 45000
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() === 3", timeout=timeout)
+    if height > width:
+        assert not primary.evaluate("el => el.classList.contains('pressed')")
+        touch(cdp, "touchEnd")
+    assert before == canvas.bounding_box()
+    page.wait_for_function("""anchor => {
+        const r = document.querySelector('[data-vp-action="ACTION"]').getBoundingClientRect();
+        return Object.keys(anchor).every(key => r[key] === anchor[key]);
+    }""", arg=anchor, timeout=1000)
+    assert before["width"] >= min(378, width) and before["height"] >= min(283, height), before
+    for label in page.locator(".vp-face-label").all():
+        if label.is_visible():
+            assert label.evaluate("el => el.scrollWidth <= el.clientWidth"), label.inner_text()
+    for selector in (".vp-aux-btn", ".vp-util-btn"):
+        for control in page.locator(selector).all():
+            if not control.is_visible():
+                continue
+            box = control.bounding_box()
+            assert box["height"] >= 48 and box["width"] >= 48, box
+            assert box["y"] >= 0 and box["y"] + box["height"] <= height, box
+            assert control.evaluate("""el => {
+                const r = el.getBoundingClientRect();
+                return [r.top + 1, r.bottom - 1].every(y =>
+                    el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
+            }"""), f"target not reachable at its edges: {box}"
+    if screenshots:
+        page.screenshot(path=screenshots / f"play-{width}x{height}.png")
+
+
+def check_desktop_return(browser, url, html, screenshots):
+    page = browser.new_page(viewport={"width": 960, "height": 540}, service_workers="block")
+    page.route(url, lambda route: route.fulfill(content_type="text/html", body=html))
+    page.goto(url)
+    page.wait_for_function("window.__pnbReady && Module._pnb_wasm_get_ui_context() === 12")
+    assert not page.locator('[data-vp-action="ACTION"]').is_visible()
+    if screenshots:
+        page.screenshot(path=screenshots / "return-desktop.png")
+    # Center of the wide-layout canvas Skip button, in the 1920x1080 HUD.
+    canvas = page.locator("#canvas").bounding_box()
+    page.mouse.click(canvas["x"] + canvas["width"] * 1758 / 1920,
+                     canvas["y"] + canvas["height"] * 52 / 1080)
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() === 3", timeout=3000)
+    page.close()
+    print("Desktop canvas Skip passed")
+
+
+def check_live_handoff(page, cdp, width, height):
+    page.evaluate("""() => {
+        window.testPadButtons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+        Object.defineProperty(navigator, "getGamepads", {
+            value: () => [{connected: true, axes: [0, 0, 0, 0], buttons: testPadButtons}]
+        });
+    }""")
+    touch(cdp, "touchStart", action(page, "STRAFE_L", 1))
+    page.locator('[data-vp-action="STRAFE_L"].pressed').wait_for(timeout=1000)
+    cdp.send("Emulation.setDeviceMetricsOverride", {
+        "width": height, "height": width, "deviceScaleFactor": 1, "mobile": True,
+        "screenOrientation": {"type": "landscapePrimary", "angle": 90},
+    })
+    page.wait_for_function("matchMedia('(orientation: landscape)').matches")
+    page.wait_for_function("""!document.querySelector('[data-vp-action="STRAFE_L"]').classList.contains('pressed')""")
+    touch(cdp, "touchEnd")
+
+    # Feed the actual WASM gamepad polling path, not the shell's handoff callback.
+    page.evaluate("testPadButtons[9].pressed = true")  # Start
+    page.wait_for_function("!__pnbPad.isActive()")
+    page.evaluate("testPadButtons[9].pressed = false")
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() === 10")
+    page.locator(".vp-wake-btn").tap()
+    page.wait_for_function("__pnbPad.isActive()")
+    page.locator('[data-vp-action="PAUSE"]').tap()
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 10")
+    print("Live rotation and gamepad-to-touch pause handoff passed")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--screenshots", type=Path)
+    screenshots = parser.parse_args().screenshots
+    if screenshots:
+        screenshots.mkdir(parents=True, exist_ok=True)
+    site = Path(__file__).resolve().parents[2] / "dist/web"
+    assert (site / "play/index.wasm").is_file(), "build the browser game first"
+    html = (site / "play/index.html").read_text()
+    assert html.count("window.Module = {") == 1, "cannot set fixture arguments in the browser shell"
+    fixture = html.replace(
+        "window.Module = {",
+        'window.Module = { arguments: ["--fixture", "super-inning", "--control1", "0", "--control2", "2"],',
+    )
+    with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=site)) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            with sync_playwright() as playwright:
+                browser = playwright.chromium.launch(
+                    args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
+                )
+                url = f"http://127.0.0.1:{server.server_port}/play/"
+                check_desktop_return(browser, url + "?lang=en", fixture, screenshots)
+                for width, height in ((667, 375), (390, 844)):
+                    context = browser.new_context(
+                        viewport={"width": width, "height": height},
+                        has_touch=True, is_mobile=True, service_workers="block",
+                    )
+                    page = context.new_page()
+                    errors = []
+                    page.on("pageerror", lambda error: errors.append(str(error)))
+                    page.goto(url)
+                    page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+                    cdp = context.new_cdp_session(page)
+                    check_pad(page, cdp)
+                    check_return(page, cdp, url + ("?lang=en" if width > height else "?lang=fi"),
+                                 fixture, screenshots, width, height)
+                    if height > width:
+                        check_live_handoff(page, cdp, width, height)
+                    assert not errors, errors
+                    print(f"Touch lifecycle passed at {width} x {height}")
+                    context.close()
+                browser.close()
+        finally:
+            server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

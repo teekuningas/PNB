@@ -723,6 +723,15 @@ int test_app_get_ui_context_covers_all_phases(void)
     ASSERT_EQ(APP_UI_CTX_BATTING_SELECT, (int)app_get_ui_context(&app), "batter offer yields BATTING_SELECT");
     app.match.offers.free_walk = 1;
     ASSERT_EQ(APP_UI_CTX_BATTING_WALK, (int)app_get_ui_context(&app), "free walk offer takes priority -> BATTING_WALK");
+    app.match.return_play.kind = RETURN_FOUL;
+    ASSERT_EQ(APP_UI_CTX_RETURN, (int)app_get_ui_context(&app), "return hides batting offers until play resumes");
+    app.state_info.paused = 1;
+    ASSERT_EQ(APP_UI_CTX_PAUSED, (int)app_get_ui_context(&app), "Pause takes priority even during a return");
+    app.state_info.paused = 0;
+    app.rules.scoreboard.teams[0].control = CONTROL_AI;
+    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)app_get_ui_context(&app), "spectators cannot skip a return");
+    app.rules.scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    app.match.return_play.kind = RETURN_NONE;
 
     app.rules.scoreboard.inning = 1;
     app.match.ball.holder = -1;

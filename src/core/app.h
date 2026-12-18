@@ -84,6 +84,7 @@ typedef enum {
     APP_UI_CTX_WATCHING = 9,
     APP_UI_CTX_PAUSED = 10,
     APP_UI_CTX_FIELDING_DROP = 11,
+    APP_UI_CTX_RETURN = 12,
 } AppUiContext;
 
 void app_parse_args(int argc, char* argv[], AppConfig* config);

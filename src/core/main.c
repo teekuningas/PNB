@@ -6,6 +6,7 @@
 */
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -433,6 +434,59 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, int* out
     return 0;
 }
 
+static const char* visual_screen_title(const AppContext* app)
+{
+    if (app->state_info.screen == SCREEN_GAME) return app->state_info.paused ? "PNB: pause" : "PNB: match";
+    if (app->state_info.screen != SCREEN_MAIN_MENU) return PNB_WINDOW_TITLE;
+
+    const MenuData* menu = &app->menu_data;
+    switch (menu->stage) {
+    case MENU_STAGE_FRONT:
+        return "PNB: front";
+    case MENU_STAGE_MATCHUP:
+        return menu->matchup.contest ? "PNB: contest-matchup" : "PNB: matchup";
+    case MENU_STAGE_SIDE_SELECT:
+        return "PNB: side-select";
+    case MENU_STAGE_BATTING_ORDER:
+        return "PNB: batting-order";
+    case MENU_STAGE_CONTEST_LINE_UP:
+        return "PNB: contest-line-up";
+    case MENU_STAGE_HUTUNKEITTO:
+        return menu->hutunkeitto.paused ? "PNB: toss-pause" : "PNB: toss";
+    case MENU_STAGE_PERIOD_SUMMARY:
+        return "PNB: period-summary";
+    case MENU_STAGE_GAME_OVER:
+        return "PNB: game-over";
+    case MENU_STAGE_SEASON:
+        switch (menu->season_menu.screen) {
+        case SEASON_SCREEN_ENTRY:
+            return "PNB: season-entry";
+        case SEASON_SCREEN_SETUP:
+            return "PNB: season-setup";
+        case SEASON_SCREEN_PICK_CLUBS:
+            return "PNB: season-pick-clubs";
+        case SEASON_SCREEN_HUB:
+            return "PNB: season-hub";
+        case SEASON_SCREEN_CEREMONY:
+            return "PNB: season-ceremony";
+        case SEASON_SCREEN_LOAD:
+            return "PNB: season-load";
+        case SEASON_SCREEN_SAVE:
+            return "PNB: season-save";
+        case SEASON_SCREEN_CHAMPIONS:
+            return "PNB: season-champions";
+        }
+        break;
+    case MENU_STAGE_CLUBS:
+        return "PNB: clubs";
+    case MENU_STAGE_CONTROLS:
+        return "PNB: controls";
+    case MENU_STAGE_HELP:
+        return "PNB: help";
+    }
+    return PNB_WINDOW_TITLE;
+}
+
 int main(int argc, char* argv[])
 {
     AppConfig config;
@@ -471,6 +525,8 @@ int main(int argc, char* argv[])
     // while still waking ahead of vblank whenever vsync is active.
     const double min_frame_sec = 1.0 / ((double)refresh_rate * 1.15);
 
+    const int trace_screens = (getenv("PNB_VISUAL_TRACE") != NULL);
+    const char* last_title = NULL;
     int running = 1;
     while (running && !glfwWindowShouldClose(window)) {
         glfwPollEvents();
@@ -485,6 +541,13 @@ int main(int argc, char* argv[])
         running = app_step_frame(&app_context, now_ms, poll_glfw_input, window, &rendered);
         if (rendered) {
             glfwSwapBuffers(window);
+            if (trace_screens) {
+                const char* title = visual_screen_title(&app_context);
+                if (title != last_title) {
+                    glfwSetWindowTitle(window, title);
+                    last_title = title;
+                }
+            }
         }
 
         double elapsed = glfwGetTime() - frame_start;

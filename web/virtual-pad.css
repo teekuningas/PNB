@@ -270,8 +270,8 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
     font-size: 13px;
     font-weight: 600;
     padding: 6px 10px;
-    min-height: 32px;
-    min-width: 34px;
+    min-height: 48px;
+    min-width: 48px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -280,6 +280,18 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
     text-decoration: none;
     touch-action: none;
     transition: background 55ms linear, color 55ms linear;
+}
+
+html[data-vp-active="true"]:not([data-vp-pad-hidden="true"]) .vp-util-btn {
+    margin-block: -8px;
+    position: relative;
+    z-index: 1;
+}
+
+@media (orientation: landscape) {
+    html[data-vp-active="true"]:not([data-vp-pad-hidden="true"]) .vp-util-btn {
+        margin-top: min(0px, calc(env(safe-area-inset-top) - 8px));
+    }
 }
 
 .vp-util-btn.pressed,
@@ -302,6 +314,11 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
 
 .vp-left-zone.vp-dimmed {
     opacity: 0.34;
+}
+
+.vp-left-zone.vp-hidden {
+    visibility: hidden;
+    pointer-events: none;
 }
 
 .vp-dpad {
@@ -490,10 +507,26 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
 }
 
 .vp-aux-row {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 10px;
+    height: clamp(36px, 9.5vw, 42px);
+}
+
+.vp-aux-caption {
+    position: absolute;
+    inset-inline: 0;
+    bottom: calc(100% + 12px);
+    color: var(--vp-muted);
+    font: 600 12px var(--vp-ui-font);
+    text-align: center;
+    pointer-events: none;
+}
+
+.vp-aux-caption:empty {
+    display: none;
 }
 
 .vp-aux-row.vp-hidden {
@@ -504,14 +537,14 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
 .vp-aux-btn {
     appearance: none;
     min-width: clamp(56px, 15vw, 70px);
-    height: clamp(36px, 9.5vw, 42px);
+    height: 48px;
     padding: 0 12px;
     border-radius: 999px;
     border: 1.5px solid var(--vp-border);
     background: var(--vp-surface);
     color: var(--vp-ink);
-    font-family: var(--vp-font);
-    font-size: 18px;
+    font-family: var(--vp-ui-font);
+    font-size: 22px;
     font-weight: 700;
     display: inline-flex;
     align-items: center;
@@ -586,10 +619,12 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
         height: clamp(56px, 16dvh, 62px);
     }
 
+    .vp-aux-row {
+        height: 34px;
+    }
+
     .vp-aux-btn {
         min-width: 54px;
-        height: 34px;
-        font-size: 16px;
     }
 }
 
@@ -616,6 +651,27 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
     line-height: 1;
 }
 
+.vp-face-badge:empty {
+    display: none;
+}
+
+.vp-face-badge:empty + .vp-face-label {
+    font-size: 13px;
+    line-height: 1.15;
+    max-width: 100%;
+    text-align: center;
+}
+
+.vp-secondary .vp-face-badge:empty + .vp-face-label {
+    color: var(--vp-ink);
+}
+
+@media (orientation: landscape) {
+    .vp-secondary .vp-face-badge:empty + .vp-face-label {
+        font-size: 12px;
+    }
+}
+
 .vp-face-label {
     font-family: var(--vp-ui-font);
     font-size: 11px;
@@ -629,7 +685,8 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
     white-space: nowrap;
 }
 
-.vp-face-btn.pressed .vp-face-label {
+.vp-face-btn.pressed .vp-face-label,
+.vp-secondary.pressed .vp-face-badge:empty + .vp-face-label {
     color: var(--vp-accent-ink);
 }
 

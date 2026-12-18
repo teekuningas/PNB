@@ -6,6 +6,7 @@
 // a name is typed on the keyboard at hand. The screen never names a key: it names what a choice does, and its primary
 // choice is Action 1's. Strictly client/UI-only — never included by the simulation engine.
 
+#include <stdbool.h>
 #include "key_states.h"
 
 typedef enum {
@@ -17,6 +18,7 @@ typedef enum {
 typedef struct {
     int available_human_pads;
     InputDeviceKind pad_device[HUMAN_PAD_COUNT];
+    bool touch_overlay_active; // Host visibility, independent of which devices are seated in the match.
 } InputProfile;
 
 // Populate `profile` with desktop defaults (all HUMAN_PAD_COUNT pads available on keyboard).

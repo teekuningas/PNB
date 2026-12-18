@@ -88,10 +88,11 @@
 
         // Reference-counted held actions across all simultaneous pointers
         var actionCounts = Object.create(null);
-        var pointerActions = new Map(); // pointerId -> Set(action)
+        var pointers = new Map(); // pointerId -> the control and actions it holds
 
-        function setPointerActions(pointerId, nextList) {
-            var prev = pointerActions.get(pointerId);
+        function setPointerActions(pointerId, control, nextList) {
+            var pointer = pointers.get(pointerId);
+            var prev = pointer ? pointer.actions : null;
             var next = new Set(nextList);
 
             if (prev) {
@@ -103,11 +104,24 @@
                 if (!prev || !prev.has(act)) incrementAction(act);
             });
 
-            if (next.size === 0) {
-                pointerActions.delete(pointerId);
-            } else {
-                pointerActions.set(pointerId, next);
+            pointers.set(pointerId, { control: control, actions: next });
+        }
+
+        function endPointer(pointerId) {
+            var pointer = pointers.get(pointerId);
+            if (!pointer) return;
+            pointers.delete(pointerId);
+            if (dpadPointerId === pointerId) {
+                dpadPointerId = null;
+                lastDpadEvent = null;
             }
+            pointer.actions.forEach(decrementAction);
+        }
+
+        function releaseControls(root) {
+            pointers.forEach(function (pointer, id) {
+                if (root.contains(pointer.control)) endPointer(id);
+            });
         }
 
         function incrementAction(act) {
@@ -135,13 +149,9 @@
         }
 
         function releaseAll() {
-            var held = Object.keys(actionCounts);
-            pointerActions.clear();
-            actionCounts = Object.create(null);
-            for (var i = 0; i < held.length; i++) {
-                onAction(held[i], false);
-                updateVisualPressed(held[i], false);
-            }
+            pointers.forEach(function (pointer, id) {
+                endPointer(id);
+            });
         }
 
         var actionElements = Object.create(null);
@@ -286,28 +296,25 @@
 
             dpad.addEventListener("pointerdown", function (e) {
                 e.preventDefault();
+                if (dpadPointerId !== null) return;
                 if (dpad.setPointerCapture) {
                     try { dpad.setPointerCapture(e.pointerId); } catch (err) {}
                 }
                 dpadPointerId = e.pointerId;
                 lastDpadEvent = { x: e.clientX, y: e.clientY };
                 var acts = resolveDpadActions(e.clientX, e.clientY);
-                setPointerActions(e.pointerId, acts);
+                setPointerActions(e.pointerId, dpad, acts);
             });
 
             dpad.addEventListener("pointermove", function (e) {
-                if (!pointerActions.has(e.pointerId) && dpadPointerId !== e.pointerId) return;
+                if (dpadPointerId !== e.pointerId) return;
                 e.preventDefault();
                 lastDpadEvent = { x: e.clientX, y: e.clientY };
-                setPointerActions(e.pointerId, resolveDpadActions(e.clientX, e.clientY));
+                setPointerActions(e.pointerId, dpad, resolveDpadActions(e.clientX, e.clientY));
             });
 
             function endDpad(e) {
-                if (dpadPointerId === e.pointerId) {
-                    dpadPointerId = null;
-                    lastDpadEvent = null;
-                }
-                setPointerActions(e.pointerId, []);
+                endPointer(e.pointerId);
             }
             dpad.addEventListener("pointerup", endDpad);
             dpad.addEventListener("pointercancel", endDpad);
@@ -346,15 +353,15 @@
                 if (lrPad.setPointerCapture) {
                     try { lrPad.setPointerCapture(e.pointerId); } catch (err) {}
                 }
-                setPointerActions(e.pointerId, resolveLrAction(e.clientX));
+                setPointerActions(e.pointerId, lrPad, resolveLrAction(e.clientX));
             });
             lrPad.addEventListener("pointermove", function (e) {
-                if (!pointerActions.has(e.pointerId)) return;
+                if (!pointers.has(e.pointerId)) return;
                 e.preventDefault();
-                setPointerActions(e.pointerId, resolveLrAction(e.clientX));
+                setPointerActions(e.pointerId, lrPad, resolveLrAction(e.clientX));
             });
             function endLr(e) {
-                setPointerActions(e.pointerId, []);
+                endPointer(e.pointerId);
             }
             lrPad.addEventListener("pointerup", endLr);
             lrPad.addEventListener("pointercancel", endLr);
@@ -368,9 +375,14 @@
         rightZone.className = "vp-right-zone";
 
         var auxRow = null;
+        var auxCaption = null;
         if (auxButtons.length > 0) {
             auxRow = document.createElement("div");
             auxRow.className = "vp-aux-row";
+            auxCaption = document.createElement("span");
+            auxCaption.className = "vp-aux-caption";
+            auxCaption.setAttribute("aria-hidden", "true");
+            auxRow.appendChild(auxCaption);
             for (var a = 0; a < auxButtons.length; a++) {
                 var ab = auxButtons[a];
                 var auxEl = document.createElement("button");
@@ -445,14 +457,14 @@
                 if (el.setPointerCapture) {
                     try { el.setPointerCapture(e.pointerId); } catch (err) {}
                 }
-                setPointerActions(e.pointerId, [action]);
+                setPointerActions(e.pointerId, el, [action]);
                 // If pressing A while D-pad is held diagonally during fielding, immediately snap to 4-way
                 if (cardinalWhileActionHeld && action === primaryButton.action && dpadPointerId !== null && lastDpadEvent) {
-                    setPointerActions(dpadPointerId, resolveDpadActions(lastDpadEvent.x, lastDpadEvent.y));
+                    setPointerActions(dpadPointerId, dpad, resolveDpadActions(lastDpadEvent.x, lastDpadEvent.y));
                 }
             });
             function endBtn(e) {
-                setPointerActions(e.pointerId, []);
+                endPointer(e.pointerId);
             }
             el.addEventListener("pointerup", endBtn);
             el.addEventListener("pointercancel", endBtn);
@@ -515,7 +527,8 @@
                     var wasHidden = document.documentElement.getAttribute("data-vp-pad-hidden") === "true";
                     if (opts.hidePad !== wasHidden) {
                         if (opts.hidePad) {
-                            releaseAll();
+                            releaseControls(leftZone);
+                            releaseControls(rightZone);
                             document.documentElement.setAttribute("data-vp-pad-hidden", "true");
                         } else {
                             document.documentElement.removeAttribute("data-vp-pad-hidden");
@@ -534,8 +547,13 @@
                 if (typeof opts.leftDimmed === "boolean") {
                     leftZone.classList.toggle("vp-dimmed", opts.leftDimmed);
                 }
+                if (typeof opts.leftHidden === "boolean") {
+                    if (opts.leftHidden) releaseControls(leftZone);
+                    leftZone.classList.toggle("vp-hidden", opts.leftHidden);
+                }
                 if (pauseBtn) {
                     if (typeof opts.showPause === "boolean") {
+                        if (!opts.showPause) releaseControls(pauseBtn);
                         pauseBtn.classList.toggle("vp-hidden", !opts.showPause);
                     }
                     if (typeof opts.pauseLabel === "string") {
@@ -560,18 +578,29 @@
                     });
                 }
                 if (priObj) {
+                    if (opts.resetPrimary) releaseControls(priObj.el);
                     if (typeof opts.primaryBadge === "string") priObj.badgeEl.textContent = opts.primaryBadge;
                     if (typeof opts.primaryLabel === "string") priObj.labelEl.textContent = opts.primaryLabel;
-                    if (typeof opts.primaryHidden === "boolean") priObj.el.classList.toggle("vp-hidden", opts.primaryHidden);
+                    if (typeof opts.primaryHidden === "boolean") {
+                        if (opts.primaryHidden) releaseControls(priObj.el);
+                        priObj.el.classList.toggle("vp-hidden", opts.primaryHidden);
+                    }
                 }
                 if (secObj) {
                     if (typeof opts.secondaryBadge === "string") secObj.badgeEl.textContent = opts.secondaryBadge;
                     if (typeof opts.secondaryLabel === "string") secObj.labelEl.textContent = opts.secondaryLabel;
-                    if (typeof opts.secondaryHidden === "boolean") secObj.el.classList.toggle("vp-hidden", opts.secondaryHidden);
+                    if (typeof opts.secondaryHidden === "boolean") {
+                        if (opts.secondaryHidden) releaseControls(secObj.el);
+                        secObj.el.classList.toggle("vp-hidden", opts.secondaryHidden);
+                    }
                     if (typeof opts.secondaryDimmed === "boolean") secObj.el.classList.toggle("vp-dimmed", opts.secondaryDimmed);
                 }
                 if (auxRow && typeof opts.showAux === "boolean") {
+                    if (!opts.showAux) releaseControls(auxRow);
                     auxRow.classList.toggle("vp-hidden", !opts.showAux);
+                }
+                if (auxCaption && typeof opts.auxLabel === "string") {
+                    auxCaption.textContent = opts.auxLabel;
                 }
             }
         };

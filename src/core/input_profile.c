@@ -24,6 +24,7 @@ void input_profile_set_defaults(InputProfile* profile)
 {
     if (!profile) return;
     profile->available_human_pads = HUMAN_PAD_COUNT;
+    profile->touch_overlay_active = false;
     for (int i = 0; i < HUMAN_PAD_COUNT; i++) {
         profile->pad_device[i] = INPUT_DEVICE_KEYBOARD;
     }
@@ -67,6 +68,7 @@ void input_profile_set_active(const InputProfile* profile)
         return;
     }
     active_profile.available_human_pads = clamp_human_pads(profile->available_human_pads);
+    active_profile.touch_overlay_active = profile->touch_overlay_active;
     for (int i = 0; i < HUMAN_PAD_COUNT; i++) {
         active_profile.pad_device[i] = sanitize_device(profile->pad_device[i]);
     }

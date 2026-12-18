@@ -48,7 +48,7 @@ jobs:
           use-flakehub: false
 
       - name: Build WebAssembly bundle
-        run: nix develop .#wasm --command make -f Makefile.release.wasm -j$(nproc)
+        run: nix develop .#wasm --command make -f Makefile.release.wasm -j"$(nproc)"
 
       - name: Verify WebAssembly outputs
         run: |

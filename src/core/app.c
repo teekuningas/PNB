@@ -240,6 +240,9 @@ AppUiContext app_get_ui_context(const AppContext* app)
         if (!bat_human && !catch_human) {
             return APP_UI_CTX_WATCHING;
         }
+        if (app->match.return_play.kind != RETURN_NONE) {
+            return APP_UI_CTX_RETURN;
+        }
         if (bat_human) {
             if (app->match.offers.free_walk == 1) {
                 return APP_UI_CTX_BATTING_WALK;

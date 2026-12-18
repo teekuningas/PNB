@@ -14,7 +14,7 @@
 #   type TEXT         type text through the keyboard
 #   click X Y         left-click at window pixel X,Y
 #   wait SECONDS      let the game run
-#   shot NAME         save the game window as OUTDIR/NAME.png
+#   shot NAME [SCREEN] save the game window as OUTDIR/NAME.png, optionally requiring its screen title
 #   record NAME SECONDS  film the game window for SECONDS as OUTDIR/NAME.mp4, at 25 frames a second
 #
 # OUTDIR must be outside the repository. GEOMETRY (default 1600x900) sizes the virtual screen; the game
@@ -52,18 +52,36 @@ Xvfb "$DISPLAY" -screen 0 "${GEOMETRY:-1600x900}x24" +extension GLX +iglx >"$OUT
 XVFB=$!
 GAME=""
 cleanup() {
-    [ -n "$GAME" ] && kill "$GAME" 2>/dev/null || true
+    if [ -n "$GAME" ]; then
+        kill "$GAME" 2>/dev/null || true
+        wait "$GAME" 2>/dev/null || true
+    fi
     kill "$XVFB" 2>/dev/null || true
+    wait "$XVFB" 2>/dev/null || true
 }
 trap cleanup EXIT
 sleep 1
 
 cd "$REPO"
-./main --windowed --no-sound "$@" >"$OUT/game.log" 2>&1 &
+PNB_VISUAL_TRACE=1 ./main --windowed --no-sound "$@" >"$OUT/game.log" 2>&1 &
 GAME=$!
-WINDOW="$(xdotool search --sync --onlyvisible --pid "$GAME" 2>/dev/null | head -1)"
+if ! WINDOW="$(timeout 30s xdotool search --sync --onlyvisible --limit 1 --pid "$GAME")"; then
+    echo "play.sh: no game window (see $OUT/game.log and $OUT/xvfb.log)" >&2
+    exit 1
+fi
 xdotool windowactivate --sync "$WINDOW" >/dev/null 2>&1 || true
 sleep 2
+
+expect_screen() {
+    local expected="$1" title
+    for ((attempt=0; attempt<50; attempt++)); do
+        title="$(xdotool getwindowname "$WINDOW")" || return 1
+        [ "$title" = "PNB: $expected" ] && return 0
+        sleep 0.1
+    done
+    echo "play.sh: expected '$expected', found '$title' (see $OUT/game.log)" >&2
+    return 1
+}
 
 while IFS= read -r line || [ -n "$line" ]; do
     line="${line%%#*}"
@@ -75,7 +93,10 @@ while IFS= read -r line || [ -n "$line" ]; do
         type) xdotool type --delay 80 "$rest" ;;
         click) read -r x y <<<"$rest"; xdotool mousemove --window "$WINDOW" "$x" "$y" click 1; sleep 0.2 ;;
         wait) sleep "$rest" ;;
-        shot) import -window "$WINDOW" "$OUT/$rest.png" ;;
+        shot)
+            read -r name screen <<<"$rest"
+            [ -z "$screen" ] || expect_screen "$screen"
+            import -window "$WINDOW" "$OUT/$name.png" ;;
         record)
             read -r name secs <<<"$rest"
             geometry="$(xdotool getwindowgeometry --shell "$WINDOW")"

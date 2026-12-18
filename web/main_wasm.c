@@ -37,6 +37,7 @@ static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
 static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
 static unsigned char wasm_virtual_down[KEY_COUNT];
 static unsigned char wasm_virtual_latch[KEY_COUNT];
+static int wasm_discard_primary_release;
 static PointerInputBuffer wasm_pointer_buf;
 static RawInputState wasm_raw_buf;
 static int last_fb_width = 0;
@@ -411,6 +412,7 @@ void pnb_wasm_set_input_profile(int available_pads, int device_kind)
         requested = INPUT_DEVICE_GAMEPAD;
     }
     input_profile_configure(&profile, available_pads, requested);
+    profile.touch_overlay_active = wasm_touch_mode != 0;
     input_profile_set_active(&profile);
 }
 
@@ -479,6 +481,12 @@ static void notify_ui_state_if_changed(void)
     int ctx = (int)app_get_ui_context(&app_context);
     int lang = (int)i18n_get_language();
     if (ctx != last_notified_ui_ctx || lang != last_notified_lang) {
+        if ((ctx == APP_UI_CTX_RETURN) != (last_notified_ui_ctx == APP_UI_CTX_RETURN)) {
+            // Swing and Skip use the same key, but a gesture cannot change its meaning mid-hold.
+            wasm_discard_primary_release = app_context.input_router.down[INPUT_SRC_TOUCH][KEY_2];
+            wasm_virtual_down[KEY_2] = 0;
+            wasm_virtual_latch[KEY_2] = 0;
+        }
         last_notified_ui_ctx = ctx;
         last_notified_lang = lang;
         /* clang-format off */
@@ -609,6 +617,14 @@ static void poll_wasm_input(
 
     InputProfile profile = *input_profile_get_active();
     input_router_step(input_router, &frame, key_states, &profile);
+    if (wasm_discard_primary_release) {
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            const int routes_touch =
+                input_router->routing_active ? input_router->pad_source[pad] == INPUT_SRC_TOUCH : pad == 0;
+            if (routes_touch) key_states->released[pad][KEY_2] = 0;
+        }
+        wasm_discard_primary_release = 0;
+    }
     input_profile_set_active(&profile);
 
     if (any_gp_active) {

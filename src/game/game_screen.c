@@ -134,6 +134,19 @@ void hud_set_viewport(HudState* hud, const RenderState* rs)
     hud->viewport_bottom_y = bottom_y;
 }
 
+static TeamControlMode canvas_skip_control(const Scoreboard* scoreboard)
+{
+    const InputProfile* profile = input_profile_get_active();
+    TeamControlMode control = CONTROL_AI;
+    for (int team = 0; team < 2; team++) {
+        const TeamControlMode candidate = scoreboard->teams[team].control;
+        if (team_is_ai(candidate)) continue;
+        if (profile->touch_overlay_active && profile->pad_device[candidate] == INPUT_DEVICE_TOUCH) return CONTROL_AI;
+        if (team_is_ai(control)) control = candidate;
+    }
+    return control;
+}
+
 static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, PointerState* pointer)
 {
     if (!stateInfo || !hud || !pointer || !pointer->clicked) return;
@@ -148,12 +161,7 @@ static void handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, 
 
     const Scoreboard* sb = &stateInfo->rules->scoreboard;
     if (stateInfo->match->return_play.kind != RETURN_NONE) {
-        TeamControlMode human_ctrl = CONTROL_AI;
-        if (!team_is_ai(sb->teams[0].control)) {
-            human_ctrl = sb->teams[0].control;
-        } else if (!team_is_ai(sb->teams[1].control)) {
-            human_ctrl = sb->teams[1].control;
-        }
+        const TeamControlMode human_ctrl = canvas_skip_control(sb);
         if (!team_is_ai(human_ctrl) && ui_button_interact(hud_skip_return_rect(top_y, compact), pointer, 1).clicked) {
             stateInfo->key_states->released[human_ctrl][KEY_2] = 1;
             pointer_clear_edges(pointer);
@@ -840,7 +848,7 @@ static void draw_hud_top_banner_2d(
     const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
     const TeamControlMode catch_ctrl = sb->teams[catch_idx].control;
     // Dead-ball return skip button (top-right sky, never overlapping the center callout banner).
-    if (scene->match->return_play.kind != RETURN_NONE && (!team_is_ai(bat_ctrl) || !team_is_ai(catch_ctrl))) {
+    if (scene->match->return_play.kind != RETURN_NONE && !team_is_ai(canvas_skip_control(sb))) {
         ui_draw_button(
             hud_skip_return_rect(top_y, compact), i18n_get(STR_HUD_SKIP_RETURN), compact ? 30.0f : 24.0f, UI_BTN_NORMAL,
             0, 1, pointer

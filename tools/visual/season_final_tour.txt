@@ -1,0 +1,8 @@
+# A deciding final flows from the field straight to the trophy, with no result card.
+# tools/visual/play.sh tools/visual/season_final_tour.txt OUTDIR -- --fixture season-final-end
+shot 01_final_ending match
+wait 3
+key Return
+shot 02_champions season-ceremony
+wait 3
+shot 03_champions_later season-ceremony
