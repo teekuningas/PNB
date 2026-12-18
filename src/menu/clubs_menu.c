@@ -49,7 +49,8 @@ enum {
     CLUBS_FOCUS_PART, // six kit parts
     CLUBS_FOCUS_SWATCH = CLUBS_FOCUS_PART + 6,
     CLUBS_FOCUS_ROSTER = CLUBS_FOCUS_SWATCH + CLUBS_PALETTE_COUNT,
-    CLUBS_FOCUS_COUNT = CLUBS_FOCUS_ROSTER + ROSTER_ROWS * ROSTER_COLS,
+    CLUBS_FOCUS_RETRY = CLUBS_FOCUS_ROSTER + ROSTER_ROWS * ROSTER_COLS,
+    CLUBS_FOCUS_COUNT,
 };
 
 static const KitColor CLUBS_PALETTE[CLUBS_PALETTE_COUNT] = {
@@ -76,6 +77,11 @@ static const KitColor CLUBS_PALETTE[CLUBS_PALETTE_COUNT] = {
 static UiRect clubs_reset_rect(void)
 {
     return (UiRect){1496.0f, 36.0f, 328.0f, 62.0f};
+}
+
+static UiRect clubs_retry_rect(void)
+{
+    return (UiRect){1262.0f, 36.0f, 216.0f, 62.0f};
 }
 
 static UiRect clubs_left_panel_rect(void)
@@ -239,18 +245,45 @@ static int catalog_path(char* path, size_t size)
 {
     char teams_dir[PATH_MAX];
     if (platform_get_teams_dir(teams_dir, sizeof(teams_dir))) return 1;
-    int n = snprintf(path, size, "%s/teams.xml", teams_dir);
-    return n <= 0 || (size_t)n >= size;
+    return team_catalog_editor_path(path, size, teams_dir);
 }
 
 static void persist_catalog(const TeamCatalog* catalog, ClubsMenuState* state)
 {
-    char path[PATH_MAX];
+    char path[PATH_MAX], staged[PATH_MAX];
+    state->resetting = 0;
     state->saved_flash = 90;
     state->write_status = WRITE_FAILED;
-    if (platform_ensure_teams_dir() || catalog_path(path, sizeof(path))) return;
-    if (save_teams_to_xml(catalog->teams, catalog->count, path) == 0)
-        state->write_status = platform_commit_file(path, path);
+    if (platform_ensure_teams_dir() || catalog_path(path, sizeof(path)) ||
+        platform_get_staging_path(staged, sizeof(staged), path))
+        return;
+    if (save_teams_to_xml(catalog->teams, catalog->count, staged) != 0) {
+        remove(staged);
+        return;
+    }
+    state->write_status = platform_commit_file(path, staged);
+}
+
+static void finish_catalog_reset(ClubsMenuState* state, TeamCatalog* catalog)
+{
+    char dir[PATH_MAX];
+    if (platform_get_teams_dir(dir, sizeof(dir)) || team_catalog_restore_imports(catalog, "data/teams.xml", dir) != 0) {
+        state->write_status = WRITE_FAILED;
+        return;
+    }
+    state->resetting = 0;
+    state->selected_club = 0;
+    state->focus = CLUBS_FOCUS_LIST;
+    memset(&state->club_scroll, 0, sizeof(state->club_scroll));
+}
+
+static void reset_catalog(ClubsMenuState* state, TeamCatalog* catalog)
+{
+    char path[PATH_MAX];
+    state->resetting = 1;
+    state->saved_flash = 90;
+    state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_commit_file(path, NULL);
+    if (state->write_status == WRITE_COMPLETE) finish_catalog_reset(state, catalog);
 }
 
 static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
@@ -356,6 +389,7 @@ static void clubs_focus_items(
 
     items[CLUBS_FOCUS_LIST] = (UiFocusItem){list_spec->viewport, 1};
     items[CLUBS_FOCUS_RESET] = (UiFocusItem){clubs_reset_rect(), 1};
+    items[CLUBS_FOCUS_RETRY] = (UiFocusItem){clubs_retry_rect(), state->write_status == WRITE_FAILED};
     items[CLUBS_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
     items[CLUBS_FOCUS_NAME] = (UiFocusItem){clubs_name_field_rect(), kit};
     items[CLUBS_FOCUS_COPY] = (UiFocusItem){clubs_copy_btn_rect(), kit && num_teams < MAX_LOADED_TEAMS};
@@ -433,6 +467,8 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
             persist_catalog(catalog, state);
             // The copy is the club now chosen; its name is what a player changes first.
             state->focus = CLUBS_FOCUS_NAME;
+        } else {
+            fprintf(stderr, "Clubs: could not copy the selected club\n");
         }
     } else if (id == CLUBS_FOCUS_DELETE) {
         if (catalog->count <= 2) return;
@@ -452,16 +488,15 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
             state->confirm_reset = 1;
             return;
         }
-        char teams_dir[PATH_MAX];
-        const char* dir = (platform_get_teams_dir(teams_dir, sizeof(teams_dir)) == 0) ? teams_dir : NULL;
-        if (team_catalog_reset_defaults(catalog, "data/teams.xml", dir) == 0) {
-            char path[PATH_MAX];
-            state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_commit_file(path, NULL);
-            state->selected_club = 0;
-            memset(&state->club_scroll, 0, sizeof(state->club_scroll));
-            state->saved_flash = 90;
-        }
+        reset_catalog(state, catalog);
         state->confirm_reset = 0;
+    } else if (id == CLUBS_FOCUS_RETRY) {
+        if (state->resetting) {
+            reset_catalog(state, catalog);
+        } else {
+            persist_catalog(catalog, state);
+            state->focus = CLUBS_FOCUS_RESET;
+        }
     } else if (id == CLUBS_FOCUS_NAME) {
         begin_text_edit(state, 1, club->name, on_screen_keyboard);
     } else if (id >= CLUBS_FOCUS_KIT && id < CLUBS_FOCUS_KIT + 2) {
@@ -489,7 +524,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
         }
         club->is_custom = 1;
         persist_catalog(catalog, state);
-    } else if (id >= CLUBS_FOCUS_ROSTER && id < CLUBS_FOCUS_COUNT) {
+    } else if (id >= CLUBS_FOCUS_ROSTER && id < CLUBS_FOCUS_RETRY) {
         const int row = (id - CLUBS_FOCUS_ROSTER) / ROSTER_COLS;
         const int col = (id - CLUBS_FOCUS_ROSTER) % ROSTER_COLS;
         const int pcount = club_player_count(club);
@@ -589,6 +624,8 @@ ScreenResult update_clubs_menu(
     if (state->write_status == WRITE_PENDING) {
         char path[PATH_MAX];
         state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_file_status(path);
+        if (state->resetting && state->write_status == WRITE_COMPLETE) finish_catalog_reset(state, catalog);
+        return SCREEN_STAY;
     } else if (state->saved_flash > 0) {
         state->saved_flash--;
     }
@@ -624,6 +661,8 @@ ScreenResult update_clubs_menu(
     if (clicked_tab >= 0) {
         state->active_tab = clicked_tab;
         state->focus = CLUBS_FOCUS_TABS;
+        state->confirm_delete = 0;
+        state->confirm_reset = 0;
         return SCREEN_STAY;
     }
 
@@ -985,20 +1024,28 @@ void draw_clubs_menu(
 
     draw_text_2d(i18n_get(STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
 
-    const char* reset_label = state->confirm_reset ? i18n_get(STR_CLUBS_CONFIRM_RESET) : i18n_get(STR_CONTROLS_RESET);
+    const char* reset_label = i18n_get(state->confirm_reset ? STR_CLUBS_CONFIRM_RESET : STR_CLUBS_RESET_EDITS);
     ui_draw_button(
         clubs_reset_rect(), reset_label, 26.0f, state->confirm_reset ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_RESET, 1, pointer
+        state->focus == CLUBS_FOCUS_RESET, state->write_status != WRITE_PENDING, pointer
     );
 
-    if (state->saved_flash > 0) {
+    if (state->write_status == WRITE_FAILED) {
+        ui_draw_button(
+            clubs_retry_rect(), i18n_get(STR_CLUBS_RETRY_SAVE), 24.0f, UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_RETRY,
+            1, pointer
+        );
+    }
+    if (state->saved_flash > 0 || state->write_status == WRITE_FAILED) {
         const char* saved = i18n_get(
             state->write_status == WRITE_PENDING  ? STR_SAVING
             : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
                                                   : STR_CONTROLS_SAVED
         );
+        float right = state->write_status == WRITE_FAILED ? 1824.0f : 1472.0f;
+        float y = state->write_status == WRITE_FAILED ? 102.0f : 54.0f;
         draw_text_2d(
-            saved, 1472.0f - get_text_width_2d(saved, (unsigned int)strlen(saved), 24.0f), 54.0f, 24.0f, TEXT_ALIGN_LEFT
+            saved, right - get_text_width_2d(saved, (unsigned int)strlen(saved), 24.0f), y, 24.0f, TEXT_ALIGN_LEFT
         );
     }
 

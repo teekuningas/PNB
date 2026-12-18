@@ -1,4 +1,5 @@
 #ifndef _WIN32
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 199309L
 #endif
 
@@ -11,12 +12,14 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <bcrypt.h>
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "\\"
 #elif defined(__EMSCRIPTEN__)
 #include <dirent.h>
 #include <emscripten.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "/"
 #else
@@ -27,6 +30,16 @@
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "/"
 #endif
+
+int platform_random_bytes(unsigned char* bytes, size_t count)
+{
+    if (!bytes || count > 256u) return -1;
+#ifdef _WIN32
+    return BCryptGenRandom(NULL, bytes, (ULONG)count, BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0 ? 0 : -1;
+#else
+    return getentropy(bytes, count);
+#endif
+}
 
 int platform_ensure_save_dir(void)
 {
@@ -343,7 +356,7 @@ int platform_list_xml_files(const char* dir_path, char out_names[][256], int max
     if (h == INVALID_HANDLE_VALUE) return 0;
     do {
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) continue;
-        if (is_teams_xml_name(fd.cFileName) || !ends_with_xml_ci(fd.cFileName)) continue;
+        if (fd.cFileName[0] == '.' || is_teams_xml_name(fd.cFileName) || !ends_with_xml_ci(fd.cFileName)) continue;
         if (strlen(fd.cFileName) >= 256u) continue;
         strcpy(out_names[count++], fd.cFileName);
     } while (count < max_files && FindNextFileA(h, &fd));
@@ -400,7 +413,8 @@ FileWriteStatus platform_commit_file(const char* path, const char* source)
     }, path, source, WRITE_COMPLETE, WRITE_PENDING, WRITE_FAILED);
     /* clang-format on */
 #else
-    if (!source || strcmp(path, source) == 0) return WRITE_COMPLETE;
+    if (!source) return remove(path) == 0 || errno == ENOENT ? WRITE_COMPLETE : WRITE_FAILED;
+    if (strcmp(path, source) == 0) return WRITE_COMPLETE;
 #ifdef _WIN32
     if (MoveFileExA(source, path, MOVEFILE_REPLACE_EXISTING)) return WRITE_COMPLETE;
 #else

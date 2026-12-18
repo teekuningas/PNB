@@ -501,11 +501,10 @@
         }
         setActive(isTouchPrimaryDevice());
 
-        // Hybrid / tablet / stylus safety net: if the user actually touches the canvas with a
-        // finger while in keyboard mode, wake the touch controller immediately (unless ?touch=0).
+        // Let the canvas finish the tap before showing the toolbar changes its bounds.
         if (!forcedOff) {
-            stage.addEventListener("pointerdown", function (e) {
-                if (!active && e.pointerType === "touch") {
+            stage.addEventListener("pointerup", function (e) {
+                if (!active && e.pointerType === "touch" && e.target.tagName === "CANVAS") {
                     document.documentElement.setAttribute("data-vp-touch-capable", "true");
                     setActive(true);
                 }

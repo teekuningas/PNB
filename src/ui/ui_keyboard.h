@@ -12,8 +12,8 @@
 #include "raw_input.h"
 #include "ui_layout.h"
 
-// Three rows of Finnish letters, then Shift, Space, Backspace and OK.
-#define UI_KEYBOARD_KEY_COUNT 35
+// Three rows of Finnish letters, then Shift, Space, Backspace, Cancel and OK.
+#define UI_KEYBOARD_KEY_COUNT 36
 
 typedef struct {
     int visible; // 1 while the keyboard is up
@@ -21,10 +21,7 @@ typedef struct {
     int shift; // the next letter is a capital
 } UiKeyboard;
 
-// Who types a name is whoever opened its field. A mouse click or a keyboard's Action 1 comes from someone at a
-// physical keyboard, who types on it; a tap, a gamepad or the touch screen's pad has none, and this keyboard comes
-// up. `pointer` is this tick's pointer (a click on it opened the field when it clicked); `pad_device` is the
-// device that pressed Action 1 otherwise.
+// Offer the on-screen keyboard unless a physical keyboard opened the field.
 int ui_keyboard_wanted(const PointerState* pointer, InputDeviceKind pad_device);
 
 // Bring the keyboard up (`visible` 1) or keep it down for a physical keyboard (`visible` 0), for editing `text`.

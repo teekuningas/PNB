@@ -2,6 +2,7 @@
 #include "all_unit.h"
 #include "fill_player_data.h"
 #include "kit_atlas.h"
+#include "platform.h"
 #include "season.h"
 #include "session.h"
 #include "tiny_xml.h"
@@ -150,6 +151,11 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     unsigned int seed = 55;
     Season* s = season_create(&cfg, catalog.teams, catalog.count, picked, 4, 1, &seed);
     ASSERT_NOT_NULL(s, "season created for save round-trip");
+
+    ASSERT_EQ(0, team_catalog_set_club_name(&catalog.teams[8], "Later edit"), "rename the live catalog club");
+    ASSERT_EQ(0, team_catalog_set_player_name(&catalog.teams[8].players[0], "Later player"), "rename its hitter");
+    catalog.teams[0].alternate_kit.jersey.b = 0;
+    ASSERT_EQ(0, team_catalog_remove_at(&catalog, 8), "remove the club from the live catalog");
 
     ASSERT_EQ(0, season_save(s, path), "save before the opening round");
     SeasonLoadStatus status;
@@ -372,10 +378,13 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
     const char* user_teams = "/tmp/pnb_test_user_teams_dir/teams.xml";
     const char* dropin_a = "/tmp/pnb_test_user_teams_dir/alpha.xml";
     const char* dropin_bad = "/tmp/pnb_test_user_teams_dir/broken.xml";
+    char edited_path[256];
+    ASSERT_EQ(0, team_catalog_editor_path(edited_path, sizeof(edited_path), dir), "locate the editor save");
 
     remove(user_teams);
     remove(dropin_a);
     remove(dropin_bad);
+    remove(edited_path);
     rmdir(dir);
     mkdir(dir, 0755);
 
@@ -430,18 +439,33 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
     ASSERT_EQ(2, state.count, "replace (1) + drop-in (1) = 2 clubs");
     ASSERT_STR_EQ("Only Club", state.teams[0].name, "replaced club 0 is Only Club");
     ASSERT_STR_EQ("DropIn Club", state.teams[1].name, "drop-in club 1 appended");
+
+    ASSERT_EQ(2, team_catalog_add_clone(&state, 0), "copy a club for the editor save");
+    ASSERT_EQ(0, team_catalog_set_club_name(&state.teams[1], "Edited DropIn"), "rename the imported club");
+    ASSERT_EQ(0, team_catalog_remove_at(&state, 0), "remove the manually supplied club");
+    ASSERT_EQ(0, save_teams_to_xml(state.teams, state.count, edited_path), "save the editor's complete catalog");
+    ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "load the editor's catalog");
+    ASSERT_EQ(2, state.count, "startup does not merge back clubs removed in the editor");
+    ASSERT_STR_EQ("Edited DropIn", state.teams[0].name, "a drop-in cannot undo an edit on restart");
+    ASSERT_STR_EQ("Only Club II", state.teams[1].name, "the copied club survives");
+    ASSERT_EQ(WRITE_COMPLETE, platform_commit_file(edited_path, NULL), "reset deletes only the editor's catalog");
+    ASSERT_EQ(0, team_catalog_restore_imports(&state, "data/teams.xml", dir), "reset reloads the imports");
+    ASSERT_STR_EQ("Only Club", state.teams[0].name, "reset preserves manually supplied teams.xml");
+    ASSERT_STR_EQ("DropIn Club", state.teams[1].name, "reset restores the original drop-in");
     clean_player_data(&state);
 
     // 3. Fail-safe: if user removes all clubs (and no drop-ins), fall back cleanly to built-in 12 clubs
     remove(dropin_a);
+    ASSERT_EQ(0, fill_player_data(&state, "data/teams.xml"), "load stock IDs for the remove-all file");
     fp = fopen(user_teams, "w");
     ASSERT_NOT_NULL(fp, "open empty-after-remove teams.xml");
     fputs("<teams mode=\"merge\">", fp);
-    for (int i = 1; i <= 12; i++) {
-        fprintf(fp, "<remove id=\"t%d\"/>", i);
+    for (int i = 0; i < state.count; i++) {
+        fprintf(fp, "<remove id=\"%s\"/>", state.teams[i].id);
     }
     fputs("</teams>", fp);
     fclose(fp);
+    clean_player_data(&state);
 
     ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "empty result falls back to built-in");
     ASSERT_EQ(12, state.count, "fail-safe restores all 12 default clubs");

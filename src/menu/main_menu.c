@@ -105,7 +105,7 @@ int menu_screen_has_back(const MenuData* menuData)
         return 0;
     // While a name or a key is being typed, the field is the screen's innermost layer: Back closes it first.
     case MENU_STAGE_CLUBS:
-        return !clubs_menu_is_capturing(&menuData->clubs_menu);
+        return !clubs_menu_is_capturing(&menuData->clubs_menu) && menuData->clubs_menu.write_status != WRITE_PENDING;
     case MENU_STAGE_CONTROLS:
         return !controls_menu_is_capturing(&menuData->controls_menu);
     case MENU_STAGE_SEASON:

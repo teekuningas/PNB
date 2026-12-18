@@ -180,10 +180,11 @@ typedef struct {
     int selected_player; // 0..11 on Roster tab
     int editing_target; // 0=none, 1=club name, 2=player name
     char edit_buf[32];
-    UiKeyboard keyboard; // the on-screen keyboard, up while a name opened by touch or a gamepad is edited
+    UiKeyboard keyboard;
     int confirm_delete;
     int confirm_reset;
     FileWriteStatus write_status;
+    int resetting;
     int saved_flash;
     UiScrollState club_scroll;
     HallOfFame hall; // as read when the screen opened: each club's titles, its stars

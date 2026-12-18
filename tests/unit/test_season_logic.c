@@ -640,6 +640,8 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
 {
     TeamCatalog state;
     load_default_catalog(&state);
+    const int copy = team_catalog_add_clone(&state, 0);
+    ASSERT(copy >= 0, "copy a club for the final");
 
     SeasonConfig cfg;
     cfg.has_regular_season = 0;
@@ -647,7 +649,7 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     cfg.playoff_teams = 2;
     cfg.wins_to_advance = 1;
     cfg.innings_per_period = 2;
-    int picked[2] = {0, 8};
+    int picked[2] = {copy, 8};
     unsigned int seed = 21;
     Season* s = season_create(&cfg, state.teams, state.count, picked, 2, 0, &seed);
     ASSERT_NOT_NULL(s, "a two-club final");
@@ -723,6 +725,14 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     ASSERT_EQ(2, loaded.count, "every row");
     ASSERT(memcmp(&loaded.entries[0], &hall.entries[0], sizeof(HallOfFameEntry)) == 0, "the first row intact");
     ASSERT(strcmp(loaded.entries[1].club_name, "Ä & \"Ö\" <yhtiö>") == 0, "an escaped name intact");
+    ASSERT_EQ(0, team_catalog_remove_at(&state, copy), "delete the champions from the live catalog");
+    ASSERT_EQ(copy, team_catalog_add_clone(&state, 0), "copy the same club again into the empty slot");
+    ASSERT_EQ(
+        0, hall_of_fame_titles(&loaded, state.teams[copy].id), "a new copy does not inherit the old copy's titles"
+    );
+    ASSERT_EQ(
+        2, hall_of_fame_titles(&loaded, s->clubs[s->gold_club].id), "the Season still holds the old copy's identity"
+    );
     remove(path);
     ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "a missing file is an empty Hall");
     ASSERT_EQ(0, loaded.count, "with nobody in it");

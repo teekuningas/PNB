@@ -10,7 +10,10 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from test_touch import QuietHandler, canvas_point
+from test_touch import QuietHandler, canvas_point, install_gamepad, press_gamepad, touch
+
+
+EDITED_CATALOG = "/saves/teams/.editor.xml"
 
 
 def keys(page, *sequence):
@@ -25,6 +28,18 @@ def open_game(context, url):
     page.goto(url)
     page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
     return page
+
+
+def reload_game(page):
+    page.reload()
+    page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
+
+
+def saved_catalog(page):
+    page.wait_for_function(
+        "path => Module.pnbWrites.get(path)?.status === 0", arg=EDITED_CATALOG
+    )
+    return ET.fromstring(page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", EDITED_CATALOG))
 
 
 def open_save(page):
@@ -125,9 +140,12 @@ def check_club_kits(context, url, screenshots):
     page = open_game(context, url)
     page.wait_for_function("__pnbPad.isActive()")
 
-    def kits(path):
+    def first_club(path):
         xml = page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", path)
-        club = ET.fromstring(xml).find("team[@id='t1']")
+        return ET.fromstring(xml).find("team[@id='t1']")
+
+    def kits(path):
+        club = first_club(path)
         return club.find("kit").attrib, club.find("alternate_kit").attrib
 
     def tap(x, y):
@@ -135,17 +153,121 @@ def check_club_kits(context, url, screenshots):
         page.wait_for_timeout(160)
 
     home, away = kits("/data/teams.xml")
-    tap(960, 559)  # Clubs.
-    tap(1600, 690)  # Away preview.
+    keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "Enter")  # Clubs with the physical keyboard.
+    assert not page.evaluate("__pnbPad.isActive()")
+    cdp = context.new_cdp_session(page)
+    x, y = canvas_point(page, 1600, 690)
+    touch(cdp, "touchStart", {"x": x, "y": y, "id": 1})
+    page.wait_for_timeout(160)
+    assert not page.evaluate("__pnbPad.isActive()"), "waking the toolbar must not move the pressed canvas"
+    touch(cdp, "touchEnd")
+    page.wait_for_function("__pnbPad.isActive()")
+    page.wait_for_timeout(160)
     tap(1185, 808)  # Forest Green jersey swatch.
-    path = "/saves/teams/teams.xml"
-    page.wait_for_function("path => FS.analyzePath(path).exists && Module.pnbWrites.get(path)?.status === 0", arg=path)
+    saved_catalog(page)
     if screenshots:
         page.screenshot(path=screenshots / "club-kit-away.png")
-    page.reload()
-    page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
-    assert kits(path) == (home, {**away, "jersey": "#15783c"}), "only the away jersey edit should survive reload"
-    print("Clubs: touchscreen away-kit edit survived reload without changing the home kit")
+    tap(950, 290)  # Club name.
+    tap(430, 706)  # q
+    tap(1430, 980)  # Done.
+    saved_catalog(page)
+    reload_game(page)
+    assert kits(EDITED_CATALOG) == (home, {**away, "jersey": "#15783c"}), "only the away jersey edit should survive reload"
+    assert first_club(EDITED_CATALOG).findtext("team_name") == "Vankkuritq"
+    print("Clubs: touchscreen name and away-kit edits survived reload without changing the home kit")
+
+
+def check_desktop_clubs(context, url, screenshots):
+    page = open_game(context, url)
+    page.evaluate("""() => new Promise((resolve, reject) => {
+        const stock = FS.readFile('/data/teams.xml', {encoding: 'utf8'});
+        const imported = stock.match(/<team id="t1">[\\s\\S]*?<\\/team>/)[0].replace('Vankkurit', 'Imported');
+        FS.mkdirTree('/saves/teams');
+        FS.writeFile('/saves/teams/import.xml', imported);
+        FS.syncfs(false, error => error ? reject(error) : resolve());
+    })""")
+    reload_game(page)
+    open_save(page)
+    keys(page, "Enter")
+    season = read(page, 0)
+    assert season and "<team_name>Imported</team_name>" in season
+    reload_game(page)
+
+    def click(x, y):
+        page.mouse.click(*canvas_point(page, x, y), delay=80)
+        page.wait_for_timeout(160)
+
+    def club():
+        return saved_catalog(page).find("team[@id='t1']")
+
+    click(960, 559)  # Clubs.
+    click(950, 290)  # Club name.
+    if screenshots:
+        page.screenshot(path=screenshots / "club-mouse-keyboard.png")
+    click(430, 706)  # q
+    click(1430, 980)  # Done.
+    assert club().findtext("team_name") == "Importedq"
+
+    click(1515, 159)  # Roster.
+    click(855, 295)  # First player's name.
+    click(430, 706)  # q
+    click(1215, 980)  # Cancel.
+    click(1145, 295)  # First player's speed: 1.
+    first = club().find("players/player")
+    assert (first.get("id"), first.findtext("name"), first.findtext("speed")) == ("p101", "Saukko", "1")
+    click(1790, 295)  # Move to slot 2.
+    players = club().findall("players/player")
+    assert (players[1].get("id"), players[1].findtext("name"), players[1].findtext("speed")) == ("p101", "Saukko", "1")
+
+    reload_game(page)
+    keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter", "x", "Enter")
+    assert club().findtext("team_name") == "Importedqx", "keyboard edit must start from the saved editor name"
+
+    reload_game(page)
+    install_gamepad(page)
+    for button in (13, 13, 13, 0, 0, 0, 12, 0, 13, 0):
+        press_gamepad(page, 0, button)
+    assert club().findtext("team_name") == "Importedq", "gamepad can erase and finish with the on-screen keyboard"
+    assert club().findall("players/player")[1].findtext("speed") == "1"
+
+    # Failed replacement must not touch the previous catalog, and the same edits can be retried.
+    committed = page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", EDITED_CATALOG)
+    page.evaluate("Module._pnb_idbfs_ready = false")
+    click(1600, 690)  # Away preview.
+    click(1185, 808)  # Green jersey.
+    page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 2", arg=EDITED_CATALOG)
+    assert page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", EDITED_CATALOG) == committed
+    page.evaluate("Module._pnb_idbfs_ready = true")
+    click(1370, 65)  # Try Again.
+    assert club().find("alternate_kit").get("jersey") == "#15783c"
+    assert read(page, 0) == season, "editing clubs must not alter an existing Season file"
+
+    click(1650, 65)
+    click(1650, 65)  # Confirm reset.
+    page.wait_for_function(
+        "path => Module.pnbWrites.get(path)?.status === 0 && !FS.analyzePath(path).exists", arg=EDITED_CATALOG
+    )
+    reload_game(page)
+    assert not page.evaluate("path => FS.analyzePath(path).exists", EDITED_CATALOG)
+    assert page.evaluate("FS.analyzePath('/saves/teams/import.xml').exists")
+    assert read(page, 0) == season
+
+    click(960, 559)  # Clubs.
+    click(1380, 295)  # Copy the imported club.
+    old_copy = saved_catalog(page).findall("team")[-1]
+    assert old_copy.findtext("team_name") == "Imported II"
+    reload_game(page)
+    click(960, 559)
+    click(300, 922)  # The copy at the end of the catalog.
+    click(1660, 295)
+    click(1660, 295)  # Confirm deletion.
+    assert saved_catalog(page).find(f"team[@id='{old_copy.get('id')}']") is None
+    click(300, 178)  # The original imported club.
+    click(1380, 295)
+    new_copy = saved_catalog(page).findall("team")[-1]
+    assert new_copy.findtext("team_name") == "Imported II" and new_copy.get("id") != old_copy.get("id")
+    assert read(page, 0) == season
+    print("Clubs: mouse, keyboard and simulated gamepad editing; save retry, reset and copy identity passed")
 
 
 def main():
@@ -166,6 +288,9 @@ def main():
                 url = f"http://127.0.0.1:{server.server_port}/play/"
                 context = browser.new_context(viewport={"width": 960, "height": 540}, service_workers="block")
                 check_saves(context, url + "?lang=en", screenshots)
+                context.close()
+                context = browser.new_context(viewport={"width": 960, "height": 540}, service_workers="block")
+                check_desktop_clubs(context, url + "?lang=en", screenshots)
                 context.close()
                 context = browser.new_context(
                     viewport={"width": 667, "height": 375}, has_touch=True, is_mobile=True, service_workers="block"

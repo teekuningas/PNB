@@ -12,6 +12,9 @@
 #endif
 #endif
 
+// Read up to 256 bytes of system randomness, independent of the game's seeded streams.
+int platform_random_bytes(unsigned char* bytes, size_t count);
+
 // Ensures the application's save directory exists.
 // ~/.pnb/saves/ on Linux
 // %USERPROFILE%/AppData/Local/PNB/saves/ on Windows
@@ -48,7 +51,7 @@ int platform_ensure_teams_dir(void);
 // Returns 0 on success, 1 on failure.
 int platform_get_controls_path(char* result, size_t max_len);
 
-// Lists sorted ".xml" filenames inside `dir_path` (excluding "teams.xml" which is loaded separately).
+// Lists sorted ".xml" filenames inside `dir_path` (excluding dotfiles and "teams.xml").
 // Returns the number of filenames written to `out_names` (0 if directory does not exist or is empty).
 int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files);
 
@@ -58,7 +61,7 @@ typedef enum { WRITE_COMPLETE, WRITE_PENDING, WRITE_FAILED } FileWriteStatus;
 int platform_get_staging_path(char* result, size_t max_len, const char* path);
 
 // Publish a closed file. For a staged replacement, the old file stays visible until commit.
-// Pass path itself for an in-place edit, or NULL as source after an explicit deletion.
+// Pass path itself for an in-place edit, or NULL to delete path on commit.
 FileWriteStatus platform_commit_file(const char* path, const char* source);
 FileWriteStatus platform_file_status(const char* path);
 

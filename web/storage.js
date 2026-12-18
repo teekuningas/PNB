@@ -24,6 +24,7 @@ Module.pnbCommitFile = function (path, source, complete, pending, failed) {
         tx.onabort = () => fail(tx.error || "Transaction aborted");
         tx.oncomplete = () => {
             if (staged) FS.rename(source, path);
+            if (!source && FS.analyzePath(path).exists) FS.unlink(path);
             write.status = complete;
         };
         const store = tx.objectStore(IDBFS.DB_STORE_NAME);

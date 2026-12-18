@@ -291,7 +291,7 @@ static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* co
     }
 }
 
-int fill_player_data_with_user_dir(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)
+static int load_catalog_imports(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)
 {
     if (fill_player_data(cat, base_filename) != 0) {
         return -1;
@@ -372,6 +372,34 @@ int fill_player_data_with_user_dir(TeamCatalog* cat, const char* base_filename, 
     cat->teams = final_teams;
     cat->count = count;
     return 0;
+}
+
+int team_catalog_editor_path(char* path, size_t size, const char* user_teams_dir)
+{
+    if (!user_teams_dir || !user_teams_dir[0]) return 1;
+    int n = snprintf(path, size, "%s/.editor.xml", user_teams_dir);
+    return n <= 0 || (size_t)n >= size;
+}
+
+int fill_player_data_with_user_dir(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)
+{
+    if (!cat) return -1;
+    char path[PATH_MAX];
+    if (!team_catalog_editor_path(path, sizeof(path), user_teams_dir)) {
+        FILE* probe = fopen(path, "rb");
+        if (probe) {
+            fclose(probe);
+            TeamCatalog saved = {0};
+            if (load_teams_from_xml(path, 1, &saved.teams, &saved.count) == 0) {
+                clean_player_data(cat);
+                *cat = saved;
+                return 0;
+            }
+        } else if (errno != ENOENT) {
+            fprintf(stderr, "Could not read the edited club catalog: %s\n", strerror(errno));
+        }
+    }
+    return load_catalog_imports(cat, base_filename, user_teams_dir);
 }
 
 static void write_indent(FILE* fp, int spaces)
@@ -522,17 +550,21 @@ int team_catalog_add_clone(TeamCatalog* cat, int source_index)
         source_index = 0;
     }
 
+    // The Hall and Season saves can outlive a club's removal from the catalog.
+    unsigned char entropy[16];
+    if (platform_random_bytes(entropy, sizeof(entropy)) != 0) return -1;
+    static const char digits[] = "0123456789abcdef";
+    char new_id[2 * sizeof(entropy) + 2] = "c";
+    for (size_t i = 0; i < sizeof(entropy); i++) {
+        new_id[1 + 2 * i] = digits[entropy[i] >> 4];
+        new_id[2 + 2 * i] = digits[entropy[i] & 15u];
+    }
+    if (find_team_by_id(cat->teams, cat->count, new_id) >= 0) return -1;
+
     TeamData cloned;
     if (team_data_clone(&cat->teams[source_index], &cloned) != 0) {
         return -1;
     }
-
-    // Generate a unique id (c1, c2, ...) that does not collide with any existing club.
-    char new_id[32];
-    int seq = cat->count + 1;
-    do {
-        snprintf(new_id, sizeof(new_id), "c%d", seq++);
-    } while (find_team_by_id(cat->teams, cat->count, new_id) >= 0);
 
     char new_name[64];
     snprintf(new_name, sizeof(new_name), "%s II", cloned.name ? cloned.name : "Club");
@@ -578,15 +610,11 @@ int team_catalog_remove_at(TeamCatalog* cat, int index)
     return 0;
 }
 
-int team_catalog_reset_defaults(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)
+int team_catalog_restore_imports(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)
 {
-    if (!cat || !base_filename) return -1;
-    if (user_teams_dir && user_teams_dir[0] != '\0') {
-        char override_path[PATH_MAX];
-        int n = snprintf(override_path, sizeof(override_path), "%s/teams.xml", user_teams_dir);
-        if (n > 0 && (size_t)n < sizeof(override_path)) {
-            remove(override_path);
-        }
-    }
-    return fill_player_data_with_user_dir(cat, base_filename, user_teams_dir);
+    TeamCatalog defaults = {0};
+    if (!cat || load_catalog_imports(&defaults, base_filename, user_teams_dir) != 0) return -1;
+    clean_player_data(cat);
+    *cat = defaults;
+    return 0;
 }

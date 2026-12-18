@@ -233,6 +233,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_KEYBOARD_SPACE] = "välilyönti",
                 [STR_KEYBOARD_ERASE] = "Pyyhi",
                 [STR_KEYBOARD_DONE] = "Valmis",
+                [STR_KEYBOARD_CANCEL] = "Peru",
+                [STR_CLUBS_RESET_EDITS] = "Palauta seurat",
+                [STR_CLUBS_RETRY_SAVE] = "Yritä uudelleen",
 
                 [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
                 [STR_HELP_CONTROLS_TITLE] = "Ohjaus",
@@ -568,6 +571,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_KEYBOARD_SPACE] = "space",
             [STR_KEYBOARD_ERASE] = "Erase",
             [STR_KEYBOARD_DONE] = "Done",
+            [STR_KEYBOARD_CANCEL] = "Cancel",
+            [STR_CLUBS_RESET_EDITS] = "Reset Edits",
+            [STR_CLUBS_RETRY_SAVE] = "Try Again",
 
             [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
             [STR_HELP_CONTROLS_TITLE] = "Controls",

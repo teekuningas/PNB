@@ -516,10 +516,10 @@ int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void)
     gap.y = gap.start_y = 230.0f;
     ASSERT_EQ(0, ui_scroll_list_update(&list_scroll, &spec, &gap).took_click, "a click below the list is not its");
 
-    // 6. Whoever opens a name field types into it: the on-screen keyboard is for those without a keyboard.
+    // 6. Whoever opens a name field can type using that same input.
     PointerState mouse_click = click;
     mouse_click.kind = POINTER_KIND_MOUSE;
-    ASSERT_EQ(0, ui_keyboard_wanted(&mouse_click, INPUT_DEVICE_GAMEPAD), "a mouse click types on the keyboard");
+    ASSERT_EQ(1, ui_keyboard_wanted(&mouse_click, INPUT_DEVICE_GAMEPAD), "a mouse brings up the on-screen keyboard");
     ASSERT_EQ(1, ui_keyboard_wanted(&click, INPUT_DEVICE_KEYBOARD), "a tap brings up the on-screen keyboard");
     ASSERT_EQ(0, ui_keyboard_wanted(NULL, INPUT_DEVICE_KEYBOARD), "a keyboard's Action 1 types on it");
     ASSERT_EQ(1, ui_keyboard_wanted(NULL, INPUT_DEVICE_GAMEPAD), "a gamepad's Action 1 brings it up");

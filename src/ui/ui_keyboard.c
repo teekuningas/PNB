@@ -9,7 +9,8 @@ enum {
     KEY_BACKSPACE = 31,
     KEY_SHIFT = 32,
     KEY_SPACE = 33,
-    KEY_OK = 34,
+    KEY_CANCEL = 34,
+    KEY_OK = 35,
 };
 
 static const char* const LOWER[KEY_BACKSPACE] = {
@@ -65,9 +66,11 @@ UiRect ui_keyboard_key_rect(int key)
     case KEY_SHIFT:
         return (UiRect){KEYS_X, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
     case KEY_SPACE:
-        return (UiRect){KEYS_X + 2.0f * step, row3_y, 6.0f * KEY_W + 5.0f * KEY_GAP, KEY_H};
+        return (UiRect){KEYS_X + 2.0f * step, row3_y, 5.0f * KEY_W + 4.0f * KEY_GAP, KEY_H};
+    case KEY_CANCEL:
+        return (UiRect){KEYS_X + 7.0f * step, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
     case KEY_OK:
-        return (UiRect){KEYS_X + 8.0f * step, row3_y, 3.0f * KEY_W + 2.0f * KEY_GAP, KEY_H};
+        return (UiRect){KEYS_X + 9.0f * step, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
     default:
         return (UiRect){0.0f, 0.0f, 0.0f, 0.0f};
     }
@@ -85,6 +88,8 @@ const char* ui_keyboard_key_label(const UiKeyboard* kb, int key)
         return "Aa";
     case KEY_SPACE:
         return i18n_get(STR_KEYBOARD_SPACE);
+    case KEY_CANCEL:
+        return i18n_get(STR_KEYBOARD_CANCEL);
     case KEY_OK:
         return i18n_get(STR_KEYBOARD_DONE);
     default:
@@ -113,7 +118,7 @@ void ui_keyboard_follow_text(UiKeyboard* kb, const char* text)
 
 int ui_keyboard_wanted(const PointerState* pointer, InputDeviceKind pad_device)
 {
-    if (pointer != NULL && pointer->active && pointer->clicked) return pointer->kind == POINTER_KIND_TOUCH;
+    if (pointer != NULL && pointer->active && pointer->clicked) return 1;
     return pad_device != INPUT_DEVICE_KEYBOARD;
 }
 
@@ -138,6 +143,8 @@ void ui_keyboard_press(UiKeyboard* kb, int key, RawInputState* out)
         out->backspace_pressed = 1;
     } else if (key == KEY_SHIFT) {
         kb->shift = !kb->shift;
+    } else if (key == KEY_CANCEL) {
+        out->cancel_pressed = 1;
     } else if (key == KEY_OK) {
         out->confirm_pressed = 1;
     }

@@ -34,7 +34,8 @@ static int within(float measured, float model, float tolerance)
 int test_the_seasons_other_matches_score_as_the_game_plays(void)
 {
     static const int innings_per_period[3] = {1, 2, 4};
-    static const int matches_per_length[3] = {64, 16, 8};
+    // Cover every ordered pairing at the shortest length; only a fraction of matches reach a contest.
+    static const int matches_per_length[3] = {12 * 11, 16, 8};
     long runs = 0, team_innings = 0, contest_runs = 0, contest_teams = 0;
     for (int len = 0; len < 3; len++) {
         const int innings = innings_per_period[len];

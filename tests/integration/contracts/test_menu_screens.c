@@ -1200,13 +1200,15 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     init_clubs_menu(&cm, catalog->count);
     cm.selected_club = 3;
 
-    // A mouse click opens the field for the physical keyboard beside it: no on-screen one.
+    // A mouse opens and cancels an edit without a physical keyboard.
     PointerState mouse = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &mouse, &raw, INPUT_DEVICE_GAMEPAD);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "a click opens the club name");
-    ASSERT_EQ(0, cm.keyboard.visible, "a mouse user types on the keyboard they have");
-    KeyStates pad_back = release_key(0, KEY_1);
-    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw, INPUT_DEVICE_KEYBOARD);
+    ASSERT_EQ(1, cm.keyboard.visible, "mouse can use the on-screen keys");
+    PointerState mouse_cancel =
+        click_on(ui_keyboard_key_rect(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_CANCEL))), POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &mouse_cancel, &raw, INPUT_DEVICE_KEYBOARD);
+    ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "clicking Cancel closes the field");
 
     // A tap opens it with the on-screen keyboard; Erase, a letter and Done rename the club.
     PointerState tap = make_click(900.0f, 295.0f, POINTER_KIND_TOUCH);
@@ -1228,8 +1230,9 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     ASSERT_EQ(1, cm.keyboard.visible, "a gamepad's Action 1 brings up the on-screen keyboard");
     KeyStates left = release_key(0, KEY_LEFT);
     update_clubs_menu(&cm, catalog, &left, NULL, &raw, INPUT_DEVICE_GAMEPAD);
+    update_clubs_menu(&cm, catalog, &left, NULL, &raw, INPUT_DEVICE_GAMEPAD);
     ASSERT_STR_EQ(
-        i18n_get(STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "Left from Done is Space"
+        i18n_get(STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "Space is left of Cancel"
     );
     update_clubs_menu(&cm, catalog, &confirm, NULL, &raw, INPUT_DEVICE_GAMEPAD);
     ASSERT_STR_EQ("Jypx ", cm.edit_buf, "Action 1 types the focused key");
@@ -1240,6 +1243,7 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     raw_input_clear(&raw);
     ASSERT_EQ(0, cm.keyboard.visible, "typing on a real keyboard hides the on-screen one");
     ASSERT_STR_EQ("Jypx Z", cm.edit_buf, "the real keystroke still lands");
+    KeyStates pad_back = release_key(0, KEY_1);
     update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw, INPUT_DEVICE_GAMEPAD);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Action 2 cancels");
     ASSERT_STR_EQ("Jypx", catalog->teams[3].name, "a cancelled edit keeps the name");
@@ -1496,7 +1500,7 @@ static void open_clubs(void* s, ProbeWorld* w)
 {
     ClubsMenuState* c = s;
     init_clubs_menu(c, w->ctx->state->catalog.count);
-    c->focus = 3; // the club's name, in its workspace (after the list, Reset and the tab strip)
+    c->focus = 1; // Reset Edits
 }
 static ScreenResult step_clubs(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {
@@ -1507,7 +1511,7 @@ static ScreenResult step_clubs(void* s, ProbeWorld* w, const KeyStates* k, const
 static UiRect clubs_opening(const void* s)
 {
     (void)s;
-    return rect_at(680.0f, 266.0f, 540.0f, 58.0f); // the name field
+    return rect_at(1496.0f, 36.0f, 328.0f, 62.0f);
 }
 
 static void open_period_summary(void* s, ProbeWorld* w)

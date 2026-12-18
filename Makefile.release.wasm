@@ -84,7 +84,7 @@ verify: all
 	done
 
 serve: all
-	python3 -m http.server 8080 --directory $(DISTDIR)
+	python3 -m http.server 7777 --directory $(DISTDIR)
 
 clean:
 	rm -rf $(ODIR) $(DISTDIR)
