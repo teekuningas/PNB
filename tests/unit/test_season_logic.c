@@ -2,6 +2,7 @@
 #include "all_unit.h"
 #include "fill_player_data.h"
 #include "hall_of_fame.h"
+#include "rng.h"
 #include "season.h"
 #include "session.h"
 
@@ -83,73 +84,94 @@ int test_season_presets_and_schedule_even_and_odd(void)
     ASSERT_EQ(3, sup.wins_to_advance, "Superpesis is best of 5");
     ASSERT_EQ(4, sup.innings_per_period, "Superpesis has 4 innings/period");
 
-    // 1. Even 12-club double round-robin: 22 rounds, 6 games/round = 132 matches, every ordered pair once.
+    // Borrow catalog entries for fields larger than the default league. The draw uses slot identities.
+    TeamData clubs[SEASON_MAX_CLUBS];
+    for (int i = 0; i < SEASON_MAX_CLUBS; i++)
+        clubs[i] = state.teams[i % state.count];
     unsigned int seed = 101;
-    Season* s12 = season_create(&sup, state.teams, state.count, NULL, 0, 8, &seed);
-    ASSERT_NOT_NULL(s12, "12-club Superpesis season created");
-    ASSERT_EQ(12, s12->num_clubs, "12 clubs snapshotted");
-    ASSERT_EQ(22, s12->num_regular_rounds, "12 clubs x 2 = 22 regular rounds");
-    ASSERT_EQ(6, s12->games_per_round, "12 clubs -> 6 games per round");
-    ASSERT_EQ(8, s12->user_club, "user club preserved (Pataässät index 8)");
-
-    int ordered_pair[12][12];
-    memset(ordered_pair, 0, sizeof(ordered_pair));
-    int total_12 = s12->num_regular_rounds * s12->games_per_round;
-    ASSERT_EQ(132, total_12, "132 regular matches");
-    for (int i = 0; i < total_12; i++) {
-        int a = s12->regular_matches[i].club_a;
-        int b = s12->regular_matches[i].club_b;
-        ASSERT(a >= 0 && a < 12 && b >= 0 && b < 12 && a != b, "valid non-self match pairing");
-        ordered_pair[a][b]++;
-    }
-    for (int a = 0; a < 12; a++) {
-        for (int b = 0; b < 12; b++) {
-            if (a != b) {
-                ASSERT_EQ(1, ordered_pair[a][b], "every ordered home/away pair occurs once in 2x round-robin");
+    for (int n = 2; n <= SEASON_MAX_CLUBS; n++) {
+        const int rounds = n - 1 + n % 2;
+        for (int legs = 1; legs <= 2; legs++) {
+            Season* s = season_create(legs == 1 ? &bal : &sup, clubs, n, NULL, 0, n - 1, &seed);
+            ASSERT_NOT_NULL(s, "regular season created");
+            ASSERT_EQ(n, s->num_clubs, "whole field snapshotted");
+            ASSERT_EQ(n - 1, s->user_club, "draw preserves the selected club");
+            ASSERT_EQ(rounds * legs, s->num_regular_rounds, "one full rotation per leg");
+            ASSERT_EQ((n + 1) / 2, s->games_per_round, "one slot per pair including the bye");
+            int pairs[SEASON_MAX_CLUBS][SEASON_MAX_CLUBS] = {0};
+            int home[SEASON_MAX_CLUBS] = {0};
+            for (int r = 0; r < rounds; r++) {
+                int used[SEASON_MAX_CLUBS] = {0};
+                int byes = 0;
+                for (int g = 0; g < s->games_per_round; g++) {
+                    const SeasonMatch* m = &s->regular_matches[r * s->games_per_round + g];
+                    int a = m->club_a, b = m->club_b;
+                    if (legs == 2) {
+                        const SeasonMatch* back = m + rounds * s->games_per_round;
+                        ASSERT_EQ(b, back->club_a, "the visitor hosts the return fixture");
+                        ASSERT_EQ(a, back->club_b, "the host travels for the return fixture");
+                    }
+                    if (a == -1 && b == -1) {
+                        byes++;
+                        continue;
+                    }
+                    ASSERT(a >= 0 && a < n && b >= 0 && b < n && a != b, "two distinct clubs");
+                    ASSERT(!used[a] && !used[b], "a club plays at most once per round");
+                    used[a] = used[b] = 1;
+                    pairs[a][b]++;
+                    home[a]++;
+                }
+                ASSERT_EQ(n % 2, byes, "one bye per odd round, none otherwise");
             }
+            for (int a = 0; a < n; a++) {
+                for (int b = a + 1; b < n; b++) {
+                    ASSERT_EQ(1, pairs[a][b] + pairs[b][a], "each pair meets once per leg");
+                }
+                int away = n - 1 - home[a];
+                ASSERT(abs(home[a] - away) <= 1, "every club has balanced home and away dates in each leg");
+            }
+            season_destroy(s);
         }
     }
-    season_destroy(s12);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
 
-    // 2. Odd 5-club single round-robin: 5 rounds, 3 slots/round (2 real + 1 bye) = 10 real matches, 4 games each.
-    SeasonConfig odd_cfg = season_config_for_preset(SEASON_PRESET_MINIMAL, 5);
-    int five_clubs[5] = {0, 2, 4, 8, 10};
-    Season* s5 = season_create(&odd_cfg, state.teams, state.count, five_clubs, 5, 2, &seed);
-    ASSERT_NOT_NULL(s5, "5-club odd season created");
-    ASSERT_EQ(5, s5->num_clubs, "5 clubs snapshotted");
-    ASSERT_EQ(5, s5->num_regular_rounds, "5 clubs -> 5 regular rounds (with bye)");
-    ASSERT_EQ(3, s5->games_per_round, "5 clubs -> 3 slots per round (2 real + 1 bye)");
-
-    int games_played[5] = {0};
-    int pair_seen[5][5];
-    memset(pair_seen, 0, sizeof(pair_seen));
-    int total_5_slots = s5->num_regular_rounds * s5->games_per_round;
-    int real_5 = 0;
-    int bye_5 = 0;
-    for (int i = 0; i < total_5_slots; i++) {
-        int a = s5->regular_matches[i].club_a;
-        int b = s5->regular_matches[i].club_b;
-        if (a < 0 || b < 0) {
-            bye_5++;
-            continue;
+int test_season_draw_breaks_complete_ties(void)
+{
+    TeamCatalog state;
+    load_default_catalog(&state);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_BALANCED, 3);
+    SeasonStandingRow first[3];
+    int varied = 0;
+    for (int draw = 0; draw < 4; draw++) {
+        unsigned int seed = draw == 0 ? 101u : 100u + draw;
+        Season* s = season_create(&cfg, state.teams, 3, NULL, 0, draw % 3, &seed);
+        ASSERT_NOT_NULL(s, "three-club season created");
+        SeasonStandingRow opening[3], final[3];
+        season_compute_standings(s, opening);
+        for (int i = 0; i < 3; i++) {
+            if (draw == 0) first[i] = opening[i];
+            if (draw == 1) ASSERT_EQ(first[i].club_index, opening[i].club_index, "same seed, even for another club");
+            if (first[i].club_index != opening[i].club_index) varied = 1;
         }
-        real_5++;
-        ASSERT(a >= 0 && a < 5 && b >= 0 && b < 5 && a != b, "no self-matches in odd schedule");
-        games_played[a]++;
-        games_played[b]++;
-        pair_seen[a][b]++;
-        pair_seen[b][a]++;
-    }
-    ASSERT_EQ(10, real_5, "5 clubs 1x -> 10 real matches");
-    ASSERT_EQ(5, bye_5, "5 clubs 1x -> 5 bye slots (1 per round)");
-    for (int i = 0; i < 5; i++) {
-        ASSERT_EQ(4, games_played[i], "each club plays 4 matches in 5-club 1x round-robin");
-        for (int j = i + 1; j < 5; j++) {
-            ASSERT_EQ(1, pair_seen[i][j], "every unordered pair meets once");
+        // Rock-paper-scissors: each club beats one rival and loses to the other by the same score.
+        for (int day = 0; day < 3; day++) {
+            SeasonScheduledSlot slot;
+            ASSERT_EQ(1, season_get_todays_matches(s, &slot, 1), "one match today");
+            SeasonMatchResult win =
+                (slot.club_a + 1) % 3 == slot.club_b ? make_reg_result(1, 0, 1, 0) : make_reg_result(0, 1, 0, 1);
+            play_result(s, &slot, &win);
+            season_finish_day(s, NULL, &seed);
         }
+        season_compute_standings(s, final);
+        for (int i = 0; i < 3; i++) {
+            ASSERT_EQ(opening[i].club_index, final[i].club_index, "a circular tie returns to the opening draw");
+            if (i < 2) ASSERT_EQ(final[i].club_index, s->playoff_seeds[i], "playoffs use the same draw");
+        }
+        season_destroy(s);
     }
-    season_destroy(s5);
-
+    ASSERT(varied, "different seeds vary the opening table");
     clean_player_data(&state);
     return TEST_PASSED;
 }
@@ -171,7 +193,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     // Scenario A: Points (P), 3-point wins (3p), and Head-to-Head (H2H).
     // Club 3: 6 pts (2x 3p) -> #1
     // Club 2: 6 pts (1x 3p, 1x 2p, 1x 1p) -> #2 (loses 3p tie-breaker to Club 3)
-    // Club 1: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 0, won H2H 2-1s -> #3 (overcomes higher club_index!)
+    // Club 1: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 0, won H2H 2-1s -> #3
     // Club 0: 3 pts (0x 3p, 1x 2p, 1x 1p), identical J & E to Club 1, lost H2H 1-2s -> #4
     Season* s = season_create(&cfg, state.teams, state.count, clubs4, 4, 0, &seed);
     ASSERT_NOT_NULL(s, "4-club season created");
@@ -189,7 +211,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
         int swapped = (slot.club_a != lo);
         SeasonMatchResult r;
         if (lo == 0 && hi == 1) {
-            // Club 1 wins H2H over Club 0 (2-1s) so H2H must override lower club_index 0 < 1!
+            // Club 1 wins H2H over Club 0 (2-1s).
             r = swapped ? make_super_result(1, 3, 3, 1, 1, 0) : make_super_result(3, 1, 1, 3, 0, 1);
         } else if (lo == 0 && hi == 2) {
             // Club 0 beats Club 2 (2-1s) so Club 0 still has 3 pts (1x 2p, 1x 1p)
@@ -403,15 +425,19 @@ int test_season_playoffs_only_and_best_of_three(void)
 
     // SF 0: 1-0, 1-1, 2-1 -> club A advances only on 2nd win.
     SeasonMatchResult a_wins = make_reg_result(3, 1, 3, 1);
-    SeasonMatchResult b_wins = make_reg_result(1, 3, 1, 3);
-    SeasonScheduledSlot sf0 = {
-        1, SEASON_SERIES_SF0, s->series[SEASON_SERIES_SF0].club_a, s->series[SEASON_SERIES_SF0].club_b, 0, 0, 0, 0, 2
-    };
-
+    SeasonScheduledSlot sf0;
+    ASSERT_EQ(1, season_get_todays_matches(s, &sf0, 1), "opening fixture");
+    const int host = sf0.club_a, visitor = sf0.club_b;
     play_result(s, &sf0, &a_wins);
     ASSERT_EQ(-1, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: no winner at 1-0");
-    play_result(s, &sf0, &b_wins);
+    ASSERT_EQ(1, season_get_todays_matches(s, &sf0, 1), "return fixture");
+    ASSERT_EQ(visitor, sf0.club_a, "the visitor now hosts");
+    ASSERT_EQ(host, sf0.club_b, "the first host is away");
+    ASSERT_EQ(1, sf0.wins_b, "the win follows the club, not the home slot");
+    play_result(s, &sf0, &a_wins);
     ASSERT_EQ(-1, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: no winner at 1-1");
+    ASSERT_EQ(1, season_get_todays_matches(s, &sf0, 1), "deciding fixture");
+    ASSERT_EQ(host, sf0.club_a, "the first host hosts the decider");
     play_result(s, &sf0, &a_wins);
     ASSERT_EQ(sf0.club_a, s->series[SEASON_SERIES_SF0].winner_club, "Bo3: club A wins series 2-1");
 
@@ -428,6 +454,35 @@ int test_season_playoffs_only_and_best_of_three(void)
     );
 
     season_destroy(s);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_reports_do_not_reuse_the_next_draw(void)
+{
+    TeamCatalog state;
+    load_default_catalog(&state);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_MINIMAL, 2);
+    int matches = 0, differences = 0;
+    for (unsigned int i = 0; i < 128; i++) {
+        unsigned int seed = i;
+        Season* s = season_create(&cfg, state.teams, 2, NULL, 0, 0, &seed);
+        ASSERT_NOT_NULL(s, "two-club season created");
+        season_finish_day(s, NULL, &seed);
+        const SeasonMatch* game = &s->regular_matches[0];
+        const SeasonMatchResult scores = season_match_result(game);
+        // No runs before the contest means no player credits. A raw seed copy would always
+        // make the report's opening batter predict the next draw from the app.
+        if (scores.p0_runs[0] + scores.p0_runs[1] + scores.p1_runs[0] + scores.p1_runs[1] + scores.super_runs[0] +
+                scores.super_runs[1] ==
+            0) {
+            matches++;
+            differences += game->record.phases[0].first_batting_side != seeded_rand(&seed, 2);
+        }
+        season_destroy(s);
+    }
+    ASSERT(matches >= 10, "sampled enough scoreless games");
+    ASSERT(differences > 0 && differences < matches, "the report cannot predict the next draw");
     clean_player_data(&state);
     return TEST_PASSED;
 }

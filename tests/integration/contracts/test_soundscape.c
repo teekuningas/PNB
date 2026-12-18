@@ -48,7 +48,7 @@ int test_soundscape_whistles_one_section_48_signal_a_tick(void)
     static MatchSession match;
     memset(&match, 0, sizeof(match));
     SoundscapeState ss;
-    soundscape_init(&ss);
+    soundscape_init(&ss, 1u);
 
     ASSERT_EQ(-1, whistled(&ss, &match, (TickFacts){0}), "a quiet tick blows nothing");
     ASSERT_EQ(
@@ -104,7 +104,7 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     memset(&match, 0, sizeof(match));
 
     SoundscapeState ss;
-    soundscape_init(&ss);
+    soundscape_init(&ss, 0u);
 
     // 1. Velocity-scaled bat crack: hard drive louder than soft bunt.
     match.ball.velocity = (Vector3D){0.0f, 0.1f, -0.22f};
@@ -113,6 +113,15 @@ int test_soundscape_play_effects_whistles_and_pause_muting(void)
     SoundscapeFrame soft_f = soundscape_step(&ss, &in);
     const SoundTrigger* soft_bat = find_trigger(&soft_f, SOUND_CLIP_BAT_CRACK);
     ASSERT_NOT_NULL(soft_bat, "soft bat contact emits BAT_CRACK");
+    SoundscapeState replay;
+    soundscape_init(&replay, 0u);
+    soundscape_reset_match(&replay);
+    SoundscapeFrame repeated = soundscape_step(&replay, &in);
+    ASSERT_EQ(soft_f.trigger_count, repeated.trigger_count, "same effects after resetting the match");
+    ASSERT(soft_bat->pitch == repeated.triggers[0].pitch, "zero is a valid seed across match resets");
+    soundscape_reset_match(&replay);
+    repeated = soundscape_step(&replay, &in);
+    ASSERT(soft_bat->pitch != repeated.triggers[0].pitch, "resetting the match does not restart pitch variation");
 
     match.ball.velocity = (Vector3D){0.2f, 0.35f, -0.85f};
     SoundscapeFrame hard_f = soundscape_step(&ss, &in);
@@ -278,7 +287,7 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
     memset(&match, 0, sizeof(match));
 
     SoundscapeState ss;
-    soundscape_reset_match(&ss);
+    soundscape_init(&ss, 7u);
     CrowdMood crowd;
     crowd_mood_init(&crowd);
     const TickFacts quiet = {0};

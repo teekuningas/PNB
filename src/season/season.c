@@ -158,6 +158,21 @@ static void seed_opening_playoff_round(Season* season, const int seeds[8])
     }
 }
 
+static void draw_clubs(int* indices, int count, unsigned int* rng_seed)
+{
+    for (int i = 0; i < count; i++)
+        indices[i] = i;
+    rng_shuffle(rng_seed, indices, count);
+}
+
+static void set_season_id(Season* season, unsigned int id)
+{
+    season->id = id;
+    // A separate draw: neither hosting the opener nor the catalog position should win a tie.
+    unsigned int seed = rng_derive(id);
+    draw_clubs(season->draw_rank, season->num_clubs, &seed);
+}
+
 static int generate_regular_schedule(Season* season, unsigned int* rng_seed)
 {
     int n = season->num_clubs;
@@ -172,29 +187,18 @@ static int generate_regular_schedule(Season* season, unsigned int* rng_seed)
     season->regular_matches = (SeasonMatch*)calloc((size_t)(total_rounds * games_per_round), sizeof(SeasonMatch));
     if (!season->regular_matches) return -1;
 
-    int slots[SEASON_MAX_CLUBS + 1];
-    for (int i = 0; i < n; i++) {
-        slots[i] = i;
-    }
-    if (has_bye) {
-        slots[n] = -1;
-    }
-
-    // Shuffle club order so each new season opens with fresh matchups.
-    for (int i = n - 1; i > 0; i--) {
-        int j = seeded_rand(rng_seed, i + 1);
-        int tmp = slots[i];
-        slots[i] = slots[j];
-        slots[j] = tmp;
-    }
+    // Pin the bye in an odd field so every club visits every moving position.
+    int slots[SEASON_MAX_CLUBS];
+    if (has_bye) slots[0] = -1;
+    draw_clubs(slots + has_bye, n, rng_seed);
 
     // Berger circle method for base_rounds.
     for (int r = 0; r < base_rounds; r++) {
         for (int g = 0; g < games_per_round; g++) {
             int a = slots[g];
             int b = slots[ring_size - 1 - g];
-            // Alternate home/away for balanced home dates.
-            if (((r + g) & 1) == 1) {
+            // Moving clubs alternate by position. Only the pinned club alternates by round.
+            if ((g == 0 ? r : g) & 1) {
                 int tmp = a;
                 a = b;
                 b = tmp;
@@ -303,21 +307,13 @@ Season* season_create(
         }
     } else {
         season->phase = SEASON_PHASE_PLAYOFFS;
-        int seeds[8] = {-1, -1, -1, -1, -1, -1, -1, -1};
-        for (int i = 0; i < cfg.playoff_teams; i++) {
-            seeds[i] = i;
-        }
-        for (int i = cfg.playoff_teams - 1; i > 0; i--) {
-            int j = seeded_rand(&local_seed, i + 1);
-            int tmp = seeds[i];
-            seeds[i] = seeds[j];
-            seeds[j] = tmp;
-        }
+        int seeds[8];
+        draw_clubs(seeds, cfg.playoff_teams, &local_seed);
         seed_opening_playoff_round(season, seeds);
     }
 
     // Who this season is: read off the stream's state without drawing from it, so creating a season stays the same.
-    season->id = (local_seed ^ 0x9E3779B9u) | 1u;
+    set_season_id(season, (local_seed ^ 0x9E3779B9u) | 1u);
     if (rng_seed) *rng_seed = local_seed;
     return season;
 }
@@ -383,46 +379,34 @@ SeasonMatchResult season_match_result(const SeasonMatch* match)
     return result;
 }
 
-static int head_to_head_points_diff(const Season* season, int club_a, int club_b)
+static int compare_totals(const SeasonStandingRow* a, const SeasonStandingRow* b)
 {
-    if (!season || !season->regular_matches) return 0;
-    int total = season->num_regular_rounds * season->games_per_round;
-    int pts_a = 0;
-    int pts_b = 0;
-    for (int i = 0; i < total; i++) {
-        const SeasonMatch* m = &season->regular_matches[i];
-        if (!m->played) continue;
-        if ((m->club_a == club_a && m->club_b == club_b) || (m->club_a == club_b && m->club_b == club_a)) {
-            int is_reg = (record_decision(&m->record) == SEASON_DECIDED_REGULATION);
-            int win_pts = is_reg ? 3 : 2;
-            int lose_pts = is_reg ? 0 : 1;
-            int winner_club = (m->winner == 0) ? m->club_a : m->club_b;
-            if (winner_club == club_a) {
-                pts_a += win_pts;
-                pts_b += lose_pts;
-            } else {
-                pts_b += win_pts;
-                pts_a += lose_pts;
-            }
-        }
-    }
-    return pts_a - pts_b;
-}
-
-static int standing_row_better(const Season* season, const SeasonStandingRow* a, const SeasonStandingRow* b)
-{
-    if (a->points != b->points) return a->points > b->points;
-    if (a->wins_3p != b->wins_3p) return a->wins_3p > b->wins_3p;
+    if (a->points != b->points) return a->points - b->points;
+    if (a->wins_3p != b->wins_3p) return a->wins_3p - b->wins_3p;
     int pd_a = a->periods_for - a->periods_against;
     int pd_b = b->periods_for - b->periods_against;
-    if (pd_a != pd_b) return pd_a > pd_b;
+    if (pd_a != pd_b) return pd_a - pd_b;
     int rd_a = a->runs_for - a->runs_against;
     int rd_b = b->runs_for - b->runs_against;
-    if (rd_a != rd_b) return rd_a > rd_b;
-    if (a->runs_for != b->runs_for) return a->runs_for > b->runs_for;
-    int h2h = head_to_head_points_diff(season, a->club_index, b->club_index);
-    if (h2h != 0) return h2h > 0;
-    return a->club_index < b->club_index;
+    if (rd_a != rd_b) return rd_a - rd_b;
+    return a->runs_for - b->runs_for;
+}
+
+static int standing_row_better(
+    const Season* season, const int* mutual_points, const SeasonStandingRow* a, const SeasonStandingRow* b
+)
+{
+    int diff = compare_totals(a, b);
+    if (diff != 0) return diff > 0;
+    int ca = a->club_index, cb = b->club_index;
+    if (mutual_points[ca] != mutual_points[cb]) return mutual_points[ca] > mutual_points[cb];
+    return season->draw_rank[ca] < season->draw_rank[cb];
+}
+
+static int counts_in_table(const Season* season, const SeasonMatch* m)
+{
+    return m->played && m->club_a >= 0 && m->club_b >= 0 && m->club_a < season->num_clubs &&
+           m->club_b < season->num_clubs;
 }
 
 void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
@@ -434,12 +418,12 @@ void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
         out_rows[c].club_index = c;
     }
 
+    int mutual_points[SEASON_MAX_CLUBS] = {0};
     if (season->regular_matches != NULL) {
         int total = season->num_regular_rounds * season->games_per_round;
         for (int i = 0; i < total; i++) {
             const SeasonMatch* m = &season->regular_matches[i];
-            if (!m->played || m->club_a < 0 || m->club_b < 0) continue;
-            if (m->club_a >= season->num_clubs || m->club_b >= season->num_clubs) continue;
+            if (!counts_in_table(season, m)) continue;
 
             SeasonStandingRow* ra = &out_rows[m->club_a];
             SeasonStandingRow* rb = &out_rows[m->club_b];
@@ -485,13 +469,23 @@ void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
                 lose_row->points += 1;
             }
         }
+
+        // A beats B beats C beats A cannot be sorted pairwise. Count points within each tied group.
+        for (int i = 0; i < total; i++) {
+            const SeasonMatch* m = &season->regular_matches[i];
+            if (!counts_in_table(season, m)) continue;
+            if (compare_totals(&out_rows[m->club_a], &out_rows[m->club_b]) != 0) continue;
+            int win_points = record_decision(&m->record) == SEASON_DECIDED_REGULATION ? 3 : 2;
+            mutual_points[m->winner == 0 ? m->club_a : m->club_b] += win_points;
+            mutual_points[m->winner == 0 ? m->club_b : m->club_a] += 3 - win_points;
+        }
     }
 
     // Insertion sort (small N <= 32, deterministic, clean tie-breaking).
     for (int i = 1; i < season->num_clubs; i++) {
         SeasonStandingRow key = out_rows[i];
         int j = i - 1;
-        while (j >= 0 && standing_row_better(season, &key, &out_rows[j])) {
+        while (j >= 0 && standing_row_better(season, mutual_points, &key, &out_rows[j])) {
             out_rows[j + 1] = out_rows[j];
             j--;
         }
@@ -907,7 +901,7 @@ static void simulate_ai_match(
     }
 
     // Sample the half-innings without changing the Season's stream for results or player lines.
-    sample_line_score(season, out_res, *rng_seed, out_record);
+    sample_line_score(season, out_res, rng_derive(*rng_seed), out_record);
     // Each non-contest run is a kunnari (K and T to its batter) or a run another batter batted in (L to him, T to the
     // runner).
     const TeamData* pair[2] = {ta, tb};
@@ -1371,7 +1365,7 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
         xml_free(root);
         return NULL;
     }
-    season->id = (unsigned int)id;
+    set_season_id(season, (unsigned int)id);
     season->gold_club = xml_attr_int(root, "gold", -1);
     season->silver_club = xml_attr_int(root, "silver", -1);
     season->bronze_club = xml_attr_int(root, "bronze", -1);

@@ -88,14 +88,7 @@ draw_random_field(SeasonPickState* state, const SeasonSetupState* setup, int cat
     for (int i = 0; i < cap; i++) {
         if (i != setup->user_club) pool[pool_n++] = i;
     }
-    if (rng_seed) {
-        for (int i = pool_n - 1; i > 0; i--) {
-            int j = seeded_rand(rng_seed, i + 1);
-            int tmp = pool[i];
-            pool[i] = pool[j];
-            pool[j] = tmp;
-        }
-    }
+    if (rng_seed) rng_shuffle(rng_seed, pool, pool_n);
     for (int i = 0; i < pool_n && count_picked_clubs(state, catalog_count) < need; i++) {
         state->picked[pool[i]] = 1;
     }

@@ -1,4 +1,5 @@
 #include "soundscape.h"
+#include "rng.h"
 
 #include <math.h>
 #include <stddef.h>
@@ -14,8 +15,7 @@ static float clampf(float v, float lo, float hi)
 
 static float jitter_pitch(SoundscapeState* state, float span)
 {
-    state->rng = state->rng * 1664525u + 1013904223u;
-    const float u = (float)((state->rng >> 8) & 0xFFFFu) / 65535.0f;
+    const float u = (float)seeded_rand(&state->rng_seed, 32768) / 32767.0f;
     return 1.0f + (u * 2.0f - 1.0f) * span;
 }
 
@@ -29,21 +29,16 @@ static void push_trigger(SoundscapeFrame* frame, SoundClipKind clip, float gain,
     };
 }
 
-void soundscape_init(SoundscapeState* state)
+void soundscape_init(SoundscapeState* state, unsigned int rng_seed)
 {
     if (state == NULL) return;
-    *state = (SoundscapeState){
-        .rng = 0x504E4216u,
-    };
+    *state = (SoundscapeState){.rng_seed = rng_seed};
 }
 
 void soundscape_reset_match(SoundscapeState* state)
 {
     if (state == NULL) return;
-    const uint32_t rng = (state->rng != 0u) ? state->rng : 0x504E4216u;
-    *state = (SoundscapeState){
-        .rng = rng,
-    };
+    soundscape_init(state, state->rng_seed);
 }
 
 // The crowd's round of applause, on the tick it begins: its own recording, as loud as the round is strong. The crowd

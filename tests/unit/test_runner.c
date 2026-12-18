@@ -120,6 +120,8 @@ int main(int argc, char* argv[])
 
     // Superpesis Season & Playoffs tests
     RUN_TEST(test_season_presets_and_schedule_even_and_odd);
+    RUN_TEST(test_season_draw_breaks_complete_ties);
+    RUN_TEST(test_season_reports_do_not_reuse_the_next_draw);
     RUN_TEST(test_season_superpesis_points_and_all_six_tiebreakers);
     RUN_TEST(test_season_semifinal_reseeding_and_medals);
     RUN_TEST(test_season_playoffs_only_and_best_of_three);

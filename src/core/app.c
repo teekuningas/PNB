@@ -21,6 +21,7 @@
 #include "menu_helpers.h"
 #include "platform.h"
 #include "pointer.h"
+#include "rng.h"
 #include "rules_pure/player_utils.h"
 #include "season.h"
 #include "season_ceremony_menu.h"
@@ -79,6 +80,7 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
     // App-level RNG stream: menus, hutunkeitto, and season simulation draw from it directly, and
     // starting a match splits independent children off it for the engine and AI controller.
     app->rng_seed = (unsigned int)time(NULL);
+    soundscape_init(&app->soundscape, rng_split(&app->rng_seed));
 
     if (!config->debug_state_enabled) {
         state_validator_init(NULL);
@@ -147,7 +149,6 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
         printf("Warning: sound system unavailable; continuing without audio.\n");
         app->state_info.sound_enabled = 0;
     }
-    soundscape_init(&app->soundscape);
     if (init_font() != 0) {
         printf("Could not init font. Exiting.\n");
         return -1;

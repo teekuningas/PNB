@@ -18,18 +18,22 @@ int seeded_rand(unsigned int* seed, int max)
     return (*seed >> 16) % max;
 }
 
-unsigned int rng_split(unsigned int* seed)
+void rng_shuffle(unsigned int* seed, int* indices, int count)
 {
-    if (seed == NULL) return 0;
+    for (int i = count - 1; i > 0; i--) {
+        int j = seeded_rand(seed, i + 1);
+        int tmp = indices[i];
+        indices[i] = indices[j];
+        indices[j] = tmp;
+    }
+}
 
-    // Advance the parent so successive splits hand out different children.
-    lcg_step(seed);
-
+unsigned int rng_derive(unsigned int s)
+{
     // Handing the child the parent's raw state would not actually split anything: two LCG
     // states one step apart generate the SAME sequence, merely offset by one draw. So the
     // state is bit-mixed (an xor-shift/multiply finalizer) before it becomes a child seed,
     // which decorrelates parent from child and each child from its siblings.
-    unsigned int s = *seed;
     s ^= s >> 15;
     s *= 2246822519u;
     s ^= s >> 13;
@@ -38,4 +42,11 @@ unsigned int rng_split(unsigned int* seed)
 
     // Keep children inside the LCG's 31-bit state space.
     return s & 0x7fffffff;
+}
+
+unsigned int rng_split(unsigned int* seed)
+{
+    if (seed == NULL) return 0;
+    lcg_step(seed);
+    return rng_derive(*seed);
 }

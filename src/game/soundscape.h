@@ -11,7 +11,6 @@
  */
 
 #include <stdbool.h>
-#include <stdint.h>
 #include "crowd.h"
 #include "tick_outputs.h"
 #include "world.h"
@@ -62,12 +61,12 @@ typedef struct {
 } SoundscapeInput;
 
 typedef struct {
-    uint32_t rng; // client-local micro-variation LCG (never touches engine RNG)
+    unsigned int rng_seed; // Client-local pitch variation, independent of the match
     int bounce_cooldown_ticks;
     bool crowd_ringing;
 } SoundscapeState;
 
-void soundscape_init(SoundscapeState* state);
+void soundscape_init(SoundscapeState* state, unsigned int rng_seed);
 void soundscape_reset_match(SoundscapeState* state);
 SoundscapeFrame soundscape_step(SoundscapeState* state, const SoundscapeInput* input);
 

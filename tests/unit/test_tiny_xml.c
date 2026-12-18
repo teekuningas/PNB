@@ -127,13 +127,34 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     Season* s = season_create(&cfg, catalog.teams, catalog.count, picked, 4, 1, &seed);
     ASSERT_NOT_NULL(s, "season created for save round-trip");
 
-    // Simulate round 0 completely so stats and standings are populated.
+    ASSERT_EQ(0, season_save(s, path), "save before the opening round");
+    SeasonLoadStatus status;
+    Season* replay = season_load(path, &status);
+    ASSERT_NOT_NULL(replay, "reopen the unplayed season");
+    SeasonStandingRow before[4], after[4];
+    season_compute_standings(s, before);
+    season_compute_standings(replay, after);
+    for (int i = 0; i < 4; i++) {
+        ASSERT_EQ(before[i].club_index, after[i].club_index, "the opening draw survives a save");
+    }
+
+    unsigned int replay_seed = seed;
     season_finish_day(s, NULL, &seed);
+    season_finish_day(replay, NULL, &replay_seed);
+    ASSERT_EQ(seed, replay_seed, "the same day advances the app stream equally");
+    for (int i = 0; i < s->games_per_round; i++) {
+        ASSERT_EQ(s->regular_matches[i].club_a, replay->regular_matches[i].club_a, "same hosts");
+        ASSERT_EQ(s->regular_matches[i].club_b, replay->regular_matches[i].club_b, "same visitors");
+        ASSERT(
+            memcmp(&s->regular_matches[i].record, &replay->regular_matches[i].record, sizeof(GameRecord)) == 0,
+            "same input stream reproduces the whole sampled report"
+        );
+    }
+    season_destroy(replay);
 
     ASSERT_EQ(0, season_save(s, path), "season_save writes XML cleanly");
     clean_player_data(&catalog); // Catalog gone — loaded Season must still hold full club snapshots!
 
-    SeasonLoadStatus status;
     Season* loaded = season_load(path, &status);
     ASSERT_NOT_NULL(loaded, "season_load parses saved XML cleanly");
     ASSERT_EQ(SEASON_LOAD_OK, status, "current save schema loads");

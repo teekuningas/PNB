@@ -146,6 +146,7 @@ typedef struct _Season {
     int num_clubs;
     int user_club; // Index into Season.clubs
     TeamData* clubs; // Deep-copied club snapshots [0..num_clubs-1]
+    int draw_rank[SEASON_MAX_CLUBS]; // Last tie-break by club, derived from the saved Season id
 
     SeasonPhase phase;
     int current_round; // 0..num_regular_rounds-1 while in regular season
@@ -180,7 +181,7 @@ void season_destroy(Season* season);
 int season_is_finished(const Season* season);
 
 // Compute regular-season standings sorted by official Superpesis tie-breakers:
-// P -> 3p -> period diff -> regulation run diff -> runs scored -> head-to-head -> club index.
+// P -> 3p -> period diff -> regulation run diff -> runs scored -> points among tied clubs -> Season draw.
 void season_compute_standings(const Season* season, SeasonStandingRow* out_rows);
 
 // List all unplayed matches scheduled for the current matchday (regular round or active playoff stage).
