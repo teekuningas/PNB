@@ -661,9 +661,10 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
     update_help_menu(&help, &strafe, NULL);
     ASSERT_EQ(0, help.page, "the tab keys stop at the first page");
 
-    // Up from Next reaches the tab strip on the page shown; Left and Right there turn the page.
+    // Up from Next passes through the body if it scrolls; Left and Right on the strip turn the page.
     init_help_menu(&help);
     ks = release_key(0, KEY_UP);
+    update_help_menu(&help, &ks, NULL);
     update_help_menu(&help, &ks, NULL);
     ASSERT_EQ(0, help.page, "reaching the strip does not turn the page");
     ks = release_key(0, KEY_RIGHT);
@@ -674,6 +675,19 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
     update_help_menu(&help, &ks, NULL);
     ASSERT_EQ(0, help.page, "LEFT turns back and stops at the first page");
 
+    init_help_menu(&help);
+    ks = release_key(1, KEY_2);
+    update_help_menu(&help, &ks, NULL);
+    ks = release_key(1, KEY_UP);
+    update_help_menu(&help, &ks, NULL);
+    ks = release_key(1, KEY_DOWN);
+    update_help_menu(&help, &ks, NULL);
+    ASSERT(help.scroll.scroll_y > 0.0f, "a second controller can focus and scroll the longer batting page");
+    ks = release_key(1, KEY_PLUS);
+    update_help_menu(&help, &ks, NULL);
+    ASSERT_EQ(2, help.page, "a tab shortcut still works from the scrolled body");
+    ASSERT_FLOAT_EQ(0.0f, help.scroll.scroll_y, 0.001f, "a new page begins at the top");
+
     // Reading on past the last page is done; Back leaves at any time.
     init_help_menu(&help);
     help.page = HELP_PAGE_COUNT - 1;
@@ -683,7 +697,7 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
     ASSERT_EQ(SCREEN_BACK, (int)update_help_menu(&help, &ks, NULL), "pad 2's Back leaves Help");
 
     // A click on a tab shows its page.
-    UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1556.0f, 62.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
+    UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1556.0f, 76.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
     KeyStates empty = {0};
     PointerState click_tab3 = click_on(ui_tab_strip_item_rect(&tabs, 3), POINTER_KIND_MOUSE);
     ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_tab3), "a tab click stays on Help");
@@ -1807,14 +1821,26 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     int pause_focus = 0;
     ASSERT_EQ(2, reachable_focus_count(&pause_focus, sizeof(pause_focus), 0, NULL, pause_arrow), "pause card");
 
-    // Help: the tab strip, Previous and Next. The page takes focus only where it scrolls, and measured with the
-    // game's font every page fits its view today (at most 13 lines of 14); a page that grows past it adds a fourth.
+    // Help: the tab strip, Previous and Next, and the reading pane on pages that scroll.
     init_font(); // the glyph metrics; headless, the texture is a stub
     HelpMenuState help;
     init_help_menu(&help);
     const int help_count = reachable_focus_count(&help, sizeof(help), help.focus, NULL, help_arrow);
+    const Language saved_language = i18n_get_language();
+    int controls_visible = 1;
+    for (Language lang = LANG_FI; lang <= LANG_EN; lang++) {
+        i18n_set_language(lang);
+        init_help_menu(&help);
+        KeyStates ks = release_key(0, KEY_UP);
+        update_help_menu(&help, &ks, NULL);
+        ks = release_key(0, KEY_RIGHT);
+        update_help_menu(&help, &ks, NULL);
+        controls_visible &= help.page == 1;
+    }
+    i18n_set_language(saved_language);
     clean_font();
-    ASSERT_EQ(3, help_count, "help");
+    ASSERT(controls_visible, "the Controls overview fits without a scroll stop in either language");
+    ASSERT_EQ(4, help_count, "help");
 
     // Controls: the tab strip, sixteen pad rows and Pause, and Reset.
     ControlsMenuState controls;

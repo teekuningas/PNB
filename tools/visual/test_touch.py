@@ -181,13 +181,88 @@ def check_desktop_return(browser, url, html, screenshots):
     print("Desktop canvas Skip passed")
 
 
-def check_live_handoff(page, cdp, width, height):
+def install_gamepad(page):
     page.evaluate("""() => {
         window.testPadButtons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
         Object.defineProperty(navigator, "getGamepads", {
             value: () => [{connected: true, axes: [0, 0, 0, 0], buttons: testPadButtons}]
         });
     }""")
+
+
+def canvas_point(page, x, y):
+    box = page.locator("#canvas").bounding_box()
+    scale = box["width"] / 1920
+    virtual_height = box["height"] / scale
+    return box["x"] + x * scale, box["y"] + (y + (virtual_height - 1080) / 2) * scale
+
+
+def help_capture(page, top, bottom):
+    page.wait_for_timeout(120)
+    x, y = canvas_point(page, 146, top)
+    right, lower = canvas_point(page, 1560, bottom)
+    return page.screenshot(clip={"x": x, "y": y, "width": right - x, "height": lower - y})
+
+
+def check_touch_help(page, cdp, screenshots, width, lang):
+    def tap(x, y):
+        page.touchscreen.tap(*canvas_point(page, x, y))
+
+    tap(1094, 664)  # Front menu: Help.
+    controls = help_capture(page, 142, 208)
+    for selector in (".vp-dpad", "[data-vp-action='ACTION']", "[data-vp-action='PAUSE']"):
+        assert not page.locator(selector).is_visible(), selector
+    if screenshots:
+        page.screenshot(path=screenshots / f"help-{lang}-{width}.png")
+    tap(1664, 947)  # Next.
+    batting = help_capture(page, 142, 208)
+    assert batting != controls
+    body = help_capture(page, 230, 835)
+    x, y = canvas_point(page, 760, 760)
+    _, up = canvas_point(page, 760, 360)
+    touch(cdp, "touchStart", {"x": x, "y": y, "id": 1})
+    page.wait_for_timeout(100)
+    touch(cdp, "touchMove", {"x": x, "y": up, "id": 1})
+    page.wait_for_timeout(100)
+    touch(cdp, "touchEnd")
+    assert help_capture(page, 230, 835) != body, "a swipe scrolls the reading pane"
+    if screenshots:
+        page.screenshot(path=screenshots / f"help-batting-scrolled-{lang}-{width}.png")
+    tap(440, 73)  # Controls tab.
+    assert help_capture(page, 142, 208) == controls
+    tap(700, 73)  # Batting tab.
+    assert help_capture(page, 230, 835) == body, "returning to a page resets its reading position"
+    tap(148, 67)  # Canvas Back.
+    assert help_capture(page, 142, 208) != batting
+    print(f"Touch Help passed ({lang}, {width}px)")
+
+
+def check_desktop_help(browser, url):
+    page = browser.new_page(viewport={"width": 960, "height": 540}, service_workers="block")
+    page.goto(url + "?lang=en")
+    page.wait_for_function("window.__pnbReady")
+    page.mouse.click(*canvas_point(page, 1094, 664))
+    controls = help_capture(page, 142, 208)
+    page.keyboard.press("Enter", delay=80)
+    batting = help_capture(page, 142, 208)
+    assert batting != controls
+    install_gamepad(page)
+    page.evaluate("testPadButtons[4].pressed = true")  # Left shoulder: previous tab.
+    page.wait_for_timeout(100)
+    page.evaluate("testPadButtons[4].pressed = false")
+    assert help_capture(page, 142, 208) == controls
+    before_hover = help_capture(page, 36, 112)
+    page.mouse.move(*canvas_point(page, 700, 73))
+    assert help_capture(page, 36, 112) != before_hover, "mouse highlights the inactive Batting tab"
+    assert help_capture(page, 142, 208) == controls, "hover does not turn the page"
+    page.mouse.click(*canvas_point(page, 700, 73))
+    assert help_capture(page, 142, 208) == batting
+    page.close()
+    print("Desktop mouse, keyboard and gamepad Help passed")
+
+
+def check_live_handoff(page, cdp, width, height):
+    install_gamepad(page)
     touch(cdp, "touchStart", action(page, "STRAFE_L", 1))
     page.locator('[data-vp-action="STRAFE_L"].pressed').wait_for(timeout=1000)
     cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -232,6 +307,7 @@ def main():
                     args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
                 )
                 url = f"http://127.0.0.1:{server.server_port}/play/"
+                check_desktop_help(browser, url)
                 check_desktop_return(browser, url + "?lang=en", fixture, screenshots)
                 for width, height in ((667, 375), (390, 844)):
                     context = browser.new_context(
@@ -241,11 +317,14 @@ def main():
                     page = context.new_page()
                     errors = []
                     page.on("pageerror", lambda error: errors.append(str(error)))
-                    page.goto(url)
-                    page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+                    lang = "en" if width > height else "fi"
                     cdp = context.new_cdp_session(page)
+                    for help_lang in ("fi" if lang == "en" else "en", lang):
+                        page.goto(url + f"?lang={help_lang}")
+                        page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+                        check_touch_help(page, cdp, screenshots, width, help_lang)
                     check_pad(page, cdp)
-                    check_return(page, cdp, url + ("?lang=en" if width > height else "?lang=fi"),
+                    check_return(page, cdp, url + f"?lang={lang}",
                                  fixture, screenshots, width, height)
                     if height > width:
                         check_live_handoff(page, cdp, width, height)

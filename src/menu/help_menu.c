@@ -14,12 +14,14 @@
 #include "ui_layout.h"
 
 #define HELP_MAX_WRAP_LINES 64
-#define HELP_SCROLL_STEP 126.0f // three lines of body text
+#define HELP_BODY_SIZE 60.0f
+#define HELP_LINE_SPACING 72.0f
+#define HELP_SCROLLBAR_WIDTH 24.0f
 
 static UiTabStripSpec help_tab_spec(void)
 {
     return (UiTabStripSpec){
-        .bounds = {316.0f, 36.0f, 1556.0f, 62.0f},
+        .bounds = {316.0f, 36.0f, 1556.0f, 76.0f},
         .count = HELP_PAGE_COUNT,
         .gap = 10.0f,
     };
@@ -37,12 +39,12 @@ static UiRect help_body_viewport(void)
 
 static UiRect help_prev_rect(void)
 {
-    return (UiRect){96.0f, 912.0f, 280.0f, 62.0f};
+    return (UiRect){96.0f, 906.0f, 320.0f, 82.0f};
 }
 
 static UiRect help_next_rect(void)
 {
-    return (UiRect){1544.0f, 912.0f, 280.0f, 62.0f};
+    return (UiRect){1504.0f, 906.0f, 320.0f, 82.0f};
 }
 
 static const char* help_page_content(int page)
@@ -65,13 +67,18 @@ static const char* help_page_content(int page)
     }
 }
 
-static float help_body_content_height(int page)
+static float help_body_width(UiRect vp)
 {
-    UiRect vp = help_body_viewport();
+    return vp.w - HELP_SCROLLBAR_WIDTH - 14.0f;
+}
+
+static float help_body_content_height(int page, UiRect vp)
+{
     TextLine lines[HELP_MAX_WRAP_LINES];
-    int count =
-        text_layout_wrap(get_font_atlas(), help_page_content(page), vp.w - 32.0f, 28.0f, lines, HELP_MAX_WRAP_LINES);
-    return (float)count * 42.0f + 16.0f;
+    int count = text_layout_wrap(
+        get_font_atlas(), help_page_content(page), help_body_width(vp), HELP_BODY_SIZE, lines, HELP_MAX_WRAP_LINES
+    );
+    return (float)count * HELP_LINE_SPACING;
 }
 
 enum {
@@ -82,14 +89,13 @@ enum {
     HELP_FOCUS_COUNT
 };
 
-static void help_focus_items(const HelpMenuState* state, UiFocusItem items[HELP_FOCUS_COUNT])
+static void
+help_focus_items(const HelpMenuState* state, UiRect vp, float content_h, UiFocusItem items[HELP_FOCUS_COUNT])
 {
     const UiTabStripSpec tabs = help_tab_spec();
-    const UiRect vp = help_body_viewport();
     items[HELP_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
     // The page takes focus only when it has something to scroll.
-    items[HELP_FOCUS_BODY] =
-        (UiFocusItem){vp, ui_scroll_max_offset(help_body_content_height(state->page), vp.h) > 0.0f};
+    items[HELP_FOCUS_BODY] = (UiFocusItem){vp, ui_scroll_max_offset(content_h, vp.h) > 0.0f};
     items[HELP_FOCUS_PREV] = (UiFocusItem){help_prev_rect(), state->page > 0};
     items[HELP_FOCUS_NEXT] = (UiFocusItem){help_next_rect(), 1};
 }
@@ -99,6 +105,11 @@ static void help_show_page(HelpMenuState* state, int page)
     if (page < 0 || page >= HELP_PAGE_COUNT || page == state->page) return;
     state->page = page;
     memset(&state->scroll, 0, sizeof(state->scroll));
+    if (state->focus == HELP_FOCUS_PREV && page == 0) state->focus = HELP_FOCUS_NEXT;
+    if (state->focus == HELP_FOCUS_BODY) {
+        const UiRect vp = help_body_viewport();
+        if (help_body_content_height(page, vp) <= vp.h) state->focus = HELP_FOCUS_TABS;
+    }
 }
 
 void init_help_menu(HelpMenuState* state)
@@ -113,7 +124,6 @@ static ScreenResult help_activate(HelpMenuState* state, int item)
 {
     if (item == HELP_FOCUS_PREV) {
         help_show_page(state, state->page - 1);
-        if (state->page == 0) state->focus = HELP_FOCUS_NEXT;
     } else if (item == HELP_FOCUS_NEXT) {
         if (state->page + 1 >= HELP_PAGE_COUNT) return SCREEN_DONE;
         help_show_page(state, state->page + 1);
@@ -124,11 +134,11 @@ static ScreenResult help_activate(HelpMenuState* state, int item)
 ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
 {
     const UiRect vp = help_body_viewport();
-    const float content_h = help_body_content_height(state->page);
-    ui_scroll_pane_update(&state->scroll, vp, content_h, 18.0f, pointer);
+    const float content_h = help_body_content_height(state->page, vp);
+    ui_scroll_pane_update(&state->scroll, vp, content_h, HELP_SCROLLBAR_WIDTH, pointer);
 
     UiFocusItem items[HELP_FOCUS_COUNT];
-    help_focus_items(state, items);
+    help_focus_items(state, vp, content_h, items);
 
     const UiNav nav = ui_nav_from_any(keyStates);
     if (nav.back) return SCREEN_BACK;
@@ -154,7 +164,7 @@ ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, 
     } else if (state->focus == HELP_FOCUS_TABS && ui_tabs_step(&page, HELP_PAGE_COUNT, dir)) {
         help_show_page(state, page);
     } else if (state->focus == HELP_FOCUS_BODY &&
-               ui_scroll_pane_step(&state->scroll, vp.h, content_h, dir, HELP_SCROLL_STEP)) {
+               ui_scroll_pane_step(&state->scroll, vp.h, content_h, dir, HELP_LINE_SPACING * 3.0f)) {
         // The page scrolled; focus leaves it only at its edge.
     } else {
         state->focus = ui_focus_neighbor(items, HELP_FOCUS_COUNT, state->focus, dir);
@@ -173,39 +183,36 @@ void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, con
     };
     UiTabStripSpec tabs = help_tab_spec();
     const int tab_focused = (state->focus == HELP_FOCUS_TABS);
-    ui_draw_tab_strip(&tabs, tab_labels, state->page, 26.0f, tab_focused, pointer);
+    ui_draw_tab_strip(&tabs, tab_labels, state->page, 38.0f, tab_focused, pointer);
 
     UiRect card = help_card_rect();
     ui_draw_panel(card);
 
     const UiRect vp = help_body_viewport();
-    const float title_size = 44.0f;
-    const float text_size = 28.0f;
-    const float line_spacing = 42.0f;
-
     const char* page_title = (state->page >= 0 && state->page < HELP_PAGE_COUNT) ? tab_labels[state->page] : "";
-    draw_text_2d(page_title, vp.x, card.y + 28.0f, title_size, TEXT_ALIGN_LEFT);
+    draw_text_2d(page_title, vp.x, card.y + 20.0f, 54.0f, TEXT_ALIGN_LEFT);
     render_draw_rect_2d(vp.x, card.y + 84.0f, vp.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
-    float content_h = help_body_content_height(state->page);
-    float body_w = (ui_scroll_max_offset(content_h, vp.h) > 0.0f) ? (vp.w - 30.0f) : vp.w;
+    float content_h = help_body_content_height(state->page, vp);
 
     render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
     float current_y = vp.y - state->scroll.scroll_y;
-    draw_text_block_2d(help_page_content(state->page), vp.x, current_y, body_w, text_size, line_spacing);
+    draw_text_block_2d(
+        help_page_content(state->page), vp.x, current_y, help_body_width(vp), HELP_BODY_SIZE, HELP_LINE_SPACING
+    );
     render_clear_scissor_2d();
 
-    ui_draw_scrollbar(vp, content_h, 18.0f, &state->scroll, pointer);
+    ui_draw_scrollbar(vp, content_h, HELP_SCROLLBAR_WIDTH, &state->scroll, pointer);
     if (state->focus == HELP_FOCUS_BODY) ui_draw_focus_ring(vp);
 
     ui_draw_button(
-        help_prev_rect(), i18n_get(STR_UI_PREV), 30.0f, UI_BTN_SUBTLE, state->focus == HELP_FOCUS_PREV, state->page > 0,
+        help_prev_rect(), i18n_get(STR_UI_PREV), 42.0f, UI_BTN_SUBTLE, state->focus == HELP_FOCUS_PREV, state->page > 0,
         pointer
     );
     const char* next_label = (state->page + 1 < HELP_PAGE_COUNT) ? i18n_get(STR_UI_NEXT) : i18n_get(STR_MAIN_MENU);
-    ui_draw_button(help_next_rect(), next_label, 30.0f, UI_BTN_PRIMARY, state->focus == HELP_FOCUS_NEXT, 1, pointer);
+    ui_draw_button(help_next_rect(), next_label, 42.0f, UI_BTN_PRIMARY, state->focus == HELP_FOCUS_NEXT, 1, pointer);
 
     char page_num[32];
     snprintf(page_num, sizeof(page_num), i18n_get(STR_HELP_PAGE_NUM_FMT), state->page + 1, HELP_PAGE_COUNT);
-    draw_text_2d(page_num, VIRTUAL_WIDTH * 0.5f, 926.0f, 28.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(page_num, VIRTUAL_WIDTH * 0.5f, 925.0f, 38.0f, TEXT_ALIGN_CENTER);
 }

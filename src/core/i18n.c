@@ -230,27 +230,21 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
                 [STR_HELP_CONTROLS_TITLE] = "Ohjaus",
                 [STR_HELP_CONTROLS_BODY] =
-                    "PNB tukee näppäimistöä, peliohjaimia, hiirtä ja kosketusnäyttöä. Jokaisella ohjaimella on samat "
-                    "viisi roolia:\n\n"
-                    "- Suunnat: liikkuminen, valikot ja pesät (alas = koti, vasen = 1., oikea = 2., ylös = 3.).\n"
-                    "- 1. toiminto: vahvista, lyö, syötä, heitä, vaihda ulkopelaajaa ja pudota koppi.\n"
-                    "- 2. toiminto: takaisin, peru lyönti ja selaa lyöjiä/jokereita.\n"
-                    "- Sivuaskel (vasen / oikea): suuntaa lyöntiä sivusuunnassa; valikoissa vaihtaa välilehteä.\n"
-                    "- Tauko: keskeyttää ottelun; valikoissa palaa takaisin.\n\n"
-                    "Voit muokata näppäimistön 1 ja 2 sidontoja päävalikon Ohjaimet-näkymässä. Paikallisessa "
-                    "moninpelissä voit yhdistää näppäimistön ja peliohjaimet vapaasti puolten valinnassa.",
+                    "Peli: valitse Puolten valinta -ruudussa näppäimistö, peliohjain tai kosketusohjain.\n\n"
+                    "Valikot: liiku näppäimistöllä tai peliohjaimella. 1. toiminto valitsee, 2. palaa.\n\n"
+                    "Osoita tai klikkaa hiirellä, napauta kosketuksella. Pelin kosketusohjain ei näy valikoissa.",
                 [STR_HELP_BATTING_TITLE] = "Lyöminen",
                 [STR_HELP_BATTING_BODY] =
-                    "Lyöminen tapahtuu 1. toimintanäppäimellä. Voimamittari pyyhkäisee kerran, kun lukkari "
+                    "Lyö 1. toiminnolla (kosketuksella Lyö). Voimamittari pyyhkäisee kerran, kun lukkari "
                     "aloittaa syöttöliikkeen. Jos et paina 1. toimintanäppäintä ennen pyyhkäisyn päättymistä, "
                     "lyöjä ei lyö.\n\n"
                     "Paina 1. toimintanäppäintä kerran haluamallasi voimalla. Pieni voima tekee näpyn ja suurempi "
                     "voima lyö kovempaa. Kun syöttö on ilmassa, merkki laskeutuu mittarin poikki. Paina "
                     "1. toimintanäppäintä uudelleen keltaisella alueella määrittääksesi lyönnin korkeuden.\n\n"
                     "Jos lukitsit voiman väärään syöttöön, voit perua lyönnin ennen osumaa painamalla "
-                    "2. toimintanäppäintä. Suuntaa lyöntiä sivusuunnassa sivuaskelnäppäimillä.\n\n"
+                    "2. toimintoa (Peru). Suuntaa lyöntiä sivuaskelilla (Suuntaus).\n\n"
                     "Kun lyöntipaikka on tyhjä, selaa lyöjiä ja jokereita 2. toimintanäppäimellä "
-                    "ja valitse lyöjä 1. toimintanäppäimellä.",
+                    "(Vaihda) ja valitse lyöjä 1. toimintanäppäimellä (Valitse).",
                 [STR_HELP_RUNNING_TITLE] = "Eteneminen",
                 [STR_HELP_RUNNING_BODY] =
                     "Etenemistä ohjataan suuntanäppäimillä. Jokainen suunta vastaa yhtä pesää: "
@@ -263,10 +257,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "lähtöpesän suuntanäppäintä kerran. Etenijä kääntyy takaisin, jos hänellä on yhä "
                     "pesäturva.\n\n"
                     "Kun lukkari syöttää riittävästi vääriä, voit ottaa vapaataipaleen. "
-                    "1. toimintanäppäin hyväksyy ja 2. toimintanäppäin hylkää.",
+                    "1. toiminto hyväksyy (Ota) ja 2. hylkää (Ei).",
                 [STR_HELP_PITCHING_TITLE] = "Syöttäminen",
                 [STR_HELP_PITCHING_BODY] =
-                    "Syöttäminen tehdään kolmella 1. toimintanäppäimen painalluksella. Ensimmäinen painallus "
+                    "Syöttöön tarvitaan kolme 1. toiminnon painallusta (kosketuksella Syötä). Ensimmäinen painallus "
                     "käynnistää voimamittarin ja toinen lukitsee syötön korkeuden sekä aloittaa syöttöliikkeen. "
                     "Jos mittari ehtii loppuun, syöttö peruuntuu.\n\n"
                     "Syöttöliikkeen aikana tähtäysmerkki laskeutuu oikealta. Paina 1. toimintanäppäintä "
@@ -279,10 +273,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HELP_FIELDING_TITLE] = "Ulkopeli",
                 [STR_HELP_FIELDING_BODY] =
                     "Liikuta aktiivista ulkopelaajaa suuntanäppäimillä. Kun pallo ei ole hallussa, "
-                    "1. toimintanäppäin vaihtaa ohjattavaa ulkopelaajaa.\n\n"
-                    "Kun pallo on hallussa, pelkkä 1. toimintanäppäimen painallus pudottaa pallon maahan. "
+                    "1. toiminto vaihtaa ohjattavaa ulkopelaajaa (Vaihda).\n\n"
+                    "Kun pallo on hallussa, pelkkä 1. toiminto pudottaa pallon maahan (Pudota). "
                     "Pidä suuntanäppäintä ja 1. toimintanäppäintä pohjassa ladataksesi heittovoimaa ja "
-                    "vapauta 1. toimintanäppäin heittääksesi kohti kyseistä pesää.\n\n"
+                    "vapauta 1. toiminto (Heitä) heittääksesi kohti kyseistä pesää.\n\n"
                     "Suuntanäppäimet vastaavat pesiä: alas on kotipesä, vasen ykköspesä, oikea kakkospesä "
                     "ja ylös kolmospesä.",
                 [STR_HELP_ABOUT_TITLE] = "Tietoja",
@@ -565,28 +559,21 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
             [STR_HELP_CONTROLS_TITLE] = "Controls",
             [STR_HELP_CONTROLS_BODY] =
-                "PNB supports keyboards, gamepads, mouse, and touch screens. Every controller shares the same "
-                "five roles:\n\n"
-                "- Directions: movement, menus, and bases (down = home, left = 1st, right = 2nd, up = 3rd).\n"
-                "- Action 1: confirm, swing, pitch, throw, switch fielder, and drop fly balls.\n"
-                "- Action 2: back, cancel swing, and browse batters/jokers.\n"
-                "- Strafe (left / right): aim the batting angle sideways; in menus, turn tabs.\n"
-                "- Pause: pause the match; in menus, go back.\n\n"
-                "Customize Keyboard 1 and Keyboard 2 bindings in the Controls menu. For local multiplayer, "
-                "mix keyboards and gamepads freely on Side Select.",
+                "Play: assign a keyboard, gamepad or touch controller to your team on Choose Sides.\n\n"
+                "Menus: move with a keyboard or gamepad. Action 1 selects; Action 2 goes back.\n\n"
+                "Hover or click buttons with a mouse, or tap them. Match touch controls stay hidden in menus.",
             [STR_HELP_BATTING_TITLE] = "Batting",
-            [STR_HELP_BATTING_BODY] = "Batting is done with the action key. The power meter sweeps once "
+            [STR_HELP_BATTING_BODY] = "Bat with Action 1 (Swing on touch). The power meter sweeps once "
                                       "when the pitcher begins the windup. If you do not press the action "
                                       "key before the sweep ends, the batter will not swing.\n\n"
                                       "To bat, press the action key once at the desired power. Low power "
                                       "bunts and higher power swings. Once the pitch is in the air, the "
                                       "marker descends across the meter. Press the action key again in "
                                       "the yellow area to set the elevation angle.\n\n"
-                                      "If you committed power on a bad pitch, press the second action key "
-                                      "before contact to withdraw the swing. Adjust the horizontal angle "
-                                      "by strafing.\n\n"
+                                      "On a bad pitch, press Action 2 (Cancel) before contact to withdraw the "
+                                      "swing. Use Strafe (Aim) to adjust the horizontal angle.\n\n"
                                       "When there is no batter, browse available batters and jokers with "
-                                      "the second action key and select one with the action key.",
+                                      "Action 2 (Next) and select one with Action 1 (Pick).",
             [STR_HELP_RUNNING_TITLE] = "Running",
             [STR_HELP_RUNNING_BODY] = "Running is controlled by the direction keys. Every direction key "
                                       "represents a base: down is home, left is first base, right is "
@@ -600,10 +587,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                                       "direction key once. The runner turns back if they still have safety "
                                       "on that base.\n\n"
                                       "If the pitcher throws enough balls (wrong pitches), you will be "
-                                      "prompted to take a free walk. The action key accepts and the "
-                                      "second action key declines.",
+                                      "prompted to take a free walk. Action 1 accepts (Take) and "
+                                      "Action 2 declines (No).",
             [STR_HELP_PITCHING_TITLE] = "Pitching",
-            [STR_HELP_PITCHING_BODY] = "Pitching uses three presses of the action key. Press the action key "
+            [STR_HELP_PITCHING_BODY] = "Pitch with three presses of Action 1 (Pitch on touch). Press it "
                                        "once to start the power meter sweeping, and press it again at the "
                                        "desired height to lock pitch power and begin the windup. Letting "
                                        "the sweep run out cancels the pitch.\n\n"
@@ -618,11 +605,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                                        "to home. In the home-run contest, pitch rights are always granted.",
             [STR_HELP_FIELDING_TITLE] = "Fielding",
             [STR_HELP_FIELDING_BODY] = "Move the active fielder with the direction keys. When you do not "
-                                       "have the ball, the action key switches to another fielder.\n\n"
-                                       "When you have the ball, pressing the action key alone drops the "
-                                       "ball. Hold a direction key together with the action key to charge "
-                                       "throwing power, then release the action key to throw toward that "
-                                       "base.\n\n"
+                                       "have the ball, Action 1 switches to another fielder (Switch).\n\n"
+                                       "With the ball, Action 1 alone drops it (Drop). Hold a direction and "
+                                       "Action 1 (Throw) to charge throwing power, then release Action 1 to "
+                                       "throw toward that base.\n\n"
                                        "The direction keys match the bases: down is home, left is first "
                                        "base, right is second base, and up is third base.",
             [STR_HELP_ABOUT_TITLE] = "About",
