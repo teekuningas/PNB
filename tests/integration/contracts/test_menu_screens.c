@@ -216,7 +216,7 @@ int test_side_select_seats_each_device_and_routes_the_match(void)
     router.present[INPUT_SRC_KEYBOARD_2] = 1;
     router.present[INPUT_SRC_GAMEPAD_0] = 1;
     router.last_active_source = INPUT_SRC_KEYBOARD_1;
-    enter_side_select(&st);
+    enter_side_select(&st, SIDE_SELECT_CENTER);
 
     // The device that opened the screen is seated on Team 1, so solo play is one confirm away.
     update_side_select_menu(&st, NULL, &router);
@@ -275,7 +275,7 @@ int test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out(void)
     router.last_active_source = INPUT_SRC_TOUCH;
     GameSetup setup = new_match_setup(GAME_MODE_NORMAL, CONTROL_AI, CONTROL_AI);
     SideSelectState st;
-    enter_side_select(&st);
+    enter_side_select(&st, SIDE_SELECT_CENTER);
 
     update_side_select_menu(&st, NULL, &router);
     ASSERT_EQ(SIDE_SELECT_LEFT, (int)st.source_side[INPUT_SRC_TOUCH], "a phone's touch pad sits on Team 1");
@@ -303,6 +303,23 @@ int test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out(void)
     PointerState tap_team1 = make_click(330.0f, 480.0f, POINTER_KIND_TOUCH);
     update_side_select_menu(&st, &tap_team1, &router);
     ASSERT_EQ(SIDE_SELECT_LEFT, (int)st.source_side[INPUT_SRC_TOUCH], "a tap on Team 1's card seats it there");
+
+    input_router_clear_match_routing(&router);
+    router.present[INPUT_SRC_GAMEPAD_0] = 1;
+    PointerState tap_pad = make_click(960.0f, 331.0f, POINTER_KIND_TOUCH);
+    PointerState tap_continue = make_click(960.0f, 852.0f, POINTER_KIND_TOUCH);
+    for (int club = 0; club < 2; club++) {
+        enter_side_select(&st, club == 0 ? SIDE_SELECT_LEFT : SIDE_SELECT_RIGHT);
+        update_side_select_menu(&st, &tap_pad, &router);
+        PointerState opponent = make_click(club == 0 ? 1590.0f : 330.0f, 480.0f, POINTER_KIND_TOUCH);
+        update_side_select_menu(&st, &opponent, &router);
+        ASSERT_EQ(SCREEN_DONE, update_side_select_menu(&st, &tap_continue, &router), "accept the selected device");
+        finish_side_select(&st, &router, &setup);
+        ASSERT_EQ(CONTROL_PLAYER_1, setup.teams[club].control, "Season keeps the player's club");
+        ASSERT_EQ(CONTROL_AI, setup.teams[1 - club].control, "the opponent cannot be taken");
+        ASSERT_EQ(INPUT_SRC_GAMEPAD_0, router.pad_source[0], "a tap can choose the gamepad");
+        input_router_clear_match_routing(&router);
+    }
 
     input_profile_set_active(&saved);
     return TEST_PASSED;
@@ -913,7 +930,7 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     sm.slots.focus = 0;
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "a save returns to the Hub");
-    ASSERT_EQ(0, sm.slots.failed, "the save was written");
+    ASSERT_EQ(WRITE_COMPLETE, sm.slots.write_status, "the save was written");
     season_destroy(*season);
     *season = NULL;
     init_season_menu(&sm, *season);

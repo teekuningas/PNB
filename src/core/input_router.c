@@ -80,11 +80,17 @@ void input_router_clear_match_routing(InputRouter* router)
     router->pad_source[1] = INPUT_SRC_NONE;
 }
 
-static void or_source_keys(const unsigned char src_down[KEY_COUNT], unsigned char dst_down[KEY_COUNT])
+static int source_pad(const InputRouter* router, InputSource src, int gamepad_ordinal)
 {
-    for (int k = 0; k < KEY_COUNT; k++) {
-        if (src_down[k]) dst_down[k] = 1;
+    if (router->routing_active) {
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            if (router->pad_source[pad] == src) return pad;
+        }
+        return -1;
     }
+    if (src == INPUT_SRC_TOUCH || src == INPUT_SRC_KEYBOARD_1) return 0;
+    if (src == INPUT_SRC_KEYBOARD_2) return 1;
+    return gamepad_ordinal < HUMAN_PAD_COUNT ? gamepad_ordinal : -1;
 }
 
 void input_router_step(
@@ -97,21 +103,32 @@ void input_router_step(
     int present_count = 0;
     int connected_gp[HUMAN_PAD_COUNT] = {INPUT_SRC_NONE, INPUT_SRC_NONE};
     int gp_found = 0;
+    int gamepads_changed = 0;
+    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    unsigned char previous[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
 
     for (int s = 0; s < INPUT_SRC_COUNT; s++) {
         const int is_present = frame->present[s] ? 1 : 0;
+        const int gamepad = s >= INPUT_SRC_GAMEPAD_0 && s <= INPUT_SRC_GAMEPAD_3;
+        const int pad = is_present ? source_pad(router, (InputSource)s, gp_found) : -1;
+        if (gamepad && router->present[s] != is_present) gamepads_changed = 1;
         router->present[s] = is_present;
         if (is_present) {
             present_count++;
-            if (s >= INPUT_SRC_GAMEPAD_0 && s <= INPUT_SRC_GAMEPAD_3 && gp_found < HUMAN_PAD_COUNT) {
+            if (gamepad && gp_found < HUMAN_PAD_COUNT) {
                 connected_gp[gp_found++] = s;
             }
+            previous[0][KEY_HOME] |= router->down[s][KEY_HOME];
         }
         for (int k = 0; k < KEY_COUNT; k++) {
             const unsigned char level = (is_present && frame->down[s][k]) ? 1 : 0;
             const unsigned char was_down = router->down[s][k];
+            if (pad >= 0) {
+                previous[pad][k] |= was_down;
+                logical_down[pad][k] |= level;
+            }
             router->pressed[s][k] = (level && !was_down) ? 1 : 0;
-            router->released[s][k] = (!level && was_down) ? 1 : 0;
+            router->released[s][k] = (is_present && !level && was_down) ? 1 : 0;
             router->down[s][k] = level;
             if (level) {
                 src_active[s] = 1;
@@ -122,32 +139,13 @@ void input_router_step(
         }
     }
 
-    unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
-
-    if (router->routing_active) {
+    // Compare both samples under the new mapping. Losing a device or moving a held
+    // menu pad into a vacant slot is not a button edge; real releases still count.
+    if (gamepads_changed) {
         for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-            InputSource src = router->pad_source[pad];
-            if (input_source_is_valid(src) && router->present[src]) {
-                or_source_keys(router->down[src], logical_down[pad]);
+            for (int k = 0; k < KEY_COUNT; k++) {
+                out_keys->down[pad][k] = previous[pad][k];
             }
-        }
-    } else {
-        // Default / menu mode: compose Keyboard 1 + Touch + Gamepad 1 onto Pad 0,
-        // and Keyboard 2 + Gamepad 2 onto Pad 1.
-        if (router->present[INPUT_SRC_KEYBOARD_1]) {
-            or_source_keys(router->down[INPUT_SRC_KEYBOARD_1], logical_down[0]);
-        }
-        if (router->present[INPUT_SRC_TOUCH]) {
-            or_source_keys(router->down[INPUT_SRC_TOUCH], logical_down[0]);
-        }
-        if (connected_gp[0] != INPUT_SRC_NONE) {
-            or_source_keys(router->down[connected_gp[0]], logical_down[0]);
-        }
-        if (router->present[INPUT_SRC_KEYBOARD_2]) {
-            or_source_keys(router->down[INPUT_SRC_KEYBOARD_2], logical_down[1]);
-        }
-        if (connected_gp[1] != INPUT_SRC_NONE) {
-            or_source_keys(router->down[connected_gp[1]], logical_down[1]);
         }
     }
 

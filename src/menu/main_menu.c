@@ -17,6 +17,7 @@
 #include "season_menu.h"
 #include "input.h"
 #include "pointer.h"
+#include "player_utils.h"
 #include "sound.h"
 #include "ui_draw.h"
 #include <stddef.h>
@@ -35,7 +36,7 @@
 
 // The screens of a match under way, from its line-ups to its game over. While they show, the devices Side Select
 // seated drive the match's pads and a season fixture stays the match's. Every other screen sets a match up or lies
-// outside one, so showing it ends the match being set up: every device is heard again, and no fixture is pending.
+// outside one. Side Select frees the devices but keeps the fixture being set up.
 static int screen_is_inside_a_match(MenuStage stage)
 {
     switch (stage) {
@@ -91,6 +92,7 @@ static void show_screen(MenuData* menuData, MenuStage stage, StateInfo* stateInf
     sync_menu_music(menuData, stateInfo);
     if (screen_is_inside_a_match(stage)) return;
     if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
+    if (stage == MENU_STAGE_SIDE_SELECT) return;
     stateInfo->season_fixture = (SeasonFixture){0};
 }
 
@@ -106,8 +108,10 @@ int menu_screen_has_back(const MenuData* menuData)
         return !clubs_menu_is_capturing(&menuData->clubs_menu);
     case MENU_STAGE_CONTROLS:
         return !controls_menu_is_capturing(&menuData->controls_menu);
-    case MENU_STAGE_HELP:
     case MENU_STAGE_SEASON:
+        return menuData->season_menu.screen != SEASON_SCREEN_SAVE ||
+               menuData->season_menu.slots.write_status != WRITE_PENDING;
+    case MENU_STAGE_HELP:
         return 1;
     case MENU_STAGE_MATCHUP:
     case MENU_STAGE_SIDE_SELECT:
@@ -165,9 +169,14 @@ static void enter_flow_step(MenuData* menuData, StateInfo* stateInfo, InputRoute
     case MENU_STAGE_MATCHUP:
         enter_matchup(&menuData->matchup, &menuData->setup, stateInfo->match_roster_count);
         break;
-    case MENU_STAGE_SIDE_SELECT:
-        enter_side_select(&menuData->side_select);
+    case MENU_STAGE_SIDE_SELECT: {
+        SideSelectSide fixed = SIDE_SELECT_CENTER;
+        if (menuData->flow == MATCH_FLOW_SEASON_FIXTURE) {
+            fixed = team_is_ai(menuData->setup.teams[0].control) ? SIDE_SELECT_RIGHT : SIDE_SELECT_LEFT;
+        }
+        enter_side_select(&menuData->side_select, fixed);
         break;
+    }
     case MENU_STAGE_BATTING_ORDER:
         enter_batting_order(&menuData->batting_order, step.team, &menuData->setup, stateInfo->match_rosters);
         break;

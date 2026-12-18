@@ -301,18 +301,81 @@ def check_seated_gamepad(browser, url, screenshots):
     page.keyboard.press("Enter", delay=100)
     press_gamepad(page, 1)
     assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), "unseated devices can't Skip the walk-out"
+    page.evaluate("testPadButtons[0].pressed = true")
+    page.wait_for_timeout(220)
     page.evaluate("testPads[0].connected = false")
     press_gamepad(page, 1)
     assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), (
-        "unplugging the seated gamepad must not hand its team to another controller"
+        "unplugging a held pad must neither trigger Skip nor hand the seat to another controller"
     )
-    page.evaluate("testPads[0].connected = true")
+    page.evaluate("testPadButtons[0].pressed = false; testPads[0].connected = true")
+    page.wait_for_timeout(160)
     press_gamepad(page, 0)
     page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 12", timeout=3000)
     if screenshots:
         page.screenshot(path=screenshots / "seated-gamepad-resumed.png")
     page.close()
     print("Choose Sides ownership and seated gamepad reconnect passed")
+
+
+def check_season_controller(browser, url, screenshots):
+    page = browser.new_page(viewport={"width": 960, "height": 540}, service_workers="block")
+    page.goto(url + "?lang=en")
+    page.wait_for_function("window.__pnbReady")
+    install_gamepad(page, 2)
+    press_gamepad(page, 1, 13)  # Down to Season.
+    for _ in range(5):  # Season, New, club, Start, Play Match.
+        press_gamepad(page, 1)
+    if screenshots:
+        page.screenshot(path=screenshots / "season-controller.png")
+    press_gamepad(page, 1)  # Choose Controller.
+    press_gamepad(page, 0)
+    page.wait_for_timeout(1200)
+    assert page.evaluate("Module._pnb_wasm_get_ui_context() === 0"), "only the chosen pad accepts the lineup"
+    press_gamepad(page, 1)
+    wait_context(page, 1, 5000)
+    page.close()
+    print("Season keeps Gamepad 2 from the hub through the lineup")
+
+
+def check_mixed_match(browser, url, screenshots, keyboard):
+    page = browser.new_page(viewport={"width": 844, "height": 390}, has_touch=True,
+                            is_mobile=True, service_workers="block")
+    page.goto(url + "?lang=en")
+    page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+
+    def tap(x, y):
+        page.touchscreen.tap(*canvas_point(page, x, y))
+        page.wait_for_timeout(200)
+
+    tap(960, 319)
+    tap(1624, 856)
+    if keyboard:
+        page.keyboard.press("ArrowRight", delay=120)  # Keyboard takes Team 2.
+        page.wait_for_timeout(200)
+    else:
+        install_gamepad(page)
+        press_gamepad(page, 0, 15)  # Gamepad takes Team 2.
+    device = "keyboard" if keyboard else "gamepad"
+    if screenshots:
+        page.screenshot(path=screenshots / f"touch-vs-{device}.png")
+    tap(960, 852)
+    tap(960, 876)
+    tap(960, 876)
+    wait_context(page, 1, 5000)
+    tap(460, 300)
+    tap(1460, 300)
+    wait_context(page, 2)
+    tap(1460, 330)  # Team 2 bats; touch fields.
+    wait_context(page, 12)
+    page.locator('[data-vp-action="ACTION"]').tap(timeout=3000)
+    page.wait_for_function("[6, 7, 8, 11].includes(Module._pnb_wasm_get_ui_context())", timeout=3000)
+    assert page.locator('[data-vp-action="ACTION"]').inner_text() in ("Pitch", "Throw", "Switch", "Drop")
+    assert not page.locator('[data-vp-action="STRAFE_L"]').is_visible()
+    if screenshots:
+        page.screenshot(path=screenshots / f"touch-fields-vs-{device}.png")
+    page.close()
+    print(f"Touch fields against {device} in a regular two-player match")
 
 
 def check_seated_touch(page, url, screenshots):
@@ -351,8 +414,10 @@ def check_seated_touch(page, url, screenshots):
 
 def check_live_handoff(page, cdp, width, height):
     install_gamepad(page)
+    aim = page.locator('[data-vp-action="STRAFE_L"]')
+    aim.tap(trial=True)  # Wait for a stable, hittable target before sending raw touch coordinates.
     touch(cdp, "touchStart", action(page, "STRAFE_L", 1))
-    page.locator('[data-vp-action="STRAFE_L"].pressed').wait_for(timeout=1000)
+    page.wait_for_function("el => el.classList.contains('pressed')", arg=aim.element_handle(), timeout=3000)
     cdp.send("Emulation.setDeviceMetricsOverride", {
         "width": height, "height": width, "deviceScaleFactor": 1, "mobile": True,
         "screenOrientation": {"type": "landscapePrimary", "angle": 90},
@@ -396,6 +461,9 @@ def main():
                 )
                 url = f"http://127.0.0.1:{server.server_port}/play/"
                 check_seated_gamepad(browser, url, screenshots)
+                check_season_controller(browser, url, screenshots)
+                for keyboard in (False, True):
+                    check_mixed_match(browser, url, screenshots, keyboard)
                 check_desktop_help(browser, url)
                 check_desktop_return(browser, url + "?lang=en", fixture, screenshots)
                 for width, height in ((667, 375), (390, 844)):

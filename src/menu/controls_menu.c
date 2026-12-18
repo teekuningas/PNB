@@ -95,14 +95,14 @@ static StringId slot_label_id(KeyBindSlot slot)
     }
 }
 
-static void persist_active_bindings(void)
+static void persist_active_bindings(ControlsMenuState* state)
 {
     char path[PATH_MAX];
-    if (platform_ensure_save_dir() == 0 && platform_get_controls_path(path, sizeof(path)) == 0) {
-        if (key_config_save_file(path, key_config_get_active()) == 0) {
-            platform_sync_saves();
-        }
-    }
+    state->saved_flash = 90;
+    state->write_status = WRITE_FAILED;
+    if (platform_ensure_save_dir() || platform_get_controls_path(path, sizeof(path))) return;
+    if (key_config_save_file(path, key_config_get_active()) == 0)
+        state->write_status = platform_commit_file(path, path);
 }
 
 static void controls_focus_items(const ControlsMenuState* state, UiFocusItem items[CONTROLS_FOCUS_COUNT])
@@ -130,8 +130,7 @@ static void controls_activate(ControlsMenuState* state, int id)
         KeyBindings defaults;
         key_config_set_defaults(&defaults);
         key_config_set_active(&defaults);
-        persist_active_bindings();
-        state->saved_flash = 90;
+        persist_active_bindings(state);
     }
 }
 
@@ -141,6 +140,7 @@ void init_controls_menu(ControlsMenuState* state)
     state->tab = CONTROLS_TAB_KEYBOARD;
     state->focus = CONTROLS_FOCUS_SLOT + KEY_BIND_P1_UP;
     state->rebinding_slot = -1;
+    state->write_status = WRITE_COMPLETE;
     state->saved_flash = 0;
 }
 
@@ -154,7 +154,13 @@ ScreenResult update_controls_menu(
 )
 {
     if (!state || !keyStates) return SCREEN_BACK;
-    if (state->saved_flash > 0) state->saved_flash--;
+    if (state->write_status == WRITE_PENDING) {
+        char path[PATH_MAX];
+        state->write_status =
+            platform_get_controls_path(path, sizeof(path)) ? WRITE_FAILED : platform_file_status(path);
+    } else if (state->saved_flash > 0) {
+        state->saved_flash--;
+    }
     if (state->focus < 0 || state->focus >= CONTROLS_FOCUS_COUNT) state->focus = CONTROLS_FOCUS_TABS;
 
     const UiNav nav = ui_nav_from_any(keyStates);
@@ -174,9 +180,8 @@ ScreenResult update_controls_menu(
             KeyBindings updated = *key_config_get_active();
             key_config_rebind_slot(&updated, (KeyBindSlot)state->rebinding_slot, raw->pressed_key);
             key_config_set_active(&updated);
-            persist_active_bindings();
+            persist_active_bindings(state);
             state->rebinding_slot = -1;
-            state->saved_flash = 90;
         }
         return SCREEN_STAY;
     }
@@ -297,7 +302,10 @@ static void draw_keyboard_tab(const ControlsMenuState* state, const PointerState
     const float hint_x = bottom.x + 24.0f + 560.0f + 40.0f;
     const float hint_w = reset.x - 40.0f - hint_x;
     if (state->saved_flash > 0 && state->rebinding_slot < 0) {
-        draw_text_2d_fit(i18n_get(STR_CONTROLS_SAVED), hint_x, reset.y + 18.0f, hint_w, 28.0f, TEXT_ALIGN_LEFT);
+        StringId message = state->write_status == WRITE_PENDING  ? STR_SAVING
+                           : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
+                                                                 : STR_CONTROLS_SAVED;
+        draw_text_2d_fit(i18n_get(message), hint_x, reset.y + 18.0f, hint_w, 28.0f, TEXT_ALIGN_LEFT);
     } else {
         draw_text_2d_fit(hint, hint_x, reset.y + 18.0f, hint_w, 28.0f, TEXT_ALIGN_LEFT);
     }

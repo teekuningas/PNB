@@ -5,6 +5,7 @@
 #include "foundation.h"
 #include "game_setup.h"
 #include "input_router.h"
+#include "platform.h"
 #include "hall_of_fame.h"
 #include "season.h"
 #include "ui_keyboard.h"
@@ -79,7 +80,8 @@ typedef struct {
 // Side Select: every physical controller slides itself onto a team, or stays in the middle for the AI.
 typedef struct {
     SideSelectSide source_side[INPUT_SRC_COUNT];
-    int seated; // 1 once the device that opened the screen has been seated on Team 1
+    SideSelectSide fixed_side; // Season keeps the player's club; only its controller is chosen.
+    int seated;
 } SideSelectState;
 
 typedef struct {
@@ -163,6 +165,7 @@ typedef struct {
     ControlsTab tab;
     int focus; // index into the screen's focus table (tabs, the binding rows, Reset)
     int rebinding_slot; // -1 when navigating, or 0..KEY_BIND_SLOT_COUNT-1 while listening for a key
+    FileWriteStatus write_status;
     int saved_flash;
 } ControlsMenuState;
 
@@ -178,6 +181,7 @@ typedef struct {
     UiKeyboard keyboard; // the on-screen keyboard, up while a name opened by touch or a gamepad is edited
     int confirm_delete;
     int confirm_reset;
+    FileWriteStatus write_status;
     int saved_flash;
     UiScrollState club_scroll;
     HallOfFame hall; // as read when the screen opened: each club's titles, its stars
@@ -279,7 +283,8 @@ typedef struct {
 
 typedef struct {
     int focus;
-    int failed; // the last save could not be written
+    FileWriteStatus write_status;
+    int load_failed;
     SeasonSaveSlotInfo info[SEASON_SLOT_COUNT];
 } SeasonSlotsState;
 

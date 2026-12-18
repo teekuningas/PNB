@@ -452,7 +452,8 @@
                 window.__pnbReady = true;
             };
 
-            window.pnbOnUiState = function (ctx, lang) {
+            window.pnbOnUiState = function (ctx, lang, touchSeated) {
+                if (touchSeated) pad.setActive(true);
                 applyUiState(ctx, lang);
             };
 

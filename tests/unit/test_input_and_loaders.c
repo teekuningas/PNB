@@ -403,6 +403,13 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
     );
     ASSERT_EQ(1, input_router_gamepad_cardinal(&router, 1, pad_cardinal), "unassigned Gamepad 1 defaults to cardinal");
 
+    frame.present[INPUT_SRC_GAMEPAD_0] = 0;
+    frame.down[INPUT_SRC_KEYBOARD_1][KEY_UP] = 0;
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(0, keys.down[1][KEY_2], "a disconnected pad cannot hold an action");
+    ASSERT_EQ(0, keys.released[1][KEY_2], "disconnect is not a deliberate release");
+    ASSERT_EQ(1, keys.released[0][KEY_UP], "another player's release is unaffected");
+
     // 4. Localized source labels
     char lbl[96];
     input_source_format_label(INPUT_SRC_KEYBOARD_1, &bindings, LANG_FI, lbl, sizeof(lbl));
@@ -413,6 +420,19 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
     // 5. Clear match routing restores unrouted menu behavior
     input_router_clear_match_routing(&router);
     ASSERT_EQ(0, router.routing_active, "routing cleared");
+    frame.present[INPUT_SRC_GAMEPAD_0] = 1;
+    frame.present[INPUT_SRC_GAMEPAD_1] = 1;
+    frame.down[INPUT_SRC_GAMEPAD_0][KEY_HOME] = frame.pause_down = 1;
+    frame.down[INPUT_SRC_GAMEPAD_1][KEY_2] = 1;
+    input_router_step(&router, &frame, &keys, &profile);
+    frame.present[INPUT_SRC_GAMEPAD_0] = frame.pause_down = 0;
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(0, any_human_released(&keys, KEY_HOME), "unplug is not Pause");
+    ASSERT_EQ(0, any_human_released(&keys, KEY_2), "moving the other pad does not confirm");
+    ASSERT_EQ(0, keys.pressed[0][KEY_2], "the held action was not pressed again");
+    frame.down[INPUT_SRC_GAMEPAD_1][KEY_2] = 0;
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(1, keys.released[0][KEY_2], "the remaining pad can still confirm");
     return TEST_PASSED;
 }
 

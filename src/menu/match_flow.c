@@ -37,7 +37,10 @@ static const MatchFlowSpec FLOWS[MATCH_FLOW_COUNT] = {
         },
     [MATCH_FLOW_SEASON_FIXTURE] =
         {
-            STEPS({MENU_STAGE_BATTING_ORDER, 0}, {MENU_STAGE_BATTING_ORDER, 1}, {MENU_STAGE_HUTUNKEITTO, SHARED}),
+            STEPS(
+                {MENU_STAGE_SIDE_SELECT, SHARED}, {MENU_STAGE_BATTING_ORDER, 0}, {MENU_STAGE_BATTING_ORDER, 1},
+                {MENU_STAGE_HUTUNKEITTO, SHARED}
+            ),
             .toss = 1,
             .game_mode = GAME_MODE_NORMAL,
             .launch = GAME_LAUNCH_NEW,

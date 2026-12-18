@@ -219,19 +219,22 @@ static KitColor kit_part_value(const TeamKit* kit, int part)
     }
 }
 
-static void persist_catalog(const TeamCatalog* catalog, ClubsMenuState* state)
+static int catalog_path(char* path, size_t size)
 {
     char teams_dir[PATH_MAX];
-    char save_path[PATH_MAX];
-    if (platform_ensure_teams_dir() == 0 && platform_get_teams_dir(teams_dir, sizeof(teams_dir)) == 0) {
-        int n = snprintf(save_path, sizeof(save_path), "%s/teams.xml", teams_dir);
-        if (n > 0 && (size_t)n < sizeof(save_path)) {
-            if (save_teams_to_xml(catalog->teams, catalog->count, save_path) == 0) {
-                platform_sync_saves();
-                state->saved_flash = 90;
-            }
-        }
-    }
+    if (platform_get_teams_dir(teams_dir, sizeof(teams_dir))) return 1;
+    int n = snprintf(path, size, "%s/teams.xml", teams_dir);
+    return n <= 0 || (size_t)n >= size;
+}
+
+static void persist_catalog(const TeamCatalog* catalog, ClubsMenuState* state)
+{
+    char path[PATH_MAX];
+    state->saved_flash = 90;
+    state->write_status = WRITE_FAILED;
+    if (platform_ensure_teams_dir() || catalog_path(path, sizeof(path))) return;
+    if (save_teams_to_xml(catalog->teams, catalog->count, path) == 0)
+        state->write_status = platform_commit_file(path, path);
 }
 
 static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
@@ -410,7 +413,8 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
         char teams_dir[PATH_MAX];
         const char* dir = (platform_get_teams_dir(teams_dir, sizeof(teams_dir)) == 0) ? teams_dir : NULL;
         if (team_catalog_reset_defaults(catalog, "data/teams.xml", dir) == 0) {
-            platform_sync_saves();
+            char path[PATH_MAX];
+            state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_commit_file(path, NULL);
             state->selected_club = 0;
             memset(&state->club_scroll, 0, sizeof(state->club_scroll));
             state->saved_flash = 90;
@@ -534,7 +538,12 @@ ScreenResult update_clubs_menu(
 )
 {
     if (!state || !catalog || !keyStates) return SCREEN_BACK;
-    if (state->saved_flash > 0) state->saved_flash--;
+    if (state->write_status == WRITE_PENDING) {
+        char path[PATH_MAX];
+        state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_file_status(path);
+    } else if (state->saved_flash > 0) {
+        state->saved_flash--;
+    }
 
     if (catalog->count <= 0 || !catalog->teams) return SCREEN_BACK;
     if (state->selected_club >= catalog->count) state->selected_club = catalog->count - 1;
@@ -917,7 +926,11 @@ void draw_clubs_menu(
     );
 
     if (state->saved_flash > 0) {
-        const char* saved = i18n_get(STR_CONTROLS_SAVED);
+        const char* saved = i18n_get(
+            state->write_status == WRITE_PENDING  ? STR_SAVING
+            : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
+                                                  : STR_CONTROLS_SAVED
+        );
         draw_text_2d(
             saved, 1472.0f - get_text_width_2d(saved, (unsigned int)strlen(saved), 24.0f), 54.0f, 24.0f, TEXT_ALIGN_LEFT
         );

@@ -44,8 +44,8 @@ static int last_fb_width = 0;
 static int last_fb_height = 0;
 static int last_notified_ui_ctx = -1;
 static int last_notified_lang = -1;
-static int wasm_touch_mode = 0;
-static int wasm_kb_present = 1;
+static int wasm_touch_present;
+static int wasm_kb_present;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
 void pnb_wasm_start(void);
@@ -184,6 +184,11 @@ static int touch_has_match_seat(void)
            (router->pad_source[0] == INPUT_SRC_TOUCH || router->pad_source[1] == INPUT_SRC_TOUCH);
 }
 
+static int keep_touch_layout(void)
+{
+    return touch_has_match_seat() || app_context.menu_data.stage == MENU_STAGE_SIDE_SELECT;
+}
+
 static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
 {
     (void)event_type;
@@ -216,13 +221,7 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
 
     int bound = is_bound_game_key(key);
     if (bound) wasm_kb_present = 1;
-    if (bound && !touch_has_match_seat()) {
-        const InputProfile* active = input_profile_get_active();
-        if (active->pad_device[0] != INPUT_DEVICE_KEYBOARD || active->available_human_pads < HUMAN_PAD_COUNT) {
-            InputProfile kb;
-            input_profile_set_defaults(&kb);
-            input_profile_set_active(&kb);
-        }
+    if (bound && !keep_touch_layout()) {
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnPhysicalKeyboard) window.pnbOnPhysicalKeyboard();
@@ -406,20 +405,14 @@ EMSCRIPTEN_KEEPALIVE
 void pnb_wasm_set_input_profile(int available_pads, int device_kind)
 {
     InputProfile profile = *input_profile_get_active();
-    InputDeviceKind requested = (InputDeviceKind)device_kind;
-    if (requested == INPUT_DEVICE_TOUCH) {
-        wasm_touch_mode = 1;
-        wasm_kb_present = (available_pads >= HUMAN_PAD_COUNT) ? 1 : 0;
-    } else if (requested == INPUT_DEVICE_KEYBOARD) {
-        wasm_touch_mode = 0;
-        wasm_kb_present = 1;
+    // A change of layout does not unplug a controller. On a phone a bound key reveals the keyboard.
+    profile.touch_overlay_active = device_kind == INPUT_DEVICE_TOUCH;
+    if (profile.touch_overlay_active) wasm_touch_present = 1;
+    if (!wasm_touch_present && available_pads >= HUMAN_PAD_COUNT) wasm_kb_present = 1;
+    if (!app_context.input_router.routing_active &&
+        (profile.touch_overlay_active || profile.pad_device[0] != INPUT_DEVICE_GAMEPAD)) {
+        input_profile_set_pad_device(&profile, 0, (InputDeviceKind)device_kind);
     }
-    // Preserve an active external gamepad when the touch shell hides itself.
-    if (requested == INPUT_DEVICE_KEYBOARD && profile.pad_device[0] == INPUT_DEVICE_GAMEPAD) {
-        requested = INPUT_DEVICE_GAMEPAD;
-    }
-    input_profile_configure(&profile, available_pads, requested);
-    profile.touch_overlay_active = wasm_touch_mode != 0;
     input_profile_set_active(&profile);
 }
 
@@ -454,6 +447,7 @@ void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind)
 {
     if (is_dom_overlay_blocking_input()) return;
     unlock_web_audio();
+    if (kind == POINTER_KIND_TOUCH) app_context.input_router.last_active_source = INPUT_SRC_TOUCH;
     pointer_buffer_press(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
 }
 
@@ -486,6 +480,10 @@ void pnb_wasm_pointer_scroll(float delta_y)
 static void notify_ui_state_if_changed(void)
 {
     int ctx = (int)app_get_ui_context(&app_context);
+    if (app_context.state_info.screen == SCREEN_GAME && ctx != APP_UI_CTX_PAUSED &&
+        app_context.input_router.routing_active && !touch_has_match_seat()) {
+        ctx = APP_UI_CTX_WATCHING;
+    }
     int lang = (int)i18n_get_language();
     if (ctx != last_notified_ui_ctx || lang != last_notified_lang) {
         if ((ctx == APP_UI_CTX_RETURN) != (last_notified_ui_ctx == APP_UI_CTX_RETURN)) {
@@ -498,8 +496,8 @@ static void notify_ui_state_if_changed(void)
         last_notified_lang = lang;
         /* clang-format off */
         EM_ASM({
-            if (window.pnbOnUiState) window.pnbOnUiState($0, $1);
-        }, ctx, lang);
+            if (window.pnbOnUiState) window.pnbOnUiState($0, $1, $2);
+        }, ctx, lang, touch_has_match_seat());
         /* clang-format on */
     }
 }
@@ -594,7 +592,7 @@ static void poll_wasm_input(
         if (kb_down[0][KEY_HOME]) frame.pause_down = 1;
     }
 
-    if (wasm_touch_mode) {
+    if (wasm_touch_present) {
         frame.present[INPUT_SRC_TOUCH] = 1;
         for (int k = 0; k < KEY_COUNT; k++) {
             if (wasm_virtual_down[k] || wasm_virtual_latch[k]) {
@@ -641,7 +639,7 @@ static void poll_wasm_input(
     input_profile_set_active(&profile);
 
     if (any_gp_active) unlock_web_audio();
-    if (any_gp_active && !touch_has_match_seat()) {
+    if (any_gp_active && !keep_touch_layout()) {
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnExternalController) window.pnbOnExternalController();

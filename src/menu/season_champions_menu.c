@@ -109,5 +109,5 @@ void season_champions_enshrine(const Season* season)
     if (hall_of_fame_load(&hall, path) != 0) return; // never overwrite a Hall that could not be read
     if (!hall_of_fame_record(&hall, season)) return;
     if (platform_ensure_save_dir() != 0) return;
-    if (hall_of_fame_save(&hall, path) == 0) platform_sync_saves();
+    if (hall_of_fame_save(&hall, path) == 0) platform_commit_file(path, path);
 }

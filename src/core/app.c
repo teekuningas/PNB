@@ -243,7 +243,10 @@ AppUiContext app_get_ui_context(const AppContext* app)
         if (app->match.return_play.kind != RETURN_NONE) {
             return APP_UI_CTX_RETURN;
         }
-        if (bat_human) {
+        const InputRouter* router = &app->input_router;
+        const int touch_fields = catch_human && router->routing_active &&
+                                 router->pad_source[sb->teams[catch_idx].control] == INPUT_SRC_TOUCH;
+        if (bat_human && !touch_fields) {
             if (app->match.offers.free_walk == 1) {
                 return APP_UI_CTX_BATTING_WALK;
             }

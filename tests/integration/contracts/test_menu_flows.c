@@ -212,7 +212,7 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     const Seen quick[] = {{MU, -1}, {SS, -1}, {BO, 0}, {BO, 1}, {HK, -1}};
     const Seen quick_solo[] = {{MU, -1}, {SS, -1}, {BO, 0}, {HK, -1}}; // Team 2 is the AI's: never shown
     const Seen contest[] = {{MU, -1}, {SS, -1}, {CL, 0}, {CL, 1}, {HK, -1}};
-    const Seen fixture[] = {{BO, 1}, {HK, -1}}; // the user is Team 2; Team 1's order is the AI's
+    const Seen fixture[] = {{SS, -1}, {BO, 1}, {HK, -1}}; // the user is Team 2; Team 1's order is the AI's
     const Seen between[] = {{PS, -1}, {BO, 0}, {BO, 1}};
     const Seen super[] = {{PS, -1}, {BO, 0}, {BO, 1}, {HK, -1}};
     const Seen round[] = {{PS, -1}, {CL, 0}, {CL, 1}};
@@ -245,7 +245,7 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     open_menu_run(&run);
     begin_season_final_as_team_2(&run);
     n = walk_forward(&run, 1, seen, 16);
-    ASSERT(same_walk(seen, n, fixture, 2), "a season fixture: the user's order, the toss");
+    ASSERT(same_walk(seen, n, fixture, 3), "a season fixture: controller, the user's order, the toss");
     ASSERT(run.ctx->state->match_rosters == run.ctx->state->season->clubs, "it plays the season's clubs");
     close_menu_run(&run);
 
@@ -313,8 +313,17 @@ int test_every_match_setup_flow_walks_its_table_forward_and_back(void)
     open_menu_run(&run);
     begin_season_final_as_team_2(&run);
     ASSERT_EQ(1, run.ctx->state->season_fixture.active, "the fixture begins");
+    router_release_src(&run.router, INPUT_SRC_KEYBOARD_2, KEY_2);
+    tick(&run, (KeyStates){0}, NULL);
+    ASSERT_EQ(BO, (int)run.menu.stage, "confirm with the desired Season controller");
+    ASSERT_EQ(1, shown_team(&run.menu), "the club is fixed even when the controller changes");
+    ASSERT_EQ(INPUT_SRC_KEYBOARD_2, run.router.pad_source[0], "keyboard 2 drives the solo player");
     press_back(&run);
-    ASSERT_EQ(MENU_STAGE_SEASON, (int)run.menu.stage, "Back from the user's order leaves for the Season");
+    ASSERT_EQ(SS, (int)run.menu.stage, "Back allows choosing another controller");
+    ASSERT_EQ(0, run.router.routing_active, "every source is available again");
+    ASSERT_EQ(1, run.ctx->state->season_fixture.active, "the fixture remains pending");
+    press_back(&run);
+    ASSERT_EQ(MENU_STAGE_SEASON, (int)run.menu.stage, "Back from controller selection leaves for the Season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)run.menu.season_menu.screen, "on its Hub");
     ASSERT_EQ(0, run.ctx->state->season_fixture.active, "and the fixture is not played");
     close_menu_run(&run);
@@ -755,9 +764,14 @@ int test_app_get_ui_context_covers_all_phases(void)
     app.rules.scoreboard.teams[0].control = CONTROL_PLAYER_1;
     app.rules.scoreboard.teams[1].control = CONTROL_PLAYER_2;
     app.rules.scoreboard.inning = 0;
+    input_router_set_match_routing(&app.input_router, INPUT_SRC_KEYBOARD_1, INPUT_SRC_TOUCH);
+    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, app_get_ui_context(&app), "the touch fielder never sees a batting offer");
     ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 0), "batting P1 prefers cardinal stick snapping");
     ASSERT_EQ(0, app_pad_prefers_cardinal(&app, 1), "fielding P2 allows 8-way diagonal stick movement");
     app.rules.scoreboard.inning = 1;
+    ASSERT_EQ(APP_UI_CTX_BATTING_WALK, app_get_ui_context(&app), "the touch seat follows the side change");
+    input_router_set_match_routing(&app.input_router, INPUT_SRC_TOUCH, INPUT_SRC_GAMEPAD_0);
+    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, app_get_ui_context(&app), "either seat can be the touch fielder");
     ASSERT_EQ(0, app_pad_prefers_cardinal(&app, 0), "after side swap, fielding P1 moves 8-way");
     ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 1), "after side swap, batting P2 snaps 4-way");
     app.state_info.paused = 1;

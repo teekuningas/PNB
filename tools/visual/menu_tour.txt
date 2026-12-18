@@ -19,6 +19,12 @@ key Down Return
 shot 09_season_entry season-entry
 key Return
 shot 10_season_setup season-setup
+key Return Return Return
+shot 10a_season_controller side-select
+key Return
+shot 10b_season_lineup batting-order
+key Escape Escape
+shot 10c_season_back season-hub
 key Escape Escape
 key Down Return
 shot 11_contest_matchup contest-matchup

@@ -31,6 +31,7 @@ EM_LDFLAGS = -O2 \
 	-sMAX_WEBGL_VERSION=1 \
 	-sFORCE_FILESYSTEM=1 \
 	-lidbfs.js \
+	--pre-js web/storage.js \
 	--preload-file data \
 	--shell-file web/shell.html
 
@@ -52,7 +53,7 @@ $(ODIR)/%.o: src/%.c
 
 DATA_FILES := $(shell find data -type f)
 
-$(BUNDLE_FILES) &: $(OBJ_WASM) web/shell.html $(DATA_FILES)
+$(BUNDLE_FILES) &: $(OBJ_WASM) web/shell.html web/storage.js $(DATA_FILES)
 	@mkdir -p $(BUNDLEDIR)
 	$(EMCC) $(OBJ_WASM) -o $(BUNDLEDIR)/index.html $(EM_LDFLAGS)
 

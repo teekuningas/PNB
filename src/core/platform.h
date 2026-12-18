@@ -52,9 +52,15 @@ int platform_get_controls_path(char* result, size_t max_len);
 // Returns the number of filenames written to `out_names` (0 if directory does not exist or is empty).
 int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files);
 
-// Persists save files to durable storage on platforms with async virtual filesystems
-// (Emscripten IDBFS). No-op on desktop platforms.
-void platform_sync_saves(void);
+typedef enum { WRITE_COMPLETE, WRITE_PENDING, WRITE_FAILED } FileWriteStatus;
+
+// A sibling file private to this running game, for replacing path in one step.
+int platform_get_staging_path(char* result, size_t max_len, const char* path);
+
+// Publish a closed file. For a staged replacement, the old file stays visible until commit.
+// Pass path itself for an in-place edit, or NULL as source after an explicit deletion.
+FileWriteStatus platform_commit_file(const char* path, const char* source);
+FileWriteStatus platform_file_status(const char* path);
 
 // Suspends the current thread for approximately `milliseconds` ms.
 // No-op on WebAssembly (browser main thread must never block).

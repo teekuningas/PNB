@@ -25,9 +25,10 @@ static UiRect side_center_panel_rect(void)
     return (UiRect){616.0f, 188.0f, 688.0f, 596.0f};
 }
 
-static UiRect side_device_row_rect(int visible_index)
+static UiRect side_device_row_rect(int visible_index, int count)
 {
-    return (UiRect){642.0f, 292.0f + (float)visible_index * 92.0f, 636.0f, 78.0f};
+    const float step = count > 5 ? 480.0f / (float)count : 92.0f;
+    return (UiRect){642.0f, 292.0f + (float)visible_index * step, 636.0f, step - 14.0f};
 }
 
 static UiRect side_device_left_btn_rect(UiRect row)
@@ -137,7 +138,11 @@ static void sync_side_select_presence(
         }
     }
 
-    // First entry into Side Select: pre-slot the navigating device onto Team 1 so solo play is one confirm away.
+    if (state->fixed_side != SIDE_SELECT_CENTER &&
+        find_claimed_source(state, present, count, state->fixed_side) == INPUT_SRC_NONE) {
+        state->seated = 0;
+    }
+    // Solo play is one confirm away, even when the Season's club is Team 2.
     if (!state->seated && count > 0) {
         for (int s = 0; s < INPUT_SRC_COUNT; s++) {
             state->source_side[s] = SIDE_SELECT_CENTER;
@@ -146,7 +151,7 @@ static void sync_side_select_presence(
         if (router && source_in_list(router->last_active_source, present, count)) {
             preferred = router->last_active_source;
         }
-        state->source_side[preferred] = SIDE_SELECT_LEFT;
+        state->source_side[preferred] = state->fixed_side == SIDE_SELECT_CENTER ? SIDE_SELECT_LEFT : state->fixed_side;
         state->seated = 1;
     }
 }
@@ -183,9 +188,10 @@ static void slide_source(
     state->source_side[src] = target;
 }
 
-void enter_side_select(SideSelectState* state)
+void enter_side_select(SideSelectState* state, SideSelectSide fixed_side)
 {
     memset(state, 0, sizeof(*state));
+    state->fixed_side = fixed_side;
 }
 
 // Who plays each team, from which device: Left is Team 1 and Right is Team 2.
@@ -234,7 +240,7 @@ static ScreenResult side_select_pointer(
     if (ui_button_interact(side_continue_btn_rect(), pointer, 1).clicked) return SCREEN_DONE;
     for (int i = 0; i < count; i++) {
         const InputSource src = present[i];
-        const UiRect row = side_device_row_rect(i);
+        const UiRect row = side_device_row_rect(i, count);
         if (ui_button_interact(side_device_left_btn_rect(row), pointer, 1).clicked) {
             slide_source(state, src, -1, present, count);
         } else if (ui_button_interact(side_device_right_btn_rect(row), pointer, 1).clicked) {
@@ -261,6 +267,21 @@ ScreenResult update_side_select_menu(SideSelectState* state, const PointerState*
     InputSource present[INPUT_SRC_COUNT];
     int present_count = 0;
     sync_side_select_presence(state, router, present, &present_count);
+
+    if (state->fixed_side != SIDE_SELECT_CENTER) {
+        for (int i = 0; i < present_count; i++) {
+            const UiNav nav = ui_nav_from_source(router, present[i]);
+            if (nav.back) return SCREEN_BACK;
+            if (nav.confirm || nav.left || nav.right ||
+                ui_button_interact(side_device_row_rect(i, present_count), pointer, 1).clicked) {
+                memset(state->source_side, 0, sizeof(state->source_side));
+                state->source_side[present[i]] = state->fixed_side;
+                return nav.confirm ? SCREEN_DONE : SCREEN_STAY;
+            }
+        }
+        return ui_button_interact(side_continue_btn_rect(), pointer, present_count > 0).clicked ? SCREEN_DONE
+                                                                                                : SCREEN_STAY;
+    }
 
     // Every device speaks for itself: its Left and Right slide it between the teams, and any device's Action 1
     // starts and Action 2 (or the pause key) steps back.
@@ -395,7 +416,10 @@ void draw_side_select_menu(
     const Language lang = i18n_get_language();
     const KeyBindings* bindings = key_config_get_active();
 
-    draw_text_2d(i18n_get(STR_SIDE_SELECT_TITLE), center_x, 48.0f, 68.0f, TEXT_ALIGN_CENTER);
+    const int fixed = state->fixed_side != SIDE_SELECT_CENTER;
+    draw_text_2d(
+        i18n_get(fixed ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE), center_x, 48.0f, 68.0f, TEXT_ALIGN_CENTER
+    );
 
     char summary[96];
     const int contest = (setup->game_mode == GAME_MODE_HOMERUN_CONTEST);
@@ -429,13 +453,14 @@ void draw_side_select_menu(
     ui_draw_panel(lane);
     draw_text_2d(i18n_get(STR_SIDE_SELECT_CONTROLLERS), center_x, lane.y + 20.0f, 34.0f, TEXT_ALIGN_CENTER);
     draw_text_2d_fit(
-        i18n_get(STR_SIDE_SELECT_HINT), center_x, lane.y + 62.0f, lane.w - 40.0f, 24.0f, TEXT_ALIGN_CENTER
+        i18n_get(fixed ? STR_CHOOSE_CONTROLLER_HINT : STR_SIDE_SELECT_HINT), center_x, lane.y + 62.0f, lane.w - 40.0f,
+        24.0f, TEXT_ALIGN_CENTER
     );
 
     for (int i = 0; i < present_count; i++) {
         InputSource src = present[i];
         SideSelectSide side = state->source_side[src];
-        UiRect row = side_device_row_rect(i);
+        UiRect row = side_device_row_rect(i, present_count);
 
         // Track rail backdrop
         render_draw_rect_2d(row.x, row.y, row.w, row.h, 0.80f, 0.88f, 0.66f, 0.65f);
@@ -446,8 +471,12 @@ void draw_side_select_menu(
         int can_right = (side == SIDE_SELECT_LEFT) ||
                         (side == SIDE_SELECT_CENTER && (right_src == INPUT_SRC_NONE || right_src == src));
 
-        ui_draw_button(side_device_left_btn_rect(row), "<", 30.0f, UI_BTN_SUBTLE, 0, can_left, pointer);
-        ui_draw_button(side_device_right_btn_rect(row), ">", 30.0f, UI_BTN_SUBTLE, 0, can_right, pointer);
+        if (!fixed) {
+            ui_draw_button(side_device_left_btn_rect(row), "<", 30.0f, UI_BTN_SUBTLE, 0, can_left, pointer);
+            ui_draw_button(side_device_right_btn_rect(row), ">", 30.0f, UI_BTN_SUBTLE, 0, can_right, pointer);
+        } else if (ui_button_interact(row, pointer, 1).hovered) {
+            ui_draw_focus_ring(row);
+        }
 
         // Slideable device pill
         UiRect pill = side_device_pill_rect(row, side);
@@ -474,7 +503,9 @@ void draw_side_select_menu(
         const float ty = pill.y + (pill.h - fitted) * 0.5f;
 
         if (pill_ctrl != CONTROL_AI) {
-            ui_draw_player_badge((UiRect){pill.x + 10.0f, pill.y + 14.0f, 48.0f, 36.0f}, pill_ctrl, 22.0f);
+            ui_draw_player_badge(
+                (UiRect){pill.x + 10.0f, pill.y + (pill.h - 36.0f) * 0.5f, 48.0f, 36.0f}, pill_ctrl, 22.0f
+            );
             const int light_pill = (pill_ctrl == CONTROL_PLAYER_1);
             print_text_2d_rgba(
                 label, (unsigned int)strlen(label), text_x, ty, fitted, light_pill ? 0.97f : 0.08f,
@@ -489,5 +520,7 @@ void draw_side_select_menu(
     }
 
     StringId cta = contest ? STR_SIDE_SELECT_CONTINUE_CONTEST : STR_SIDE_SELECT_CONTINUE_LINEUP;
-    ui_draw_button(side_continue_btn_rect(), i18n_get(cta), 36.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+    ui_draw_button(
+        side_continue_btn_rect(), i18n_get(cta), 36.0f, UI_BTN_PRIMARY, 1, !fixed || present_count > 0, pointer
+    );
 }

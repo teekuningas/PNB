@@ -363,32 +363,51 @@ int platform_list_xml_files(const char* dir_path, char out_names[][256], int max
     return count;
 }
 
-void platform_sync_saves(void)
+int platform_get_staging_path(char* result, size_t max_len, const char* path)
+{
+#ifdef _WIN32
+    unsigned long pid = GetCurrentProcessId();
+#elif defined(__EMSCRIPTEN__)
+    unsigned long pid = 0; // Each tab has its own memory filesystem.
+#else
+    unsigned long pid = (unsigned long)getpid();
+#endif
+    int n = snprintf(result, max_len, "%s.%lu.tmp", path, pid);
+    return n < 0 || (size_t)n >= max_len;
+}
+
+FileWriteStatus platform_file_status(const char* path)
 {
 #ifdef __EMSCRIPTEN__
     /* clang-format off */
-    EM_ASM({
-        if (typeof FS === "undefined" || !Module._pnb_idbfs_ready) return;
-        if (Module._pnb_sync_in_flight) {
-            Module._pnb_sync_pending = true;
-            return;
-        }
-        var flush = function() {
-            Module._pnb_sync_in_flight = true;
-            Module._pnb_sync_pending = false;
-            FS.syncfs(false, function(err) {
-                Module._pnb_sync_in_flight = false;
-                if (err) {
-                    console.warn("PNB: failed to persist saves to IndexedDB:", err);
-                }
-                if (Module._pnb_sync_pending) {
-                    flush();
-                }
-            });
-        };
-        flush();
-    });
+    return EM_ASM_INT({
+        const write = Module.pnbWrites.get(UTF8ToString($0));
+        return write ? write.status : $1;
+    }, path, WRITE_FAILED);
     /* clang-format on */
+#else
+    (void)path;
+    return WRITE_COMPLETE;
+#endif
+}
+
+FileWriteStatus platform_commit_file(const char* path, const char* source)
+{
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    return EM_ASM_INT({
+        return Module.pnbCommitFile(UTF8ToString($0), $1 ? UTF8ToString($1) : null, $2, $3, $4);
+    }, path, source, WRITE_COMPLETE, WRITE_PENDING, WRITE_FAILED);
+    /* clang-format on */
+#else
+    if (!source || strcmp(path, source) == 0) return WRITE_COMPLETE;
+#ifdef _WIN32
+    if (MoveFileExA(source, path, MOVEFILE_REPLACE_EXISTING)) return WRITE_COMPLETE;
+#else
+    if (rename(source, path) == 0) return WRITE_COMPLETE;
+#endif
+    remove(source);
+    return WRITE_FAILED;
 #endif
 }
 
