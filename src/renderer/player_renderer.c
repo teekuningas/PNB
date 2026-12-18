@@ -50,14 +50,6 @@ typedef struct {
 
 static PlayerRenderAssets player_assets;
 
-static TeamKit resolve_team_kit(const TeamData* teams, int num_teams, int team_idx, int fallback_slot)
-{
-    if (teams != NULL && team_idx >= 0 && team_idx < num_teams) {
-        return teams[team_idx].kit;
-    }
-    return kit_default_for_index((team_idx >= 0) ? team_idx : fallback_slot);
-}
-
 static void destroy_cached_kit_textures(void)
 {
     for (int i = 0; i < 2; i++) {
@@ -102,21 +94,16 @@ RenderTexture player_renderer_get_team_texture(
     const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int side, int is_joker
 )
 {
-    TeamKit k0 = resolve_team_kit(teams, num_teams, team0_idx, 0);
-    TeamKit k1 = resolve_team_kit(teams, num_teams, team1_idx, 1);
-    if (kit_colors_clash(&k0, &k1)) {
-        k1 = kit_make_away_variant(&k1);
-    }
+    TeamKit kits[2];
+    kit_resolve_matchup(teams, num_teams, team0_idx, team1_idx, kits);
 
-    if (!player_assets.kits_cached || memcmp(&player_assets.cached_kit[0], &k0, sizeof(TeamKit)) != 0 ||
-        memcmp(&player_assets.cached_kit[1], &k1, sizeof(TeamKit)) != 0) {
+    if (!player_assets.kits_cached || memcmp(player_assets.cached_kit, kits, sizeof(kits)) != 0) {
         destroy_cached_kit_textures();
-        player_assets.cached_kit[0] = k0;
-        player_assets.cached_kit[1] = k1;
-        player_assets.match_regular[0] = upload_synthesized_kit(&k0, 0);
-        player_assets.match_joker[0] = upload_synthesized_kit(&k0, 1);
-        player_assets.match_regular[1] = upload_synthesized_kit(&k1, 0);
-        player_assets.match_joker[1] = upload_synthesized_kit(&k1, 1);
+        for (int i = 0; i < 2; i++) {
+            player_assets.cached_kit[i] = kits[i];
+            player_assets.match_regular[i] = upload_synthesized_kit(&kits[i], 0);
+            player_assets.match_joker[i] = upload_synthesized_kit(&kits[i], 1);
+        }
         player_assets.kits_cached = 1;
     }
 

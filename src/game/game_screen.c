@@ -763,17 +763,10 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
     const float badge_h = compact ? 36.0f : 25.0f;
     const float badge_font = compact ? 24.0f : 18.0f;
 
-    // Resolve active match kits (including away clash variant for Team 2) so HUD swatches match the field.
     TeamKit active_kits[2];
     int has_kits = (scene->teams != NULL && scene->num_teams > 0);
     if (has_kits) {
-        for (int t = 0; t < 2; t++) {
-            int ridx = sb->teams[t].value - 1;
-            active_kits[t] = (ridx >= 0 && ridx < scene->num_teams) ? scene->teams[ridx].kit : kit_default_for_index(t);
-        }
-        if (kit_colors_clash(&active_kits[0], &active_kits[1])) {
-            active_kits[1] = kit_make_away_variant(&active_kits[1]);
-        }
+        kit_resolve_matchup(scene->teams, scene->num_teams, mt.team_ids[0], mt.team_ids[1], active_kits);
     }
 
     for (int t = 0; t < 2; t++) {

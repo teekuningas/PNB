@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Check Season writes in real browser storage: playwright-python tools/visual/test_saves.py."""
+"""Check game saves in real browser storage: playwright-python tools/visual/test_saves.py."""
 
 import argparse
+import xml.etree.ElementTree as ET
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -9,7 +10,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from test_touch import QuietHandler
+from test_touch import QuietHandler, canvas_point
 
 
 def keys(page, *sequence):
@@ -49,7 +50,7 @@ def check_saves(context, url, screenshots):
     open_save(first)
     keys(first, "Enter")
     original = read(first, 0)
-    assert original and '<season version="2"' in original
+    assert original and '<season version="3"' in original and '<alternate_kit ' in original
     check = open_game(context, url)
     assert read(check, 0) == original
     check.close()
@@ -105,7 +106,7 @@ def check_saves(context, url, screenshots):
     check.close()
     keys(page, "Enter")  # Retry the same slot without leaving the screen.
     replacement = read(page, 2)
-    assert '<season version="2"' in replacement
+    assert '<season version="3"' in replacement
     keys(page, "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
     page.reload()
     page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
@@ -118,6 +119,33 @@ def check_saves(context, url, screenshots):
     keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
     assert read(page, 4), "the Season remains open for a retry"
     print("Season: separate tabs, failed transaction, retry and replacement of both unusable slots passed")
+
+
+def check_club_kits(context, url, screenshots):
+    page = open_game(context, url)
+    page.wait_for_function("__pnbPad.isActive()")
+
+    def kits(path):
+        xml = page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", path)
+        club = ET.fromstring(xml).find("team[@id='t1']")
+        return club.find("kit").attrib, club.find("alternate_kit").attrib
+
+    def tap(x, y):
+        page.touchscreen.tap(*canvas_point(page, x, y))
+        page.wait_for_timeout(160)
+
+    home, away = kits("/data/teams.xml")
+    tap(960, 559)  # Clubs.
+    tap(1600, 690)  # Away preview.
+    tap(1185, 808)  # Forest Green jersey swatch.
+    path = "/saves/teams/teams.xml"
+    page.wait_for_function("path => FS.analyzePath(path).exists && Module.pnbWrites.get(path)?.status === 0", arg=path)
+    if screenshots:
+        page.screenshot(path=screenshots / "club-kit-away.png")
+    page.reload()
+    page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
+    assert kits(path) == (home, {**away, "jersey": "#15783c"}), "only the away jersey edit should survive reload"
+    print("Clubs: touchscreen away-kit edit survived reload without changing the home kit")
 
 
 def main():
@@ -135,8 +163,14 @@ def main():
                 browser = playwright.chromium.launch(
                     args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
                 )
+                url = f"http://127.0.0.1:{server.server_port}/play/"
                 context = browser.new_context(viewport={"width": 960, "height": 540}, service_workers="block")
-                check_saves(context, f"http://127.0.0.1:{server.server_port}/play/?lang=en", screenshots)
+                check_saves(context, url + "?lang=en", screenshots)
+                context.close()
+                context = browser.new_context(
+                    viewport={"width": 667, "height": 375}, has_touch=True, is_mobile=True, service_workers="block"
+                )
+                check_club_kits(context, url + "?lang=fi", screenshots)
                 browser.close()
         finally:
             server.shutdown()

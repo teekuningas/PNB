@@ -74,180 +74,45 @@ const char* kit_pattern_name(KitPattern pattern)
     }
 }
 
-TeamKit kit_default_for_index(int index)
+static int jersey_distance(const TeamKit* a, const TeamKit* b)
 {
-    // 12 distinct Finnish pesäpallo-inspired palettes (first 8 faithfully match the original 2013 clubs).
-    static const TeamKit PALETTES[12] = {
-        // 0: Vankkurit (warm yellow + royal blue pinstripes)
-        {{240, 226, 34},
-         {22, 72, 154},
-         {22, 72, 154},
-         {22, 72, 154},
-         {240, 226, 34},
-         {248, 248, 248},
-         {248, 248, 248},
-         KIT_PATTERN_PINSTRIPE,
-         0},
-        // 1: Huti (royal blue + white pinstripes)
-        {{22, 72, 154},
-         {248, 248, 248},
-         {248, 248, 248},
-         {248, 248, 248},
-         {35, 99, 205},
-         {248, 248, 248},
-         {248, 248, 248},
-         KIT_PATTERN_PINSTRIPE,
-         1},
-        // 2: Hymy (deep purple + bright orange)
-        {{91, 0, 143},
-         {234, 105, 0},
-         {234, 105, 0},
-         {91, 0, 143},
-         {234, 105, 0},
-         {91, 0, 143},
-         {234, 105, 0},
-         KIT_PATTERN_SOLID,
-         0},
-        // 3: Jypi (white + royal blue pinstripes)
-        {{248, 248, 248},
-         {26, 81, 172},
-         {26, 81, 172},
-         {248, 248, 248},
-         {26, 81, 172},
-         {248, 248, 248},
-         {26, 81, 172},
-         KIT_PATTERN_PINSTRIPE,
-         1},
-        // 4: Murheilijat (crimson red + white pants)
-        {{193, 26, 26},
-         {248, 248, 248},
-         {193, 26, 26},
-         {248, 248, 248},
-         {193, 26, 26},
-         {248, 248, 248},
-         {248, 248, 248},
-         KIT_PATTERN_SOLID,
-         0},
-        // 5: Kallo (crimson red + gold pinstripes + black sleeves & pants)
-        {{184, 24, 24},
-         {232, 184, 36},
-         {24, 24, 26},
-         {22, 22, 24},
-         {232, 184, 36},
-         {24, 24, 26},
-         {232, 184, 36},
-         KIT_PATTERN_PINSTRIPE,
-         0},
-        // 6: Särmä (gold-yellow + dark bronze pinstripes)
-        {{234, 204, 40},
-         {97, 69, 8},
-         {97, 69, 8},
-         {234, 204, 40},
-         {97, 69, 8},
-         {234, 204, 40},
-         {248, 248, 248},
-         KIT_PATTERN_PINSTRIPE,
-         1},
-        // 7: Hippo (cobalt blue + white sleeves + yellow accents)
-        {{29, 98, 216},
-         {244, 204, 36},
-         {248, 248, 248},
-         {29, 98, 216},
-         {244, 204, 36},
-         {248, 248, 248},
-         {244, 204, 36},
-         KIT_PATTERN_SOLID,
-         0},
-        // 8: Pataässät (jet black + crimson red hoops)
-        {{26, 26, 30},
-         {212, 28, 44},
-         {212, 28, 44},
-         {26, 26, 30},
-         {212, 28, 44},
-         {26, 26, 30},
-         {212, 28, 44},
-         KIT_PATTERN_HOOPS,
-         0},
-        // 9: Kupla (charcoal black + bright gold pinstripes)
-        {{28, 28, 30},
-         {240, 196, 25},
-         {240, 196, 25},
-         {28, 28, 30},
-         {240, 196, 25},
-         {28, 28, 30},
-         {240, 196, 25},
-         KIT_PATTERN_PINSTRIPE,
-         0},
-        // 10: Keila (vibrant orange + deep navy wide stripe)
-        {{232, 100, 20},
-         {22, 45, 90},
-         {22, 45, 90},
-         {248, 248, 248},
-         {232, 100, 20},
-         {232, 100, 20},
-         {248, 248, 248},
-         KIT_PATTERN_WIDE_STRIPE,
-         0},
-        // 11: Loimi (forest green + warm gold pinstripes + white sleeves)
-        {{21, 120, 60},
-         {242, 200, 40},
-         {248, 248, 248},
-         {21, 120, 60},
-         {242, 200, 40},
-         {21, 120, 60},
-         {242, 200, 40},
-         KIT_PATTERN_PINSTRIPE,
-         0},
-    };
-    int slot = index % 12;
-    if (slot < 0) slot += 12;
-    return PALETTES[slot];
-}
-
-static int color_luma(KitColor c)
-{
-    return (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
-}
-
-int kit_colors_clash(const TeamKit* a, const TeamKit* b)
-{
-    if (!a || !b) return 0;
     int dr = (int)a->jersey.r - (int)b->jersey.r;
     int dg = (int)a->jersey.g - (int)b->jersey.g;
     int db = (int)a->jersey.b - (int)b->jersey.b;
-    // Weighted perceptual squared distance; catches identical kits and visually similar reds/blues/whites.
-    int dist_sq = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
-    return (dist_sq < 65000) ? 1 : 0;
+    return 2 * dr * dr + 4 * dg * dg + 3 * db * db;
 }
 
-TeamKit kit_make_away_variant(const TeamKit* src)
+enum { KIT_CLASH_DISTANCE = 65000 };
+
+int kit_colors_clash(const TeamKit* a, const TeamKit* b)
 {
-    if (!src) return kit_default_for_index(1);
-    TeamKit away = *src;
-    if (color_luma(src->jersey) > 165) {
-        // Light home kit -> dark charcoal-navy away jersey with home color as stripe/accent.
-        away.jersey = rgb(26, 36, 56);
-        away.jersey_stripe = (color_luma(src->jersey_stripe) > 110) ? src->jersey_stripe : rgb(242, 244, 248);
-        away.sleeves = src->sleeves;
-        away.pants = rgb(26, 36, 56);
-        away.pants_panel = away.jersey_stripe;
-        away.helmet = rgb(26, 36, 56);
-        away.collar = away.jersey_stripe;
-        away.pattern = KIT_PATTERN_PINSTRIPE;
-        away.pants_pinstripe = 0;
-    } else {
-        // Dark or saturated home kit -> crisp white away jersey with primary club color trim & pinstripes.
-        away.jersey = rgb(248, 248, 248);
-        away.jersey_stripe = src->jersey;
-        away.sleeves = src->jersey;
-        away.pants = rgb(248, 248, 248);
-        away.pants_panel = src->jersey;
-        away.helmet = src->jersey;
-        away.collar = src->jersey;
-        away.pattern = KIT_PATTERN_PINSTRIPE;
-        away.pants_pinstripe = 0;
+    return jersey_distance(a, b) < KIT_CLASH_DISTANCE;
+}
+
+void kit_resolve_matchup(const TeamData* teams, int count, int home_index, int away_index, TeamKit out[2])
+{
+    static const TeamKit neutral[2] = {
+        {.jersey = {248, 248, 248}, .sleeves = {248, 248, 248}, .pants = {248, 248, 248}, .helmet = {248, 248, 248}},
+        {.jersey = {26, 36, 56}, .sleeves = {26, 36, 56}, .pants = {26, 36, 56}, .helmet = {26, 36, 56}},
+    };
+    const TeamData* home = (teams && home_index >= 0 && home_index < count) ? &teams[home_index] : NULL;
+    const TeamData* away = (teams && away_index >= 0 && away_index < count) ? &teams[away_index] : NULL;
+    const TeamKit* host_kits[] = {home ? &home->kit : &neutral[0], home ? &home->alternate_kit : &neutral[0]};
+    const TeamKit* visitor_kits[] = {away ? &away->kit : &neutral[1], away ? &away->alternate_kit : &neutral[1]};
+    int best_distance = -1;
+    for (int h = 0; h < 2; h++) {
+        for (int a = 0; a < 2; a++) {
+            const TeamKit* hk = host_kits[h];
+            const TeamKit* ak = visitor_kits[a];
+            int distance = jersey_distance(hk, ak);
+            if (distance > best_distance) {
+                best_distance = distance;
+                out[0] = *hk;
+                out[1] = *ak;
+            }
+            if (distance >= KIT_CLASH_DISTANCE) return;
+        }
     }
-    return away;
 }
 
 static void fill_rect_rgba(unsigned char* rgba, int size, int x0, int y0, int x1, int y1, KitColor color)

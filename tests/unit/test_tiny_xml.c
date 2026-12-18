@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include "all_unit.h"
 #include "fill_player_data.h"
+#include "kit_atlas.h"
 #include "season.h"
 #include "session.h"
 #include "tiny_xml.h"
@@ -86,6 +87,18 @@ int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void)
     return TEST_PASSED;
 }
 
+static void write_test_kits(FILE* fp, const char* jersey)
+{
+    fprintf(
+        fp,
+        "<kit jersey=\"%s\" stripe=\"#abcdef\" sleeves=\"#445566\" pants=\"#778899\" pants_panel=\"#102030\" "
+        "helmet=\"#ffffff\" collar=\"#000000\" pattern=\"hoops\" pants_pinstripe=\"1\" />"
+        "<alternate_kit jersey=\"#ffffff\" stripe=\"%s\" sleeves=\"%s\" pants=\"#ffffff\" pants_panel=\"%s\" "
+        "helmet=\"#ffffff\" collar=\"%s\" pattern=\"solid\" />",
+        jersey, jersey, jersey, jersey, jersey
+    );
+}
+
 int test_season_save_load_and_catalog_xml_roundtrip(void)
 {
     const char* path = "/tmp/pnb_test_season_roundtrip.xml";
@@ -111,6 +124,17 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_STR_EQ("Mäki & \"K\"", reloaded_cat.teams[8].players[0].name, "XML-escaped player name round-trips");
     ASSERT_EQ(KIT_PATTERN_HOOPS, (int)reloaded_cat.teams[8].kit.pattern, "kit pattern round-trips");
     ASSERT_EQ(1, reloaded_cat.teams[8].kit.pants_pinstripe, "pants_pinstripe round-trips");
+    ASSERT_EQ(
+        catalog.teams[0].alternate_kit.jersey.b, reloaded_cat.teams[0].alternate_kit.jersey.b,
+        "the authored away jersey survives catalog export"
+    );
+    for (int home = 0; home < reloaded_cat.count; home++) {
+        for (int away = 0; away < reloaded_cat.count; away++) {
+            TeamKit kits[2];
+            kit_resolve_matchup(reloaded_cat.teams, reloaded_cat.count, home, away, kits);
+            ASSERT_EQ(0, kit_colors_clash(&kits[0], &kits[1]), "every shipped matchup gets contrasting jerseys");
+        }
+    }
     clean_player_data(&reloaded_cat);
     remove(teams_path);
 
@@ -162,6 +186,16 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_EQ(s->user_club, loaded->user_club, "user_club matches");
     ASSERT_EQ(s->current_round, loaded->current_round, "current_round matches");
     ASSERT_EQ((int)s->phase, (int)loaded->phase, "phase matches");
+    TeamKit kits[2];
+    kit_resolve_matchup(
+        loaded->clubs, loaded->num_clubs, 3, 0, kits
+    ); // Keila's orange clashes with Vankkurit's yellow.
+    char jersey[8];
+    kit_format_hex_color(kits[1].jersey, jersey);
+    ASSERT_STR_EQ("#16489a", jersey, "use Vankkurit's authored blue against a clashing host");
+    kit_resolve_matchup(loaded->clubs, loaded->num_clubs, 1, 0, kits);
+    kit_format_hex_color(kits[1].jersey, jersey);
+    ASSERT_STR_EQ("#f0e222", jersey, "keep Vankkurit's primary yellow against a contrasting host");
     ASSERT_STR_EQ("Pata & Ässät <1>", loaded->clubs[1].name, "snapshotted club name survived XML round-trip");
     ASSERT_STR_EQ("Mäki & \"K\"", loaded->clubs[1].players[0].name, "snapshotted player name survived XML round-trip");
     int total_reg = s->num_regular_rounds * s->games_per_round;
@@ -203,7 +237,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fclose(fp);
     ASSERT(season_load(path, &status) == NULL, "corrupt/truncated season XML rejected cleanly");
     ASSERT_EQ(SEASON_LOAD_INVALID, status, "corrupt XML is distinct from an unsupported version");
-    for (int version = 1; version <= 3; version += 2) {
+    for (int version = 2; version <= 4; version += 2) {
         fp = fopen(path, "w");
         ASSERT_NOT_NULL(fp, "temp incompatible file opened");
         fprintf(fp, "<season version=\"%d\" />", version);
@@ -237,14 +271,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fputs("<teams>", fp);
     for (int t = 0; t < 6; t++) {
         fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name>", t, t);
-        if (t == 0) {
-            fputs(
-                "<kit jersey=\"#112233\" stripe=\"#abcdef\" sleeves=\"#445566\" pants=\"#778899\" "
-                "pants_panel=\"#102030\" helmet=\"#ffffff\" collar=\"#000000\" pattern=\"hoops\" "
-                "pants_pinstripe=\"1\" />",
-                fp
-            );
-        }
+        write_test_kits(fp, "#112233");
         fputs("<players>", fp);
         for (int p = 0; p < 12; p++) {
             fprintf(fp, "<player id=\"p%d\"><name>P%d</name><speed>3</speed><power>3</power></player>", p, p);
@@ -274,7 +301,9 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_NOT_NULL(fp, "temp dup-id XML opened");
     fputs("<teams>", fp);
     for (int t = 0; t < 2; t++) {
-        fputs("<team id=\"dup\"><team_name>Dup</team_name><players>", fp);
+        fputs("<team id=\"dup\"><team_name>Dup</team_name>", fp);
+        write_test_kits(fp, "#112233");
+        fputs("<players>", fp);
         for (int p = 0; p < 12; p++) {
             fprintf(fp, "<player id=\"p%d\"><name>P%d</name><speed>3</speed><power>3</power></player>", p, p);
         }
@@ -290,7 +319,9 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_NOT_NULL(fp, "temp 8-team clamping XML opened");
     fputs("<teams>", fp);
     for (int t = 0; t < 8; t++) {
-        fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name><players>", t, t);
+        fprintf(fp, "<team id=\"t%d\"><team_name>Team%d</team_name>", t, t);
+        write_test_kits(fp, "#112233");
+        fputs("<players>", fp);
         for (int p = 0; p < 12; p++) {
             int raw_spd = (p == 0) ? -10 : ((p == 1) ? 999 : 3);
             int raw_pwr = (p == 0) ? 0 : ((p == 1) ? 1000000 : 4);
@@ -314,7 +345,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     // Season save with < 2 clubs or out-of-range user_club must be rejected cleanly.
     fp = fopen(path, "w");
     ASSERT_NOT_NULL(fp, "temp invalid-season XML opened");
-    fputs("<season version=\"2\" user_club=\"5\"><config has_regular_season=\"1\"/><clubs/></season>", fp);
+    fputs("<season version=\"3\" user_club=\"5\"><config has_regular_season=\"1\"/><clubs/></season>", fp);
     fclose(fp);
     ASSERT(season_load(path, NULL) == NULL, "Season XML with < 2 clubs rejected cleanly");
 
@@ -326,7 +357,7 @@ static void write_minimal_club_xml(FILE* fp, const char* id, const char* name, c
 {
     fprintf(fp, "<team id=\"%s\"><team_name>%s</team_name>", id, name);
     if (jersey_hex != NULL) {
-        fprintf(fp, "<kit jersey=\"%s\" stripe=\"#ffffff\" pattern=\"solid\" />", jersey_hex);
+        write_test_kits(fp, jersey_hex);
     }
     fputs("<players>", fp);
     for (int p = 0; p < 12; p++) {

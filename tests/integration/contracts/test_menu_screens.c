@@ -14,6 +14,7 @@
 #include "input_profile.h"
 #include "input_router.h"
 #include "key_config.h"
+#include "kit_atlas.h"
 #include "matchup_menu.h"
 #include "menu_inputs.h"
 #include "menu_types.h"
@@ -1085,6 +1086,27 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     update_clubs_menu(&cm, catalog, &empty, &click_swatch, &raw, kb);
     ASSERT_EQ(212, (int)catalog->teams[8].kit.jersey.r, "the swatch colours the jersey Crimson");
 
+    PointerState click_away = make_click(1600.0f, 690.0f, POINTER_KIND_TOUCH);
+    update_clubs_menu(&cm, catalog, &empty, &click_away, &raw, kb);
+    ASSERT_EQ(1, cm.active_kit, "tapping the away preview switches the editor");
+    KeyStates pad_up = release_key(1, KEY_UP);
+    KeyStates pad_down = release_key(1, KEY_DOWN);
+    KeyStates pad_confirm = release_key(1, KEY_2);
+    update_clubs_menu(&cm, catalog, &pad_up, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw, kb);
+    ASSERT_EQ(0, cm.active_kit, "a gamepad can confirm the home preview");
+    update_clubs_menu(&cm, catalog, &pad_down, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw, kb);
+    ASSERT_EQ(1, cm.active_kit, "a gamepad can confirm the away preview");
+    PointerState click_blue = make_click(838.0f, 890.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_blue, &raw, kb);
+    ASSERT_EQ(216, catalog->teams[8].alternate_kit.jersey.b, "the away jersey gets the selected blue");
+    ASSERT_EQ(212, catalog->teams[8].kit.jersey.r, "editing away leaves the home jersey alone");
+    PointerState click_random = make_click(1098.0f, 475.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_random, &raw, kb);
+    ASSERT_EQ(212, catalog->teams[8].kit.jersey.r, "random colors only affect the active kit");
+    ASSERT_EQ(0, kit_colors_clash(&catalog->teams[8].kit, &catalog->teams[8].alternate_kit), "random colors contrast");
+
     // 3. The Roster tab: player 0's speed to 5, then player 0 down to the second place.
     PointerState click_roster = make_click(1540.0f, 161.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &click_roster, &raw, kb);
@@ -1106,6 +1128,13 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     update_clubs_menu(&cm, catalog, &empty, &click_copy, &raw, kb);
     ASSERT_EQ(13, catalog->count, "Copy clones the chosen club");
     ASSERT_EQ(12, cm.selected_club, "the copy is the chosen club");
+    char source_jersey[8], copied_jersey[8];
+    kit_format_hex_color(catalog->teams[8].kit.jersey, source_jersey);
+    kit_format_hex_color(catalog->teams[12].kit.jersey, copied_jersey);
+    ASSERT_STR_EQ(source_jersey, copied_jersey, "copy keeps the home jersey");
+    kit_format_hex_color(catalog->teams[8].alternate_kit.jersey, source_jersey);
+    kit_format_hex_color(catalog->teams[12].alternate_kit.jersey, copied_jersey);
+    ASSERT_STR_EQ(source_jersey, copied_jersey, "copy keeps the away jersey");
 
     // 5. Delete is two clicks; Back disarms an armed Delete before anything else.
     PointerState click_del = make_click(1664.0f, 295.0f, POINTER_KIND_MOUSE);
@@ -1864,12 +1893,12 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     init_controls_menu(&controls);
     ASSERT_EQ(19, reachable_focus_count(&controls, sizeof(controls), controls.focus, NULL, controls_arrow), "controls");
 
-    // Clubs: the list, Reset, the tab strip; the kit tab's 32 controls; the roster's 12 rows of 13 controls, less
+    // Clubs: the list, Reset, the tab strip; the kit tab's 35 controls; the roster's 12 rows of 13 controls, less
     // the first row's Up and the last row's Down.
     ClubsMenuState clubs;
     init_clubs_menu(&clubs, ctx->state->match_roster_count);
     ASSERT_EQ(
-        3 + 32 + 12 * 13 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow),
+        3 + 35 + 12 * 13 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow),
         "clubs editor"
     );
     // Up/Down on the club list choose the club: past the last club, Down stays on the list.

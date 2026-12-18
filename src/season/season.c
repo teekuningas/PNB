@@ -12,7 +12,7 @@
 #include "tiny_xml.h"
 #include "version.h"
 
-enum { SEASON_SAVE_SCHEMA = 2 };
+enum { SEASON_SAVE_SCHEMA = 3 };
 
 static float season_team_win_probability(const TeamData* team_a, const TeamData* team_b);
 
@@ -1235,7 +1235,7 @@ int season_save(const Season* season, const char* filename)
         season->gold_club, season->silver_club, season->bronze_club
     );
 
-    // 1. Snapshotted clubs (rosters + procedural kits)
+    // 1. Snapshotted clubs (rosters and both kit palettes)
     fprintf(fp, "  <clubs>\n");
     for (int i = 0; i < season->num_clubs; i++) {
         if (team_data_write_xml(fp, &season->clubs[i], 4) != 0) {
@@ -1379,8 +1379,7 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
 
     int loaded_clubs = 0;
     for (const XmlNode* tn = xml_find_child(clubs_node, "team"); tn != NULL; tn = xml_next_sibling(tn, "team")) {
-        if (loaded_clubs >= num_clubs ||
-            team_data_parse_xml_node(tn, loaded_clubs, 0, &season->clubs[loaded_clubs]) != 0) {
+        if (loaded_clubs >= num_clubs || team_data_parse_xml_node(tn, 0, &season->clubs[loaded_clubs]) != 0) {
             season_destroy(season);
             xml_free(root);
             return NULL;

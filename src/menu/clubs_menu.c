@@ -8,8 +8,10 @@
 #include "kit_atlas.h"
 #include "menu_helpers.h"
 #include "platform.h"
+#include "rng.h"
 #include "ui_draw.h"
 #include <stdio.h>
+#include <time.h>
 #include "i18n.h"
 #include "input_profile.h"
 #include "ui_layout.h"
@@ -40,8 +42,10 @@ enum {
     CLUBS_FOCUS_NAME,
     CLUBS_FOCUS_COPY,
     CLUBS_FOCUS_DELETE,
-    CLUBS_FOCUS_PATTERN, // four patterns
+    CLUBS_FOCUS_KIT, // home and away previews also select the kit being edited
+    CLUBS_FOCUS_PATTERN = CLUBS_FOCUS_KIT + 2, // four patterns
     CLUBS_FOCUS_PANTS_STRIPE = CLUBS_FOCUS_PATTERN + 4,
+    CLUBS_FOCUS_RANDOM_COLORS,
     CLUBS_FOCUS_PART, // six kit parts
     CLUBS_FOCUS_SWATCH = CLUBS_FOCUS_PART + 6,
     CLUBS_FOCUS_ROSTER = CLUBS_FOCUS_SWATCH + CLUBS_PALETTE_COUNT,
@@ -135,6 +139,12 @@ static UiRect clubs_pants_stripe_rect(void)
     return (UiRect){w.x + 28.0f, w.y + 248.0f, 290.0f, 46.0f};
 }
 
+static UiRect clubs_random_colors_rect(void)
+{
+    UiRect w = clubs_workspace_rect();
+    return (UiRect){w.x + 332.0f, w.y + 248.0f, 228.0f, 46.0f};
+}
+
 static UiRect clubs_part_pill_rect(int idx)
 {
     UiRect w = clubs_workspace_rect();
@@ -155,6 +165,12 @@ static UiRect clubs_preview_card_rect(void)
 {
     UiRect w = clubs_workspace_rect();
     return (UiRect){w.x + 748.0f, w.y + 148.0f, 408.0f, 594.0f};
+}
+
+static UiRect clubs_kit_choice_rect(int index)
+{
+    UiRect card = clubs_preview_card_rect();
+    return (UiRect){card.x + 12.0f, card.y + 12.0f + (float)index * 270.0f, card.w - 24.0f, 256.0f};
 }
 
 static UiRect clubs_roster_row_rect(int idx)
@@ -296,6 +312,7 @@ void init_clubs_menu(ClubsMenuState* state, int num_teams)
 {
     if (!state) return;
     memset(state, 0, sizeof(*state));
+    state->colors_seed = rng_derive((unsigned int)time(NULL));
     if (num_teams <= 0) state->selected_club = 0;
     char path[PATH_MAX];
     if (platform_get_hall_of_fame_path(path, sizeof(path)) == 0) {
@@ -343,10 +360,14 @@ static void clubs_focus_items(
     items[CLUBS_FOCUS_NAME] = (UiFocusItem){clubs_name_field_rect(), kit};
     items[CLUBS_FOCUS_COPY] = (UiFocusItem){clubs_copy_btn_rect(), kit && num_teams < MAX_LOADED_TEAMS};
     items[CLUBS_FOCUS_DELETE] = (UiFocusItem){clubs_delete_btn_rect(), kit && num_teams > 2};
+    for (int i = 0; i < 2; i++) {
+        items[CLUBS_FOCUS_KIT + i] = (UiFocusItem){clubs_kit_choice_rect(i), kit};
+    }
     for (int p = 0; p < 4; p++) {
         items[CLUBS_FOCUS_PATTERN + p] = (UiFocusItem){clubs_pattern_pill_rect(p), kit};
     }
     items[CLUBS_FOCUS_PANTS_STRIPE] = (UiFocusItem){clubs_pants_stripe_rect(), kit};
+    items[CLUBS_FOCUS_RANDOM_COLORS] = (UiFocusItem){clubs_random_colors_rect(), kit};
     for (int part = 0; part < 6; part++) {
         items[CLUBS_FOCUS_PART + part] = (UiFocusItem){clubs_part_pill_rect(part), kit};
     }
@@ -370,11 +391,32 @@ static void select_club(ClubsMenuState* state, int club_index)
     state->confirm_reset = 0;
 }
 
+static void randomize_kit_colors(TeamKit* kit, const TeamKit* other, unsigned int* seed)
+{
+    KitColor choices[CLUBS_PALETTE_COUNT];
+    int count = 0;
+    for (int i = 0; i < CLUBS_PALETTE_COUNT; i++) {
+        const KitColor color = CLUBS_PALETTE[i];
+        const TeamKit candidate = {.jersey = color};
+        if (!kit_colors_clash(&candidate, other) && memcmp(&color, &kit->jersey, sizeof(color)) != 0) {
+            choices[count++] = color;
+        }
+    }
+    if (count == 0) return;
+
+    KitColor base = choices[seeded_rand(seed, count)];
+    TeamKit white = {.jersey = CLUBS_PALETTE[0]};
+    KitColor trim = kit_colors_clash(&(TeamKit){.jersey = base}, &white) ? CLUBS_PALETTE[3] : white.jersey;
+    kit->jersey = kit->pants = kit->helmet = base;
+    kit->jersey_stripe = kit->sleeves = kit->pants_panel = kit->collar = trim;
+}
+
 // One editor control acted on — by a click, or by Action 1 on the focused control. `on_screen_keyboard` says a
 // name field it opens is typed on the on-screen keyboard.
 static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, int on_screen_keyboard)
 {
     TeamData* club = &catalog->teams[state->selected_club];
+    TeamKit* kit = state->active_kit == 0 ? &club->kit : &club->alternate_kit;
     if (id != CLUBS_FOCUS_DELETE) state->confirm_delete = 0;
     if (id != CLUBS_FOCUS_RESET) state->confirm_reset = 0;
 
@@ -422,22 +464,28 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
         state->confirm_reset = 0;
     } else if (id == CLUBS_FOCUS_NAME) {
         begin_text_edit(state, 1, club->name, on_screen_keyboard);
+    } else if (id >= CLUBS_FOCUS_KIT && id < CLUBS_FOCUS_KIT + 2) {
+        state->active_kit = id - CLUBS_FOCUS_KIT;
     } else if (id >= CLUBS_FOCUS_PATTERN && id < CLUBS_FOCUS_PATTERN + 4) {
-        club->kit.pattern = (KitPattern)(id - CLUBS_FOCUS_PATTERN);
+        kit->pattern = (KitPattern)(id - CLUBS_FOCUS_PATTERN);
         club->is_custom = 1;
         persist_catalog(catalog, state);
     } else if (id == CLUBS_FOCUS_PANTS_STRIPE) {
-        club->kit.pants_pinstripe = club->kit.pants_pinstripe ? 0 : 1;
+        kit->pants_pinstripe = !kit->pants_pinstripe;
+        club->is_custom = 1;
+        persist_catalog(catalog, state);
+    } else if (id == CLUBS_FOCUS_RANDOM_COLORS) {
+        const TeamKit* other = state->active_kit == 0 ? &club->alternate_kit : &club->kit;
+        randomize_kit_colors(kit, other, &state->colors_seed);
         club->is_custom = 1;
         persist_catalog(catalog, state);
     } else if (id >= CLUBS_FOCUS_PART && id < CLUBS_FOCUS_PART + 6) {
         state->kit_part = id - CLUBS_FOCUS_PART;
     } else if (id >= CLUBS_FOCUS_SWATCH && id < CLUBS_FOCUS_SWATCH + CLUBS_PALETTE_COUNT) {
         const KitColor color = CLUBS_PALETTE[id - CLUBS_FOCUS_SWATCH];
-        *kit_part_ptr(&club->kit, state->kit_part) = color;
+        *kit_part_ptr(kit, state->kit_part) = color;
         if (state->kit_part == 1) {
-            // Keep collar harmoniously synced with accent stripe unless user edits helmet/collar.
-            club->kit.collar = color;
+            kit->collar = color;
         }
         club->is_custom = 1;
         persist_catalog(catalog, state);
@@ -698,10 +746,35 @@ static void draw_kit_figure(UiRect area, const TeamKit* kit)
     ui_draw_border_2d(pr, 2.0f, 0.08f, 0.10f, 0.06f, 0.85f);
 }
 
+static void draw_kit_picker(const ClubsMenuState* state, const TeamData* club, const PointerState* pointer)
+{
+    UiRect card = clubs_preview_card_rect();
+    ui_draw_panel(card);
+    const StringId labels[] = {STR_CLUBS_PREVIEW_HOME, STR_CLUBS_PREVIEW_AWAY};
+    const TeamKit* kits[] = {&club->kit, &club->alternate_kit};
+    for (int i = 0; i < 2; i++) {
+        UiRect r = clubs_kit_choice_rect(i);
+        UiRect label = {r.x, r.y, r.w, 44.0f};
+        UiButtonResult st = ui_button_interact(r, pointer, 1);
+        ui_draw_row_bg(r, 0, 0, 0, 0, 0);
+        ui_draw_row_bg(label, 0, state->active_kit == i, st.hovered, 0, 0);
+        draw_text_2d(i18n_get(labels[i]), r.x + r.w * 0.5f, r.y + 12.0f, 26.0f, TEXT_ALIGN_CENTER);
+        draw_kit_figure((UiRect){r.x, r.y + 50.0f, r.w, 194.0f}, kits[i]);
+        if (state->focus == CLUBS_FOCUS_KIT + i) ui_draw_focus_ring(r);
+    }
+    if (kit_colors_clash(kits[0], kits[1])) {
+        draw_text_2d_fit(
+            i18n_get(STR_CLUBS_KIT_CLASH), card.x + card.w * 0.5f, card.y + 554.0f, card.w - 32.0f, 22.0f,
+            TEXT_ALIGN_CENTER
+        );
+    }
+}
+
 static void
 draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_teams, const PointerState* pointer)
 {
     UiRect w = clubs_workspace_rect();
+    const TeamKit* kit = state->active_kit == 0 ? &club->kit : &club->alternate_kit;
 
     // Club name label + editable input box + team averages
     draw_text_2d(i18n_get(STR_CLUBS_NAME_LABEL), w.x + 28.0f, w.y + 24.0f, 26.0f, TEXT_ALIGN_LEFT);
@@ -753,7 +826,7 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
         STR_CLUBS_PAT_SOLID, STR_CLUBS_PAT_PINSTRIPE, STR_CLUBS_PAT_HOOPS, STR_CLUBS_PAT_WIDE
     };
     for (int p = 0; p < 4; p++) {
-        UiButtonStyle style = ((int)club->kit.pattern == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
+        UiButtonStyle style = ((int)kit->pattern == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
         ui_draw_button(
             clubs_pattern_pill_rect(p), i18n_get(pat_labels[p]), 24.0f, style, state->focus == CLUBS_FOCUS_PATTERN + p,
             1, pointer
@@ -761,7 +834,11 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
     }
     ui_draw_button(
         clubs_pants_stripe_rect(), i18n_get(STR_CLUBS_PANTS_STRIPE), 24.0f,
-        club->kit.pants_pinstripe ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_PANTS_STRIPE, 1, pointer
+        kit->pants_pinstripe ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_PANTS_STRIPE, 1, pointer
+    );
+    ui_draw_button(
+        clubs_random_colors_rect(), i18n_get(STR_CLUBS_RANDOM_COLORS), 24.0f, UI_BTN_SUBTLE,
+        state->focus == CLUBS_FOCUS_RANDOM_COLORS, 1, pointer
     );
 
     // Kit part pills with live color dot
@@ -775,14 +852,14 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
         ui_draw_button(
             pr, i18n_get(part_labels[part]), 24.0f, style, state->focus == CLUBS_FOCUS_PART + part, 1, pointer
         );
-        KitColor c = kit_part_value(&club->kit, part);
+        KitColor c = kit_part_value(kit, part);
         UiRect dot = {pr.x + 10.0f, pr.y + 15.0f, 18.0f, 18.0f};
         render_draw_rect_2d(dot.x, dot.y, dot.w, dot.h, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f);
         ui_draw_border_2d(dot, 1.5f, 0.08f, 0.12f, 0.05f, 0.85f);
     }
 
     // 18-color athletic swatch grid
-    KitColor active_color = kit_part_value(&club->kit, state->kit_part);
+    KitColor active_color = kit_part_value(kit, state->kit_part);
     for (int i = 0; i < CLUBS_PALETTE_COUNT; i++) {
         UiRect sr = clubs_swatch_rect(i);
         KitColor c = CLUBS_PALETTE[i];
@@ -804,18 +881,7 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
         }
     }
 
-    // Right-hand live Home & Away uniform preview card
-    UiRect prev = clubs_preview_card_rect();
-    render_draw_rect_2d(prev.x, prev.y, prev.w, prev.h, 0.92f, 0.96f, 0.83f, 0.72f);
-    ui_draw_border_2d(prev, 2.0f, 0.08f, 0.12f, 0.05f, 0.40f);
-
-    draw_text_2d(i18n_get(STR_CLUBS_PREVIEW_HOME), prev.x + prev.w * 0.5f, prev.y + 18.0f, 26.0f, TEXT_ALIGN_CENTER);
-    draw_kit_figure((UiRect){prev.x + 44.0f, prev.y + 56.0f, prev.w - 88.0f, 286.0f}, &club->kit);
-
-    render_draw_rect_2d(prev.x + 32.0f, prev.y + 364.0f, prev.w - 64.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
-    draw_text_2d(i18n_get(STR_CLUBS_PREVIEW_AWAY), prev.x + prev.w * 0.5f, prev.y + 378.0f, 24.0f, TEXT_ALIGN_CENTER);
-    TeamKit away = kit_make_away_variant(&club->kit);
-    draw_kit_figure((UiRect){prev.x + 84.0f, prev.y + 412.0f, prev.w - 168.0f, 168.0f}, &away);
+    draw_kit_picker(state, club, pointer);
 }
 
 static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* club, const PointerState* pointer)

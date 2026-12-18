@@ -48,6 +48,7 @@ typedef struct _TeamData {
     char* id;
     char* name;
     TeamKit kit;
+    TeamKit alternate_kit;
     int is_custom;
     int num_players;
     PlayerData* players;

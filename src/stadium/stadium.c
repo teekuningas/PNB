@@ -198,23 +198,16 @@ StadiumScoreboardData stadium_scoreboard_for_matchup(
     const TeamData* teams, int num_teams, int team0_idx, int team1_idx, int runs0, int runs1, Language lang
 )
 {
-    TeamKit k0 = (teams != NULL && team0_idx >= 0 && team0_idx < num_teams)
-                     ? teams[team0_idx].kit
-                     : kit_default_for_index((team0_idx >= 0) ? team0_idx : 0);
-    TeamKit k1 = (teams != NULL && team1_idx >= 0 && team1_idx < num_teams)
-                     ? teams[team1_idx].kit
-                     : kit_default_for_index((team1_idx >= 0) ? team1_idx : 1);
-    if (kit_colors_clash(&k0, &k1)) {
-        k1 = kit_make_away_variant(&k1);
-    }
+    TeamKit kits[2];
+    kit_resolve_matchup(teams, num_teams, team0_idx, team1_idx, kits);
     StadiumScoreboardData out;
     out.runs[0] = runs0;
     out.runs[1] = runs1;
     out.lang = lang;
-    out.team_primary[0] = k0.jersey;
-    out.team_accent[0] = (k0.pattern != KIT_PATTERN_SOLID) ? k0.jersey_stripe : k0.sleeves;
-    out.team_primary[1] = k1.jersey;
-    out.team_accent[1] = (k1.pattern != KIT_PATTERN_SOLID) ? k1.jersey_stripe : k1.sleeves;
+    for (int i = 0; i < 2; i++) {
+        out.team_primary[i] = kits[i].jersey;
+        out.team_accent[i] = (kits[i].pattern != KIT_PATTERN_SOLID) ? kits[i].jersey_stripe : kits[i].sleeves;
+    }
     return out;
 }
 

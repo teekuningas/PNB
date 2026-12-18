@@ -174,7 +174,9 @@ typedef struct {
     int selected_club;
     int active_tab; // 0 = Club & Kit, 1 = Roster (12)
     int focus; // index into the editor's focus table (club list, buttons, tabs, the active tab's controls)
+    int active_kit; // 0 = home, 1 = away
     int kit_part; // 0=jersey, 1=stripe, 2=sleeves, 3=pants, 4=panel, 5=helmet
+    unsigned int colors_seed;
     int selected_player; // 0..11 on Roster tab
     int editing_target; // 0=none, 1=club name, 2=player name
     char edit_buf[32];

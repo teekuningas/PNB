@@ -456,23 +456,20 @@ int test_kit_atlas_parsing_clash_and_uv_islands(void)
     ASSERT_EQ(KIT_PATTERN_WIDE_STRIPE, (int)kit_parse_pattern("wide_stripe"), "parses wide_stripe");
     ASSERT_EQ(KIT_PATTERN_SOLID, (int)kit_parse_pattern("unknown"), "unknown falls back to solid");
 
-    // 2. Clash detection & away variant synthesis
-    TeamKit home_dark = kit_default_for_index(1); // Huti (blue)
-    TeamKit home_light = kit_default_for_index(3); // Jypi (white)
-    TeamKit home_red1 = kit_default_for_index(4); // Murheilijat (red)
-    TeamKit home_red2 = kit_default_for_index(5); // Kallo (red)
+    // 2. Resolve a clash from authored kits only.
+    TeamData clubs[2] = {
+        {.kit = {.jersey = {190, 25, 30}}, .alternate_kit = {.jersey = {248, 248, 248}}},
+        {.kit = {.jersey = {200, 30, 30}}, .alternate_kit = {.jersey = {210, 35, 40}}},
+    };
+    TeamKit match_kits[2];
+    kit_resolve_matchup(clubs, 2, 0, 1, match_kits);
+    ASSERT_EQ(248, match_kits[0].jersey.r, "the host changes when both visitor kits clash with its home kit");
+    ASSERT_EQ(200, match_kits[1].jersey.r, "the visitor keeps its home kit if it now contrasts");
 
-    ASSERT_EQ(1, kit_colors_clash(&home_dark, &home_dark), "identical kits clash");
-    ASSERT_EQ(1, kit_colors_clash(&home_red1, &home_red2), "two red jerseys clash");
-    ASSERT_EQ(0, kit_colors_clash(&home_dark, &home_light), "blue vs white does not clash");
-
-    TeamKit away_from_dark = kit_make_away_variant(&home_dark);
-    ASSERT_EQ(0, kit_colors_clash(&home_dark, &away_from_dark), "away variant of dark home never clashes with home");
-    ASSERT(away_from_dark.jersey.r > 200 && away_from_dark.jersey.g > 200, "dark home gets bright away jersey");
-
-    TeamKit away_from_light = kit_make_away_variant(&home_light);
-    ASSERT_EQ(0, kit_colors_clash(&home_light, &away_from_light), "away variant of light home never clashes with home");
-    ASSERT(away_from_light.jersey.r < 120, "light home gets dark away jersey");
+    clubs[0].alternate_kit.jersey = (KitColor){220, 40, 45};
+    kit_resolve_matchup(clubs, 2, 0, 1, match_kits);
+    ASSERT_EQ(220, match_kits[0].jersey.r, "all-red custom clubs use the best available contrast");
+    ASSERT_EQ(200, match_kits[1].jersey.r, "an unresolvable clash does not invent a third kit");
 
     // 3. UV island synthesis across all 10 disjoint boxes + joker harlequin pattern
     const int atlas_sz = KIT_ATLAS_DEFAULT_SIZE;

@@ -74,35 +74,24 @@ int clean_player_data(TeamCatalog* cat)
     return 0;
 }
 
-static TeamKit parse_team_kit(const XmlNode* team_node, int fallback_index)
+static int parse_kit(const XmlNode* node, TeamKit* kit)
 {
-    TeamKit kit = kit_default_for_index(fallback_index);
-    const XmlNode* kit_node = xml_find_child(team_node, "kit");
-    if (kit_node == NULL) {
-        return kit;
-    }
+    if (!node || !kit_parse_hex_color(xml_attr(node, "jersey"), &kit->jersey) ||
+        !kit_parse_hex_color(xml_attr(node, "stripe"), &kit->jersey_stripe) ||
+        !kit_parse_hex_color(xml_attr(node, "sleeves"), &kit->sleeves) ||
+        !kit_parse_hex_color(xml_attr(node, "pants"), &kit->pants) ||
+        !kit_parse_hex_color(xml_attr(node, "pants_panel"), &kit->pants_panel) ||
+        !kit_parse_hex_color(xml_attr(node, "helmet"), &kit->helmet) ||
+        !kit_parse_hex_color(xml_attr(node, "collar"), &kit->collar))
+        return -1;
 
-    KitColor col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "jersey"), &col)) kit.jersey = col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "stripe"), &col)) kit.jersey_stripe = col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "sleeves"), &col)) kit.sleeves = col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "pants"), &col)) kit.pants = col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "pants_panel"), &col)) kit.pants_panel = col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "helmet"), &col)) kit.helmet = col;
-    if (kit_parse_hex_color(xml_attr(kit_node, "collar"), &col)) kit.collar = col;
-
-    const char* pat = xml_attr(kit_node, "pattern");
-    if (pat != NULL) {
-        kit.pattern = kit_parse_pattern(pat);
-    }
-    const char* pp = xml_attr(kit_node, "pants_pinstripe");
-    if (pp != NULL) {
-        kit.pants_pinstripe = (strcmp(pp, "1") == 0 || strcmp(pp, "true") == 0) ? 1 : 0;
-    }
-    return kit;
+    kit->pattern = kit_parse_pattern(xml_attr(node, "pattern"));
+    const char* pins = xml_attr(node, "pants_pinstripe");
+    kit->pants_pinstripe = pins && (strcmp(pins, "1") == 0 || strcmp(pins, "true") == 0);
+    return 0;
 }
 
-int team_data_parse_xml_node(const XmlNode* team_node, int fallback_index, int is_custom, TeamData* out_team)
+int team_data_parse_xml_node(const XmlNode* team_node, int is_custom, TeamData* out_team)
 {
     if (!team_node || !out_team) return -1;
     memset(out_team, 0, sizeof(*out_team));
@@ -118,9 +107,13 @@ int team_data_parse_xml_node(const XmlNode* team_node, int fallback_index, int i
         return -1;
     }
 
+    if (parse_kit(xml_find_child(team_node, "kit"), &out_team->kit) != 0 ||
+        parse_kit(xml_find_child(team_node, "alternate_kit"), &out_team->alternate_kit) != 0) {
+        fprintf(stderr, "Club '%s' needs valid colors in <kit> and <alternate_kit>.\n", team_id);
+        return -1;
+    }
     out_team->id = dup_string(team_id);
     out_team->name = dup_string(team_name);
-    out_team->kit = parse_team_kit(team_node, fallback_index);
     out_team->is_custom = is_custom;
     out_team->players = (PlayerData*)calloc((size_t)num_players, sizeof(PlayerData));
     if (out_team->id == NULL || out_team->name == NULL || out_team->players == NULL) {
@@ -202,7 +195,7 @@ static int load_teams_from_xml(const char* filename, int is_custom, TeamData** o
     int loaded = 0;
     for (const XmlNode* team_node = xml_find_child(root, "team"); team_node != NULL;
          team_node = xml_next_sibling(team_node, "team")) {
-        if (team_data_parse_xml_node(team_node, loaded, is_custom, &teams[loaded]) != 0) {
+        if (team_data_parse_xml_node(team_node, is_custom, &teams[loaded]) != 0) {
             printf("Failed to read team data in %s\n", filename);
             free_team_array(teams, loaded);
             xml_free(root);
@@ -274,7 +267,7 @@ static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* co
 {
     if (strcmp(root->tag, "team") == 0) {
         TeamData parsed;
-        if (team_data_parse_xml_node(root, *count, 1, &parsed) == 0) {
+        if (team_data_parse_xml_node(root, 1, &parsed) == 0) {
             catalog_upsert(catalog, count, &parsed);
         }
         return;
@@ -292,7 +285,7 @@ static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* co
     for (const XmlNode* team_node = xml_find_child(root, "team"); team_node != NULL;
          team_node = xml_next_sibling(team_node, "team")) {
         TeamData parsed;
-        if (team_data_parse_xml_node(team_node, *count, 1, &parsed) == 0) {
+        if (team_data_parse_xml_node(team_node, 1, &parsed) == 0) {
             catalog_upsert(catalog, count, &parsed);
         }
     }
@@ -395,6 +388,7 @@ int team_data_clone(const TeamData* src, TeamData* dst)
     dst->id = dup_string(src->id ? src->id : "t0");
     dst->name = dup_string(src->name ? src->name : "Club");
     dst->kit = src->kit;
+    dst->alternate_kit = src->alternate_kit;
     dst->is_custom = src->is_custom;
     dst->players = (PlayerData*)calloc((size_t)src->num_players, sizeof(PlayerData));
     if (!dst->id || !dst->name || !dst->players) {
@@ -415,21 +409,33 @@ int team_data_clone(const TeamData* src, TeamData* dst)
     return 0;
 }
 
+static void write_kit(FILE* fp, const char* tag, const TeamKit* kit, int indent_spaces)
+{
+    char c_jersey[8], c_stripe[8], c_sleeves[8], c_pants[8], c_panel[8], c_helmet[8], c_collar[8];
+    kit_format_hex_color(kit->jersey, c_jersey);
+    kit_format_hex_color(kit->jersey_stripe, c_stripe);
+    kit_format_hex_color(kit->sleeves, c_sleeves);
+    kit_format_hex_color(kit->pants, c_pants);
+    kit_format_hex_color(kit->pants_panel, c_panel);
+    kit_format_hex_color(kit->helmet, c_helmet);
+    kit_format_hex_color(kit->collar, c_collar);
+
+    write_indent(fp, indent_spaces);
+    fprintf(
+        fp,
+        "<%s jersey=\"%s\" stripe=\"%s\" sleeves=\"%s\" pants=\"%s\" pants_panel=\"%s\" helmet=\"%s\" "
+        "collar=\"%s\" pattern=\"%s\"%s />\n",
+        tag, c_jersey, c_stripe, c_sleeves, c_pants, c_panel, c_helmet, c_collar, kit_pattern_name(kit->pattern),
+        kit->pants_pinstripe ? " pants_pinstripe=\"1\"" : ""
+    );
+}
+
 int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces)
 {
     if (!fp || !team || !team->id || !team->name || !team->players ||
         team->num_players < PLAYERS_IN_TEAM + JOKER_COUNT) {
         return -1;
     }
-
-    char c_jersey[8], c_stripe[8], c_sleeves[8], c_pants[8], c_panel[8], c_helmet[8], c_collar[8];
-    kit_format_hex_color(team->kit.jersey, c_jersey);
-    kit_format_hex_color(team->kit.jersey_stripe, c_stripe);
-    kit_format_hex_color(team->kit.sleeves, c_sleeves);
-    kit_format_hex_color(team->kit.pants, c_pants);
-    kit_format_hex_color(team->kit.pants_panel, c_panel);
-    kit_format_hex_color(team->kit.helmet, c_helmet);
-    kit_format_hex_color(team->kit.collar, c_collar);
 
     write_indent(fp, indent_spaces);
     fputs("<team id=\"", fp);
@@ -441,14 +447,8 @@ int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces)
     xml_write_escaped(fp, team->name);
     fputs("</team_name>\n", fp);
 
-    write_indent(fp, indent_spaces + 2);
-    fprintf(
-        fp,
-        "<kit jersey=\"%s\" stripe=\"%s\" sleeves=\"%s\" pants=\"%s\" pants_panel=\"%s\" helmet=\"%s\" "
-        "collar=\"%s\" pattern=\"%s\"%s />\n",
-        c_jersey, c_stripe, c_sleeves, c_pants, c_panel, c_helmet, c_collar, kit_pattern_name(team->kit.pattern),
-        team->kit.pants_pinstripe ? " pants_pinstripe=\"1\"" : ""
-    );
+    write_kit(fp, "kit", &team->kit, indent_spaces + 2);
+    write_kit(fp, "alternate_kit", &team->alternate_kit, indent_spaces + 2);
 
     write_indent(fp, indent_spaces + 2);
     fputs("<players>\n", fp);
@@ -549,7 +549,6 @@ int team_catalog_add_clone(TeamCatalog* cat, int source_index)
     cloned.id = id_copy;
     cloned.name = name_copy;
     cloned.is_custom = 1;
-    cloned.kit = kit_default_for_index(cat->count);
 
     int new_count = cat->count + 1;
     TeamData* grown = (TeamData*)calloc((size_t)new_count, sizeof(TeamData));

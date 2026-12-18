@@ -5,7 +5,7 @@
 #include "team_data.h"
 #include "tiny_xml.h"
 
-// Load and validate 1..MAX_LOADED_TEAMS clubs (with optional <kit> colors) from a single XML file.
+// Load and validate 1..MAX_LOADED_TEAMS clubs with two kits from a single XML file.
 int fill_player_data(TeamCatalog* cat, const char* filename);
 
 // Load shipped `base_filename`, then apply user overrides/additions from `user_teams_dir` (if present):
@@ -20,7 +20,7 @@ int clean_player_data(TeamCatalog* cat);
 // Single-club lifetime & XML serialization helpers (shared by Clubs Editor and Season snapshots).
 void team_data_free_single(TeamData* team);
 int team_data_clone(const TeamData* src, TeamData* dst);
-int team_data_parse_xml_node(const XmlNode* team_node, int fallback_index, int is_custom, TeamData* out_team);
+int team_data_parse_xml_node(const XmlNode* team_node, int is_custom, TeamData* out_team);
 int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces);
 int save_teams_to_xml(const TeamData* teams, int num_teams, const char* filename);
 
