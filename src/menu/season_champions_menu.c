@@ -29,9 +29,8 @@ void enter_season_champions(SeasonChampionsState* state)
 {
     memset(state, 0, sizeof(*state));
     char path[PATH_MAX];
-    if (platform_get_hall_of_fame_path(path, sizeof(path)) == 0) {
-        (void)hall_of_fame_load(&state->hall, path);
-    }
+    state->load_failed =
+        platform_get_hall_of_fame_path(path, sizeof(path)) != 0 || hall_of_fame_load(&state->hall, path) != 0;
 }
 
 ScreenResult
@@ -77,8 +76,11 @@ void draw_season_champions(const SeasonChampionsState* state, const PointerState
     draw_text_2d(i18n_get(STR_SEASON_CHAMPIONS), VIRTUAL_WIDTH * 0.5f, 60.0f, 68.0f, TEXT_ALIGN_CENTER);
 
     const UiRect vp = champions_viewport();
-    if (state->hall.count <= 0) {
-        draw_text_block_2d(i18n_get(STR_HALL_EMPTY), vp.x + 200.0f, vp.y + 120.0f, vp.w - 400.0f, 34.0f, 50.0f);
+    if (state->load_failed || state->hall.count <= 0) {
+        draw_text_block_2d(
+            i18n_get(state->load_failed ? STR_HALL_LOAD_FAILED : STR_HALL_EMPTY), vp.x + 200.0f, vp.y + 120.0f,
+            vp.w - 400.0f, 34.0f, 50.0f
+        );
         return;
     }
 

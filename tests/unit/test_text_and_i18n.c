@@ -456,9 +456,12 @@ int test_ui_layout_bounds_finnish_and_english(void)
             font_atlas_measure_width(&atlas, widest_team, (unsigned int)strlen(widest_team), 24.0f);
         ASSERT(widest_team_bracket_w <= bracket_slot_name_max, "widest team name fits inside playoff series card");
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_SLOT_REG_FMT), widest_team, 12, 22);
-        float slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 26.0f);
-        ASSERT(slot_detail_w < 1040.0f, "season save slot detail fits inside save slot card");
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_SLOT_REG_FMT), 12, 22);
+        float slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f);
+        ASSERT(slot_detail_w <= 998.0f, "regular season detail fits inside the save slot card");
+        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_SLOT_DONE_FMT), widest_team);
+        slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f);
+        ASSERT(slot_detail_w <= 998.0f, "the widest champion name fits inside the save slot card");
 
         // 5. Homerun contest role column clears right-hand selection arrow at 0.87 * VIRTUAL_WIDTH
         snprintf(buf, sizeof(buf), "5. %s", i18n_get_for(L, STR_ROLE_RUNNER));

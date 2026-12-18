@@ -765,6 +765,7 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     SeasonMatchLaunch out;
     update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_CHAMPIONS, (int)sm.screen, "Mestarit opens the Hall of Fame");
+    ASSERT_EQ(0, sm.champions.load_failed, "a readable Hall is not an error");
     ASSERT_EQ(1, sm.champions.hall.count, "with the season's champions in it, once");
     ASSERT(
         strcmp(sm.champions.hall.entries[0].club_name, season->clubs[season->gold_club].name) == 0,
@@ -788,6 +789,11 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     open_season_ceremony(&sm, season);
     HallOfFame after;
     ASSERT_EQ(-1, hall_of_fame_load(&after, hall_path), "the unreadable Hall is still there, untouched");
+    init_season_menu(&sm, none_under_way);
+    sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
+    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_CHAMPIONS, (int)sm.screen, "an unreadable Hall still opens its page");
+    ASSERT_EQ(1, sm.champions.load_failed, "an unreadable Hall displays an error, not the empty state");
     broken = fopen(hall_path, "w");
     ASSERT_NOT_NULL(broken, "a Hall from a newer release can be placed here");
     const char* future = "<hall_of_fame version=\"2\" />\n";
@@ -802,6 +808,11 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     ASSERT(preserved, "a newer Hall is never overwritten by the ceremony");
 
     remove(hall_path);
+    init_season_menu(&sm, none_under_way);
+    sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
+    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(0, sm.champions.load_failed, "a missing Hall is not an error");
+    ASSERT_EQ(0, sm.champions.hall.count, "a missing Hall displays the empty state");
     season_destroy(season);
     if (prev_home) setenv("HOME", prev_home, 1);
     restore_synth_catalog(ctx->state, orig_td, orig_nt);

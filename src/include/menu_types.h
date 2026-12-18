@@ -287,6 +287,7 @@ typedef struct {
 typedef struct {
     HallOfFame hall;
     UiScrollState scroll; // Up and Down scroll it; it has no other control
+    int load_failed;
 } SeasonChampionsState;
 
 // The Season area: one page at a time, each with its own state.
