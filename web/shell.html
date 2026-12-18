@@ -169,6 +169,10 @@
             stage.addEventListener("contextmenu", function (e) {
                 if (!e.target.closest("a")) e.preventDefault();
             });
+            // Cancel native long-press handling only where PNB owns the entire pointer gesture.
+            stage.addEventListener("touchstart", function (e) {
+                if (e.target.closest("#canvas, .vp-dpad, [data-vp-action]")) e.preventDefault();
+            }, { passive: false });
 
             // Mirrors src/include/key_states.h
             var KEY_MAP = {

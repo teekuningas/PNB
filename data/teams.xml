@@ -145,7 +145,7 @@
 	<team id="t3">
 		<team_name>Hymy</team_name>
 		<kit jersey="#5b008f" stripe="#ea6900" sleeves="#ea6900" pants="#5b008f" pants_panel="#ea6900" helmet="#5b008f" collar="#ea6900" pattern="solid" />
-		<alternate_kit jersey="#f8f8f8" stripe="#5b008f" sleeves="#ea6900" pants="#5b008f" pants_panel="#ea6900" helmet="#5b008f" collar="#5b008f" pattern="pinstripe" />
+		<alternate_kit jersey="#ea6900" stripe="#5b008f" sleeves="#5b008f" pants="#5b008f" pants_panel="#ea6900" helmet="#5b008f" collar="#5b008f" pattern="pinstripe" />
 		<players>
 			<player id="p301">
 				<name>Vuorinen</name>
@@ -278,8 +278,8 @@
 	</team>
 	<team id="t5">
 		<team_name>Murheilijat</team_name>
-		<kit jersey="#c11a1a" stripe="#f8f8f8" sleeves="#c11a1a" pants="#f8f8f8" pants_panel="#c11a1a" helmet="#f8f8f8" collar="#f8f8f8" pattern="solid" />
-		<alternate_kit jersey="#f8f8f8" stripe="#c11a1a" sleeves="#c11a1a" pants="#f8f8f8" pants_panel="#c11a1a" helmet="#f8f8f8" collar="#c11a1a" pattern="solid" />
+		<kit jersey="#c11a1a" stripe="#1a1a1e" sleeves="#1a1a1e" pants="#1a1a1e" pants_panel="#c11a1a" helmet="#1a1a1e" collar="#f8f8f8" pattern="solid" />
+		<alternate_kit jersey="#f8f8f8" stripe="#c11a1a" sleeves="#c11a1a" pants="#1a1a1e" pants_panel="#c11a1a" helmet="#f8f8f8" collar="#c11a1a" pattern="solid" />
 		<players>
 			<player id="p501">
 				<name>Kettunen</name>
@@ -345,8 +345,8 @@
 	</team>
 	<team id="t6">
 		<team_name>Kallo</team_name>
-		<kit jersey="#b81818" stripe="#e8b824" sleeves="#18181a" pants="#161618" pants_panel="#e8b824" helmet="#18181a" collar="#e8b824" pattern="pinstripe" />
-		<alternate_kit jersey="#f8f8f8" stripe="#b81818" sleeves="#18181a" pants="#161618" pants_panel="#b81818" helmet="#18181a" collar="#e8b824" pattern="pinstripe" />
+		<kit jersey="#d41c2c" stripe="#b81818" sleeves="#18181a" pants="#161618" pants_panel="#b81818" helmet="#18181a" collar="#f8f8f8" pattern="pinstripe" />
+		<alternate_kit jersey="#182436" stripe="#29384e" sleeves="#18181a" pants="#161618" pants_panel="#182436" helmet="#18181a" collar="#f8f8f8" pattern="pinstripe" />
 		<players>
 			<player id="p601">
 				<name>Purmonen</name>
@@ -413,7 +413,7 @@
 	<team id="t7">
 		<team_name>Särmä</team_name>
 		<kit jersey="#eacc28" stripe="#1a1a1e" sleeves="#1a1a1e" pants="#1a1a1e" pants_panel="#eacc28" helmet="#1a1a1e" collar="#1a1a1e" pattern="pinstripe" />
-		<alternate_kit jersey="#1a1a1e" stripe="#eacc28" sleeves="#1a1a1e" pants="#1a1a1e" pants_panel="#eacc28" helmet="#1a1a1e" collar="#eacc28" pattern="pinstripe" />
+		<alternate_kit jersey="#f8f8f8" stripe="#1a1a1e" sleeves="#1a1a1e" pants="#1a1a1e" pants_panel="#eacc28" helmet="#1a1a1e" collar="#1a1a1e" pattern="pinstripe" />
 		<players>
 			<player id="p701">
 				<name>Ketonen</name>
@@ -747,8 +747,8 @@
 	</team>
 	<team id="t12">
 		<team_name>Loimi</team_name>
-		<kit jersey="#15783c" stripe="#f2c828" sleeves="#f8f8f8" pants="#15783c" pants_panel="#f2c828" helmet="#15783c" collar="#f2c828" pattern="pinstripe" />
-		<alternate_kit jersey="#f8f8f8" stripe="#15783c" sleeves="#15783c" pants="#15783c" pants_panel="#f2c828" helmet="#15783c" collar="#15783c" pattern="solid" />
+		<kit jersey="#f8f8f8" stripe="#15783c" sleeves="#f8f8f8" pants="#15783c" pants_panel="#15783c" helmet="#f8f8f8" collar="#15783c" pattern="solid" />
+		<alternate_kit jersey="#15783c" stripe="#f2c828" sleeves="#f8f8f8" pants="#15783c" pants_panel="#f2c828" helmet="#15783c" collar="#f2c828" pattern="pinstripe" />
 		<players>
 			<player id="p1201">
 				<name>Heinonen</name>

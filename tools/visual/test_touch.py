@@ -79,9 +79,23 @@ def check_pad(page, cdp):
     page.evaluate("pnbOnUiState(8, 1)")  # Chasing allows diagonals.
     dpad = center(page, ".vp-dpad", 1)
     held_up = {**dpad, "y": dpad["y"] - page.locator(".vp-dpad").bounding_box()["height"] / 3}
+    page.evaluate("""() => {
+        window.heldTouch = null;
+        window.addEventListener('touchstart', e => {
+            window.heldTouch = {trusted: e.isTrusted, canceled: e.defaultPrevented};
+        }, {passive: true, once: true});
+    }""")
     touch(cdp, "touchStart", held_up)
     page.wait_for_timeout(1100)
+    assert page.evaluate("window.heldTouch") == {"trusted": True, "canceled": True}
     expect_edges(page, [6, 1])
+    for selector, canceled in (
+        ("#canvas", True), ("[data-vp-action='ACTION']", True), ("#game-stage a", False),
+        ("#game-stage button[aria-label='Fullscreen']", False), ("#loading-overlay a", False),
+    ):
+        assert page.locator(selector).evaluate("""el =>
+            !el.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, cancelable: true}))
+        """) == canceled, selector
     # Browser and emulator long presses do not all synthesize this event in automation.
     for selector, canceled in ((".vp-dpad", True), ("#canvas", True), ("#game-stage a", False)):
         assert page.locator(selector).evaluate("""el =>
