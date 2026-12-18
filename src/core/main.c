@@ -25,6 +25,7 @@
 static AppContext app_context;
 static PointerInputBuffer glfw_pointer_buf;
 static RawInputState glfw_raw_buf;
+static unsigned char glfw_captured_keys[GLFW_KEY_LAST + 1];
 
 static int physical_key_to_glfw(PhysicalKey key)
 {
@@ -100,9 +101,10 @@ static void sample_glfw_key(GLFWwindow* window, PhysicalKey key, unsigned char p
 {
     if (key <= PHYS_KEY_NONE || key >= PHYS_KEY_COUNT) return;
     int glfw_key = physical_key_to_glfw(key);
-    if (glfw_key != GLFW_KEY_UNKNOWN && glfwGetKey(window, glfw_key) == GLFW_PRESS) {
+    if (glfw_key != GLFW_KEY_UNKNOWN && !glfw_captured_keys[glfw_key] && glfwGetKey(window, glfw_key) == GLFW_PRESS) {
         phys_down[key] = 1;
-    } else if (key == PHYS_KEY_ENTER && glfwGetKey(window, GLFW_KEY_KP_ENTER) == GLFW_PRESS) {
+    } else if (key == PHYS_KEY_ENTER && !glfw_captured_keys[GLFW_KEY_KP_ENTER] &&
+               glfwGetKey(window, GLFW_KEY_KP_ENTER) == GLFW_PRESS) {
         phys_down[key] = 1;
     }
 }
@@ -188,6 +190,11 @@ static void on_glfw_key(GLFWwindow* window, int key, int scancode, int action, i
     (void)window;
     (void)scancode;
     (void)mods;
+    if (key >= 0 && key <= GLFW_KEY_LAST) {
+        // A key captured by a modal stays out of menu input until it is released.
+        if (action == GLFW_RELEASE) glfw_captured_keys[key] = 0;
+        if (action == GLFW_PRESS) glfw_captured_keys[key] = app_is_capturing_raw_input(&app_context);
+    }
     if (action == GLFW_PRESS || action == GLFW_REPEAT) {
         PhysicalKey pk = glfw_to_physical_key(key);
         if (action == GLFW_PRESS) {

@@ -85,7 +85,7 @@ typedef struct {
 } SideSelectState;
 
 typedef struct {
-    char name[32];
+    char name[ROSTER_NAME_UTF8_BYTES];
     int speed;
     int power;
 } BattingOrderPlayer;
@@ -179,7 +179,8 @@ typedef struct {
     unsigned int colors_seed;
     int selected_player; // 0..11 on Roster tab
     int editing_target; // 0=none, 1=club name, 2=player name
-    char edit_buf[32];
+    int edit_changed;
+    char edit_buf[ROSTER_NAME_UTF8_BYTES];
     UiKeyboard keyboard;
     int confirm_delete;
     int confirm_reset;
@@ -187,7 +188,6 @@ typedef struct {
     int resetting;
     int saved_flash;
     UiScrollState club_scroll;
-    HallOfFame hall; // as read when the screen opened: each club's titles, its stars
 } ClubsMenuState;
 
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.

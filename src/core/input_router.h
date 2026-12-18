@@ -77,9 +77,6 @@ void input_router_step(
 // based on `pad_cardinal[0..HUMAN_PAD_COUNT-1]` and the current routing state.
 int input_router_gamepad_cardinal(const InputRouter* router, int gp_slot, const int pad_cardinal[HUMAN_PAD_COUNT]);
 
-// The kind of device a source is: a keyboard half, a gamepad, or the touch screen's pad.
-InputDeviceKind input_source_device_kind(InputSource src);
-
 // True if `src` is a valid source enum value in [0, INPUT_SRC_COUNT).
 int input_source_is_valid(InputSource src);
 

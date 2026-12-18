@@ -419,11 +419,8 @@ static ScreenResult update_screen(
         return update_season_menu(
             &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, launch, rng_seed
         );
-    case MENU_STAGE_CLUBS: {
-        const InputDeviceKind device =
-            (inputRouter != NULL) ? input_source_device_kind(inputRouter->last_active_source) : INPUT_DEVICE_KEYBOARD;
-        return update_clubs_menu(&menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, rawInput, device);
-    }
+    case MENU_STAGE_CLUBS:
+        return update_clubs_menu(&menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, rawInput);
     case MENU_STAGE_CONTROLS:
         return update_controls_menu(&menuData->controls_menu, keyStates, pointer, rawInput);
     case MENU_STAGE_HELP:

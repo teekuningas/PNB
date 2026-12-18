@@ -1,6 +1,7 @@
 #ifndef TEXT_LAYOUT_H
 #define TEXT_LAYOUT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Pure, GL-free font metrics, UTF-8 decoding, quad emission, and word wrapping.
@@ -52,6 +53,9 @@ uint32_t utf8_next_codepoint(const char* str, unsigned int len, unsigned int* by
 // Returns 1 if the entire NUL-terminated string is valid UTF-8, 0 otherwise.
 int utf8_is_valid(const char* str);
 
+// Copy complete UTF-8 codepoints up to both the character limit and the destination capacity.
+void utf8_copy_prefix(char* dst, size_t capacity, const char* src, size_t max_codepoints);
+
 // Load a TrueType font from ttf_path and bake its glyph atlas.
 // If out_rgba is non-NULL, allocates a width*height*4 RGBA8 buffer (white RGB, alpha coverage)
 // that the caller must free() after uploading to the GPU. Pass NULL for headless metrics-only use.
@@ -63,6 +67,10 @@ int font_atlas_has_codepoint(const FontAtlas* atlas, uint32_t codepoint);
 
 // Measure the horizontal advance width (in virtual pixels) of str[0..len) at font height size.
 float font_atlas_measure_width(const FontAtlas* atlas, const char* str, unsigned int len, float size);
+
+// Number of whole UTF-8 bytes that fit at this size and width.
+unsigned int
+font_atlas_prefix_bytes(const FontAtlas* atlas, const char* str, unsigned int len, float max_width, float size);
 
 // Return desired_size if str fits within max_width, otherwise scale down proportionally (clamped
 // to min_size) so the string fits inside max_width.

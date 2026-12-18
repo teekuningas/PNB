@@ -9,7 +9,7 @@ int input_source_is_valid(InputSource src)
     return (src >= INPUT_SRC_KEYBOARD_1 && src < INPUT_SRC_COUNT) ? 1 : 0;
 }
 
-InputDeviceKind input_source_device_kind(InputSource src)
+static InputDeviceKind input_source_device_kind(InputSource src)
 {
     if (src == INPUT_SRC_TOUCH) return INPUT_DEVICE_TOUCH;
     if (src >= INPUT_SRC_GAMEPAD_0 && src <= INPUT_SRC_GAMEPAD_3) return INPUT_DEVICE_GAMEPAD;

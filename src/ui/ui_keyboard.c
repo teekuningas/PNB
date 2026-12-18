@@ -7,10 +7,11 @@
 enum {
     KEY_ROW_LETTERS = 11, // the first two rows; the third has nine
     KEY_BACKSPACE = 31,
-    KEY_SHIFT = 32,
-    KEY_SPACE = 33,
-    KEY_CANCEL = 34,
-    KEY_OK = 35,
+    KEY_SHIFT,
+    KEY_SPACE,
+    KEY_PERIOD,
+    KEY_CANCEL,
+    KEY_OK,
 };
 
 static const char* const LOWER[KEY_BACKSPACE] = {
@@ -66,7 +67,9 @@ UiRect ui_keyboard_key_rect(int key)
     case KEY_SHIFT:
         return (UiRect){KEYS_X, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
     case KEY_SPACE:
-        return (UiRect){KEYS_X + 2.0f * step, row3_y, 5.0f * KEY_W + 4.0f * KEY_GAP, KEY_H};
+        return (UiRect){KEYS_X + 2.0f * step, row3_y, 4.0f * KEY_W + 3.0f * KEY_GAP, KEY_H};
+    case KEY_PERIOD:
+        return (UiRect){KEYS_X + 6.0f * step, row3_y, KEY_W, KEY_H};
     case KEY_CANCEL:
         return (UiRect){KEYS_X + 7.0f * step, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
     case KEY_OK:
@@ -88,6 +91,8 @@ const char* ui_keyboard_key_label(const UiKeyboard* kb, int key)
         return "Aa";
     case KEY_SPACE:
         return i18n_get(STR_KEYBOARD_SPACE);
+    case KEY_PERIOD:
+        return ".";
     case KEY_CANCEL:
         return i18n_get(STR_KEYBOARD_CANCEL);
     case KEY_OK:
@@ -116,16 +121,9 @@ void ui_keyboard_follow_text(UiKeyboard* kb, const char* text)
     kb->shift = (len == 0u || text[len - 1u] == ' ' || text[len - 1u] == '-') ? 1 : 0;
 }
 
-int ui_keyboard_wanted(const PointerState* pointer, InputDeviceKind pad_device)
-{
-    if (pointer != NULL && pointer->active && pointer->clicked) return 1;
-    return pad_device != INPUT_DEVICE_KEYBOARD;
-}
-
-void ui_keyboard_open(UiKeyboard* kb, int visible, const char* text)
+void ui_keyboard_reset(UiKeyboard* kb, const char* text)
 {
     if (kb == NULL) return;
-    kb->visible = visible ? 1 : 0;
     kb->focus = KEY_OK; // an unchanged name is one press away
     ui_keyboard_follow_text(kb, text);
 }
@@ -137,8 +135,8 @@ void ui_keyboard_press(UiKeyboard* kb, int key, RawInputState* out)
     if (key >= 0 && key < KEY_BACKSPACE) {
         snprintf(out->text_utf8, sizeof(out->text_utf8), "%s", ui_keyboard_key_label(kb, key));
         kb->shift = 0;
-    } else if (key == KEY_SPACE) {
-        snprintf(out->text_utf8, sizeof(out->text_utf8), " ");
+    } else if (key == KEY_SPACE || key == KEY_PERIOD) {
+        raw_input_push_codepoint(out, key == KEY_SPACE ? ' ' : '.');
     } else if (key == KEY_BACKSPACE) {
         out->backspace_pressed = 1;
     } else if (key == KEY_SHIFT) {

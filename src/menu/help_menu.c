@@ -14,8 +14,8 @@
 #include "ui_layout.h"
 
 #define HELP_MAX_WRAP_LINES 64
-#define HELP_BODY_SIZE 60.0f
-#define HELP_LINE_SPACING 72.0f
+#define HELP_BODY_SIZE 56.0f
+#define HELP_LINE_SPACING 68.0f
 #define HELP_SCROLLBAR_WIDTH 24.0f
 
 static UiTabStripSpec help_tab_spec(void)

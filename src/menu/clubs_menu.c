@@ -3,7 +3,6 @@
 #include <string.h>
 #include "display.h"
 #include "fill_player_data.h"
-#include "hall_of_fame.h"
 #include "font.h"
 #include "kit_atlas.h"
 #include "menu_helpers.h"
@@ -13,12 +12,10 @@
 #include <stdio.h>
 #include <time.h>
 #include "i18n.h"
-#include "input_profile.h"
 #include "ui_layout.h"
 
 #define CLUBS_PALETTE_COUNT 18
 #define CLUBS_PALETTE_COLS 6
-#define CLUBS_NAME_MAX_CHARS 18
 
 // Roster tab: each player row offers its name, five speed pips, five power pips, and the two reorder arrows.
 enum {
@@ -288,18 +285,16 @@ static void reset_catalog(ClubsMenuState* state, TeamCatalog* catalog)
 
 static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
 {
-    if (state->editing_target == 0 || !catalog || !catalog->teams || state->selected_club < 0 ||
+    if (state->editing_target == 0 || !state->edit_changed || !catalog || !catalog->teams || state->selected_club < 0 ||
         state->selected_club >= catalog->count) {
         state->editing_target = 0;
         return;
     }
 
     // Trim leading/trailing spaces before committing; ignore empty strings safely.
-    const char* s = state->edit_buf;
-    while (*s == ' ')
-        s++;
-    char clean[32];
-    snprintf(clean, sizeof(clean), "%s", s);
+    char* clean = state->edit_buf;
+    while (*clean == ' ')
+        clean++;
     size_t len = strlen(clean);
     while (len > 0u && clean[len - 1u] == ' ') {
         clean[--len] = '\0';
@@ -322,12 +317,12 @@ static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
     state->editing_target = 0;
 }
 
-// A name field opens with the on-screen keyboard up when whoever opened it has no keys to type with.
-static void begin_text_edit(ClubsMenuState* state, int target, const char* initial, int on_screen_keyboard)
+static void begin_text_edit(ClubsMenuState* state, int target, const char* initial)
 {
     state->editing_target = target;
-    snprintf(state->edit_buf, sizeof(state->edit_buf), "%s", initial ? initial : "");
-    ui_keyboard_open(&state->keyboard, on_screen_keyboard, state->edit_buf);
+    state->edit_changed = 0;
+    utf8_copy_prefix(state->edit_buf, sizeof(state->edit_buf), initial, ROSTER_NAME_MAX_CHARS);
+    ui_keyboard_reset(&state->keyboard, state->edit_buf);
     state->confirm_delete = 0;
     state->confirm_reset = 0;
 }
@@ -347,10 +342,6 @@ void init_clubs_menu(ClubsMenuState* state, int num_teams)
     memset(state, 0, sizeof(*state));
     state->colors_seed = rng_derive((unsigned int)time(NULL));
     if (num_teams <= 0) state->selected_club = 0;
-    char path[PATH_MAX];
-    if (platform_get_hall_of_fame_path(path, sizeof(path)) == 0) {
-        (void)hall_of_fame_load(&state->hall, path);
-    }
 }
 
 int clubs_menu_is_capturing(const ClubsMenuState* state)
@@ -445,9 +436,8 @@ static void randomize_kit_colors(TeamKit* kit, const TeamKit* other, unsigned in
     kit->jersey_stripe = kit->sleeves = kit->pants_panel = kit->collar = trim;
 }
 
-// One editor control acted on — by a click, or by Action 1 on the focused control. `on_screen_keyboard` says a
-// name field it opens is typed on the on-screen keyboard.
-static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, int on_screen_keyboard)
+// One editor control acted on — by a click, or by Action 1 on the focused control.
+static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
 {
     TeamData* club = &catalog->teams[state->selected_club];
     TeamKit* kit = state->active_kit == 0 ? &club->kit : &club->alternate_kit;
@@ -498,7 +488,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
             state->focus = CLUBS_FOCUS_RESET;
         }
     } else if (id == CLUBS_FOCUS_NAME) {
-        begin_text_edit(state, 1, club->name, on_screen_keyboard);
+        begin_text_edit(state, 1, club->name);
     } else if (id >= CLUBS_FOCUS_KIT && id < CLUBS_FOCUS_KIT + 2) {
         state->active_kit = id - CLUBS_FOCUS_KIT;
     } else if (id >= CLUBS_FOCUS_PATTERN && id < CLUBS_FOCUS_PATTERN + 4) {
@@ -531,7 +521,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
         if (row >= pcount) return;
         state->selected_player = row;
         if (col == ROSTER_COL_NAME) {
-            begin_text_edit(state, 2, club->players[row].name, on_screen_keyboard);
+            begin_text_edit(state, 2, club->players[row].name);
             return;
         }
         if (col == ROSTER_COL_UP || col == ROSTER_COL_DOWN) {
@@ -555,46 +545,52 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
     }
 }
 
-// A name field is open. A physical keyboard types straight into it; the on-screen keyboard, while up, turns a
-// tap or a pad's Action 1 on one of its keys into the same keystroke, so both reach one editing path. Enter
-// or Done commits and Escape or Action 2 cancels, so whoever opened the field can always close it; a click
-// or tap outside the field (and outside the keyboard) commits too.
 static void update_text_edit(
     ClubsMenuState* state, TeamCatalog* catalog, const UiNav* nav, const PointerState* pointer, const RawInputState* raw
 )
 {
-    UiKeyboard* kb = &state->keyboard;
-    RawInputState typed;
-    raw_input_clear(&typed);
-    if (raw) typed = *raw;
-    // Typing on a physical keyboard puts the on-screen one away: a keyboard is here after all.
-    if (kb->visible && (typed.text_utf8[0] != '\0' || typed.backspace_pressed)) kb->visible = 0;
-
-    int clicked_away = 0;
-    if (kb->visible) {
-        UiFocusItem keys[UI_KEYBOARD_KEY_COUNT];
-        ui_keyboard_focus_items(keys);
-        const int pressed = ui_focus_chosen(keys, UI_KEYBOARD_KEY_COUNT, pointer, nav, &kb->focus);
-        if (pressed >= 0) {
-            ui_keyboard_press(kb, pressed, &typed);
-        } else if (pointer && pointer->active && pointer->clicked) {
-            clicked_away = !ui_rect_contains(ui_keyboard_rect(), pointer->x, pointer->y);
-        } else {
-            kb->focus = ui_focus_neighbor(keys, UI_KEYBOARD_KEY_COUNT, kb->focus, ui_nav_dir(nav));
-        }
-    } else {
-        clicked_away = (pointer && pointer->active && pointer->released);
-    }
-
-    if (typed.cancel_pressed || nav->back) {
+    if (nav->back || (raw && raw->cancel_pressed)) {
         state->editing_target = 0;
         return;
     }
-    if (typed.confirm_pressed || (!kb->visible && nav->confirm) || clicked_away) {
-        commit_text_edit(state, catalog);
+
+    UiKeyboard* kb = &state->keyboard;
+    UiNav edit_nav = *nav;
+    if (raw) {
+        // Physical letters (including WASD) type. Only physical arrows move between keys.
+        if (raw->text_utf8[0] || raw->backspace_pressed) {
+            state->edit_changed |=
+                raw_input_edit_text(state->edit_buf, sizeof(state->edit_buf), ROSTER_NAME_MAX_CHARS, raw);
+            ui_keyboard_reset(kb, state->edit_buf);
+        }
+        edit_nav.up |= raw->pressed_key == PHYS_KEY_UP;
+        edit_nav.down |= raw->pressed_key == PHYS_KEY_DOWN;
+        edit_nav.left |= raw->pressed_key == PHYS_KEY_LEFT;
+        edit_nav.right |= raw->pressed_key == PHYS_KEY_RIGHT;
+        edit_nav.confirm |= raw->confirm_pressed;
+    }
+
+    UiFocusItem keys[UI_KEYBOARD_KEY_COUNT];
+    ui_keyboard_focus_items(keys);
+    const int pressed = ui_focus_chosen(keys, UI_KEYBOARD_KEY_COUNT, pointer, &edit_nav, &kb->focus);
+    if (pressed < 0) {
+        if (pointer && pointer->active && pointer->clicked &&
+            !ui_rect_contains(ui_keyboard_rect(), pointer->x, pointer->y)) {
+            commit_text_edit(state, catalog);
+        } else {
+            kb->focus = ui_focus_neighbor(keys, UI_KEYBOARD_KEY_COUNT, kb->focus, ui_nav_dir(&edit_nav));
+        }
         return;
     }
-    if (raw_input_edit_text(state->edit_buf, sizeof(state->edit_buf), CLUBS_NAME_MAX_CHARS, &typed)) {
+
+    RawInputState typed;
+    ui_keyboard_press(kb, pressed, &typed);
+    if (typed.cancel_pressed) {
+        state->editing_target = 0;
+    } else if (typed.confirm_pressed) {
+        commit_text_edit(state, catalog);
+    } else if (raw_input_edit_text(state->edit_buf, sizeof(state->edit_buf), ROSTER_NAME_MAX_CHARS, &typed)) {
+        state->edit_changed = 1;
         ui_keyboard_follow_text(kb, state->edit_buf);
     }
 }
@@ -617,7 +613,7 @@ static ScreenResult clubs_back(ClubsMenuState* state)
 
 ScreenResult update_clubs_menu(
     ClubsMenuState* state, TeamCatalog* catalog, const KeyStates* keyStates, const PointerState* pointer,
-    const RawInputState* raw, InputDeviceKind pad_device
+    const RawInputState* raw
 )
 {
     if (!state || !catalog || !keyStates) return SCREEN_BACK;
@@ -670,7 +666,7 @@ ScreenResult update_clubs_menu(
     clubs_focus_items(state, &catalog->teams[state->selected_club], catalog->count, &list_spec, items);
     const int chosen = ui_focus_chosen(items, CLUBS_FOCUS_COUNT, pointer, &nav, &state->focus);
     if (chosen >= 0) {
-        clubs_activate(state, catalog, chosen, ui_keyboard_wanted(pointer, pad_device));
+        clubs_activate(state, catalog, chosen);
         return SCREEN_STAY;
     }
 
@@ -819,33 +815,12 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
     draw_text_2d(i18n_get(STR_CLUBS_NAME_LABEL), w.x + 28.0f, w.y + 24.0f, 26.0f, TEXT_ALIGN_LEFT);
     UiRect name_box = clubs_name_field_rect();
 
-    // A champion club wears its titles beside its name's label: a star for each, and how many.
-    const int titles = hall_of_fame_titles(&state->hall, club->id);
-    if (titles > 0) {
-        const char* label = i18n_get(STR_CLUBS_NAME_LABEL);
-        const float stars_x = w.x + 28.0f + get_text_width_2d(label, (unsigned int)strlen(label), 26.0f) + 24.0f;
-        const float stars_w = ui_draw_title_stars(stars_x, w.y + 38.0f, 11.0f, titles);
-        char titles_text[64];
-        snprintf(titles_text, sizeof(titles_text), i18n_get(STR_CLUBS_TITLES_FMT), titles);
-        draw_text_2d(titles_text, stars_x + stars_w + 10.0f, w.y + 26.0f, 24.0f, TEXT_ALIGN_LEFT);
-    }
-    int editing_club = (state->editing_target == 1);
-    render_draw_rect_2d(
-        name_box.x, name_box.y, name_box.w, name_box.h, editing_club ? 0.99f : 0.96f, editing_club ? 1.0f : 0.99f,
-        editing_club ? 0.92f : 0.90f, 0.96f
+    render_draw_rect_2d(name_box.x, name_box.y, name_box.w, name_box.h, 0.96f, 0.99f, 0.90f, 0.96f);
+    ui_draw_border_2d(name_box, 2.0f, 0.08f, 0.12f, 0.06f, 0.65f);
+    draw_text_2d_fit(
+        club->name ? club->name : "", name_box.x + 16.0f, name_box.y + 12.0f, name_box.w - 32.0f, 34.0f, TEXT_ALIGN_LEFT
     );
-    ui_draw_border_2d(
-        name_box, editing_club ? 3.0f : 2.0f, editing_club ? 0.12f : 0.08f, editing_club ? 0.34f : 0.12f, 0.06f,
-        editing_club ? 0.95f : 0.65f
-    );
-    char name_disp[40];
-    if (editing_club) {
-        snprintf(name_disp, sizeof(name_disp), "%s_", state->edit_buf);
-    } else {
-        snprintf(name_disp, sizeof(name_disp), "%s", club->name ? club->name : "");
-    }
-    draw_text_2d_fit(name_disp, name_box.x + 16.0f, name_box.y + 12.0f, name_box.w - 32.0f, 34.0f, TEXT_ALIGN_LEFT);
-    if (!editing_club && state->focus == CLUBS_FOCUS_NAME) {
+    if (state->focus == CLUBS_FOCUS_NAME) {
         ui_draw_focus_ring(name_box);
     }
 
@@ -952,23 +927,11 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
 
         // Editable surname box
         UiRect nb = clubs_roster_name_rect(i);
-        int editing = (state->editing_target == 2 && state->selected_player == i);
         int name_col_focus = (row_focus == ROSTER_COL_NAME);
-        render_draw_rect_2d(
-            nb.x, nb.y, nb.w, nb.h, editing ? 0.99f : 0.96f, editing ? 1.0f : 0.99f, editing ? 0.92f : 0.90f,
-            (editing || name_col_focus) ? 0.96f : 0.72f
-        );
-        ui_draw_border_2d(
-            nb, (editing || name_col_focus) ? 2.5f : 1.5f, 0.08f, 0.16f, 0.05f,
-            (editing || name_col_focus) ? 0.90f : 0.40f
-        );
-        char pdisp[40];
-        if (editing) {
-            snprintf(pdisp, sizeof(pdisp), "%s_", state->edit_buf);
-        } else {
-            snprintf(pdisp, sizeof(pdisp), "%s", club->players[i].name ? club->players[i].name : "");
-        }
-        draw_text_2d_fit(pdisp, nb.x + 12.0f, nb.y + 8.0f, nb.w - 24.0f, 26.0f, TEXT_ALIGN_LEFT);
+        render_draw_rect_2d(nb.x, nb.y, nb.w, nb.h, 0.96f, 0.99f, 0.90f, name_col_focus ? 0.96f : 0.72f);
+        ui_draw_border_2d(nb, name_col_focus ? 2.5f : 1.5f, 0.08f, 0.16f, 0.05f, name_col_focus ? 0.90f : 0.40f);
+        const char* name = club->players[i].name;
+        draw_text_2d_fit(name ? name : "", nb.x + 12.0f, nb.y + 8.0f, nb.w - 24.0f, 26.0f, TEXT_ALIGN_LEFT);
 
         // Speed (emerald) & Power (crimson) interactive 1..5 pips
         for (int is_pwr = 0; is_pwr < 2; is_pwr++) {
@@ -1074,12 +1037,8 @@ void draw_clubs_menu(
         }
     }
 
-    if (state->editing_target != 0 && state->keyboard.visible) {
+    if (state->editing_target != 0) {
         ui_draw_keyboard(&state->keyboard, state->edit_buf, pointer);
-    } else if (state->editing_target != 0) {
-        draw_text_2d_fit(
-            i18n_get(STR_CLUBS_EDITING_HINT), VIRTUAL_WIDTH * 0.5f, 1002.0f, 1200.0f, 24.0f, TEXT_ALIGN_CENTER
-        );
     } else if (state->active_tab == 1) {
         draw_text_2d_fit(
             i18n_get(STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, 22.0f, TEXT_ALIGN_CENTER

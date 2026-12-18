@@ -6,6 +6,10 @@
 
 #define MAX_LOADED_TEAMS 256
 
+// The editor limits club and player names, not the XML catalog.
+#define ROSTER_NAME_MAX_CHARS 18
+#define ROSTER_NAME_UTF8_BYTES (4 * ROSTER_NAME_MAX_CHARS + 1)
+
 typedef int TeamID;
 
 typedef enum {

@@ -76,7 +76,5 @@ void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, fl
 void ui_draw_diamond_2d(float cx, float cy, float radius, float r, float g, float b, float a);
 // A five-pointed champion's star, point up, centred on (cx, cy): gold, ink-edged.
 void ui_draw_star_2d(float cx, float cy, float radius);
-// A club's titles as a row of stars from x, centred on cy: one star per title, up to five. Returns the row's width.
-float ui_draw_title_stars(float x, float cy, float radius, int titles);
 
 #endif /* UI_DRAW_H */

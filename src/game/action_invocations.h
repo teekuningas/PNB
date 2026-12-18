@@ -40,6 +40,9 @@ SwingMeterView swing_widget_view(const SwingWidget* w);
 // held until the throw finishes, or 0 at rest.
 float catching_widget_view(const ClientInputState* clientInput);
 
+// Does Action 1 without a direction try to pitch? This is a binding, not permission to pitch.
+int fielding_primary_pitches(const MatchSession* match, const RefereeState* referee);
+
 void init_client_input(ClientInputState* clientInput);
 
 void action_invocations(

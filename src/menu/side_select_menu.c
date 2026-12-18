@@ -340,7 +340,7 @@ static void draw_side_team_card(
         const float gap = 14.0f;
         float max_name_w = card.w - 48.0f - swatch_sz - gap;
         float fitted = font_atlas_fit_size(
-            get_font_atlas(), team->name, (unsigned int)strlen(team->name), max_name_w, 44.0f, 22.0f
+            get_font_atlas(), team->name, (unsigned int)strlen(team->name), max_name_w, 44.0f, 20.0f
         );
         float tw = get_text_width_2d(team->name, (unsigned int)strlen(team->name), fitted);
         float total_w = swatch_sz + gap + tw;

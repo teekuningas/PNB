@@ -80,6 +80,13 @@ static void checkBattingTeamRun(
     TeamControlMode control, BaseID base, const RefereeState* referee, IntentChannel* channel
 );
 
+int fielding_primary_pitches(const MatchSession* match, const RefereeState* referee)
+{
+    const int holder = match->ball.holder;
+    return holder != -1 && holder == match->fielding_posts.baseman[BASE_HOME] &&
+           match->players[holder].fielding.near_home == 1 && referee->wounding_evaluation_active != 1;
+}
+
 void action_invocations(
     const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
     const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* halfInningState,
@@ -119,6 +126,7 @@ void action_invocations(
     // the actualized physical world, the same thing a second peer would see the pitcher's body doing.
     // Never what the engine stored from this controller: there is no declaration left to read.
     const CatchingActionKind catching = match->catching_action.kind;
+    const int primary_pitches = fielding_primary_pitches(match, referee);
     {
         InputWidget* w = &clientInput->pitch_widget.meter;
         // A power sweep abandoned to a throw. KEY_2 is shared, and sampling the pitch on the press
@@ -126,7 +134,7 @@ void action_invocations(
         // claims the key — where waiting for the release used to hide the overlap, since the throw
         // suppressed the pitch before any release arrived. Nothing was declared (the sweep is
         // client-local), so retiring it is all that is owed.
-        if (w->mode == WIDGET_PING_PONG && catching == CATCHING_ACTION_THROWING) {
+        if (w->mode == WIDGET_PING_PONG && (catching == CATCHING_ACTION_THROWING || !primary_pitches)) {
             w->mode = WIDGET_IDLE;
             w->counter_max = 0;
             w->dir = 0;
@@ -189,8 +197,7 @@ void action_invocations(
     if (!throw_engaged) {
         if (match->ball.holder == -1) {
             checkChangePlayer(match, key_states, KEY_2, catchingControl, &channels->catching);
-        } else if (match->catching.controlled_fielder != match->fielding_posts.baseman[0] ||
-                   referee->wounding_evaluation_active == 1) {
+        } else if (!primary_pitches) {
             checkDrop(match, key_states, KEY_2, catchingControl, &channels->catching);
         } else {
             checkPitch(

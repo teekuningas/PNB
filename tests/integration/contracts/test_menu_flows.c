@@ -749,7 +749,17 @@ int test_app_get_ui_context_covers_all_phases(void)
     app.match.fielding_posts.baseman[0] = 5;
     app.match.catching.controlled_fielder = 5;
     app.rules.referee.wounding_evaluation_active = 0;
-    ASSERT_EQ(APP_UI_CTX_FIELDING_PITCH, (int)app_get_ui_context(&app), "lukkari holding ball yields FIELDING_PITCH");
+    app.match.players[5].fielding.near_home = 1;
+    ASSERT_EQ(APP_UI_CTX_FIELDING_PITCH, app_get_ui_context(&app), "lukkari at the plate sees Pitch");
+    app.match.players[5].fielding.near_home = 0;
+    ASSERT_EQ(APP_UI_CTX_FIELDING_THROW, app_get_ui_context(&app), "lukkari away from the plate sees Throw");
+    app.match.players[5].fielding.near_home = 1;
+    app.rules.referee.wounding_evaluation_active = 1;
+    ASSERT_EQ(
+        APP_UI_CTX_FIELDING_DROP, app_get_ui_context(&app), "even the lukkari at the plate sees Drop after a catch"
+    );
+    app.rules.referee.wounding_evaluation_active = 0;
+    app.match.ball.holder = 6;
     app.match.catching.controlled_fielder = 6;
     ASSERT_EQ(
         APP_UI_CTX_FIELDING_THROW, (int)app_get_ui_context(&app), "non-lukkari ball holder yields FIELDING_THROW"

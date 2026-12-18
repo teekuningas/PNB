@@ -84,6 +84,22 @@ int utf8_is_valid(const char* str)
     return 1;
 }
 
+void utf8_copy_prefix(char* dst, size_t capacity, const char* src, size_t max_codepoints)
+{
+    if (capacity == 0u) return;
+    const unsigned int len = src ? (unsigned int)strlen(src) : 0u;
+    unsigned int pos = 0u;
+    unsigned int end = 0u;
+    while (pos < len && max_codepoints > 0u) {
+        const uint32_t cp = utf8_next_codepoint(src, len, &pos);
+        if (pos >= capacity || (cp == 0xFFFDu && pos == end + 1u)) break;
+        end = pos;
+        max_codepoints--;
+    }
+    if (end > 0u) memcpy(dst, src, end);
+    dst[end] = '\0';
+}
+
 static unsigned char* read_file_bytes(const char* path, size_t* out_size)
 {
     FILE* f = fopen(path, "rb");
@@ -296,6 +312,20 @@ float font_atlas_measure_width(const FontAtlas* atlas, const char* str, unsigned
         width += g->xadvance * scale;
     }
     return width;
+}
+
+unsigned int
+font_atlas_prefix_bytes(const FontAtlas* atlas, const char* str, unsigned int len, float max_width, float size)
+{
+    float width = 0.0f;
+    unsigned int pos = 0u;
+    while (pos < len) {
+        const unsigned int start = pos;
+        utf8_next_codepoint(str, len, &pos);
+        width += font_atlas_measure_width(atlas, str + start, pos - start, size);
+        if (width > max_width) return start;
+    }
+    return pos;
 }
 
 float font_atlas_fit_size(

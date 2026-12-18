@@ -168,12 +168,15 @@ def check_club_kits(context, url, screenshots):
     if screenshots:
         page.screenshot(path=screenshots / "club-kit-away.png")
     tap(950, 290)  # Club name.
+    tap(1065, 980)  # Period.
     tap(430, 706)  # q
+    if screenshots:
+        page.screenshot(path=screenshots / "club-touch-keyboard.png")
     tap(1430, 980)  # Done.
     saved_catalog(page)
     reload_game(page)
     assert kits(EDITED_CATALOG) == (home, {**away, "jersey": "#15783c"}), "only the away jersey edit should survive reload"
-    assert first_club(EDITED_CATALOG).findtext("team_name") == "Vankkuritq"
+    assert first_club(EDITED_CATALOG).findtext("team_name") == "Vankkurit.q"
     print("Clubs: touchscreen name and away-kit edits survived reload without changing the home kit")
 
 
@@ -220,8 +223,25 @@ def check_desktop_clubs(context, url, screenshots):
     assert (players[1].get("id"), players[1].findtext("name"), players[1].findtext("speed")) == ("p101", "Saukko", "1")
 
     reload_game(page)
-    keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "Enter", "Enter", "Enter", "x", "Enter")
-    assert club().findtext("team_name") == "Importedqx", "keyboard edit must start from the saved editor name"
+    keys(page, "s", "s", "s", "Space", "Space")  # Keyboard 2 still navigates the outer menus.
+    x, y = canvas_point(page, 880, 30)
+    right, bottom = canvas_point(page, 1040, 100)
+    header = {"x": x, "y": y, "width": right - x, "height": bottom - y}
+    closed = page.screenshot(clip=header)
+    keys(page, "Space")
+    assert page.screenshot(clip=header) != closed, "keyboard activation opens the floating dialog"
+    if screenshots:
+        page.screenshot(path=screenshots / "club-physical-keyboard.png")
+    keys(page, "ArrowUp", "Enter", "q", "w", "a", "s", "d", "Backspace", "Backspace", "Backspace", "Backspace", ".")
+    # A browser key repeat during the same hold must not re-open the dialog on keyup.
+    page.keyboard.down("Enter")
+    page.wait_for_timeout(180)
+    page.keyboard.down("Enter")
+    page.wait_for_timeout(120)
+    page.keyboard.up("Enter")
+    assert club().findtext("team_name") == "Importedq.", "arrows choose keys and direct typing saves the same name"
+    page.wait_for_timeout(160)
+    assert page.screenshot(clip=header) == closed, "releasing the saving Enter must not reopen the dialog"
 
     reload_game(page)
     install_gamepad(page)

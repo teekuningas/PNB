@@ -272,6 +272,24 @@ int test_ui_layout_bounds_finnish_and_english(void)
     FontAtlas atlas;
     ASSERT_EQ(0, load_test_atlas(&atlas), "atlas loads for layout proof");
 
+    char wide_name[ROSTER_NAME_MAX_CHARS + 1] = {0};
+    memset(wide_name, 'W', ROSTER_NAME_MAX_CHARS);
+    const float roster_width = 360.0f - 24.0f;
+    const float roster_font = font_atlas_fit_size(&atlas, wide_name, ROSTER_NAME_MAX_CHARS, roster_width, 26.0f, 16.0f);
+    ASSERT(
+        font_atlas_measure_width(&atlas, wide_name, ROSTER_NAME_MAX_CHARS, roster_font) <= roster_width,
+        "the roster name box fits a maximum-length name of wide letters at a readable size"
+    );
+
+    const char* long_name = "ÄäÖöÅåJuuti";
+    const unsigned int prefix_len = (unsigned int)strlen("ÄäÖ");
+    const float compact_font = 18.0f;
+    const float width = font_atlas_measure_width(&atlas, long_name, prefix_len, compact_font);
+    ASSERT_EQ(
+        prefix_len, font_atlas_prefix_bytes(&atlas, long_name, (unsigned int)strlen(long_name), width, compact_font),
+        "the compact label uses the longest prefix that fits without splitting UTF-8"
+    );
+
     TeamCatalog state;
     memset(&state, 0, sizeof(state));
     ASSERT_EQ(0, fill_player_data(&state, "data/teams.xml"), "teams.xml loads for worst-case name measurements");
@@ -510,7 +528,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
 
         // 8. The on-screen keyboard's named keys, Game Over headlines, and Season champion banners fit cleanly
         const StringId key_names[3] = {STR_KEYBOARD_SPACE, STR_KEYBOARD_ERASE, STR_KEYBOARD_DONE};
-        const float key_widths[3] = {626.0f, 202.0f, 308.0f}; // Space, Erase, Done in ui_keyboard.c
+        const float key_widths[3] = {414.0f, 202.0f, 202.0f}; // Space, Erase, Done in ui_keyboard.c
         for (int k = 0; k < 3; k++) {
             const char* s = i18n_get_for(L, key_names[k]);
             ASSERT(

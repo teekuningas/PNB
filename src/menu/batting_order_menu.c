@@ -52,27 +52,6 @@ static int is_valid_batting_order(const int* order)
     return 1;
 }
 
-static void copy_utf8_safe(char* dst, size_t dst_size, const char* src)
-{
-    if (dst == NULL || dst_size == 0) return;
-    if (src == NULL) {
-        dst[0] = '\0';
-        return;
-    }
-    size_t len = strlen(src);
-    if (len < dst_size) {
-        memcpy(dst, src, len + 1);
-        return;
-    }
-    size_t cut = dst_size - 1;
-    // Step back past any incomplete multi-byte UTF-8 sequence at the truncation boundary.
-    while (cut > 0 && ((unsigned char)src[cut] & 0xC0u) == 0x80u) {
-        cut--;
-    }
-    memcpy(dst, src, cut);
-    dst[cut] = '\0';
-}
-
 void enter_batting_order(BattingOrderState* state, int team, const GameSetup* setup, const TeamData* rosters)
 {
     const GameSetupTeam* side = &setup->teams[team];
@@ -84,7 +63,7 @@ void enter_batting_order(BattingOrderState* state, int team, const GameSetup* se
     const int use_setup = is_valid_batting_order(side->batting_order);
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         state->batting_order[i] = use_setup ? side->batting_order[i] : i;
-        copy_utf8_safe(state->players[i].name, sizeof(state->players[i].name), club->players[i].name);
+        utf8_copy_prefix(state->players[i].name, sizeof(state->players[i].name), club->players[i].name, SIZE_MAX);
         state->players[i].speed = club->players[i].speed;
         state->players[i].power = club->players[i].power;
     }

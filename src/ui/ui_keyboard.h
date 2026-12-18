@@ -1,32 +1,24 @@
 #ifndef UI_KEYBOARD_H
 #define UI_KEYBOARD_H
 
-// The on-screen keyboard: how a name is typed without a physical keyboard. A touch screen taps its keys and
-// a gamepad walks them with the arrows, through the same focus table every other control uses. A key press
+// The on-screen keyboard uses the same focus table as other menu controls. A key press
 // comes out as the RawInputState a physical keyboard would have sent, so a name field has one editing path
 // whichever device types into it. Pure and GL-free; ui_draw draws it.
 
 #include <stddef.h>
-#include "input_profile.h"
-#include "pointer_state.h"
 #include "raw_input.h"
 #include "ui_layout.h"
 
-// Three rows of Finnish letters, then Shift, Space, Backspace, Cancel and OK.
-#define UI_KEYBOARD_KEY_COUNT 36
+// Finnish letters, name punctuation and editing keys.
+#define UI_KEYBOARD_KEY_COUNT 37
 
 typedef struct {
-    int visible; // 1 while the keyboard is up
     int focus; // the key the arrows rest on
     int shift; // the next letter is a capital
 } UiKeyboard;
 
-// Offer the on-screen keyboard unless a physical keyboard opened the field.
-int ui_keyboard_wanted(const PointerState* pointer, InputDeviceKind pad_device);
-
-// Bring the keyboard up (`visible` 1) or keep it down for a physical keyboard (`visible` 0), for editing `text`.
-// Typing on a physical keyboard puts it away again.
-void ui_keyboard_open(UiKeyboard* kb, int visible, const char* text);
+// Focus Done on opening the dialog or typing directly.
+void ui_keyboard_reset(UiKeyboard* kb, const char* text);
 
 // The panel, the line that shows the text being typed, and one key's rect.
 UiRect ui_keyboard_rect(void);

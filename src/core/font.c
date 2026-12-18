@@ -51,6 +51,25 @@ void print_text_2d_rgba(
     }
 }
 
+void print_text_2d_ellipsized_rgba(
+    const char* str, unsigned int len, float x, float y, float max_width, float size, float r, float g, float b, float a
+)
+{
+    // Text fitted by width can differ by a fraction of a pixel after scaling.
+    if (font_atlas_measure_width(&font_atlas, str, len, size) <= max_width + 0.01f) {
+        print_text_2d_rgba(str, len, x, y, size, r, g, b, a);
+        return;
+    }
+
+    const char dots[] = "...";
+    const float dots_width = font_atlas_measure_width(&font_atlas, dots, sizeof(dots) - 1u, size);
+    if (dots_width > max_width) return;
+    const unsigned int prefix = font_atlas_prefix_bytes(&font_atlas, str, len, max_width - dots_width, size);
+    print_text_2d_rgba(str, prefix, x, y, size, r, g, b, a);
+    const float end_x = x + font_atlas_measure_width(&font_atlas, str, prefix, size);
+    print_text_2d_rgba(dots, sizeof(dots) - 1u, end_x, y, size, r, g, b, a);
+}
+
 void print_text_2d(const char* str, unsigned int len, float x, float y, float size)
 {
     print_text_2d_rgba(str, len, x, y, size, 0.0f, 0.0f, 0.0f, 1.0f);

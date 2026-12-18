@@ -5,6 +5,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "action_invocations.h"
 #include "body_load.h"
 #include "clubs_menu.h"
 #include "controls_menu.h"
@@ -262,7 +263,7 @@ AppUiContext app_get_ui_context(const AppContext* app)
         if (app->rules.referee.wounding_evaluation_active == 1) {
             return APP_UI_CTX_FIELDING_DROP;
         }
-        if (app->match.catching.controlled_fielder == app->match.fielding_posts.baseman[0]) {
+        if (fielding_primary_pitches(&app->match, &app->rules.referee)) {
             return APP_UI_CTX_FIELDING_PITCH;
         }
         return APP_UI_CTX_FIELDING_THROW;

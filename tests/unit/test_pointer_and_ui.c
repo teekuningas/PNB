@@ -395,8 +395,7 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
 {
     UiKeyboard kb;
     char name[32] = "";
-    ui_keyboard_open(&kb, 1, name);
-    ASSERT_EQ(1, kb.visible, "the keyboard comes up");
+    ui_keyboard_reset(&kb, name);
     ASSERT(ui_keyboard_key_is_ok(kb.focus), "focus opens on Done, so an unchanged name is one press away");
     ASSERT_EQ(1, kb.shift, "an empty name starts with a capital");
 
@@ -431,6 +430,14 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
     RawInputState out;
     ui_keyboard_press(&kb, keyboard_key_for(&kb, i18n_get(STR_KEYBOARD_DONE)), &out);
     ASSERT_EQ(1, out.confirm_pressed, "Done confirms the name like Enter");
+
+    name[0] = '\0';
+    ui_keyboard_reset(&kb, name);
+    const char* initial_name[] = {"P", ".", i18n_get(STR_KEYBOARD_SPACE), "H", "e", "i", "n", "i", "l", "\xC3\xA4"};
+    for (size_t i = 0; i < sizeof(initial_name) / sizeof(initial_name[0]); i++) {
+        keyboard_type(&kb, keyboard_key_for(&kb, initial_name[i]), name, sizeof(name));
+    }
+    ASSERT_STR_EQ("P. Heinil\xC3\xA4", name, "an abbreviated first name works on the on-screen keyboard");
     return TEST_PASSED;
 }
 
@@ -516,16 +523,7 @@ int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void)
     gap.y = gap.start_y = 230.0f;
     ASSERT_EQ(0, ui_scroll_list_update(&list_scroll, &spec, &gap).took_click, "a click below the list is not its");
 
-    // 6. Whoever opens a name field can type using that same input.
-    PointerState mouse_click = click;
-    mouse_click.kind = POINTER_KIND_MOUSE;
-    ASSERT_EQ(1, ui_keyboard_wanted(&mouse_click, INPUT_DEVICE_GAMEPAD), "a mouse brings up the on-screen keyboard");
-    ASSERT_EQ(1, ui_keyboard_wanted(&click, INPUT_DEVICE_KEYBOARD), "a tap brings up the on-screen keyboard");
-    ASSERT_EQ(0, ui_keyboard_wanted(NULL, INPUT_DEVICE_KEYBOARD), "a keyboard's Action 1 types on it");
-    ASSERT_EQ(1, ui_keyboard_wanted(NULL, INPUT_DEVICE_GAMEPAD), "a gamepad's Action 1 brings it up");
-    ASSERT_EQ(1, ui_keyboard_wanted(&hover, INPUT_DEVICE_TOUCH), "the touch pad's Action 1 brings it up");
-
-    // 7. The back button, at its one place.
+    // 6. The back button, at its one place.
     ASSERT_EQ(
         1,
         ui_back_clicked(&(PointerState){.active = 1,

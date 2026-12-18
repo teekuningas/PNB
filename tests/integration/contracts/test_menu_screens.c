@@ -5,6 +5,7 @@
 #include "contest_line_up_menu.h"
 #include "font.h"
 #include "controls_menu.h"
+#include "fill_player_data.h"
 #include "front_menu.h"
 #include "game_over_menu.h"
 #include "game_screen.h"
@@ -727,9 +728,8 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
 // The Season area
 // =============================================================================
 
-// A finished season's ceremony enshrines its champions in this machine's Hall of Fame, once however often it opens; the
-// front door's Mestarit shows them and Back returns to the door; Seurat wears their star. A season still under way
-// enshrines nobody, and a Hall that cannot be read is never written over.
+// The ceremony records the champions once, and Mestarit shows them. An unfinished season enshrines nobody,
+// and a Hall that cannot be read is never written over.
 int test_season_champions_are_enshrined_once_and_shown(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -805,12 +805,6 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     );
     update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &back, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "Back returns to the front door");
-
-    // Seurat reads the same Hall: the champions' club has its star, the runners-up none.
-    ClubsMenuState clubs;
-    init_clubs_menu(&clubs, ctx->state->catalog.count);
-    ASSERT_EQ(1, hall_of_fame_titles(&clubs.hall, season->clubs[season->gold_club].id), "the champions' star");
-    ASSERT_EQ(0, hall_of_fame_titles(&clubs.hall, season->clubs[season->silver_club].id), "none for silver");
 
     // A Hall that cannot be read is left as it is, never written over by the next champions.
     FILE* broken = fopen(hall_path, "w");
@@ -1053,18 +1047,17 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     KeyStates empty = {0};
     RawInputState raw;
     raw_input_clear(&raw);
-    const InputDeviceKind kb = INPUT_DEVICE_KEYBOARD;
 
     // 1. Club 8 (Pataässät): click its name, type Nordic text, commit with Enter.
     cm.selected_club = 8;
     PointerState click_name = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_name, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_name, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "clicking the club name opens it");
     raw_input_push_codepoint(&raw, '!');
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
     raw_input_clear(&raw);
     raw_input_push_key(&raw, PHYS_KEY_ENTER);
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Enter commits the name");
     ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "the new name keeps its Nordic letters");
 
@@ -1072,60 +1065,60 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     KeyStates confirm = release_key(0, KEY_2);
     KeyStates pad_back = release_key(1, KEY_1);
     raw_input_clear(&raw);
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "the click left focus on the name; Action 1 reopens it");
-    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "a pad's Action 2 closes the name field");
     ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "cancelling keeps the name");
 
     // 2. The Wide Stripe pattern pill, and swatch 4 (Crimson Red) for the jersey.
     PointerState click_pat = make_click(1260.0f, 415.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_pat, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_pat, &raw);
     ASSERT_EQ(KIT_PATTERN_WIDE_STRIPE, (int)catalog->teams[8].kit.pattern, "the pattern pill sets the pattern");
     PointerState click_swatch = make_click(1180.0f, 730.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_swatch, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_swatch, &raw);
     ASSERT_EQ(212, (int)catalog->teams[8].kit.jersey.r, "the swatch colours the jersey Crimson");
 
     PointerState click_away = make_click(1600.0f, 690.0f, POINTER_KIND_TOUCH);
-    update_clubs_menu(&cm, catalog, &empty, &click_away, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_away, &raw);
     ASSERT_EQ(1, cm.active_kit, "tapping the away preview switches the editor");
     KeyStates pad_up = release_key(1, KEY_UP);
     KeyStates pad_down = release_key(1, KEY_DOWN);
     KeyStates pad_confirm = release_key(1, KEY_2);
-    update_clubs_menu(&cm, catalog, &pad_up, NULL, &raw, kb);
-    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &pad_up, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw);
     ASSERT_EQ(0, cm.active_kit, "a gamepad can confirm the home preview");
-    update_clubs_menu(&cm, catalog, &pad_down, NULL, &raw, kb);
-    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw, kb);
+    update_clubs_menu(&cm, catalog, &pad_down, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw);
     ASSERT_EQ(1, cm.active_kit, "a gamepad can confirm the away preview");
     PointerState click_blue = make_click(838.0f, 890.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_blue, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_blue, &raw);
     ASSERT_EQ(216, catalog->teams[8].alternate_kit.jersey.b, "the away jersey gets the selected blue");
     ASSERT_EQ(212, catalog->teams[8].kit.jersey.r, "editing away leaves the home jersey alone");
     PointerState click_random = make_click(1098.0f, 475.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_random, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_random, &raw);
     ASSERT_EQ(212, catalog->teams[8].kit.jersey.r, "random colors only affect the active kit");
     ASSERT_EQ(0, kit_colors_clash(&catalog->teams[8].kit, &catalog->teams[8].alternate_kit), "random colors contrast");
 
     // 3. The Roster tab: player 0's speed to 5, then player 0 down to the second place.
     PointerState click_roster = make_click(1540.0f, 161.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_roster, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_roster, &raw);
     ASSERT_EQ(1, cm.active_tab, "the Roster tab is open");
     PointerState click_spd5 = make_click(1335.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_spd5, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_spd5, &raw);
     ASSERT_EQ(5, catalog->teams[8].players[0].speed, "the fifth speed pip sets speed 5");
     char p0_before[64];
     snprintf(p0_before, sizeof(p0_before), "%s", catalog->teams[8].players[0].name);
     PointerState click_down = make_click(1780.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_down, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_down, &raw);
     ASSERT_STR_EQ(p0_before, catalog->teams[8].players[1].name, "Move Down swaps player 0 into the second place");
 
     // 4. Copy and Delete sit beside the club's name: Copy makes a 13th club, the copy chosen.
     PointerState click_kit = make_click(900.0f, 161.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_kit, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_kit, &raw);
     ASSERT_EQ(0, cm.active_tab, "back on the Club & kit tab");
     PointerState click_copy = make_click(1384.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_copy, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_copy, &raw);
     ASSERT_EQ(13, catalog->count, "Copy clones the chosen club");
     ASSERT_EQ(12, cm.selected_club, "the copy is the chosen club");
     char source_jersey[8], copied_jersey[8];
@@ -1138,26 +1131,26 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
 
     // 5. Delete is two clicks; Back disarms an armed Delete before anything else.
     PointerState click_del = make_click(1664.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw);
     ASSERT_EQ(1, cm.confirm_delete, "the first click arms Delete");
     KeyStates back = release_key(0, KEY_1);
-    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw, kb), "Back disarms it");
+    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back disarms it");
     ASSERT_EQ(0, cm.confirm_delete, "Delete is disarmed");
-    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw, kb);
-    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw);
     ASSERT_EQ(12, catalog->count, "the second click deletes the copy");
 
     // 6. Back steps out of the club's workspace to its list, and from the list out of the screen.
     cm.focus = 5; // a control in the workspace
-    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw, kb), "Back from the workspace");
+    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back from the workspace");
     ASSERT_EQ(0, cm.focus, "returns to the club list");
-    ASSERT_EQ(SCREEN_BACK, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw, kb), "Back from the list leaves");
+    ASSERT_EQ(SCREEN_BACK, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back from the list leaves");
 
     // 7. Reset Defaults is two clicks too, and restores the shipped name.
     PointerState click_reset = make_click(1660.0f, 67.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
     ASSERT_EQ(1, cm.confirm_reset, "the first click arms Reset");
-    update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw, kb);
+    update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
     ASSERT_EQ(0, cm.confirm_reset, "the second restores");
     ASSERT_STR_EQ("Pataässät", catalog->teams[8].name, "the shipped name is back");
 
@@ -1202,51 +1195,119 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
 
     // A mouse opens and cancels an edit without a physical keyboard.
     PointerState mouse = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &mouse, &raw, INPUT_DEVICE_GAMEPAD);
+    update_clubs_menu(&cm, catalog, &empty, &mouse, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "a click opens the club name");
-    ASSERT_EQ(1, cm.keyboard.visible, "mouse can use the on-screen keys");
     PointerState mouse_cancel =
         click_on(ui_keyboard_key_rect(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_CANCEL))), POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &mouse_cancel, &raw, INPUT_DEVICE_KEYBOARD);
+    update_clubs_menu(&cm, catalog, &empty, &mouse_cancel, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "clicking Cancel closes the field");
 
     // A tap opens it with the on-screen keyboard; Erase, a letter and Done rename the club.
     PointerState tap = make_click(900.0f, 295.0f, POINTER_KIND_TOUCH);
-    update_clubs_menu(&cm, catalog, &empty, &tap, &raw, INPUT_DEVICE_KEYBOARD);
-    ASSERT_EQ(1, cm.keyboard.visible, "a tap brings up the on-screen keyboard");
+    update_clubs_menu(&cm, catalog, &empty, &tap, &raw);
     PointerState erase = tap_key(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_ERASE)));
-    update_clubs_menu(&cm, catalog, &empty, &erase, &raw, INPUT_DEVICE_TOUCH);
+    update_clubs_menu(&cm, catalog, &empty, &erase, &raw);
     PointerState letter = tap_key(key_labelled(&cm.keyboard, "x"));
-    update_clubs_menu(&cm, catalog, &empty, &letter, &raw, INPUT_DEVICE_TOUCH);
+    update_clubs_menu(&cm, catalog, &empty, &letter, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "tapping keys keeps the field open");
     PointerState done = tap_key(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_DONE)));
-    update_clubs_menu(&cm, catalog, &empty, &done, &raw, INPUT_DEVICE_TOUCH);
+    update_clubs_menu(&cm, catalog, &empty, &done, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Done commits the name");
     ASSERT_STR_EQ("Jypx", catalog->teams[3].name, "touch typed the new name");
 
     // A gamepad's Action 1 on the field brings the keyboard up with focus on Done; the arrows walk the keys.
     KeyStates confirm = release_key(0, KEY_2);
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw, INPUT_DEVICE_GAMEPAD);
-    ASSERT_EQ(1, cm.keyboard.visible, "a gamepad's Action 1 brings up the on-screen keyboard");
+    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
     KeyStates left = release_key(0, KEY_LEFT);
-    update_clubs_menu(&cm, catalog, &left, NULL, &raw, INPUT_DEVICE_GAMEPAD);
-    update_clubs_menu(&cm, catalog, &left, NULL, &raw, INPUT_DEVICE_GAMEPAD);
+    update_clubs_menu(&cm, catalog, &left, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &left, NULL, &raw);
+    ASSERT_STR_EQ(".", ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "period is left of Cancel");
+    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &left, NULL, &raw);
     ASSERT_STR_EQ(
-        i18n_get(STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "Space is left of Cancel"
+        i18n_get(STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "Space is left of period"
     );
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw, INPUT_DEVICE_GAMEPAD);
-    ASSERT_STR_EQ("Jypx ", cm.edit_buf, "Action 1 types the focused key");
+    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    ASSERT_STR_EQ("Jypx. ", cm.edit_buf, "Action 1 types the focused key");
 
-    // A physical key puts the on-screen keyboard away and types as usual.
-    raw_input_push_codepoint(&raw, 'Z');
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw, INPUT_DEVICE_KEYBOARD);
-    raw_input_clear(&raw);
-    ASSERT_EQ(0, cm.keyboard.visible, "typing on a real keyboard hides the on-screen one");
-    ASSERT_STR_EQ("Jypx Z", cm.edit_buf, "the real keystroke still lands");
     KeyStates pad_back = release_key(0, KEY_1);
-    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw, INPUT_DEVICE_GAMEPAD);
+    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Action 2 cancels");
     ASSERT_STR_EQ("Jypx", catalog->teams[3].name, "a cancelled edit keeps the name");
+
+    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    raw_input_push_key(&raw, PHYS_KEY_UP);
+    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    raw_input_clear(&raw);
+    raw_input_push_key(&raw, PHYS_KEY_ENTER);
+    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "Enter at the focused Erase key does not close the dialog");
+    ASSERT_STR_EQ("Jyp", cm.edit_buf, "physical arrows and Enter can select an on-screen key");
+
+    raw_input_clear(&raw);
+    raw_input_push_key(&raw, PHYS_KEY_W);
+    raw_input_push_codepoint(&raw, 'w');
+    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    ASSERT_STR_EQ("Jypw", cm.edit_buf, "a printable direction binding types in the dialog");
+    raw_input_clear(&raw);
+    raw_input_push_key(&raw, PHYS_KEY_ENTER);
+    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "after typing, Enter saves and closes the dialog");
+    ASSERT_STR_EQ("Jypw", catalog->teams[3].name, "keyboard editing saves the name");
+
+    char max_name[2 * ROSTER_NAME_MAX_CHARS + 1];
+    for (size_t i = 0; i + 1u < sizeof(max_name); i += 2u)
+        memcpy(max_name + i, "\xC3\xA4", 2);
+    max_name[sizeof(max_name) - 1u] = '\0';
+    char imported[sizeof(max_name) + 2u];
+    snprintf(imported, sizeof(imported), "%s\xC3\xA4", max_name);
+    TeamData* club = &catalog->teams[3];
+    ASSERT_EQ(0, team_catalog_set_club_name(club, imported), "load a name longer than the editor permits");
+    ASSERT_EQ(0, team_catalog_set_player_name(&club->players[0], imported), "load a long roster name");
+
+    for (int player = 0; player <= 1; player++) {
+        raw_input_clear(&raw);
+        PointerState field = mouse;
+        if (player) {
+            PointerState roster_tab = make_click(1515.0f, 159.0f, POINTER_KIND_MOUSE);
+            update_clubs_menu(&cm, catalog, &empty, &roster_tab, &raw);
+            field = make_click(855.0f, 295.0f, POINTER_KIND_MOUSE);
+        }
+        update_clubs_menu(&cm, catalog, &empty, &field, &raw);
+        ASSERT_STR_EQ(max_name, cm.edit_buf, "long names open at a complete character boundary");
+        update_clubs_menu(&cm, catalog, &empty, &done, &raw);
+        ASSERT_STR_EQ(
+            imported, player ? club->players[0].name : club->name, "Done without typing preserves the original"
+        );
+
+        update_clubs_menu(&cm, catalog, &empty, &field, &raw);
+        raw_input_push_key(&raw, PHYS_KEY_BACKSPACE);
+        for (int i = 0; i < ROSTER_NAME_MAX_CHARS; i++)
+            update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+        ASSERT_STR_EQ("", cm.edit_buf, "backspace erases one complete letter at a time");
+        raw_input_clear(&raw);
+        raw_input_push_codepoint(&raw, 0xE4u);
+        for (int i = 0; i <= ROSTER_NAME_MAX_CHARS; i++)
+            update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+        ASSERT_STR_EQ(max_name, cm.edit_buf, "the character cap accepts all 18 two-byte letters and rejects the 19th");
+        raw_input_clear(&raw);
+        update_clubs_menu(&cm, catalog, &empty, &done, &raw);
+        ASSERT_EQ(WRITE_COMPLETE, cm.write_status, "a maximum-length name saves successfully");
+    }
+
+    char teams_dir[PATH_MAX], edited_path[PATH_MAX];
+    TeamCatalog reloaded = {0};
+    ASSERT_EQ(0, platform_get_teams_dir(teams_dir, sizeof(teams_dir)), "test catalog directory");
+    ASSERT_EQ(0, team_catalog_editor_path(edited_path, sizeof(edited_path), teams_dir), "test catalog path");
+    ASSERT_EQ(0, fill_player_data(&reloaded, edited_path), "the edited catalog reloads");
+    ASSERT_STR_EQ(max_name, reloaded.teams[3].name, "the full club name survives XML");
+    ASSERT_STR_EQ(max_name, reloaded.teams[3].players[0].name, "the full player name survives XML");
+    GameSetup setup = new_match_setup(GAME_MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_AI);
+    setup.teams[0].club = 3;
+    BattingOrderState order = {0};
+    enter_batting_order(&order, 0, &setup, reloaded.teams);
+    ASSERT_STR_EQ(max_name, order.players[0].name, "the batting-order snapshot keeps the whole name");
+    clean_player_data(&reloaded);
 
     restore_synth_catalog(ctx->state, orig_td, orig_nt);
     cleanup_scenario(ctx);
@@ -1506,7 +1567,7 @@ static ScreenResult step_clubs(void* s, ProbeWorld* w, const KeyStates* k, const
 {
     RawInputState raw;
     raw_input_clear(&raw);
-    return update_clubs_menu(s, &w->ctx->state->catalog, k, p, &raw, INPUT_DEVICE_KEYBOARD);
+    return update_clubs_menu(s, &w->ctx->state->catalog, k, p, &raw);
 }
 static UiRect clubs_opening(const void* s)
 {
@@ -1738,7 +1799,7 @@ static int clubs_arrow(void* s, void* ctx, int key, int* view)
     KeyStates ks = release_key(0, key);
     RawInputState raw;
     raw_input_clear(&raw);
-    update_clubs_menu(s, &((StateInfo*)ctx)->catalog, &ks, NULL, &raw, INPUT_DEVICE_KEYBOARD);
+    update_clubs_menu(s, &((StateInfo*)ctx)->catalog, &ks, NULL, &raw);
     *view = ((ClubsMenuState*)s)->active_tab;
     return ((ClubsMenuState*)s)->focus;
 }

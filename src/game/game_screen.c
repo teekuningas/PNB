@@ -605,7 +605,7 @@ static void draw_hud_text_fit_rgba(
     unsigned int len = (unsigned int)strlen(text);
     float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, 16.0f);
     float draw_y = y + (size - fitted) * 0.5f;
-    print_text_2d_rgba(text, len, x, draw_y, fitted, r, g, b, a);
+    print_text_2d_ellipsized_rgba(text, len, x, draw_y, max_width, fitted, r, g, b, a);
 }
 
 static void draw_hud_text_center_rgba(

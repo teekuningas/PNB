@@ -252,9 +252,11 @@ void ui_draw_team_list(
         const char* name = teams[i].name;
         unsigned int len = (unsigned int)strlen(name);
         float text_x = row.x + 16.0f + swatch_sz + 14.0f;
-        float fitted =
-            font_atlas_fit_size(get_font_atlas(), name, len, row.w - bars_w - (text_x - row.x) - 20.0f, 36.0f, 18.0f);
-        print_text_2d_rgba(name, len, text_x, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
+        const float max_width = row.w - bars_w - (text_x - row.x) - 20.0f;
+        float fitted = font_atlas_fit_size(get_font_atlas(), name, len, max_width, 36.0f, 18.0f);
+        print_text_2d_ellipsized_rgba(
+            name, len, text_x, row.y + (row.h - fitted) * 0.5f, max_width, fitted, tr, tg, tb, 1.0f
+        );
 
         float avg_speed = 0.0f;
         float avg_power = 0.0f;
@@ -295,7 +297,7 @@ void ui_draw_scrollbar(
 
 void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr)
 {
-    if (kb == NULL || !kb->visible) return;
+    if (kb == NULL) return;
     render_draw_rect_2d(0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, 0.0f, 0.0f, 0.35f);
     // Opaque meadow under the card: the keys must read cleanly over whatever screen they cover.
     const UiRect panel = ui_keyboard_rect();
@@ -305,9 +307,10 @@ void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState
     const UiRect line = ui_keyboard_text_rect();
     render_draw_rect_2d(line.x, line.y, line.w, line.h, 0.99f, 1.0f, 0.92f, 0.96f);
     draw_rect_border(line, 3.0f, 0.12f, 0.34f, 0.06f, 0.95f);
-    char shown[64];
+    char shown[ROSTER_NAME_UTF8_BYTES + 1];
     snprintf(shown, sizeof(shown), "%s_", text ? text : "");
-    draw_left_fit_rgba(shown, line.x + 18.0f, line.y + line.h * 0.5f, line.w - 36.0f, 42.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    const float cy = line.y + line.h * 0.5f;
+    draw_left_fit_rgba(shown, line.x + 18.0f, cy, line.w - 36.0f, 42.0f, 0.0f, 0.0f, 0.0f, 1.0f);
 
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
         const UiButtonStyle style = ui_keyboard_key_is_ok(k) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
@@ -442,14 +445,4 @@ void ui_draw_star_2d(float cx, float cy, float radius)
     if (radius <= 0.0f) return;
     draw_star_shape(cx, cy + 1.0f, radius * 1.18f, 0.08f, 0.12f, 0.05f, 0.85f);
     draw_star_shape(cx, cy, radius, 0.98f, 0.80f, 0.22f, 1.0f);
-}
-
-float ui_draw_title_stars(float x, float cy, float radius, int titles)
-{
-    const int shown = (titles > 5) ? 5 : titles;
-    const float step = radius * 2.3f;
-    for (int i = 0; i < shown; i++) {
-        ui_draw_star_2d(x + radius * 1.2f + (float)i * step, cy, radius);
-    }
-    return (shown > 0) ? (float)(shown - 1) * step + radius * 2.4f : 0.0f;
 }

@@ -220,6 +220,8 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     if (key == PHYS_KEY_NONE) return EM_FALSE;
 
     int bound = is_bound_game_key(key);
+    // A repeat cannot turn a press consumed by a modal into a menu button.
+    if (e->repeat && !wasm_phys_down[key]) return bound ? EM_TRUE : EM_FALSE;
     if (bound) wasm_kb_present = 1;
     if (bound && !keep_touch_layout()) {
         /* clang-format off */

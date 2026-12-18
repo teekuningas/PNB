@@ -37,7 +37,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SIDE_SELECT_CONTROLLERS] = "Ohjaimet",
                 [STR_SIDE_SELECT_HINT] = "Vasen / Oikea: siirrä ohjain joukkueelle",
                 [STR_CHOOSE_CONTROLLER] = "Valitse ohjain",
-                [STR_CHOOSE_CONTROLLER_HINT] = "Paina 1. toimintoa tai valitse ohjain listasta.",
+                [STR_CHOOSE_CONTROLLER_HINT] = "Paina 1. toimintanäppäintä tai valitse ohjain listasta.",
                 [STR_SIDE_SELECT_CONTINUE_LINEUP] = "Lyöntijärjestykseen >",
                 [STR_SIDE_SELECT_CONTINUE_CONTEST] = "Valitse parit >",
                 [STR_SIDE_SELECT_SUMMARY_NORMAL_FMT] = "%d vp / jakso",
@@ -87,7 +87,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HALL_FINAL_FMT] = "Finaali %d-%d,  hopea %s",
                 [STR_HALL_BEST_FMT] = "Paras pelaaja %s  %d+%d+%d",
                 [STR_HALL_OWN_CLUB] = "Oma seura",
-                [STR_CLUBS_TITLES_FMT] = "Suomen mestari %dx",
                 [STR_SEASON_SAVE] = "Tallenna",
                 [STR_SEASON_LOAD_TITLE] = "Lataa sarja",
                 [STR_SEASON_SAVE_TITLE] = "Tallenna sarja",
@@ -168,8 +167,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_ROW_DOWN] = "Alas (kotipesä)",
                 [STR_CONTROLS_ROW_LEFT] = "Vasen (1-pesä)",
                 [STR_CONTROLS_ROW_RIGHT] = "Oikea (2-pesä)",
-                [STR_CONTROLS_ROW_ACTION] = "1. toiminto",
-                [STR_CONTROLS_ROW_SECOND] = "2. toiminto",
+                [STR_CONTROLS_ROW_ACTION] = "1. toimintanäppäin",
+                [STR_CONTROLS_ROW_SECOND] = "2. toimintanäppäin",
                 [STR_CONTROLS_ROW_STRAFE_L] = "Sivuaskel vasen",
                 [STR_CONTROLS_ROW_STRAFE_R] = "Sivuaskel oikea",
                 [STR_CONTROLS_ROW_PAUSE] = "Tauko",
@@ -180,7 +179,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_TAB_GAMEPAD] = "Peliohjain",
                 [STR_CONTROLS_TAB_TOUCH] = "Kosketus",
                 [STR_CONTROLS_REBIND_HINT] = "Valitse rivi ja paina uutta näppäintä",
-                [STR_CONTROLS_LISTEN_HINT] = "Paina uutta näppäintä  ·  Esc tai 2. toiminto peruu",
+                [STR_CONTROLS_LISTEN_HINT] = "Paina uutta näppäintä  ·  Esc tai 2. toimintanäppäin peruu",
                 [STR_CONTROLS_ROLE_DIRECTIONS] = "Suunnat",
                 [STR_CONTROLS_ROLE_STRAFE] = "Sivuaskel",
                 [STR_CONTROLS_GP_DIRECTIONS] = "Vasen tatti tai ristiohjain",
@@ -201,7 +200,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "Napauta valikon painikkeita ja vieritä listoja vetämällä. Kentällä voit napauttaa myös "
                     "ruudun valintoja, kuten vapaataivalta.",
                 [STR_CONTROLS_MENU_NOTE] =
-                    "Valikoissa 1. toiminto valitsee, 2. toiminto palaa ja sivuaskel vaihtaa välilehteä.",
+                    "Valikoissa 1. toimintanäppäin valitsee, 2. toimintanäppäin palaa ja sivuaskel vaihtaa välilehteä.",
 
                 [STR_CLUBS_TITLE] = "Seurat",
                 [STR_CLUBS_TAB_KIT] = "Seura & peliasu",
@@ -227,7 +226,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_PREVIEW_HOME] = "Kotiasu",
                 [STR_CLUBS_PREVIEW_AWAY] = "Vierasasu",
                 [STR_CLUBS_KIT_CLASH] = "Valitse selvemmin erottuvat paidat.",
-                [STR_CLUBS_EDITING_HINT] = "Kirjoita nimi  ·  Enter: vahvista  ·  Esc: peru",
                 [STR_ROSTER_NAMES_NOTE] =
                     "Sukunimet kunnioittavat paikkakuntien pesisperinnettä eivätkä kuvaa yksittäisiä oikeita pelaajia.",
                 [STR_KEYBOARD_SPACE] = "välilyönti",
@@ -240,60 +238,59 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
                 [STR_HELP_CONTROLS_TITLE] = "Ohjaus",
                 [STR_HELP_CONTROLS_BODY] =
-                    "Peli: valitse Puolten valinta -ruudussa näppäimistö, peliohjain tai kosketusohjain.\n\n"
-                    "Valikot: liiku näppäimistöllä tai peliohjaimella. 1. toiminto valitsee, 2. palaa.\n\n"
-                    "Osoita tai klikkaa hiirellä, napauta kosketuksella. Pelin kosketusohjain ei näy valikoissa.",
+                    "Valitse joukkueellesi ohjain Puolten valinta -ruudussa: näppäimistö, peliohjain tai "
+                    "kosketusohjain.\n\n"
+                    "Liiku valikoissa näppäimistöllä tai peliohjaimella. 1. toimintanäppäin valitsee ja "
+                    "2. toimintanäppäin palaa edelliseen näkymään.\n\n"
+                    "Voit myös klikata tai napauttaa valikon painikkeita. Pelin kosketusohjain ei näy valikoissa.",
                 [STR_HELP_BATTING_TITLE] = "Lyöminen",
                 [STR_HELP_BATTING_BODY] =
-                    "Lyö 1. toiminnolla (kosketuksella Lyö). Voimamittari pyyhkäisee kerran, kun lukkari "
-                    "aloittaa syöttöliikkeen. Jos et paina 1. toimintanäppäintä ennen pyyhkäisyn päättymistä, "
-                    "lyöjä ei lyö.\n\n"
-                    "Paina 1. toimintanäppäintä kerran haluamallasi voimalla. Pieni voima tekee näpyn ja suurempi "
-                    "voima lyö kovempaa. Kun syöttö on ilmassa, merkki laskeutuu mittarin poikki. Paina "
-                    "1. toimintanäppäintä uudelleen keltaisella alueella määrittääksesi lyönnin korkeuden.\n\n"
-                    "Jos lukitsit voiman väärään syöttöön, voit perua lyönnin ennen osumaa painamalla "
-                    "2. toimintoa (Peru). Suuntaa lyöntiä sivuaskelilla (Suuntaus).\n\n"
-                    "Kun lyöntipaikka on tyhjä, selaa lyöjiä ja jokereita 2. toimintanäppäimellä "
-                    "(Vaihda) ja valitse lyöjä 1. toimintanäppäimellä (Valitse).",
+                    "Voimamittari käynnistyy, kun lukkari aloittaa syöttöliikkeen. Paina 1. toimintanäppäintä "
+                    "(Lyö), kun mittari näyttää haluamaasi voimaa. Pienellä voimalla lyöt näpyn, suurella "
+                    "kovemman lyönnin. Jos et paina ajoissa, lyöjä ei lyö.\n\n"
+                    "Kun pallo on ilmassa, merkki liikkuu mittarissa takaisin vasemmalle. Aseta lyönnin "
+                    "korkeuskulma painamalla uudelleen keltaisella alueella.\n\n"
+                    "Suuntaa lyöntiä sivuaskelilla (< ja >). Voit perua lyönnin ennen osumaa painamalla "
+                    "2. toimintanäppäintä (Peru).\n\n"
+                    "Kun lyöntipaikka on vapaa, selaa lyöjiä ja jokereita 2. toimintanäppäimellä (Vaihda). "
+                    "Valitse lyöjä 1. toimintanäppäimellä (Valitse).",
                 [STR_HELP_RUNNING_TITLE] = "Eteneminen",
                 [STR_HELP_RUNNING_BODY] =
-                    "Etenemistä ohjataan suuntanäppäimillä. Jokainen suunta vastaa yhtä pesää: "
-                    "alas on kotipesä, vasen ykköspesä, oikea kakkospesä ja ylös kolmospesä.\n\n"
-                    "Paina suuntanäppäintä kerran ajastaaksesi lähdön syöttöön. Pesillä olevat etenijät "
-                    "lähtevät heti, kun pallo irtoaa lukkarin kädestä, ja lyöjä heti lyönnin tai näpyn "
-                    "jälkeen. Kaksoisnapauta suuntanäppäintä lähettääksesi etenijän heti (lyöjä voi lähteä "
-                    "kotipesästä vasta vuoronsa ensimmäisen syötön jälkeen).\n\n"
-                    "Jos haluat kutsua liikkeelle lähteneen etenijän takaisin lähtöpesälle, paina "
-                    "lähtöpesän suuntanäppäintä kerran. Etenijä kääntyy takaisin, jos hänellä on yhä "
-                    "pesäturva.\n\n"
-                    "Kun lukkari syöttää riittävästi vääriä, voit ottaa vapaataipaleen. "
-                    "1. toiminto hyväksyy (Ota) ja 2. hylkää (Ei).",
+                    "Jokainen suunta vastaa yhtä pesää: alas on kotipesä, vasemmalle ykköspesä, "
+                    "oikealle kakkospesä ja ylös kolmospesä.\n\n"
+                    "Paina etenijän lähtöpesän suuntaa kerran. Pesällä odottava etenijä lähtee, kun pallo "
+                    "irtoaa lukkarin kädestä, ja lyöjä vasta lyönnin jälkeen. Kaksi nopeaa painallusta lähettää "
+                    "etenijän heti. Lyöjä voi lähteä aikaisintaan, kun vuoron ensimmäinen syöttö on ilmassa.\n\n"
+                    "Kutsu liikkeellä oleva etenijä takaisin painamalla lähtöpesän suuntaa kerran. "
+                    "Etenijä kääntyy, jos hänellä on vielä turva lähtöpesällä.\n\n"
+                    "Kun vapaataival tarjotaan, hyväksy se 1. toimintanäppäimellä (Ota) tai hylkää se "
+                    "2. toimintanäppäimellä (Ei).",
                 [STR_HELP_PITCHING_TITLE] = "Syöttäminen",
                 [STR_HELP_PITCHING_BODY] =
-                    "Syöttöön tarvitaan kolme 1. toiminnon painallusta (kosketuksella Syötä). Ensimmäinen painallus "
-                    "käynnistää voimamittarin ja toinen lukitsee syötön korkeuden sekä aloittaa syöttöliikkeen. "
-                    "Jos mittari ehtii loppuun, syöttö peruuntuu.\n\n"
-                    "Syöttöliikkeen aikana tähtäysmerkki laskeutuu oikealta. Paina 1. toimintanäppäintä "
-                    "kolmannen kerran keltaisella alueella syöttääksesi lautaselle. Pysäytyskohta määrää "
-                    "syötön sivusuunnan.\n\n"
-                    "Jos et paina tähtäyksen aikana, lukkari tekee valesyötön ja pitää pallon kädessään.\n\n"
-                    "Kun lyöjä muuttuu etenijäksi, uusi syöttöoikeus saadaan käyttämällä pallo "
-                    "kotipesästä jollakin kenttäpesällä ja tuomalla se takaisin kotipesään. "
-                    "Kotiutuskilpailussa syöttöoikeus on aina voimassa.",
+                    "Syötä lautasen vierestä 1. toimintanäppäimellä (Syötä). Ensimmäinen painallus käynnistää "
+                    "voimamittarin. Toinen asettaa syötön korkeuden ja aloittaa syöttöliikkeen. Jos et "
+                    "valitse korkeutta ajoissa, syöttö peruuntuu.\n\n"
+                    "Syöttöliikkeen aikana tähtäysmerkki liikkuu oikealta vasemmalle. Paina kolmannen kerran "
+                    "keltaisella alueella, niin pallo putoaa lautaselle. Pysäytyskohta määrää syötön sivusuunnan.\n\n"
+                    "Jos et pysäytä tähtäysmerkkiä, lukkari tekee valesyötön ja pitää pallon kädessään.\n\n"
+                    "Kun lyöjästä on tullut etenijä, saat syöttöoikeuden takaisin kierrättämällä pallon "
+                    "kotipesästä minkä tahansa kenttäpesän kautta takaisin kotipesään. Kotiutuskilpailussa "
+                    "syöttöoikeus on aina voimassa.",
                 [STR_HELP_FIELDING_TITLE] = "Ulkopeli",
                 [STR_HELP_FIELDING_BODY] =
-                    "Liikuta aktiivista ulkopelaajaa suuntanäppäimillä. Kun pallo ei ole hallussa, "
-                    "1. toiminto vaihtaa ohjattavaa ulkopelaajaa (Vaihda).\n\n"
-                    "Kun pallo on hallussa, pelkkä 1. toiminto pudottaa pallon maahan (Pudota). "
-                    "Pidä suuntanäppäintä ja 1. toimintanäppäintä pohjassa ladataksesi heittovoimaa ja "
-                    "vapauta 1. toiminto (Heitä) heittääksesi kohti kyseistä pesää.\n\n"
-                    "Suuntanäppäimet vastaavat pesiä: alas on kotipesä, vasen ykköspesä, oikea kakkospesä "
-                    "ja ylös kolmospesä.",
+                    "Liikuta ulkopelaajaa suuntanäppäimillä. Kun pallo on irti, vaihda pelaajaa "
+                    "1. toimintanäppäimellä (Vaihda).\n\n"
+                    "Pidä pesän suuntaa ja 1. toimintanäppäintä pohjassa. Vapauta toimintanäppäin, niin pelaaja "
+                    "heittää pesälle. Alas on kotipesä, vasemmalle ykköspesä, oikealle kakkospesä ja ylös "
+                    "kolmospesä.\n\n"
+                    "Napauta 1. toimintanäppäintä ilman suuntaa, niin pelaaja pudottaa pallon. Lautasen "
+                    "vieressä näppäin on lukkarilla varattu syöttämiseen.\n\n"
+                    "Heti ilmasta kiinnioton jälkeen kaikilla ulkopelaajilla, myös lukkarilla lautasen vieressä, "
+                    "on puoli sekuntia aikaa tehdä taktinen pudotus (Pudota). Silloin kiinniottoa ei lasketa kopiksi.",
                 [STR_HELP_ABOUT_TITLE] = "Tietoja",
-                [STR_HELP_ABOUT_BODY] =
-                    "Suomalaista pesäpalloa tietokoneella vuodesta 2013.\n\n"
-                    "Pelaajien sukunimet eivät kuvaa yksittäisiä oikeita henkilöitä, vaan ne kunnioittavat "
-                    "kunkin paikkakunnan ja seuran yhteistä perinnettä ja henkeä.",
+                [STR_HELP_ABOUT_BODY] = "PNB on suomalainen pesäpallopeli, jota on kehitetty vuodesta 2013.\n\n"
+                                        "Pelaajat ovat kuvitteellisia. Sukunimet kunnioittavat seurojen ja "
+                                        "paikkakuntien pesäpalloperinnettä.",
 
                 [STR_PAUSE_TITLE] = "TAUKO",
                 [STR_PAUSE_RESUME] = "Jatka",
@@ -427,7 +424,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HALL_FINAL_FMT] = "Final %d-%d,  silver %s",
             [STR_HALL_BEST_FMT] = "Best player %s  %d+%d+%d",
             [STR_HALL_OWN_CLUB] = "Your club",
-            [STR_CLUBS_TITLES_FMT] = "Finnish champions %dx",
             [STR_SEASON_SAVE] = "Save",
             [STR_SEASON_LOAD_TITLE] = "Load Season",
             [STR_SEASON_SAVE_TITLE] = "Save Season",
@@ -539,7 +535,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CONTROLS_TOUCH_PAUSE] = "Pause button",
             [STR_CONTROLS_TOUCH_NOTE] =
                 "Tap menu buttons and drag lists to scroll. On the field, you can also tap choices like a free walk.",
-            [STR_CONTROLS_MENU_NOTE] = "In menus, Action 1 selects, Action 2 goes back, and Strafe turns tabs.",
+            [STR_CONTROLS_MENU_NOTE] = "In menus, Action 1 selects, Action 2 goes back, and Strafe switches tabs.",
 
             [STR_CLUBS_TITLE] = "Clubs",
             [STR_CLUBS_TAB_KIT] = "Club & Kit",
@@ -565,7 +561,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_PREVIEW_HOME] = "Home Kit",
             [STR_CLUBS_PREVIEW_AWAY] = "Away Kit",
             [STR_CLUBS_KIT_CLASH] = "Choose more distinct jersey colors.",
-            [STR_CLUBS_EDITING_HINT] = "Type name  ·  Enter: confirm  ·  Esc: cancel",
             [STR_ROSTER_NAMES_NOTE] =
                 "Surnames honour each town's pesäpallo heritage and do not depict specific real individuals.",
             [STR_KEYBOARD_SPACE] = "space",
@@ -578,62 +573,56 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
             [STR_HELP_CONTROLS_TITLE] = "Controls",
             [STR_HELP_CONTROLS_BODY] =
-                "Play: assign a keyboard, gamepad or touch controller to your team on Choose Sides.\n\n"
-                "Menus: move with a keyboard or gamepad. Action 1 selects; Action 2 goes back.\n\n"
-                "Hover or click buttons with a mouse, or tap them. Match touch controls stay hidden in menus.",
+                "On the Choose Sides screen, assign a keyboard, gamepad or touch controller to your team.\n\n"
+                "Navigate menus with a keyboard or gamepad. Action 1 selects and Action 2 goes back.\n\n"
+                "You can also click or tap menu buttons. The in-game touch controls stay hidden in menus.",
             [STR_HELP_BATTING_TITLE] = "Batting",
-            [STR_HELP_BATTING_BODY] = "Bat with Action 1 (Swing on touch). The power meter sweeps once "
-                                      "when the pitcher begins the windup. If you do not press the action "
-                                      "key before the sweep ends, the batter will not swing.\n\n"
-                                      "To bat, press the action key once at the desired power. Low power "
-                                      "bunts and higher power swings. Once the pitch is in the air, the "
-                                      "marker descends across the meter. Press the action key again in "
-                                      "the yellow area to set the elevation angle.\n\n"
-                                      "On a bad pitch, press Action 2 (Cancel) before contact to withdraw the "
-                                      "swing. Use Strafe (Aim) to adjust the horizontal angle.\n\n"
-                                      "When there is no batter, browse available batters and jokers with "
-                                      "Action 2 (Next) and select one with Action 1 (Pick).",
+            [STR_HELP_BATTING_BODY] =
+                "The power meter starts as the pitcher winds up. Press Action 1 (Swing) at the power you want. "
+                "Low power produces a bunt; higher power hits the ball harder. If you don't press in time, "
+                "the batter won't swing.\n\n"
+                "Once the ball is in the air, the marker moves back to the left. Press again in the yellow "
+                "area to set the angle of the hit.\n\n"
+                "Use Strafe (< and >) to aim left or right. Press Action 2 (Cancel) to stop the swing "
+                "before contact.\n\n"
+                "When the batting spot is empty, browse batters and jokers with Action 2 (Next). "
+                "Choose a batter with Action 1 (Pick).",
             [STR_HELP_RUNNING_TITLE] = "Running",
-            [STR_HELP_RUNNING_BODY] = "Running is controlled by the direction keys. Every direction key "
-                                      "represents a base: down is home, left is first base, right is "
-                                      "second base, and up is third base.\n\n"
-                                      "Press a direction key once to synchronize running with the pitch. "
-                                      "Baserunners start running as soon as the pitch leaves the pitcher's "
-                                      "hand, and the batter starts after finishing the swing or bunt. "
-                                      "Double-tap a direction key to send a runner immediately (the batter "
-                                      "may leave home only after the first pitch of their turn).\n\n"
-                                      "To call a runner back to their starting base, press that base's "
-                                      "direction key once. The runner turns back if they still have safety "
-                                      "on that base.\n\n"
-                                      "If the pitcher throws enough balls (wrong pitches), you will be "
-                                      "prompted to take a free walk. Action 1 accepts (Take) and "
-                                      "Action 2 declines (No).",
+            [STR_HELP_RUNNING_BODY] =
+                "Each direction corresponds to a base: down is home, left is first, right is second, "
+                "and up is third.\n\n"
+                "Press the direction for a runner's starting base once. A runner waiting on base leaves "
+                "when the pitch leaves the pitcher's hand; the batter waits until they hit the ball. "
+                "Press twice quickly to send a runner immediately. The batter can't leave before the "
+                "first pitch of their turn is in the air.\n\n"
+                "To call a runner back, press the direction for their starting base once. The runner "
+                "turns back if they are still entitled to that base.\n\n"
+                "When offered a free walk, press Action 1 (Take) to accept or Action 2 (No) to decline.",
             [STR_HELP_PITCHING_TITLE] = "Pitching",
-            [STR_HELP_PITCHING_BODY] = "Pitch with three presses of Action 1 (Pitch on touch). Press it "
-                                       "once to start the power meter sweeping, and press it again at the "
-                                       "desired height to lock pitch power and begin the windup. Letting "
-                                       "the sweep run out cancels the pitch.\n\n"
-                                       "During the windup the aim marker descends from the right. Press "
-                                       "the action key a third time in the yellow area to pitch onto the "
-                                       "plate. Where the marker stops sets the horizontal direction of the "
-                                       "pitch.\n\n"
-                                       "If you do not press during the aim descent, the pitcher makes a "
-                                       "fake pitch and keeps the ball.\n\n"
-                                       "After a batter becomes a runner, earn pitch rights for the next "
-                                       "batter by moving the ball from home to any field base and back "
-                                       "to home. In the home-run contest, pitch rights are always granted.",
+            [STR_HELP_PITCHING_BODY] =
+                "Pitch beside the plate with Action 1 (Pitch). The first press starts the power meter. "
+                "The second sets the pitch height and starts the windup. If you don't set the height "
+                "in time, the pitch is cancelled.\n\n"
+                "During the windup, the aim marker moves from right to left. Press a third time in the "
+                "yellow area to land the ball on the plate. Where you stop the marker sets the direction.\n\n"
+                "If you don't stop the aim marker, the pitcher fakes the pitch and keeps the ball.\n\n"
+                "After a batter becomes a runner, regain the right to pitch by taking the ball from "
+                "home to any field base and back to home. In the home-run contest, you always have "
+                "the right to pitch.",
             [STR_HELP_FIELDING_TITLE] = "Fielding",
-            [STR_HELP_FIELDING_BODY] = "Move the active fielder with the direction keys. When you do not "
-                                       "have the ball, Action 1 switches to another fielder (Switch).\n\n"
-                                       "With the ball, Action 1 alone drops it (Drop). Hold a direction and "
-                                       "Action 1 (Throw) to charge throwing power, then release Action 1 to "
-                                       "throw toward that base.\n\n"
-                                       "The direction keys match the bases: down is home, left is first "
-                                       "base, right is second base, and up is third base.",
+            [STR_HELP_FIELDING_BODY] =
+                "Move your fielder with the direction controls. When the ball is loose, "
+                "press Action 1 (Switch) to switch fielders.\n\n"
+                "Hold a direction and Action 1 to charge a throw. Release Action 1 to throw to that base. "
+                "Down is home, left is first, right is second, and up is third.\n\n"
+                "Tap Action 1 without a direction to drop the ball. For the pitcher next to the plate, "
+                "that button is normally reserved for pitching.\n\n"
+                "After catching a hit in the air, any fielder, including the pitcher at the plate, has "
+                "half a second to make a tactical drop (Drop). The play then doesn't count as a fly catch.",
             [STR_HELP_ABOUT_TITLE] = "About",
-            [STR_HELP_ABOUT_BODY] = "PNB is a pesäpallo game, in development since 2013.\n\n"
-                                    "Player surnames do not depict specific real people; they honor "
-                                    "the shared heritage and spirit of each municipality and club.",
+            [STR_HELP_ABOUT_BODY] =
+                "PNB is a game about pesäpallo (Finnish baseball), in development since 2013.\n\n"
+                "The players are fictional. Their surnames honor the pesäpallo heritage of the clubs and their towns.",
 
             [STR_PAUSE_TITLE] = "PAUSED",
             [STR_PAUSE_RESUME] = "Resume",
