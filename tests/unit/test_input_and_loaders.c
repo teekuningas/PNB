@@ -320,6 +320,31 @@ int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void)
     return TEST_PASSED;
 }
 
+int test_gamepad_slots_survive_disconnect_and_reconnect(void)
+{
+    GamepadSlotMap map = {0};
+    InputRouter router;
+    input_router_init(&router);
+    int indices[GAMEPAD_MAX_SLOTS];
+    gamepad_sync_slots(&map, (int[]){2, 5}, 2, 0, indices);
+    input_router_set_match_routing(&router, INPUT_SRC_GAMEPAD_0, INPUT_SRC_NONE);
+    const unsigned int reserved = input_router_reserved_gamepad_slots(&router);
+
+    gamepad_sync_slots(&map, (int[]){5, 6}, 2, reserved, indices);
+    ASSERT_EQ(-1, indices[0], "the unplugged player's seat stays empty");
+    ASSERT_EQ(0, indices[1], "the other pad stays in its slot");
+    ASSERT_EQ(1, indices[2], "a new pad cannot fill the reserved seat");
+
+    gamepad_sync_slots(&map, (int[]){2, 5, 6}, 3, reserved, indices);
+    ASSERT_EQ(0, indices[0], "the same host ID reconnects to its original seat");
+    ASSERT_EQ(1, indices[1], "reconnecting does not shift other pads");
+
+    input_router_clear_match_routing(&router);
+    gamepad_sync_slots(&map, (int[]){5, 6, 8}, 3, input_router_reserved_gamepad_slots(&router), indices);
+    ASSERT_EQ(2, indices[0], "back in menus, an old seat is available to new pads");
+    return TEST_PASSED;
+}
+
 int test_input_router_mixed_devices_kb_slot_and_edges(void)
 {
     InputRouter router;

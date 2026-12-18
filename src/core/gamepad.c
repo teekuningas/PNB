@@ -5,6 +5,36 @@
 // tan(22.5 deg) — splits the unit circle into eight equal 45-degree sectors for smooth 8-way fielding.
 #define GAMEPAD_DIAG_RATIO 0.41421356f
 
+void gamepad_sync_slots(
+    GamepadSlotMap* map, const int* host_ids, int count, unsigned int reserved, int indices[GAMEPAD_MAX_SLOTS]
+)
+{
+    for (int slot = 0; slot < GAMEPAD_MAX_SLOTS; slot++) {
+        indices[slot] = -1;
+        if (map->host_id[slot] == 0) continue;
+        for (int i = 0; i < count; i++) {
+            if (host_ids[i] == map->host_id[slot]) {
+                indices[slot] = i;
+                break;
+            }
+        }
+        if (indices[slot] < 0 && !(reserved & (1u << slot))) map->host_id[slot] = 0;
+    }
+
+    for (int i = 0; i < count; i++) {
+        int free_slot = -1;
+        int known = 0;
+        for (int slot = 0; slot < GAMEPAD_MAX_SLOTS; slot++) {
+            if (indices[slot] == i) known = 1;
+            if (free_slot == -1 && map->host_id[slot] == 0) free_slot = slot;
+        }
+        if (!known && free_slot != -1) {
+            map->host_id[free_slot] = host_ids[i];
+            indices[free_slot] = i;
+        }
+    }
+}
+
 int gamepad_sample_single(const GamepadSnapshot* gp, int cardinal_only, unsigned char pad_down[KEY_COUNT])
 {
     if (!gp || !gp->connected || !pad_down) return 0;

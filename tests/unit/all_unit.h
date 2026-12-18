@@ -208,6 +208,7 @@ int test_input_logical_composes_keyboard_and_virtual_sources(void);
 int test_raw_input_utf8_text_editing_and_xml_filtering(void);
 int test_input_profile_pads_and_localized_labels(void);
 int test_gamepad_deadzone_snapping_and_multi_pad_compaction(void);
+int test_gamepad_slots_survive_disconnect_and_reconnect(void);
 int test_input_router_mixed_devices_kb_slot_and_edges(void);
 int test_kit_atlas_parsing_clash_and_uv_islands(void);
 int test_platform_save_path_bounds(void);

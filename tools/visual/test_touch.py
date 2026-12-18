@@ -181,13 +181,30 @@ def check_desktop_return(browser, url, html, screenshots):
     print("Desktop canvas Skip passed")
 
 
-def install_gamepad(page):
-    page.evaluate("""() => {
-        window.testPadButtons = Array.from({length: 16}, () => ({pressed: false, value: 0}));
+def install_gamepad(page, count=1):
+    page.evaluate("""count => {
+        window.testPads = Array.from({length: count}, (_, index) => ({
+            index, connected: true, axes: [0, 0, 0, 0],
+            buttons: Array.from({length: 16}, () => ({pressed: false, value: 0}))
+        }));
+        window.testPadButtons = testPads[0].buttons;
         Object.defineProperty(navigator, "getGamepads", {
-            value: () => [{connected: true, axes: [0, 0, 0, 0], buttons: testPadButtons}]
+            value: () => testPads.map(pad => pad.connected ? pad : null)
         });
-    }""")
+    }""", count)
+
+
+def press_gamepad(page, pad, button=0):
+    page.evaluate("([pad, button]) => { testPads[pad].buttons[button].pressed = true; }", [pad, button])
+    page.wait_for_timeout(120)
+    page.evaluate("([pad, button]) => { testPads[pad].buttons[button].pressed = false; }", [pad, button])
+    page.wait_for_timeout(160)
+
+
+def wait_context(page, expected, timeout=30000):
+    page.wait_for_function(
+        "expected => Module._pnb_wasm_get_ui_context() === expected", arg=expected, timeout=timeout
+    )
 
 
 def canvas_point(page, x, y):
@@ -261,6 +278,77 @@ def check_desktop_help(browser, url):
     print("Desktop mouse, keyboard and gamepad Help passed")
 
 
+def check_seated_gamepad(browser, url, screenshots):
+    page = browser.new_page(viewport={"width": 960, "height": 540}, service_workers="block")
+    page.goto(url + "?lang=en")
+    page.wait_for_function("window.__pnbReady")
+    install_gamepad(page, 2)
+
+    press_gamepad(page, 0)  # Quick Match.
+    page.mouse.click(*canvas_point(page, 1624, 856))  # Choose Sides.
+    page.wait_for_timeout(160)
+    if screenshots:
+        page.screenshot(path=screenshots / "seated-gamepad-choose-sides.png")
+    press_gamepad(page, 0)  # Batting Order.
+    press_gamepad(page, 0)  # Opening toss.
+    wait_context(page, 1)  # Grip.
+    press_gamepad(page, 0)
+    # If the AI wins the toss, it chooses immediately. Otherwise the player chooses.
+    page.wait_for_function("[2, 12].includes(Module._pnb_wasm_get_ui_context())", timeout=30000)
+    if page.evaluate("Module._pnb_wasm_get_ui_context() === 2"):
+        page.mouse.click(*canvas_point(page, 460, 330))
+    wait_context(page, 12)  # The first walk-out in a regular match.
+    page.keyboard.press("Enter", delay=100)
+    press_gamepad(page, 1)
+    assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), "unseated devices can't Skip the walk-out"
+    page.evaluate("testPads[0].connected = false")
+    press_gamepad(page, 1)
+    assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), (
+        "unplugging the seated gamepad must not hand its team to another controller"
+    )
+    page.evaluate("testPads[0].connected = true")
+    press_gamepad(page, 0)
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 12", timeout=3000)
+    if screenshots:
+        page.screenshot(path=screenshots / "seated-gamepad-resumed.png")
+    page.close()
+    print("Choose Sides ownership and seated gamepad reconnect passed")
+
+
+def check_seated_touch(page, url, screenshots):
+    page.goto(url + "?lang=fi")
+    page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+
+    def tap(x, y):
+        page.touchscreen.tap(*canvas_point(page, x, y))
+        page.wait_for_timeout(160)
+
+    tap(960, 319)  # Quick Match.
+    tap(1624, 856)  # Choose Sides.
+    if screenshots:
+        page.screenshot(path=screenshots / "seated-touch-choose-sides.png")
+    tap(960, 852)  # Batting Order.
+    tap(960, 876)  # Opening toss.
+    wait_context(page, 1)
+    tap(460, 300)  # Ready.
+    page.wait_for_function("[2, 12].includes(Module._pnb_wasm_get_ui_context())", timeout=30000)
+    if page.evaluate("Module._pnb_wasm_get_ui_context() === 2"):
+        tap(460, 330)
+    wait_context(page, 12)
+
+    install_gamepad(page)
+    press_gamepad(page, 0)
+    page.keyboard.press("Enter", delay=100)
+    assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), "unseated inputs cannot skip for touch"
+    skip = page.locator('[data-vp-action="ACTION"]')
+    assert skip.is_visible(), "alternate input must not hide a seated team's touch controls"
+    if screenshots:
+        page.screenshot(path=screenshots / "seated-touch-still-visible.png")
+    skip.tap()
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 12", timeout=3000)
+    print("Choose Sides preserves the seated touch deck")
+
+
 def check_live_handoff(page, cdp, width, height):
     install_gamepad(page)
     touch(cdp, "touchStart", action(page, "STRAFE_L", 1))
@@ -307,6 +395,7 @@ def main():
                     args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
                 )
                 url = f"http://127.0.0.1:{server.server_port}/play/"
+                check_seated_gamepad(browser, url, screenshots)
                 check_desktop_help(browser, url)
                 check_desktop_return(browser, url + "?lang=en", fixture, screenshots)
                 for width, height in ((667, 375), (390, 844)):
@@ -328,6 +417,10 @@ def main():
                                  fixture, screenshots, width, height)
                     if height > width:
                         check_live_handoff(page, cdp, width, height)
+                        seated_page = context.new_page()
+                        seated_page.on("pageerror", lambda error: errors.append(str(error)))
+                        check_seated_touch(seated_page, url, screenshots)
+                        seated_page.close()
                     assert not errors, errors
                     print(f"Touch lifecycle passed at {width} x {height}")
                     context.close()

@@ -269,6 +269,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_raw_input_utf8_text_editing_and_xml_filtering);
     RUN_TEST(test_input_profile_pads_and_localized_labels);
     RUN_TEST(test_gamepad_deadzone_snapping_and_multi_pad_compaction);
+    RUN_TEST(test_gamepad_slots_survive_disconnect_and_reconnect);
     RUN_TEST(test_input_router_mixed_devices_kb_slot_and_edges);
     RUN_TEST(test_kit_atlas_parsing_clash_and_uv_islands);
     RUN_TEST(test_platform_save_path_bounds);

@@ -65,6 +65,9 @@ void input_router_set_match_routing(InputRouter* router, InputSource pad0_source
 // Return to unrouted menu/default mode where all connected sources compose onto Pad 0 / Pad 1.
 void input_router_clear_match_routing(InputRouter* router);
 
+// Bitmask of the gamepad slots held by the current match, even if they are disconnected.
+unsigned int input_router_reserved_gamepad_slots(const InputRouter* router);
+
 // Step one tick: compute per-source edges, route sources into `out_keys`, and update `out_profile` (if non-NULL).
 void input_router_step(
     InputRouter* router, const InputSourceFrame* frame, KeyStates* out_keys, InputProfile* out_profile

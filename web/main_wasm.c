@@ -177,6 +177,13 @@ static int is_browser_shortcut(const EmscriptenKeyboardEvent* e)
     return 0;
 }
 
+static int touch_has_match_seat(void)
+{
+    const InputRouter* router = &app_context.input_router;
+    return router->routing_active &&
+           (router->pad_source[0] == INPUT_SRC_TOUCH || router->pad_source[1] == INPUT_SRC_TOUCH);
+}
+
 static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
 {
     (void)event_type;
@@ -208,8 +215,8 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     if (key == PHYS_KEY_NONE) return EM_FALSE;
 
     int bound = is_bound_game_key(key);
-    if (bound) {
-        wasm_kb_present = 1;
+    if (bound) wasm_kb_present = 1;
+    if (bound && !touch_has_match_seat()) {
         const InputProfile* active = input_profile_get_active();
         if (active->pad_device[0] != INPUT_DEVICE_KEYBOARD || active->available_human_pads < HUMAN_PAD_COUNT) {
             InputProfile kb;
@@ -497,10 +504,12 @@ static void notify_ui_state_if_changed(void)
     }
 }
 
-static int poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
+static void poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS], unsigned int reserved)
 {
-    float axes[GAMEPAD_MAX_SLOTS * 4] = {0};
-    unsigned int masks[GAMEPAD_MAX_SLOTS] = {0};
+    static GamepadSlotMap map;
+    float axes[GAMEPAD_MAX_HOST_SLOTS * 4] = {0};
+    unsigned int masks[GAMEPAD_MAX_HOST_SLOTS] = {0};
+    int host_ids[GAMEPAD_MAX_HOST_SLOTS];
     /* clang-format off */
     int count = EM_ASM_INT({
         if (typeof navigator === "undefined" || !navigator.getGamepads) return 0;
@@ -515,9 +524,11 @@ static int poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
         var maxSlots = $0;
         var axesPtr = $1 >> 2;
         var masksPtr = $2 >> 2;
+        var idsPtr = $3 >> 2;
         for (var i = 0; i < pads.length && out < maxSlots; i++) {
             var gp = pads[i];
             if (!gp || !gp.connected) continue;
+            HEAP32[idsPtr + out] = i + 1;
             var a = gp.axes || [];
             HEAPF32[axesPtr + out * 4 + 0] = (a.length > 0 && isFinite(a[0])) ? a[0] : 0;
             HEAPF32[axesPtr + out * 4 + 1] = (a.length > 1 && isFinite(a[1])) ? a[1] : 0;
@@ -546,18 +557,16 @@ static int poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
             out++;
         }
         return out;
-    }, GAMEPAD_MAX_SLOTS, axes, masks);
+    }, GAMEPAD_MAX_HOST_SLOTS, axes, masks, host_ids);
     /* clang-format on */
 
-    for (int i = 0; i < count; i++) {
-        slots[i].connected = 1;
-        slots[i].left_x = axes[i * 4 + 0];
-        slots[i].left_y = axes[i * 4 + 1];
-        slots[i].right_x = axes[i * 4 + 2];
-        slots[i].right_y = axes[i * 4 + 3];
-        slots[i].buttons = masks[i];
+    int indices[GAMEPAD_MAX_SLOTS];
+    gamepad_sync_slots(&map, host_ids, count, reserved, indices);
+    for (int slot = 0; slot < GAMEPAD_MAX_SLOTS; slot++) {
+        const int i = indices[slot];
+        if (i < 0) continue;
+        slots[slot] = (GamepadSnapshot){1, axes[i * 4], axes[i * 4 + 1], axes[i * 4 + 2], axes[i * 4 + 3], masks[i]};
     }
-    return count;
 }
 
 static void poll_wasm_input(
@@ -596,17 +605,21 @@ static void poll_wasm_input(
         }
     }
 
-    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS];
-    int gp_count = poll_wasm_gamepads(gp_slots);
+    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS] = {0};
+    poll_wasm_gamepads(gp_slots, input_router_reserved_gamepad_slots(input_router));
     int pad_cardinal[HUMAN_PAD_COUNT];
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
         pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
     }
     int any_gp_active = 0;
-    for (int i = 0; i < gp_count && i < GAMEPAD_MAX_SLOTS; i++) {
+    int ordinal = 0;
+    for (int i = 0; i < GAMEPAD_MAX_SLOTS; i++) {
+        if (!gp_slots[i].connected) continue;
         InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + i);
         frame.present[src] = 1;
-        int cardinal = input_router_gamepad_cardinal(input_router, i, pad_cardinal);
+        int cardinal =
+            input_router_gamepad_cardinal(input_router, input_router->routing_active ? i : ordinal, pad_cardinal);
+        ordinal++;
         if (gamepad_sample_single(&gp_slots[i], cardinal, frame.down[src])) {
             any_gp_active = 1;
         }
@@ -627,8 +640,8 @@ static void poll_wasm_input(
     }
     input_profile_set_active(&profile);
 
-    if (any_gp_active) {
-        unlock_web_audio();
+    if (any_gp_active) unlock_web_audio();
+    if (any_gp_active && !touch_has_match_seat()) {
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnExternalController) window.pnbOnExternalController();

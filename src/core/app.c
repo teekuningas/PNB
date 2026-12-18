@@ -527,7 +527,6 @@ static void play_out_the_last_three_outs(AppContext* app)
     state_info->rules->half_inning.outs = 3;
 }
 
-// The last half-inning of the second period, side `leader` (0 or 1) ahead 3-1 in it and 2-1 in the first.
 static void
 fixture_complete_phase(GameRulesState* rules, int period, int first_inning, int halves, int runs0, int runs1)
 {
@@ -543,20 +542,22 @@ fixture_complete_phase(GameRulesState* rules, int period, int first_inning, int 
     game_record_finish_phase(&rules->record, &at);
 }
 
-static void set_up_the_last_half_inning(StateInfo* state_info, int leader)
+static void set_up_the_last_half_inning(StateInfo* state_info, int period, int leader)
 {
     GameRulesState* rules = state_info->rules;
     Scoreboard* sb = &rules->scoreboard;
     const int halves = sb->half_innings_in_period;
-    fixture_complete_phase(rules, 0, 0, halves, leader == 0 ? 2 : 1, leader == 0 ? 1 : 2);
-    sb->period = 1;
-    sb->inning = halves;
+    if (period == 1) {
+        fixture_complete_phase(rules, 0, 0, halves, leader == 0 ? 2 : 1, leader == 0 ? 1 : 2);
+    }
+    sb->period = period;
+    sb->inning = period * halves;
     game_record_open_phase(&rules->record, sb);
     RecordPhase* phase = &rules->record.phases[rules->record.phase_count - 1];
-    phase->runs[0] = phase->first_batting_side == leader ? 3 : 1;
-    phase->runs[1] = phase->first_batting_side == leader ? 1 : 3;
+    phase->runs[0] = phase->first_batting_side == leader ? 2 + period : 1;
+    phase->runs[1] = phase->first_batting_side == leader ? 1 : 2 + period;
     phase->half_innings = halves - 1;
-    sb->inning = halves * 2 - 1;
+    sb->inning += halves - 1;
 }
 
 static int apply_fixture(const FixtureRequest* request, AppContext* app)
@@ -620,7 +621,7 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         const int halves = state_info->rules->scoreboard.half_innings_in_period;
         fixture_complete_phase(state_info->rules, 0, 0, halves, 0, 0);
         fixture_complete_phase(state_info->rules, 1, halves, halves, 0, 0);
-    } else if (strcmp(request->name, "match-end") == 0) {
+    } else if (strcmp(request->name, "period-end") == 0 || strcmp(request->name, "match-end") == 0) {
         fixture_create_super_inning(
             &game_setup, request->team1, request->team2, request->team1_control, request->team2_control
         );
@@ -628,7 +629,7 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
 
         state_info->season_fixture = (SeasonFixture){0};
-        set_up_the_last_half_inning(state_info, 0);
+        set_up_the_last_half_inning(state_info, strcmp(request->name, "match-end") == 0, 0);
         play_out_the_last_three_outs(app);
         return 0;
     } else if (strcmp(request->name, "season-final-end") == 0) {
@@ -641,7 +642,7 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         );
         game_setup.game_mode = GAME_MODE_NORMAL;
         initialize_game_from_menu(state_info, &game_setup, rng_seed);
-        set_up_the_last_half_inning(state_info, (slot.club_a == state_info->season->user_club) ? 0 : 1);
+        set_up_the_last_half_inning(state_info, 1, (slot.club_a == state_info->season->user_club) ? 0 : 1);
         play_out_the_last_three_outs(app);
         return 0;
     } else if (strcmp(request->name, "season-trophy") == 0) {
@@ -689,7 +690,7 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
     } else {
         printf("Unknown fixture: %s\n", request->name);
         printf(
-            "Available fixtures: super-inning, homerun-contest, season-final-super-inning, match-end, "
+            "Available fixtures: super-inning, homerun-contest, season-final-super-inning, period-end, match-end, "
             "season-final-end, season-trophy\n"
         );
         return -1;

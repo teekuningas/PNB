@@ -9,6 +9,7 @@
 #include "key_states.h"
 
 #define GAMEPAD_MAX_SLOTS 4
+#define GAMEPAD_MAX_HOST_SLOTS 16
 #define GAMEPAD_STICK_DEADZONE 0.35f
 #define GAMEPAD_RIGHT_STICK_DEADZONE 0.45f
 
@@ -34,6 +35,16 @@ typedef struct {
     float right_y; // [-1, 1], down positive
     unsigned int buttons; // bitmask of GAMEPAD_BTN_*
 } GamepadSnapshot;
+
+typedef struct {
+    int host_id[GAMEPAD_MAX_SLOTS]; // positive platform index + 1; zero means unused
+} GamepadSlotMap;
+
+// Keep connected IDs in their slots. A reserved slot keeps its ID even while absent.
+// Each output is the index in host_ids for that slot, or -1 if disconnected.
+void gamepad_sync_slots(
+    GamepadSlotMap* map, const int* host_ids, int count, unsigned int reserved, int indices[GAMEPAD_MAX_SLOTS]
+);
 
 // Sample a single connected GamepadSnapshot into `pad_down` (ORing into existing bits).
 // Returns 1 if the gamepad produced any input past deadzone this tick, 0 otherwise.

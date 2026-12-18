@@ -1,0 +1,9 @@
+# First-period result and its next lineup, with the opening score fixed at 2-1.
+# tools/visual/play.sh tools/visual/period_tour.txt OUTDIR -- --fixture period-end
+key Return
+wait 0.6
+shot 01_period_summary period-summary
+key Escape
+shot 02_period_still_open period-summary
+key Return
+shot 03_second_period_lineup batting-order

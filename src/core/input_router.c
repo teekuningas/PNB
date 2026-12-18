@@ -181,6 +181,20 @@ void input_router_step(
     }
 }
 
+unsigned int input_router_reserved_gamepad_slots(const InputRouter* router)
+{
+    unsigned int reserved = 0;
+    if (router->routing_active) {
+        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+            InputSource src = router->pad_source[pad];
+            if (src >= INPUT_SRC_GAMEPAD_0 && src <= INPUT_SRC_GAMEPAD_3) {
+                reserved |= 1u << (src - INPUT_SRC_GAMEPAD_0);
+            }
+        }
+    }
+    return reserved;
+}
+
 int input_router_gamepad_cardinal(const InputRouter* router, int gp_slot, const int pad_cardinal[HUMAN_PAD_COUNT])
 {
     if (!pad_cardinal || gp_slot < 0 || gp_slot >= 4) return 1;

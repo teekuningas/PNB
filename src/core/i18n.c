@@ -187,14 +187,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_GP_SLOT_ON] = "Yhdistetty",
                 [STR_CONTROLS_GP_SLOT_OFF] = "Ei yhdistetty",
                 [STR_CONTROLS_TOUCH_DIRECTIONS] = "Ohjausristi (liu'uta peukaloa)",
-                [STR_CONTROLS_TOUCH_ACTION] = "A (nimi kertoo, mitä se tekee)",
-                [STR_CONTROLS_TOUCH_SECOND] = "B",
-                [STR_CONTROLS_TOUCH_STRAFE] = "< ja >",
+                [STR_CONTROLS_TOUCH_ACTION] = "Pääpainike (esim. Lyö)",
+                [STR_CONTROLS_TOUCH_SECOND] = "Toinen painike (esim. Peru)",
+                [STR_CONTROLS_TOUCH_STRAFE] = "Suuntaus: < ja >",
                 [STR_CONTROLS_TOUCH_PAUSE] = "Tauko-painike",
                 [STR_CONTROLS_TOUCH_NOTE] =
-                    "Valikoissa napauta painikkeita suoraan ja vieritä listoja vetämällä. Kentällä voit napauttaa "
-                    "myös ruudun tarjouksia: vapaataival, lyöjän valinta ja kopin pudotus. Kosketusohjain "
-                    "piiloutuu, kun peliohjain yhdistetään.",
+                    "Napauta valikon painikkeita ja vieritä listoja vetämällä. Kentällä voit napauttaa myös "
+                    "ruudun valintoja, kuten vapaataivalta.",
                 [STR_CONTROLS_MENU_NOTE] =
                     "Valikoissa 1. toiminto valitsee, 2. toiminto palaa ja sivuaskel vaihtaa välilehteä.",
 
@@ -517,14 +516,12 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CONTROLS_GP_SLOT_ON] = "Connected",
             [STR_CONTROLS_GP_SLOT_OFF] = "Not connected",
             [STR_CONTROLS_TOUCH_DIRECTIONS] = "D-pad (slide your thumb)",
-            [STR_CONTROLS_TOUCH_ACTION] = "A (its label names the move)",
-            [STR_CONTROLS_TOUCH_SECOND] = "B",
-            [STR_CONTROLS_TOUCH_STRAFE] = "< and >",
+            [STR_CONTROLS_TOUCH_ACTION] = "Main button (e.g. Swing)",
+            [STR_CONTROLS_TOUCH_SECOND] = "Second button (e.g. Cancel)",
+            [STR_CONTROLS_TOUCH_STRAFE] = "Aim: < and >",
             [STR_CONTROLS_TOUCH_PAUSE] = "Pause button",
             [STR_CONTROLS_TOUCH_NOTE] =
-                "In menus, tap buttons directly and drag lists to scroll. On the field you can also tap the "
-                "on-screen offers: free walk, batter choice, and the fly-ball drop. The touch pad hides when a "
-                "gamepad connects.",
+                "Tap menu buttons and drag lists to scroll. On the field, you can also tap choices like a free walk.",
             [STR_CONTROLS_MENU_NOTE] = "In menus, Action 1 selects, Action 2 goes back, and Strafe turns tabs.",
 
             [STR_CLUBS_TITLE] = "Clubs",

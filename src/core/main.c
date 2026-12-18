@@ -268,13 +268,20 @@ static void on_scroll(GLFWwindow* window, double xoffset, double yoffset)
     pointer_buffer_scroll(&glfw_pointer_buf, (float)(-yoffset * 96.0));
 }
 
-static int poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
+static void poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS], unsigned int reserved)
 {
+    static GamepadSlotMap map;
+    int host_ids[GLFW_JOYSTICK_LAST - GLFW_JOYSTICK_1 + 1];
     int count = 0;
-    for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST && count < GAMEPAD_MAX_SLOTS; jid++) {
-        if (!glfwJoystickPresent(jid) || !glfwJoystickIsGamepad(jid)) continue;
+    for (int jid = GLFW_JOYSTICK_1; jid <= GLFW_JOYSTICK_LAST; jid++) {
+        if (glfwJoystickIsGamepad(jid)) host_ids[count++] = jid + 1;
+    }
+    int indices[GAMEPAD_MAX_SLOTS];
+    gamepad_sync_slots(&map, host_ids, count, reserved, indices);
+    for (int slot = 0; slot < GAMEPAD_MAX_SLOTS; slot++) {
+        if (indices[slot] < 0) continue;
         GLFWgamepadstate gs;
-        if (!glfwGetGamepadState(jid, &gs)) continue;
+        if (!glfwGetGamepadState(host_ids[indices[slot]] - 1, &gs)) continue;
 
         GamepadSnapshot snap = {0};
         snap.connected = 1;
@@ -296,9 +303,8 @@ static int poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS])
         if (gs.buttons[GLFW_GAMEPAD_BUTTON_DPAD_DOWN] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_DPAD_DOWN;
         if (gs.buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT] == GLFW_PRESS) snap.buttons |= GAMEPAD_BTN_DPAD_LEFT;
 
-        slots[count++] = snap;
+        slots[slot] = snap;
     }
-    return count;
 }
 
 static void poll_glfw_input(
@@ -337,16 +343,20 @@ static void poll_glfw_input(
     }
     frame.pause_down = kb_down[0][KEY_HOME];
 
-    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS];
-    int gp_count = poll_glfw_gamepads(gp_slots);
+    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS] = {0};
+    poll_glfw_gamepads(gp_slots, input_router_reserved_gamepad_slots(input_router));
     int pad_cardinal[HUMAN_PAD_COUNT];
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
         pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
     }
-    for (int i = 0; i < gp_count && i < GAMEPAD_MAX_SLOTS; i++) {
+    int ordinal = 0;
+    for (int i = 0; i < GAMEPAD_MAX_SLOTS; i++) {
+        if (!gp_slots[i].connected) continue;
         InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + i);
         frame.present[src] = 1;
-        int cardinal = input_router_gamepad_cardinal(input_router, i, pad_cardinal);
+        int cardinal =
+            input_router_gamepad_cardinal(input_router, input_router->routing_active ? i : ordinal, pad_cardinal);
+        ordinal++;
         gamepad_sample_single(&gp_slots[i], cardinal, frame.down[src]);
         if (frame.down[src][KEY_HOME]) {
             frame.pause_down = 1;
