@@ -130,8 +130,7 @@ int test_scripted_h2h_four_beats_on_one_pitch(void)
 
     /* BEAT 1 — the pitcher starts a power ping-pong, then commits a power. The commit is what starts
      * the engine windup, and the windup is what arms the batter. */
-    press(g, PITCH_PAD, KEY_2); // start the pitcher's power meter (client-local; nothing declared)
-    scripted_tick(g);
+    scripted_tap(g, PITCH_PAD, KEY_2); // start the pitcher's power meter (client-local; nothing declared)
     ASSERT(ci->pitch_widget.meter.dir != 0, "the pitcher's power meter must be sweeping");
     ASSERT_EQ(
         (int)WIDGET_IDLE, (int)ci->swing_widget.meter.mode,

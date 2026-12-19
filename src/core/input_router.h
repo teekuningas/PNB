@@ -28,6 +28,7 @@ typedef enum {
 typedef struct {
     int present[INPUT_SRC_COUNT];
     unsigned char down[INPUT_SRC_COUNT][KEY_COUNT];
+    unsigned char cancelled[INPUT_SRC_COUNT][KEY_COUNT]; // forget the previous hold instead of emitting a release
     unsigned char pause_down;
 } InputSourceFrame;
 

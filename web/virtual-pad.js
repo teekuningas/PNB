@@ -107,7 +107,7 @@
             pointers.set(pointerId, { control: control, actions: next });
         }
 
-        function endPointer(pointerId) {
+        function endPointer(pointerId, cancelled) {
             var pointer = pointers.get(pointerId);
             if (!pointer) return;
             pointers.delete(pointerId);
@@ -115,12 +115,12 @@
                 dpadPointerId = null;
                 lastDpadEvent = null;
             }
-            pointer.actions.forEach(decrementAction);
+            pointer.actions.forEach(function (act) { decrementAction(act, cancelled); });
         }
 
         function releaseControls(root) {
             pointers.forEach(function (pointer, id) {
-                if (root.contains(pointer.control)) endPointer(id);
+                if (root.contains(pointer.control)) endPointer(id, true);
             });
         }
 
@@ -133,11 +133,11 @@
             }
         }
 
-        function decrementAction(act) {
+        function decrementAction(act, cancelled) {
             var n = (actionCounts[act] || 0) - 1;
             if (n <= 0) {
                 delete actionCounts[act];
-                onAction(act, false);
+                onAction(act, false, cancelled);
                 updateVisualPressed(act, false);
             } else {
                 actionCounts[act] = n;
@@ -150,7 +150,7 @@
 
         function releaseAll() {
             pointers.forEach(function (pointer, id) {
-                endPointer(id);
+                endPointer(id, true);
             });
         }
 
@@ -314,7 +314,7 @@
             });
 
             function endDpad(e) {
-                endPointer(e.pointerId);
+                endPointer(e.pointerId, e.type !== "pointerup");
             }
             dpad.addEventListener("pointerup", endDpad);
             dpad.addEventListener("pointercancel", endDpad);
@@ -361,7 +361,7 @@
                 setPointerActions(e.pointerId, lrPad, resolveLrAction(e.clientX));
             });
             function endLr(e) {
-                endPointer(e.pointerId);
+                endPointer(e.pointerId, e.type !== "pointerup");
             }
             lrPad.addEventListener("pointerup", endLr);
             lrPad.addEventListener("pointercancel", endLr);
@@ -464,7 +464,7 @@
                 }
             });
             function endBtn(e) {
-                endPointer(e.pointerId);
+                endPointer(e.pointerId, e.type !== "pointerup");
             }
             el.addEventListener("pointerup", endBtn);
             el.addEventListener("pointercancel", endBtn);

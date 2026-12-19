@@ -82,8 +82,8 @@ int test_scripted_pitch_meter_waits_for_the_batter_to_arrive(void)
     ASSERT_EQ(WIDGET_IDLE, ci->pitch_widget.meter.mode, "holding an early press does not queue a sweep on arrival");
     scripted_release(g, HUMAN_PAD, KEY_2);
     ASSERT(scripted_tick(g), "the game must remain live after arrival");
-    scripted_tap(g, HUMAN_PAD, KEY_2);
-    ASSERT_EQ(WIDGET_PING_PONG, ci->pitch_widget.meter.mode, "a fresh press after arrival starts the power sweep");
+    ASSERT_EQ(WIDGET_PING_PONG, ci->pitch_widget.meter.mode, "completing the tap when ready starts the power sweep");
+    ASSERT(scripted_tick(g), "the meter advances after the completed tap");
     ASSERT(catching_widget_view(ci) > 0.0f, "the ready pitcher's meter really advances");
     scripted_tap(g, HUMAN_PAD, KEY_2);
     ASSERT_EQ(CATCHING_ACTION_PITCHING, m->catching_action.kind, "the next press still starts the real windup");

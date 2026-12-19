@@ -248,6 +248,7 @@ void update_game_screen(
     if (stateInfo->paused == 0) {
         if (any_human_released(stateInfo->key_states, KEY_HOME)) {
             stateInfo->paused = 1;
+            stateInfo->client_input->fielding_press = FIELDING_PRESS_IDLE;
             hud->pause_focus = 0;
             // A pause stops the crowd's applause, so the round it was clapping ends with it: never clapped unheard.
             view->crowd_mood.applause = (CrowdApplause){0};

@@ -20,6 +20,7 @@
 #include "menu_inputs.h"
 #include "menu_types.h"
 #include "period_summary_menu.h"
+#include "season_hub_menu.h"
 #include "raw_input.h"
 #include "scenario_builder.h"
 #include "season.h"
@@ -887,6 +888,7 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     sm.setup.config = season_config_for_preset(SEASON_PRESET_PLAYOFFS, catalog->count);
     sm.setup.config.playoff_teams = 4;
     sm.setup.config.wins_to_advance = 1;
+    sm.setup.config.innings_per_period = 4;
     sm.setup.user_club = 8; // Pataässät
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "Action 1 on the club list moves on to Start");
@@ -904,6 +906,12 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     ASSERT_EQ(4, (*season)->num_clubs, "four clubs play it");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Start opens the Hub");
     ASSERT_EQ(SEASON_HUB_TAB_PLAYOFFS, (int)sm.hub.tab, "a playoffs-only Hub opens on the playoffs");
+    const PointerState settings = {
+        .active = 1, .clicked = 1, .kind = POINTER_KIND_TOUCH, .x = 1650, .y = 65, .start_x = 1650, .start_y = 65
+    };
+    update_season_menu(&sm, season, catalog, &empty, &settings, &out, &seed);
+    ASSERT_EQ(SEASON_HUB_TAB_SETTINGS, sm.hub.tab, "the settings tab is reachable in a playoffs-only season");
+    enter_season_hub(&sm.hub, *season);
 
     // The Hub opens on the day's match: Action 1 is SCREEN_DONE, with the fixture for the router.
     SeasonMenuState play = sm;
@@ -935,6 +943,9 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
     ASSERT_NOT_NULL(*season, "loading the slot restores the season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "and opens its Hub");
+    update_season_menu(&sm, season, catalog, &empty, &settings, &out, &seed);
+    ASSERT_EQ(SEASON_HUB_TAB_SETTINGS, sm.hub.tab, "settings remain reachable after load");
+    ASSERT_EQ(4, (*season)->config.innings_per_period, "visiting the read-only tab preserves the saved custom innings");
 
     // Back steps up the pages: Save and the ceremony to the Hub, the Hub to the front door, the front door out.
     sm.screen = SEASON_SCREEN_SAVE;

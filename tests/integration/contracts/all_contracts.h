@@ -166,6 +166,7 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
 int test_pitch_rights_gate_refuses_without_rights(void);
 int test_referee_pitch_rights_lifecycle(void);
 int test_ai_throw_guard_never_emits_too_close_throw(void);
+int test_ai_targets_an_advance_but_not_a_retreat(void);
 
 // §20 / §42 overtaking, same-frame arrival ordering, and §36 tuplahaava edge cases
 int test_overtaking_cross_base_same_frame_avoids_false_tuplahaava(void);

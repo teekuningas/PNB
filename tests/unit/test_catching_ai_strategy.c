@@ -205,8 +205,8 @@ int test_determine_throw_target_base_advancing(void)
 {
     // Two advancing runners (1st->2nd and 2nd->3rd): throw to 3rd (lead runner's destination).
     CatchingRunnerInfo runners[2] = {
-        {.is_on_base = 0, .taking_free_walk = 0, .base = BASE_FIRST, .leading = 0, .going_forward = 1},
-        {.is_on_base = 0, .taking_free_walk = 0, .base = BASE_SECOND, .leading = 0, .going_forward = 1},
+        {.threat = CATCHING_RUNNER_ADVANCING, .base = BASE_FIRST},
+        {.threat = CATCHING_RUNNER_ADVANCING, .base = BASE_SECOND},
     };
     ASSERT_EQ(
         BASE_THIRD, determine_throw_target_base(runners, 2, 123, 0), "advancing lead runner from 2nd targets 3rd"
@@ -215,8 +215,8 @@ int test_determine_throw_target_base_advancing(void)
     // Scoring runner heading home from 3rd outranks a runner heading to 3rd — even when pitch rights
     // still need a field-base visit.
     CatchingRunnerInfo scoring[2] = {
-        {.is_on_base = 0, .taking_free_walk = 0, .base = BASE_SECOND, .leading = 0, .going_forward = 1},
-        {.is_on_base = 0, .taking_free_walk = 0, .base = BASE_THIRD, .leading = 0, .going_forward = 1},
+        {.threat = CATCHING_RUNNER_ADVANCING, .base = BASE_SECOND},
+        {.threat = CATCHING_RUNNER_ADVANCING, .base = BASE_THIRD},
     };
     ASSERT_EQ(
         BASE_HOME, determine_throw_target_base(scoring, 2, 123, 1),
@@ -226,7 +226,7 @@ int test_determine_throw_target_base_advancing(void)
     // No active off-base runners -> return ball to home when pitch rights are granted, or toss to
     // 1st when §24 still needs a field-base visit.
     CatchingRunnerInfo settled[1] = {
-        {.is_on_base = 1, .taking_free_walk = 0, .base = BASE_SECOND, .leading = 0, .going_forward = 0},
+        {.threat = CATCHING_RUNNER_NOT_A_TARGET, .base = BASE_SECOND},
     };
     ASSERT_EQ(BASE_HOME, determine_throw_target_base(settled, 1, 123, 0), "no threatened runner returns home");
     ASSERT_EQ(
@@ -238,18 +238,20 @@ int test_determine_throw_target_base_advancing(void)
 
 int test_determine_throw_target_base_retreating_and_pickoff(void)
 {
-    // Retreating runner (e.g. turning back to 1st on väärä/koppi): throw to 1st, NOT ahead to 2nd.
+    // Neither the ordinary roll nor the pickoff roll targets a runner heading back.
     CatchingRunnerInfo retreating[1] = {
-        {.is_on_base = 0, .taking_free_walk = 0, .base = BASE_FIRST, .leading = 0, .going_forward = 0},
+        {.threat = CATCHING_RUNNER_NOT_A_TARGET, .base = BASE_SECOND},
     };
     ASSERT_EQ(
-        BASE_FIRST, determine_throw_target_base(retreating, 1, 123, 0),
-        "retreating runner targets the base they are returning to"
+        BASE_HOME, determine_throw_target_base(retreating, 1, 123, 0), "retreating runner does not divert the ball"
+    );
+    ASSERT_EQ(
+        BASE_FIRST, determine_throw_target_base(retreating, 1, 0, 1), "retreat does not divert the pitch-rights relay"
     );
 
     // Leading runner on 2nd: pickoff only on randomValue == 0, else return home.
     CatchingRunnerInfo leading[1] = {
-        {.is_on_base = 0, .taking_free_walk = 0, .base = BASE_SECOND, .leading = 1, .going_forward = 0},
+        {.threat = CATCHING_RUNNER_LEADING, .base = BASE_SECOND},
     };
     ASSERT_EQ(
         BASE_SECOND, determine_throw_target_base(leading, 1, 0, 0), "pickoff roll targets the leading runner's base"
@@ -258,7 +260,7 @@ int test_determine_throw_target_base_retreating_and_pickoff(void)
 
     // Free-walk runner is never targeted.
     CatchingRunnerInfo freeWalk[1] = {
-        {.is_on_base = 0, .taking_free_walk = 1, .base = BASE_SECOND, .leading = 0, .going_forward = 1},
+        {.threat = CATCHING_RUNNER_NOT_A_TARGET, .base = BASE_SECOND},
     };
     ASSERT_EQ(BASE_HOME, determine_throw_target_base(freeWalk, 1, 0, 0), "free-walk runner is ignored");
     ASSERT_EQ(

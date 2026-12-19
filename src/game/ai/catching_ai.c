@@ -225,16 +225,15 @@ void update_catching_ai(
             const int bat_begin = team_player_begin(match->batting_team);
             const int bat_end = team_player_end(match->batting_team);
             for (int i = bat_begin; i < bat_end; i++) {
-                PlayerUnitState s = match->players[i].batting.presence.state;
-                BaseID bid = match->players[i].batting.presence.base_id;
-
-                if (bid != BASE_NONE) {
-                    runners[runnerCount].is_on_base = (s == PLAYER_STATE_ON_BASE || s == PLAYER_STATE_AT_BAT);
-                    runners[runnerCount].taking_free_walk = (s == PLAYER_STATE_ADVANCING_FREELY);
-                    runners[runnerCount].base = bid;
-                    runners[runnerCount].leading = (s == PLAYER_STATE_LEADING);
-                    runners[runnerCount].going_forward = match->players[i].path.going_forward;
-                    runnerCount++;
+                const PlayerInfo* player = &match->players[i];
+                if (player->batting.presence.base_id != BASE_NONE) {
+                    runners[runnerCount++] = (CatchingRunnerInfo){
+                        .threat = player->batting.presence.state == PLAYER_STATE_LEADING ? CATCHING_RUNNER_LEADING
+                                  : player->batting.presence.state == PLAYER_STATE_RUNNING && player->path.going_forward
+                                      ? CATCHING_RUNNER_ADVANCING
+                                      : CATCHING_RUNNER_NOT_A_TARGET,
+                        .base = player->batting.presence.base_id,
+                    };
                 }
             }
 

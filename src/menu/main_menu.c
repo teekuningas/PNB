@@ -360,7 +360,10 @@ static void enter_from_game(
                                : (menuInfo->mode == MENU_ENTRY_SUPER_INNING) ? MATCH_FLOW_SUPER_INNING
                                                                              : MATCH_FLOW_CONTEST_ROUND;
         begin_setup_from_scoreboard(&menuData->setup, flow, &stateInfo->rules->scoreboard);
-        start_flow(menuData, flow, stateInfo, menuInfo, inputRouter, rng_seed);
+        const int first = menuInfo->period_break_skipped ? 1 : 0;
+        menuInfo->period_break_skipped = false;
+        menuData->flow = flow;
+        show_flow_from(menuData, first, stateInfo, menuInfo, inputRouter, rng_seed);
         break;
     }
     case MENU_ENTRY_GAME_OVER: {
@@ -384,7 +387,7 @@ static void enter_from_game(
 
 int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 {
-    menuInfo->mode = MENU_ENTRY_NORMAL;
+    *menuInfo = (MenuInfo){.mode = MENU_ENTRY_NORMAL};
 
     resource_manager_load_all_menu_assets(rm);
     init_front_menu_state(&menuData->front_menu);

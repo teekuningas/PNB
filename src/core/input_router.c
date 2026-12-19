@@ -106,6 +106,7 @@ void input_router_step(
     int gamepads_changed = 0;
     unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
     unsigned char previous[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    unsigned char cancelled[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
 
     for (int s = 0; s < INPUT_SRC_COUNT; s++) {
         const int is_present = frame->present[s] ? 1 : 0;
@@ -118,14 +119,16 @@ void input_router_step(
             if (gamepad && gp_found < HUMAN_PAD_COUNT) {
                 connected_gp[gp_found++] = s;
             }
-            previous[0][KEY_HOME] |= router->down[s][KEY_HOME];
+            previous[0][KEY_HOME] |= router->down[s][KEY_HOME] && !frame->cancelled[s][KEY_HOME];
+            cancelled[0][KEY_HOME] |= frame->cancelled[s][KEY_HOME];
         }
         for (int k = 0; k < KEY_COUNT; k++) {
             const unsigned char level = (is_present && frame->down[s][k]) ? 1 : 0;
-            const unsigned char was_down = router->down[s][k];
+            const unsigned char was_down = router->down[s][k] && !frame->cancelled[s][k];
             if (pad >= 0) {
                 previous[pad][k] |= was_down;
                 logical_down[pad][k] |= level;
+                cancelled[pad][k] |= frame->cancelled[s][k];
             }
             router->pressed[s][k] = (level && !was_down) ? 1 : 0;
             router->released[s][k] = (is_present && !level && was_down) ? 1 : 0;
@@ -139,11 +142,11 @@ void input_router_step(
         }
     }
 
-    // Compare both samples under the new mapping. Losing a device or moving a held
-    // menu pad into a vacant slot is not a button edge; real releases still count.
-    if (gamepads_changed) {
-        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-            for (int k = 0; k < KEY_COUNT; k++) {
+    // Under a changed mapping or a cancelled hold, compare against the remaining sources.
+    // The disappearing hold is not a release; a real release from another source still counts.
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        for (int k = 0; k < KEY_COUNT; k++) {
+            if (gamepads_changed || cancelled[pad][k]) {
                 out_keys->down[pad][k] = previous[pad][k];
             }
         }

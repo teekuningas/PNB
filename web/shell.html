@@ -348,11 +348,11 @@
                 pauseAction: { action: "PAUSE", label: "❚❚ Tauko" },
                 backHref: "../",
                 wakeLabel: "Ohjain",
-                onAction: function (action, down) {
+                onAction: function (action, down, cancelled) {
                     if (!wasmReady || !window.Module || !window.Module._pnb_wasm_set_virtual_key) return;
                     var code = KEY_MAP[action];
                     if (typeof code === "number") {
-                        window.Module._pnb_wasm_set_virtual_key(code, down ? 1 : 0);
+                        window.Module._pnb_wasm_set_virtual_key(code, down ? 1 : cancelled ? -1 : 0);
                     }
                 },
                 onModeChange: function (isTouch) {

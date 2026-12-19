@@ -55,7 +55,7 @@ def check_pad(page, cdp):
     expect_edges(page, [3, 1], [5, 1], [4, 1])
 
     page.evaluate("pnbOnUiState(6, 1)")  # Fielding: aim and Cancel disappear, Pitch stays.
-    expect_edges(page, [3, 0], [4, 0])
+    expect_edges(page, [3, -1], [4, -1])
     assert not page.locator('[data-vp-action="STRAFE_L"]').is_visible()
     assert page.locator('[data-vp-action="ACTION"]').evaluate("el => el.classList.contains('pressed')")
     page.evaluate("pnbOnUiState(3, 0)")  # Showing a control again cannot re-press it.
@@ -70,9 +70,9 @@ def check_pad(page, cdp):
     touch(cdp, "touchStart", pause, dpad)
     expect_edges(page, [10, 1], [6, 1])
     page.evaluate("pnbOnUiState(9, 0)")  # Watching still offers Pause, not the direction pad.
-    expect_edges(page, [6, 0])
+    expect_edges(page, [6, -1])
     page.evaluate("pnbOnUiState(0, 0)")  # Menu hides Pause too.
-    expect_edges(page, [10, 0])
+    expect_edges(page, [10, -1])
     touch(cdp, "touchCancel")
     expect_edges(page)
 
@@ -110,7 +110,7 @@ def check_pad(page, cdp):
     touch(cdp, "touchMove", moved)
     expect_edges(page, [6, 1], [9, 1])
     page.evaluate("window.dispatchEvent(new Event('orientationchange'))")
-    expect_edges(page, [6, 0], [9, 0])
+    expect_edges(page, [6, -1], [9, -1])
     touch(cdp, "touchMove", dpad)
     touch(cdp, "touchMove", moved)
     touch(cdp, "touchEnd")
@@ -121,7 +121,7 @@ def check_pad(page, cdp):
     touch(cdp, "touchStart", primary)
     expect_edges(page, [5, 1])
     page.evaluate("pnbOnUiState(12, 1)")  # Return owns a new gesture on the primary button.
-    expect_edges(page, [5, 0])
+    expect_edges(page, [5, -1])
     assert "Skip" in page.locator('[data-vp-action="ACTION"]').inner_text()
     touch(cdp, "touchEnd")
     expect_edges(page)
@@ -130,10 +130,10 @@ def check_pad(page, cdp):
     aim = action(page, "STRAFE_L", 1)
     touch(cdp, "touchStart", aim)
     touch(cdp, "touchCancel")
-    expect_edges(page, [3, 1], [3, 0])
+    expect_edges(page, [3, 1], [3, -1])
     touch(cdp, "touchStart", aim)
     page.evaluate("pnbOnExternalController()")
-    expect_edges(page, [3, 1], [3, 0])
+    expect_edges(page, [3, 1], [3, -1])
     assert not page.evaluate("__pnbPad.isActive()")
     touch(cdp, "touchEnd")
     expect_edges(page)
@@ -393,8 +393,13 @@ def check_season_controller(browser, url, screenshots):
     page.wait_for_function("window.__pnbReady")
     install_gamepad(page, 2)
     press_gamepad(page, 1, 13)  # Down to Season.
-    for _ in range(5):  # Season, New, club, Start, Play Match.
+    for _ in range(4):  # Season, New, club, Start.
         press_gamepad(page, 1)
+    for _ in range(4):  # Standings -> Schedule -> Playoffs -> Stats -> Settings.
+        press_gamepad(page, 1, 5)
+    if screenshots:
+        page.screenshot(path=screenshots / "season-settings.png")
+    press_gamepad(page, 1)  # Play Match, still focused in the dock.
     if screenshots:
         page.screenshot(path=screenshots / "season-controller.png")
     press_gamepad(page, 1)  # Choose Controller.

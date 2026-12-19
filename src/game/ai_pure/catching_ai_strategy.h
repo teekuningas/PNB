@@ -55,12 +55,15 @@ typedef struct {
     Vector3D point; // the destination to declare (meaningless when declare == 0)
 } MoveDeclaration;
 
+typedef enum {
+    CATCHING_RUNNER_NOT_A_TARGET,
+    CATCHING_RUNNER_ADVANCING,
+    CATCHING_RUNNER_LEADING,
+} CatchingRunnerThreat;
+
 typedef struct {
-    int is_on_base;
-    int taking_free_walk;
+    CatchingRunnerThreat threat;
     BaseID base;
-    int leading;
-    int going_forward;
 } CatchingRunnerInfo;
 
 // Where to stand in order to meet a batted ball: the predicted meeting point, or — once the fielder
@@ -100,9 +103,8 @@ int should_ai_drop_ball(
 );
 
 // Decide which base the catching side should throw to (or carry toward) given active runners:
-//   - Advancing runner (going_forward=1): target next base (3rd -> BASE_HOME to stop a run).
-//   - Retreating runner (going_forward=0, not leading, base != BASE_HOME): target `base`.
-//   - Leading runner (leading=1): occasional pickoff (randomValue == 0) to `base`.
+//   - Runner running forward: target the next base (3rd -> BASE_HOME to stop a run).
+//   - Leading runner: occasional pickoff (randomValue == 0) to `base`.
 //   - Priority: stop a scoring runner at home > 3rd > 2nd > 1st; otherwise, if §24 pitch rights
 //     still need a field-base visit (needsFieldBase != 0), toss to BASE_FIRST; else return BASE_HOME.
 BaseID

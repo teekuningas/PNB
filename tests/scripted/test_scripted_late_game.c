@@ -162,8 +162,7 @@ static int play_human_pitch(ScriptedGame* g, int bat_pad, int catch_pad, int swi
     ClientInputState* ci = scripted_state(g)->client_input;
     MatchSession* m = scripted_match(g);
 
-    press(g, catch_pad, KEY_2); // start pitcher power ping-pong
-    if (!scripted_tick(g)) return 0;
+    scripted_tap(g, catch_pad, KEY_2); // start pitcher power ping-pong
     if (ci->pitch_widget.meter.dir == 0) return 0;
     scripted_run(g, 8);
     press(g, catch_pad, KEY_2); // commit pitch power -> windup begins, batter power sweep arms

@@ -112,16 +112,14 @@ determine_throw_target_base(const CatchingRunnerInfo* runners, int runnerCount, 
     int bestPriority = 0;
 
     for (int i = 0; i < runnerCount; i++) {
-        if (runners[i].is_on_base != 0 || runners[i].taking_free_walk != 0) continue;
-
         BaseID candidate = BASE_NONE;
         int isScoringPlay = 0;
 
-        if (runners[i].leading != 0) {
+        if (runners[i].threat == CATCHING_RUNNER_LEADING) {
             if (randomValue == 0 && runners[i].base != BASE_HOME) {
                 candidate = runners[i].base;
             }
-        } else if (runners[i].going_forward != 0) {
+        } else if (runners[i].threat == CATCHING_RUNNER_ADVANCING) {
             BaseID next = base_get_next(runners[i].base);
             if (next == BASE_HOME_SCORED) {
                 candidate = BASE_HOME;
@@ -129,8 +127,6 @@ determine_throw_target_base(const CatchingRunnerInfo* runners, int runnerCount, 
             } else if (next != BASE_NONE) {
                 candidate = next;
             }
-        } else if (runners[i].base != BASE_HOME) {
-            candidate = runners[i].base;
         }
 
         if (candidate != BASE_NONE) {

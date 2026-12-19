@@ -3,6 +3,7 @@
 #include "rules_state.h"
 #include "intents.h"
 #include "world.h"
+#include "ai/ai_controller.h"
 #include "ai/ai_memory.h"
 #include "ai/catching_ai.h"
 #include "intent_channel.h"
@@ -247,6 +248,44 @@ int test_ai_throw_guard_never_emits_too_close_throw(void)
     }
     ASSERT_EQ(1, saw_throw, "control: carrier outside THROW_TO_BASE_DISTANCE emits INTENT_THROW_TARGET to 1st");
 
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+static BaseID ai_throw_target(const ScenarioContext* ctx, AIControllerState* ai)
+{
+    const StateInfo* st = ctx->state;
+    IntentChannel channel = {0};
+    update_catching_ai(st->match, st->rules, st->field_positions, ai, &channel);
+    for (int i = 0; i < channel.count; i++) {
+        const IntentMessage* msg = &channel.message[i];
+        if (msg->kind == INTENT_THROW_TARGET) return msg->as.throw_target.base;
+    }
+    return BASE_NONE;
+}
+
+int test_ai_targets_an_advance_but_not_a_retreat(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* match = ctx->state->match;
+    GameRulesState* rules = ctx->state->rules;
+    AIControllerState ai;
+    init_ai_controller(&ai, 1u);
+    give_ball_to_pitcher(ctx);
+    for (BaseID base = BASE_FIRST; base <= BASE_THIRD; base++) {
+        match->players[match->fielding_posts.baseman[base]].fielding.near_home = 1;
+    }
+    place_runner_at_base(ctx, 1, BASE_SECOND, 0.1f);
+    initialize_referee_from_physical_state(ctx);
+    trigger_player_run_to_previous_base(ctx, 1, BASE_SECOND);
+    ASSERT_EQ(BASE_NONE, ai_throw_target(ctx, &ai), "the pitcher holds the ball while the runner returns to second");
+
+    rules->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
+    ASSERT_EQ(BASE_FIRST, ai_throw_target(ctx, &ai), "the same retreat does not divert a required pitch-rights relay");
+
+    rules->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+    trigger_player_run_to_next_base(ctx, 1, BASE_SECOND);
+    ASSERT_EQ(BASE_THIRD, ai_throw_target(ctx, &ai), "the same runner advancing is a threat at the next base");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

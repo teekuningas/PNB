@@ -37,6 +37,7 @@ static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
 static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
 static unsigned char wasm_virtual_down[KEY_COUNT];
 static unsigned char wasm_virtual_latch[KEY_COUNT];
+static unsigned char wasm_virtual_cancelled[KEY_COUNT];
 static int wasm_discard_primary_release;
 static PointerInputBuffer wasm_pointer_buf;
 static RawInputState wasm_raw_buf;
@@ -49,7 +50,7 @@ static int wasm_kb_present;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
 void pnb_wasm_start(void);
-void pnb_wasm_set_virtual_key(int key_code, int is_down);
+void pnb_wasm_set_virtual_key(int key_code, int level);
 void pnb_wasm_clear_virtual_keys(void);
 void pnb_wasm_set_input_profile(int available_pads, int device_kind);
 int pnb_wasm_get_ui_context(void);
@@ -282,6 +283,7 @@ static void clear_focus_state(void)
     memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
     memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
     memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
+    memset(wasm_virtual_cancelled, 0, sizeof(wasm_virtual_cancelled));
     pointer_buffer_reset(&wasm_pointer_buf);
     raw_input_clear(&wasm_raw_buf);
     app_on_focus_lost(&app_context);
@@ -384,15 +386,19 @@ static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void*
 }
 
 EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_set_virtual_key(int key_code, int is_down)
+void pnb_wasm_set_virtual_key(int key_code, int level)
 {
     if (key_code < 0 || key_code >= KEY_COUNT) return;
-    if (is_down) {
+    if (level > 0) {
         unlock_web_audio();
         wasm_virtual_down[key_code] = 1;
         wasm_virtual_latch[key_code] = 1;
     } else {
         wasm_virtual_down[key_code] = 0;
+        if (level < 0) {
+            wasm_virtual_cancelled[key_code] = 1;
+            wasm_virtual_latch[key_code] = 0;
+        }
     }
 }
 
@@ -597,6 +603,8 @@ static void poll_wasm_input(
     if (wasm_touch_present) {
         frame.present[INPUT_SRC_TOUCH] = 1;
         for (int k = 0; k < KEY_COUNT; k++) {
+            frame.cancelled[INPUT_SRC_TOUCH][k] = wasm_virtual_cancelled[k];
+            wasm_virtual_cancelled[k] = 0;
             if (wasm_virtual_down[k] || wasm_virtual_latch[k]) {
                 frame.down[INPUT_SRC_TOUCH][k] = 1;
                 wasm_virtual_latch[k] = 0;

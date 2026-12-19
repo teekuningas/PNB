@@ -433,6 +433,19 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void)
     frame.down[INPUT_SRC_GAMEPAD_1][KEY_2] = 0;
     input_router_step(&router, &frame, &keys, &profile);
     ASSERT_EQ(1, keys.released[0][KEY_2], "the remaining pad can still confirm");
+
+    input_router_set_match_routing(&router, INPUT_SRC_TOUCH, INPUT_SRC_KEYBOARD_2);
+    frame = (InputSourceFrame){0};
+    frame.present[INPUT_SRC_TOUCH] = frame.present[INPUT_SRC_KEYBOARD_2] = 1;
+    frame.down[INPUT_SRC_TOUCH][KEY_2] = frame.down[INPUT_SRC_KEYBOARD_2][KEY_2] = 1;
+    input_router_step(&router, &frame, &keys, &profile);
+    frame.down[INPUT_SRC_TOUCH][KEY_2] = frame.down[INPUT_SRC_KEYBOARD_2][KEY_2] = 0;
+    frame.cancelled[INPUT_SRC_TOUCH][KEY_2] = 1;
+    input_router_step(&router, &frame, &keys, &profile);
+    ASSERT_EQ(0, keys.down[0][KEY_2], "cancelling touch clears the logical hold");
+    ASSERT_EQ(0, keys.released[0][KEY_2], "cancelled touch is not a completed tap");
+    ASSERT_EQ(0, router.released[INPUT_SRC_TOUCH][KEY_2], "a cancelled touch is not a menu confirm either");
+    ASSERT_EQ(1, keys.released[1][KEY_2], "the other player can still finish a real tap");
     return TEST_PASSED;
 }
 

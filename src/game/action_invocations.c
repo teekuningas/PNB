@@ -41,7 +41,7 @@
 
 static int checkThrowGesture(
     const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
-    IntentChannel* channel
+    BaseID target, IntentChannel* channel
 );
 static void advance_widget(InputWidget* w);
 static float charge_to_power(int counter, int counter_max);
@@ -57,7 +57,7 @@ static void checkChangePlayer(
 );
 static void checkPitch(
     const MatchSession* match, const RefereeState* referee, int correct_pitches_received, PitchRightsState pitch_rights,
-    ClientInputState* clientInput, const KeyStates* key_states, int key, TeamControlMode control, IntentChannel* channel
+    ClientInputState* clientInput, int open_meter, int sample_meter, IntentChannel* channel
 );
 static void checkBatterSelection(
     const MatchSession* match, const Scoreboard* scoreboard, const HalfInningState* halfInningState,
@@ -85,6 +85,58 @@ int fielding_primary_pitches(const MatchSession* match, const RefereeState* refe
     const int holder = match->ball.holder;
     return holder != -1 && holder == match->fielding_posts.baseman[BASE_HOME] &&
            match->players[holder].fielding.near_home == 1 && referee->wounding_evaluation_active != 1;
+}
+
+static void check_fielding_primary(
+    const MatchSession* match, const RefereeState* referee, const HalfInningState* half_inning, ClientInputState* input,
+    const KeyStates* keys, TeamControlMode control, int primary_pitches, IntentChannel* channel
+)
+{
+    FieldingPress* press = &input->fielding_press;
+    if (team_is_ai(control)) {
+        *press = FIELDING_PRESS_IDLE;
+        return;
+    }
+
+    const int pressed = keys->pressed[control][KEY_2];
+    const int released = keys->released[control][KEY_2];
+    const int held = keys->down[control][KEY_2];
+    const int can_start = match->catching_action.kind == CATCHING_ACTION_NONE;
+    static const int direction_keys[BASE_COUNT] = {KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_UP};
+    int directions = 0;
+    BaseID target = BASE_NONE;
+    for (BaseID base = BASE_HOME; base < BASE_COUNT; base++) {
+        if (keys->down[control][direction_keys[base]]) {
+            directions++;
+            target = base;
+        }
+    }
+
+    if (pressed) {
+        *press = primary_pitches && can_start && input->pitch_widget.meter.mode == WIDGET_IDLE
+                     ? FIELDING_PRESS_PITCH_TAP
+                     : FIELDING_PRESS_IDLE;
+    }
+    const int throw_engaged =
+        checkThrowGesture(match, input, keys, control, directions == 1 ? target : BASE_NONE, channel);
+    // Even an ambiguous or refused chord spends the hold. A tap opens the pitch meter only when completed.
+    if (throw_engaged || (can_start && (held || released) && directions && match->ball.holder != -1) ||
+        (*press == FIELDING_PRESS_PITCH_TAP && (!primary_pitches || !can_start))) {
+        *press = FIELDING_PRESS_CONSUMED;
+    }
+    if (!throw_engaged && primary_pitches) {
+        checkPitch(
+            match, referee, half_inning->strikes, half_inning->pitch_rights, input,
+            released && *press == FIELDING_PRESS_PITCH_TAP, pressed && *press == FIELDING_PRESS_IDLE, channel
+        );
+    } else if (*press == FIELDING_PRESS_IDLE) {
+        if (match->ball.holder == -1) {
+            checkChangePlayer(match, keys, KEY_2, control, channel);
+        } else {
+            checkDrop(match, keys, KEY_2, control, channel);
+        }
+    }
+    if (!held) *press = FIELDING_PRESS_IDLE;
 }
 
 void action_invocations(
@@ -168,6 +220,7 @@ void action_invocations(
 
     // During a dead-ball return, retire client-local gestures cleanly and offer only Action 1 skip.
     if (match->return_play.kind != RETURN_NONE) {
+        clientInput->fielding_press = FIELDING_PRESS_IDLE;
         clientInput->pitch_widget.meter.mode = WIDGET_IDLE;
         clientInput->pitch_widget.meter.counter_max = 0;
         clientInput->pitch_widget.meter.dir = 0;
@@ -189,24 +242,9 @@ void action_invocations(
         return;
     }
 
-    // The action key (KEY_2) is shared. Held together with a direction key it winds up a throw (hold to
-    // gather, release to fire); held alone it pitches / drops / changes. checkThrowGesture runs first and
-    // reports whether a throw gesture owns KEY_2 this frame — if so we suppress the others, so a throw's
-    // hold or release never doubles as a drop/pitch on the same key edge.
-    int throw_engaged = checkThrowGesture(match, clientInput, key_states, catchingControl, &channels->catching);
-    if (!throw_engaged) {
-        if (match->ball.holder == -1) {
-            checkChangePlayer(match, key_states, KEY_2, catchingControl, &channels->catching);
-        } else if (!primary_pitches) {
-            checkDrop(match, key_states, KEY_2, catchingControl, &channels->catching);
-        } else {
-            checkPitch(
-                match, referee, halfInningState->strikes, halfInningState->pitch_rights, clientInput, key_states, KEY_2,
-                catchingControl, &channels->catching
-            );
-        }
-    }
-
+    check_fielding_primary(
+        match, referee, halfInningState, clientInput, key_states, catchingControl, primary_pitches, &channels->catching
+    );
     checkMove(match, arena, clientInput, key_states, catchingControl, &channels->catching);
 
     // check these only if necessary. also if it happened to be so that
@@ -261,15 +299,9 @@ void action_invocations(
 // plus what the world shows (a throw is gathering). It never asks the engine what it stored from us.
 static int checkThrowGesture(
     const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
-    IntentChannel* channel
+    BaseID target, IntentChannel* channel
 )
 {
-    if (control == CONTROL_AI) {
-        return 0; // AI declares the throw directly in catching_ai.c
-    }
-
-    // Direction key per target base (index by BaseID: HOME/FIRST/SECOND/THIRD).
-    static const int throwKeyForBase[BASE_COUNT] = {KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_UP};
     const CatchingActionKind catching = match->catching_action.kind;
     ThrowWidget* gesture = &clientInput->throw_widget;
     InputWidget* w = &gesture->meter;
@@ -298,26 +330,17 @@ static int checkThrowGesture(
 
     // Not started yet — begin a throw only if the action key is held together with exactly one direction,
     // a ball-holder is controlled, and no catching action is already in progress.
-    if (catching == CATCHING_ACTION_NONE && key_states->down[control][KEY_2] && match->ball.holder != -1) {
-        int arrowsHeld = 0;
-        BaseID heldBase = BASE_NONE;
-        for (BaseID b = 0; b < BASE_COUNT; b++) {
-            if (key_states->down[control][throwKeyForBase[b]]) {
-                arrowsHeld++;
-                heldBase = b;
-            }
-        }
-        if (arrowsHeld == 1) {
-            intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = heldBase}});
-            // Start the charge widget: rise from 0 and hold at max (sampled on release).
-            gesture->power_committed = 0;
-            gesture->power = 0.0f;
-            w->mode = WIDGET_CHARGE;
-            w->counter = 0;
-            w->counter_max = THROW_CHARGE_FRAMES;
-            w->dir = 1;
-            return 1;
-        }
+    if (catching == CATCHING_ACTION_NONE && key_states->down[control][KEY_2] && match->ball.holder != -1 &&
+        target != BASE_NONE) {
+        intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = target}});
+        // Start the charge widget: rise from 0 and hold at max (sampled on release).
+        gesture->power_committed = 0;
+        gesture->power = 0.0f;
+        w->mode = WIDGET_CHARGE;
+        w->counter = 0;
+        w->counter_max = THROW_CHARGE_FRAMES;
+        w->dir = 1;
+        return 1;
     }
     return 0;
 }
@@ -481,7 +504,7 @@ static float charge_to_power(int counter, int counter_max)
 // hit window that is single-digit frames wide at its tightest. A hold gesture (the throw) is the
 // opposite case and keeps its release, because there the holding IS the meaning. Power selection is
 // pre-windup and client-local; the power click is what STARTS the engine windup:
-//   press KEY_2 (idle)        → start the power ping-pong (0 → max → 0); nothing declared yet.
+//   tap KEY_2 (idle)          → start the power ping-pong (0 → max → 0); nothing declared yet.
 //   click during power sweep  → PITCH_POWER = cursor fraction (right peak = max); the engine windup
 //                               begins; the aim meter starts descending from the right.
 //   click during aim descent  → PITCH_AIM = (cursor − FOCAL)·SCALE (FOCAL = on the plate / strike).
@@ -492,13 +515,9 @@ static float charge_to_power(int counter, int counter_max)
 // it sent: those it keeps for itself, in the widget. The AI declares values directly and never touches it.
 static void checkPitch(
     const MatchSession* match, const RefereeState* referee, int correct_pitches_received, PitchRightsState pitch_rights,
-    ClientInputState* clientInput, const KeyStates* key_states, int key, TeamControlMode control, IntentChannel* channel
+    ClientInputState* clientInput, int open_meter, int sample_meter, IntentChannel* channel
 )
 {
-    if (control == CONTROL_AI) {
-        return; // AI declares the pitch directly in catching_ai.c
-    }
-
     PitchWidget* gesture = &clientInput->pitch_widget;
     InputWidget* w = &gesture->meter;
     const CatchingActionKind catching = match->catching_action.kind;
@@ -507,12 +526,12 @@ static void checkPitch(
     // stops being drawn even after the ball leaves the pitcher's hand and checkPitch goes quiet.)
     advance_widget(w); // move the cursor (if running) before reading a click
 
-    if (key_states->pressed[control][key] != 1) {
+    if (!open_meter && !sample_meter) {
         return; // a meter is sampled on the PRESS edge — see above
     }
 
     if (catching != CATCHING_ACTION_PITCHING) {
-        if (w->mode == WIDGET_IDLE) {
+        if (open_meter && w->mode == WIDGET_IDLE) {
             // this click STARTS the power meter (client-local; nothing is declared until power is
             // locked). Only when a pitch could legally begin.
             Permission p = pitch_may_begin(match, referee, correct_pitches_received, pitch_rights);
@@ -524,7 +543,7 @@ static void checkPitch(
             } else {
                 clientInput->pitch_denied_rule = p.denied_by;
             }
-        } else if (w->mode == WIDGET_PING_PONG) {
+        } else if (sample_meter && w->mode == WIDGET_PING_PONG) {
             // click while the power meter sweeps → declare the power (right peak = max), which STARTS
             // the windup.
             float power = (float)w->counter / (float)w->counter_max; // [0,1]
@@ -539,7 +558,7 @@ static void checkPitch(
             w->counter_max = aim_len; // meter reads 1.0 and descends to 0.0
             w->dir = -1; // one-way right → left
         }
-    } else if (w->mode == WIDGET_DESCENT && w->dir != 0) {
+    } else if (sample_meter && w->mode == WIDGET_DESCENT && w->dir != 0) {
         // click while the aim meter descends → declare the aim (FOCAL = on the plate → strike).
         float f = (float)w->counter / (float)w->counter_max;
         float dir = (f - PITCH_AIM_FOCAL) * PITCH_AIM_SCALE;
@@ -697,6 +716,7 @@ void init_client_input(ClientInputState* clientInput)
     clientInput->pitch_widget.meter.dir = 0;
     clientInput->pitch_widget.meter.mode = WIDGET_IDLE;
     clientInput->pitch_widget.power = 0.0f;
+    clientInput->fielding_press = FIELDING_PRESS_IDLE;
     clientInput->throw_widget.meter.counter = 0;
     clientInput->throw_widget.meter.counter_max = 0;
     clientInput->throw_widget.meter.dir = 0;

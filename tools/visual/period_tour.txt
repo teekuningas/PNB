@@ -2,8 +2,8 @@
 # tools/visual/play.sh tools/visual/period_tour.txt OUTDIR -- --fixture period-end
 key Return
 wait 0.6
-shot 01_period_summary period-summary
+shot 01_second_period_lineup batting-order
 key Escape
-shot 02_period_still_open period-summary
+shot 02_period_summary_on_back period-summary
 key Return
 shot 03_second_period_lineup batting-order

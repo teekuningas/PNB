@@ -126,6 +126,12 @@ typedef struct _PitchWidget {
     float power;
 } PitchWidget;
 
+typedef enum {
+    FIELDING_PRESS_IDLE,
+    FIELDING_PRESS_PITCH_TAP,
+    FIELDING_PRESS_CONSUMED,
+} FieldingPress;
+
 // The human's throw gesture: a CHARGE meter while KEY_2 is held, and the committed bar level held
 // visible until the throw finishes (caught, hits ground, or cancelled) — the pitch's committed mark,
 // on the throwing side. Self-contained and client-local: never reads the engine windup clock and
@@ -155,6 +161,7 @@ typedef struct _ClientInputState {
 
     // The pitch gesture the human runs across the dance (power ping-pong → aim descent). Human path only.
     PitchWidget pitch_widget;
+    FieldingPress fielding_press;
 
     // The throw gesture — a CHARGE widget while KEY_2 is held, plus the committed bar level kept
     // visible until the throw finishes. Human path only; the AI declares target and power together.
@@ -177,7 +184,7 @@ typedef struct _ClientInputState {
     // on, so one at-bat's aim never leaks into the next.
     float batter_aim;
 
-    // Pre-arming pitch refusal from the latest tick's human pitch press (e.g. §24 pitch rights or
+    // Pre-arming pitch refusal from the latest tick's completed human pitch tap (e.g. §24 pitch rights or
     // pitcher off the plate), surfaced directly from pitch_may_begin() so the client hint table can
     // explain why the pitch widget did not arm without duplicating any rule.
     RuleId pitch_denied_rule;

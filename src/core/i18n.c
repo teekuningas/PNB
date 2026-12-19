@@ -128,6 +128,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_TAB_SCHEDULE] = "Otteluohjelma",
                 [STR_SEASON_TAB_PLAYOFFS] = "Pudotuspelit",
                 [STR_SEASON_TAB_STATS] = "Tilastot",
+                [STR_SEASON_TAB_SETTINGS] = "Asetukset",
+                [STR_SEASON_ONE_MATCH] = "Yksi ottelu",
                 [STR_SEASON_PLAY_MATCH] = "Pelaa ottelu >",
                 [STR_SEASON_SIM_ROUND] = "Simuloi kierros >",
                 [STR_SEASON_CEREMONY_BTN] = "Palkintojuhla >",
@@ -273,8 +275,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "2. toimintanäppäimellä (Ei).",
                 [STR_HELP_PITCHING_TITLE] = "Syöttäminen",
                 [STR_HELP_PITCHING_BODY] =
-                    "Syötä lautasen vierestä 1. toimintanäppäimellä (Syötä). Ensimmäinen painallus käynnistää "
-                    "voimamittarin. Toinen asettaa syötön korkeuden ja aloittaa syöttöliikkeen. Jos et "
+                    "Napauta 1. toimintanäppäintä (Syötä) lautasen vieressä: voimamittari käynnistyy, kun vapautat "
+                    "näppäimen. Seuraava painallus asettaa syötön korkeuden ja aloittaa syöttöliikkeen. Jos et "
                     "valitse korkeutta ajoissa, syöttö peruuntuu.\n\n"
                     "Syöttöliikkeen aikana tähtäysmerkki liikkuu oikealta vasemmalle. Paina kolmannen kerran "
                     "keltaisella alueella, niin pallo putoaa lautaselle. Pysäytyskohta määrää syötön sivusuunnan.\n\n"
@@ -467,6 +469,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_TAB_SCHEDULE] = "Schedule",
             [STR_SEASON_TAB_PLAYOFFS] = "Playoffs",
             [STR_SEASON_TAB_STATS] = "Stats",
+            [STR_SEASON_TAB_SETTINGS] = "Settings",
+            [STR_SEASON_ONE_MATCH] = "One match",
             [STR_SEASON_PLAY_MATCH] = "Play Match >",
             [STR_SEASON_SIM_ROUND] = "Simulate Round >",
             [STR_SEASON_CEREMONY_BTN] = "Champions' Ceremony >",
@@ -608,8 +612,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "When offered a free walk, press Action 1 (Take) to accept or Action 2 (No) to decline.",
             [STR_HELP_PITCHING_TITLE] = "Pitching",
             [STR_HELP_PITCHING_BODY] =
-                "Pitch beside the plate with Action 1 (Pitch). The first press starts the power meter. "
-                "The second sets the pitch height and starts the windup. If you don't set the height "
+                "Tap Action 1 (Pitch) beside the plate. The power meter starts when you release. "
+                "The next press sets the pitch height and starts the windup. If you don't set the height "
                 "in time, the pitch is cancelled.\n\n"
                 "During the windup, the aim marker moves from right to left. Press a third time in the "
                 "yellow area to land the ball on the plate. Where you stop the marker sets the direction.\n\n"

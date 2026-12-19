@@ -168,6 +168,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_pitch_rights_gate_refuses_without_rights);
     RUN_TEST(test_referee_pitch_rights_lifecycle);
     RUN_TEST(test_ai_throw_guard_never_emits_too_close_throw);
+    RUN_TEST(test_ai_targets_an_advance_but_not_a_retreat);
 
     printf("\n--- §20 / §42 overtaking & §36 tuplahaava edge cases ---\n");
     RUN_TEST(test_overtaking_cross_base_same_frame_avoids_false_tuplahaava);

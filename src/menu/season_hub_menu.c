@@ -23,11 +23,22 @@ enum {
 
 #define HUB_SCROLL_STEP 138.0f // three table rows
 
+static const SeasonHubTab full_tabs[] = {
+    SEASON_HUB_TAB_STANDINGS, SEASON_HUB_TAB_SCHEDULE, SEASON_HUB_TAB_PLAYOFFS,
+    SEASON_HUB_TAB_STATS,     SEASON_HUB_TAB_SETTINGS,
+};
+static const SeasonHubTab playoffs_tabs[] = {
+    SEASON_HUB_TAB_PLAYOFFS,
+    SEASON_HUB_TAB_SCHEDULE,
+    SEASON_HUB_TAB_STATS,
+    SEASON_HUB_TAB_SETTINGS,
+};
+
 static UiTabStripSpec hub_tab_spec(int has_regular)
 {
     return (UiTabStripSpec){
         .bounds = {336.0f, 36.0f, 1500.0f, 62.0f},
-        .count = has_regular ? 4 : 3,
+        .count = has_regular ? sizeof(full_tabs) / sizeof(*full_tabs) : sizeof(playoffs_tabs) / sizeof(*playoffs_tabs),
         .gap = 12.0f,
     };
 }
@@ -72,21 +83,17 @@ static UiRect hub_stats_toggle_rect(int idx)
     return (UiRect){c.x + 28.0f + (float)idx * 364.0f, c.y + 22.0f, 348.0f, 52.0f};
 }
 
-static int hub_visible_tab_to_enum(int has_regular, int vis_idx)
+static SeasonHubTab hub_visible_tab_to_enum(int has_regular, int vis_idx)
 {
-    if (has_regular) return vis_idx;
-    // Playoffs-only tabs: 0 -> Playoffs, 1 -> Schedule, 2 -> Stats
-    if (vis_idx == 0) return SEASON_HUB_TAB_PLAYOFFS;
-    if (vis_idx == 1) return SEASON_HUB_TAB_SCHEDULE;
-    return SEASON_HUB_TAB_STATS;
+    return (has_regular ? full_tabs : playoffs_tabs)[vis_idx];
 }
 
 static int hub_enum_to_visible_tab(int has_regular, SeasonHubTab tab)
 {
-    if (has_regular) return (int)tab;
-    if (tab == SEASON_HUB_TAB_PLAYOFFS) return 0;
-    if (tab == SEASON_HUB_TAB_SCHEDULE) return 1;
-    return 2;
+    for (int i = 0; i < hub_tab_spec(has_regular).count; i++) {
+        if (hub_visible_tab_to_enum(has_regular, i) == tab) return i;
+    }
+    return 0;
 }
 
 const char* season_playoff_step_name(int step, int has_bronze)
@@ -131,7 +138,7 @@ static int hub_focus_items(const SeasonHubState* state, const Season* season, Ui
 
 static void hub_select_tab(SeasonHubState* state, int has_reg, int visible_index)
 {
-    state->tab = (SeasonHubTab)hub_visible_tab_to_enum(has_reg, visible_index);
+    state->tab = hub_visible_tab_to_enum(has_reg, visible_index);
     memset(&state->scroll, 0, sizeof(state->scroll));
 }
 
@@ -682,26 +689,54 @@ draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderSt
     ui_draw_scrollbar(vp, content_h, 16.0f, &state->scroll, pointer);
 }
 
+static void draw_hub_settings(const Season* season)
+{
+    const SeasonConfig* cfg = &season->config;
+    static const StringId series_names[] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
+    char rounds[16], clubs[16], innings[16];
+    snprintf(rounds, sizeof(rounds), "%dx", cfg->rounds_multiplier);
+    snprintf(clubs, sizeof(clubs), "%d", cfg->playoff_teams);
+    snprintf(innings, sizeof(innings), "%d", cfg->innings_per_period);
+    const struct {
+        StringId label;
+        const char* value;
+    } rows[] = {
+        {STR_SEASON_FORMAT_LABEL, i18n_get(cfg->has_regular_season ? STR_SEASON_FMT_FULL : STR_SEASON_FMT_PLAYOFFS)},
+        {STR_SEASON_ROUNDS_LABEL, cfg->has_regular_season ? rounds : NULL},
+        {STR_SEASON_PLAYOFF_CLUBS_LABEL, clubs},
+        {STR_SEASON_SERIES_LABEL, i18n_get(series_names[cfg->wins_to_advance - 1])},
+        {STR_SEASON_PHASE_BRONZE, season->series[SEASON_SERIES_BRONZE].active ? i18n_get(STR_SEASON_ONE_MATCH) : NULL},
+        {STR_INNINGS_PER_PERIOD, innings},
+    };
+    const UiRect card = hub_card_rect();
+    const float x = card.x + 212.0f;
+    const float width = card.w - 424.0f;
+    float y = card.y + 76.0f;
+    for (size_t i = 0; i < sizeof(rows) / sizeof(*rows); i++) {
+        if (!rows[i].value) continue;
+        draw_text_2d(i18n_get(rows[i].label), x, y, 34.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(rows[i].value, x + width * 0.53f, y, 34.0f, TEXT_ALIGN_LEFT);
+        render_draw_rect_2d(x, y + 56.0f, width, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+        y += 86.0f;
+    }
+}
+
 void draw_season_hub(
     const SeasonHubState* state, const Season* season, const PointerState* pointer, const RenderState* rs
 )
 {
     const int has_reg = season->config.has_regular_season;
     UiTabStripSpec tabs = hub_tab_spec(has_reg);
-    const char* tab_labels_full[4] = {
-        i18n_get(STR_SEASON_TAB_STANDINGS),
-        i18n_get(STR_SEASON_TAB_SCHEDULE),
-        i18n_get(STR_SEASON_TAB_PLAYOFFS),
-        i18n_get(STR_SEASON_TAB_STATS),
+    static const StringId tab_names[SEASON_HUB_TAB_COUNT] = {
+        [SEASON_HUB_TAB_STANDINGS] = STR_SEASON_TAB_STANDINGS, [SEASON_HUB_TAB_SCHEDULE] = STR_SEASON_TAB_SCHEDULE,
+        [SEASON_HUB_TAB_PLAYOFFS] = STR_SEASON_TAB_PLAYOFFS,   [SEASON_HUB_TAB_STATS] = STR_SEASON_TAB_STATS,
+        [SEASON_HUB_TAB_SETTINGS] = STR_SEASON_TAB_SETTINGS,
     };
-    const char* tab_labels_po[3] = {
-        i18n_get(STR_SEASON_TAB_PLAYOFFS),
-        i18n_get(STR_SEASON_TAB_SCHEDULE),
-        i18n_get(STR_SEASON_TAB_STATS),
-    };
+    const char* labels[SEASON_HUB_TAB_COUNT];
+    for (int i = 0; i < tabs.count; i++)
+        labels[i] = i18n_get(tab_names[hub_visible_tab_to_enum(has_reg, i)]);
     ui_draw_tab_strip(
-        &tabs, has_reg ? tab_labels_full : tab_labels_po, hub_enum_to_visible_tab(has_reg, state->tab), 27.0f,
-        state->focus == HUB_FOCUS_TABS, pointer
+        &tabs, labels, hub_enum_to_visible_tab(has_reg, state->tab), 27.0f, state->focus == HUB_FOCUS_TABS, pointer
     );
 
     ui_draw_panel(hub_card_rect());
@@ -714,6 +749,9 @@ void draw_season_hub(
         break;
     case SEASON_HUB_TAB_PLAYOFFS:
         draw_hub_playoffs(season);
+        break;
+    case SEASON_HUB_TAB_SETTINGS:
+        draw_hub_settings(season);
         break;
     case SEASON_HUB_TAB_STATS:
     default:

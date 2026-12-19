@@ -1,7 +1,9 @@
 #include "all_contracts.h"
+#include "game_frame.h"
 #include "main_menu.h"
 #include "menu_types.h"
 #include "period_summary_menu.h"
+#include "return_play.h"
 #include "scenario_builder.h"
 #include "test_helpers.h"
 #include <string.h>
@@ -28,7 +30,7 @@ int test_period_summary_menu_transitions(void)
     last->complete = 1;
 
     MenuData menuData;
-    MenuInfo menuInfo;
+    MenuInfo menuInfo = {0};
     KeyStates keys;
     unsigned int rng_seed = 42u;
 
@@ -59,6 +61,26 @@ int test_period_summary_menu_transitions(void)
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER, (int)menuData.stage, "Action 1 opens the first batting order");
     ASSERT_EQ(0, menuData.batting_order.team, "Team 1's");
     ASSERT_EQ(1, menuData.setup.teams[1].club, "the setup carries Team 2's club from the scoreboard");
+
+    MenuMode modes[] = {MENU_ENTRY_INTER_PERIOD, MENU_ENTRY_SUPER_INNING, MENU_ENTRY_HOMERUN_CONTEST};
+    for (int i = 0; i < 3; i++) {
+        memset(&menuData, 0, sizeof(menuData));
+        sb->period = (i == 2) ? 4 : i + 1;
+        menuInfo = (MenuInfo){.mode = modes[i], .period_break_skipped = true};
+        st->change_screen = 1;
+        keys.released[0][KEY_2] = 1;
+        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
+        const MenuStage lineup = (i == 2) ? MENU_STAGE_CONTEST_LINE_UP : MENU_STAGE_BATTING_ORDER;
+        ASSERT_EQ(lineup, menuData.stage, "a skipped break opens the next lineup directly");
+        ASSERT(!menuInfo.period_break_skipped, "only this menu entry consumes the skip");
+        ASSERT(!keys.released[0][KEY_2], "the skip cannot act in the lineup");
+        keys.released[0][KEY_1] = 1;
+        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
+        ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, menuData.stage, "Back can still show the settled scorecard");
+        keys.released[0][KEY_2] = 1;
+        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, NULL, NULL, &rng_seed);
+        ASSERT_EQ(lineup, menuData.stage, "the settled card continues normally");
+    }
 
     // 2. Before a super inning: the summary, then the first batting order
     memset(&menuData, 0, sizeof(menuData));
@@ -101,6 +123,20 @@ int test_period_summary_menu_transitions(void)
         test_record_completed_score(&ctx->state->rules->record, contest_periods[c], 2, 2);
     }
 
+    cleanup_scenario(ctx);
+
+    ctx = create_scenario();
+    st = ctx->state;
+    sb = &st->rules->scoreboard;
+    sb->inning = sb->half_innings_in_period - 1;
+    st->rules->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
+    return_play_begin_if_needed(st->match, st->field_positions, st->rules);
+    ASSERT_EQ(RETURN_BREAK_EXIT, st->match->return_play.kind, "the live period break has begun");
+    st->key_states->released[CONTROL_PLAYER_1][KEY_2] = 1;
+    menuInfo = (MenuInfo){0};
+    update_game_frame(st, &menuInfo);
+    ASSERT_EQ(MENU_ENTRY_INTER_PERIOD, menuInfo.mode, "the engine still settles the skipped period");
+    ASSERT(menuInfo.period_break_skipped, "the accepted live skip survives return state retirement");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

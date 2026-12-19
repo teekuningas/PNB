@@ -70,6 +70,7 @@ void consolidation_update(
     output->request_screen_change = 0;
     output->target_screen = SCREEN_GAME;
     output->period_transition = PERIOD_TRANSITION_NONE;
+    output->period_break_skipped = false;
     output->world_reset = 0;
     output->return_completed_smoothly = 0;
 
@@ -406,6 +407,8 @@ static int check_end_of_inning(
         if (transition == PERIOD_TRANSITION_GAME_OVER) {
             populate_game_conclusion(game_conclusion, scoreboard, &rules->record, referee->period_transition_winner);
         }
+        output->period_break_skipped =
+            match->return_play.kind == RETURN_BREAK_EXIT && match->return_play.skip_requested;
         match->return_play = (ReturnPlayState){0};
         output->period_transition = transition;
         output->request_screen_change = 1;

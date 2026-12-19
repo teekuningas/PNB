@@ -220,14 +220,46 @@ int test_hud_pitch_hint_retires_when_throw_takes_over(void)
     keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = 1;
     update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
-    ASSERT_EQ(RULE_PITCH_NEEDS_A_READY_BATTER, hud.hint_rule, "a standalone pitch press explains the refusal");
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "the ambiguous press says nothing about pitching");
+    ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "the ambiguous press does not arm a meter");
 
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->down[CONTROL_PLAYER_2][KEY_DOWN] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_THROW_TARGET_TOO_CLOSE, hud.hint_rule, "a refused chord gives throw feedback, not pitch feedback");
+    keys->down[CONTROL_PLAYER_2][KEY_DOWN] = 0;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_THROW_TARGET_TOO_CLOSE, hud.hint_rule, "the same hold cannot turn into a pitch on release");
+
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(
+        RULE_PITCH_NEEDS_A_READY_BATTER, hud.hint_rule, "a completed plain tap can explain why pitching is blocked"
+    );
+
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
+    for (int tick = 0; tick < 120; tick++) {
+        update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    }
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = 0;
+    for (int tick = 0; tick < 12; tick++) {
+        update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+        ASSERT_EQ(RULE_NONE, hud.hint_rule, "waiting for a direction never flashes a pitch hint");
+    }
     keys->down[CONTROL_PLAYER_2][KEY_LEFT] = 1;
     update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
     ASSERT_EQ(CATCHING_ACTION_THROWING, st->match->catching_action.kind, "a direction added late still starts a throw");
     ASSERT_EQ(BASE_FIRST, st->match->catching_action.as.throw.target, "the throw targets the pressed base");
-    ASSERT_EQ(RULE_NONE, hud.hint_rule, "the throw retires the pitch hint in the same frame");
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "starting the throw does not show a pitch hint");
 
     const TickRefusals batting_refusal = {
         .count = 1, .items = {{.side = REFUSAL_SIDE_BATTING, .rule = RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH}}

@@ -115,6 +115,7 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
     // Handle screen transition requests from consolidation
     if (outputs.consolidation.request_screen_change) {
         route_menu(menuInfo, outputs.consolidation.period_transition);
+        menuInfo->period_break_skipped = outputs.consolidation.period_break_skipped;
         stateInfo->screen = outputs.consolidation.target_screen;
         stateInfo->change_screen = 1;
         stateInfo->updated = 0;

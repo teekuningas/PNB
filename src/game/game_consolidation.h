@@ -14,6 +14,7 @@ typedef struct {
     int request_screen_change; // 1 if consolidation wants to leave game screen
     ScreenState target_screen; // Which screen to go to (e.g., SCREEN_MAIN_MENU)
     PeriodTransitionType period_transition; // why: which menu the session should open, while a change is requested
+    bool period_break_skipped;
     bool world_reset;
     bool return_completed_smoothly; // true when world_reset finished a walked (unskipped) return
     FieldEntry field_entered; // what world_reset began when it ended the teams' walk onto a fresh half-inning

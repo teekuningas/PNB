@@ -23,6 +23,7 @@ typedef enum {
 
 typedef struct _MenuInfo {
     MenuMode mode;
+    bool period_break_skipped;
 } MenuInfo;
 
 // The menu screens. A screen that serves a team (a line-up) takes the team from the step of the match setup
@@ -225,7 +226,8 @@ typedef enum {
     SEASON_HUB_TAB_SCHEDULE = 1,
     SEASON_HUB_TAB_PLAYOFFS = 2,
     SEASON_HUB_TAB_STATS = 3,
-    SEASON_HUB_TAB_COUNT = 4,
+    SEASON_HUB_TAB_SETTINGS = 4,
+    SEASON_HUB_TAB_COUNT = 5,
 } SeasonHubTab;
 
 typedef struct {
