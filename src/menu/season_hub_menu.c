@@ -689,12 +689,11 @@ draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderSt
     ui_draw_scrollbar(vp, content_h, 16.0f, &state->scroll, pointer);
 }
 
-static void draw_hub_settings(const Season* season)
+static void draw_hub_settings(const SeasonConfig* cfg)
 {
-    const SeasonConfig* cfg = &season->config;
     static const StringId series_names[] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
-    char rounds[16], clubs[16], innings[16];
-    snprintf(rounds, sizeof(rounds), "%dx", cfg->rounds_multiplier);
+    char matches[16], clubs[16], innings[16];
+    snprintf(matches, sizeof(matches), "%d", cfg->rounds_multiplier);
     snprintf(clubs, sizeof(clubs), "%d", cfg->playoff_teams);
     snprintf(innings, sizeof(innings), "%d", cfg->innings_per_period);
     const struct {
@@ -702,10 +701,9 @@ static void draw_hub_settings(const Season* season)
         const char* value;
     } rows[] = {
         {STR_SEASON_FORMAT_LABEL, i18n_get(cfg->has_regular_season ? STR_SEASON_FMT_FULL : STR_SEASON_FMT_PLAYOFFS)},
-        {STR_SEASON_ROUNDS_LABEL, cfg->has_regular_season ? rounds : NULL},
+        {STR_SEASON_ROUNDS_LABEL, cfg->has_regular_season ? matches : NULL},
         {STR_SEASON_PLAYOFF_CLUBS_LABEL, clubs},
         {STR_SEASON_SERIES_LABEL, i18n_get(series_names[cfg->wins_to_advance - 1])},
-        {STR_SEASON_PHASE_BRONZE, season->series[SEASON_SERIES_BRONZE].active ? i18n_get(STR_SEASON_ONE_MATCH) : NULL},
         {STR_INNINGS_PER_PERIOD, innings},
     };
     const UiRect card = hub_card_rect();
@@ -751,7 +749,7 @@ void draw_season_hub(
         draw_hub_playoffs(season);
         break;
     case SEASON_HUB_TAB_SETTINGS:
-        draw_hub_settings(season);
+        draw_hub_settings(&season->config);
         break;
     case SEASON_HUB_TAB_STATS:
     default:

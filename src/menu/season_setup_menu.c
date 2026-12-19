@@ -78,7 +78,7 @@ enum {
     SETUP_FOCUS_CLUB_LIST = 0,
     SETUP_FOCUS_PRESET = 1, // five preset pills
     SETUP_FOCUS_FORMAT = SETUP_FOCUS_PRESET + SEASON_PRESET_COUNT, // full season / playoffs only
-    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2, // 1x / 2x
+    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2, // 1 / 2 matches per opponent
     SETUP_FOCUS_PLAYOFF = SETUP_FOCUS_ROUNDS + 2, // 2 / 4 / 8 clubs
     SETUP_FOCUS_SERIES = SETUP_FOCUS_PLAYOFF + 3, // best of 1 / 3 / 5
     SETUP_FOCUS_INNINGS = SETUP_FOCUS_SERIES + 3, // 1 / 2 / 4 innings
@@ -298,13 +298,18 @@ void draw_season_setup(
     );
 
     if (cfg->has_regular_season) {
-        draw_text_2d(i18n_get(STR_SEASON_ROUNDS_LABEL), rp.x + 28.0f, rp.y + 246.0f, 30.0f, TEXT_ALIGN_LEFT);
+        const UiRect first_rounds = setup_rounds_pill_rect(0);
+        const float label_x = rp.x + 28.0f;
+        draw_text_2d_fit(
+            i18n_get(STR_SEASON_ROUNDS_LABEL), label_x, rp.y + 246.0f, first_rounds.x - label_x - 16.0f, 30.0f,
+            TEXT_ALIGN_LEFT
+        );
         ui_draw_button(
-            setup_rounds_pill_rect(0), "1x", 28.0f, (cfg->rounds_multiplier == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+            first_rounds, "1", 28.0f, (cfg->rounds_multiplier == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
             state->focus == SETUP_FOCUS_ROUNDS, 1, pointer
         );
         ui_draw_button(
-            setup_rounds_pill_rect(1), "2x", 28.0f, (cfg->rounds_multiplier == 2) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+            setup_rounds_pill_rect(1), "2", 28.0f, (cfg->rounds_multiplier == 2) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
             state->focus == SETUP_FOCUS_ROUNDS + 1, 1, pointer
         );
     }
