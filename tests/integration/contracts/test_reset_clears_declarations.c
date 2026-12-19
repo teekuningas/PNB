@@ -203,6 +203,43 @@ static void skip_the_walk_out(StateInfo* st, HudState* hud, MatchSceneState* vie
     update_game_screen(st, hud, view, test_bodies(), menu, NULL);
 }
 
+int test_hud_pitch_hint_retires_when_throw_takes_over(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    MatchSceneState view = {0};
+    HudState hud = {0};
+    MenuInfo menu = {0};
+    st->rules->scoreboard.teams[1].control = CONTROL_PLAYER_2;
+    st->change_screen = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    skip_the_walk_out(st, &hud, &view, &menu);
+    give_ball_to_pitcher(ctx);
+
+    KeyStates* keys = st->key_states;
+    keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_PITCH_NEEDS_A_READY_BATTER, hud.hint_rule, "a standalone pitch press explains the refusal");
+
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->down[CONTROL_PLAYER_2][KEY_LEFT] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(CATCHING_ACTION_THROWING, st->match->catching_action.kind, "a direction added late still starts a throw");
+    ASSERT_EQ(BASE_FIRST, st->match->catching_action.as.throw.target, "the throw targets the pressed base");
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "the throw retires the pitch hint in the same frame");
+
+    const TickRefusals batting_refusal = {
+        .count = 1, .items = {{.side = REFUSAL_SIDE_BATTING, .rule = RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH}}
+    };
+    hud_ingest_refusals(&hud, &batting_refusal, RULE_NONE, &st->rules->scoreboard);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, hud.hint_rule, "the throw does not suppress batting feedback");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
 int test_hud_refusal_hints_and_offer_pointer_buttons(void)
 {
     ScenarioContext* ctx = create_scenario();

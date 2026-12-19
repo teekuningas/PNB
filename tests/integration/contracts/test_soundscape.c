@@ -334,6 +334,7 @@ int test_soundscape_crowd_applause_tiers_and_calm_stillness(void)
     const SoundTrigger* run_app = find_trigger(&f, SOUND_CLIP_APPLAUSE);
     ASSERT_NOT_NULL(run_app, "run scored is cheered");
     const float run_gain = run_app->gain;
+    ASSERT_TRUE(run_gain > 0.66f, "a run with the neutrals joining exceeds the original single-run gain");
     ASSERT_TRUE(find_trigger(&f, SOUND_CLIP_APPLAUSE_SHORT) == NULL, "one round at a time, not a polite one beside it");
     f = crowd_and_sound_tick(&crowd, &ss, &match, &quiet, EVENT_TWO_RUNS_SCORED);
     const SoundTrigger* two_app = find_trigger(&f, SOUND_CLIP_APPLAUSE);
@@ -376,23 +377,25 @@ int test_soundscape_applause_reflects_turnout(void)
     const float away_polite = applause_gain(in);
     in.applause.side = 1.0f;
     const float home_polite = applause_gain(in);
-    ASSERT_TRUE(home_polite > away_polite, "more clapping supporters make the same event louder");
-    ASSERT_TRUE(away_polite > strength * 0.70f, "a smaller away section still has a clear voice");
+    ASSERT_FLOAT_EQ(strength, home_polite, 0.0001f, "home-only applause stays at the original gain");
+    ASSERT_TRUE(
+        away_polite < home_polite && away_polite > strength * 0.90f,
+        "away-only applause is slightly quieter than home-only applause"
+    );
 
     in.applause.side = 0.0f;
     const float supporters_polite = applause_gain(in);
-    ASSERT_TRUE(
-        supporters_polite > home_polite && supporters_polite < strength, "neutrals sit out even a shared polite round"
-    );
+    ASSERT_TRUE(supporters_polite > home_polite, "both groups together are louder than the home supporters alone");
 
     in.applause.kind = APPLAUSE_CHEER;
-    ASSERT_FLOAT_EQ(strength, applause_gain(in), 0.0001f, "a whole-ground cheer keeps its base gain");
+    const float full_cheer = applause_gain(in);
+    ASSERT_TRUE(full_cheer > supporters_polite, "neutrals sit out even a shared polite round");
     in.applause.side = -1.0f;
     const float away_cheer = applause_gain(in);
     in.applause.side = 1.0f;
     const float home_cheer = applause_gain(in);
-    ASSERT_TRUE(away_cheer > away_polite && home_cheer > home_polite, "neutrals strengthen cheers for either side");
-    ASSERT_TRUE(home_cheer > away_cheer && home_cheer < strength, "only the groups that join count toward full volume");
+    ASSERT_TRUE(away_cheer > strength && home_cheer > strength, "either side with neutrals beats the original gain");
+    ASSERT_TRUE(full_cheer > home_cheer && home_cheer > away_cheer, "more clappers make the same event louder");
 
     in.in_match = false;
     in.crowd_on_stage = true;

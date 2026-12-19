@@ -51,9 +51,9 @@ static void play_applause(SoundscapeFrame* frame, SoundscapeState* state, const 
         (joins.home ? audience.home : 0) + (joins.away ? audience.away : 0) + (joins.neutral ? audience.neutral : 0);
     if (clappers == 0) return;
 
-    // Keep a small section audible and leave a whole-ground cheer at the round's original gain.
-    const float turnout = (float)clappers / (float)(audience.home + audience.away + audience.neutral);
-    const float turnout_gain = 0.65f + 0.35f * turnout;
+    // Home-only applause keeps the original level; smaller sections soften it and larger ones lift it.
+    const int occupied = audience.home + audience.away + audience.neutral;
+    const float turnout_gain = 1.0f + 0.40f * (float)(clappers - audience.home) / (float)occupied;
     const SoundClipKind clip = (applause->kind == APPLAUSE_CHEER) ? SOUND_CLIP_APPLAUSE : SOUND_CLIP_APPLAUSE_SHORT;
     push_trigger(frame, clip, applause->strength * turnout_gain, jitter_pitch(state, 0.03f));
     state->crowd_ringing = true;

@@ -61,6 +61,7 @@ static void draw_statistics_2d(
 static void
 draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const PointerState* pointer, const RenderState* rs);
 static void init_hud(HudState* hud);
+static void hud_cancel_pitch_hint(HudState* hud);
 static void hud_sample_meters(HudState* hud, const ClientInputState* input);
 static void hud_offer_button_rects(float top_y, int compact, UiRect* out_primary, UiRect* out_secondary);
 static UiRect hud_skip_return_rect(float top_y, int compact);
@@ -318,6 +319,9 @@ void update_game_screen(
         hud_ingest_refusals(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
         );
+        if (stateInfo->match->catching_action.kind == CATCHING_ACTION_THROWING) {
+            hud_cancel_pitch_hint(hud);
+        }
         hud_sample_meters(hud, stateInfo->client_input);
     }
 }
@@ -364,7 +368,7 @@ void hud_after_tick(HudState* hud, GameEventType* announcement)
     hud_take_announcement(hud, announcement);
 }
 
-StringId hud_hint_string_for_rule(RuleId rule)
+static StringId pitch_hint_string_for_rule(RuleId rule)
 {
     switch (rule) {
     case RULE_PITCH_NEEDS_PITCH_RIGHTS:
@@ -375,6 +379,17 @@ StringId hud_hint_string_for_rule(RuleId rule)
         return STR_HINT_WAIT_FREE_WALK;
     case RULE_PITCH_NEEDS_A_READY_BATTER:
         return STR_HINT_WAIT_BATTER;
+    default:
+        return STR_COUNT;
+    }
+}
+
+StringId hud_hint_string_for_rule(RuleId rule)
+{
+    const StringId pitch_hint = pitch_hint_string_for_rule(rule);
+    if (pitch_hint != STR_COUNT) return pitch_hint;
+
+    switch (rule) {
     case RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH:
         return STR_HINT_BATTER_FIRST_PITCH;
     case RULE_THROW_TARGET_TOO_CLOSE:
@@ -382,6 +397,15 @@ StringId hud_hint_string_for_rule(RuleId rule)
     default:
         return STR_COUNT;
     }
+}
+
+static void hud_cancel_pitch_hint(HudState* hud)
+{
+    if (pitch_hint_string_for_rule(hud->hint_rule) == STR_COUNT) return;
+    hud->hint_rule = RULE_NONE;
+    hud->hint_timer = -1;
+    hud->last_hint_rule = RULE_NONE;
+    hud->hint_cooldown = 0;
 }
 
 static void hud_offer_hint_rule(HudState* hud, RuleId rule)
@@ -1190,6 +1214,7 @@ static void draw_hud_base_diamond(const SceneView* scene, UiRect card, int compa
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int bat_idx = get_batting_team_index(sb);
     const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
+    const bool live_markers = scene->match->return_play.kind != RETURN_SIDE_CHANGE;
 
     const float pad_r = compact ? 14.5f : 10.5f;
     const float lbl_sz = compact ? 25.0f : 18.0f;
@@ -1197,7 +1222,7 @@ static void draw_hud_base_diamond(const SceneView* scene, UiRect card, int compa
 
     // Draw base pads + amber-gold armed/leading rings.
     for (int b = 0; b < 4; b++) {
-        int runner = get_base_controller(scene->match, &scene->rules->referee, (BaseID)b);
+        int runner = live_markers ? get_base_controller(scene->match, &scene->rules->referee, (BaseID)b) : -1;
         int armed_or_leading = 0;
         if (runner != -1) {
             if (scene->match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
@@ -1227,6 +1252,8 @@ static void draw_hud_base_diamond(const SceneView* scene, UiRect card, int compa
     draw_hud_text_center_rgba(
         base_lbls[2], bx[2] + pad_r + 14.0f, by[2] - lbl_sz * 0.5f, 28.0f, lbl_sz, 0.08f, 0.13f, 0.05f, 0.85f
     );
+
+    if (!live_markers) return;
 
     // Draw live runners in batting team's player-identity color (or forest ink when AI is batting).
     float runner_col[4];
