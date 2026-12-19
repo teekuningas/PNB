@@ -248,7 +248,7 @@ void update_game_screen(
     if (stateInfo->paused == 0) {
         if (any_human_released(stateInfo->key_states, KEY_HOME)) {
             stateInfo->paused = 1;
-            stateInfo->client_input->fielding_press = FIELDING_PRESS_IDLE;
+            stateInfo->client_input->fielding_press = FIELDING_PRESS_UNCLAIMED;
             hud->pause_focus = 0;
             // A pause stops the crowd's applause, so the round it was clapping ends with it: never clapped unheard.
             view->crowd_mood.applause = (CrowdApplause){0};
@@ -320,7 +320,9 @@ void update_game_screen(
         hud_ingest_refusals(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
         );
-        if (stateInfo->match->catching_action.kind == CATCHING_ACTION_THROWING) {
+        if (stateInfo->client_input->fielding_press == FIELDING_PRESS_THROW_CHORD ||
+            stateInfo->match->catching_action.kind == CATCHING_ACTION_THROWING ||
+            !fielding_primary_pitches(stateInfo->match, &stateInfo->rules->referee)) {
             hud_cancel_pitch_hint(hud);
         }
         hud_sample_meters(hud, stateInfo->client_input);
@@ -1076,8 +1078,7 @@ static void draw_hud_player_meter_card(
         } else if (scene->input->throw_widget.meter.mode != WIDGET_IDLE || scene->input->throw_widget.power_committed) {
             role_lbl = i18n_get(STR_HUD_METER_THROW);
             role_live = 1;
-        } else if (scene->match->ball.holder != -1 &&
-                   scene->match->catching.controlled_fielder == scene->match->fielding_posts.baseman[0]) {
+        } else if (fielding_primary_pitches(scene->match, &scene->rules->referee)) {
             role_lbl = i18n_get(STR_HUD_METER_PITCH);
         } else {
             role_lbl = i18n_get(STR_HUD_METER_THROW);

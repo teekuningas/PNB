@@ -201,7 +201,7 @@ void app_on_resize(AppContext* app, int fb_width, int fb_height)
 
 void app_on_focus_lost(AppContext* app)
 {
-    app->client_input.fielding_press = FIELDING_PRESS_IDLE;
+    app->client_input.fielding_press = FIELDING_PRESS_UNCLAIMED;
     reset_input_state(&app->key_states);
     input_router_reset_input(&app->input_router);
     pointer_reset(&app->pointer_state);

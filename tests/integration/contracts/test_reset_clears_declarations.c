@@ -245,9 +245,28 @@ int test_hud_pitch_hint_retires_when_throw_takes_over(void)
     );
 
     keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
-    for (int tick = 0; tick < 120; tick++) {
-        update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
-    }
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
+    keys->down[CONTROL_PLAYER_2][KEY_LEFT] = keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "an ambiguous chord retires an earlier pitch hint");
+    ASSERT_EQ(CATCHING_ACTION_NONE, st->match->catching_action.kind, "two directions do not name a throw target");
+    keys->down[CONTROL_PLAYER_2][KEY_LEFT] = keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 0;
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "releasing an ambiguous chord cannot become a pitch tap");
+
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
+    keys->released[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 1;
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
+    ASSERT_EQ(RULE_NONE, hud.hint_rule, "starting to move on release does not start or refuse a pitch");
+    ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "the ambiguous release leaves the meter idle");
+    ASSERT_EQ(st->match->fielding_posts.baseman[BASE_HOME], st->match->ball.holder, "the pitcher does not drop either");
+    keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 0;
+    keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
     update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL);
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = 0;

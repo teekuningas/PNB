@@ -127,9 +127,10 @@ typedef struct _PitchWidget {
 } PitchWidget;
 
 typedef enum {
-    FIELDING_PRESS_IDLE,
+    FIELDING_PRESS_UNCLAIMED,
     FIELDING_PRESS_PITCH_TAP,
-    FIELDING_PRESS_CONSUMED,
+    FIELDING_PRESS_THROW_CHORD,
+    FIELDING_PRESS_CANCELLED_PITCH,
 } FieldingPress;
 
 // The human's throw gesture: a CHARGE meter while KEY_2 is held, and the committed bar level held

@@ -223,10 +223,15 @@ int test_scripted_lukkari_drops_ball_during_koppi_evaluation(void)
     // Retire any pitch meter widget before testing the koppi drop.
     scripted_state(g)->client_input->pitch_widget.meter = (InputWidget){0};
 
-    // 2. During wounding_evaluation_active (e.g. kotipesäkoppi): tapping KEY_2 alone drops the ball!
+    // 2. During a fly catch evaluation, the tap still drops if movement starts on its release tick.
     r->referee.wounding_evaluation_active = 1;
     r->referee.wounding_evaluation_timer = 5;
-    scripted_tap(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    ASSERT(scripted_tick(g), "the tactical drop press keeps play live");
+    ASSERT_EQ(lukkari, m->ball.holder, "a tactical drop waits for release");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
+    ASSERT(scripted_tick(g), "dropping while starting to move keeps play live");
 
     int dropped_holder = m->ball.holder;
     int dropped_flag = m->ball.dropped_in_flight;
@@ -261,11 +266,27 @@ int test_scripted_lukkari_can_drop_away_from_plate(void)
     ASSERT_EQ(lukkari, m->ball.holder, "the lukkari walked away holding the ball");
     ASSERT_EQ(0, scripted_state(g)->rules->referee.wounding_evaluation_active, "no fly catch is being evaluated");
 
-    scripted_tap(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_LEFT);
+    scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
+    ASSERT(scripted_tick(g), "an ambiguous throw chord keeps play live");
+    scripted_release(g, HUMAN_PAD, KEY_LEFT);
+    scripted_release(g, HUMAN_PAD, KEY_RIGHT);
+    ASSERT(scripted_tick(g), "releasing both directions leaves the chord spent");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    ASSERT(scripted_tick(g), "the spent chord releases quietly");
+    ASSERT_EQ(lukkari, m->ball.holder, "an ambiguous throw chord does not become a drop");
+
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    ASSERT(scripted_tick(g), "the drop press keeps play live");
+    ASSERT_EQ(lukkari, m->ball.holder, "the ball stays in hand until release");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
+    ASSERT(scripted_tick(g), "dropping while resuming movement keeps play live");
     const int holder = m->ball.holder;
     const int dropped = m->ball.dropped_in_flight;
     scripted_destroy(g);
-    ASSERT_EQ(-1, holder, "Action 1 alone drops the ball when the lukkari has left the plate");
+    ASSERT_EQ(-1, holder, "movement beginning on release does not swallow the drop away from the plate");
     ASSERT_EQ(1, dropped, "the ball was dropped, not pitched or thrown");
     return TEST_PASSED;
 }
