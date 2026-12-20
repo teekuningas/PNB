@@ -17,6 +17,21 @@
 #define TEXT_WRAP_MAX_LINES 64
 #define TEXT_FIT_MIN_SIZE 16.0f
 
+const char* season_regular_format_label(SeasonRegularFormat format)
+{
+    switch (format) {
+    case SEASON_REGULAR_ONCE:
+        return i18n_get(STR_SEASON_ROUNDS_ONCE);
+    case SEASON_REGULAR_TWICE:
+        return i18n_get(STR_SEASON_ROUNDS_TWICE);
+    case SEASON_REGULAR_SHORTENED:
+        return i18n_get(STR_SEASON_ROUNDS_SHORTENED);
+    case SEASON_REGULAR_NONE:
+    default:
+        return i18n_get(STR_SEASON_FMT_PLAYOFFS);
+    }
+}
+
 void draw_menu_layout_2d(ResourceManager* rm)
 {
     RenderTexture tex = resource_manager_get_texture(rm, "data/textures/empty_background.png");

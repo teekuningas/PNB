@@ -119,7 +119,7 @@ static float hub_body_content_height(const SeasonHubState* state, const Season* 
 
 static int hub_focus_items(const SeasonHubState* state, const Season* season, UiFocusItem items[HUB_FOCUS_COUNT])
 {
-    const int has_reg = season->config.has_regular_season;
+    const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
     const UiTabStripSpec tabs = hub_tab_spec(has_reg);
     const UiRect body = hub_body_viewport();
     items[HUB_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
@@ -145,7 +145,7 @@ static void hub_select_tab(SeasonHubState* state, int has_reg, int visible_index
 void enter_season_hub(SeasonHubState* state, const Season* season)
 {
     memset(state, 0, sizeof(*state));
-    if (season->config.has_regular_season) {
+    if (season->config.regular_format != SEASON_REGULAR_NONE) {
         state->tab = (season->phase == SEASON_PHASE_PLAYOFFS) ? SEASON_HUB_TAB_PLAYOFFS : SEASON_HUB_TAB_STANDINGS;
     } else {
         state->tab = SEASON_HUB_TAB_PLAYOFFS;
@@ -191,7 +191,7 @@ ScreenResult
 update_season_hub(SeasonHubState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer)
 {
     if (!season) return SCREEN_BACK;
-    const int has_reg = season->config.has_regular_season;
+    const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
     const UiTabStripSpec tabs = hub_tab_spec(has_reg);
     if (state->focus < 0 || state->focus >= HUB_FOCUS_COUNT) state->focus = HUB_FOCUS_MAIN;
 
@@ -351,7 +351,7 @@ static void format_match_scoreline(const SeasonMatch* m, char* out, size_t out_s
 static void draw_hub_schedule(const SeasonHubState* state, const Season* season, const PointerState* pointer)
 {
     UiRect c = hub_card_rect();
-    if (!season->config.has_regular_season || season->num_regular_rounds <= 0) {
+    if (season->config.regular_format == SEASON_REGULAR_NONE || season->num_regular_rounds <= 0) {
         // Playoffs-only schedule: list today's active series cleanly.
         draw_text_2d(
             season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active),
@@ -504,7 +504,7 @@ static void draw_hub_playoffs(const Season* season)
         draw_text_2d_fit(
             i18n_get(STR_SEASON_PLAYOFFS_PENDING), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f, 26.0f, TEXT_ALIGN_CENTER
         );
-    } else if (season->config.has_regular_season && n == 8) {
+    } else if (season->config.regular_format != SEASON_REGULAR_NONE && n == 8) {
         draw_text_2d_fit(
             i18n_get(STR_SEASON_RESEED_NOTE), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f, 24.0f, TEXT_ALIGN_CENTER
         );
@@ -689,20 +689,25 @@ draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderSt
     ui_draw_scrollbar(vp, content_h, 16.0f, &state->scroll, pointer);
 }
 
-static void draw_hub_settings(const SeasonConfig* cfg)
+static void draw_hub_settings(const Season* season)
 {
     static const StringId series_names[] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
-    char matches[16], clubs[16], innings[16];
-    snprintf(matches, sizeof(matches), "%d", cfg->rounds_multiplier);
-    snprintf(clubs, sizeof(clubs), "%d", cfg->playoff_teams);
+    const SeasonConfig* cfg = &season->config;
+    const int regular = cfg->regular_format != SEASON_REGULAR_NONE;
+    char matches[16], clubs[16], qualifiers[16], innings[16];
+    snprintf(matches, sizeof(matches), "%d", season_regular_games_per_club(cfg->regular_format, season->num_clubs));
+    snprintf(clubs, sizeof(clubs), "%d", season->num_clubs);
+    snprintf(qualifiers, sizeof(qualifiers), "%d", cfg->playoff_teams);
     snprintf(innings, sizeof(innings), "%d", cfg->innings_per_period);
     const struct {
         StringId label;
         const char* value;
     } rows[] = {
-        {STR_SEASON_FORMAT_LABEL, i18n_get(cfg->has_regular_season ? STR_SEASON_FMT_FULL : STR_SEASON_FMT_PLAYOFFS)},
-        {STR_SEASON_ROUNDS_LABEL, cfg->has_regular_season ? matches : NULL},
-        {STR_SEASON_PLAYOFF_CLUBS_LABEL, clubs},
+        {STR_SEASON_FORMAT_LABEL, i18n_get(regular ? STR_SEASON_FMT_FULL : STR_SEASON_FMT_PLAYOFFS)},
+        {STR_SEASON_CLUBS_LABEL, clubs},
+        {STR_SEASON_ROUNDS_LABEL, regular ? season_regular_format_label(cfg->regular_format) : NULL},
+        {STR_SEASON_MATCHES_PER_CLUB, regular ? matches : NULL},
+        {STR_SEASON_PLAYOFF_CLUBS_LABEL, regular ? qualifiers : NULL},
         {STR_SEASON_SERIES_LABEL, i18n_get(series_names[cfg->wins_to_advance - 1])},
         {STR_INNINGS_PER_PERIOD, innings},
     };
@@ -723,7 +728,7 @@ void draw_season_hub(
     const SeasonHubState* state, const Season* season, const PointerState* pointer, const RenderState* rs
 )
 {
-    const int has_reg = season->config.has_regular_season;
+    const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
     UiTabStripSpec tabs = hub_tab_spec(has_reg);
     static const StringId tab_names[SEASON_HUB_TAB_COUNT] = {
         [SEASON_HUB_TAB_STANDINGS] = STR_SEASON_TAB_STANDINGS, [SEASON_HUB_TAB_SCHEDULE] = STR_SEASON_TAB_SCHEDULE,
@@ -749,7 +754,7 @@ void draw_season_hub(
         draw_hub_playoffs(season);
         break;
     case SEASON_HUB_TAB_SETTINGS:
-        draw_hub_settings(&season->config);
+        draw_hub_settings(season);
         break;
     case SEASON_HUB_TAB_STATS:
     default:

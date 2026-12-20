@@ -53,6 +53,13 @@ def read(page, slot):
     }""", slot)
 
 
+def saved_season(page, slot):
+    page.wait_for_function(
+        "slot => Module.pnbWrites.get(`/saves/season_${slot}.xml`)?.status === 0", arg=slot
+    )
+    return read(page, slot)
+
+
 def check_saves(context, url, screenshots):
     first = open_game(context, url)
     # Seed two unusable slots in the format used by previous browser releases.
@@ -64,8 +71,11 @@ def check_saves(context, url, screenshots):
     second = open_game(context, url.replace("lang=en", "lang=fi"))
     open_save(first)
     keys(first, "Enter")
-    original = read(first, 0)
-    assert original and '<season version="3"' in original and '<alternate_kit ' in original
+    original = saved_season(first, 0)
+    assert original and '<season version="4"' in original and '<alternate_kit ' in original
+    season = ET.fromstring(original)
+    assert season.get("num_clubs") == "12" and season.get("regular_format") == "3"
+    assert len(season.findall("regular_matches/m")) == 30
     check = open_game(context, url)
     assert read(check, 0) == original
     check.close()
@@ -74,7 +84,7 @@ def check_saves(context, url, screenshots):
     if screenshots:
         second.screenshot(path=screenshots / "save-replace.png")
     keys(second, "ArrowDown", "Enter")
-    other = read(second, 1)
+    other = saved_season(second, 1)
     assert other
     second.close()
     first.close()
@@ -120,9 +130,10 @@ def check_saves(context, url, screenshots):
     assert read(check, 2) == '<season version="1" />', "failed replacement changed the stored slot"
     check.close()
     keys(page, "Enter")  # Retry the same slot without leaving the screen.
-    replacement = read(page, 2)
-    assert '<season version="3"' in replacement
+    replacement = saved_season(page, 2)
+    assert '<season version="4"' in replacement
     keys(page, "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
+    saved_season(page, 3)
     page.reload()
     page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
     assert [read(page, i) for i in range(4)] == [original, other, replacement, replacement]
@@ -132,7 +143,7 @@ def check_saves(context, url, screenshots):
     assert read(page, 0) == original, "unavailable storage must not replace a playable save"
     page.evaluate("Module._pnb_idbfs_ready = true")
     keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
-    assert read(page, 4), "the Season remains open for a retry"
+    assert saved_season(page, 4), "the Season remains open for a retry"
     print("Season: separate tabs, failed transaction, retry and replacement of both unusable slots passed")
 
 
@@ -192,7 +203,7 @@ def check_desktop_clubs(context, url, screenshots):
     reload_game(page)
     open_save(page)
     keys(page, "Enter")
-    season = read(page, 0)
+    season = saved_season(page, 0)
     assert season and "<team_name>Imported</team_name>" in season
     reload_game(page)
 

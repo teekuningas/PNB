@@ -11,6 +11,7 @@
 #include "tick_outputs.h"
 
 #define SEASON_MAX_CLUBS 32
+#define SEASON_NEW_CLUB_LIMIT 12
 #define SEASON_MAX_PLAYERS (PLAYERS_IN_TEAM + JOKER_COUNT)
 #define SEASON_MAX_PLAYOFF_SERIES 8
 #define SEASON_MAX_SERIES_GAMES 5
@@ -36,13 +37,20 @@ enum {
 };
 
 typedef enum {
-    SEASON_PRESET_BALANCED = 0, // Default: 1x regular season, Top 4 playoffs, Bo3 (2 wins), 2 inn
-    SEASON_PRESET_MINIMAL = 1, // Fast: 1x regular season, Top 4 playoffs, Bo1 (1 win), 1 inn
-    SEASON_PRESET_SUPERPESIS = 2, // Authentic: 2x regular season, Top 8 playoffs, Bo5 (3 wins), 4 inn
-    SEASON_PRESET_PLAYOFFS = 3, // Knockout-only: no regular season, 8 (or 4/2) clubs, Bo3, 2 inn
-    SEASON_PRESET_CUSTOM = 4,
-    SEASON_PRESET_COUNT = 5,
+    SEASON_PRESET_SHORT,
+    SEASON_PRESET_LONG,
+    SEASON_PRESET_PLAYOFFS,
+    SEASON_PRESET_CUSTOM,
+    SEASON_PRESET_COUNT,
 } SeasonPreset;
+
+// Values are persisted in the Season save.
+typedef enum {
+    SEASON_REGULAR_NONE = 0,
+    SEASON_REGULAR_ONCE = 1,
+    SEASON_REGULAR_TWICE = 2,
+    SEASON_REGULAR_SHORTENED = 3,
+} SeasonRegularFormat;
 
 typedef enum {
     SEASON_PHASE_REGULAR = 0,
@@ -57,8 +65,7 @@ typedef enum {
 } SeasonDecidedIn;
 
 typedef struct {
-    int has_regular_season; // 1 = Season + Playoffs, 0 = Playoffs-only knockout
-    int rounds_multiplier; // 1 (single) or 2 (double round-robin)
+    SeasonRegularFormat regular_format;
     int playoff_teams; // 2, 4, or 8
     int wins_to_advance; // 1 (Bo1), 2 (Bo3), or 3 (Bo5)
     int innings_per_period; // 1, 2, or 4
@@ -167,6 +174,9 @@ typedef struct _Season {
 
 // Build a validated preset configuration adapted to `available_clubs`.
 SeasonConfig season_config_for_preset(SeasonPreset preset, int available_clubs);
+int season_field_size(const SeasonConfig* config, int available_clubs);
+// Shortened is unavailable below six clubs (returns zero).
+int season_regular_games_per_club(SeasonRegularFormat format, int num_clubs);
 
 // Create a new Season or Playoffs-only competition, snapshotting the selected clubs.
 // `selected_indices`: array of `num_selected` indices into `catalog`. If NULL, uses all clubs (up to SEASON_MAX_CLUBS).

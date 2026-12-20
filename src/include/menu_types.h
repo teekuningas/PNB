@@ -257,7 +257,7 @@ typedef struct {
     UiScrollState club_scroll;
 } SeasonSetupState;
 
-// A playoffs-only season with more clubs than places: which clubs play.
+// A competition with more eligible clubs than places: which clubs play.
 typedef struct {
     int focus; // a club card, then Random, then Start
     unsigned char picked[MAX_LOADED_TEAMS];

@@ -70,16 +70,15 @@ static int count_picked_clubs(const SeasonPickState* state, int catalog_count)
     return n;
 }
 
-// Your club, and a random draw of the rest until the playoff field is full.
+// Your club, and a random draw of the rest until the field is full.
 static void
 draw_random_field(SeasonPickState* state, const SeasonSetupState* setup, int catalog_count, unsigned int* rng_seed)
 {
     memset(state->picked, 0, sizeof(state->picked));
     const int cap = (catalog_count > MAX_LOADED_TEAMS) ? MAX_LOADED_TEAMS : catalog_count;
-    int need = setup->config.playoff_teams;
-    if (need > cap) need = cap;
-
-    if (setup->user_club >= 0 && setup->user_club < cap) {
+    const int need = season_field_size(&setup->config, cap);
+    const int has_user = setup->user_club >= 0 && setup->user_club < cap;
+    if (has_user) {
         state->picked[setup->user_club] = 1;
     }
 
@@ -89,7 +88,7 @@ draw_random_field(SeasonPickState* state, const SeasonSetupState* setup, int cat
         if (i != setup->user_club) pool[pool_n++] = i;
     }
     if (rng_seed) rng_shuffle(rng_seed, pool, pool_n);
-    for (int i = 0; i < pool_n && count_picked_clubs(state, catalog_count) < need; i++) {
+    for (int i = 0; i < pool_n && i < need - has_user; i++) {
         state->picked[pool[i]] = 1;
     }
 }
@@ -100,7 +99,7 @@ void enter_season_pick(SeasonPickState* state, const SeasonSetupState* setup, in
     memset(&state->scroll, 0, sizeof(state->scroll));
     const int count = (catalog_count > MAX_LOADED_TEAMS) ? MAX_LOADED_TEAMS : catalog_count;
     // A full field opens with Start focused (cards first, then Random, then Start).
-    state->focus = (count_picked_clubs(state, catalog_count) == setup->config.playoff_teams) ? count + 1 : 0;
+    state->focus = (count_picked_clubs(state, count) == season_field_size(&setup->config, count)) ? count + 1 : 0;
 }
 
 static void pick_ensure_visible(SeasonPickState* state, int count)
@@ -149,7 +148,7 @@ static int pick_grid_step(SeasonPickState* state, int count, UiDir dir)
 static ScreenResult
 pick_activate(SeasonPickState* state, const SeasonSetupState* setup, int item, int count, unsigned int* rng_seed)
 {
-    const int need = setup->config.playoff_teams;
+    const int need = season_field_size(&setup->config, count);
     if (item == count) {
         draw_random_field(state, setup, count, rng_seed);
     } else if (item == count + 1) {
@@ -195,7 +194,7 @@ void draw_season_pick(
 {
     draw_text_2d(i18n_get(STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, 58.0f, TEXT_ALIGN_CENTER);
 
-    int need = setup->config.playoff_teams;
+    int need = season_field_size(&setup->config, catalog_count);
     int picked = count_picked_clubs(state, catalog_count);
     char count_buf[64];
     snprintf(count_buf, sizeof(count_buf), i18n_get(STR_SEASON_PICK_COUNT_FMT), picked, need);

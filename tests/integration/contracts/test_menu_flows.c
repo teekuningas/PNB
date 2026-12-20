@@ -172,11 +172,7 @@ static void begin_season_final_as_team_2(MenuRun* run)
     StateInfo* st = run->ctx->state;
     swap_to_real_catalog(st, &run->synth_clubs, &run->synth_count);
     SeasonConfig cfg = {
-        .has_regular_season = 0,
-        .rounds_multiplier = 1,
-        .playoff_teams = 2,
-        .wins_to_advance = 1,
-        .innings_per_period = 2
+        .regular_format = SEASON_REGULAR_NONE, .playoff_teams = 2, .wins_to_advance = 1, .innings_per_period = 2
     };
     int ids[2] = {0, 1};
     st->season = season_create(&cfg, st->catalog.teams, st->catalog.count, ids, 2, 1, &run->seed);
@@ -508,11 +504,7 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     setenv("HOME", "/tmp/pnb_test_menu_flows_home", 1);
     swap_to_real_catalog(st, &run.synth_clubs, &run.synth_count);
     SeasonConfig cfg = {
-        .has_regular_season = 0,
-        .rounds_multiplier = 1,
-        .playoff_teams = 2,
-        .wins_to_advance = 1,
-        .innings_per_period = 2
+        .regular_format = SEASON_REGULAR_NONE, .playoff_teams = 2, .wins_to_advance = 1, .innings_per_period = 2
     };
     int picked[2] = {0, 8};
     st->season = season_create(&cfg, st->match_rosters, st->match_roster_count, picked, 2, 0, &run.seed);

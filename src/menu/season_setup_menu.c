@@ -1,5 +1,6 @@
 #include "season_setup_menu.h"
 
+#include <stdio.h>
 #include <string.h>
 #include "display.h"
 #include "menu_helpers.h"
@@ -34,7 +35,7 @@ static UiRect setup_preset_pill_rect(int idx)
 {
     UiRect p = setup_right_panel();
     const float gap = 12.0f;
-    const float w = (p.w - 56.0f - 4.0f * gap) / 5.0f;
+    const float w = (p.w - 56.0f - (SEASON_PRESET_COUNT - 1) * gap) / SEASON_PRESET_COUNT;
     return (UiRect){p.x + 28.0f + (float)idx * (w + gap), p.y + 30.0f, w, 58.0f};
 }
 
@@ -47,7 +48,7 @@ static UiRect setup_format_pill_rect(int idx)
 static UiRect setup_rounds_pill_rect(int idx)
 {
     UiRect p = setup_right_panel();
-    return (UiRect){p.x + 360.0f + (float)idx * 170.0f, p.y + 234.0f, 152.0f, 54.0f};
+    return (UiRect){p.x + 360.0f + (float)idx * 246.0f, p.y + 234.0f, 230.0f, 54.0f};
 }
 
 static UiRect setup_playoff_clubs_pill_rect(int idx)
@@ -74,13 +75,27 @@ static UiRect setup_start_btn_rect(void)
     return (UiRect){p.x + p.w - 436.0f, p.y + p.h - 92.0f, 408.0f, 66.0f};
 }
 
+static const SeasonRegularFormat regular_formats[] = {
+    SEASON_REGULAR_SHORTENED,
+    SEASON_REGULAR_ONCE,
+    SEASON_REGULAR_TWICE,
+};
+static const int playoff_sizes[] = {2, 4, 8};
+
+static UiFocusItem setup_rounds_item(int index, int field)
+{
+    const int first = season_regular_games_per_club(SEASON_REGULAR_SHORTENED, field) ? 0 : 1;
+    if (index < first) return (UiFocusItem){0};
+    return (UiFocusItem){setup_rounds_pill_rect(index - first), 1};
+}
+
 enum {
     SETUP_FOCUS_CLUB_LIST = 0,
-    SETUP_FOCUS_PRESET = 1, // five preset pills
+    SETUP_FOCUS_PRESET = 1,
     SETUP_FOCUS_FORMAT = SETUP_FOCUS_PRESET + SEASON_PRESET_COUNT, // full season / playoffs only
-    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2, // 1 / 2 matches per opponent
-    SETUP_FOCUS_PLAYOFF = SETUP_FOCUS_ROUNDS + 2, // 2 / 4 / 8 clubs
-    SETUP_FOCUS_SERIES = SETUP_FOCUS_PLAYOFF + 3, // best of 1 / 3 / 5
+    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2,
+    SETUP_FOCUS_PLAYOFF = SETUP_FOCUS_ROUNDS + sizeof(regular_formats) / sizeof(*regular_formats),
+    SETUP_FOCUS_SERIES = SETUP_FOCUS_PLAYOFF + sizeof(playoff_sizes) / sizeof(*playoff_sizes),
     SETUP_FOCUS_INNINGS = SETUP_FOCUS_SERIES + 3, // 1 / 2 / 4 innings
     SETUP_FOCUS_START = SETUP_FOCUS_INNINGS + 3,
     SETUP_FOCUS_COUNT,
@@ -90,18 +105,18 @@ static int setup_focus_items(
     const SeasonSetupState* state, const UiScrollListSpec* spec, int num_teams, UiFocusItem items[SETUP_FOCUS_COUNT]
 )
 {
-    const int regular = state->config.has_regular_season;
-    const int po_vals[3] = {2, 4, 8};
+    const int regular = state->config.regular_format != SEASON_REGULAR_NONE;
+    const int field = season_field_size(&state->config, num_teams);
     items[SETUP_FOCUS_CLUB_LIST] = (UiFocusItem){spec->viewport, 1};
     for (int i = 0; i < SEASON_PRESET_COUNT; i++) {
         items[SETUP_FOCUS_PRESET + i] = (UiFocusItem){setup_preset_pill_rect(i), 1};
     }
     for (int i = 0; i < 2; i++) {
         items[SETUP_FOCUS_FORMAT + i] = (UiFocusItem){setup_format_pill_rect(i), 1};
-        items[SETUP_FOCUS_ROUNDS + i] = (UiFocusItem){setup_rounds_pill_rect(i), regular};
     }
     for (int i = 0; i < 3; i++) {
-        items[SETUP_FOCUS_PLAYOFF + i] = (UiFocusItem){setup_playoff_clubs_pill_rect(i), num_teams >= po_vals[i]};
+        items[SETUP_FOCUS_ROUNDS + i] = regular ? setup_rounds_item(i, field) : (UiFocusItem){0};
+        items[SETUP_FOCUS_PLAYOFF + i] = (UiFocusItem){setup_playoff_clubs_pill_rect(i), num_teams >= playoff_sizes[i]};
         items[SETUP_FOCUS_SERIES + i] = (UiFocusItem){setup_series_pill_rect(i), 1};
         items[SETUP_FOCUS_INNINGS + i] = (UiFocusItem){setup_innings_pill_rect(i), 1};
     }
@@ -121,7 +136,6 @@ static void setup_apply_preset(SeasonSetupState* state, SeasonPreset preset, int
 static int setup_activate(SeasonSetupState* state, int focus, int num_teams)
 {
     SeasonConfig* cfg = &state->config;
-    const int po_vals[3] = {2, 4, 8};
     const int inn_vals[3] = {1, 2, 4};
 
     if (focus == SETUP_FOCUS_CLUB_LIST) {
@@ -136,14 +150,14 @@ static int setup_activate(SeasonSetupState* state, int focus, int num_teams)
         setup_apply_preset(state, (SeasonPreset)(focus - SETUP_FOCUS_PRESET), num_teams);
         return 0;
     }
-    if (focus >= SETUP_FOCUS_FORMAT && focus < SETUP_FOCUS_FORMAT + 2) {
-        cfg->has_regular_season = (focus == SETUP_FOCUS_FORMAT) ? 1 : 0;
-    } else if (focus >= SETUP_FOCUS_ROUNDS && focus < SETUP_FOCUS_ROUNDS + 2) {
-        if (!cfg->has_regular_season) return 0;
-        cfg->rounds_multiplier = focus - SETUP_FOCUS_ROUNDS + 1;
-    } else if (focus >= SETUP_FOCUS_PLAYOFF && focus < SETUP_FOCUS_PLAYOFF + 3) {
-        if (num_teams < po_vals[focus - SETUP_FOCUS_PLAYOFF]) return 0;
-        cfg->playoff_teams = po_vals[focus - SETUP_FOCUS_PLAYOFF];
+    if (focus == SETUP_FOCUS_FORMAT) {
+        if (cfg->regular_format == SEASON_REGULAR_NONE) cfg->regular_format = SEASON_REGULAR_ONCE;
+    } else if (focus == SETUP_FOCUS_FORMAT + 1) {
+        cfg->regular_format = SEASON_REGULAR_NONE;
+    } else if (focus >= SETUP_FOCUS_ROUNDS && focus < SETUP_FOCUS_PLAYOFF) {
+        cfg->regular_format = regular_formats[focus - SETUP_FOCUS_ROUNDS];
+    } else if (focus >= SETUP_FOCUS_PLAYOFF && focus < SETUP_FOCUS_SERIES) {
+        cfg->playoff_teams = playoff_sizes[focus - SETUP_FOCUS_PLAYOFF];
     } else if (focus >= SETUP_FOCUS_SERIES && focus < SETUP_FOCUS_SERIES + 3) {
         cfg->wins_to_advance = focus - SETUP_FOCUS_SERIES + 1;
     } else if (focus >= SETUP_FOCUS_INNINGS && focus < SETUP_FOCUS_INNINGS + 3) {
@@ -158,14 +172,14 @@ static int setup_activate(SeasonSetupState* state, int focus, int num_teams)
 void enter_season_setup(SeasonSetupState* state, int num_clubs)
 {
     memset(state, 0, sizeof(*state));
-    state->preset = SEASON_PRESET_BALANCED;
-    state->config = season_config_for_preset(SEASON_PRESET_BALANCED, (num_clubs >= 2) ? num_clubs : 2);
+    state->preset = SEASON_PRESET_SHORT;
+    state->config = season_config_for_preset(SEASON_PRESET_SHORT, num_clubs);
     state->focus = SETUP_FOCUS_CLUB_LIST;
 }
 
 int season_setup_needs_pick(const SeasonSetupState* state, int num_clubs)
 {
-    return !state->config.has_regular_season && num_clubs > state->config.playoff_teams;
+    return num_clubs > season_field_size(&state->config, num_clubs);
 }
 
 ScreenResult
@@ -194,10 +208,11 @@ update_season_setup(SeasonSetupState* state, int num_clubs, const KeyStates* key
 
     const UiDir dir = ui_nav_dir(&nav);
     if (nav.prev_tab || nav.next_tab) {
-        // The tab keys step through the ready-made presets from anywhere on the screen, stopping at either end.
-        int preset = (state->preset == SEASON_PRESET_CUSTOM) ? 0 : (int)state->preset;
-        ui_tabs_step(&preset, SEASON_PRESET_CUSTOM, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
-        setup_apply_preset(state, (SeasonPreset)preset, num_clubs);
+        int preset = state->preset;
+        if (ui_tabs_step(&preset, SEASON_PRESET_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT)) {
+            setup_apply_preset(state, (SeasonPreset)preset, num_clubs);
+            state->focus = SETUP_FOCUS_PRESET + preset;
+        }
     } else if (state->focus == SETUP_FOCUS_CLUB_LIST && ui_list_step(&state->user_club, num_clubs, dir)) {
         ui_scroll_list_ensure_visible(&state->club_scroll, &spec, state->user_club);
     } else {
@@ -215,28 +230,22 @@ int launch_new_season(
     const TeamData* catalog_teams = catalog->teams;
     int catalog_count = catalog->count;
 
-    int selected[SEASON_MAX_CLUBS];
+    int selected[SEASON_NEW_CLUB_LIMIT];
+    const int field = season_field_size(&state->config, catalog_count);
     int num_selected = 0;
-    int user_pos = 0;
-
-    if (picked != NULL) {
-        int cap = (catalog_count > MAX_LOADED_TEAMS) ? MAX_LOADED_TEAMS : catalog_count;
-        for (int i = 0; i < cap && num_selected < SEASON_MAX_CLUBS; i++) {
-            if (!picked[i]) continue;
-            if (i == state->user_club) user_pos = num_selected;
-            selected[num_selected++] = i;
+    int user_pos = -1;
+    for (int i = 0; i < catalog_count; i++) {
+        if (picked != NULL && !picked[i]) continue;
+        if (num_selected == field) {
+            num_selected++;
+            break;
         }
-    } else {
-        int cap = (catalog_count > SEASON_MAX_CLUBS) ? SEASON_MAX_CLUBS : catalog_count;
-        for (int i = 0; i < cap; i++) {
-            if (i == state->user_club) user_pos = num_selected;
-            selected[num_selected++] = i;
-        }
-        // If user selected a club past index 31 in a huge custom pack, swap it in cleanly.
-        if (state->user_club >= SEASON_MAX_CLUBS && state->user_club < catalog_count) {
-            selected[0] = state->user_club;
-            user_pos = 0;
-        }
+        if (i == state->user_club) user_pos = num_selected;
+        selected[num_selected++] = i;
+    }
+    if (num_selected != field || user_pos < 0 || (picked == NULL && field != catalog_count)) {
+        fprintf(stderr, "Cannot start Season: expected %d teams including the player's team\n", field);
+        return 0;
     }
 
     Season* created =
@@ -272,11 +281,13 @@ void draw_season_setup(
     UiRect rp = setup_right_panel();
     ui_draw_panel(rp);
 
-    const StringId preset_labels[5] = {
-        STR_SEASON_PRESET_BALANCED, STR_SEASON_PRESET_MINIMAL, STR_SEASON_PRESET_SUPERPESIS,
-        STR_SEASON_PRESET_PLAYOFFS, STR_SEASON_PRESET_CUSTOM,
+    const StringId preset_labels[SEASON_PRESET_COUNT] = {
+        STR_SEASON_PRESET_SHORT,
+        STR_SEASON_PRESET_LONG,
+        STR_SEASON_PRESET_PLAYOFFS,
+        STR_SEASON_PRESET_CUSTOM,
     };
-    for (int p = 0; p < 5; p++) {
+    for (int p = 0; p < SEASON_PRESET_COUNT; p++) {
         UiButtonStyle st = ((int)state->preset == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
         ui_draw_button(
             setup_preset_pill_rect(p), i18n_get(preset_labels[p]), 26.0f, st, state->focus == SETUP_FOCUS_PRESET + p, 1,
@@ -287,42 +298,45 @@ void draw_season_setup(
     render_draw_rect_2d(rp.x + 28.0f, rp.y + 112.0f, rp.w - 56.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
     const SeasonConfig* cfg = &state->config;
+    const int regular = cfg->regular_format != SEASON_REGULAR_NONE;
+    const int field = season_field_size(cfg, catalog_count);
     draw_text_2d(i18n_get(STR_SEASON_FORMAT_LABEL), rp.x + 28.0f, rp.y + 156.0f, 30.0f, TEXT_ALIGN_LEFT);
     ui_draw_button(
-        setup_format_pill_rect(0), i18n_get(STR_SEASON_FMT_FULL), 26.0f,
-        cfg->has_regular_season ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_FORMAT, 1, pointer
+        setup_format_pill_rect(0), i18n_get(STR_SEASON_FMT_FULL), 26.0f, regular ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+        state->focus == SETUP_FOCUS_FORMAT, 1, pointer
     );
     ui_draw_button(
-        setup_format_pill_rect(1), i18n_get(STR_SEASON_FMT_PLAYOFFS), 26.0f,
-        !cfg->has_regular_season ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_FORMAT + 1, 1, pointer
+        setup_format_pill_rect(1), i18n_get(STR_SEASON_FMT_PLAYOFFS), 26.0f, !regular ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+        state->focus == SETUP_FOCUS_FORMAT + 1, 1, pointer
     );
 
-    if (cfg->has_regular_season) {
-        const UiRect first_rounds = setup_rounds_pill_rect(0);
-        const float label_x = rp.x + 28.0f;
-        draw_text_2d_fit(
-            i18n_get(STR_SEASON_ROUNDS_LABEL), label_x, rp.y + 246.0f, first_rounds.x - label_x - 16.0f, 30.0f,
-            TEXT_ALIGN_LEFT
-        );
-        ui_draw_button(
-            first_rounds, "1", 28.0f, (cfg->rounds_multiplier == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-            state->focus == SETUP_FOCUS_ROUNDS, 1, pointer
-        );
-        ui_draw_button(
-            setup_rounds_pill_rect(1), "2", 28.0f, (cfg->rounds_multiplier == 2) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-            state->focus == SETUP_FOCUS_ROUNDS + 1, 1, pointer
-        );
+    if (regular) {
+        draw_text_2d(i18n_get(STR_SEASON_ROUNDS_LABEL), rp.x + 28.0f, rp.y + 228.0f, 30.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(i18n_get(STR_SEASON_MATCHES_PER_CLUB), rp.x + 28.0f, rp.y + 263.0f, 22.0f, TEXT_ALIGN_LEFT);
+        for (int i = 0; i < 3; i++) {
+            const UiFocusItem item = setup_rounds_item(i, field);
+            if (!item.enabled) continue;
+            const SeasonRegularFormat format = regular_formats[i];
+            const int games = season_regular_games_per_club(format, field);
+            char label[64];
+            snprintf(label, sizeof(label), "%s · %d", season_regular_format_label(format), games);
+            ui_draw_button(
+                item.rect, label, 26.0f, cfg->regular_format == format ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+                state->focus == SETUP_FOCUS_ROUNDS + i, 1, pointer
+            );
+        }
     }
 
-    draw_text_2d(i18n_get(STR_SEASON_PLAYOFF_CLUBS_LABEL), rp.x + 28.0f, rp.y + 336.0f, 30.0f, TEXT_ALIGN_LEFT);
-    const int po_vals[3] = {2, 4, 8};
+    draw_text_2d(
+        i18n_get(regular ? STR_SEASON_PLAYOFF_CLUBS_LABEL : STR_SEASON_CLUBS_LABEL), rp.x + 28.0f, rp.y + 336.0f, 30.0f,
+        TEXT_ALIGN_LEFT
+    );
     const char* po_strs[3] = {"2", "4", "8"};
     for (int i = 0; i < 3; i++) {
-        int en = (catalog_count >= po_vals[i]);
-        UiButtonStyle st = (cfg->playoff_teams == po_vals[i]) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
+        if (catalog_count < playoff_sizes[i]) continue;
+        UiButtonStyle st = (cfg->playoff_teams == playoff_sizes[i]) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
         ui_draw_button(
-            setup_playoff_clubs_pill_rect(i), po_strs[i], 28.0f, st, state->focus == SETUP_FOCUS_PLAYOFF + i, en,
-            pointer
+            setup_playoff_clubs_pill_rect(i), po_strs[i], 28.0f, st, state->focus == SETUP_FOCUS_PLAYOFF + i, 1, pointer
         );
     }
 
@@ -346,7 +360,12 @@ void draw_season_setup(
         );
     }
 
-    const char* cta = (!cfg->has_regular_season && catalog_count > cfg->playoff_teams) ? i18n_get(STR_SEASON_PICK_CLUBS)
-                                                                                       : i18n_get(STR_SEASON_START);
-    ui_draw_button(setup_start_btn_rect(), cta, 34.0f, UI_BTN_PRIMARY, state->focus == SETUP_FOCUS_START, 1, pointer);
+    const UiRect start = setup_start_btn_rect();
+    if (regular) {
+        char count[64];
+        snprintf(count, sizeof(count), i18n_get(STR_SEASON_CLUB_COUNT_FMT), field);
+        draw_text_2d(count, rp.x + 28.0f, start.y + 16.0f, 30.0f, TEXT_ALIGN_LEFT);
+    }
+    const StringId cta = season_setup_needs_pick(state, catalog_count) ? STR_SEASON_PICK_CLUBS : STR_SEASON_START;
+    ui_draw_button(start, i18n_get(cta), 34.0f, UI_BTN_PRIMARY, state->focus == SETUP_FOCUS_START, 1, pointer);
 }

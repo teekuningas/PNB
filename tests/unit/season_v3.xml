@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<season version="3" game_version="1.6rc1" id="123" has_regular="1" rounds_mult="2"
+        playoff_teams="2" wins_to_advance="1" innings="1" num_clubs="2" user_club="1"
+        phase="0" current_round="1" num_regular_rounds="2" games_per_round="1" playoff_step="2">
+  <clubs>
+    <team id="home">
+      <team_name>Home</team_name>
+      <kit jersey="#123456" stripe="#123456" sleeves="#123456" pants="#123456" pants_panel="#123456" helmet="#123456" collar="#123456"/>
+      <alternate_kit jersey="#abcdef" stripe="#abcdef" sleeves="#abcdef" pants="#abcdef" pants_panel="#abcdef" helmet="#abcdef" collar="#abcdef"/>
+      <players>
+        <player id="1"><name>One</name><speed>3</speed><power>3</power></player>
+        <player id="2"><name>Two</name><speed>3</speed><power>3</power></player>
+        <player id="3"><name>Three</name><speed>3</speed><power>3</power></player>
+        <player id="4"><name>Four</name><speed>3</speed><power>3</power></player>
+        <player id="5"><name>Five</name><speed>3</speed><power>3</power></player>
+        <player id="6"><name>Six</name><speed>3</speed><power>3</power></player>
+        <player id="7"><name>Seven</name><speed>3</speed><power>3</power></player>
+        <player id="8"><name>Eight</name><speed>3</speed><power>3</power></player>
+        <player id="9"><name>Nine</name><speed>3</speed><power>3</power></player>
+        <player id="10"><name>Ten</name><speed>3</speed><power>3</power></player>
+        <player id="11"><name>Eleven</name><speed>3</speed><power>3</power></player>
+        <player id="12"><name>Twelve</name><speed>3</speed><power>3</power></player>
+      </players>
+    </team>
+    <team id="away">
+      <team_name>Away</team_name>
+      <kit jersey="#abcdef" stripe="#abcdef" sleeves="#abcdef" pants="#abcdef" pants_panel="#abcdef" helmet="#abcdef" collar="#abcdef"/>
+      <alternate_kit jersey="#123456" stripe="#123456" sleeves="#123456" pants="#123456" pants_panel="#123456" helmet="#123456" collar="#123456"/>
+      <players>
+        <player id="1"><name>One</name><speed>3</speed><power>3</power></player>
+        <player id="2"><name>Two</name><speed>3</speed><power>3</power></player>
+        <player id="3"><name>Three</name><speed>3</speed><power>3</power></player>
+        <player id="4"><name>Four</name><speed>3</speed><power>3</power></player>
+        <player id="5"><name>Five</name><speed>3</speed><power>3</power></player>
+        <player id="6"><name>Six</name><speed>3</speed><power>3</power></player>
+        <player id="7"><name>Seven</name><speed>3</speed><power>3</power></player>
+        <player id="8"><name>Eight</name><speed>3</speed><power>3</power></player>
+        <player id="9"><name>Nine</name><speed>3</speed><power>3</power></player>
+        <player id="10"><name>Ten</name><speed>3</speed><power>3</power></player>
+        <player id="11"><name>Eleven</name><speed>3</speed><power>3</power></player>
+        <player id="12"><name>Twelve</name><speed>3</speed><power>3</power></player>
+      </players>
+    </team>
+  </clubs>
+  <regular_matches>
+    <m idx="0" a="1" b="0" played="1" w="0" tied_runs="0">
+      <phase period="0" first="0" side="0" halves="2" home="0 1 2 3 4 5 6 7 8 9 10 11" away="0 1 2 3 4 5 6 7 8 9 10 11" runs="1 0"/>
+      <phase period="1" first="0" side="0" halves="2" home="0 1 2 3 4 5 6 7 8 9 10 11" away="0 1 2 3 4 5 6 7 8 9 10 11" runs="1 0"/>
+    </m>
+    <m idx="1" a="0" b="1" played="0" w="-1"/>
+  </regular_matches>
+  <playoffs>
+    <series idx="0" active="0"/>
+    <series idx="1" active="0"/>
+    <series idx="2" active="0"/>
+    <series idx="3" active="0"/>
+    <series idx="4" active="0"/>
+    <series idx="5" active="0"/>
+    <series idx="6" active="0"/>
+    <series idx="7" active="1"/>
+  </playoffs>
+</season>

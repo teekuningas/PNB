@@ -142,8 +142,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     // Create a 4-club season, play a round, save XML, destroy catalog, load Season back and verify self-contained
     // snapshot!
     SeasonConfig cfg;
-    cfg.has_regular_season = 1;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_ONCE;
     cfg.playoff_teams = 4;
     cfg.wins_to_advance = 2;
     cfg.innings_per_period = 2;
@@ -243,10 +242,11 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fclose(fp);
     ASSERT(season_load(path, &status) == NULL, "corrupt/truncated season XML rejected cleanly");
     ASSERT_EQ(SEASON_LOAD_INVALID, status, "corrupt XML is distinct from an unsupported version");
-    for (int version = 2; version <= 4; version += 2) {
+    const int unsupported[] = {2, 5};
+    for (size_t i = 0; i < sizeof(unsupported) / sizeof(*unsupported); i++) {
         fp = fopen(path, "w");
         ASSERT_NOT_NULL(fp, "temp incompatible file opened");
-        fprintf(fp, "<season version=\"%d\" />", version);
+        fprintf(fp, "<season version=\"%d\" />", unsupported[i]);
         fclose(fp);
         ASSERT(season_load(path, &status) == NULL, "older development and newer schema are both refused");
         ASSERT_EQ(SEASON_LOAD_UNSUPPORTED, status, "the slots screen can name the incompatibility");

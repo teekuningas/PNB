@@ -29,7 +29,7 @@ static void scan_season_save_slots(SeasonSlotsState* state)
         Season* s = season_load(path, &info->status);
         if (!s) continue;
 
-        info->has_regular_season = s->config.has_regular_season;
+        info->has_regular_season = s->config.regular_format != SEASON_REGULAR_NONE;
         info->phase = s->phase;
         info->current_round = s->current_round;
         info->num_regular_rounds = s->num_regular_rounds;

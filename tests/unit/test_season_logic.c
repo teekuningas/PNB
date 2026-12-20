@@ -71,18 +71,17 @@ int test_season_presets_and_schedule_even_and_odd(void)
     load_default_catalog(&state);
     ASSERT_EQ(12, state.count, "default catalog has 12 curated clubs");
 
-    SeasonConfig bal = season_config_for_preset(SEASON_PRESET_BALANCED, 12);
-    ASSERT_EQ(1, bal.has_regular_season, "Balanced has regular season");
-    ASSERT_EQ(1, bal.rounds_multiplier, "Balanced is single round-robin");
-    ASSERT_EQ(4, bal.playoff_teams, "Balanced has 4 playoff clubs");
-    ASSERT_EQ(2, bal.wins_to_advance, "Balanced is best of 3");
-    ASSERT_EQ(2, bal.innings_per_period, "Balanced has 2 innings/period");
+    SeasonConfig once = season_config_for_preset(SEASON_PRESET_SHORT, 5);
+    ASSERT_EQ(SEASON_REGULAR_ONCE, once.regular_format, "Short plays everyone when too few teams enter");
+    ASSERT_EQ(4, once.playoff_teams, "Short has four playoff clubs from five");
+    ASSERT_EQ(1, once.wins_to_advance, "one win advances in Short");
+    ASSERT_EQ(1, once.innings_per_period, "Short has one inning pair per period");
 
-    SeasonConfig sup = season_config_for_preset(SEASON_PRESET_SUPERPESIS, 12);
-    ASSERT_EQ(2, sup.rounds_multiplier, "Superpesis is double round-robin");
-    ASSERT_EQ(8, sup.playoff_teams, "Superpesis has 8 playoff clubs");
-    ASSERT_EQ(3, sup.wins_to_advance, "Superpesis is best of 5");
-    ASSERT_EQ(4, sup.innings_per_period, "Superpesis has 4 innings/period");
+    SeasonConfig long_config = season_config_for_preset(SEASON_PRESET_LONG, 12);
+    ASSERT_EQ(SEASON_REGULAR_TWICE, long_config.regular_format, "Long plays each opponent home and away");
+    ASSERT_EQ(8, long_config.playoff_teams, "Long has eight playoff clubs from twelve");
+    ASSERT_EQ(3, long_config.wins_to_advance, "three wins advance in Long");
+    ASSERT_EQ(4, long_config.innings_per_period, "Long has four inning pairs per period");
 
     // Borrow catalog entries for fields larger than the default league. The draw uses slot identities.
     TeamData clubs[SEASON_MAX_CLUBS];
@@ -92,7 +91,7 @@ int test_season_presets_and_schedule_even_and_odd(void)
     for (int n = 2; n <= SEASON_MAX_CLUBS; n++) {
         const int rounds = n - 1 + n % 2;
         for (int legs = 1; legs <= 2; legs++) {
-            Season* s = season_create(legs == 1 ? &bal : &sup, clubs, n, NULL, 0, n - 1, &seed);
+            Season* s = season_create(legs == 1 ? &once : &long_config, clubs, n, NULL, 0, n - 1, &seed);
             ASSERT_NOT_NULL(s, "regular season created");
             ASSERT_EQ(n, s->num_clubs, "whole field snapshotted");
             ASSERT_EQ(n - 1, s->user_club, "draw preserves the selected club");
@@ -137,11 +136,126 @@ int test_season_presets_and_schedule_even_and_odd(void)
     return TEST_PASSED;
 }
 
+int test_shortened_season_has_balanced_fixtures_and_saves_them(void)
+{
+    TeamCatalog catalog;
+    load_default_catalog(&catalog);
+    const int games_by_field[] = {2, 2, 3, 4, 4, 4, 5};
+    for (int n = 6; n <= 12; n++) {
+        unsigned int seed = 193;
+        const int games = games_by_field[n - 6];
+        SeasonConfig config = season_config_for_preset(SEASON_PRESET_SHORT, n);
+        Season* season = season_create(&config, catalog.teams, n, NULL, 0, n - 1, &seed);
+        ASSERT_NOT_NULL(season, "create a shortened season");
+        ASSERT_EQ(SEASON_REGULAR_SHORTENED, season->config.regular_format, "Short selects the shortened schedule");
+        int pairs[12][12] = {{0}};
+        int home[12] = {0}, away[12] = {0};
+        for (int round = 0; round < season->num_regular_rounds; round++) {
+            int seen[12] = {0};
+            int fixtures = 0;
+            for (int g = 0; g < season->games_per_round; g++) {
+                const SeasonMatch* m = &season->regular_matches[round * season->games_per_round + g];
+                const int a = m->club_a, b = m->club_b;
+                if (a == -1 && b == -1) continue;
+                ASSERT(a >= 0 && a < n && b >= 0 && b < n && a != b, "two different clubs enter a fixture");
+                ASSERT(!seen[a] && !seen[b], "no club is double-booked");
+                ASSERT(!pairs[a][b] && !pairs[b][a], "no club plays the same opponent twice");
+                seen[a] = seen[b] = pairs[a][b] = 1;
+                home[a]++;
+                away[b]++;
+                fixtures++;
+            }
+            ASSERT(fixtures > 0, "no empty matchday");
+        }
+        for (int club = 0; club < n; club++) {
+            ASSERT_EQ(games, home[club] + away[club], "every club plays the advertised number of matches");
+            ASSERT(abs(home[club] - away[club]) <= 1, "home and away differ by at most one");
+        }
+        if (n == 12) {
+            const char* path = "/tmp/pnb-test-shortened-season.xml";
+            season_finish_day(season, NULL, &seed);
+            ASSERT_EQ(0, season_save(season, path), "save after a shortened matchday");
+            SeasonLoadStatus status;
+            Season* loaded = season_load(path, &status);
+            remove(path);
+            ASSERT_EQ(SEASON_LOAD_OK, status, "shortened season reloads");
+            ASSERT_NOT_NULL(loaded, "the saved season is playable");
+            ASSERT_EQ(SEASON_REGULAR_SHORTENED, loaded->config.regular_format, "save keeps the format");
+            ASSERT_EQ(season->current_round, loaded->current_round, "save keeps the current matchday");
+            ASSERT_EQ(season->num_regular_rounds, loaded->num_regular_rounds, "save keeps the full fixture calendar");
+            ASSERT_EQ(season->games_per_round, loaded->games_per_round, "save keeps the matchday slots");
+            for (int i = 0; i < season->num_regular_rounds * season->games_per_round; i++) {
+                const SeasonMatch* m = &season->regular_matches[i];
+                const SeasonMatch* copy = &loaded->regular_matches[i];
+                ASSERT_EQ(m->club_a, copy->club_a, "save keeps the home club");
+                ASSERT_EQ(m->club_b, copy->club_b, "save keeps the away club");
+                ASSERT_EQ(m->played, copy->played, "save keeps played fixtures");
+                ASSERT_EQ(m->winner, copy->winner, "save keeps match winners");
+            }
+            while (loaded->phase == SEASON_PHASE_REGULAR)
+                season_finish_day(loaded, NULL, &seed);
+            ASSERT_EQ(SEASON_PHASE_PLAYOFFS, loaded->phase, "the shortened calendar feeds the playoffs");
+            season_destroy(loaded);
+        }
+        season_destroy(season);
+    }
+    clean_player_data(&catalog);
+    return TEST_PASSED;
+}
+
+int test_season_schema_three_keeps_its_fixtures_and_results(void)
+{
+    SeasonLoadStatus status;
+    Season* season = season_load("tests/unit/season_v3.xml", &status);
+    ASSERT_EQ(SEASON_LOAD_OK, status, "schema 3 is still supported");
+    ASSERT_NOT_NULL(season, "load the schema 3 fixture");
+    ASSERT_EQ(SEASON_REGULAR_TWICE, season->config.regular_format, "migrate the old return leg");
+    ASSERT_EQ(1, season->current_round, "keep progress");
+    SeasonStandingRow rows[2];
+    season_compute_standings(season, rows);
+    ASSERT_EQ(1, rows[0].club_index, "the saved winner leads");
+    ASSERT_EQ(3, rows[0].points, "the played fixture still counts");
+    SeasonScheduledSlot next;
+    ASSERT(season_find_user_match_today(season, &next), "the next fixture remains playable");
+    ASSERT_EQ(0, next.club_a, "retain the scheduled return host");
+    ASSERT_EQ(1, next.club_b, "retain the scheduled visitor");
+    season_destroy(season);
+    return TEST_PASSED;
+}
+
+int test_shortened_season_uses_no_head_to_head_for_an_incomplete_tied_group(void)
+{
+    Season season = {
+        .config = {.regular_format = SEASON_REGULAR_SHORTENED},
+        .num_clubs = 6,
+        .num_regular_rounds = 2,
+        .games_per_round = 2,
+        .draw_rank = {1, 2, 0, 3, 4, 5},
+    };
+    // Clubs 0, 1 and 2 have matching totals. Club 1 played both rivals, but clubs 0 and 2 never met.
+    SeasonMatch fixtures[] = {
+        {.club_a = 0, .club_b = 1, .played = 1, .winner = 0},
+        {.club_a = 2, .club_b = 4, .played = 1, .winner = 0},
+        {.club_a = 1, .club_b = 2, .played = 1, .winner = 0},
+        {.club_a = 3, .club_b = 0, .played = 1, .winner = 0},
+    };
+    const SeasonMatchResult win = make_reg_result(1, 0, 1, 0);
+    for (int i = 0; i < 4; i++)
+        record_result(&fixtures[i].record, &win);
+    season.regular_matches = fixtures;
+    SeasonStandingRow rows[6];
+    season_compute_standings(&season, rows);
+    ASSERT_EQ(2, rows[1].club_index, "the draw ranks club 2 first among the tied clubs");
+    ASSERT_EQ(0, rows[2].club_index, "a partial head-to-head win does not move club 0 ahead");
+    ASSERT_EQ(1, rows[3].club_index, "the whole tied group uses the same tiebreaker");
+    return TEST_PASSED;
+}
+
 int test_season_draw_breaks_complete_ties(void)
 {
     TeamCatalog state;
     load_default_catalog(&state);
-    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_BALANCED, 3);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SHORT, 3);
     SeasonStandingRow first[3];
     int varied = 0;
     for (int draw = 0; draw < 4; draw++) {
@@ -182,8 +296,7 @@ int test_season_superpesis_points_and_all_six_tiebreakers(void)
     load_default_catalog(&state);
 
     SeasonConfig cfg;
-    cfg.has_regular_season = 1;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_ONCE;
     cfg.playoff_teams = 2;
     cfg.wins_to_advance = 1;
     cfg.innings_per_period = 2;
@@ -279,8 +392,7 @@ int test_season_semifinal_reseeding_and_medals(void)
     load_default_catalog(&state);
 
     SeasonConfig cfg;
-    cfg.has_regular_season = 1;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_ONCE;
     cfg.playoff_teams = 8;
     cfg.wins_to_advance = 1;
     cfg.innings_per_period = 2;
@@ -367,8 +479,7 @@ int test_season_user_plays_every_game_of_their_series(void)
     load_default_catalog(&state);
 
     SeasonConfig cfg;
-    cfg.has_regular_season = 0;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_NONE;
     cfg.playoff_teams = 4;
     cfg.wins_to_advance = 3; // Best of 5
     cfg.innings_per_period = 2;
@@ -408,8 +519,7 @@ int test_season_playoffs_only_and_best_of_three(void)
     load_default_catalog(&state);
 
     SeasonConfig cfg;
-    cfg.has_regular_season = 0;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_NONE;
     cfg.playoff_teams = 4;
     cfg.wins_to_advance = 2; // Best of 3
     cfg.innings_per_period = 2;
@@ -462,7 +572,7 @@ int test_season_reports_do_not_reuse_the_next_draw(void)
 {
     TeamCatalog state;
     load_default_catalog(&state);
-    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_MINIMAL, 2);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SHORT, 2);
     int matches = 0, differences = 0;
     for (unsigned int i = 0; i < 128; i++) {
         unsigned int seed = i;
@@ -495,7 +605,7 @@ int test_season_matches_score_at_the_games_measured_rates(void)
     load_default_catalog(&state);
     static const int lengths[3] = {1, 2, 4};
     for (int l = 0; l < 3; l++) {
-        SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SUPERPESIS, state.count);
+        SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_LONG, state.count);
         cfg.innings_per_period = lengths[l];
         unsigned int seed = 2026u + (unsigned)l;
         long period_runs = 0, team_periods = 0, super_runs = 0, super_teams = 0;
@@ -536,7 +646,7 @@ int test_season_full_12_club_simulation_and_leaderboards(void)
     TeamCatalog state;
     load_default_catalog(&state);
 
-    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SUPERPESIS, state.count);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_LONG, state.count);
     unsigned int seed = 2026;
     Season* s = season_create(&cfg, state.teams, state.count, NULL, 0, 8, &seed);
     ASSERT_NOT_NULL(s, "12-club Superpesis season created");
@@ -644,8 +754,7 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     ASSERT(copy >= 0, "copy a club for the final");
 
     SeasonConfig cfg;
-    cfg.has_regular_season = 0;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_NONE;
     cfg.playoff_teams = 2;
     cfg.wins_to_advance = 1;
     cfg.innings_per_period = 2;

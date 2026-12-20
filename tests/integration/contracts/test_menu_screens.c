@@ -28,6 +28,7 @@
 #include "season_menu.h"
 #include "season_entry_menu.h"
 #include "season_pick_menu.h"
+#include "season_setup_menu.h"
 #include "side_select_menu.h"
 #include "test_helpers.h"
 #include "ui_keyboard.h"
@@ -745,11 +746,7 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     remove(hall_path);
 
     SeasonConfig cfg = {
-        .has_regular_season = 0,
-        .rounds_multiplier = 1,
-        .playoff_teams = 2,
-        .wins_to_advance = 1,
-        .innings_per_period = 2
+        .regular_format = SEASON_REGULAR_NONE, .playoff_teams = 2, .wins_to_advance = 1, .innings_per_period = 2
     };
     int picked[2] = {0, 8};
     unsigned int seed = 0x51u;
@@ -847,6 +844,83 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     return TEST_PASSED;
 }
 
+int test_season_schedule_choices_follow_visual_order(void)
+{
+    const PointerState leftmost = {.active = 1, .clicked = 1, .x = 1167, .y = 393, .start_x = 1167, .start_y = 393};
+    const KeyStates idle = {0};
+    const KeyStates right = release_key(0, KEY_RIGHT);
+    const KeyStates confirm = release_key(0, KEY_2);
+    SeasonSetupState setup;
+    enter_season_setup(&setup, 12);
+    update_season_setup(&setup, 12, &idle, &leftmost);
+    ASSERT_EQ(SEASON_REGULAR_SHORTENED, setup.config.regular_format, "Shortened is the leftmost option");
+    update_season_setup(&setup, 12, &right, NULL);
+    update_season_setup(&setup, 12, &confirm, NULL);
+    ASSERT_EQ(SEASON_REGULAR_ONCE, setup.config.regular_format, "right from Shortened reaches Once");
+    update_season_setup(&setup, 12, &right, NULL);
+    update_season_setup(&setup, 12, &confirm, NULL);
+    ASSERT_EQ(SEASON_REGULAR_TWICE, setup.config.regular_format, "right from Once reaches Twice");
+
+    enter_season_setup(&setup, 5);
+    setup.config.regular_format = SEASON_REGULAR_TWICE;
+    update_season_setup(&setup, 5, &idle, &leftmost);
+    ASSERT_EQ(SEASON_REGULAR_ONCE, setup.config.regular_format, "Once moves left when Shortened is unavailable");
+    return TEST_PASSED;
+}
+
+int test_regular_season_picks_twelve_only_when_the_catalog_is_larger(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    TeamData* orig_teams = NULL;
+    int orig_count = 0;
+    swap_to_real_catalog(ctx->state, &orig_teams, &orig_count);
+    const TeamCatalog* stock = &ctx->state->catalog;
+    TeamData teams[29];
+    for (int i = 0; i < 29; i++)
+        teams[i] = stock->teams[i % stock->count];
+    teams[28].id = "test-extra-club";
+    TeamCatalog catalog = {.teams = teams};
+    const int sizes[] = {2, 5, 12, 29};
+    const KeyStates confirm = release_key(0, KEY_2);
+    unsigned int seed = 193;
+    for (size_t i = 0; i < sizeof(sizes) / sizeof(*sizes); i++) {
+        catalog.count = sizes[i];
+        Season* season = NULL;
+        SeasonMenuState state;
+        SeasonMatchLaunch out;
+        init_season_menu(&state, season);
+        update_season_menu(&state, &season, &catalog, &confirm, NULL, &out, &seed);
+        ASSERT_EQ(SEASON_SCREEN_SETUP, state.screen, "start from the same setup for every catalog");
+        state.setup.user_club = catalog.count - 1;
+        update_season_menu(&state, &season, &catalog, &confirm, NULL, &out, &seed);
+        update_season_menu(&state, &season, &catalog, &confirm, NULL, &out, &seed);
+        if (catalog.count > 12) {
+            ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, state.screen, "a larger catalog must confirm the chosen field");
+            ASSERT_EQ(1, state.pick.picked[28], "the player's club outside the first twelve is locked in");
+            int count = 0, other = -1;
+            for (int c = 0; c < catalog.count; c++) {
+                if (!state.pick.picked[c]) continue;
+                count++;
+                if (c != state.setup.user_club) other = c;
+            }
+            ASSERT_EQ(12, count, "the picker is prefilled to exactly twelve");
+            state.pick.picked[other] = 0;
+            update_season_menu(&state, &season, &catalog, &confirm, NULL, &out, &seed);
+            ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, state.screen, "an incomplete field cannot start");
+            state.pick.picked[other] = 1;
+            update_season_menu(&state, &season, &catalog, &confirm, NULL, &out, &seed);
+        }
+        ASSERT_EQ(SEASON_SCREEN_HUB, state.screen, "the chosen field starts a regular season");
+        ASSERT_NOT_NULL(season, "create the selected competition");
+        ASSERT_EQ(catalog.count > 12 ? 12 : catalog.count, season->num_clubs, "snapshot only the participating clubs");
+        ASSERT_STR_EQ(teams[catalog.count - 1].id, season->clubs[season->user_club].id, "retain the player's club");
+        season_destroy(season);
+    }
+    restore_synth_catalog(ctx->state, orig_teams, orig_count);
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
 int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -878,7 +952,7 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     init_season_menu(&sm, *season);
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "New season opens Setup");
-    ASSERT_EQ(SEASON_PRESET_BALANCED, (int)sm.setup.preset, "the Balanced preset first");
+    ASSERT_EQ(SEASON_PRESET_SHORT, (int)sm.setup.preset, "Short is the default preset");
     update_season_menu(&sm, season, catalog, &back, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "Back from Setup is the front door");
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
@@ -2017,7 +2091,7 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         12 + 2, reachable_focus_count(&season, sizeof(season), season.pick.focus, ctx->state, season_arrow),
         "the field: every club card, Random, Start"
     );
-    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_BALANCED, ctx->state->match_roster_count);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SHORT, ctx->state->match_roster_count);
     ctx->state->season =
         season_create(&cfg, ctx->state->match_rosters, ctx->state->match_roster_count, NULL, 0, 0, &seed);
     ASSERT_NOT_NULL(ctx->state->season, "season created");

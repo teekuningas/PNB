@@ -31,6 +31,8 @@ key period
 shot 10e_season_playoffs_pending season-hub
 key period
 shot 10f_season_stats season-hub
+key period
+shot 10g_season_settings season-hub
 key Escape Escape
 key Down Return
 shot 11_contest_matchup contest-matchup

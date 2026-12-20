@@ -231,6 +231,8 @@ int test_pause_overlay_navigation_and_safe_escape(void);
 int test_game_over_headline_normal_and_mirror(void);
 int test_help_reads_on_from_next_and_turns_pages_by_tabs(void);
 int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(void);
+int test_regular_season_picks_twelve_only_when_the_catalog_is_larger(void);
+int test_season_schedule_choices_follow_visual_order(void);
 int test_season_champions_are_enshrined_once_and_shown(void);
 int test_controls_menu_rebinding_conflict_swap_and_reset(void);
 int test_clubs_editor_rename_kit_roster_clone_delete_reset(void);

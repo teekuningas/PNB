@@ -500,8 +500,7 @@ static int create_two_club_final(
 )
 {
     SeasonConfig cfg;
-    cfg.has_regular_season = 0;
-    cfg.rounds_multiplier = 1;
+    cfg.regular_format = SEASON_REGULAR_NONE;
     cfg.playoff_teams = 2;
     cfg.wins_to_advance = 1;
     cfg.innings_per_period = 4;

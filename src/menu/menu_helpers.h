@@ -15,6 +15,7 @@ void match_rosters_from_catalog(StateInfo* stateInfo);
 void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot);
 // The season fixture under way, as the slot its season scheduled.
 SeasonScheduledSlot season_fixture_slot(const SeasonFixture* fixture);
+const char* season_regular_format_label(SeasonRegularFormat format);
 
 // Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
 void draw_menu_layout_2d(ResourceManager* rm);

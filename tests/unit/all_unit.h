@@ -48,6 +48,9 @@ int test_fixture_arg_parsing(void);
 
 // Superpesis Season & Playoffs engine (season/season.c)
 int test_season_presets_and_schedule_even_and_odd(void);
+int test_shortened_season_has_balanced_fixtures_and_saves_them(void);
+int test_season_schema_three_keeps_its_fixtures_and_results(void);
+int test_shortened_season_uses_no_head_to_head_for_an_incomplete_tied_group(void);
 int test_season_draw_breaks_complete_ties(void);
 int test_season_reports_do_not_reuse_the_next_draw(void);
 int test_season_superpesis_points_and_all_six_tiebreakers(void);

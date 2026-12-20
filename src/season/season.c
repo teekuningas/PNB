@@ -12,7 +12,7 @@
 #include "tiny_xml.h"
 #include "version.h"
 
-enum { SEASON_SAVE_SCHEMA = 3 };
+enum { SEASON_SAVE_SCHEMA = 4, SEASON_LEGACY_SCHEMA = 3 };
 
 static float season_team_win_probability(const TeamData* team_a, const TeamData* team_b);
 
@@ -24,16 +24,44 @@ static int largest_bracket_size(int available_clubs, int desired)
     return 2;
 }
 
+int season_field_size(const SeasonConfig* config, int available_clubs)
+{
+    if (config->regular_format == SEASON_REGULAR_NONE) {
+        return largest_bracket_size(available_clubs, config->playoff_teams);
+    }
+    return available_clubs < SEASON_NEW_CLUB_LIMIT ? available_clubs : SEASON_NEW_CLUB_LIMIT;
+}
+
+int season_regular_games_per_club(SeasonRegularFormat format, int num_clubs)
+{
+    if (num_clubs < 2) return 0;
+    switch (format) {
+    case SEASON_REGULAR_ONCE:
+        return num_clubs - 1;
+    case SEASON_REGULAR_TWICE:
+        return 2 * (num_clubs - 1);
+    case SEASON_REGULAR_SHORTENED: {
+        if (num_clubs < 6) return 0;
+        const int half = (num_clubs - 1) / 2;
+        return half - (num_clubs % 2) * (half % 2);
+    }
+    case SEASON_REGULAR_NONE:
+    default:
+        return 0;
+    }
+}
+
 static SeasonConfig sanitize_config(const SeasonConfig* in, int num_clubs)
 {
     SeasonConfig cfg;
     if (in) {
         cfg = *in;
     } else {
-        cfg = season_config_for_preset(SEASON_PRESET_BALANCED, num_clubs);
+        cfg = season_config_for_preset(SEASON_PRESET_SHORT, num_clubs);
     }
-    cfg.has_regular_season = cfg.has_regular_season ? 1 : 0;
-    cfg.rounds_multiplier = (cfg.rounds_multiplier == 2) ? 2 : 1;
+    if (cfg.regular_format != SEASON_REGULAR_NONE && !season_regular_games_per_club(cfg.regular_format, num_clubs)) {
+        cfg.regular_format = SEASON_REGULAR_ONCE;
+    }
     cfg.playoff_teams = largest_bracket_size(num_clubs, cfg.playoff_teams);
     if (cfg.wins_to_advance < 1) cfg.wins_to_advance = 1;
     if (cfg.wins_to_advance > 3) cfg.wins_to_advance = 3;
@@ -45,37 +73,26 @@ static SeasonConfig sanitize_config(const SeasonConfig* in, int num_clubs)
 
 SeasonConfig season_config_for_preset(SeasonPreset preset, int available_clubs)
 {
-    SeasonConfig cfg = {1, 1, 4, 2, 2};
+    SeasonConfig cfg = {SEASON_REGULAR_ONCE, 2, 1, 1};
     switch (preset) {
-    case SEASON_PRESET_MINIMAL:
-        cfg.has_regular_season = 1;
-        cfg.rounds_multiplier = 1;
-        cfg.playoff_teams = largest_bracket_size(available_clubs, 4);
-        cfg.wins_to_advance = 1;
-        cfg.innings_per_period = 1;
-        break;
-    case SEASON_PRESET_SUPERPESIS:
-        cfg.has_regular_season = 1;
-        cfg.rounds_multiplier = 2;
-        cfg.playoff_teams = largest_bracket_size(available_clubs, 8);
+    case SEASON_PRESET_LONG:
+        cfg.regular_format = SEASON_REGULAR_TWICE;
+        cfg.playoff_teams = available_clubs >= 12 ? 8 : (available_clubs >= 5 ? 4 : 2);
         cfg.wins_to_advance = 3;
         cfg.innings_per_period = 4;
         break;
     case SEASON_PRESET_PLAYOFFS:
-        cfg.has_regular_season = 0;
-        cfg.rounds_multiplier = 1;
-        cfg.playoff_teams = largest_bracket_size(available_clubs, 8);
-        cfg.wins_to_advance = 2;
+        cfg.regular_format = SEASON_REGULAR_NONE;
+        cfg.playoff_teams = largest_bracket_size(available_clubs, 4);
         cfg.innings_per_period = 2;
         break;
-    case SEASON_PRESET_BALANCED:
+    case SEASON_PRESET_SHORT:
     case SEASON_PRESET_CUSTOM:
     default:
-        cfg.has_regular_season = 1;
-        cfg.rounds_multiplier = 1;
-        cfg.playoff_teams = largest_bracket_size(available_clubs, 4);
-        cfg.wins_to_advance = 2;
-        cfg.innings_per_period = 2;
+        if (season_regular_games_per_club(SEASON_REGULAR_SHORTENED, available_clubs)) {
+            cfg.regular_format = SEASON_REGULAR_SHORTENED;
+        }
+        cfg.playoff_teams = available_clubs >= 5 ? 4 : 2;
         break;
     }
     return cfg;
@@ -173,19 +190,23 @@ static void set_season_id(Season* season, unsigned int id)
     draw_clubs(season->draw_rank, season->num_clubs, &seed);
 }
 
-static int generate_regular_schedule(Season* season, unsigned int* rng_seed)
+static int allocate_regular_schedule(Season* season, int rounds, int games_per_round)
+{
+    season->num_regular_rounds = rounds;
+    season->games_per_round = games_per_round;
+    season->regular_matches = calloc((size_t)(rounds * games_per_round), sizeof(SeasonMatch));
+    return season->regular_matches != NULL;
+}
+
+static int generate_full_schedule(Season* season, unsigned int* rng_seed)
 {
     int n = season->num_clubs;
     int has_bye = (n & 1) ? 1 : 0;
     int ring_size = n + has_bye;
     int base_rounds = ring_size - 1;
     int games_per_round = ring_size / 2;
-    int total_rounds = base_rounds * season->config.rounds_multiplier;
-
-    season->num_regular_rounds = total_rounds;
-    season->games_per_round = games_per_round;
-    season->regular_matches = (SeasonMatch*)calloc((size_t)(total_rounds * games_per_round), sizeof(SeasonMatch));
-    if (!season->regular_matches) return -1;
+    const int double_leg = season->config.regular_format == SEASON_REGULAR_TWICE;
+    if (!allocate_regular_schedule(season, base_rounds * (1 + double_leg), games_per_round)) return -1;
 
     // Pin the bye in an odd field so every club visits every moving position.
     int slots[SEASON_MAX_CLUBS];
@@ -220,7 +241,7 @@ static int generate_regular_schedule(Season* season, unsigned int* rng_seed)
     }
 
     // Double round-robin return leg: mirror home and away.
-    if (season->config.rounds_multiplier == 2) {
+    if (double_leg) {
         for (int r = 0; r < base_rounds; r++) {
             for (int g = 0; g < games_per_round; g++) {
                 const SeasonMatch* first_leg = &season->regular_matches[r * games_per_round + g];
@@ -228,6 +249,56 @@ static int generate_regular_schedule(Season* season, unsigned int* rng_seed)
                 init_empty_match(second_leg, first_leg->club_b, first_leg->club_a);
             }
         }
+    }
+    return 0;
+}
+
+static int offset_cycle_length(int count, int offset)
+{
+    int length = 1;
+    for (int position = offset; position != 0; position = (position + offset) % count)
+        length++;
+    return length;
+}
+
+static int generate_shortened_schedule(Season* season, unsigned int* rng_seed)
+{
+    const int n = season->num_clubs;
+    const int games = season_regular_games_per_club(SEASON_REGULAR_SHORTENED, n);
+    const int width = n / 2;
+    int lengths[SEASON_MAX_CLUBS / 2];
+    int rounds = games % 2;
+    for (int offset = 1; offset <= games / 2; offset++) {
+        lengths[offset - 1] = offset_cycle_length(n, offset);
+        rounds += 2 + lengths[offset - 1] % 2;
+    }
+    if (!allocate_regular_schedule(season, rounds, width)) return -1;
+    for (int i = 0; i < rounds * width; i++)
+        init_empty_match(&season->regular_matches[i], -1, -1);
+
+    int clubs[SEASON_MAX_CLUBS];
+    draw_clubs(clubs, n, rng_seed);
+    SeasonMatch* block = season->regular_matches;
+    // At each distance around the draw, the directed fixtures form disjoint cycles.
+    // Alternate matchdays along each cycle, reserving a third day for an odd cycle's closing fixture.
+    for (int offset = 1; offset <= games / 2; offset++) {
+        const int length = lengths[offset - 1];
+        int next_slot[3] = {0, width, 2 * width};
+        for (int start = 0; start < n / length; start++) {
+            int position = start;
+            for (int edge = 0; edge < length; edge++) {
+                const int next = (position + offset) % n;
+                const int day = (length % 2 && edge == length - 1) ? 2 : edge % 2;
+                init_empty_match(&block[next_slot[day]++], clubs[position], clubs[next]);
+                position = next;
+            }
+        }
+        block += (2 + length % 2) * width;
+    }
+    // Only an even field can have one extra game per club: pair opposite slots in the draw.
+    if (games % 2) {
+        for (int i = 0; i < width; i++)
+            init_empty_match(&block[i], clubs[i], clubs[i + width]);
     }
     return 0;
 }
@@ -262,7 +333,7 @@ Season* season_create(
     }
 
     SeasonConfig cfg = sanitize_config(config, count);
-    if (!cfg.has_regular_season && count > cfg.playoff_teams) {
+    if (cfg.regular_format == SEASON_REGULAR_NONE && count > cfg.playoff_teams) {
         // Trim to bracket size while guaranteeing the user's club is retained.
         if (user_selected_pos >= cfg.playoff_teams) {
             int tmp = indices[0];
@@ -298,10 +369,12 @@ Season* season_create(
     unsigned int local_seed = rng_seed ? *rng_seed : 12345u;
     setup_playoff_structure(season);
 
-    if (cfg.has_regular_season) {
+    if (cfg.regular_format != SEASON_REGULAR_NONE) {
         season->phase = SEASON_PHASE_REGULAR;
         season->current_round = 0;
-        if (generate_regular_schedule(season, &local_seed) != 0) {
+        int failed = cfg.regular_format == SEASON_REGULAR_SHORTENED ? generate_shortened_schedule(season, &local_seed)
+                                                                    : generate_full_schedule(season, &local_seed);
+        if (failed != 0) {
             season_destroy(season);
             return NULL;
         }
@@ -409,6 +482,22 @@ static int counts_in_table(const Season* season, const SeasonMatch* m)
            m->club_b < season->num_clubs;
 }
 
+static void clear_incomplete_mutual_points(
+    int num_clubs, const SeasonStandingRow* rows, int met[SEASON_MAX_CLUBS][SEASON_MAX_CLUBS], int* mutual_points
+)
+{
+    for (int a = 0; a < num_clubs; a++) {
+        for (int b = a + 1; b < num_clubs; b++) {
+            if (met[a][b] || compare_totals(&rows[a], &rows[b]) != 0) continue;
+            // A missing pairing disqualifies head-to-head for the whole tied group, not just this pair.
+            for (int c = 0; c < num_clubs; c++) {
+                if (compare_totals(&rows[a], &rows[c]) == 0) mutual_points[c] = 0;
+            }
+            break;
+        }
+    }
+}
+
 void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
 {
     if (!season || !out_rows || season->num_clubs <= 0) return;
@@ -471,13 +560,18 @@ void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
         }
 
         // A beats B beats C beats A cannot be sorted pairwise. Count points within each tied group.
+        int met[SEASON_MAX_CLUBS][SEASON_MAX_CLUBS] = {{0}};
         for (int i = 0; i < total; i++) {
             const SeasonMatch* m = &season->regular_matches[i];
             if (!counts_in_table(season, m)) continue;
             if (compare_totals(&out_rows[m->club_a], &out_rows[m->club_b]) != 0) continue;
+            met[m->club_a][m->club_b] = met[m->club_b][m->club_a] = 1;
             int win_points = record_decision(&m->record) == SEASON_DECIDED_REGULATION ? 3 : 2;
             mutual_points[m->winner == 0 ? m->club_a : m->club_b] += win_points;
             mutual_points[m->winner == 0 ? m->club_b : m->club_a] += 3 - win_points;
+        }
+        if (season->config.regular_format == SEASON_REGULAR_SHORTENED) {
+            clear_incomplete_mutual_points(season->num_clubs, out_rows, met, mutual_points);
         }
     }
 
@@ -616,7 +710,7 @@ static void advance_playoffs_if_stage_done(Season* season)
             w_seeds[i] = find_seed_of_club(season, winners[i]);
         }
 
-        if (season->config.has_regular_season) {
+        if (season->config.regular_format != SEASON_REGULAR_NONE) {
             // Authentic Superpesis semifinal re-seeding: highest remaining seed vs lowest remaining seed!
             for (int i = 1; i < 4; i++) {
                 int wc = winners[i];
@@ -1223,16 +1317,15 @@ int season_save(const Season* season, const char* filename)
     fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
     fprintf(
         fp,
-        "<season version=\"%d\" game_version=\"%s\" id=\"%u\" has_regular=\"%d\" rounds_mult=\"%d\" "
+        "<season version=\"%d\" game_version=\"%s\" id=\"%u\" regular_format=\"%d\" "
         "playoff_teams=\"%d\" "
         "wins_to_advance=\"%d\" innings=\"%d\" num_clubs=\"%d\" user_club=\"%d\" phase=\"%d\" current_round=\"%d\" "
         "num_regular_rounds=\"%d\" games_per_round=\"%d\" playoff_step=\"%d\" gold=\"%d\" silver=\"%d\" "
         "bronze=\"%d\">\n",
-        SEASON_SAVE_SCHEMA, PNB_VERSION, season->id, season->config.has_regular_season,
-        season->config.rounds_multiplier, season->config.playoff_teams, season->config.wins_to_advance,
-        season->config.innings_per_period, season->num_clubs, season->user_club, (int)season->phase,
-        season->current_round, season->num_regular_rounds, season->games_per_round, season->playoff_round_step,
-        season->gold_club, season->silver_club, season->bronze_club
+        SEASON_SAVE_SCHEMA, PNB_VERSION, season->id, season->config.regular_format, season->config.playoff_teams,
+        season->config.wins_to_advance, season->config.innings_per_period, season->num_clubs, season->user_club,
+        (int)season->phase, season->current_round, season->num_regular_rounds, season->games_per_round,
+        season->playoff_round_step, season->gold_club, season->silver_club, season->bronze_club
     );
 
     // 1. Snapshotted clubs (rosters and both kit palettes)
@@ -1300,7 +1393,7 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
         return NULL;
     }
     const int version = xml_attr_int(root, "version", 0);
-    if (version != SEASON_SAVE_SCHEMA) {
+    if (version != SEASON_SAVE_SCHEMA && version != SEASON_LEGACY_SCHEMA) {
         if (status != NULL && version > 0) *status = SEASON_LOAD_UNSUPPORTED;
         xml_free(root);
         return NULL;
@@ -1309,8 +1402,12 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
     int num_clubs = xml_attr_int(root, "num_clubs", 0);
     int user_club = xml_attr_int(root, "user_club", -1);
     int phase = xml_attr_int(root, "phase", -1);
-    int has_regular = xml_attr_int(root, "has_regular", 1);
-    int rounds_mult = xml_attr_int(root, "rounds_mult", 1);
+    int format = xml_attr_int(root, "regular_format", -1);
+    if (version == SEASON_LEGACY_SCHEMA) {
+        format = !xml_attr_int(root, "has_regular", 1)       ? SEASON_REGULAR_NONE
+                 : xml_attr_int(root, "rounds_mult", 1) == 2 ? SEASON_REGULAR_TWICE
+                                                             : SEASON_REGULAR_ONCE;
+    }
     int playoff_teams = xml_attr_int(root, "playoff_teams", 4);
     int wins_to_advance = xml_attr_int(root, "wins_to_advance", 2);
     int innings = xml_attr_int(root, "innings", 2);
@@ -1323,8 +1420,10 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
         phase > (int)SEASON_PHASE_FINISHED || (playoff_teams != 2 && playoff_teams != 4 && playoff_teams != 8) ||
         wins_to_advance < 1 || wins_to_advance > 3 || innings < 1 || innings > 4 || playoff_step < 0 ||
         playoff_step > 2 || num_reg_rounds < 0 || num_reg_rounds > MAX_SAVED_ROUNDS || games_per_round < 0 ||
-        games_per_round > SEASON_MAX_DAY_MATCHES || current_round < 0 ||
-        (has_regular && current_round > num_reg_rounds)) {
+        games_per_round > SEASON_MAX_DAY_MATCHES || current_round < 0 || format < SEASON_REGULAR_NONE ||
+        format > SEASON_REGULAR_SHORTENED ||
+        (format == SEASON_REGULAR_SHORTENED && !season_regular_games_per_club(SEASON_REGULAR_SHORTENED, num_clubs)) ||
+        (format != SEASON_REGULAR_NONE && current_round > num_reg_rounds)) {
         xml_free(root);
         return NULL;
     }
@@ -1343,8 +1442,7 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
         return NULL;
     }
 
-    season->config.has_regular_season = has_regular ? 1 : 0;
-    season->config.rounds_multiplier = (rounds_mult == 2) ? 2 : 1;
+    season->config.regular_format = (SeasonRegularFormat)format;
     season->config.playoff_teams = playoff_teams;
     season->config.wins_to_advance = wins_to_advance;
     season->config.innings_per_period = innings;

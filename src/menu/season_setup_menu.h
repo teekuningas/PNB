@@ -14,7 +14,7 @@ void enter_season_setup(SeasonSetupState* state, int num_clubs);
 // SCREEN_DONE on Start.
 ScreenResult
 update_season_setup(SeasonSetupState* state, int num_clubs, const KeyStates* keyStates, const PointerState* pointer);
-// A playoffs-only season with more clubs than places asks which clubs play.
+// A catalog with more eligible clubs than places asks which clubs play.
 int season_setup_needs_pick(const SeasonSetupState* state, int num_clubs);
 // Creates the season the settings describe, from every club or from the `picked` ones (NULL: every club), into
 // `*season_ref`. Returns 1 when it was created.

@@ -1,7 +1,7 @@
 #ifndef SEASON_PICK_MENU_H
 #define SEASON_PICK_MENU_H
 
-// A playoffs-only season with more clubs than places: your club, and the clubs that join it.
+// A field with more eligible clubs than places: your club, and the clubs that join it.
 
 #include "key_states.h"
 #include "menu_types.h"

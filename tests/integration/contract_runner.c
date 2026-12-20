@@ -230,6 +230,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_game_over_headline_normal_and_mirror);
     RUN_TEST(test_help_reads_on_from_next_and_turns_pages_by_tabs);
     RUN_TEST(test_season_pages_open_from_their_choices_and_step_back_to_their_parents);
+    RUN_TEST(test_regular_season_picks_twelve_only_when_the_catalog_is_larger);
+    RUN_TEST(test_season_schedule_choices_follow_visual_order);
     RUN_TEST(test_season_champions_are_enshrined_once_and_shown);
     RUN_TEST(test_controls_menu_rebinding_conflict_swap_and_reset);
     RUN_TEST(test_clubs_editor_rename_kit_roster_clone_delete_reset);
