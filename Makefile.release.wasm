@@ -66,6 +66,7 @@ $(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js &: $(BUNDLE_FILES) $(
 	@set -eu; \
 	build_id=$$(sha256sum $(BUNDLE_FILES) $(PLAY_ASSETS) $(LANDING_FILES) web/sw.js | sha256sum | cut -c1-12); \
 	bundle="build-$$build_id"; \
+	if [ -d "$(PLAYDIR)" ]; then find "$(PLAYDIR)" -mindepth 1 -maxdepth 1 -type d -name 'build-*' ! -name "$$bundle" -exec rm -rf {} +; fi; \
 	mkdir -p "$(PLAYDIR)/$$bundle"; \
 	cp $(filter-out $(BUNDLEDIR)/index.html,$(BUNDLE_FILES)) $(PLAY_ASSETS) "$(PLAYDIR)/$$bundle/"; \
 	sed -e "s|__PNB_PLAY_BUNDLE__|$$bundle|g" -e "s|src=\"index.js\"|src=\"$$bundle/index.js\"|" $(BUNDLEDIR)/index.html > "$(PLAYDIR)/index.html"; \

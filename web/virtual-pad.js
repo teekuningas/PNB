@@ -193,14 +193,17 @@
         fsBtn.className = "vp-util-btn";
         bindPressFeedback(fsBtn);
         fsBtn.addEventListener("click", function () {
+            // A refusal leaves the page as it was; the button keeps showing the state it is in.
+            var request = null;
             try {
                 if (!document.fullscreenElement) {
                     var root = document.documentElement;
-                    if (root.requestFullscreen) root.requestFullscreen();
+                    if (root.requestFullscreen) request = root.requestFullscreen();
                 } else if (document.exitFullscreen) {
-                    document.exitFullscreen();
+                    request = document.exitFullscreen();
                 }
             } catch (e) {}
+            if (request && typeof request.catch === "function") request.catch(function () {});
         });
         if (!document.documentElement.requestFullscreen) {
             fsBtn.classList.add("vp-hidden");

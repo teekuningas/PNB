@@ -1,5 +1,13 @@
 #!/usr/bin/env python3
-"""Probe the touch shell of the built game: playwright-python tools/visual/test_touch.py."""
+"""Probe the touch shell of the built game: playwright-python tools/visual/test_touch.py.
+
+Serves the local WebAssembly build on loopback and uses real Chromium touch events. Checks Help with
+mouse, keyboard, simulated gamepad and touch, including bilingual portrait and landscape reading. Drives
+UI context changes directly for cancellation and long-press cases, then loads a real match for desktop
+pause camera continuity and Skip, the two touch layouts, the live walk-out, rotation and gamepad-to-touch
+pause handoff. Regular Quick Match setups check a held gamepad disconnect, reconnects and touch fielding
+against keyboard or gamepad. Season starts a match on Gamepad 2.
+"""
 
 import argparse
 from functools import partial

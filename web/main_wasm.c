@@ -51,7 +51,6 @@ static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
 void pnb_wasm_start(void);
 void pnb_wasm_set_virtual_key(int key_code, int level);
-void pnb_wasm_clear_virtual_keys(void);
 void pnb_wasm_set_input_profile(int available_pads, int device_kind);
 int pnb_wasm_get_ui_context(void);
 int pnb_wasm_get_language(void);
@@ -400,13 +399,6 @@ void pnb_wasm_set_virtual_key(int key_code, int level)
             wasm_virtual_latch[key_code] = 0;
         }
     }
-}
-
-EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_clear_virtual_keys(void)
-{
-    memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
-    memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
 }
 
 EMSCRIPTEN_KEEPALIVE

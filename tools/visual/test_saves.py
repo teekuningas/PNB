@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Check game saves in real browser storage: playwright-python tools/visual/test_saves.py."""
+"""Check game saves in real browser storage: playwright-python tools/visual/test_saves.py.
+
+Covers two tabs saving different slots, a delayed then aborted browser write, unavailable storage, retry
+and deliberate replacement of incompatible and unreadable saves. Exercises Clubs with mouse alone,
+keyboard, simulated gamepad and touch: name editing, roster order, kit isolation, an imported club,
+retry, reset, new identity after copying again, and preservation of the earlier Season.
+"""
 
 import argparse
 import xml.etree.ElementTree as ET
