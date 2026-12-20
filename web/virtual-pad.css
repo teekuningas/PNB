@@ -20,6 +20,13 @@
     --vp-ui-font: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     --vp-canvas-aspect: 16 / 9;
     --vp-aspect-num: 1.777778;
+    /* Extra room for chrome in the screen's corners. Rounded display corners are not
+       reported by env(safe-area-inset-*), and they are only exposed in fullscreen. */
+    --vp-corner: 0px;
+}
+
+html:fullscreen {
+    --vp-corner: 10px;
 }
 
 *, *::before, *::after {
@@ -107,8 +114,8 @@ html[data-vp-active="true"] .vp-right-zone {
 .vp-wake-btn {
     display: none;
     position: fixed;
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
+    right: max(calc(12px + var(--vp-corner)), env(safe-area-inset-right));
+    bottom: max(calc(12px + var(--vp-corner)), env(safe-area-inset-bottom));
     z-index: 15;
     padding: 8px 12px;
     border-radius: 999px;
@@ -235,7 +242,7 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
         align-items: center;
         justify-content: flex-start;
         gap: 6px;
-        padding: max(8px, env(safe-area-inset-top)) 8px 4px max(10px, env(safe-area-inset-left));
+        padding: max(8px, env(safe-area-inset-top)) 8px 4px max(calc(10px + var(--vp-corner)), env(safe-area-inset-left));
     }
 
     html[data-vp-active="true"] .vp-util-right {
@@ -243,7 +250,7 @@ html[data-vp-touch-capable="true"]:not([data-vp-active="true"]) .vp-wake-btn {
         align-items: center;
         justify-content: flex-end;
         gap: 6px;
-        padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 4px 8px;
+        padding: max(8px, env(safe-area-inset-top)) max(calc(10px + var(--vp-corner)), env(safe-area-inset-right)) 4px 8px;
     }
 
     html[data-vp-active="true"] .vp-left-zone {
@@ -294,12 +301,11 @@ html[data-vp-active="true"]:not([data-vp-pad-hidden="true"]) .vp-util-btn {
 
 @media (orientation: landscape) {
     html[data-vp-active="true"]:not([data-vp-pad-hidden="true"]) .vp-util-btn {
-        margin-top: min(0px, calc(env(safe-area-inset-top) - 8px));
+        margin-top: min(0px, calc(env(safe-area-inset-top) + var(--vp-corner) - 8px));
     }
 }
 
-.vp-util-btn.pressed,
-.vp-util-btn:active {
+.vp-util-btn.pressed {
     background: var(--vp-accent);
     color: var(--vp-accent-ink);
     border-color: var(--vp-accent);
@@ -307,6 +313,32 @@ html[data-vp-active="true"]:not([data-vp-pad-hidden="true"]) .vp-util-btn {
 
 .vp-util-btn.vp-hidden {
     display: none;
+}
+
+/* Outside fullscreen, the fullscreen button pulses twice, 5 s after the game arms it and then every
+   30 s, menus and play alike. */
+.vp-util-btn.vp-nudge {
+    animation: vp-nudge 30s ease-in-out 5s infinite;
+}
+
+@keyframes vp-nudge {
+    0%, 1%, 3%, 5%, 100% {
+        border-color: var(--vp-border);
+        color: var(--vp-ink);
+        box-shadow: none;
+    }
+    2%, 4% {
+        border-color: var(--vp-accent);
+        color: var(--vp-accent);
+        box-shadow: 0 0 0 2px var(--vp-accent), 0 0 16px -2px var(--vp-accent);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .vp-util-btn.vp-nudge {
+        animation: none;
+        border-color: var(--vp-accent);
+    }
 }
 
 /* =========================================================================
@@ -735,7 +767,7 @@ html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-util-left {
     align-items: center;
     justify-content: flex-start;
     gap: 8px;
-    padding: 6px 8px 6px max(12px, env(safe-area-inset-left));
+    padding: 6px 8px 6px max(calc(12px + var(--vp-corner)), env(safe-area-inset-left));
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -745,7 +777,7 @@ html[data-vp-active="true"][data-vp-pad-hidden="true"] .vp-util-right {
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    padding: 6px max(12px, env(safe-area-inset-right)) 6px 8px;
+    padding: 6px max(calc(12px + var(--vp-corner)), env(safe-area-inset-right)) 6px 8px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 

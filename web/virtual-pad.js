@@ -13,12 +13,16 @@
 (function (global) {
     "use strict";
 
-    var SVG_BACK =
+    // Leaving the page ends the running game, so it reads as closing, not as an in-game step back.
+    var SVG_CLOSE =
         '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-        '<path d="M10 3L5 8l5 5M5 8h8"/></svg>';
+        '<path d="M3.5 3.5l9 9M12.5 3.5l-9 9"/></svg>';
     var SVG_FULLSCREEN =
         '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>';
+    var SVG_FULLSCREEN_EXIT =
+        '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M6 2v4H2M10 2v4h4M6 14v-4H2M10 14v-4h4"/></svg>';
     var SVG_GAMEPAD =
         '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
         '<rect x="1.5" y="4" width="13" height="8" rx="3"/><path d="M5 6.5v3M3.5 8h3"/><circle cx="10.8" cy="7.2" r="0.6" fill="currentColor"/><circle cx="12.2" cy="8.8" r="0.6" fill="currentColor"/></svg>';
@@ -78,6 +82,8 @@
         var secondaryButton = config.secondaryButton || null;
         var pauseAction = config.pauseAction || null; // { action, label }
         var backHref = config.backHref || null;
+        // A game that loads after the page can start the nudge itself, through armFullscreenNudge().
+        var nudgeArmed = !config.deferFullscreenNudge;
 
         var active = false;
         var cardinalOnly = true;
@@ -176,16 +182,16 @@
             var backLink = document.createElement("a");
             backLink.className = "vp-util-btn";
             backLink.href = backHref;
-            backLink.innerHTML = SVG_BACK;
-            backLink.setAttribute("aria-label", "Back");
+            backLink.innerHTML = SVG_CLOSE;
+            backLink.setAttribute("aria-label", "Close");
+            bindPressFeedback(backLink);
             utilLeft.appendChild(backLink);
         }
 
         var fsBtn = document.createElement("button");
         fsBtn.type = "button";
         fsBtn.className = "vp-util-btn";
-        fsBtn.innerHTML = SVG_FULLSCREEN;
-        fsBtn.setAttribute("aria-label", "Fullscreen");
+        bindPressFeedback(fsBtn);
         fsBtn.addEventListener("click", function () {
             try {
                 if (!document.fullscreenElement) {
@@ -199,6 +205,16 @@
         if (!document.documentElement.requestFullscreen) {
             fsBtn.classList.add("vp-hidden");
         }
+        // Outside fullscreen, once armed, the button carries vp-nudge, which the stylesheet pulses.
+        function syncFullscreenButton() {
+            var on = !!document.fullscreenElement;
+            fsBtn.innerHTML = on ? SVG_FULLSCREEN_EXIT : SVG_FULLSCREEN;
+            fsBtn.setAttribute("aria-label", on ? "Exit fullscreen" : "Fullscreen");
+            fsBtn.classList.toggle("vp-nudge", nudgeArmed && !on);
+            fsBtn.classList.remove("pressed");
+        }
+        document.addEventListener("fullscreenchange", syncFullscreenButton);
+        syncFullscreenButton();
         utilLeft.appendChild(fsBtn);
 
         var utilRight = document.createElement("div");
@@ -451,6 +467,19 @@
         });
         document.body.appendChild(wakeBtn);
 
+        // Links and buttons that send no game action light up from their own pointer, like the pad does.
+        // The browser's :active can stay set when the press switches fullscreen (seen in Firefox).
+        function bindPressFeedback(el) {
+            el.addEventListener("pointerdown", function () {
+                el.classList.add("pressed");
+            });
+            ["pointerup", "pointercancel", "pointerleave"].forEach(function (type) {
+                el.addEventListener(type, function () {
+                    el.classList.remove("pressed");
+                });
+            });
+        }
+
         function bindDiscreteButton(el, action) {
             el.addEventListener("pointerdown", function (e) {
                 e.preventDefault();
@@ -515,6 +544,11 @@
             isActive: function () { return active; },
             setActive: setActive,
             releaseAll: releaseAll,
+            armFullscreenNudge: function () {
+                if (nudgeArmed) return;
+                nudgeArmed = true;
+                syncFullscreenButton();
+            },
             onPhysicalKeyboard: function () {
                 if (active && !forcedTouch) {
                     setActive(false);

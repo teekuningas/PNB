@@ -347,6 +347,7 @@
                 secondaryButton: { action: "SECOND_ACTION", label: "Paluu" },
                 pauseAction: { action: "PAUSE", label: "❚❚ Tauko" },
                 backHref: "../",
+                deferFullscreenNudge: true,
                 wakeLabel: "Ohjain",
                 onAction: function (action, down, cancelled) {
                     if (!wasmReady || !window.Module || !window.Module._pnb_wasm_set_virtual_key) return;
@@ -452,6 +453,7 @@
             window.pnbOnReady = function () {
                 wasmReady = true;
                 loadingOverlay.classList.add("hidden");
+                pad.armFullscreenNudge();
                 syncInputProfileToWasm(pad.isActive());
                 if (window.Module._pnb_wasm_get_ui_context && window.Module._pnb_wasm_get_language) {
                     applyUiState(window.Module._pnb_wasm_get_ui_context(), window.Module._pnb_wasm_get_language());
