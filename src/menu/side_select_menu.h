@@ -7,18 +7,18 @@
 
 #include "game_setup.h"
 #include "input_router.h"
+#include "match_labels.h"
 #include "menu_types.h"
 #include "pointer_state.h"
 #include "render.h"
 #include "resource_manager.h"
-#include "team_data.h"
 
 void enter_side_select(SideSelectState* state, SideSelectSide fixed_side);
 // Leaves who plays each team in the setup, and routes the seated devices to the match's pads.
 void finish_side_select(const SideSelectState* state, InputRouter* router, GameSetup* setup);
 ScreenResult update_side_select_menu(SideSelectState* state, const PointerState* pointer, const InputRouter* router);
 void draw_side_select_menu(
-    const SideSelectState* state, const GameSetup* setup, const TeamData* teamData, const PointerState* pointer,
+    const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
     const InputRouter* inputRouter, const RenderState* rs, ResourceManager* rm
 );
 

@@ -9,6 +9,7 @@
 #include "season.h"
 #include "i18n.h"
 #include "key_config.h"
+#include "kit_atlas.h"
 #include "render.h"
 #include "team_data.h"
 #include "ui_layout.h"
@@ -297,7 +298,7 @@ ScreenResult update_side_select_menu(SideSelectState* state, const PointerState*
 // --- Drawing ---
 
 static void draw_side_team_card(
-    UiRect card, int side, const TeamData* team, TeamControlMode control, InputSource claimed_src,
+    UiRect card, int side, const TeamData* team, const TeamKit* kit, TeamControlMode control, InputSource claimed_src,
     const KeyBindings* bindings, Language lang
 )
 {
@@ -345,7 +346,7 @@ static void draw_side_team_card(
         float tw = get_text_width_2d(team->name, (unsigned int)strlen(team->name), fitted);
         float total_w = swatch_sz + gap + tw;
         float start_x = card.x + (card.w - total_w) * 0.5f;
-        ui_draw_kit_swatch((UiRect){start_x, card.y + 98.0f, swatch_sz, swatch_sz}, &team->kit);
+        ui_draw_kit_swatch((UiRect){start_x, card.y + 98.0f, swatch_sz, swatch_sz}, kit);
         draw_text_2d(
             team->name, start_x + swatch_sz + gap, card.y + 94.0f + (44.0f - fitted) * 0.5f, fitted, TEXT_ALIGN_LEFT
         );
@@ -405,7 +406,7 @@ static void draw_side_team_card(
 }
 
 void draw_side_select_menu(
-    const SideSelectState* state, const GameSetup* setup, const TeamData* teamData, const PointerState* pointer,
+    const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
     const InputRouter* inputRouter, const RenderState* rs, ResourceManager* rm
 )
 {
@@ -443,10 +444,17 @@ void draw_side_select_menu(
     InputSource pad1 = INPUT_SRC_NONE;
     resolve_side_controls(left_src, right_src, &c1, &c2, &pad0, &pad1);
 
-    const TeamData* t1 = teamData ? &teamData[setup->teams[0].club] : NULL;
-    const TeamData* t2 = teamData ? &teamData[setup->teams[1].club] : NULL;
-    draw_side_team_card(side_team_card_rect(0), 0, t1, c1, left_src, bindings, lang);
-    draw_side_team_card(side_team_card_rect(1), 1, t2, c2, right_src, bindings, lang);
+    TeamKit kits[2];
+    kit_resolve_matchup(teams->team_data, teams->num_teams, teams->team_ids[0], teams->team_ids[1], kits);
+    const TeamControlMode controls[] = {c1, c2};
+    const InputSource sources[] = {left_src, right_src};
+    for (int side = 0; side < 2; side++) {
+        const int id = teams->team_ids[side];
+        const TeamData* team = teams->team_data && id >= 0 && id < teams->num_teams ? &teams->team_data[id] : NULL;
+        draw_side_team_card(
+            side_team_card_rect(side), side, team, &kits[side], controls[side], sources[side], bindings, lang
+        );
+    }
 
     // Center Controllers Lane
     UiRect lane = side_center_panel_rect();

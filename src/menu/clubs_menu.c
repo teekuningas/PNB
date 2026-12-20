@@ -785,7 +785,7 @@ static void draw_kit_picker(const ClubsMenuState* state, const TeamData* club, c
 {
     UiRect card = clubs_preview_card_rect();
     ui_draw_panel(card);
-    const StringId labels[] = {STR_CLUBS_PREVIEW_HOME, STR_CLUBS_PREVIEW_AWAY};
+    const StringId labels[] = {STR_CLUBS_PREVIEW_PRIMARY, STR_CLUBS_PREVIEW_ALTERNATE};
     const TeamKit* kits[] = {&club->kit, &club->alternate_kit};
     for (int i = 0; i < 2; i++) {
         UiRect r = clubs_kit_choice_rect(i);

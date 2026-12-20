@@ -551,7 +551,7 @@ void draw_main_menu(
         draw_matchup_menu(&menuData->matchup, team_data, pointer, rs, rm);
         break;
     case MENU_STAGE_SIDE_SELECT:
-        draw_side_select_menu(&menuData->side_select, &menuData->setup, team_data, pointer, inputRouter, rs, rm);
+        draw_side_select_menu(&menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, rs, rm);
         break;
     case MENU_STAGE_BATTING_ORDER:
         draw_batting_order_menu(&menuData->batting_order, &teams, pointer, rs, rm);
