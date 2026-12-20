@@ -62,11 +62,7 @@
 #define STADIUM_DUGOUT_BACK_Y (2.65f)
 #define STADIUM_DUGOUT_OVERHANG (0.35f)
 
-// Scenic lake footprint (aliased to ArenaGeometry) and far-shore wooden parish church.
-#define STADIUM_LAKE_MIN_X ARENA_LAKE_MIN_X
-#define STADIUM_LAKE_MAX_X ARENA_LAKE_MAX_X
-#define STADIUM_LAKE_MIN_Z ARENA_LAKE_MIN_Z
-#define STADIUM_LAKE_MAX_Z ARENA_LAKE_MAX_Z
+// Far-shore wooden parish church.
 #define STADIUM_CHURCH_X (50.0f)
 #define STADIUM_CHURCH_Z (-205.0f)
 
@@ -108,15 +104,12 @@ int stadium_segment_hits_box(Vector3D a, Vector3D b, StadiumObstacle box);
 // Pure clear-view test: 1 if no stadium obstacle crosses the line from eye to target, 0 if blocked.
 int stadium_layout_clear_view(Vector3D eye, Vector3D target);
 
-// Pure shoreline guard: 1 if (x, z) falls inside the lake footprint expanded by `margin`, 0 if dry land.
-int stadium_point_in_lake(float x, float z, float margin);
-
 // Generate fixed seats across the horseshoe, with 3/4 supporters in each wing and 1/2 home in the middle.
 // Returns the number of seats written (at most max_seats).
 int stadium_layout_generate_seats(StadiumSeat* out, int max_seats);
 
 // Generate deterministic dry-land pine & birch placements framing the ballpark and far lakeshore.
 // Returns the number of trees written (at most max_trees).
-int stadium_layout_generate_trees(StadiumTree* out, int max_trees);
+int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int max_trees);
 
 #endif /* STADIUM_LAYOUT_H */

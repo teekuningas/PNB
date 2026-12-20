@@ -130,14 +130,24 @@ void field_init_arena(ArenaGeometry* arena)
         ARENA_SCOREBOARD_BOTTOM_Y + ARENA_SCOREBOARD_HEIGHT + 0.5f, ARENA_SCOREBOARD_Z - 0.8f, ARENA_SCOREBOARD_Z + 0.6f
     );
 
-    // Scenic lake footprint behind right-center outfield.
-    arena->lake = (ArenaRect){
-        .min_x = ARENA_LAKE_MIN_X,
-        .max_x = ARENA_LAKE_MAX_X,
-        .min_z = ARENA_LAKE_MIN_Z,
-        .max_z = ARENA_LAKE_MAX_Z,
-    };
-    arena->has_lake = 1;
+    field_init_lake(&arena->lake);
+}
+
+void field_init_lake(ArenaLake* lake)
+{
+    lake->min_x = -28.0f;
+    lake->step_x = 164.0f / ARENA_LAKE_SEGMENTS;
+    lake->near_y = 1.15f;
+    lake->far_y = 1.95f;
+    lake->tip_y = 1.55f;
+    for (int i = 0; i <= ARENA_LAKE_SEGMENTS; i++) {
+        const float u = -1.0f + 2.0f * (float)i / ARENA_LAKE_SEGMENTS;
+        const float cap = (i == 0 || i == ARENA_LAKE_SEGMENTS) ? 0.0f : powf(1.0f - u * u, 0.36f);
+        const float mid_z = -168.0f - 2.4f * sinf(u * 2.5f);
+        const float half_z = (27.5f + 2.8f * sinf(u * 4.8f + 0.7f)) * cap;
+        lake->near_z[i] = mid_z + half_z;
+        lake->far_z[i] = mid_z - half_z;
+    }
 }
 
 void field_init_positions(FieldPositions* positions)
@@ -265,13 +275,63 @@ Vector3D arena_clamp_point(const ArenaGeometry* arena, Vector3D point, float ins
     return point;
 }
 
-int arena_point_in_lake(const ArenaGeometry* arena, float x, float z, float margin)
+Vector3D arena_lake_shore_vertex(const ArenaLake* lake, int sample, int far_shore)
 {
-    if (arena == NULL || !arena->has_lake) return 0;
-    return (x >= arena->lake.min_x - margin && x <= arena->lake.max_x + margin && z >= arena->lake.min_z - margin &&
-            z <= arena->lake.max_z + margin)
-               ? 1
-               : 0;
+    const int tip = sample == 0 || sample == ARENA_LAKE_SEGMENTS;
+    return (Vector3D){
+        lake->min_x + sample * lake->step_x,
+        tip ? lake->tip_y : (far_shore ? lake->far_y : lake->near_y),
+        far_shore ? lake->far_z[sample] : lake->near_z[sample],
+    };
+}
+
+static float lake_lerp(float a, float b, float t)
+{
+    return a + (b - a) * t;
+}
+
+int arena_lake_surface_height(const ArenaLake* lake, float x, float z, float* height)
+{
+    if (lake->step_x <= 0.0f) return 0;
+    const float sample = (x - lake->min_x) / lake->step_x;
+    if (sample < 0.0f || sample > ARENA_LAKE_SEGMENTS) return 0;
+    const int i = sample == ARENA_LAKE_SEGMENTS ? ARENA_LAKE_SEGMENTS - 1 : (int)sample;
+    const float t = sample - i;
+    const Vector3D na = arena_lake_shore_vertex(lake, i, 0);
+    const Vector3D nb = arena_lake_shore_vertex(lake, i + 1, 0);
+    const Vector3D fa = arena_lake_shore_vertex(lake, i, 1);
+    const Vector3D fb = arena_lake_shore_vertex(lake, i + 1, 1);
+    const float near_z = lake_lerp(na.z, nb.z, t);
+    const float far_z = lake_lerp(fa.z, fb.z, t);
+    if (z < far_z || z > near_z) return 0;
+
+    // The mesh splits each strip along the far-left to near-right diagonal.
+    const float split_z = lake_lerp(fa.z, nb.z, t);
+    const float split_y = lake_lerp(fa.y, nb.y, t);
+    const float edge_z = z < split_z ? far_z : near_z;
+    const float edge_y = z < split_z ? lake_lerp(fa.y, fb.y, t) : lake_lerp(na.y, nb.y, t);
+    *height = z == split_z ? split_y : lake_lerp(split_y, edge_y, (z - split_z) / (edge_z - split_z));
+    return 1;
+}
+
+int arena_point_in_lake(const ArenaLake* lake, float x, float z, float margin)
+{
+    if (lake == NULL || lake->step_x <= 0.0f) return 0;
+    const float start = (x - margin - lake->min_x) / lake->step_x;
+    const float end = (x + margin - lake->min_x) / lake->step_x;
+    if (end < 0.0f || start > ARENA_LAKE_SEGMENTS) return 0;
+    for (int i = 0; i < ARENA_LAKE_SEGMENTS; i++) {
+        const float lo = fmaxf(0.0f, start - i);
+        const float hi = fminf(1.0f, end - i);
+        if (lo > hi) continue;
+
+        const float far_delta = lake->far_z[i + 1] - lake->far_z[i];
+        const float near_delta = lake->near_z[i + 1] - lake->near_z[i];
+        const float far_z = lake->far_z[i] + far_delta * (far_delta >= 0.0f ? lo : hi);
+        const float near_z = lake->near_z[i] + near_delta * (near_delta >= 0.0f ? hi : lo);
+        if (z + margin >= far_z && z - margin <= near_z) return 1;
+    }
+    return 0;
 }
 
 int arena_segment_hits_box(Vector3D a, Vector3D b, ArenaBox box)

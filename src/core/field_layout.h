@@ -50,9 +50,13 @@ int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset
 Vector3D arena_clamp_point(const ArenaGeometry* arena, Vector3D point, float inset);
 
 /**
- * @brief Returns 1 if (x, z) lies inside the arena's lake footprint expanded by `margin`, else 0.
+ * @brief Tests the shoreline against the point or a square of half-width `margin` around it.
  */
-int arena_point_in_lake(const ArenaGeometry* arena, float x, float z, float margin);
+int arena_point_in_lake(const ArenaLake* lake, float x, float z, float margin);
+
+void field_init_lake(ArenaLake* lake);
+Vector3D arena_lake_shore_vertex(const ArenaLake* lake, int sample, int far_shore);
+int arena_lake_surface_height(const ArenaLake* lake, float x, float z, float* height);
 
 /**
  * @brief Pure 3D slab test: returns 1 if segment [a, b] intersects oriented box `box`, else 0.

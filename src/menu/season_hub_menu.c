@@ -405,7 +405,8 @@ static void draw_hub_schedule(const SeasonHubState* state, const Season* season,
 
     char title[64];
     snprintf(title, sizeof(title), i18n_get(STR_SEASON_ROUND_FMT), rnd + 1, season->num_regular_rounds);
-    draw_text_2d(title, c.x + c.w * 0.5f, c.y + 28.0f, 36.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(title, c.x + c.w * 0.5f, c.y + 16.0f, 36.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_SEASON_SCORE_LEGEND), c.x + c.w * 0.5f, c.y + 57.0f, 22.0f, TEXT_ALIGN_CENTER);
     render_draw_rect_2d(c.x + 24.0f, c.y + 88.0f, c.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
     int base = rnd * season->games_per_round;

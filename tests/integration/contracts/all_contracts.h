@@ -45,6 +45,7 @@ int test_referee_snapshots_on_pitch_released(void);
 // Foul detection contract tests
 int test_foul_detected_on_out_of_bounds_hit(void);
 int test_over_the_fence_fly_ball_calls_laiton_and_splashes_lake(void);
+int test_foul_ball_splashes_only_at_visible_water(void);
 int test_third_strike_over_fence_burns_and_bounced_hit_stays_inside(void);
 
 // Dead-ball return choreography & skip contracts

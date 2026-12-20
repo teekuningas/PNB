@@ -19,14 +19,11 @@ int test_field_init_positions_geometry(void)
     // ArenaGeometry initialized cleanly alongside FieldPositions.
     ASSERT_EQ(8, fp.arena.wall_count, "default arena has 8 convex perimeter wall segments");
     ASSERT_TRUE(fp.arena.obstacle_count >= 14, "default arena defines coarse stand, roof, and scoreboard obstacles");
-    ASSERT_EQ(1, fp.arena.has_lake, "default arena has a scenic lake");
     ASSERT_EQ(1, arena_point_inside(&fp.arena, 0.0f, 0.0f, FENCE_OFFSET), "home plate is inside arena");
     ASSERT_EQ(1, arena_point_inside(&fp.arena, -49.0f, -119.0f, FENCE_OFFSET), "back-left corner inside arena");
     ASSERT_EQ(0, arena_point_inside(&fp.arena, -51.0f, -30.0f, 0.0f), "point past left wall is outside arena");
     ASSERT_EQ(0, arena_point_inside(&fp.arena, 45.0f, 18.0f, 0.0f), "point behind right angled corner is outside");
     ASSERT_EQ(0, arena_point_inside(&fp.arena, -45.0f, 18.0f, 0.0f), "point behind left angled corner is outside");
-    ASSERT_EQ(1, arena_point_in_lake(&fp.arena, 60.0f, -165.0f, 0.0f), "mid-lake point is inside lake");
-    ASSERT_EQ(0, arena_point_in_lake(&fp.arena, 0.0f, -165.0f, 0.0f), "west of lake is dry land");
 
     // Clamping pulls exterior points cleanly back inside every straight and angled wall.
     Vector3D clamped_corner = arena_clamp_point(&fp.arena, (Vector3D){55.0f, 2.0f, 18.0f}, FENCE_OFFSET);

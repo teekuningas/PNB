@@ -20,13 +20,6 @@ static float hash_unit(unsigned int x)
     return (float)(hash_u32(x) & 0x00FFFFFFu) / 16777216.0f;
 }
 
-int stadium_point_in_lake(float x, float z, float margin)
-{
-    ArenaGeometry arena;
-    field_init_arena(&arena);
-    return arena_point_in_lake(&arena, x, z, margin);
-}
-
 static ArenaBox aabb_to_arena_box(StadiumObstacle box)
 {
     return (ArenaBox){
@@ -240,12 +233,13 @@ int stadium_layout_generate_seats(StadiumSeat* out, int max_seats)
 }
 
 static void try_add_tree(
-    StadiumTree* out, int* count, int max_trees, float x, float y, float z, float scale, float twist, int is_birch
+    const ArenaLake* lake, StadiumTree* out, int* count, int max_trees, float x, float y, float z, float scale,
+    float twist, int is_birch
 )
 {
     if (*count >= max_trees) return;
     // Never place a tree in the lake or within a 7-unit shoreline strip of the water.
-    if (stadium_point_in_lake(x, z, 7.0f)) return;
+    if (arena_point_in_lake(lake, x, z, 7.0f)) return;
     // Never place a tree inside the stadium interior or stands footprint.
     if (x > STADIUM_LEFT_WALL_X - 13.0f && x < STADIUM_RIGHT_WALL_X + 13.0f && z > STADIUM_BACK_BOARD_Z - 4.0f &&
         z < STADIUM_MAIN_FRONT_Z + 14.0f) {
@@ -262,7 +256,7 @@ static void try_add_tree(
     (*count)++;
 }
 
-int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
+int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int max_trees)
 {
     if (out == NULL || max_trees <= 0) return 0;
 
@@ -279,7 +273,7 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
         float z = STADIUM_BACK_BOARD_Z - 9.0f - depth - hash_unit((unsigned int)i * 17u + 3u) * 8.0f;
         float scale = 1.18f + hash_unit((unsigned int)i * 23u + 5u) * 0.52f;
         float twist = hash_unit((unsigned int)i * 29u + 7u) * 6.283f;
-        try_add_tree(out, &count, max_trees, x, 0.0f, z, scale, twist, (i % 3) == 1);
+        try_add_tree(lake, out, &count, max_trees, x, 0.0f, z, scale, twist, (i % 3) == 1);
     }
 
     // 2. Deeper back-left pines for gentle silhouette depth (staggered cleanly into the front-row gaps from home).
@@ -289,7 +283,7 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
         float z = -158.0f - hash_unit((unsigned int)i * 37u + 9u) * 18.0f;
         float scale = 1.42f + hash_unit((unsigned int)i * 41u + 13u) * 0.45f;
         float twist = hash_unit((unsigned int)i * 43u + 17u) * 6.283f;
-        try_add_tree(out, &count, max_trees, x, 0.2f, z, scale, twist, (i % 4) == 2);
+        try_add_tree(lake, out, &count, max_trees, x, 0.2f, z, scale, twist, (i % 4) == 2);
     }
 
     // 3. Calm near-bank grove right of the lake vista (strictly in front of the water's edge).
@@ -300,12 +294,12 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
     };
     for (int i = 0; i < 3; i++) {
         try_add_tree(
-            out, &count, max_trees, RIGHT_BANK[i][0], 0.0f, RIGHT_BANK[i][1], RIGHT_BANK[i][2], (float)i * 1.4f,
+            lake, out, &count, max_trees, RIGHT_BANK[i][0], 0.0f, RIGHT_BANK[i][1], RIGHT_BANK[i][2], (float)i * 1.4f,
             RIGHT_BANK[i][3] > 0.5f
         );
     }
 
-    // 4. Dry far-shore grove framing the Alajärvi-inspired church & detached kellotapuli (z <= STADIUM_LAKE_MIN_Z - 9).
+    // 4. Dry far-shore grove framing the Alajärvi-inspired church & detached kellotapuli.
     static const float CHURCH_TREES[][4] = {
         {14.0f, -206.0f, 1.32f, 1.0f}, {25.0f, -211.0f, 1.48f, 0.0f},  {69.0f, -209.0f, 1.44f, 0.0f},
         {84.0f, -206.0f, 1.28f, 1.0f}, {103.0f, -210.0f, 1.52f, 0.0f},
@@ -313,8 +307,8 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
     const int n_ct = (int)(sizeof(CHURCH_TREES) / sizeof(CHURCH_TREES[0]));
     for (int i = 0; i < n_ct; i++) {
         try_add_tree(
-            out, &count, max_trees, CHURCH_TREES[i][0], 2.25f, CHURCH_TREES[i][1], CHURCH_TREES[i][2], (float)i * 1.25f,
-            CHURCH_TREES[i][3] > 0.5f
+            lake, out, &count, max_trees, CHURCH_TREES[i][0], 2.25f, CHURCH_TREES[i][1], CHURCH_TREES[i][2],
+            (float)i * 1.25f, CHURCH_TREES[i][3] > 0.5f
         );
     }
 
@@ -326,8 +320,8 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
         float xr = ((zr < STADIUM_WING_MIN_Z) ? 66.0f : 74.0f) + hash_unit((unsigned int)i * 59u + 2u) * 18.0f;
         float sl = 1.22f + hash_unit((unsigned int)i * 61u) * 0.48f;
         float sr = 1.20f + hash_unit((unsigned int)i * 67u) * 0.50f;
-        try_add_tree(out, &count, max_trees, xl, 0.0f, zl, sl, (float)i * 1.1f, (i % 3) == 1);
-        try_add_tree(out, &count, max_trees, xr, 0.0f, zr, sr, (float)i * 1.6f, (i % 3) == 2);
+        try_add_tree(lake, out, &count, max_trees, xl, 0.0f, zl, sl, (float)i * 1.1f, (i % 3) == 1);
+        try_add_tree(lake, out, &count, max_trees, xr, 0.0f, zr, sr, (float)i * 1.6f, (i % 3) == 2);
     }
 
     // 6. Deeper side-meadow pines & birches so side camera angles see real forest depth out to the hills.
@@ -338,8 +332,8 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
     const int n_os = (int)(sizeof(OUTER_SIDES) / sizeof(OUTER_SIDES[0]));
     for (int i = 0; i < n_os; i++) {
         try_add_tree(
-            out, &count, max_trees, OUTER_SIDES[i][0], 0.0f, OUTER_SIDES[i][1], OUTER_SIDES[i][2], (float)i * 1.3f,
-            OUTER_SIDES[i][3] > 0.5f
+            lake, out, &count, max_trees, OUTER_SIDES[i][0], 0.0f, OUTER_SIDES[i][1], OUTER_SIDES[i][2],
+            (float)i * 1.3f, OUTER_SIDES[i][3] > 0.5f
         );
     }
 
@@ -352,8 +346,8 @@ int stadium_layout_generate_trees(StadiumTree* out, int max_trees)
     const int n_bh = (int)(sizeof(BEHIND_HOME) / sizeof(BEHIND_HOME[0]));
     for (int i = 0; i < n_bh; i++) {
         try_add_tree(
-            out, &count, max_trees, BEHIND_HOME[i][0], 0.0f, BEHIND_HOME[i][1], BEHIND_HOME[i][2], (float)i * 1.7f,
-            BEHIND_HOME[i][3] > 0.5f
+            lake, out, &count, max_trees, BEHIND_HOME[i][0], 0.0f, BEHIND_HOME[i][1], BEHIND_HOME[i][2],
+            (float)i * 1.7f, BEHIND_HOME[i][3] > 0.5f
         );
     }
 

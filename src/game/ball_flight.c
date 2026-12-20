@@ -16,6 +16,7 @@
 #include "ball_physics.h"
 #include "collision.h"
 #include "vector_math.h"
+#include <stddef.h>
 
 #define BALL_ON_GROUND_SLOW_FACTOR 0.98f
 #define BALL_SLOW_FACTOR_X 0.8f
@@ -81,6 +82,21 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
                 }
             }
 
+            float water_y;
+            if (match->ball.left_arena == 1 && arena != NULL &&
+                arena_lake_surface_height(&arena->lake, match->ball.location.x, match->ball.location.z, &water_y) &&
+                match->ball.location.y <= water_y + ball_radius) {
+                match->ball.location.y = water_y + ball_radius;
+                match->ball.visible = 0;
+                match->ball.moving = 0;
+                match->ball.on_ground = 1;
+                match->ball.flight_has_hit_ground = 1;
+                match->ball.sync_previous_location = 1;
+                vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
+                match->events.ball_splashed_lake = 1;
+                return;
+            }
+
             if (match->ball.on_ground == 0) {
                 // if ball is not on the ground or resting on a stand surface, let gravity act.
                 if (!resting_on_obstacle) {
@@ -88,19 +104,6 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
                 }
                 // if ball now comes close to the ground
                 if (physics_check_ground_collision(match->ball.location.y, ball_radius)) {
-                    // Over-the-fence ball splashing into the scenic lake vanishes cleanly.
-                    if (match->ball.left_arena == 1 &&
-                        arena_point_in_lake(arena, match->ball.location.x, match->ball.location.z, 0.0f)) {
-                        match->ball.location.y = ball_radius;
-                        match->ball.visible = 0;
-                        match->ball.moving = 0;
-                        match->ball.on_ground = 1;
-                        match->ball.flight_has_hit_ground = 1;
-                        match->ball.sync_previous_location = 1;
-                        vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
-                        match->events.ball_splashed_lake = 1;
-                        return;
-                    }
                     // it could be its first time
                     if (match->ball.flight_has_hit_ground ==
                         0) { // to avoid situation where it feels like player changing key doesnt work
@@ -145,16 +148,6 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
                 }
 
             } else {
-                // An over-the-fence ball rolling onto the lake shoreline splashes and vanishes.
-                if (match->ball.left_arena == 1 &&
-                    arena_point_in_lake(arena, match->ball.location.x, match->ball.location.z, 0.0f)) {
-                    match->ball.visible = 0;
-                    match->ball.moving = 0;
-                    match->ball.sync_previous_location = 1;
-                    vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
-                    match->events.ball_splashed_lake = 1;
-                    return;
-                }
                 // if we are rolling on the ground already, slow down the velocity a bit and stop ball if x and z
                 // -velocities are small enough
                 vec3_set_xz(

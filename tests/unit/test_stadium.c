@@ -263,6 +263,31 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
 
     ASSERT_EQ(0, stadium_build_landscape_mesh(&m), "landscape mesh builds");
     ASSERT_EQ(TEST_PASSED, check_mesh_valid(&m, "landscape mesh valid"), "landscape mesh valid");
+    float u0, v0, u1, v1;
+    stadium_swatch_uv(SWATCH_LAKE_WATER, &u0, &v0, &u1, &v1);
+    int water_faces = 0;
+    for (unsigned int f = 0; f < m.face_count; f++) {
+        float u = 0.0f, v = 0.0f;
+        Vector3D center = {0};
+        for (unsigned int k = 0; k < 3; k++) {
+            const int* vertex = &m.face_list[f * 12 + k * 4];
+            const float* p = &m.positions[vertex[0] * 3];
+            const float* uv = &m.tex_coords[vertex[3] * 2];
+            center.x += p[0] / 3.0f;
+            center.y += p[1] / 3.0f;
+            center.z += p[2] / 3.0f;
+            u += uv[0] / 3.0f;
+            v += uv[1] / 3.0f;
+        }
+        if (u <= u0 || u >= u1 || v <= v0 || v >= v1) continue;
+        float height;
+        ASSERT_EQ(
+            1, arena_lake_surface_height(&field.arena.lake, center.x, center.z, &height), "rendered face is water"
+        );
+        ASSERT_FLOAT_EQ(center.y, height, 1e-5f, "physics height matches rendered water triangle");
+        water_faces++;
+    }
+    ASSERT_TRUE(water_faces > 0, "landscape includes water");
     clean_mesh(&m);
 
     ASSERT_EQ(0, stadium_build_scoreboard_face_mesh(&m), "scoreboard face mesh builds");
@@ -274,18 +299,12 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
     clean_mesh(&m);
 
     // Every generated tree must stand strictly on dry land (never inside the lake or its shoreline buffer).
-    ASSERT_TRUE(
-        stadium_point_in_lake(
-            (STADIUM_LAKE_MIN_X + STADIUM_LAKE_MAX_X) * 0.5f, (STADIUM_LAKE_MIN_Z + STADIUM_LAKE_MAX_Z) * 0.5f, 0.0f
-        ) == 1,
-        "lake guard detects points inside the lake"
-    );
     StadiumTree trees[STADIUM_MAX_TREES];
-    int tree_count = stadium_layout_generate_trees(trees, STADIUM_MAX_TREES);
+    int tree_count = stadium_layout_generate_trees(&field.arena.lake, trees, STADIUM_MAX_TREES);
     ASSERT_TRUE(tree_count >= 28 && tree_count <= 56, "generates a calm, breathable 360-degree Nordic treeline");
     for (int i = 0; i < tree_count; i++) {
         ASSERT_TRUE(
-            stadium_point_in_lake(trees[i].x, trees[i].z, 6.0f) == 0,
+            arena_point_in_lake(&field.arena.lake, trees[i].x, trees[i].z, 6.0f) == 0,
             "every landscape tree stands strictly on dry land clear of the lake"
         );
         // No two far-horizon trees should line up directly behind each other from the behind-home view (0, 12).

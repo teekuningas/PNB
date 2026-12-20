@@ -96,14 +96,57 @@ int test_over_the_fence_fly_ball_calls_laiton_and_splashes_lake(void)
             splashed = 1;
             ASSERT_EQ(0, m->ball.visible, "Splashed ball disappears from view");
             ASSERT_EQ(0, m->ball.moving, "Splashed ball stops moving");
+            float height;
+            const ArenaLake* lake = &ctx->state->field_positions->arena.lake;
             ASSERT_EQ(
-                1,
-                arena_point_in_lake(&ctx->state->field_positions->arena, m->ball.location.x, m->ball.location.z, 0.0f),
-                "Splash location lies inside the lake footprint"
+                1, arena_lake_surface_height(lake, m->ball.location.x, m->ball.location.z, &height),
+                "Splash is in water"
             );
+            ASSERT_FLOAT_EQ(height + BALL_SIZE / 2.0f, m->ball.location.y, 1e-5f, "Splash is at the water surface");
         }
     }
     ASSERT_EQ(1, splashed, "Over-the-fence blast into the lake publishes TickFacts.ball_splashed_lake");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_foul_ball_splashes_only_at_visible_water(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    const ArenaGeometry* arena = &ctx->state->field_positions->arena;
+    const float radius = BALL_SIZE / 2.0f;
+
+    m->ball.location = (Vector3D){140.0f, radius + 0.01f, -160.0f};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.10f, 0.0f}, 0);
+    m->ball.left_arena = 1;
+    update_ball_status(m, arena);
+    ASSERT_EQ(1, m->events.ball_bounced_ground, "dry ground beyond the right cove tip still bounces");
+    ASSERT_EQ(0, m->events.ball_splashed_lake, "dry ground inside the former water rectangle does not splash");
+    ASSERT_EQ(1, m->ball.visible, "dry ground does not hide the foul ball");
+
+    m->events = (GameEvents){0};
+    m->ball.location = (Vector3D){60.0f, radius + 2.0f, -165.0f};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.01f, 0.0f}, 0);
+    m->ball.left_arena = 1;
+    update_ball_status(m, arena);
+    ASSERT_EQ(1, m->ball.visible, "airborne ball above the lake stays visible");
+    ASSERT_EQ(0, m->events.ball_splashed_lake, "flying over the lake is not a splash");
+    m->ball.velocity.y = -0.8f;
+    update_ball_status(m, arena);
+    ASSERT_EQ(1, m->events.ball_splashed_lake, "descending ball splashes at the water before reaching ground");
+    ASSERT_EQ(0, m->events.ball_hit_ground, "water contact does not emit a ground hit");
+
+    m->events = (GameEvents){0};
+    m->ball.location = (Vector3D){136.5f, radius, -169.4f};
+    launch_batted_ball(&m->ball, (Vector3D){-0.8f, 0.0f, 0.0f}, 0);
+    m->ball.left_arena = 1;
+    m->ball.on_ground = 1;
+    m->ball.flight_has_hit_ground = 1;
+    update_ball_status(m, arena);
+    ASSERT_EQ(1, m->events.ball_splashed_lake, "rolling ball splashes when it enters the cove");
+    ASSERT_EQ(0, m->ball.visible, "rolling ball is hidden on contact");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

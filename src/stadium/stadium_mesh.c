@@ -1,5 +1,6 @@
 #include "stadium_mesh.h"
 
+#include "field_layout.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1115,100 +1116,78 @@ static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
     mb_cylinder(mb, tx, y0 + 25.6f, y0 + 26.0f, tz, 0.20f, 0.0f, 6, 0.0f, SWATCH_GOLD_FINIAL, 0);
 }
 
-static void lake_profile_at(float u, float* out_x, float* out_near_z, float* out_far_z, float* out_knoll_y)
+static float lake_knoll_height(float x, float min_x, float max_x)
 {
-    const float cx = 54.0f;
-    const float rx = 82.0f;
-    float x = cx + u * rx;
-    float cap = (fabsf(u) >= 1.0f) ? 0.0f : powf(1.0f - u * u, 0.36f);
-    float mid_z = -168.0f - 2.4f * sinf(u * 2.5f);
-    float half_z = (27.5f + 2.8f * sinf(u * 4.8f + 0.7f)) * cap;
-
     // Smooth grassy church knoll across x in [6, 110], tapering gently down to meadow level on both flanks.
     float knoll_t = 1.0f;
     if (x < 6.0f) {
-        knoll_t = (x - (cx - rx)) / (6.0f - (cx - rx));
+        knoll_t = (x - min_x) / (6.0f - min_x);
     } else if (x > 110.0f) {
-        knoll_t = ((cx + rx) - x) / ((cx + rx) - 110.0f);
+        knoll_t = (max_x - x) / (max_x - 110.0f);
     }
     if (knoll_t < 0.0f) knoll_t = 0.0f;
     if (knoll_t > 1.0f) knoll_t = 1.0f;
     float smooth = knoll_t * knoll_t * (3.0f - 2.0f * knoll_t);
 
-    *out_x = x;
-    *out_near_z = mid_z + half_z;
-    *out_far_z = mid_z - half_z;
-    *out_knoll_y = -0.15f + smooth * 2.40f;
+    return -0.15f + smooth * 2.40f;
 }
 
-static void add_organic_lake_and_knoll(MeshBuilder* mb)
+static void add_organic_lake_and_knoll(MeshBuilder* mb, const ArenaLake* lake)
 {
     // Curved Finnish lake cove nestled inside sloping grassy banks, plus a gentle far-shore knoll
     // carrying the Alajärvi-inspired wooden church & kellotapuli with zero hard rectangular seams.
-    enum { LAKE_SEGS = 16 };
-    float xs[LAKE_SEGS + 1];
-    float zn[LAKE_SEGS + 1];
-    float zf[LAKE_SEGS + 1];
-    float ky[LAKE_SEGS + 1];
-    float yn[LAKE_SEGS + 1];
-    float yf[LAKE_SEGS + 1];
-
-    for (int i = 0; i <= LAKE_SEGS; i++) {
-        float u = -1.0f + 2.0f * (float)i / (float)LAKE_SEGS;
-        lake_profile_at(u, &xs[i], &zn[i], &zf[i], &ky[i]);
-        yn[i] = (i == 0 || i == LAKE_SEGS) ? 1.55f : 1.15f;
-        yf[i] = (i == 0 || i == LAKE_SEGS) ? 1.55f : 1.95f;
-    }
+    const Vector3D l_tip = arena_lake_shore_vertex(lake, 0, 0);
+    const Vector3D r_tip = arena_lake_shore_vertex(lake, ARENA_LAKE_SEGMENTS, 0);
 
     float lu0, lv0, lu1, lv1;
     stadium_swatch_uv(SWATCH_LAKE_WATER, &lu0, &lv0, &lu1, &lv1);
     float su0, sv0, su1, sv1;
     stadium_swatch_uv(SWATCH_SHORE_GRASS, &su0, &sv0, &su1, &sv1);
 
-    for (int i = 0; i < LAKE_SEGS; i++) {
-        Vector3D na = {xs[i], yn[i], zn[i]};
-        Vector3D nb = {xs[i + 1], yn[i + 1], zn[i + 1]};
-        Vector3D fa = {xs[i], yf[i], zf[i]};
-        Vector3D fb = {xs[i + 1], yf[i + 1], zf[i + 1]};
+    for (int i = 0; i < ARENA_LAKE_SEGMENTS; i++) {
+        Vector3D na = arena_lake_shore_vertex(lake, i, 0);
+        Vector3D nb = arena_lake_shore_vertex(lake, i + 1, 0);
+        Vector3D fa = arena_lake_shore_vertex(lake, i, 1);
+        Vector3D fb = arena_lake_shore_vertex(lake, i + 1, 1);
 
         // 1. Curved water surface (triangles at rounded cove tips so every face has a valid non-zero normal)
         if (i == 0) {
             mb_tri(mb, na, nb, fb, lu0, (lv0 + lv1) * 0.5f, lu1, lv0, lu1, lv1);
-        } else if (i == LAKE_SEGS - 1) {
+        } else if (i == ARENA_LAKE_SEGMENTS - 1) {
             mb_tri(mb, fa, na, nb, lu0, lv1, lu0, lv0, lu1, (lv0 + lv1) * 0.5f);
         } else {
             mb_quad_swatch(mb, fa, na, nb, fb, SWATCH_LAKE_WATER);
         }
 
         // 2. Near-shore grassy bank sloping gently from water edge down beneath the y=0 meadow grass
-        Vector3D no_a = {xs[i], -0.15f, zn[i] + 15.0f};
-        Vector3D no_b = {xs[i + 1], -0.15f, zn[i + 1] + 15.0f};
+        Vector3D no_a = {na.x, -0.15f, na.z + 15.0f};
+        Vector3D no_b = {nb.x, -0.15f, nb.z + 15.0f};
         mb_quad_swatch(mb, na, no_a, no_b, nb, SWATCH_SHORE_GRASS);
 
         // 3. Far-shore soft church knoll: shoreline rise -> church & grove plateau -> back meadow slope
-        Vector3D p1a = {xs[i], ky[i], zf[i] - 6.0f};
-        Vector3D p1b = {xs[i + 1], ky[i + 1], zf[i + 1] - 6.0f};
-        Vector3D p2a = {xs[i], ky[i], zf[i] - 22.0f};
-        Vector3D p2b = {xs[i + 1], ky[i + 1], zf[i + 1] - 22.0f};
-        Vector3D p3a = {xs[i], -0.15f, zf[i] - 44.0f};
-        Vector3D p3b = {xs[i + 1], -0.15f, zf[i + 1] - 44.0f};
+        const float kay = lake_knoll_height(fa.x, l_tip.x, r_tip.x);
+        const float kby = lake_knoll_height(fb.x, l_tip.x, r_tip.x);
+        Vector3D p1a = {fa.x, kay, fa.z - 6.0f};
+        Vector3D p1b = {fb.x, kby, fb.z - 6.0f};
+        Vector3D p2a = {fa.x, kay, fa.z - 22.0f};
+        Vector3D p2b = {fb.x, kby, fb.z - 22.0f};
+        Vector3D p3a = {fa.x, -0.15f, fa.z - 44.0f};
+        Vector3D p3b = {fb.x, -0.15f, fb.z - 44.0f};
         mb_quad_swatch(mb, p1a, fa, fb, p1b, SWATCH_SHORE_GRASS);
         mb_quad_swatch(mb, p2a, p1a, p1b, p2b, SWATCH_SHORE_GRASS);
         mb_quad_swatch(mb, p3a, p2a, p2b, p3b, SWATCH_SHORE_GRASS);
     }
 
     // Wrap the left and right rounded cove tips with gentle sloped grassy banks down beneath y=0.
-    Vector3D l_tip = {xs[0], yn[0], zn[0]};
-    Vector3D l_out = {xs[0] - 16.0f, -0.15f, zn[0]};
-    Vector3D l_near = {xs[0], -0.15f, zn[0] + 15.0f};
-    Vector3D l_far = {xs[0], ky[0], zf[0] - 6.0f};
+    Vector3D l_out = {l_tip.x - 16.0f, -0.15f, l_tip.z};
+    Vector3D l_near = {l_tip.x, -0.15f, l_tip.z + 15.0f};
+    Vector3D l_far = {l_tip.x, -0.15f, l_tip.z - 6.0f};
     mb_tri(mb, l_tip, l_out, l_near, su1, sv1, su0, sv0, su1, sv0);
     mb_tri(mb, l_tip, l_far, l_out, su1, sv0, su1, sv1, su0, sv0);
 
-    Vector3D r_tip = {xs[LAKE_SEGS], yn[LAKE_SEGS], zn[LAKE_SEGS]};
-    Vector3D r_out = {xs[LAKE_SEGS] + 16.0f, -0.15f, zn[LAKE_SEGS]};
-    Vector3D r_near = {xs[LAKE_SEGS], -0.15f, zn[LAKE_SEGS] + 15.0f};
-    Vector3D r_far = {xs[LAKE_SEGS], ky[LAKE_SEGS], zf[LAKE_SEGS] - 6.0f};
+    Vector3D r_out = {r_tip.x + 16.0f, -0.15f, r_tip.z};
+    Vector3D r_near = {r_tip.x, -0.15f, r_tip.z + 15.0f};
+    Vector3D r_far = {r_tip.x, -0.15f, r_tip.z - 6.0f};
     mb_tri(mb, r_tip, r_near, r_out, su0, sv1, su0, sv0, su1, sv0);
     mb_tri(mb, r_tip, r_out, r_far, su0, sv0, su1, sv0, su0, sv1);
 }
@@ -1306,7 +1285,9 @@ int stadium_build_landscape_mesh(MeshObject* out)
     mb_init(&mb);
 
     // 1. Naturally curved Finnish lake, sloping grassy shoreline banks, and far church knoll
-    add_organic_lake_and_knoll(&mb);
+    ArenaLake lake;
+    field_init_lake(&lake);
+    add_organic_lake_and_knoll(&mb, &lake);
 
     // 2. Full 360-degree rolling Nordic forested horizon hills
     add_horizon_ring(&mb);
@@ -1319,7 +1300,7 @@ int stadium_build_landscape_mesh(MeshObject* out)
 
     // 5. Dry-land Finnish pine & silver birch forest (every tree guaranteed clear of lake & ballpark)
     StadiumTree trees[STADIUM_MAX_TREES];
-    int tree_count = stadium_layout_generate_trees(trees, STADIUM_MAX_TREES);
+    int tree_count = stadium_layout_generate_trees(&lake, trees, STADIUM_MAX_TREES);
     for (int i = 0; i < tree_count; i++) {
         if (trees[i].is_birch) {
             add_birch_tree(&mb, trees[i].x, trees[i].y, trees[i].z, trees[i].scale, trees[i].twist);

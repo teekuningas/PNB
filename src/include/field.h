@@ -38,15 +38,11 @@
 #define ARENA_BENCH_X (18.0f)
 #define ARENA_BENCH_Z (16.0f)
 
-#define ARENA_LAKE_MIN_X (6.0f)
-#define ARENA_LAKE_MAX_X (148.0f)
-#define ARENA_LAKE_MIN_Z (-196.0f)
-#define ARENA_LAKE_MAX_Z (-142.0f)
-
 #define FENCE_OFFSET 0.5f
 
 #define ARENA_MAX_WALLS 12
 #define ARENA_MAX_OBSTACLES 24
+#define ARENA_LAKE_SEGMENTS 16
 
 // One straight segment of the convex arena perimeter on the ground plane, with unit outward normal
 // (nx, nz) and signed offset d = nx * x0 + nz * z0 so that inside the arena is nx * x + nz * z <= d.
@@ -78,14 +74,17 @@ typedef struct _ArenaBox {
     float sin_yaw;
 } ArenaBox;
 
-// Axis-aligned water footprint outside the arena; an over-the-fence ball touching water level
-// inside this rectangle disappears and publishes TickFacts.ball_splashed_lake.
-typedef struct _ArenaRect {
+// Water mesh bounded by two piecewise-linear shores sampled at the same X positions.
+// A zero step denotes a venue without a lake.
+typedef struct {
     float min_x;
-    float max_x;
-    float min_z;
-    float max_z;
-} ArenaRect;
+    float step_x;
+    float near_y;
+    float far_y;
+    float tip_y;
+    float near_z[ARENA_LAKE_SEGMENTS + 1];
+    float far_z[ARENA_LAKE_SEGMENTS + 1];
+} ArenaLake;
 
 // Pure, GL-free venue boundary description consumed by both the simulation engine and src/stadium/.
 typedef struct _ArenaGeometry {
@@ -93,8 +92,7 @@ typedef struct _ArenaGeometry {
     int wall_count;
     ArenaBox obstacles[ARENA_MAX_OBSTACLES];
     int obstacle_count;
-    ArenaRect lake;
-    int has_lake;
+    ArenaLake lake;
 } ArenaGeometry;
 
 #define HOME_RADIUS 6.0f
