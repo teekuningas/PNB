@@ -84,6 +84,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_contest_third_strike_foul_subsumes_foul_into_pair_end);
     RUN_TEST(test_contest_last_pair_third_strike_foul_upgrades_to_inning_end);
     RUN_TEST(test_contest_pair_end_blocks_post_play_runs);
+    RUN_TEST(test_contest_batter_out_leaves_live_runner);
 
     // Event→Decision promotion contracts
     RUN_TEST(test_bat_outcome_promotion);

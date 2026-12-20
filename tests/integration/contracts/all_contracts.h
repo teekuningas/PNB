@@ -75,6 +75,7 @@ int test_foul_blocks_safety_removal_and_contest_pair_end(void);
 int test_contest_third_strike_foul_subsumes_foul_into_pair_end(void);
 int test_contest_last_pair_third_strike_foul_upgrades_to_inning_end(void);
 int test_contest_pair_end_blocks_post_play_runs(void);
+int test_contest_batter_out_leaves_live_runner(void);
 
 // Event→Decision promotion contracts
 int test_bat_outcome_promotion(void);

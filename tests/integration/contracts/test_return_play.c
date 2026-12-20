@@ -243,23 +243,29 @@ int test_contest_pair_return_walked_and_skipped_reach_identical_world(void)
         kaari_before[i] = m->players[i].body.home_location;
     }
 
-    // Simulate pair 0 ending (runner 3 out, batter 0 out on 3rd strike, ball at home).
+    // The designated runner is already out. The former batter is now put out at second.
     r->referee.batting_players[3].status = PLAYER_STATUS_OUT;
     r->referee.batting_players[3].current_safety_base = BASE_NONE;
     m->players[3].batting.presence.state = PLAYER_STATE_OUT;
     m->players[3].batting.presence.base_id = BASE_NONE;
+    r->referee.batting_players[3].base_at_pitch_start = BASE_THIRD;
+    r->referee.batting_players[0].base_at_pitch_start = BASE_HOME;
+    place_runner_at_base(walked, 0, BASE_FIRST, 0.5f);
+    r->referee.batting_players[0].current_safety_base = BASE_FIRST;
+    m->players[0].body.home_location = kaari_before[0];
     r->referee.homerun_pair_has_pitch = 1;
     r->between_pitch.has_ball_hit_ground = 1;
-    m->ball.holder = m->fielding_posts.baseman[BASE_HOME];
-    m->ball.location = field->pitcher;
-    m->ball.previous_location = field->pitcher;
+    m->ball.holder = m->fielding_posts.baseman[BASE_SECOND];
+    m->ball.location = field->second_base;
+    m->ball.previous_location = field->second_base;
     m->ball.moving = 0;
-    m->players[m->ball.holder].body.location = field->pitcher;
-    m->players[0].body.location = (Vector3D){-12.0f, BALL_HEIGHT_WITH_PLAYER, -14.0f};
+    m->players[m->ball.holder].body.location = field->second_base;
     m->players[3].body.location = (Vector3D){-20.0f, BALL_HEIGHT_WITH_PLAYER, -12.0f};
     simulate_frames(walked, 1);
 
-    ASSERT_EQ(HR_PAIR_STATE_DETECTED, (int)r->referee.next_pair_state, "contest pair end detected");
+    ASSERT_EQ(PLAYER_STATUS_OUT, (int)r->referee.batting_players[0].status, "former batter is out at second");
+    ASSERT_EQ(HR_PAIR_STATE_DETECTED, (int)r->referee.next_pair_state, "pair ends without a throw home");
+    ASSERT_EQ(EVENT_NEXT_PAIR, (int)walked->state->announcement, "next pair is announced on the out");
     ASSERT_EQ(RETURN_CONTEST_PAIR, (int)m->return_play.kind, "contest pair enters RETURN_CONTEST_PAIR");
     ASSERT_EQ(1, r->homerun_contest.pair_index, "pair_index advanced to 1");
 

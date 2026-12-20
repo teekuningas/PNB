@@ -1519,6 +1519,13 @@ static void advance_scoreboard_for_inning_end(RefereeState* refereeState, Scoreb
     }
 }
 
+static int contest_participant_resolved(const RefereePlayerState* player)
+{
+    return player_has_reached_final_resolution(
+        player->has_scored, player->status == PLAYER_STATUS_WOUNDED, player->status == PLAYER_STATUS_OUT, 0
+    );
+}
+
 void update_referee(
     const MatchSession* game, const FieldPositions* fieldPositions, RefereeState* refereeState,
     HalfInningState* halfInningState, BetweenPitchState* betweenPitchState, Scoreboard* scoreboard,
@@ -1644,19 +1651,15 @@ void update_referee(
                     batterAdvancingToThird = 1;
                 }
 
-                // §21: has the third-base runner reached a final resolution (scored, wounded, burnt,
-                // or advance voided because the batter's turn ended without a run-of-honour attempt)?
-                int runnerResolved = 1;
-                if (runnerIndex != -1) {
-                    const RefereePlayerState* runner = &refereeState->batting_players[runnerIndex];
-                    int runnerAdvanceVoided = (!batterHasSafetyAtHome && !batterAdvancingToThird);
-                    runnerResolved = player_has_reached_final_resolution(
-                        runner->has_scored, runner->status == PLAYER_STATUS_WOUNDED,
-                        runner->status == PLAYER_STATUS_OUT, runnerAdvanceVoided
-                    );
-                }
-
-                if (ballHome && runnerResolved && !batterAdvancingToThird) {
+                const int runnerResolved =
+                    runnerIndex != -1 && contest_participant_resolved(&refereeState->batting_players[runnerIndex]);
+                const int batterResolved =
+                    batterIndex != -1 && contest_participant_resolved(&refereeState->batting_players[batterIndex]);
+                // §8/§21: once both outcomes are final, returning the ball is between pairs, not part of this play.
+                // Otherwise keep the home-ball cutoff, including when it voids the runner's advance.
+                const int settlesAtHome = ballHome && !batterAdvancingToThird &&
+                                          (runnerResolved || !batterHasSafetyAtHome || runnerIndex == -1);
+                if ((runnerResolved && batterResolved) || settlesAtHome) {
                     wants_pair_end = 1;
                 }
 

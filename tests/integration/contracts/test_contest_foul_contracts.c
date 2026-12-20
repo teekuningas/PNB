@@ -30,6 +30,33 @@ static ScenarioContext* contest_pair_context(int pair_index, int pair_count, int
     return ctx;
 }
 
+int test_contest_batter_out_leaves_live_runner(void)
+{
+    ScenarioContext* ctx = contest_pair_context(0, 5, 1);
+    GameRulesState* rules = ctx->state->rules;
+    MatchSession* match = ctx->state->match;
+
+    rules->referee.batting_players[1].status = PLAYER_STATUS_OUT;
+    rules->referee.batting_players[1].current_safety_base = BASE_NONE;
+    rules->between_pitch.has_ball_hit_ground = 1;
+    place_runner_at_base(ctx, 0, BASE_THIRD, 0.5f);
+
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(HR_PAIR_STATE_NONE, (int)rules->referee.next_pair_state, "the runner can still score");
+
+    match->players[0].batting.presence.base_id = BASE_HOME_SCORED;
+    match->players[0].batting.presence.state = PLAYER_STATE_ON_BASE;
+    match->events.player_arrived_at_base = 1;
+
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "the runner's run counts");
+    ASSERT_EQ(HR_PAIR_STATE_DETECTED, (int)rules->referee.next_pair_state, "the score settles the pair");
+    ASSERT_EQ(EVENT_RUN_SCORED, (int)ctx->state->announcement, "the run announcement takes precedence");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
 int test_foul_blocks_safety_removal_and_contest_pair_end(void)
 {
     ScenarioContext* ctx = contest_pair_context(0, 5, 0);
