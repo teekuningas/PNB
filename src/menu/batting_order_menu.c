@@ -122,7 +122,7 @@ update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, 
 
 void draw_batting_order_menu(
     const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 )
 {
     begin_2d_render(screen);
@@ -145,20 +145,24 @@ void draw_batting_order_menu(
     const float name_max_width = (col_speed_x - 36.0f) - col_name_x;
 
     draw_text_2d(
-        i18n_get(STR_BATTING_ORDER_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
+        i18n_get(lang, STR_BATTING_ORDER_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
     );
 
     char subtitle[128];
-    format_team_label(teams, state->team, i18n_get_language(), subtitle, sizeof(subtitle));
+    format_team_label(teams, state->team, lang, subtitle, sizeof(subtitle));
     draw_text_2d_fit(
         subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, ui_text_unchecked(subtitle_size), TEXT_ALIGN_CENTER
     );
 
     ui_draw_panel(batting_order_panel_rect());
 
-    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(lang, STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(
+        i18n_get(lang, STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
+    );
+    draw_text_2d(
+        i18n_get(lang, STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
+    );
 
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         UiRect row = batting_order_row_rect(i);
@@ -175,7 +179,7 @@ void draw_batting_order_menu(
         if (i < PLAYERS_IN_TEAM) {
             snprintf(num_str, sizeof(num_str), "%d.", i + 1);
         } else {
-            snprintf(num_str, sizeof(num_str), "%s", i18n_get(STR_JOKER_SHORT));
+            snprintf(num_str, sizeof(num_str), "%s", i18n_get(lang, STR_JOKER_SHORT));
         }
 
         int player_index = state->batting_order[i];
@@ -209,7 +213,7 @@ void draw_batting_order_menu(
         ui_draw_rating_bar(col_power_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)pwr, 5.0f, 1);
 
         if (is_marked) {
-            const char* badge = i18n_get(STR_UI_SWAPPING);
+            const char* badge = i18n_get(lang, STR_UI_SWAPPING);
             unsigned int blen = (unsigned int)strlen(badge);
             float bf = font_atlas_fit_size(get_font_atlas(), badge, blen, 180.0f, 24.0f, 16.0f);
             print_text_2d_rgba(
@@ -219,12 +223,12 @@ void draw_batting_order_menu(
     }
 
     ui_draw_button(
-        batting_order_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
+        batting_order_continue_rect(), i18n_get(lang, STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
         state->focus == BATTING_ORDER_FOCUS_CONTINUE, 1, pointer
     );
 
     draw_text_2d_fit(
-        i18n_get(STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
+        i18n_get(lang, STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
         ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
     );
 }

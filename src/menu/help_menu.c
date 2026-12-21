@@ -47,21 +47,21 @@ static UiRect help_next_rect(void)
     return (UiRect){1504.0f, 906.0f, 320.0f, 82.0f};
 }
 
-static const char* help_page_content(int page)
+static const char* help_page_content(int page, Language lang)
 {
     switch (page) {
     case 0:
-        return i18n_get(STR_HELP_CONTROLS_BODY);
+        return i18n_get(lang, STR_HELP_CONTROLS_BODY);
     case 1:
-        return i18n_get(STR_HELP_BATTING_BODY);
+        return i18n_get(lang, STR_HELP_BATTING_BODY);
     case 2:
-        return i18n_get(STR_HELP_RUNNING_BODY);
+        return i18n_get(lang, STR_HELP_RUNNING_BODY);
     case 3:
-        return i18n_get(STR_HELP_PITCHING_BODY);
+        return i18n_get(lang, STR_HELP_PITCHING_BODY);
     case 4:
-        return i18n_get(STR_HELP_FIELDING_BODY);
+        return i18n_get(lang, STR_HELP_FIELDING_BODY);
     case 5:
-        return i18n_get(STR_HELP_ABOUT_BODY);
+        return i18n_get(lang, STR_HELP_ABOUT_BODY);
     default:
         return "";
     }
@@ -72,11 +72,11 @@ static float help_body_width(UiRect vp)
     return vp.w - HELP_SCROLLBAR_WIDTH - 14.0f;
 }
 
-static float help_body_content_height(int page, UiRect vp)
+static float help_body_content_height(int page, UiRect vp, Language lang)
 {
     TextLine lines[HELP_MAX_WRAP_LINES];
     int count = text_layout_wrap(
-        get_font_atlas(), help_page_content(page), help_body_width(vp), HELP_BODY_SIZE, lines, HELP_MAX_WRAP_LINES
+        get_font_atlas(), help_page_content(page, lang), help_body_width(vp), HELP_BODY_SIZE, lines, HELP_MAX_WRAP_LINES
     );
     return (float)count * HELP_LINE_SPACING;
 }
@@ -100,7 +100,7 @@ help_focus_items(const HelpMenuState* state, UiRect vp, float content_h, UiFocus
     items[HELP_FOCUS_NEXT] = (UiFocusItem){help_next_rect(), 1};
 }
 
-static void help_show_page(HelpMenuState* state, int page)
+static void help_show_page(HelpMenuState* state, int page, Language lang)
 {
     if (page < 0 || page >= HELP_PAGE_COUNT || page == state->page) return;
     state->page = page;
@@ -108,7 +108,7 @@ static void help_show_page(HelpMenuState* state, int page)
     if (state->focus == HELP_FOCUS_PREV && page == 0) state->focus = HELP_FOCUS_NEXT;
     if (state->focus == HELP_FOCUS_BODY) {
         const UiRect vp = help_body_viewport();
-        if (help_body_content_height(page, vp) <= vp.h) state->focus = HELP_FOCUS_TABS;
+        if (help_body_content_height(page, vp, lang) <= vp.h) state->focus = HELP_FOCUS_TABS;
     }
 }
 
@@ -120,21 +120,22 @@ void init_help_menu(HelpMenuState* state)
 }
 
 // Next on the last page is "Main menu": reading is done.
-static ScreenResult help_activate(HelpMenuState* state, int item)
+static ScreenResult help_activate(HelpMenuState* state, int item, Language lang)
 {
     if (item == HELP_FOCUS_PREV) {
-        help_show_page(state, state->page - 1);
+        help_show_page(state, state->page - 1, lang);
     } else if (item == HELP_FOCUS_NEXT) {
         if (state->page + 1 >= HELP_PAGE_COUNT) return SCREEN_DONE;
-        help_show_page(state, state->page + 1);
+        help_show_page(state, state->page + 1, lang);
     }
     return SCREEN_STAY;
 }
 
-ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer)
+ScreenResult
+update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer, Language lang)
 {
     const UiRect vp = help_body_viewport();
-    const float content_h = help_body_content_height(state->page, vp);
+    const float content_h = help_body_content_height(state->page, vp, lang);
     ui_scroll_pane_update(&state->scroll, vp, content_h, HELP_SCROLLBAR_WIDTH, pointer);
 
     UiFocusItem items[HELP_FOCUS_COUNT];
@@ -147,22 +148,22 @@ ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, 
     const UiTabStripSpec tabs = help_tab_spec();
     const int clicked_tab = ui_tab_strip_update(&tabs, pointer);
     if (clicked_tab >= 0) {
-        help_show_page(state, clicked_tab);
+        help_show_page(state, clicked_tab, lang);
         state->focus = HELP_FOCUS_TABS;
         return SCREEN_STAY;
     }
 
     const int chosen = ui_focus_chosen(items, HELP_FOCUS_COUNT, pointer, &nav, &state->focus);
-    if (chosen >= 0) return help_activate(state, chosen);
+    if (chosen >= 0) return help_activate(state, chosen, lang);
 
     const UiDir dir = ui_nav_dir(&nav);
     int page = state->page;
     if (nav.prev_tab || nav.next_tab) {
         // The tab keys turn the page from anywhere on the screen.
         ui_tabs_step(&page, HELP_PAGE_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
-        help_show_page(state, page);
+        help_show_page(state, page, lang);
     } else if (state->focus == HELP_FOCUS_TABS && ui_tabs_step(&page, HELP_PAGE_COUNT, dir)) {
-        help_show_page(state, page);
+        help_show_page(state, page, lang);
     } else if (state->focus == HELP_FOCUS_BODY &&
                ui_scroll_pane_step(&state->scroll, vp.h, content_h, dir, HELP_LINE_SPACING * 3.0f)) {
         // The page scrolled; focus leaves it only at its edge.
@@ -173,15 +174,17 @@ ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, 
 }
 
 void draw_help_menu(
-    const HelpMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
+    const HelpMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, Language lang,
+    ResourceManager* rm
 )
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const char* tab_labels[HELP_PAGE_COUNT] = {
-        i18n_get(STR_HELP_CONTROLS_TITLE), i18n_get(STR_HELP_BATTING_TITLE),  i18n_get(STR_HELP_RUNNING_TITLE),
-        i18n_get(STR_HELP_PITCHING_TITLE), i18n_get(STR_HELP_FIELDING_TITLE), i18n_get(STR_HELP_ABOUT_TITLE),
+        i18n_get(lang, STR_HELP_CONTROLS_TITLE), i18n_get(lang, STR_HELP_BATTING_TITLE),
+        i18n_get(lang, STR_HELP_RUNNING_TITLE),  i18n_get(lang, STR_HELP_PITCHING_TITLE),
+        i18n_get(lang, STR_HELP_FIELDING_TITLE), i18n_get(lang, STR_HELP_ABOUT_TITLE),
     };
     UiTabStripSpec tabs = help_tab_spec();
     const int tab_focused = (state->focus == HELP_FOCUS_TABS);
@@ -195,12 +198,12 @@ void draw_help_menu(
     draw_text_2d(page_title, vp.x, card.y + 20.0f, ui_text_unchecked(54.0f), TEXT_ALIGN_LEFT);
     render_draw_rect_2d(vp.x, card.y + 84.0f, vp.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
-    float content_h = help_body_content_height(state->page, vp);
+    float content_h = help_body_content_height(state->page, vp, lang);
 
     render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     float current_y = vp.y - state->scroll.scroll_y;
     draw_text_block_2d(
-        help_page_content(state->page), vp.x, current_y, help_body_width(vp), ui_text_unchecked(HELP_BODY_SIZE),
+        help_page_content(state->page, lang), vp.x, current_y, help_body_width(vp), ui_text_unchecked(HELP_BODY_SIZE),
         HELP_LINE_SPACING
     );
     render_clear_scissor_2d();
@@ -209,16 +212,17 @@ void draw_help_menu(
     if (state->focus == HELP_FOCUS_BODY) ui_draw_focus_ring(vp);
 
     ui_draw_button(
-        help_prev_rect(), i18n_get(STR_UI_PREV), ui_text_unchecked(42.0f), UI_BTN_SUBTLE,
+        help_prev_rect(), i18n_get(lang, STR_UI_PREV), ui_text_unchecked(42.0f), UI_BTN_SUBTLE,
         state->focus == HELP_FOCUS_PREV, state->page > 0, pointer
     );
-    const char* next_label = (state->page + 1 < HELP_PAGE_COUNT) ? i18n_get(STR_UI_NEXT) : i18n_get(STR_MAIN_MENU);
+    const char* next_label =
+        (state->page + 1 < HELP_PAGE_COUNT) ? i18n_get(lang, STR_UI_NEXT) : i18n_get(lang, STR_MAIN_MENU);
     ui_draw_button(
         help_next_rect(), next_label, ui_text_unchecked(42.0f), UI_BTN_PRIMARY, state->focus == HELP_FOCUS_NEXT, 1,
         pointer
     );
 
     char page_num[32];
-    snprintf(page_num, sizeof(page_num), i18n_get(STR_HELP_PAGE_NUM_FMT), state->page + 1, HELP_PAGE_COUNT);
+    snprintf(page_num, sizeof(page_num), i18n_get(lang, STR_HELP_PAGE_NUM_FMT), state->page + 1, HELP_PAGE_COUNT);
     draw_text_2d(page_num, VIRTUAL_WIDTH * 0.5f, 925.0f, ui_text_unchecked(38.0f), TEXT_ALIGN_CENTER);
 }

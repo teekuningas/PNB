@@ -17,9 +17,10 @@ typedef struct {
     int keyboard_present;
     unsigned char keys_down[PHYS_KEY_COUNT];
 
-    // The touch deck: whether it is there, its logical keys, and the holds it gave up without a release (a finger
-    // slid off, the page lost focus).
+    // The touch deck: whether it is there, whether the host's touch layout is active on this surface, its logical
+    // keys, and the holds it gave up without a release (a finger slid off, the page lost focus).
     int touch_present;
+    int touch_overlay_active;
     unsigned char touch_down[KEY_COUNT];
     unsigned char touch_cancelled[KEY_COUNT];
 

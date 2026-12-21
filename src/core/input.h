@@ -16,8 +16,8 @@ void input_sample_keyboard(
 // Derive per-frame `down`, `pressed`, and `released` edges from a combined logical pad snapshot.
 void update_input_logical(KeyStates* keyStates, const unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT]);
 
-// Convenience helper for keyboard-only hosts: samples active KeyBindings and updates edges.
-void update_input(KeyStates* keyStates, const unsigned char phys_down[PHYS_KEY_COUNT]);
+// Convenience helper for keyboard-only hosts: samples `bindings` and updates edges.
+void update_input(KeyStates* keyStates, const unsigned char phys_down[PHYS_KEY_COUNT], const KeyBindings* bindings);
 void reset_input_state(KeyStates* keyStates);
 void clear_released_keys(KeyStates* keyStates);
 

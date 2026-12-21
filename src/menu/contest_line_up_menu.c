@@ -182,7 +182,7 @@ update_contest_line_up_menu(ContestLineUpState* state, const KeyStates* keyState
 
 void draw_contest_line_up_menu(
     const ContestLineUpState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 )
 {
     begin_2d_render(screen);
@@ -206,10 +206,10 @@ void draw_contest_line_up_menu(
     const float name_max_width = (col_speed_x - 32.0f) - col_name_x;
 
     draw_text_2d(
-        i18n_get(STR_HOMERUN_CONTEST_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
+        i18n_get(lang, STR_HOMERUN_CONTEST_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
     );
     char team_label[96];
-    format_team_label(teams, state->team, i18n_get_language(), team_label, sizeof(team_label));
+    format_team_label(teams, state->team, lang, team_label, sizeof(team_label));
     draw_text_2d_fit(
         team_label, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, ui_text_unchecked(subtitle_size), TEXT_ALIGN_CENTER
     );
@@ -217,10 +217,16 @@ void draw_contest_line_up_menu(
 
     ui_draw_panel(contest_panel_rect());
 
-    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_ROLE), col_choice_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(lang, STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(
+        i18n_get(lang, STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
+    );
+    draw_text_2d(
+        i18n_get(lang, STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
+    );
+    draw_text_2d(
+        i18n_get(lang, STR_COL_ROLE), col_choice_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
+    );
 
     int total_players = PLAYERS_IN_TEAM + JOKER_COUNT;
     for (int i = 0; i < total_players; i++) {
@@ -248,7 +254,7 @@ void draw_contest_line_up_menu(
         if (i < PLAYERS_IN_TEAM) {
             snprintf(num_str, sizeof(num_str), "%d.", i + 1);
         } else {
-            snprintf(num_str, sizeof(num_str), "%s", i18n_get(STR_JOKER_SHORT));
+            snprintf(num_str, sizeof(num_str), "%s", i18n_get(lang, STR_JOKER_SHORT));
         }
         print_text_2d_rgba(
             num_str, (unsigned int)strlen(num_str), col_number_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
@@ -281,7 +287,8 @@ void draw_contest_line_up_menu(
 
         if (assigned_role >= 0) {
             char role_str[48];
-            const char* role_type = (assigned_role == 0) ? i18n_get(STR_ROLE_BATTER) : i18n_get(STR_ROLE_RUNNER);
+            const char* role_type =
+                (assigned_role == 0) ? i18n_get(lang, STR_ROLE_BATTER) : i18n_get(lang, STR_ROLE_RUNNER);
             snprintf(role_str, sizeof(role_str), "%d. %s", assigned_idx + 1, role_type);
             print_text_2d_rgba(
                 role_str, (unsigned int)strlen(role_str), col_choice_x, row_text_y, ui_text_unchecked(text_size), tr,
@@ -292,12 +299,12 @@ void draw_contest_line_up_menu(
 
     const int can_continue = (free_slot_count(state, state->pairs) == 0);
     ui_draw_button(
-        contest_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
+        contest_continue_rect(), i18n_get(lang, STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
         state->focus == CONTEST_LINE_UP_FOCUS_CONTINUE, can_continue, pointer
     );
 
     draw_text_2d_fit(
-        i18n_get(STR_CONTEST_LINE_UP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
+        i18n_get(lang, STR_CONTEST_LINE_UP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
         ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
     );
 }

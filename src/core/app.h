@@ -12,7 +12,10 @@
 #include "fixtures.h"
 #include "game_screen.h"
 #include "host_input.h"
+#include "i18n.h"
+#include "input_profile.h"
 #include "input_router.h"
+#include "key_config.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "player_view.h"
@@ -34,6 +37,8 @@ typedef struct {
     int sound_enabled;
     int debug_state_enabled;
     const char* debug_state_path;
+    int has_language;
+    Language language;
     FixtureRequest fixture;
 } AppConfig;
 
@@ -54,6 +59,9 @@ typedef struct {
     KeyStates key_states;
     PointerState pointer_state;
     InputRouter input_router;
+    KeyBindings key_bindings;
+    InputProfile input_profile;
+    Language language;
     RawInputState raw_input;
     FieldPositions field_positions;
     ScreenGeometry screen; // derived from the host's surface whenever it changes
@@ -92,6 +100,19 @@ typedef enum {
     APP_UI_CTX_RETURN = 12,
 } AppUiContext;
 
+// Read-only view the app projects for its host (window title, touch deck, keyboard shortcut filtering).
+// Hosts read this instead of reaching inside AppContext.
+typedef struct {
+    AppUiContext ui_context;
+    AppUiContext touch_ui_context;
+    Language language;
+    int touch_seated;
+    int keep_touch_layout;
+    int capturing_raw_input;
+    int gamepad_active;
+    const char* screen_title;
+} AppHostView;
+
 void app_parse_args(int argc, char* argv[], AppConfig* config);
 int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surface);
 void app_draw_loading(AppContext* app);
@@ -102,9 +123,9 @@ void app_on_resize(AppContext* app, ScreenSurface surface);
 void app_on_focus_lost(AppContext* app);
 AppUiContext app_get_ui_context(const AppContext* app);
 int app_pad_prefers_cardinal(const AppContext* app, int pad_index);
-int app_is_capturing_raw_input(const AppContext* app);
-// The screen shown, as tools name it ("PNB: front", "PNB: match"); the window title under PNB_VISUAL_TRACE.
-const char* app_screen_title(const AppContext* app);
+AppHostView app_host_view(const AppContext* app);
+int app_is_bound_game_key(const AppContext* app, PhysicalKey key);
+void app_frame_to_point(const AppContext* app, float x, float y, float* out_norm_x, float* out_norm_y);
 
 // Advance simulation at fixed 50 Hz (clamping frame-time spikes) and render once.
 // Sets *out_rendered = 1 if a frame was drawn. Returns 1 to continue running, 0 to quit.

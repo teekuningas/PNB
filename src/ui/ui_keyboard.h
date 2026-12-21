@@ -6,6 +6,7 @@
 // whichever device types into it. Pure and GL-free; ui_draw draws it.
 
 #include <stddef.h>
+#include "i18n.h"
 #include "raw_input.h"
 #include "ui_layout.h"
 
@@ -26,7 +27,7 @@ UiRect ui_keyboard_text_rect(void);
 UiRect ui_keyboard_key_rect(int key);
 
 // What a key shows: its letter in the case it would type now, or a special key's mark.
-const char* ui_keyboard_key_label(const UiKeyboard* kb, int key);
+const char* ui_keyboard_key_label(const UiKeyboard* kb, int key, Language lang);
 int ui_keyboard_key_is_ok(int key);
 
 void ui_keyboard_focus_items(UiFocusItem items[UI_KEYBOARD_KEY_COUNT]);

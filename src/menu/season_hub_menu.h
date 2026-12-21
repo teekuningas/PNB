@@ -3,6 +3,7 @@
 
 // The season under way: standings, schedule, playoffs and stats on tabs, Save, and the day's match.
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -23,9 +24,10 @@ SeasonHubItem season_hub_chosen(const SeasonHubState* state);
 // After a simulated day: the schedule shows the new round, or the playoffs once they begin.
 void season_hub_show_day(SeasonHubState* state, const Season* season);
 // Quarterfinals, Semifinals, or Final (with Bronze when that series exists).
-const char* season_playoff_step_name(int step, int has_bronze);
+const char* season_playoff_step_name(int step, int has_bronze, Language lang);
 void draw_season_hub(
-    const SeasonHubState* state, const Season* season, const PointerState* pointer, const ScreenGeometry* screen
+    const SeasonHubState* state, const Season* season, const PointerState* pointer, const ScreenGeometry* screen,
+    Language lang
 );
 
 #endif /* SEASON_HUB_MENU_H */

@@ -433,7 +433,7 @@ static void draw_hutunkeitto_toss_3d(
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
     TeamControlMode team2_control, int is_season_fixture, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
+    const PointerState* pointer, const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     CrowdMood mood = state->crowd;
@@ -444,7 +444,7 @@ void draw_hutunkeitto_menu(
         .target = view.target,
         .sky_time = backdrop_seconds,
         .scoreboard = stadium_scoreboard_for_matchup(
-            teams->team_data, teams->num_teams, teams->team_ids[0], teams->team_ids[1], 0, 0, i18n_get_language()
+            teams->team_data, teams->num_teams, teams->team_ids[0], teams->team_ids[1], 0, 0, lang
         ),
         .mood = mood,
     };
@@ -469,7 +469,6 @@ void draw_hutunkeitto_menu(
     const float team1_x = VIRTUAL_WIDTH * 0.25f;
     const float team2_x = VIRTUAL_WIDTH * 0.75f;
     const float team_size = 38.0f;
-    const Language lang = i18n_get_language();
     const int human1 = !team_is_ai(team1_control);
     const int human2 = !team_is_ai(team2_control);
 
@@ -502,8 +501,8 @@ void draw_hutunkeitto_menu(
                 hutunkeitto_grip_minus_rect(0), "-", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
             );
             ui_draw_button(
-                hutunkeitto_grip_ready_rect(0), i18n_get(STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 0, 1,
-                active_ptr
+                hutunkeitto_grip_ready_rect(0), i18n_get(lang, STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY,
+                0, 1, active_ptr
             );
             ui_draw_button(
                 hutunkeitto_grip_plus_rect(0), "+", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
@@ -517,8 +516,8 @@ void draw_hutunkeitto_menu(
                 hutunkeitto_grip_minus_rect(1), "-", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
             );
             ui_draw_button(
-                hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 0, 1,
-                active_ptr
+                hutunkeitto_grip_ready_rect(1), i18n_get(lang, STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY,
+                0, 1, active_ptr
             );
             ui_draw_button(
                 hutunkeitto_grip_plus_rect(1), "+", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
@@ -532,14 +531,14 @@ void draw_hutunkeitto_menu(
             ui_draw_translucent_panel((UiRect){center_x - 560.0f, title_y - 18.0f, 1120.0f, 92.0f});
         }
         draw_text_2d_fit(
-            i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f,
+            i18n_get(lang, STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f,
             ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
         );
         if (!state->toss_held) {
             // Before a super inning nobody grips the bat: say whose choice it is and why (§11).
             char chooser_line[160];
             snprintf(
-                chooser_line, sizeof(chooser_line), i18n_get(STR_HUTUNKEITTO_WINNER_CHOOSES_FMT),
+                chooser_line, sizeof(chooser_line), i18n_get(lang, STR_HUTUNKEITTO_WINNER_CHOOSES_FMT),
                 state->chooser == 0 ? team1_label : team2_label
             );
             if (has_stadium) {
@@ -574,12 +573,12 @@ void draw_hutunkeitto_menu(
         const UiRect card = {((float)VIRTUAL_WIDTH - 760.0f) * 0.5f, 180.0f, 760.0f, 354.0f};
         ui_draw_translucent_panel(card);
         draw_text_2d_fit(
-            i18n_get(STR_PAUSE_TITLE), center_x, card.y + 40.0f, card.w - 80.0f, ui_text_unchecked(66.0f),
+            i18n_get(lang, STR_PAUSE_TITLE), center_x, card.y + 40.0f, card.w - 80.0f, ui_text_unchecked(66.0f),
             TEXT_ALIGN_CENTER
         );
 
-        const char* exit_label = is_season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
-        const char* labels[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
+        const char* exit_label = is_season_fixture ? i18n_get(lang, STR_SEASON_TITLE) : i18n_get(lang, STR_MAIN_MENU);
+        const char* labels[2] = {i18n_get(lang, STR_PAUSE_RESUME), exit_label};
         const int pf = (state->pause_focus == 1) ? 1 : 0;
         for (int i = 0; i < 2; i++) {
             ui_draw_button(

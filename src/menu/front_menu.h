@@ -1,6 +1,7 @@
 #ifndef FRONT_MENU_H
 #define FRONT_MENU_H
 
+#include "i18n.h"
 #include "menu_types.h"
 #include "key_states.h"
 #include "pointer_state.h"
@@ -24,16 +25,17 @@ typedef enum {
 void init_front_menu_state(FrontMenuState* state);
 // SCREEN_DONE when an item is chosen that opens something; front_menu_chosen says which. `ui` places the items, as
 // draw_front_menu does with the same frame.
-ScreenResult
-update_front_menu(FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui);
+ScreenResult update_front_menu(
+    FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui, Language* lang
+);
 FrontItem front_menu_chosen(const FrontMenuState* state);
 // Where an item is on this frame: the place update_front_menu presses and draw_front_menu draws.
-UiRect front_menu_item_rect(const UiFrame* ui, FrontItem item);
+UiRect front_menu_item_rect(const UiFrame* ui, Language lang, FrontItem item);
 
 // Orthographic front menu rendering (background, figures, interactive buttons, text)
 void draw_front_menu(
     const FrontMenuState* state, const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 );
 
 #endif /* FRONT_MENU_H */

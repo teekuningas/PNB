@@ -31,7 +31,7 @@ void game_over_format_headline(
     const MatchTeams teams = {teamData, num_teams, {conclusion->team_ids[0], conclusion->team_ids[1]}};
     char label[96];
     format_team_label(&teams, winner_slot, lang, label, sizeof(label));
-    snprintf(out, out_size, i18n_get_for(lang, STR_GAME_OVER_TEAM_WINS_FMT), label);
+    snprintf(out, out_size, i18n_get(lang, STR_GAME_OVER_TEAM_WINS_FMT), label);
 }
 
 // One control, Continue: the router knows where the match was played from. Back reaches the router too, which
@@ -47,7 +47,7 @@ ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerStat
 
 void draw_game_over_menu(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const ScreenGeometry* screen
+    const ScreenGeometry* screen, Language lang
 )
 {
     int phase_runs[4][2];
@@ -67,23 +67,22 @@ void draw_game_over_menu(
     // A low card along the top, as over the champions' ceremony, so the winners' ring stays in view beneath it.
     ui_draw_translucent_panel((UiRect){260.0f, 30.0f, 1400.0f, 268.0f});
 
-    game_over_format_headline(conclusion, teamData, num_teams, i18n_get_language(), buffer, sizeof(buffer));
+    game_over_format_headline(conclusion, teamData, num_teams, lang, buffer, sizeof(buffer));
     draw_text_2d_fit(buffer, center_x, 50.0f, max_line_w, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER);
 
-    const Language lang = i18n_get_language();
     const MatchTeams teams = {teamData, num_teams, {conclusion->team_ids[0], conclusion->team_ids[1]}};
     char label0[96];
     char label1[96];
     format_team_label(&teams, 0, lang, label0, sizeof(label0));
     format_team_label(&teams, 1, lang, label1, sizeof(label1));
-    snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), label0, label1);
+    snprintf(buffer, sizeof(buffer), i18n_get(lang, STR_GAME_OVER_MATCHUP_FMT), label0, label1);
     draw_text_2d_fit(buffer, center_x, 140.0f, max_line_w, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER);
 
     render_draw_rect_2d(420.0f, 204.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
-    draw_phase_score_row(phase_runs, first, last, 226.0f, ui_text_unchecked(36.0f));
+    draw_phase_score_row(phase_runs, first, last, 226.0f, ui_text_unchecked(36.0f), lang);
 
     ui_draw_button(
-        game_over_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1, pointer
+        game_over_continue_rect(), i18n_get(lang, STR_CONTINUE), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1, pointer
     );
 }

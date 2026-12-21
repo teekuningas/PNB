@@ -18,58 +18,59 @@
 int test_input_rapid_release_repress_clears_released(void)
 {
     KeyStates keys;
+    KeyBindings bindings;
     unsigned char phys_down[PHYS_KEY_COUNT] = {0};
 
-    key_config_load_active(NULL);
+    key_config_set_defaults(&bindings);
     ASSERT_EQ(0, init_input(&keys), "init_input succeeds");
 
     // Tick 1: press Pad 0 action (default Enter)
     phys_down[PHYS_KEY_ENTER] = 1;
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(1, keys.down[0][KEY_2], "down=1 on press");
     ASSERT_EQ(1, keys.pressed[0][KEY_2], "pressed=1 on press");
     ASSERT_EQ(0, keys.released[0][KEY_2], "released=0 on press");
 
     // Tick 2: hold
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(1, keys.down[0][KEY_2], "down=1 while held");
     ASSERT_EQ(0, keys.pressed[0][KEY_2], "pressed=0 while held");
     ASSERT_EQ(0, keys.released[0][KEY_2], "released=0 while held");
 
     // Tick 3: release
     phys_down[PHYS_KEY_ENTER] = 0;
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(0, keys.down[0][KEY_2], "down=0 on release");
     ASSERT_EQ(0, keys.pressed[0][KEY_2], "pressed=0 on release");
     ASSERT_EQ(1, keys.released[0][KEY_2], "released=1 on release");
 
     // Tick 4: immediate re-press on the very next tick (double-tap) MUST clear released!
     phys_down[PHYS_KEY_ENTER] = 1;
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(1, keys.down[0][KEY_2], "down=1 on immediate re-press");
     ASSERT_EQ(1, keys.pressed[0][KEY_2], "pressed=1 on immediate re-press");
     ASSERT_EQ(0, keys.released[0][KEY_2], "released=0 on immediate re-press");
 
     // Tick 5: continued hold keeps released=0
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(1, keys.down[0][KEY_2], "down=1 on hold after re-press");
     ASSERT_EQ(0, keys.pressed[0][KEY_2], "pressed=0 on hold after re-press");
     ASSERT_EQ(0, keys.released[0][KEY_2], "released=0 on hold after re-press");
 
     // Tick 6: release, then clear_released_keys drops edge without clearing down
     phys_down[PHYS_KEY_ENTER] = 0;
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(1, keys.released[0][KEY_2], "released=1 on second release");
     clear_released_keys(&keys);
     ASSERT_EQ(0, keys.released[0][KEY_2], "clear_released_keys clears released");
 
     // Tick 7: staying released keeps released=0
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     ASSERT_EQ(0, keys.released[0][KEY_2], "released stays 0 on idle tick");
 
     // Focus-loss reset clears held state cleanly
     phys_down[PHYS_KEY_ENTER] = 1;
-    update_input(&keys, phys_down);
+    update_input(&keys, phys_down, &bindings);
     reset_input_state(&keys);
     ASSERT_EQ(0, keys.down[0][KEY_2], "reset_input_state clears down");
     ASSERT_EQ(0, keys.pressed[0][KEY_2], "reset_input_state clears pressed");
@@ -223,14 +224,10 @@ int test_input_profile_pads_and_localized_labels(void)
     ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[0], "pad 0 switched to gamepad");
     ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[1], "pad 1 stays keyboard");
 
-    // Active global roundtrip + restore defaults
-    InputProfile saved = *input_profile_get_active();
-    input_profile_configure(&profile, 1, INPUT_DEVICE_TOUCH);
-    input_profile_set_active(&profile);
-    ASSERT_EQ(1, input_profile_get_active()->available_human_pads, "active profile stores 1 pad");
-    ASSERT_EQ(INPUT_DEVICE_TOUCH, (int)input_profile_get_active()->pad_device[0], "active profile stores touch");
-    input_profile_set_active(&saved);
-    ASSERT_EQ(HUMAN_PAD_COUNT, input_profile_get_active()->available_human_pads, "active profile restored");
+    // key_config_is_bound reflects bindings purely
+    ASSERT_EQ(1, key_config_is_bound(&bindings, PHYS_KEY_ENTER), "Enter is bound by default");
+    ASSERT_EQ(1, key_config_is_bound(&bindings, PHYS_KEY_ESCAPE), "Escape is bound as pause by default");
+    ASSERT_EQ(0, key_config_is_bound(&bindings, PHYS_KEY_F12), "F12 is unbound by default");
 
     return TEST_PASSED;
 }

@@ -3,6 +3,7 @@
 
 #include "field.h"
 #include "i18n.h"
+#include "input_profile.h"
 #include "pointer_state.h"
 #include "render.h"
 #include "tick_outputs.h"
@@ -73,6 +74,8 @@ typedef struct _SceneView {
     const TeamData* teams;
     int num_teams;
     const ClientInputState* input;
+    const InputProfile* input_profile;
+    Language language;
     int paused;
     int season_fixture; // 1 when the match is a Season fixture: the pause card's way out leads to the Season
     const GameConclusion* ended; // how the match ended, once it has; NULL while it is played
@@ -105,7 +108,7 @@ int init_game_screen(
 // `screen` places the HUD's offers for `pointer`; both may be NULL when nothing points.
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, MatchSceneState* view, const BodyData* bodies, MenuInfo* menuInfo,
-    const ScreenGeometry* screen, PointerState* pointer
+    const ScreenGeometry* screen, PointerState* pointer, const InputProfile* input_profile
 );
 void draw_game_screen(
     const SceneView* scene, const HudState* hud, const MatchSceneState* view, Stadium* stadium, double alpha,

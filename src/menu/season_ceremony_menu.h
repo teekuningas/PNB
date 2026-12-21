@@ -5,6 +5,7 @@
 // trophy on home plate, their part of the ground on its feet, the credits rolling when they are the user's club.
 // It reads only the Season, so the Hub's main action opens it again for as long as the season stays finished.
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -21,7 +22,7 @@ ScreenResult update_season_ceremony(
 // Drawn at `alpha`, the fraction of a tick since the last one, so the reel and the credits move at frame rate.
 void draw_season_ceremony(
     const SeasonCeremonyState* state, const Season* season, Stadium* stadium, double alpha, const PointerState* pointer,
-    const ScreenGeometry* screen, ResourceManager* rm
+    const ScreenGeometry* screen, Language lang, ResourceManager* rm
 );
 
 #endif /* SEASON_CEREMONY_MENU_H */

@@ -66,21 +66,21 @@ ScreenResult update_period_summary_menu(const KeyStates* keyStates, const Pointe
     return (ui_focus_chosen(items, 1, pointer, &nav, &focus) >= 0) ? SCREEN_DONE : SCREEN_STAY;
 }
 
-static void period_summary_title(const PeriodSummaryState* state, char* out, size_t out_size)
+static void period_summary_title(const PeriodSummaryState* state, Language lang, char* out, size_t out_size)
 {
     switch (state->flow) {
     case MATCH_FLOW_BETWEEN_PERIODS:
-        snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_P1_TITLE));
+        snprintf(out, out_size, "%s", i18n_get(lang, STR_PERIOD_SUMMARY_P1_TITLE));
         return;
     case MATCH_FLOW_SUPER_INNING:
-        snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_SUPER_TITLE));
+        snprintf(out, out_size, "%s", i18n_get(lang, STR_PERIOD_SUMMARY_SUPER_TITLE));
         return;
     case MATCH_FLOW_CONTEST_ROUND: {
         const int round = match_phase_of(state->last_period, 0, 0).contest_round;
         if (round > 0) {
-            snprintf(out, out_size, i18n_get(STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), round + 1);
+            snprintf(out, out_size, i18n_get(lang, STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), round + 1);
         } else {
-            snprintf(out, out_size, "%s", i18n_get(STR_PERIOD_SUMMARY_CONTEST_TITLE));
+            snprintf(out, out_size, "%s", i18n_get(lang, STR_PERIOD_SUMMARY_CONTEST_TITLE));
         }
         return;
     }
@@ -92,21 +92,20 @@ static void period_summary_title(const PeriodSummaryState* state, char* out, siz
 
 void draw_period_summary_menu(
     const PeriodSummaryState* state, const TeamData* team_data, int num_teams, StringId action,
-    const PointerState* pointer
+    const PointerState* pointer, Language lang
 )
 {
     const MatchPhaseKind last = match_phase_of(state->last_period, 0, 0).kind;
     char buffer[160];
     const float center_x = VIRTUAL_WIDTH / 2.0f;
     const float max_line_w = VIRTUAL_WIDTH - 240.0f;
-    const Language lang = i18n_get_language();
 
     const MatchPhaseKind first = state->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
     const float rows = (float)(last - first + 1);
     const UiRect card = {260.0f, 32.0f, 1400.0f, 174.0f + rows * 42.0f};
     ui_draw_translucent_panel(card);
 
-    period_summary_title(state, buffer, sizeof(buffer));
+    period_summary_title(state, lang, buffer, sizeof(buffer));
     draw_text_2d_fit(buffer, center_x, 49.0f, max_line_w, ui_text_unchecked(60.0f), TEXT_ALIGN_CENTER);
 
     const MatchTeams teams = {team_data, num_teams, {state->team_ids[0], state->team_ids[1]}};
@@ -114,16 +113,17 @@ void draw_period_summary_menu(
     char label1[96];
     format_team_label(&teams, 0, lang, label0, sizeof(label0));
     format_team_label(&teams, 1, lang, label1, sizeof(label1));
-    snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), label0, label1);
+    snprintf(buffer, sizeof(buffer), i18n_get(lang, STR_GAME_OVER_MATCHUP_FMT), label0, label1);
     draw_text_2d_fit(buffer, center_x, 119.0f, max_line_w, ui_text_unchecked(42.0f), TEXT_ALIGN_CENTER);
 
     render_draw_rect_2d(420.0f, 174.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
-    draw_phase_score_lines(state->phase_runs, first, last, 186.0f, 42.0f);
+    draw_phase_score_lines(state->phase_runs, first, last, 186.0f, 42.0f, lang);
 
     if (action != STR_COUNT) {
         ui_draw_button(
-            period_summary_action_rect(), i18n_get(action), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1, pointer
+            period_summary_action_rect(), i18n_get(lang, action), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1,
+            pointer
         );
     }
 }

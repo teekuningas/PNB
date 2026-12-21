@@ -315,7 +315,7 @@ static void draw_side_team_card(
         render_draw_rect_2d(header.x, header.y, header.w, header.h, 0.24f, 0.31f, 0.19f, 0.22f);
     }
 
-    const char* side_label = i18n_get((side == 0) ? STR_TEAM_1 : STR_TEAM_2);
+    const char* side_label = i18n_get(lang, (side == 0) ? STR_TEAM_1 : STR_TEAM_2);
     int light_hdr_text = (control == CONTROL_PLAYER_1);
     float hr = light_hdr_text ? 0.97f : 0.08f;
     float hg = light_hdr_text ? 0.99f : 0.14f;
@@ -327,10 +327,11 @@ static void draw_side_team_card(
 
     if (control != CONTROL_AI) {
         ui_draw_player_badge(
-            (UiRect){header.x + header.w - 78.0f, header.y + 14.0f, 62.0f, 38.0f}, control, ui_text_unchecked(26.0f)
+            (UiRect){header.x + header.w - 78.0f, header.y + 14.0f, 62.0f, 38.0f}, control, ui_text_unchecked(26.0f),
+            lang
         );
     } else {
-        const char* ai_lbl = i18n_get(STR_AI);
+        const char* ai_lbl = i18n_get(lang, STR_AI);
         float aw = get_text_width_2d(ai_lbl, (unsigned int)strlen(ai_lbl), ui_text_unchecked(28.0f));
         print_text_2d_rgba(
             ai_lbl, (unsigned int)strlen(ai_lbl), header.x + header.w - 20.0f - aw, header.y + 19.0f,
@@ -363,11 +364,11 @@ static void draw_side_team_card(
         const float bx = card.x + 32.0f;
         const float bw = card.w - 64.0f;
         char stat_buf[48];
-        snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(STR_COL_SPEED), avg_speed);
+        snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(lang, STR_COL_SPEED), avg_speed);
         draw_text_2d(stat_buf, bx, card.y + 178.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
         ui_draw_rating_bar(bx, card.y + 214.0f, bw, 20.0f, avg_speed, 5.0f, 0);
 
-        snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(STR_COL_POWER), avg_power);
+        snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(lang, STR_COL_POWER), avg_power);
         draw_text_2d(stat_buf, bx, card.y + 256.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
         ui_draw_rating_bar(bx, card.y + 292.0f, bw, 20.0f, avg_power, 5.0f, 1);
 
@@ -381,12 +382,12 @@ static void draw_side_team_card(
             }
             char line[96];
             snprintf(
-                line, sizeof(line), i18n_get(STR_UI_SCOUT_FASTEST_FMT), team->players[fast_idx].name,
+                line, sizeof(line), i18n_get(lang, STR_UI_SCOUT_FASTEST_FMT), team->players[fast_idx].name,
                 team->players[fast_idx].speed
             );
             draw_text_2d_fit(line, bx, card.y + 344.0f, bw, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
             snprintf(
-                line, sizeof(line), i18n_get(STR_UI_SCOUT_STRONGEST_FMT), team->players[strong_idx].name,
+                line, sizeof(line), i18n_get(lang, STR_UI_SCOUT_STRONGEST_FMT), team->players[strong_idx].name,
                 team->players[strong_idx].power
             );
             draw_text_2d_fit(line, bx, card.y + 382.0f, bw, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
@@ -413,29 +414,29 @@ static void draw_side_team_card(
 
 void draw_side_select_menu(
     const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
-    const InputRouter* inputRouter, const ScreenGeometry* screen, ResourceManager* rm
+    const InputRouter* inputRouter, const KeyBindings* bindings, const ScreenGeometry* screen, Language lang,
+    ResourceManager* rm
 )
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;
-    const Language lang = i18n_get_language();
-    const KeyBindings* bindings = key_config_get_active();
 
     const int fixed = state->fixed_side != SIDE_SELECT_CENTER;
     draw_text_2d(
-        i18n_get(fixed ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE), center_x, 48.0f, ui_text_unchecked(68.0f),
-        TEXT_ALIGN_CENTER
+        i18n_get(lang, fixed ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE), center_x, 48.0f,
+        ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
     );
 
     char summary[96];
     const int contest = (setup->game_mode == GAME_MODE_HOMERUN_CONTEST);
     if (contest) {
-        snprintf(summary, sizeof(summary), i18n_get(STR_SIDE_SELECT_SUMMARY_CONTEST_FMT), setup->contest_pairs);
+        snprintf(summary, sizeof(summary), i18n_get(lang, STR_SIDE_SELECT_SUMMARY_CONTEST_FMT), setup->contest_pairs);
     } else {
         snprintf(
-            summary, sizeof(summary), i18n_get(STR_SIDE_SELECT_SUMMARY_NORMAL_FMT), setup->half_innings_in_period / 2
+            summary, sizeof(summary), i18n_get(lang, STR_SIDE_SELECT_SUMMARY_NORMAL_FMT),
+            setup->half_innings_in_period / 2
         );
     }
     draw_text_2d_fit(summary, center_x, 128.0f, 900.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_CENTER);
@@ -467,11 +468,12 @@ void draw_side_select_menu(
     UiRect lane = side_center_panel_rect();
     ui_draw_panel(lane);
     draw_text_2d(
-        i18n_get(STR_SIDE_SELECT_CONTROLLERS), center_x, lane.y + 20.0f, ui_text_unchecked(34.0f), TEXT_ALIGN_CENTER
+        i18n_get(lang, STR_SIDE_SELECT_CONTROLLERS), center_x, lane.y + 20.0f, ui_text_unchecked(34.0f),
+        TEXT_ALIGN_CENTER
     );
     draw_text_2d_fit(
-        i18n_get(fixed ? STR_CHOOSE_CONTROLLER_HINT : STR_SIDE_SELECT_HINT), center_x, lane.y + 62.0f, lane.w - 40.0f,
-        ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
+        i18n_get(lang, fixed ? STR_CHOOSE_CONTROLLER_HINT : STR_SIDE_SELECT_HINT), center_x, lane.y + 62.0f,
+        lane.w - 40.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
     );
 
     for (int i = 0; i < present_count; i++) {
@@ -526,7 +528,7 @@ void draw_side_select_menu(
         if (pill_ctrl != CONTROL_AI) {
             ui_draw_player_badge(
                 (UiRect){pill.x + 10.0f, pill.y + (pill.h - 36.0f) * 0.5f, 48.0f, 36.0f}, pill_ctrl,
-                ui_text_unchecked(22.0f)
+                ui_text_unchecked(22.0f), lang
             );
             const int light_pill = (pill_ctrl == CONTROL_PLAYER_1);
             print_text_2d_rgba(
@@ -544,7 +546,7 @@ void draw_side_select_menu(
 
     StringId cta = contest ? STR_SIDE_SELECT_CONTINUE_CONTEST : STR_SIDE_SELECT_CONTINUE_LINEUP;
     ui_draw_button(
-        side_continue_btn_rect(), i18n_get(cta), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1,
+        side_continue_btn_rect(), i18n_get(lang, cta), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1,
         !fixed || present_count > 0, pointer
     );
 }

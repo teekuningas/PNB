@@ -79,10 +79,10 @@ void update_input_logical(KeyStates* keys, const unsigned char logical_down[HUMA
     }
 }
 
-void update_input(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT])
+void update_input(KeyStates* keys, const unsigned char phys_down[PHYS_KEY_COUNT], const KeyBindings* bindings)
 {
     unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
-    input_sample_keyboard(phys_down, key_config_get_active(), logical_down);
+    input_sample_keyboard(phys_down, bindings, logical_down);
     update_input_logical(keys, logical_down);
 }
 

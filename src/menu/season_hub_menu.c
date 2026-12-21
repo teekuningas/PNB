@@ -96,11 +96,11 @@ static int hub_enum_to_visible_tab(int has_regular, SeasonHubTab tab)
     return 0;
 }
 
-const char* season_playoff_step_name(int step, int has_bronze)
+const char* season_playoff_step_name(int step, int has_bronze, Language lang)
 {
-    if (step == 0) return i18n_get(STR_SEASON_PHASE_QF);
-    if (step == 1) return i18n_get(STR_SEASON_PHASE_SF);
-    return i18n_get(has_bronze ? STR_SEASON_PHASE_FINALS_DAY : STR_SEASON_PHASE_FINAL);
+    if (step == 0) return i18n_get(lang, STR_SEASON_PHASE_QF);
+    if (step == 1) return i18n_get(lang, STR_SEASON_PHASE_SF);
+    return i18n_get(lang, has_bronze ? STR_SEASON_PHASE_FINALS_DAY : STR_SEASON_PHASE_FINAL);
 }
 
 static UiRect hub_body_viewport(void)
@@ -234,7 +234,8 @@ update_season_hub(SeasonHubState* state, const Season* season, const KeyStates* 
 }
 
 static void draw_hub_standings(
-    const SeasonHubState* state, const Season* season, const ScreenGeometry* screen, const PointerState* pointer
+    const SeasonHubState* state, const Season* season, const ScreenGeometry* screen, const PointerState* pointer,
+    Language lang
 )
 {
     UiRect c = hub_card_rect();
@@ -256,16 +257,16 @@ static void draw_hub_standings(
     const float col_p = c.x + 1620.0f;
 
     draw_text_2d("#", col_rank, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_NAME), col_club, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_SEASON_COL_O), col_o, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
-    draw_text_2d(i18n_get(STR_SEASON_COL_V), col_v, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
-    draw_text_2d(i18n_get(STR_SEASON_COL_H), col_h, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_COL_NAME), col_club, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(lang, STR_SEASON_COL_O), col_o, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_SEASON_COL_V), col_v, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_SEASON_COL_H), col_h, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
     draw_text_2d("3p", col_3p, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
     draw_text_2d("2p", col_2p, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
     draw_text_2d("1p", col_1p, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
     draw_text_2d("0p", col_0p, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
-    draw_text_2d(i18n_get(STR_SEASON_COL_J), col_j, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
-    draw_text_2d(i18n_get(STR_SEASON_COL_P), col_p, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_SEASON_COL_J), col_j, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_SEASON_COL_P), col_p, hy, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
     render_draw_rect_2d(c.x + 24.0f, c.y + 66.0f, c.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
     UiRect vp = {c.x + 20.0f, c.y + 78.0f, c.w - 40.0f, c.h - 96.0f};
@@ -350,13 +351,14 @@ static void format_match_scoreline(const SeasonMatch* m, char* out, size_t out_s
     }
 }
 
-static void draw_hub_schedule(const SeasonHubState* state, const Season* season, const PointerState* pointer)
+static void
+draw_hub_schedule(const SeasonHubState* state, const Season* season, const PointerState* pointer, Language lang)
 {
     UiRect c = hub_card_rect();
     if (season->config.regular_format == SEASON_REGULAR_NONE || season->num_regular_rounds <= 0) {
         // Playoffs-only schedule: list today's active series cleanly.
         draw_text_2d(
-            season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active),
+            season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active, lang),
             c.x + c.w * 0.5f, c.y + 30.0f, ui_text_unchecked(38.0f), TEXT_ALIGN_CENTER
         );
         SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
@@ -400,19 +402,20 @@ static void draw_hub_schedule(const SeasonHubState* state, const Season* season,
     if (rnd >= season->num_regular_rounds) rnd = season->num_regular_rounds - 1;
 
     ui_draw_button(
-        hub_sched_prev_rect(), i18n_get(STR_UI_PREV), ui_text_unchecked(26.0f), UI_BTN_SUBTLE,
+        hub_sched_prev_rect(), i18n_get(lang, STR_UI_PREV), ui_text_unchecked(26.0f), UI_BTN_SUBTLE,
         state->focus == HUB_FOCUS_ROUND_PREV, rnd > 0, pointer
     );
     ui_draw_button(
-        hub_sched_next_rect(), i18n_get(STR_UI_NEXT), ui_text_unchecked(26.0f), UI_BTN_SUBTLE,
+        hub_sched_next_rect(), i18n_get(lang, STR_UI_NEXT), ui_text_unchecked(26.0f), UI_BTN_SUBTLE,
         state->focus == HUB_FOCUS_ROUND_NEXT, rnd + 1 < season->num_regular_rounds, pointer
     );
 
     char title[64];
-    snprintf(title, sizeof(title), i18n_get(STR_SEASON_ROUND_FMT), rnd + 1, season->num_regular_rounds);
+    snprintf(title, sizeof(title), i18n_get(lang, STR_SEASON_ROUND_FMT), rnd + 1, season->num_regular_rounds);
     draw_text_2d(title, c.x + c.w * 0.5f, c.y + 16.0f, ui_text_unchecked(36.0f), TEXT_ALIGN_CENTER);
     draw_text_2d(
-        i18n_get(STR_SEASON_SCORE_LEGEND), c.x + c.w * 0.5f, c.y + 57.0f, ui_text_unchecked(22.0f), TEXT_ALIGN_CENTER
+        i18n_get(lang, STR_SEASON_SCORE_LEGEND), c.x + c.w * 0.5f, c.y + 57.0f, ui_text_unchecked(22.0f),
+        TEXT_ALIGN_CENTER
     );
     render_draw_rect_2d(c.x + 24.0f, c.y + 88.0f, c.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
@@ -513,20 +516,20 @@ static void draw_series_card(
     }
 }
 
-static void draw_hub_playoffs(const Season* season)
+static void draw_hub_playoffs(const Season* season, Language lang)
 {
     UiRect c = hub_card_rect();
     const int n = season->config.playoff_teams;
 
     if (season->phase == SEASON_PHASE_REGULAR) {
         draw_text_2d_fit(
-            i18n_get(STR_SEASON_PLAYOFFS_PENDING), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f, ui_text_unchecked(26.0f),
-            TEXT_ALIGN_CENTER
+            i18n_get(lang, STR_SEASON_PLAYOFFS_PENDING), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f,
+            ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER
         );
     } else if (season->config.regular_format != SEASON_REGULAR_NONE && n == 8) {
         draw_text_2d_fit(
-            i18n_get(STR_SEASON_RESEED_NOTE), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f, ui_text_unchecked(24.0f),
-            TEXT_ALIGN_CENTER
+            i18n_get(lang, STR_SEASON_RESEED_NOTE), c.x + c.w * 0.5f, c.y + 18.0f, c.w - 80.0f,
+            ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
         );
     }
 
@@ -538,15 +541,15 @@ static void draw_hub_playoffs(const Season* season)
         const float card_h = 116.0f;
 
         draw_text_2d(
-            i18n_get(STR_SEASON_PHASE_QF), col0_x + col_w * 0.5f, c.y + 56.0f, ui_text_unchecked(28.0f),
+            i18n_get(lang, STR_SEASON_PHASE_QF), col0_x + col_w * 0.5f, c.y + 56.0f, ui_text_unchecked(28.0f),
             TEXT_ALIGN_CENTER
         );
         draw_text_2d(
-            i18n_get(STR_SEASON_PHASE_SF), col1_x + col_w * 0.5f, c.y + 56.0f, ui_text_unchecked(28.0f),
+            i18n_get(lang, STR_SEASON_PHASE_SF), col1_x + col_w * 0.5f, c.y + 56.0f, ui_text_unchecked(28.0f),
             TEXT_ALIGN_CENTER
         );
         draw_text_2d(
-            i18n_get(STR_SEASON_PHASE_FINAL), col2_x + col_w * 0.5f, c.y + 56.0f, ui_text_unchecked(28.0f),
+            i18n_get(lang, STR_SEASON_PHASE_FINAL), col2_x + col_w * 0.5f, c.y + 56.0f, ui_text_unchecked(28.0f),
             TEXT_ALIGN_CENTER
         );
 
@@ -574,12 +577,12 @@ static void draw_hub_playoffs(const Season* season)
         const PlayoffSeries* sf = &season->series[SEASON_SERIES_FINAL];
         const PlayoffSeries* sb = &season->series[SEASON_SERIES_BRONZE];
         draw_series_card(
-            fin, season, i18n_get(STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b, sf->wins_a,
-            sf->wins_b, sf->winner_club
+            fin, season, i18n_get(lang, STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b,
+            sf->wins_a, sf->wins_b, sf->winner_club
         );
         draw_series_card(
-            brz, season, i18n_get(STR_SEASON_PHASE_BRONZE), sb->club_a, sb->club_b, sb->seed_a, sb->seed_b, sb->wins_a,
-            sb->wins_b, sb->winner_club
+            brz, season, i18n_get(lang, STR_SEASON_PHASE_BRONZE), sb->club_a, sb->club_b, sb->seed_a, sb->seed_b,
+            sb->wins_a, sb->wins_b, sb->winner_club
         );
 
         // Clean connecting lines SF -> Final
@@ -595,11 +598,11 @@ static void draw_hub_playoffs(const Season* season)
         const float col1_x = c.x + 976.0f;
 
         draw_text_2d(
-            i18n_get(STR_SEASON_PHASE_SF), col0_x + col_w * 0.5f, c.y + 66.0f, ui_text_unchecked(32.0f),
+            i18n_get(lang, STR_SEASON_PHASE_SF), col0_x + col_w * 0.5f, c.y + 66.0f, ui_text_unchecked(32.0f),
             TEXT_ALIGN_CENTER
         );
         draw_text_2d(
-            i18n_get(STR_SEASON_PHASE_FINALS_DAY), col1_x + col_w * 0.5f, c.y + 66.0f, ui_text_unchecked(32.0f),
+            i18n_get(lang, STR_SEASON_PHASE_FINALS_DAY), col1_x + col_w * 0.5f, c.y + 66.0f, ui_text_unchecked(32.0f),
             TEXT_ALIGN_CENTER
         );
 
@@ -619,12 +622,12 @@ static void draw_hub_playoffs(const Season* season)
         const PlayoffSeries* sf = &season->series[SEASON_SERIES_FINAL];
         const PlayoffSeries* sb = &season->series[SEASON_SERIES_BRONZE];
         draw_series_card(
-            fin, season, i18n_get(STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b, sf->wins_a,
-            sf->wins_b, sf->winner_club
+            fin, season, i18n_get(lang, STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b,
+            sf->wins_a, sf->wins_b, sf->winner_club
         );
         draw_series_card(
-            brz, season, i18n_get(STR_SEASON_PHASE_BRONZE), sb->club_a, sb->club_b, sb->seed_a, sb->seed_b, sb->wins_a,
-            sb->wins_b, sb->winner_club
+            brz, season, i18n_get(lang, STR_SEASON_PHASE_BRONZE), sb->club_a, sb->club_b, sb->seed_a, sb->seed_b,
+            sb->wins_a, sb->wins_b, sb->winner_club
         );
 
         ui_draw_line_2d(
@@ -638,23 +641,24 @@ static void draw_hub_playoffs(const Season* season)
         UiRect fin = {c.x + (c.w - 680.0f) * 0.5f, c.y + 220.0f, 680.0f, 190.0f};
         const PlayoffSeries* sf = &season->series[SEASON_SERIES_FINAL];
         draw_series_card(
-            fin, season, i18n_get(STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b, sf->wins_a,
-            sf->wins_b, sf->winner_club
+            fin, season, i18n_get(lang, STR_SEASON_PHASE_FINAL), sf->club_a, sf->club_b, sf->seed_a, sf->seed_b,
+            sf->wins_a, sf->wins_b, sf->winner_club
         );
     }
 }
 
 static void draw_hub_stats(
-    const SeasonHubState* state, const Season* season, const ScreenGeometry* screen, const PointerState* pointer
+    const SeasonHubState* state, const Season* season, const ScreenGeometry* screen, const PointerState* pointer,
+    Language lang
 )
 {
     UiRect c = hub_card_rect();
     ui_draw_button(
-        hub_stats_toggle_rect(0), i18n_get(STR_SEASON_STATS_BATTERS), ui_text_unchecked(25.0f),
+        hub_stats_toggle_rect(0), i18n_get(lang, STR_SEASON_STATS_BATTERS), ui_text_unchecked(25.0f),
         (state->stats_mode == 0) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == HUB_FOCUS_STATS_BATTERS, 1, pointer
     );
     ui_draw_button(
-        hub_stats_toggle_rect(1), i18n_get(STR_SEASON_STATS_RUNNERS), ui_text_unchecked(25.0f),
+        hub_stats_toggle_rect(1), i18n_get(lang, STR_SEASON_STATS_RUNNERS), ui_text_unchecked(25.0f),
         (state->stats_mode == 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == HUB_FOCUS_STATS_RUNNERS, 1, pointer
     );
 
@@ -663,7 +667,7 @@ static void draw_hub_stats(
                                          : season_get_top_runners(season, entries, 20);
     if (count == 0) {
         draw_text_2d(
-            i18n_get(STR_SEASON_NO_STATS_YET), c.x + c.w * 0.5f, c.y + 320.0f, ui_text_unchecked(34.0f),
+            i18n_get(lang, STR_SEASON_NO_STATS_YET), c.x + c.w * 0.5f, c.y + 320.0f, ui_text_unchecked(34.0f),
             TEXT_ALIGN_CENTER
         );
         return;
@@ -671,14 +675,18 @@ static void draw_hub_stats(
 
     const float hy = c.y + 92.0f;
     draw_text_2d("#", c.x + 44.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_NAME), c.x + 120.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_CLUBS_TITLE), c.x + 680.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_SEASON_COL_O), c.x + 1220.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_COL_NAME), c.x + 120.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(lang, STR_CLUBS_TITLE), c.x + 680.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(lang, STR_SEASON_COL_O), c.x + 1220.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER);
     if (state->stats_mode == 0) {
-        draw_text_2d(i18n_get(STR_SEASON_COL_KL), c.x + 1420.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER);
-        draw_text_2d(i18n_get(STR_SEASON_COL_YHT), c.x + 1610.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(lang, STR_SEASON_COL_KL), c.x + 1420.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER);
+        draw_text_2d(
+            i18n_get(lang, STR_SEASON_COL_YHT), c.x + 1610.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER
+        );
     } else {
-        draw_text_2d(i18n_get(STR_SEASON_COL_TUODUT), c.x + 1540.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER);
+        draw_text_2d(
+            i18n_get(lang, STR_SEASON_COL_TUODUT), c.x + 1540.0f, hy, ui_text_unchecked(25.0f), TEXT_ALIGN_CENTER
+        );
     }
     render_draw_rect_2d(c.x + 24.0f, c.y + 128.0f, c.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
@@ -726,7 +734,7 @@ static void draw_hub_stats(
     ui_draw_scrollbar(vp, content_h, 16.0f, &state->scroll, pointer);
 }
 
-static void draw_hub_settings(const Season* season)
+static void draw_hub_settings(const Season* season, Language lang)
 {
     static const StringId series_names[] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
     const SeasonConfig* cfg = &season->config;
@@ -740,12 +748,12 @@ static void draw_hub_settings(const Season* season)
         StringId label;
         const char* value;
     } rows[] = {
-        {STR_SEASON_FORMAT_LABEL, i18n_get(regular ? STR_SEASON_FMT_FULL : STR_SEASON_FMT_PLAYOFFS)},
+        {STR_SEASON_FORMAT_LABEL, i18n_get(lang, regular ? STR_SEASON_FMT_FULL : STR_SEASON_FMT_PLAYOFFS)},
         {STR_SEASON_CLUBS_LABEL, clubs},
-        {STR_SEASON_ROUNDS_LABEL, regular ? season_regular_format_label(cfg->regular_format) : NULL},
+        {STR_SEASON_ROUNDS_LABEL, regular ? season_regular_format_label(cfg->regular_format, lang) : NULL},
         {STR_SEASON_MATCHES_PER_CLUB, regular ? matches : NULL},
         {STR_SEASON_PLAYOFF_CLUBS_LABEL, regular ? qualifiers : NULL},
-        {STR_SEASON_SERIES_LABEL, i18n_get(series_names[cfg->wins_to_advance - 1])},
+        {STR_SEASON_SERIES_LABEL, i18n_get(lang, series_names[cfg->wins_to_advance - 1])},
         {STR_INNINGS_PER_PERIOD, innings},
     };
     const UiRect card = hub_card_rect();
@@ -754,7 +762,7 @@ static void draw_hub_settings(const Season* season)
     float y = card.y + 76.0f;
     for (size_t i = 0; i < sizeof(rows) / sizeof(*rows); i++) {
         if (!rows[i].value) continue;
-        draw_text_2d(i18n_get(rows[i].label), x, y, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT);
+        draw_text_2d(i18n_get(lang, rows[i].label), x, y, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT);
         draw_text_2d(rows[i].value, x + width * 0.53f, y, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT);
         render_draw_rect_2d(x, y + 56.0f, width, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
         y += 86.0f;
@@ -762,7 +770,8 @@ static void draw_hub_settings(const Season* season)
 }
 
 void draw_season_hub(
-    const SeasonHubState* state, const Season* season, const PointerState* pointer, const ScreenGeometry* screen
+    const SeasonHubState* state, const Season* season, const PointerState* pointer, const ScreenGeometry* screen,
+    Language lang
 )
 {
     const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
@@ -774,7 +783,7 @@ void draw_season_hub(
     };
     const char* labels[SEASON_HUB_TAB_COUNT];
     for (int i = 0; i < tabs.count; i++)
-        labels[i] = i18n_get(tab_names[hub_visible_tab_to_enum(has_reg, i)]);
+        labels[i] = i18n_get(lang, tab_names[hub_visible_tab_to_enum(has_reg, i)]);
     ui_draw_tab_strip(
         &tabs, labels, hub_enum_to_visible_tab(has_reg, state->tab), ui_text_unchecked(27.0f),
         state->focus == HUB_FOCUS_TABS, pointer
@@ -783,20 +792,20 @@ void draw_season_hub(
     ui_draw_panel(hub_card_rect());
     switch (state->tab) {
     case SEASON_HUB_TAB_STANDINGS:
-        draw_hub_standings(state, season, screen, pointer);
+        draw_hub_standings(state, season, screen, pointer, lang);
         break;
     case SEASON_HUB_TAB_SCHEDULE:
-        draw_hub_schedule(state, season, pointer);
+        draw_hub_schedule(state, season, pointer, lang);
         break;
     case SEASON_HUB_TAB_PLAYOFFS:
-        draw_hub_playoffs(season);
+        draw_hub_playoffs(season, lang);
         break;
     case SEASON_HUB_TAB_SETTINGS:
-        draw_hub_settings(season);
+        draw_hub_settings(season, lang);
         break;
     case SEASON_HUB_TAB_STATS:
     default:
-        draw_hub_stats(state, season, screen, pointer);
+        draw_hub_stats(state, season, screen, pointer, lang);
         break;
     }
     if (state->focus == HUB_FOCUS_BODY) {
@@ -808,7 +817,7 @@ void draw_season_hub(
     UiRect dock = hub_dock_rect();
     ui_draw_panel(dock);
     ui_draw_button(
-        hub_save_btn_rect(), i18n_get(STR_SEASON_SAVE), ui_text_unchecked(30.0f), UI_BTN_SUBTLE,
+        hub_save_btn_rect(), i18n_get(lang, STR_SEASON_SAVE), ui_text_unchecked(30.0f), UI_BTN_SUBTLE,
         state->focus == HUB_FOCUS_SAVE, 1, pointer
     );
 
@@ -817,7 +826,7 @@ void draw_season_hub(
         const char* cname = (season->gold_club >= 0 && season->gold_club < season->num_clubs)
                                 ? season->clubs[season->gold_club].name
                                 : "";
-        snprintf(champ_buf, sizeof(champ_buf), i18n_get(STR_SEASON_FINISHED_BANNER_FMT), cname);
+        snprintf(champ_buf, sizeof(champ_buf), i18n_get(lang, STR_SEASON_FINISHED_BANNER_FMT), cname);
         if (season->gold_club >= 0 && season->gold_club < season->num_clubs) {
             ui_draw_kit_swatch(
                 (UiRect){dock.x + 32.0f, dock.y + 36.0f, 36.0f, 54.0f}, &season->clubs[season->gold_club].kit
@@ -825,7 +834,7 @@ void draw_season_hub(
         }
         draw_text_2d_fit(champ_buf, dock.x + 88.0f, dock.y + 40.0f, 940.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_LEFT);
         ui_draw_button(
-            hub_cta_btn_rect(), i18n_get(STR_SEASON_CEREMONY_BTN), ui_text_unchecked(32.0f), UI_BTN_PRIMARY,
+            hub_cta_btn_rect(), i18n_get(lang, STR_SEASON_CEREMONY_BTN), ui_text_unchecked(32.0f), UI_BTN_PRIMARY,
             main_focused, 1, pointer
         );
         return;
@@ -836,15 +845,17 @@ void draw_season_hub(
         char meta[96];
         if (!user_slot.is_playoff) {
             snprintf(
-                meta, sizeof(meta), i18n_get(STR_SEASON_ROUND_FMT), season->current_round + 1,
+                meta, sizeof(meta), i18n_get(lang, STR_SEASON_ROUND_FMT), season->current_round + 1,
                 season->num_regular_rounds
             );
         } else {
             const char* stage_lbl =
-                (user_slot.index == SEASON_SERIES_BRONZE) ? i18n_get(STR_SEASON_PHASE_BRONZE)
+                (user_slot.index == SEASON_SERIES_BRONZE) ? i18n_get(lang, STR_SEASON_PHASE_BRONZE)
                 : (user_slot.index == SEASON_SERIES_FINAL)
-                    ? i18n_get(STR_SEASON_PHASE_FINAL)
-                    : season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active);
+                    ? i18n_get(lang, STR_SEASON_PHASE_FINAL)
+                    : season_playoff_step_name(
+                          season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active, lang
+                      );
             snprintf(meta, sizeof(meta), "%s  ·  %d - %d", stage_lbl, user_slot.wins_a, user_slot.wins_b);
         }
         draw_text_2d(meta, dock.x + 32.0f, dock.y + 18.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_LEFT);
@@ -864,16 +875,16 @@ void draw_season_hub(
         draw_text_2d_fit(name_b, swatch_b_x + 44.0f, dock.y + 58.0f, 420.0f, ui_text_unchecked(36.0f), TEXT_ALIGN_LEFT);
 
         ui_draw_button(
-            hub_cta_btn_rect(), i18n_get(STR_SEASON_PLAY_MATCH), ui_text_unchecked(34.0f), UI_BTN_PRIMARY, main_focused,
-            1, pointer
+            hub_cta_btn_rect(), i18n_get(lang, STR_SEASON_PLAY_MATCH), ui_text_unchecked(34.0f), UI_BTN_PRIMARY,
+            main_focused, 1, pointer
         );
     } else {
-        const char* msg = (season->phase == SEASON_PHASE_REGULAR) ? i18n_get(STR_SEASON_BYE_DAY)
-                                                                  : i18n_get(STR_SEASON_ELIMINATED_DAY);
+        const char* msg = (season->phase == SEASON_PHASE_REGULAR) ? i18n_get(lang, STR_SEASON_BYE_DAY)
+                                                                  : i18n_get(lang, STR_SEASON_ELIMINATED_DAY);
         draw_text_2d_fit(msg, dock.x + 36.0f, dock.y + 44.0f, 990.0f, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT);
         ui_draw_button(
-            hub_cta_btn_rect(), i18n_get(STR_SEASON_SIM_ROUND), ui_text_unchecked(32.0f), UI_BTN_PRIMARY, main_focused,
-            1, pointer
+            hub_cta_btn_rect(), i18n_get(lang, STR_SEASON_SIM_ROUND), ui_text_unchecked(32.0f), UI_BTN_PRIMARY,
+            main_focused, 1, pointer
         );
     }
 }

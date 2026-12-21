@@ -85,15 +85,14 @@ int test_front_menu_lays_out_for_the_screen(void)
         test_frame(1633, 919, 2.625f, UI_POINTER_COARSE), // the Pixel 9a's menu picture, sideways
         test_frame(1079, 809, 2.625f, UI_POINTER_COARSE), // and upright
     };
-    const Language original = i18n_get_language();
     KeyStates ks;
     memset(&ks, 0, sizeof(ks));
     for (int lang = 0; lang < LANG_COUNT; lang++) {
-        i18n_set_language((Language)lang);
+        const Language L = (Language)lang;
         for (size_t p = 0; p < sizeof(phones) / sizeof(phones[0]); p++) {
             const UiFrame* ui = &phones[p];
             for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
-                const UiRect r = front_menu_item_rect(ui, (FrontItem)i);
+                const UiRect r = front_menu_item_rect(ui, L, (FrontItem)i);
                 const float side = r.w < r.h ? r.w : r.h;
                 ASSERT(side >= ui->metrics.target_floor - 1e-3f, "every item is a finger's size");
                 ASSERT(
@@ -103,7 +102,7 @@ int test_front_menu_lays_out_for_the_screen(void)
                 );
                 const UiTextSize size = i < 4 ? ui_text_size(&ui->metrics, UI_TEXT_BODY, 40.0f)
                                               : ui_text_size(&ui->metrics, UI_TEXT_LABEL, 30.0f);
-                const char* label = i18n_get(LABELS[i]);
+                const char* label = i18n_get(L, LABELS[i]);
                 ASSERT(
                     get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(size.least)) +
                             UI_BUTTON_TEXT_INSET <=
@@ -111,7 +110,7 @@ int test_front_menu_lays_out_for_the_screen(void)
                     "every item holds its words, shrunk no further than their floor"
                 );
                 for (int j = i + 1; j < FRONT_ITEM_COUNT; j++) {
-                    ASSERT(!rects_overlap(r, front_menu_item_rect(ui, (FrontItem)j)), "no item covers another");
+                    ASSERT(!rects_overlap(r, front_menu_item_rect(ui, L, (FrontItem)j)), "no item covers another");
                 }
                 FrontMenuState st;
                 init_front_menu_state(&st);
@@ -126,20 +125,19 @@ int test_front_menu_lays_out_for_the_screen(void)
                     .start_x = cx,
                     .start_y = cy,
                 };
-                update_front_menu(&st, &ks, &tap, ui);
+                Language tap_lang = L;
+                update_front_menu(&st, &ks, &tap, ui, &tap_lang);
                 ASSERT_EQ(i, (int)front_menu_chosen(&st), "a tap at an item's centre chooses it");
-                i18n_set_language((Language)lang); // the language item toggles it
             }
         }
     }
-    i18n_set_language(original);
 
     // Rows of utilities are full: as many share the first row as divide the four evenly.
     for (size_t p = 0; p < sizeof(phones) / sizeof(phones[0]); p++) {
-        const float first_row = front_menu_item_rect(&phones[p], FRONT_ITEM_CONTROLS).y;
+        const float first_row = front_menu_item_rect(&phones[p], LANG_FI, FRONT_ITEM_CONTROLS).y;
         int per_row = 0;
         for (int i = FRONT_ITEM_CONTROLS; i < FRONT_ITEM_COUNT; i++) {
-            per_row += front_menu_item_rect(&phones[p], (FrontItem)i).y == first_row;
+            per_row += front_menu_item_rect(&phones[p], LANG_FI, (FrontItem)i).y == first_row;
         }
         ASSERT(4 % per_row == 0, "utilities fill their rows");
     }
@@ -147,11 +145,11 @@ int test_front_menu_lays_out_for_the_screen(void)
     // The desktop's places, as drawn since 1.6rc1, in either language.
     const UiFrame* desk = test_desktop_frame();
     for (int lang = 0; lang < LANG_COUNT; lang++) {
-        i18n_set_language((Language)lang);
-        const UiRect play = front_menu_item_rect(desk, FRONT_ITEM_PLAY);
-        const UiRect clubs = front_menu_item_rect(desk, FRONT_ITEM_CLUBS);
-        const UiRect help = front_menu_item_rect(desk, FRONT_ITEM_HELP);
-        const UiRect quit = front_menu_item_rect(desk, FRONT_ITEM_QUIT);
+        const Language L = (Language)lang;
+        const UiRect play = front_menu_item_rect(desk, L, FRONT_ITEM_PLAY);
+        const UiRect clubs = front_menu_item_rect(desk, L, FRONT_ITEM_CLUBS);
+        const UiRect help = front_menu_item_rect(desk, L, FRONT_ITEM_HELP);
+        const UiRect quit = front_menu_item_rect(desk, L, FRONT_ITEM_QUIT);
         ASSERT(play.x == 700.0f && play.y == 286.0f && play.w == 520.0f && play.h == 66.0f, "desktop Quick Match");
         ASSERT(clubs.x == 700.0f && clubs.y == 526.0f && clubs.w == 520.0f && clubs.h == 66.0f, "desktop Clubs");
         ASSERT(help.x == 968.0f && help.y == 634.0f && help.w == 252.0f && help.h == 60.0f, "desktop Help");
@@ -160,18 +158,15 @@ int test_front_menu_lays_out_for_the_screen(void)
     // A half-size desktop window, where "Language: English" needs a little more than its cell: the menu widens for it,
     // and the utilities stay two to a row.
     const UiFrame half = test_frame(960, 540, 1.0f, UI_POINTER_FINE);
-    i18n_set_language(LANG_EN);
-    const UiRect controls = front_menu_item_rect(&half, FRONT_ITEM_CONTROLS);
-    const UiRect help = front_menu_item_rect(&half, FRONT_ITEM_HELP);
+    const UiRect controls = front_menu_item_rect(&half, LANG_EN, FRONT_ITEM_CONTROLS);
+    const UiRect help = front_menu_item_rect(&half, LANG_EN, FRONT_ITEM_HELP);
     ASSERT(help.y == controls.y && help.x > controls.x, "a little more room widens the menu, it does not stack it");
-    i18n_set_language(original);
     return TEST_PASSED;
 }
 
 int test_front_menu_navigation_and_language_toggle(void)
 {
-    Language original = i18n_get_language();
-    i18n_set_language(LANG_FI);
+    Language lang = LANG_FI;
 
     FrontMenuState st;
     init_front_menu_state(&st);
@@ -179,67 +174,70 @@ int test_front_menu_navigation_and_language_toggle(void)
 
     KeyStates ks = release_key(0, KEY_2);
     ASSERT_EQ(
-        SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "Action 1 chooses Quick Match"
+        SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang), "Action 1 chooses Quick Match"
     );
     ASSERT_EQ(FRONT_ITEM_PLAY, (int)front_menu_chosen(&st), "the choice is the focused item");
 
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_SEASON, st.focus, "DOWN moves to Season");
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_CONTEST, st.focus, "DOWN moves to Home-Run Contest");
     ks = release_key(0, KEY_2);
     ASSERT_EQ(
-        SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "Action 1 chooses the contest"
+        SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang), "Action 1 chooses the contest"
     );
     ASSERT_EQ(FRONT_ITEM_CONTEST, (int)front_menu_chosen(&st), "the contest is chosen");
 
     // The menu is a 4 + 2x2 grid navigated spatially, and focus never wraps: nothing lies above Quick Match.
     st.focus = FRONT_ITEM_PLAY;
     ks = release_key(0, KEY_UP);
-    ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "UP stays on the front menu");
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang), "UP stays on the front menu"
+    );
     ASSERT_EQ(FRONT_ITEM_PLAY, st.focus, "UP from the top item stays on Quick Match");
 
     // From Clubs: DOWN reaches Controls, RIGHT crosses to Help, DOWN reaches Quit, LEFT reaches Language.
     st.focus = FRONT_ITEM_CLUBS;
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_CONTROLS, st.focus, "DOWN from Clubs lands on Controls");
     ks = release_key(0, KEY_RIGHT);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_HELP, st.focus, "RIGHT from Controls crosses to Help");
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_QUIT, st.focus, "DOWN from Help lands on Quit");
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_QUIT, st.focus, "DOWN from the bottom row stays: no wrap to the top");
     ks = release_key(0, KEY_LEFT);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_LANGUAGE, st.focus, "LEFT from Quit moves to Language");
 
     // The language changes in place, both ways.
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "Language changes in place");
-    ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "Action 1 toggles FI -> EN");
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
-    ASSERT_EQ(LANG_FI, (int)i18n_get_language(), "Action 1 toggles EN -> FI");
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang), "Language changes in place"
+    );
+    ASSERT_EQ(LANG_EN, (int)lang, "Action 1 toggles FI -> EN");
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
+    ASSERT_EQ(LANG_FI, (int)lang, "Action 1 toggles EN -> FI");
 
     // Shared screens answer to every human pad: Keyboard 2 or a second gamepad drives the front menu too.
     st.focus = FRONT_ITEM_PLAY;
     ks = release_key(1, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL, test_desktop_frame());
+    update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang);
     ASSERT_EQ(FRONT_ITEM_SEASON, st.focus, "pad 2's DOWN moves the shared front menu");
 
     // Back reaches the router, which has nowhere to go from the front menu.
     ks = release_key(0, KEY_1);
     ASSERT_EQ(
-        SCREEN_BACK, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()),
+        SCREEN_BACK, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame(), &lang),
         "Back is reported, the router decides"
     );
 
-    i18n_set_language(original);
     return TEST_PASSED;
 }
 
@@ -322,7 +320,6 @@ int test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select(void)
 
 int test_side_select_seats_each_device_and_routes_the_match(void)
 {
-    InputProfile saved = *input_profile_get_active();
     GameSetup setup = new_match_setup(GAME_MODE_NORMAL, CONTROL_AI, CONTROL_AI);
     SideSelectState st;
     InputRouter router;
@@ -377,13 +374,11 @@ int test_side_select_seats_each_device_and_routes_the_match(void)
     ASSERT_EQ(CONTROL_AI, (int)setup.teams[1].control, "nobody seated: AI Team 2");
     ASSERT_EQ(0, router.routing_active, "AI against AI leaves every device free to pause");
 
-    input_profile_set_active(&saved);
     return TEST_PASSED;
 }
 
 int test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out(void)
 {
-    InputProfile saved = *input_profile_get_active();
     InputRouter router;
     input_router_init(&router);
     router.present[INPUT_SRC_TOUCH] = 1;
@@ -436,7 +431,6 @@ int test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out(void)
         input_router_clear_match_routing(&router);
     }
 
-    input_profile_set_active(&saved);
     return TEST_PASSED;
 }
 
@@ -699,20 +693,20 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     ctx->state->paused = 0;
 
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     ASSERT_EQ(1, ctx->state->paused, "Esc pauses the match");
     ASSERT_EQ(0, hud.pause_focus, "the card opens on Resume");
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "a second Esc resumes");
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "and never leaves the match");
 
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     *ctx->state->key_states = release_key(0, KEY_DOWN);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     *ctx->state->key_states = release_key(0, KEY_2);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "leaving clears the pause");
     ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "Main menu leaves the match");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "for the front menu");
@@ -775,48 +769,48 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
 
     // Action 1 reads on: focus opens on Next.
     KeyStates ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &ks, NULL), "Next turns the page");
+    ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &ks, NULL, LANG_FI), "Next turns the page");
     ASSERT_EQ(1, help.page, "to the second page");
 
     // The tab keys turn pages from anywhere; Previous turns back.
     KeyStates strafe = release_key(0, KEY_PLUS);
-    update_help_menu(&help, &strafe, NULL);
+    update_help_menu(&help, &strafe, NULL, LANG_FI);
     ASSERT_EQ(2, help.page, "the tab key turns forward");
     strafe = release_key(0, KEY_MINUS);
-    update_help_menu(&help, &strafe, NULL);
+    update_help_menu(&help, &strafe, NULL, LANG_FI);
     ASSERT_EQ(1, help.page, "and back");
     ks = release_key(0, KEY_LEFT);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ks = release_key(0, KEY_2);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ASSERT_EQ(0, help.page, "LEFT from Next is Previous, and Action 1 turns back");
-    update_help_menu(&help, &strafe, NULL);
+    update_help_menu(&help, &strafe, NULL, LANG_FI);
     ASSERT_EQ(0, help.page, "the tab keys stop at the first page");
 
     // Up from Next passes through the body if it scrolls; Left and Right on the strip turn the page.
     init_help_menu(&help);
     ks = release_key(0, KEY_UP);
-    update_help_menu(&help, &ks, NULL);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ASSERT_EQ(0, help.page, "reaching the strip does not turn the page");
     ks = release_key(0, KEY_RIGHT);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ASSERT_EQ(1, help.page, "RIGHT on the strip turns to the next page");
     ks = release_key(0, KEY_LEFT);
-    update_help_menu(&help, &ks, NULL);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ASSERT_EQ(0, help.page, "LEFT turns back and stops at the first page");
 
     init_help_menu(&help);
     ks = release_key(1, KEY_2);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ks = release_key(1, KEY_UP);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ks = release_key(1, KEY_DOWN);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ASSERT(help.scroll.scroll_y > 0.0f, "a second controller can focus and scroll the longer batting page");
     ks = release_key(1, KEY_PLUS);
-    update_help_menu(&help, &ks, NULL);
+    update_help_menu(&help, &ks, NULL, LANG_FI);
     ASSERT_EQ(2, help.page, "a tab shortcut still works from the scrolled body");
     ASSERT_FLOAT_EQ(0.0f, help.scroll.scroll_y, 0.001f, "a new page begins at the top");
 
@@ -824,15 +818,15 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
     init_help_menu(&help);
     help.page = HELP_PAGE_COUNT - 1;
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_DONE, (int)update_help_menu(&help, &ks, NULL), "Next on the last page is done");
+    ASSERT_EQ(SCREEN_DONE, (int)update_help_menu(&help, &ks, NULL, LANG_FI), "Next on the last page is done");
     ks = release_key(1, KEY_1);
-    ASSERT_EQ(SCREEN_BACK, (int)update_help_menu(&help, &ks, NULL), "pad 2's Back leaves Help");
+    ASSERT_EQ(SCREEN_BACK, (int)update_help_menu(&help, &ks, NULL, LANG_FI), "pad 2's Back leaves Help");
 
     // A click on a tab shows its page.
     UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1556.0f, 76.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
     KeyStates empty = {0};
     PointerState click_tab3 = click_on(ui_tab_strip_item_rect(&tabs, 3), POINTER_KIND_MOUSE);
-    ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_tab3), "a tab click stays on Help");
+    ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_tab3, LANG_FI), "a tab click stays on Help");
     ASSERT_EQ(3, help.page, "and shows that page");
     return TEST_PASSED;
 }
@@ -1167,10 +1161,9 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     mkdir("/tmp/pnb_test_controls_menu_home", 0755);
     setenv("HOME", "/tmp/pnb_test_controls_menu_home", 1);
 
-    KeyBindings orig = *key_config_get_active();
     KeyBindings defaults;
     key_config_set_defaults(&defaults);
-    key_config_set_active(&defaults);
+    KeyBindings bindings = defaults;
 
     ControlsMenuState cm;
     init_controls_menu(&cm);
@@ -1184,43 +1177,44 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     // Walk focus from Keyboard 1's Up row down to its Action row, and start rebinding.
     KeyStates down = release_key(0, KEY_DOWN);
     for (int i = 0; i < KEY_BIND_P1_ACTION; i++)
-        update_controls_menu(&cm, &down, NULL, &raw);
-    update_controls_menu(&cm, &confirm, NULL, &raw);
+        update_controls_menu(&cm, &bindings, &down, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &confirm, NULL, &raw);
     ASSERT_EQ(1, controls_menu_is_capturing(&cm), "Action 1 on a row listens for its key");
     ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "listening on P1 action");
 
     // A gamepad cannot type a key, so its Action 2 closes a listening row: Back closes the open layer first.
     KeyStates pad_back = release_key(1, KEY_1);
-    ASSERT_EQ(SCREEN_STAY, (int)update_controls_menu(&cm, &pad_back, NULL, &raw), "Back closes the listening row");
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, &raw), "Back closes the listening row"
+    );
     ASSERT_EQ(0, controls_menu_is_capturing(&cm), "and stops listening");
-    update_controls_menu(&cm, &confirm, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &confirm, NULL, &raw);
     ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "focus stayed on P1 action, listening again");
 
     // Escape on a non-pause row cancels without changing a binding.
     raw_input_push_key(&raw, PHYS_KEY_ESCAPE);
-    update_controls_menu(&cm, &empty, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &empty, NULL, &raw);
     ASSERT_EQ(0, controls_menu_is_capturing(&cm), "Escape cancels listening");
-    ASSERT_EQ(PHYS_KEY_ENTER, key_config_get_active()->pads[0].action, "P1 action unchanged after cancel");
+    ASSERT_EQ(PHYS_KEY_ENTER, bindings.pads[0].action, "P1 action unchanged after cancel");
 
     // A key another role holds swaps with it.
     raw_input_clear(&raw);
-    update_controls_menu(&cm, &confirm, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &confirm, NULL, &raw);
     raw_input_push_key(&raw, PHYS_KEY_SPACE);
-    update_controls_menu(&cm, &empty, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &empty, NULL, &raw);
     ASSERT_EQ(0, controls_menu_is_capturing(&cm), "key capture finishes listening");
-    ASSERT_EQ(PHYS_KEY_SPACE, key_config_get_active()->pads[0].action, "P1 action rebound to Space");
-    ASSERT_EQ(PHYS_KEY_ENTER, key_config_get_active()->pads[1].action, "P2 action auto-swapped to Enter");
+    ASSERT_EQ(PHYS_KEY_SPACE, bindings.pads[0].action, "P1 action rebound to Space");
+    ASSERT_EQ(PHYS_KEY_ENTER, bindings.pads[1].action, "P2 action auto-swapped to Enter");
 
     // Reset in the keyboard tab's bottom card restores the built-in keys.
     PointerState click_reset = make_click(1636.0f, 875.0f, POINTER_KIND_MOUSE);
     raw_input_clear(&raw);
-    update_controls_menu(&cm, &empty, &click_reset, &raw);
-    ASSERT_EQ(0, memcmp(&defaults, key_config_get_active(), sizeof(KeyBindings)), "Reset restores the built-in keys");
+    update_controls_menu(&cm, &bindings, &empty, &click_reset, &raw);
+    ASSERT_EQ(0, memcmp(&defaults, &bindings, sizeof(KeyBindings)), "Reset restores the built-in keys");
 
     // With nothing open, Back leaves the screen.
-    ASSERT_EQ(SCREEN_BACK, (int)update_controls_menu(&cm, &pad_back, NULL, &raw), "Back leaves Controls");
+    ASSERT_EQ(SCREEN_BACK, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, &raw), "Back leaves Controls");
 
-    key_config_set_active(&orig);
     if (prev_home) setenv("HOME", prev_home, 1);
     return TEST_PASSED;
 }
@@ -1366,7 +1360,7 @@ static PointerState tap_key(int key)
 static int key_labelled(const UiKeyboard* kb, const char* label)
 {
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
-        if (strcmp(ui_keyboard_key_label(kb, k), label) == 0) return k;
+        if (strcmp(ui_keyboard_key_label(kb, k, LANG_FI), label) == 0) return k;
     }
     return -1;
 }
@@ -1393,20 +1387,21 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     PointerState mouse = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &mouse, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "a click opens the club name");
-    PointerState mouse_cancel =
-        click_on(ui_keyboard_key_rect(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_CANCEL))), POINTER_KIND_MOUSE);
+    PointerState mouse_cancel = click_on(
+        ui_keyboard_key_rect(key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_CANCEL))), POINTER_KIND_MOUSE
+    );
     update_clubs_menu(&cm, catalog, &empty, &mouse_cancel, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "clicking Cancel closes the field");
 
     // A tap opens it with the on-screen keyboard; Erase, a letter and Done rename the club.
     PointerState tap = make_click(900.0f, 295.0f, POINTER_KIND_TOUCH);
     update_clubs_menu(&cm, catalog, &empty, &tap, &raw);
-    PointerState erase = tap_key(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_ERASE)));
+    PointerState erase = tap_key(key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_ERASE)));
     update_clubs_menu(&cm, catalog, &empty, &erase, &raw);
     PointerState letter = tap_key(key_labelled(&cm.keyboard, "x"));
     update_clubs_menu(&cm, catalog, &empty, &letter, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "tapping keys keeps the field open");
-    PointerState done = tap_key(key_labelled(&cm.keyboard, i18n_get(STR_KEYBOARD_DONE)));
+    PointerState done = tap_key(key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_DONE)));
     update_clubs_menu(&cm, catalog, &empty, &done, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Done commits the name");
     ASSERT_STR_EQ("Jypx", catalog->teams[3].name, "touch typed the new name");
@@ -1417,11 +1412,12 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     KeyStates left = release_key(0, KEY_LEFT);
     update_clubs_menu(&cm, catalog, &left, NULL, &raw);
     update_clubs_menu(&cm, catalog, &left, NULL, &raw);
-    ASSERT_STR_EQ(".", ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "period is left of Cancel");
+    ASSERT_STR_EQ(".", ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus, LANG_FI), "period is left of Cancel");
     update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
     update_clubs_menu(&cm, catalog, &left, NULL, &raw);
     ASSERT_STR_EQ(
-        i18n_get(STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus), "Space is left of period"
+        i18n_get(LANG_FI, STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus, LANG_FI),
+        "Space is left of period"
     );
     update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
     ASSERT_STR_EQ("Jypx. ", cm.edit_buf, "Action 1 types the focused key");
@@ -1522,29 +1518,27 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
 
     // 1. Front: a stationary mouse never takes focus; a moving one does; a click chooses.
     {
-        Language orig_lang = i18n_get_language();
-        i18n_set_language(LANG_FI);
+        Language lang = LANG_FI;
         FrontMenuState fm;
         init_front_menu_state(&fm);
         PointerState hover_idle = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 0};
-        update_front_menu(&fm, &empty, &hover_idle, test_desktop_frame());
+        update_front_menu(&fm, &empty, &hover_idle, test_desktop_frame(), &lang);
         ASSERT_EQ(FRONT_ITEM_PLAY, fm.focus, "a stationary mouse does not take focus");
         PointerState hover_move = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 1};
-        update_front_menu(&fm, &empty, &hover_move, test_desktop_frame());
+        update_front_menu(&fm, &empty, &hover_move, test_desktop_frame(), &lang);
         ASSERT_EQ(FRONT_ITEM_SEASON, fm.focus, "a moving mouse takes focus to Season");
         PointerState click_lang = make_click(820.0f, 740.0f, POINTER_KIND_TOUCH);
         ASSERT_EQ(
-            SCREEN_STAY, (int)update_front_menu(&fm, &empty, &click_lang, test_desktop_frame()),
+            SCREEN_STAY, (int)update_front_menu(&fm, &empty, &click_lang, test_desktop_frame(), &lang),
             "Language changes in place"
         );
-        ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "clicking Language toggles the locale");
+        ASSERT_EQ(LANG_EN, (int)lang, "clicking Language toggles the locale");
         PointerState click_play = make_click(960.0f, 319.0f, POINTER_KIND_TOUCH);
         ASSERT_EQ(
-            SCREEN_DONE, (int)update_front_menu(&fm, &empty, &click_play, test_desktop_frame()),
+            SCREEN_DONE, (int)update_front_menu(&fm, &empty, &click_play, test_desktop_frame(), &lang),
             "a click on Quick Match chooses it"
         );
         ASSERT_EQ(FRONT_ITEM_PLAY, (int)front_menu_chosen(&fm), "Quick Match is chosen");
-        i18n_set_language(orig_lang);
     }
 
     // 2. Matchup with twelve clubs: the wheel reveals the last, a click chooses it, Side Select goes on.
@@ -1639,6 +1633,8 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
 typedef struct {
     ScenarioContext* ctx;
     GameSetup setup;
+    KeyBindings bindings;
+    Language language;
 } ProbeWorld;
 
 typedef struct {
@@ -1662,8 +1658,7 @@ static void open_front(void* s, ProbeWorld* w)
 }
 static ScreenResult step_front(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {
-    (void)w;
-    return update_front_menu(s, k, p, test_desktop_frame());
+    return update_front_menu(s, k, p, test_desktop_frame(), &w->language);
 }
 static UiRect front_opening(const void* s)
 {
@@ -1737,8 +1732,7 @@ static void open_help(void* s, ProbeWorld* w)
 }
 static ScreenResult step_help(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {
-    (void)w;
-    return update_help_menu(s, k, p);
+    return update_help_menu(s, k, p, w->language);
 }
 static UiRect help_opening(const void* s)
 {
@@ -1753,10 +1747,9 @@ static void open_controls(void* s, ProbeWorld* w)
 }
 static ScreenResult step_controls(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {
-    (void)w;
     RawInputState raw;
     raw_input_clear(&raw);
-    return update_controls_menu(s, k, p, &raw);
+    return update_controls_menu(s, &w->bindings, k, p, &raw);
 }
 
 static void open_clubs(void* s, ProbeWorld* w)
@@ -1814,11 +1807,15 @@ int test_every_screen_speaks_one_grammar(void)
     const char* prev_home = getenv("HOME");
     mkdir("/tmp/pnb_test_grammar_home", 0755);
     setenv("HOME", "/tmp/pnb_test_grammar_home", 1);
-    ProbeWorld world = {create_scenario(), new_match_setup(GAME_MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_PLAYER_2)};
+    ProbeWorld world = {
+        .ctx = create_scenario(),
+        .setup = new_match_setup(GAME_MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_PLAYER_2),
+        .language = LANG_FI,
+    };
+    key_config_set_defaults(&world.bindings);
     TeamData* orig_td = NULL;
     int orig_nt = 0;
     swap_to_real_catalog(world.ctx->state, &orig_td, &orig_nt);
-    Language orig_lang = i18n_get_language();
 
     const ScreenProbe probes[] = {
         {"front", sizeof(FrontMenuState), 0, open_front, step_front, front_opening},
@@ -1897,10 +1894,11 @@ int test_every_screen_speaks_one_grammar(void)
         KeyStates confirm = release_key(pr->back_pad, KEY_2);
         const PointerState click = click_on(pr->opening_control(state), POINTER_KIND_MOUSE);
         KeyStates none = {0};
+        world.language = LANG_FI;
         const ScreenResult by_key = pr->step(state, &world, &confirm, NULL);
-        i18n_set_language(orig_lang);
+        world.language = LANG_FI;
         const ScreenResult by_click = pr->step(other, &world, &none, &click);
-        i18n_set_language(orig_lang);
+        world.language = LANG_FI;
         snprintf(msg, sizeof(msg), "%s: Action 1 does what a click does", pr->name);
         ASSERT_EQ((int)by_key, (int)by_click, msg);
         ASSERT_EQ(0, memcmp(state, other, pr->size), msg);
@@ -1981,7 +1979,8 @@ static int front_arrow(void* s, void* ctx, int key, int* view)
     *view = 0;
     (void)ctx;
     KeyStates ks = release_key(0, key);
-    update_front_menu(s, &ks, NULL, test_desktop_frame());
+    Language lang = LANG_FI;
+    update_front_menu(s, &ks, NULL, test_desktop_frame(), &lang);
     return ((FrontMenuState*)s)->focus;
 }
 
@@ -1989,9 +1988,11 @@ static int controls_arrow(void* s, void* ctx, int key, int* view)
 {
     (void)ctx;
     KeyStates ks = release_key(0, key);
+    KeyBindings bindings;
+    key_config_set_defaults(&bindings);
     RawInputState raw;
     raw_input_clear(&raw);
-    update_controls_menu(s, &ks, NULL, &raw);
+    update_controls_menu(s, &bindings, &ks, NULL, &raw);
     *view = (int)((ControlsMenuState*)s)->tab;
     return ((ControlsMenuState*)s)->focus;
 }
@@ -2083,7 +2084,7 @@ static int help_arrow(void* s, void* ctx, int key, int* view)
     // The reachability walk keys states by page and focus, not by scroll offset.
     do {
         scroll = help->scroll.scroll_y;
-        update_help_menu(help, &ks, NULL);
+        update_help_menu(help, &ks, NULL, LANG_FI);
     } while (help->page == page && help->focus == focus && help->scroll.scroll_y != scroll);
     *view = help->page;
     return help->focus;
@@ -2147,18 +2148,15 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     HelpMenuState help;
     init_help_menu(&help);
     const int help_count = reachable_focus_count(&help, sizeof(help), help.focus, NULL, help_arrow);
-    const Language saved_language = i18n_get_language();
     int controls_visible = 1;
     for (Language lang = LANG_FI; lang <= LANG_EN; lang++) {
-        i18n_set_language(lang);
         init_help_menu(&help);
         KeyStates ks = release_key(0, KEY_UP);
-        update_help_menu(&help, &ks, NULL);
+        update_help_menu(&help, &ks, NULL, lang);
         ks = release_key(0, KEY_RIGHT);
-        update_help_menu(&help, &ks, NULL);
+        update_help_menu(&help, &ks, NULL, lang);
         controls_visible &= help.page == 1;
     }
-    i18n_set_language(saved_language);
     clean_font();
     ASSERT(controls_visible, "the Controls overview fits without a scroll stop in either language");
     ASSERT_EQ(4, help_count, "help");

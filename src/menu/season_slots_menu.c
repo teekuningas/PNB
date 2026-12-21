@@ -118,10 +118,10 @@ ScreenResult update_season_slots(
     return SCREEN_STAY;
 }
 
-void draw_season_slots(const SeasonSlotsState* state, int is_save, const PointerState* pointer)
+void draw_season_slots(const SeasonSlotsState* state, int is_save, const PointerState* pointer, Language lang)
 {
     draw_text_2d(
-        i18n_get(is_save ? STR_SEASON_SAVE_TITLE : STR_SEASON_LOAD_TITLE), VIRTUAL_WIDTH * 0.5f, 70.0f,
+        i18n_get(lang, is_save ? STR_SEASON_SAVE_TITLE : STR_SEASON_LOAD_TITLE), VIRTUAL_WIDTH * 0.5f, 70.0f,
         ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
     );
 
@@ -149,7 +149,7 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
             } else if (info->status != SEASON_LOAD_MISSING) {
                 caption = is_save ? STR_SEASON_REPLACE_INVALID : STR_SEASON_LOAD_FAILED;
             }
-            const char* label = i18n_get(caption);
+            const char* label = i18n_get(lang, caption);
             print_text_2d_rgba(
                 label, (unsigned int)strlen(label), r.x + 110.0f, r.y + 38.0f, ui_text_unchecked(32.0f), tr, tg, tb,
                 0.70f
@@ -163,16 +163,16 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
 
             char detail[128];
             if (info->phase == SEASON_PHASE_FINISHED) {
-                snprintf(detail, sizeof(detail), i18n_get(STR_SEASON_SLOT_DONE_FMT), info->champion_name);
+                snprintf(detail, sizeof(detail), i18n_get(lang, STR_SEASON_SLOT_DONE_FMT), info->champion_name);
             } else if (info->phase == SEASON_PHASE_REGULAR) {
                 snprintf(
-                    detail, sizeof(detail), i18n_get(STR_SEASON_SLOT_REG_FMT), info->current_round + 1,
+                    detail, sizeof(detail), i18n_get(lang, STR_SEASON_SLOT_REG_FMT), info->current_round + 1,
                     info->num_regular_rounds
                 );
             } else {
                 snprintf(
-                    detail, sizeof(detail), i18n_get(STR_SEASON_SLOT_PO_FMT),
-                    season_playoff_step_name(info->playoff_step, info->has_bronze)
+                    detail, sizeof(detail), i18n_get(lang, STR_SEASON_SLOT_PO_FMT),
+                    season_playoff_step_name(info->playoff_step, info->has_bronze, lang)
                 );
             }
             print_text_2d_rgba(
@@ -186,6 +186,8 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
         StringId message = state->load_failed                     ? STR_SEASON_LOAD_FAILED
                            : state->write_status == WRITE_PENDING ? STR_SAVING
                                                                   : STR_SEASON_SAVE_FAILED;
-        draw_text_2d(i18n_get(message), VIRTUAL_WIDTH * 0.5f, 896.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_CENTER);
+        draw_text_2d(
+            i18n_get(lang, message), VIRTUAL_WIDTH * 0.5f, 896.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_CENTER
+        );
     }
 }

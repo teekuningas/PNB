@@ -2,6 +2,7 @@
 #define MENU_HELPERS_H
 
 #include "font.h"
+#include "i18n.h"
 #include "menu_types.h"
 #include "session.h"
 #include "game_setup.h"
@@ -16,7 +17,7 @@ void match_rosters_from_catalog(StateInfo* stateInfo);
 void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot);
 // The season fixture under way, as the slot its season scheduled.
 SeasonScheduledSlot season_fixture_slot(const SeasonFixture* fixture);
-const char* season_regular_format_label(SeasonRegularFormat format);
+const char* season_regular_format_label(SeasonRegularFormat format, Language lang);
 
 // Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
 void draw_menu_layout_2d(ResourceManager* rm);
@@ -32,12 +33,12 @@ void draw_text_block_2d(const char* text, float x, float y, float width, UiTextS
 // Draws one centered "phase   a - b" line per match phase, from `first` up to and including `last`.
 // `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
 void draw_phase_score_lines(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing, Language lang
 );
 
 // The same phases as one centered row, "phase  a - b" after "phase  a - b", for a card that must stay low.
 void draw_phase_score_row(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, UiTextSize size
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, UiTextSize size, Language lang
 );
 
 #endif /* MENU_HELPERS_H */

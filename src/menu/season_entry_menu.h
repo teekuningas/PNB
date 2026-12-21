@@ -3,6 +3,7 @@
 
 // The Season's front door: Continue the season under way, start a New one, Load one, or see the Champions.
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -23,6 +24,6 @@ void enter_season_entry(SeasonEntryState* state, const Season* season);
 ScreenResult update_season_entry(
     SeasonEntryState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer
 );
-void draw_season_entry(const SeasonEntryState* state, const Season* season, const PointerState* pointer);
+void draw_season_entry(const SeasonEntryState* state, const Season* season, const PointerState* pointer, Language lang);
 
 #endif /* SEASON_ENTRY_MENU_H */

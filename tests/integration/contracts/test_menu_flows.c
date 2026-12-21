@@ -30,6 +30,8 @@ typedef struct {
     MenuData menu;
     MenuInfo mi;
     InputRouter router;
+    KeyBindings bindings;
+    Language language;
     unsigned int seed;
     TeamData* synth_clubs; // the fixture's clubs, while the shipped ones are the catalog
     int synth_count;
@@ -40,6 +42,8 @@ static void open_menu_run(MenuRun* run)
     memset(run, 0, sizeof(*run));
     run->ctx = create_scenario();
     run->mi.mode = MENU_ENTRY_NORMAL;
+    key_config_set_defaults(&run->bindings);
+    run->language = LANG_FI;
     run->seed = 2026u;
     input_router_init(&run->router);
     run->router.present[INPUT_SRC_KEYBOARD_1] = 1;
@@ -67,7 +71,8 @@ static void tick(MenuRun* run, KeyStates keys, const PointerState* pointer)
     memset(&p, 0, sizeof(p));
     if (pointer) p = *pointer;
     update_main_menu(
-        run->ctx->state, &run->menu, &run->mi, &keys, &p, test_desktop_frame(), &run->router, NULL, &run->seed
+        run->ctx->state, &run->menu, &run->mi, &keys, &p, test_desktop_frame(), &run->router, NULL, &run->bindings,
+        &run->language, &run->seed
     );
 }
 
@@ -400,7 +405,10 @@ int test_between_periods_line_ups_open_as_the_last_period_left_them(void)
     run.mi.mode = MENU_ENTRY_INTER_PERIOD;
     st->change_screen = 1;
     KeyStates ks = release_key(0, KEY_2);
-    update_main_menu(st, &run.menu, &run.mi, &ks, NULL, test_desktop_frame(), &run.router, NULL, &run.seed);
+    update_main_menu(
+        st, &run.menu, &run.mi, &ks, NULL, test_desktop_frame(), &run.router, NULL, &run.bindings, &run.language,
+        &run.seed
+    );
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)run.menu.stage, "the summary is shown first");
     ASSERT_EQ(0, ks.released[0][KEY_2], "and the edge that opened it is spent");
 
@@ -787,6 +795,53 @@ int test_app_get_ui_context_covers_all_phases(void)
     ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 1), "after side swap, batting P2 snaps 4-way");
     app.state_info.paused = 1;
     ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 0), "paused game snaps all pads 4-way");
+
+    // AppHostView: read-only host projection (touch-adapted ui_context, seating, language, title, capture, bindings).
+    app.state_info.paused = 0;
+    app.language = LANG_EN;
+    app.gamepad_active = 1;
+    key_config_set_defaults(&app.key_bindings);
+    app.screen = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
+
+    // Touch is seated in match: touch_ui_context matches raw ui_context, keep_touch_layout is set.
+    AppHostView view = app_host_view(&app);
+    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, (int)view.ui_context, "host view exposes raw ui_context");
+    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, (int)view.touch_ui_context, "seated touch keeps match ui_context");
+    ASSERT_EQ(1, view.touch_seated, "host view sees touch seated");
+    ASSERT_EQ(1, view.keep_touch_layout, "host view keeps touch layout when seated");
+    ASSERT_EQ((int)LANG_EN, (int)view.language, "host view projects app language");
+    ASSERT_EQ(1, view.gamepad_active, "host view projects gamepad activity");
+    ASSERT_STR_EQ("PNB: match", view.screen_title, "host view projects match screen title");
+    ASSERT_EQ(0, view.capturing_raw_input, "match does not capture raw input");
+
+    // Touch unseated during routed match: raw ui_context follows batting human, touch_ui_context becomes WATCHING.
+    input_router_set_match_routing(&app.input_router, INPUT_SRC_KEYBOARD_1, INPUT_SRC_GAMEPAD_0);
+    view = app_host_view(&app);
+    ASSERT_EQ(
+        APP_UI_CTX_BATTING_WALK, (int)view.ui_context, "raw ui_context follows batting human when touch unseated"
+    );
+    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)view.touch_ui_context, "unseated touch overlay gets WATCHING in a match");
+    ASSERT_EQ(0, view.touch_seated, "touch is not seated");
+    ASSERT_EQ(0, view.keep_touch_layout, "unseated match allows hiding touch deck on keyboard");
+
+    // Side Select keeps touch layout even before seating; Clubs text edit captures raw input.
+    app.state_info.screen = SCREEN_MAIN_MENU;
+    app.menu_data.stage = MENU_STAGE_SIDE_SELECT;
+    view = app_host_view(&app);
+    ASSERT_EQ(1, view.keep_touch_layout, "Side Select keeps touch layout");
+    ASSERT_STR_EQ("PNB: side-select", view.screen_title, "host view projects Side Select title");
+    app.menu_data.stage = MENU_STAGE_CLUBS;
+    app.menu_data.clubs_menu.editing_target = 1;
+    view = app_host_view(&app);
+    ASSERT_EQ(1, view.capturing_raw_input, "club rename captures raw input");
+    ASSERT_EQ(1, app_is_bound_game_key(&app, PHYS_KEY_ENTER), "bound game key check reads app bindings");
+    ASSERT_EQ(0, app_is_bound_game_key(&app, PHYS_KEY_F12), "unbound key returns 0");
+    float nx = -1.0f;
+    float ny = -1.0f;
+    app_frame_to_point(&app, 960.0f, 540.0f, &nx, &ny);
+    ASSERT_FLOAT_EQ(0.5f, nx, 1e-4f, "frame center maps to normalized x=0.5");
+    ASSERT_FLOAT_EQ(0.5f, ny, 1e-4f, "frame center maps to normalized y=0.5");
+    ASSERT_EQ(APP_UI_CTX_MENU, (int)app_host_view(NULL).ui_context, "NULL app host view falls back safely");
 
     return TEST_PASSED;
 }

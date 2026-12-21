@@ -200,13 +200,9 @@ int test_i18n_completeness_and_glyph_coverage(void)
     FontAtlas atlas;
     ASSERT_EQ(0, load_test_atlas(&atlas), "atlas loads for i18n check");
 
-    // Default language is Finnish; toggle and CLI parsing work cleanly
-    i18n_set_language(LANG_FI);
-    ASSERT_EQ((int)LANG_FI, (int)i18n_get_language(), "default language is Finnish");
-    i18n_toggle_language();
-    ASSERT_EQ((int)LANG_EN, (int)i18n_get_language(), "toggle switches to English");
-    i18n_toggle_language();
-    ASSERT_EQ((int)LANG_FI, (int)i18n_get_language(), "second toggle returns to Finnish");
+    // Pure language cycling and CLI parsing work cleanly
+    ASSERT_EQ((int)LANG_EN, (int)i18n_next_language(LANG_FI), "next after Finnish is English");
+    ASSERT_EQ((int)LANG_FI, (int)i18n_next_language(LANG_EN), "next after English returns to Finnish");
 
     Language parsed = LANG_EN;
     ASSERT_EQ(1, i18n_parse_language("fi", &parsed), "parses lowercase fi");
@@ -219,7 +215,7 @@ int test_i18n_completeness_and_glyph_coverage(void)
     // Every string in every language must be non-empty, valid UTF-8, and 100% covered by the font atlas
     for (int lang = 0; lang < LANG_COUNT; lang++) {
         for (int id = 0; id < STR_COUNT; id++) {
-            const char* s = i18n_get_for((Language)lang, (StringId)id);
+            const char* s = i18n_get((Language)lang, (StringId)id);
             ASSERT(s != NULL && s[0] != '\0', "every StringId must be non-empty in every language");
             ASSERT_EQ(1, utf8_is_valid(s), "every localized string must be valid UTF-8");
 
@@ -323,13 +319,13 @@ int test_ui_layout_bounds_finnish_and_english(void)
         //    and stay clear of the Batter (x<=624) and Catcher (x>=1324.8) artwork.
         const StringId hero_ids[4] = {STR_MENU_PLAY, STR_MENU_SEASON, STR_MENU_HOMERUN_CONTEST, STR_MENU_CLUBS};
         for (int i = 0; i < 4; i++) {
-            const char* s = i18n_get_for(L, hero_ids[i]);
+            const char* s = i18n_get(L, hero_ids[i]);
             float w = font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 44.0f);
             ASSERT(w <= 540.0f, "front menu hero label fits inside 600px button");
         }
         const StringId util_ids[4] = {STR_MENU_CONTROLS, STR_MENU_HELP, STR_MENU_LANGUAGE, STR_MENU_QUIT};
         for (int i = 0; i < 4; i++) {
-            const char* s = i18n_get_for(L, util_ids[i]);
+            const char* s = i18n_get(L, util_ids[i]);
             float w = font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 30.0f);
             ASSERT(w <= 270.0f, "front menu utility label fits inside 292px button");
         }
@@ -354,7 +350,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
         const float help_line_spacing = 40.0f;
         for (int p = 0; p < 5; p++) {
             TextLine lines[64];
-            int n = text_layout_wrap(&atlas, i18n_get_for(L, help_bodies[p]), help_block_w, 28.0f, lines, 64);
+            int n = text_layout_wrap(&atlas, i18n_get(L, help_bodies[p]), help_block_w, 28.0f, lines, 64);
             ASSERT(n > 0 && n < 64, "help page wraps cleanly");
             float bottom_y = help_start_y + (float)n * help_line_spacing;
             if (bottom_y > VIRTUAL_HEIGHT * 0.90f) {
@@ -386,7 +382,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
                                      STR_HUD_INNING_ENDING, STR_HUD_NEXT_PAIR,        STR_HUD_TWO_RUNS,
                                      STR_HUD_DECISIVE_RUN,  STR_HUD_FREE_WALK_PROMPT, STR_HUD_THROW_TO_BASE};
         for (size_t i = 0; i < sizeof(hud_msgs) / sizeof(hud_msgs[0]); i++) {
-            const char* m = i18n_get_for(L, hud_msgs[i]);
+            const char* m = i18n_get(L, hud_msgs[i]);
             float w = font_atlas_measure_width(&atlas, m, (unsigned int)strlen(m), info_font);
             ASSERT(w <= info_max_w, "every HUD announcement and prompt must fit info zone without shrinking");
         }
@@ -406,7 +402,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
                 "wide HUD free-walk key caption clears inning column"
             );
             snprintf(
-                cue_buf, sizeof(cue_buf), i18n_get_for(L, STR_HUD_CHOOSE_BATTER_FMT),
+                cue_buf, sizeof(cue_buf), i18n_get(L, STR_HUD_CHOOSE_BATTER_FMT),
                 key_config_key_label(defaults.pads[pad].action, L),
                 key_config_key_label(defaults.pads[pad].second_action, L)
             );
@@ -423,7 +419,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
         float pname_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), info_font);
         ASSERT(pname_w <= batter_name_max_w, "widest numbered roster player name clears batter stats column");
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_PLAYER_STATS_FMT), 5, 5);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_HUD_PLAYER_STATS_FMT), 5, 5);
         float pstats_end =
             batter_stats_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
         ASSERT(pstats_end + 16.0f <= inning_x, "HUD player stats S5 P5 / N5 V5 must clear inning column");
@@ -440,31 +436,31 @@ int test_ui_layout_bounds_finnish_and_english(void)
                 "HUD phase caption fits its column"
             );
         }
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PHASE_CONTEST_ROUND_FMT), 12);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_PHASE_CONTEST_ROUND_FMT), 12);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), phase_caption_font) <= phase_col_w,
             "HUD contest round caption fits its column"
         );
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_INNING_FMT), 9);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_HUD_INNING_FMT), 9);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), phase_detail_font) <= phase_col_w,
             "HUD inning label fits under the phase caption"
         );
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_PAIR_FMT), 5, 5);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_HUD_PAIR_FMT), 5, 5);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), phase_detail_font) <= phase_col_w,
             "HUD homerun contest pair label fits under the phase caption"
         );
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_BALLS_FMT), 12);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_HUD_BALLS_FMT), 12);
         float ball_end = balls_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
         ASSERT(ball_end + 16.0f <= strikes_x, "HUD balls label (even 2-digit) must clear strikes label");
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_STRIKES_FMT), 3);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_HUD_STRIKES_FMT), 3);
         float str_end = strikes_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
         ASSERT(str_end + 16.0f <= runs_x, "HUD strikes label must clear runs label");
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_HUD_RUNS_FMT), 19, 18);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_HUD_RUNS_FMT), 19, 18);
         float runs_end = runs_x + font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), stats_font);
         ASSERT(runs_end + 16.0f <= meter_x, "HUD 2-digit runs score must clear meter");
 
@@ -474,15 +470,15 @@ int test_ui_layout_bounds_finnish_and_english(void)
             font_atlas_measure_width(&atlas, widest_team, (unsigned int)strlen(widest_team), 24.0f);
         ASSERT(widest_team_bracket_w <= bracket_slot_name_max, "widest team name fits inside playoff series card");
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_SLOT_REG_FMT), 12, 22);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_SEASON_SLOT_REG_FMT), 12, 22);
         float slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f);
         ASSERT(slot_detail_w <= 998.0f, "regular season detail fits inside the save slot card");
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_SLOT_DONE_FMT), widest_team);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_SEASON_SLOT_DONE_FMT), widest_team);
         slot_detail_w = font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 25.0f);
         ASSERT(slot_detail_w <= 998.0f, "the widest champion name fits inside the save slot card");
 
         // 5. Homerun contest role column clears right-hand selection arrow at 0.87 * VIRTUAL_WIDTH
-        snprintf(buf, sizeof(buf), "5. %s", i18n_get_for(L, STR_ROLE_RUNNER));
+        snprintf(buf, sizeof(buf), "5. %s", i18n_get(L, STR_ROLE_RUNNER));
         float role_end = VIRTUAL_WIDTH * 0.70f +
                          font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), VIRTUAL_HEIGHT * 0.035f);
         ASSERT(
@@ -492,7 +488,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
 
         // 6. Batting order subtitle & game-over matchup fit comfortably
         char mirror_label[96];
-        snprintf(mirror_label, sizeof(mirror_label), i18n_get_for(L, STR_TEAM_MIRROR_FMT), widest_team, 2);
+        snprintf(mirror_label, sizeof(mirror_label), i18n_get(L, STR_TEAM_MIRROR_FMT), widest_team, 2);
         ASSERT(
             font_atlas_measure_width(&atlas, mirror_label, (unsigned int)strlen(mirror_label), 52.0f) <
                 VIRTUAL_WIDTH - 120.0f,
@@ -503,7 +499,7 @@ int test_ui_layout_bounds_finnish_and_english(void)
                 VIRTUAL_WIDTH * 0.36f,
             "hutunkeitto team label fits over its arm without shrinking, even in a mirror match"
         );
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_MATCHUP_FMT), mirror_label, mirror_label);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_GAME_OVER_MATCHUP_FMT), mirror_label, mirror_label);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 36.0f) < VIRTUAL_WIDTH - 120.0f,
             "game over matchup line fits screen width"
@@ -513,13 +509,13 @@ int test_ui_layout_bounds_finnish_and_english(void)
         const StringId summary_titles[] = {
             STR_PERIOD_SUMMARY_P1_TITLE, STR_PERIOD_SUMMARY_SUPER_TITLE, STR_PERIOD_SUMMARY_CONTEST_TITLE
         };
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), 12);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_PERIOD_SUMMARY_CONTEST_ROUND_TITLE_FMT), 12);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 60.0f) < VIRTUAL_WIDTH - 120.0f,
             "contest round summary title fits screen width"
         );
         for (size_t i = 0; i < sizeof(summary_titles) / sizeof(summary_titles[0]); i++) {
-            const char* s = i18n_get_for(L, summary_titles[i]);
+            const char* s = i18n_get(L, summary_titles[i]);
             ASSERT(
                 font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 60.0f) < VIRTUAL_WIDTH - 120.0f,
                 "period summary title fits screen width"
@@ -530,19 +526,19 @@ int test_ui_layout_bounds_finnish_and_english(void)
         const StringId key_names[3] = {STR_KEYBOARD_SPACE, STR_KEYBOARD_ERASE, STR_KEYBOARD_DONE};
         const float key_widths[3] = {414.0f, 202.0f, 202.0f}; // Space, Erase, Done in ui_keyboard.c
         for (int k = 0; k < 3; k++) {
-            const char* s = i18n_get_for(L, key_names[k]);
+            const char* s = i18n_get(L, key_names[k]);
             ASSERT(
                 font_atlas_measure_width(&atlas, s, (unsigned int)strlen(s), 34.0f) <= key_widths[k] - 32.0f,
                 "on-screen keyboard key name fits its key at full size"
             );
         }
 
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_GAME_OVER_TEAM_WINS_FMT), mirror_label);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_GAME_OVER_TEAM_WINS_FMT), mirror_label);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 64.0f) < VIRTUAL_WIDTH - 120.0f,
             "game over mirror headline fits screen width"
         );
-        snprintf(buf, sizeof(buf), i18n_get_for(L, STR_SEASON_FINISHED_BANNER_FMT), widest_team);
+        snprintf(buf, sizeof(buf), i18n_get(L, STR_SEASON_FINISHED_BANNER_FMT), widest_team);
         ASSERT(
             font_atlas_measure_width(&atlas, buf, (unsigned int)strlen(buf), 46.0f) < VIRTUAL_WIDTH - 160.0f,
             "season finished champion banner fits inside screen width"

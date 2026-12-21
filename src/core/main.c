@@ -14,8 +14,6 @@
 #include "app.h"
 #include "gamepad.h"
 #include "input.h"
-#include "input_profile.h"
-#include "key_config.h"
 #include "platform.h"
 #include "pointer.h"
 #include "raw_input.h"
@@ -213,7 +211,7 @@ static void on_glfw_key(GLFWwindow* window, int key, int scancode, int action, i
     if (key >= 0 && key <= GLFW_KEY_LAST) {
         // A key captured by a modal stays out of menu input until it is released.
         if (action == GLFW_RELEASE) glfw_captured_keys[key] = 0;
-        if (action == GLFW_PRESS) glfw_captured_keys[key] = app_is_capturing_raw_input(&app_context);
+        if (action == GLFW_PRESS) glfw_captured_keys[key] = app_host_view(&app_context).capturing_raw_input;
     }
     if (action == GLFW_PRESS || action == GLFW_REPEAT) {
         PhysicalKey pk = glfw_to_physical_key(key);
@@ -470,7 +468,7 @@ int main(int argc, char* argv[])
         if (rendered) {
             glfwSwapBuffers(window);
             if (trace_screens) {
-                const char* title = app_screen_title(&app_context);
+                const char* title = app_host_view(&app_context).screen_title;
                 if (title != last_title) {
                     glfwSetWindowTitle(window, title);
                     last_title = title;

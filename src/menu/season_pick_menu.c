@@ -189,17 +189,18 @@ ScreenResult update_season_pick(
 
 void draw_season_pick(
     const SeasonPickState* state, const SeasonSetupState* setup, const TeamData* catalog, int catalog_count,
-    const PointerState* pointer, const ScreenGeometry* screen
+    const PointerState* pointer, const ScreenGeometry* screen, Language lang
 )
 {
     draw_text_2d(
-        i18n_get(STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, ui_text_unchecked(58.0f), TEXT_ALIGN_CENTER
+        i18n_get(lang, STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, ui_text_unchecked(58.0f),
+        TEXT_ALIGN_CENTER
     );
 
     int need = season_field_size(&setup->config, catalog_count);
     int picked = count_picked_clubs(state, catalog_count);
     char count_buf[64];
-    snprintf(count_buf, sizeof(count_buf), i18n_get(STR_SEASON_PICK_COUNT_FMT), picked, need);
+    snprintf(count_buf, sizeof(count_buf), i18n_get(lang, STR_SEASON_PICK_COUNT_FMT), picked, need);
     draw_text_2d(count_buf, VIRTUAL_WIDTH * 0.5f, 102.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER);
 
     ui_draw_panel(pick_panel_rect());
@@ -236,11 +237,11 @@ void draw_season_pick(
     ui_draw_scrollbar(vp, content_h, 16.0f, &state->scroll, pointer);
 
     ui_draw_button(
-        pick_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), ui_text_unchecked(30.0f), UI_BTN_SUBTLE,
+        pick_random_btn_rect(), i18n_get(lang, STR_SETUP_RANDOM), ui_text_unchecked(30.0f), UI_BTN_SUBTLE,
         state->focus == count, 1, pointer
     );
     ui_draw_button(
-        pick_start_btn_rect(), i18n_get(STR_SEASON_START), ui_text_unchecked(34.0f), UI_BTN_PRIMARY,
+        pick_start_btn_rect(), i18n_get(lang, STR_SEASON_START), ui_text_unchecked(34.0f), UI_BTN_PRIMARY,
         state->focus == count + 1, picked == need, pointer
     );
 }

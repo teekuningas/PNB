@@ -259,20 +259,26 @@ int launch_new_season(
 
 void draw_season_setup(
     const SeasonSetupState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
-    const ScreenGeometry* screen
+    const ScreenGeometry* screen, Language lang
 )
 {
-    draw_text_2d(i18n_get(STR_SEASON_NEW), VIRTUAL_WIDTH * 0.5f, 38.0f, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(lang, STR_SEASON_NEW), VIRTUAL_WIDTH * 0.5f, 38.0f, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER
+    );
 
     UiRect lp = setup_left_panel();
     ui_draw_panel(lp);
-    draw_text_2d(i18n_get(STR_SEASON_YOUR_CLUB), lp.x + 24.0f, lp.y + 18.0f, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d(
+        i18n_get(lang, STR_SEASON_YOUR_CLUB), lp.x + 24.0f, lp.y + 18.0f, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT
+    );
     if (catalog && catalog_count > 0) {
         draw_text_2d(
-            i18n_get(STR_COL_SPEED), lp.x + lp.w - 184.0f, lp.y + 24.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
+            i18n_get(lang, STR_COL_SPEED), lp.x + lp.w - 184.0f, lp.y + 24.0f, ui_text_unchecked(24.0f),
+            TEXT_ALIGN_CENTER
         );
         draw_text_2d(
-            i18n_get(STR_COL_POWER), lp.x + lp.w - 84.0f, lp.y + 24.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
+            i18n_get(lang, STR_COL_POWER), lp.x + lp.w - 84.0f, lp.y + 24.0f, ui_text_unchecked(24.0f),
+            TEXT_ALIGN_CENTER
         );
         UiScrollListSpec spec = setup_club_list_spec(catalog_count);
         ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, pointer, screen);
@@ -294,7 +300,7 @@ void draw_season_setup(
     for (int p = 0; p < SEASON_PRESET_COUNT; p++) {
         UiButtonStyle st = ((int)state->preset == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
         ui_draw_button(
-            setup_preset_pill_rect(p), i18n_get(preset_labels[p]), ui_text_unchecked(26.0f), st,
+            setup_preset_pill_rect(p), i18n_get(lang, preset_labels[p]), ui_text_unchecked(26.0f), st,
             state->focus == SETUP_FOCUS_PRESET + p, 1, pointer
         );
     }
@@ -305,23 +311,24 @@ void draw_season_setup(
     const int regular = cfg->regular_format != SEASON_REGULAR_NONE;
     const int field = season_field_size(cfg, catalog_count);
     draw_text_2d(
-        i18n_get(STR_SEASON_FORMAT_LABEL), rp.x + 28.0f, rp.y + 156.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_SEASON_FORMAT_LABEL), rp.x + 28.0f, rp.y + 156.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
     );
     ui_draw_button(
-        setup_format_pill_rect(0), i18n_get(STR_SEASON_FMT_FULL), ui_text_unchecked(26.0f),
+        setup_format_pill_rect(0), i18n_get(lang, STR_SEASON_FMT_FULL), ui_text_unchecked(26.0f),
         regular ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_FORMAT, 1, pointer
     );
     ui_draw_button(
-        setup_format_pill_rect(1), i18n_get(STR_SEASON_FMT_PLAYOFFS), ui_text_unchecked(26.0f),
+        setup_format_pill_rect(1), i18n_get(lang, STR_SEASON_FMT_PLAYOFFS), ui_text_unchecked(26.0f),
         !regular ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_FORMAT + 1, 1, pointer
     );
 
     if (regular) {
         draw_text_2d(
-            i18n_get(STR_SEASON_ROUNDS_LABEL), rp.x + 28.0f, rp.y + 228.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
+            i18n_get(lang, STR_SEASON_ROUNDS_LABEL), rp.x + 28.0f, rp.y + 228.0f, ui_text_unchecked(30.0f),
+            TEXT_ALIGN_LEFT
         );
         draw_text_2d(
-            i18n_get(STR_SEASON_MATCHES_PER_CLUB), rp.x + 28.0f, rp.y + 263.0f, ui_text_unchecked(22.0f),
+            i18n_get(lang, STR_SEASON_MATCHES_PER_CLUB), rp.x + 28.0f, rp.y + 263.0f, ui_text_unchecked(22.0f),
             TEXT_ALIGN_LEFT
         );
         for (int i = 0; i < 3; i++) {
@@ -330,7 +337,7 @@ void draw_season_setup(
             const SeasonRegularFormat format = regular_formats[i];
             const int games = season_regular_games_per_club(format, field);
             char label[64];
-            snprintf(label, sizeof(label), "%s · %d", season_regular_format_label(format), games);
+            snprintf(label, sizeof(label), "%s · %d", season_regular_format_label(format, lang), games);
             ui_draw_button(
                 item.rect, label, ui_text_unchecked(26.0f),
                 cfg->regular_format == format ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_ROUNDS + i,
@@ -340,7 +347,7 @@ void draw_season_setup(
     }
 
     draw_text_2d(
-        i18n_get(regular ? STR_SEASON_PLAYOFF_CLUBS_LABEL : STR_SEASON_CLUBS_LABEL), rp.x + 28.0f, rp.y + 336.0f,
+        i18n_get(lang, regular ? STR_SEASON_PLAYOFF_CLUBS_LABEL : STR_SEASON_CLUBS_LABEL), rp.x + 28.0f, rp.y + 336.0f,
         ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
     );
     const char* po_strs[3] = {"2", "4", "8"};
@@ -354,19 +361,19 @@ void draw_season_setup(
     }
 
     draw_text_2d(
-        i18n_get(STR_SEASON_SERIES_LABEL), rp.x + 28.0f, rp.y + 426.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_SEASON_SERIES_LABEL), rp.x + 28.0f, rp.y + 426.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
     );
     const StringId bo_strs[3] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
     for (int i = 0; i < 3; i++) {
         UiButtonStyle st = (cfg->wins_to_advance == i + 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
         ui_draw_button(
-            setup_series_pill_rect(i), i18n_get(bo_strs[i]), ui_text_unchecked(26.0f), st,
+            setup_series_pill_rect(i), i18n_get(lang, bo_strs[i]), ui_text_unchecked(26.0f), st,
             state->focus == SETUP_FOCUS_SERIES + i, 1, pointer
         );
     }
 
     draw_text_2d(
-        i18n_get(STR_INNINGS_PER_PERIOD), rp.x + 28.0f, rp.y + 516.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_INNINGS_PER_PERIOD), rp.x + 28.0f, rp.y + 516.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
     );
     const int inn_vals[3] = {1, 2, 4};
     const char* inn_strs[3] = {"1", "2", "4"};
@@ -381,11 +388,12 @@ void draw_season_setup(
     const UiRect start = setup_start_btn_rect();
     if (regular) {
         char count[64];
-        snprintf(count, sizeof(count), i18n_get(STR_SEASON_CLUB_COUNT_FMT), field);
+        snprintf(count, sizeof(count), i18n_get(lang, STR_SEASON_CLUB_COUNT_FMT), field);
         draw_text_2d(count, rp.x + 28.0f, start.y + 16.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT);
     }
     const StringId cta = season_setup_needs_pick(state, catalog_count) ? STR_SEASON_PICK_CLUBS : STR_SEASON_START;
     ui_draw_button(
-        start, i18n_get(cta), ui_text_unchecked(34.0f), UI_BTN_PRIMARY, state->focus == SETUP_FOCUS_START, 1, pointer
+        start, i18n_get(lang, cta), ui_text_unchecked(34.0f), UI_BTN_PRIMARY, state->focus == SETUP_FOCUS_START, 1,
+        pointer
     );
 }

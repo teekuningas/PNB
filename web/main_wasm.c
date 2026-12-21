@@ -20,7 +20,6 @@
 #include "i18n.h"
 #include "input.h"
 #include "input_profile.h"
-#include "key_config.h"
 #include "pointer.h"
 #include "raw_input.h"
 #include "render.h"
@@ -45,6 +44,7 @@ static ScreenSurface last_surface;
 static int last_notified_ui_ctx = -1;
 static int last_notified_lang = -1;
 static int wasm_touch_present;
+static int wasm_touch_overlay_active;
 static int wasm_kb_present;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
@@ -110,17 +110,7 @@ static PhysicalKey dom_code_to_physical_key(const char* code)
 
 static int is_bound_game_key(PhysicalKey key)
 {
-    if (key == PHYS_KEY_NONE) return 0;
-    const KeyBindings* bindings = key_config_get_active();
-    if (bindings->pause == key) return 1;
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        const PadBindings* b = &bindings->pads[pad];
-        if (b->up == key || b->down == key || b->left == key || b->right == key || b->action == key ||
-            b->second_action == key || b->strafe_left == key || b->strafe_right == key) {
-            return 1;
-        }
-    }
-    return 0;
+    return app_is_bound_game_key(&app_context, key);
 }
 
 // Resume miniaudio's WebAudio AudioContext on user gestures (keyboard, click, or touch).
@@ -177,18 +167,6 @@ static int is_browser_shortcut(const EmscriptenKeyboardEvent* e)
     return 0;
 }
 
-static int touch_has_match_seat(void)
-{
-    const InputRouter* router = &app_context.input_router;
-    return router->routing_active &&
-           (router->pad_source[0] == INPUT_SRC_TOUCH || router->pad_source[1] == INPUT_SRC_TOUCH);
-}
-
-static int keep_touch_layout(void)
-{
-    return touch_has_match_seat() || app_context.menu_data.stage == MENU_STAGE_SIDE_SELECT;
-}
-
 static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, void* user_data)
 {
     (void)event_type;
@@ -197,13 +175,13 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     unlock_web_audio();
 
     PhysicalKey key = dom_code_to_physical_key(e->code);
-    int capturing = app_is_capturing_raw_input(&app_context);
+    const AppHostView view = app_host_view(&app_context);
 
     if (is_browser_shortcut(e)) {
         return EM_FALSE;
     }
 
-    if (capturing) {
+    if (view.capturing_raw_input) {
         if (key != PHYS_KEY_NONE) {
             if (!e->repeat) {
                 raw_input_push_key(&wasm_raw_buf, key);
@@ -223,7 +201,7 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     // A repeat cannot turn a press consumed by a modal into a menu button.
     if (e->repeat && !wasm_phys_down[key]) return bound ? EM_TRUE : EM_FALSE;
     if (bound) wasm_kb_present = 1;
-    if (bound && !keep_touch_layout()) {
+    if (bound && !view.keep_touch_layout) {
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnPhysicalKeyboard) window.pnbOnPhysicalKeyboard();
@@ -409,22 +387,16 @@ void pnb_wasm_set_virtual_key(int key_code, int level)
 EMSCRIPTEN_KEEPALIVE
 void pnb_wasm_set_input_profile(int available_pads, int device_kind)
 {
-    InputProfile profile = *input_profile_get_active();
     // A change of layout does not unplug a controller. On a phone a bound key reveals the keyboard.
-    profile.touch_overlay_active = device_kind == INPUT_DEVICE_TOUCH;
-    if (profile.touch_overlay_active) wasm_touch_present = 1;
+    wasm_touch_overlay_active = (device_kind == INPUT_DEVICE_TOUCH);
+    if (wasm_touch_overlay_active) wasm_touch_present = 1;
     if (!wasm_touch_present && available_pads >= HUMAN_PAD_COUNT) wasm_kb_present = 1;
-    if (!app_context.input_router.routing_active &&
-        (profile.touch_overlay_active || profile.pad_device[0] != INPUT_DEVICE_GAMEPAD)) {
-        input_profile_set_pad_device(&profile, 0, (InputDeviceKind)device_kind);
-    }
-    input_profile_set_active(&profile);
 }
 
 EMSCRIPTEN_KEEPALIVE
 int pnb_wasm_get_ui_context(void)
 {
-    return (int)app_get_ui_context(&app_context);
+    return (int)app_host_view(&app_context).ui_context;
 }
 
 // For tools that press a control by its words, as the screen matrix's `tap` does: every control the last picture drew,
@@ -442,9 +414,9 @@ void pnb_wasm_publish_controls(void)
         float y0 = 0.0f;
         float x1 = 0.0f;
         float y1 = 0.0f;
-        screen_frame_to_point(&app_context.screen, control->rect.x, control->rect.y, &x0, &y0);
-        screen_frame_to_point(
-            &app_context.screen, control->rect.x + control->rect.w, control->rect.y + control->rect.h, &x1, &y1
+        app_frame_to_point(&app_context, control->rect.x, control->rect.y, &x0, &y0);
+        app_frame_to_point(
+            &app_context, control->rect.x + control->rect.w, control->rect.y + control->rect.h, &x1, &y1
         );
         /* clang-format off */
         EM_ASM({
@@ -457,7 +429,7 @@ void pnb_wasm_publish_controls(void)
 EMSCRIPTEN_KEEPALIVE
 int pnb_wasm_get_language(void)
 {
-    return (int)i18n_get_language();
+    return (int)app_host_view(&app_context).language;
 }
 
 static PointerKind sanitize_pointer_kind(int kind)
@@ -508,21 +480,17 @@ void pnb_wasm_pointer_scroll(float delta_y)
     pointer_buffer_scroll(&wasm_pointer_buf, delta_y);
 }
 
-static void notify_ui_state_if_changed(void)
+static void notify_ui_state_if_changed(const AppHostView* view)
 {
-    int ctx = (int)app_get_ui_context(&app_context);
-    if (app_context.state_info.screen == SCREEN_GAME && ctx != APP_UI_CTX_PAUSED &&
-        app_context.input_router.routing_active && !touch_has_match_seat()) {
-        ctx = APP_UI_CTX_WATCHING;
-    }
-    int lang = (int)i18n_get_language();
+    const int ctx = (int)view->touch_ui_context;
+    const int lang = (int)view->language;
     if (ctx != last_notified_ui_ctx || lang != last_notified_lang) {
         last_notified_ui_ctx = ctx;
         last_notified_lang = lang;
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnUiState) window.pnbOnUiState($0, $1, $2);
-        }, ctx, lang, touch_has_match_seat());
+        }, ctx, lang, view->touch_seated);
         /* clang-format on */
     }
 }
@@ -602,6 +570,7 @@ static void poll_wasm_input(HostInput* input, const HostInputRequest* request, v
         wasm_phys_latch[i] = 0;
     }
     input->touch_present = wasm_touch_present;
+    input->touch_overlay_active = wasm_touch_overlay_active;
     for (int k = 0; k < KEY_COUNT; k++) {
         input->touch_down[k] = (wasm_virtual_down[k] || wasm_virtual_latch[k]) ? 1 : 0;
         input->touch_cancelled[k] = wasm_virtual_cancelled[k];
@@ -640,7 +609,8 @@ static void wasm_frame(void)
         double elapsed_ms = emscripten_get_now() - t0;
         printf("PNB: loaded game assets in %.0f ms\n", elapsed_ms);
         wasm_phase = WASM_PHASE_RUNNING;
-        notify_ui_state_if_changed();
+        const AppHostView view = app_host_view(&app_context);
+        notify_ui_state_if_changed(&view);
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnReady) window.pnbOnReady();
@@ -665,9 +635,10 @@ static void wasm_frame(void)
         return;
     }
 
-    if (app_context.gamepad_active) {
+    const AppHostView view = app_host_view(&app_context);
+    if (view.gamepad_active) {
         unlock_web_audio();
-        if (!keep_touch_layout()) {
+        if (!view.keep_touch_layout) {
             /* clang-format off */
             EM_ASM({
                 if (window.pnbOnExternalController) window.pnbOnExternalController();
@@ -675,10 +646,10 @@ static void wasm_frame(void)
             /* clang-format on */
         }
     }
-    notify_ui_state_if_changed();
+    notify_ui_state_if_changed(&view);
 }
 
-static void apply_url_language_param(void)
+static void apply_url_language_param(AppConfig* config)
 {
     /* clang-format off */
     int lang_choice = EM_ASM_INT({
@@ -693,9 +664,11 @@ static void apply_url_language_param(void)
     });
     /* clang-format on */
     if (lang_choice == 1) {
-        i18n_set_language(LANG_FI);
+        config->has_language = 1;
+        config->language = LANG_FI;
     } else if (lang_choice == 2) {
-        i18n_set_language(LANG_EN);
+        config->has_language = 1;
+        config->language = LANG_EN;
     }
 }
 
@@ -792,7 +765,7 @@ void pnb_wasm_start(void)
 int main(int argc, char* argv[])
 {
     app_parse_args(argc, argv, &app_config);
-    apply_url_language_param();
+    apply_url_language_param(&app_config);
 
     // Mount IndexedDB-backed /saves for persistent Season progress, falling back smoothly to MEMFS
     // if IndexedDB is blocked (e.g. strict private browsing).

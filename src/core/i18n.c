@@ -10,8 +10,6 @@
     "The characters in the game are never based on specific real players, "                                            \
     "though their names may echo local pesäpallo legends."
 
-static Language current_language = LANG_FI;
-
 static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
     {
         [LANG_FI] =
@@ -704,21 +702,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
         },
 };
 
-void i18n_set_language(Language lang)
+Language i18n_next_language(Language lang)
 {
-    if (lang >= 0 && lang < LANG_COUNT) {
-        current_language = lang;
-    }
-}
-
-Language i18n_get_language(void)
-{
-    return current_language;
-}
-
-void i18n_toggle_language(void)
-{
-    current_language = (Language)((current_language + 1) % LANG_COUNT);
+    if (lang < 0 || lang >= LANG_COUNT) return LANG_FI;
+    return (Language)((lang + 1) % LANG_COUNT);
 }
 
 int i18n_parse_language(const char* code, Language* out_lang)
@@ -737,15 +724,10 @@ int i18n_parse_language(const char* code, Language* out_lang)
     return 0;
 }
 
-const char* i18n_get_for(Language lang, StringId id)
+const char* i18n_get(Language lang, StringId id)
 {
     if (lang < 0 || lang >= LANG_COUNT || id < 0 || id >= STR_COUNT) {
         return "";
     }
     return STRINGS[lang][id] ? STRINGS[lang][id] : "";
-}
-
-const char* i18n_get(StringId id)
-{
-    return i18n_get_for(current_language, id);
 }

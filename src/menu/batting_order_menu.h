@@ -1,6 +1,7 @@
 #ifndef BATTING_ORDER_MENU_H
 #define BATTING_ORDER_MENU_H
 
+#include "i18n.h"
 #include "menu_types.h"
 #include "match_labels.h"
 #include "key_states.h"
@@ -23,7 +24,7 @@ ScreenResult
 update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_batting_order_menu(
     const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 );
 
 #endif /* BATTING_ORDER_MENU_H */

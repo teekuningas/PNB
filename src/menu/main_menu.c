@@ -399,12 +399,13 @@ int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 
 static ScreenResult update_screen(
     StateInfo* stateInfo, MenuData* menuData, KeyStates* keyStates, PointerState* pointer, const UiFrame* ui,
-    InputRouter* inputRouter, const RawInputState* rawInput, SeasonMatchLaunch* launch, unsigned int* rng_seed
+    InputRouter* inputRouter, const RawInputState* rawInput, KeyBindings* key_bindings, Language* lang,
+    SeasonMatchLaunch* launch, unsigned int* rng_seed
 )
 {
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
-        return update_front_menu(&menuData->front_menu, keyStates, pointer, ui);
+        return update_front_menu(&menuData->front_menu, keyStates, pointer, ui, lang);
     case MENU_STAGE_MATCHUP:
         return update_matchup_menu(&menuData->matchup, keyStates, pointer, rng_seed);
     case MENU_STAGE_SIDE_SELECT:
@@ -426,9 +427,9 @@ static ScreenResult update_screen(
     case MENU_STAGE_CLUBS:
         return update_clubs_menu(&menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, rawInput);
     case MENU_STAGE_CONTROLS:
-        return update_controls_menu(&menuData->controls_menu, keyStates, pointer, rawInput);
+        return update_controls_menu(&menuData->controls_menu, key_bindings, keyStates, pointer, rawInput);
     case MENU_STAGE_HELP:
-        return update_help_menu(&menuData->help_menu, keyStates, pointer);
+        return update_help_menu(&menuData->help_menu, keyStates, pointer, lang ? *lang : LANG_FI);
     }
     return SCREEN_STAY;
 }
@@ -498,7 +499,8 @@ static void apply_screen_result(
 
 void update_main_menu(
     StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, PointerState* pointer,
-    const UiFrame* ui, InputRouter* inputRouter, const RawInputState* rawInput, unsigned int* rng_seed
+    const UiFrame* ui, InputRouter* inputRouter, const RawInputState* rawInput, KeyBindings* key_bindings,
+    Language* lang, unsigned int* rng_seed
 )
 {
     if (stateInfo->change_screen == 1) {
@@ -509,10 +511,12 @@ void update_main_menu(
     } else {
         SeasonMatchLaunch launch;
         memset(&launch, 0, sizeof(launch));
-        const ScreenResult result =
-            (menu_screen_has_back(menuData) && ui_back_clicked(pointer))
-                ? back_clicked(menuData)
-                : update_screen(stateInfo, menuData, keyStates, pointer, ui, inputRouter, rawInput, &launch, rng_seed);
+        const ScreenResult result = (menu_screen_has_back(menuData) && ui_back_clicked(pointer))
+                                        ? back_clicked(menuData)
+                                        : update_screen(
+                                              stateInfo, menuData, keyStates, pointer, ui, inputRouter, rawInput,
+                                              key_bindings, lang, &launch, rng_seed
+                                          );
         apply_screen_result(result, &launch, stateInfo, menuData, menuInfo, inputRouter, rng_seed);
     }
     sync_menu_music(menuData, stateInfo);
@@ -528,7 +532,7 @@ void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
     const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
     float backdrop_seconds, double alpha, const PointerState* pointer, const InputRouter* inputRouter,
-    ResourceManager* rm, const UiFrame* ui, const ScreenGeometry* screen
+    const KeyBindings* key_bindings, Language lang, ResourceManager* rm, const UiFrame* ui, const ScreenGeometry* screen
 )
 {
     // The backdrops' clock at the moment drawn, a fraction of a tick past the last one, so they move at frame rate.
@@ -536,51 +540,53 @@ void draw_main_menu(
     const MatchTeams teams = {team_data, num_teams, {menuData->setup.teams[0].club, menuData->setup.teams[1].club}};
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
-        draw_front_menu(&menuData->front_menu, pointer, ui, screen, rm);
+        draw_front_menu(&menuData->front_menu, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_CLUBS:
-        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, screen, rm);
+        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_CONTROLS:
-        draw_controls_menu(&menuData->controls_menu, inputRouter, pointer, screen, rm);
+        draw_controls_menu(&menuData->controls_menu, inputRouter, key_bindings, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_HELP:
-        draw_help_menu(&menuData->help_menu, pointer, screen, rm);
+        draw_help_menu(&menuData->help_menu, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_MATCHUP:
-        draw_matchup_menu(&menuData->matchup, team_data, pointer, screen, rm);
+        draw_matchup_menu(&menuData->matchup, team_data, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_SIDE_SELECT:
-        draw_side_select_menu(&menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, screen, rm);
+        draw_side_select_menu(
+            &menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, key_bindings, screen, lang, rm
+        );
         break;
     case MENU_STAGE_BATTING_ORDER:
-        draw_batting_order_menu(&menuData->batting_order, &teams, pointer, screen, rm);
+        draw_batting_order_menu(&menuData->batting_order, &teams, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_CONTEST_LINE_UP:
-        draw_contest_line_up_menu(&menuData->contest_line_up, &teams, pointer, screen, rm);
+        draw_contest_line_up_menu(&menuData->contest_line_up, &teams, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
             &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control,
-            season_fixture_active, stadium, backdrop_seconds, pointer, screen, rm
+            season_fixture_active, stadium, backdrop_seconds, pointer, screen, lang, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
         begin_2d_render(screen);
-        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, STR_CONTINUE, pointer);
+        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, STR_CONTINUE, pointer, lang);
         break;
     case MENU_STAGE_GAME_OVER:
-        draw_game_over_menu(conclusion, team_data, num_teams, pointer, screen);
+        draw_game_over_menu(conclusion, team_data, num_teams, pointer, screen, lang);
         break;
     case MENU_STAGE_SEASON:
         draw_season_menu(
-            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, screen, rm
+            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, screen, lang, rm
         );
         break;
     }
     // One back button, drawn by the router exactly when the screen has somewhere to go back to.
     if (menu_screen_has_back(menuData)) {
-        ui_draw_back_button(pointer);
+        ui_draw_back_button(pointer, lang);
     }
 }
 

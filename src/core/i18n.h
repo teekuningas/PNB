@@ -319,17 +319,13 @@ typedef enum {
     STR_COUNT
 } StringId;
 
-void i18n_set_language(Language lang);
-Language i18n_get_language(void);
-void i18n_toggle_language(void);
+// Pure lookup for a specific language (Finnish default, English selectable).
+const char* i18n_get(Language lang, StringId id);
+
+// The other supported language, cycling through [0, LANG_COUNT).
+Language i18n_next_language(Language lang);
 
 // Parse a CLI language code ("fi" or "en", case-insensitive). Returns 1 on success, 0 otherwise.
 int i18n_parse_language(const char* code, Language* out_lang);
-
-// Pure lookup for a specific language (used directly by unit tests to validate all locales).
-const char* i18n_get_for(Language lang, StringId id);
-
-// Convenience lookup using the currently active UI language.
-const char* i18n_get(StringId id);
 
 #endif /* I18N_H */

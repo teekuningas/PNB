@@ -1,6 +1,7 @@
 #ifndef HUTUNKEITTO_MENU_H
 #define HUTUNKEITTO_MENU_H
 
+#include "i18n.h"
 #include "menu_types.h"
 #include "key_states.h"
 #include "pointer_state.h"
@@ -23,7 +24,7 @@ ScreenResult update_hutunkeitto_menu(
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
     TeamControlMode team2_control, int is_season_fixture, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
+    const PointerState* pointer, const ScreenGeometry* screen, Language lang, ResourceManager* rm
 );
 
 #endif /* HUTUNKEITTO_MENU_H */

@@ -470,7 +470,7 @@ int test_ui_nav_and_spatial_focus(void)
 static int keyboard_key_for(const UiKeyboard* kb, const char* label)
 {
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
-        if (strcmp(ui_keyboard_key_label(kb, k), label) == 0) return k;
+        if (strcmp(ui_keyboard_key_label(kb, k, LANG_FI), label) == 0) return k;
     }
     return -1;
 }
@@ -516,15 +516,16 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
     ASSERT_STR_EQ("\xC3\x84ht\xC3\xA4ri-\xC3\x96", name, "Nordic letters and the hyphen type as written");
 
     // Erase takes a whole Nordic letter; Done is Enter.
-    keyboard_type(&kb, keyboard_key_for(&kb, i18n_get(STR_KEYBOARD_ERASE)), name, sizeof(name));
+    keyboard_type(&kb, keyboard_key_for(&kb, i18n_get(LANG_FI, STR_KEYBOARD_ERASE)), name, sizeof(name));
     ASSERT_STR_EQ("\xC3\x84ht\xC3\xA4ri-", name, "Erase removes the last letter, whole");
     RawInputState out;
-    ui_keyboard_press(&kb, keyboard_key_for(&kb, i18n_get(STR_KEYBOARD_DONE)), &out);
+    ui_keyboard_press(&kb, keyboard_key_for(&kb, i18n_get(LANG_FI, STR_KEYBOARD_DONE)), &out);
     ASSERT_EQ(1, out.confirm_pressed, "Done confirms the name like Enter");
 
     name[0] = '\0';
     ui_keyboard_reset(&kb, name);
-    const char* initial_name[] = {"P", ".", i18n_get(STR_KEYBOARD_SPACE), "H", "e", "i", "n", "i", "l", "\xC3\xA4"};
+    const char* initial_name[] = {"P", ".",       i18n_get(LANG_FI, STR_KEYBOARD_SPACE), "H", "e", "i", "n", "i",
+                                  "l", "\xC3\xA4"};
     for (size_t i = 0; i < sizeof(initial_name) / sizeof(initial_name[0]); i++) {
         keyboard_type(&kb, keyboard_key_for(&kb, initial_name[i]), name, sizeof(name));
     }

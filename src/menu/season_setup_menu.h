@@ -3,6 +3,7 @@
 
 // A new season: your club from a list, a preset, and the rules it sets, each changeable on the spot.
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -24,7 +25,7 @@ int launch_new_season(
 );
 void draw_season_setup(
     const SeasonSetupState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
-    const ScreenGeometry* screen
+    const ScreenGeometry* screen, Language lang
 );
 
 #endif /* SEASON_SETUP_MENU_H */

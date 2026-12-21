@@ -6,7 +6,9 @@
 // seat themselves at once; the seated devices then drive the match's pads.
 
 #include "game_setup.h"
+#include "i18n.h"
 #include "input_router.h"
+#include "key_config.h"
 #include "match_labels.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -19,7 +21,8 @@ void finish_side_select(const SideSelectState* state, InputRouter* router, GameS
 ScreenResult update_side_select_menu(SideSelectState* state, const PointerState* pointer, const InputRouter* router);
 void draw_side_select_menu(
     const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
-    const InputRouter* inputRouter, const ScreenGeometry* screen, ResourceManager* rm
+    const InputRouter* inputRouter, const KeyBindings* bindings, const ScreenGeometry* screen, Language lang,
+    ResourceManager* rm
 );
 
 #endif /* SIDE_SELECT_MENU_H */

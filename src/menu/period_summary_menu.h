@@ -18,7 +18,7 @@ UiRect period_summary_action_rect(void);
 
 void draw_period_summary_menu(
     const PeriodSummaryState* state, const TeamData* team_data, int num_teams, StringId action,
-    const PointerState* pointer
+    const PointerState* pointer, Language lang
 );
 
 #endif /* PERIOD_SUMMARY_MENU_H */

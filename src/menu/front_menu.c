@@ -48,28 +48,28 @@ typedef struct {
 // The menu may widen for its words up to the frame less this on each side.
 #define FRONT_SIDE_MARGIN 120.0f
 
-static const char* front_label(FrontItem item)
+static const char* front_label(Language lang, FrontItem item)
 {
     static const StringId LABELS[FRONT_ITEM_COUNT] = {
         STR_MENU_PLAY,     STR_MENU_SEASON, STR_MENU_HOMERUN_CONTEST, STR_MENU_CLUBS,
         STR_MENU_CONTROLS, STR_MENU_HELP,   STR_MENU_LANGUAGE,        STR_MENU_QUIT,
     };
-    return i18n_get(LABELS[item]);
+    return i18n_get(lang, LABELS[item]);
 }
 
 // The widest of these labels at the smallest their size may shrink to: the room their buttons must leave them.
-static float widest_label(const FontAtlas* atlas, int first, int count, UiTextSize size)
+static float widest_label(const FontAtlas* atlas, Language lang, int first, int count, UiTextSize size)
 {
     float widest = 0.0f;
     for (int i = first; i < first + count; i++) {
-        const char* label = front_label((FrontItem)i);
+        const char* label = front_label(lang, (FrontItem)i);
         const float w = font_atlas_measure_width(atlas, label, (unsigned int)strlen(label), size.least);
         if (w > widest) widest = w;
     }
     return widest;
 }
 
-static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas)
+static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Language lang)
 {
     const UiMetrics* m = &ui->metrics;
     FrontLayout layout;
@@ -81,9 +81,9 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas)
 
     const float mode_h = ui_target_size(m, 66.0f);
     const float utility_h = ui_target_size(m, 60.0f);
-    const float mode_needs = widest_label(atlas, 0, FRONT_MODE_COUNT, layout.mode_text) + UI_BUTTON_TEXT_INSET;
+    const float mode_needs = widest_label(atlas, lang, 0, FRONT_MODE_COUNT, layout.mode_text) + UI_BUTTON_TEXT_INSET;
     const float utility_needs =
-        widest_label(atlas, FRONT_MODE_COUNT, FRONT_UTILITY_COUNT, layout.utility_text) + UI_BUTTON_TEXT_INSET;
+        widest_label(atlas, lang, FRONT_MODE_COUNT, FRONT_UTILITY_COUNT, layout.utility_text) + UI_BUTTON_TEXT_INSET;
     const float mode_w = mode_needs > FRONT_MODE_WIDTH ? mode_needs : FRONT_MODE_WIDTH;
     const float stack_bottom = layout.version_y - FRONT_STACK_ABOVE_VERSION;
 
@@ -137,9 +137,9 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas)
     return layout;
 }
 
-UiRect front_menu_item_rect(const UiFrame* ui, FrontItem item)
+UiRect front_menu_item_rect(const UiFrame* ui, Language lang, FrontItem item)
 {
-    return front_layout(ui, get_font_atlas()).items[item];
+    return front_layout(ui, get_font_atlas(), lang).items[item];
 }
 
 static void front_focus_items(const FrontLayout* layout, UiFocusItem items[FRONT_ITEM_COUNT])
@@ -160,36 +160,38 @@ FrontItem front_menu_chosen(const FrontMenuState* state)
 }
 
 // The language changes in place; every other item is the router's to open.
-static ScreenResult front_activate(int item)
+static ScreenResult front_activate(int item, Language* lang)
 {
     if (item == FRONT_ITEM_LANGUAGE) {
-        i18n_toggle_language();
+        if (lang) *lang = i18n_next_language(*lang);
         return SCREEN_STAY;
     }
     return SCREEN_DONE;
 }
 
-ScreenResult
-update_front_menu(FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui)
+ScreenResult update_front_menu(
+    FrontMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui, Language* lang
+)
 {
-    const FrontLayout layout = front_layout(ui, get_font_atlas());
+    const Language cur_lang = lang ? *lang : LANG_FI;
+    const FrontLayout layout = front_layout(ui, get_font_atlas(), cur_lang);
     UiFocusItem items[FRONT_ITEM_COUNT];
     front_focus_items(&layout, items);
 
     const UiNav nav = ui_nav_from_any(keyStates);
     if (nav.back) return SCREEN_BACK;
     const int chosen = ui_focus_chosen(items, FRONT_ITEM_COUNT, pointer, &nav, &state->focus);
-    if (chosen >= 0) return front_activate(chosen);
+    if (chosen >= 0) return front_activate(chosen, lang);
     state->focus = ui_focus_neighbor(items, FRONT_ITEM_COUNT, state->focus, ui_nav_dir(&nav));
     return SCREEN_STAY;
 }
 
 void draw_front_menu(
     const FrontMenuState* state, const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 )
 {
-    const FrontLayout layout = front_layout(ui, get_font_atlas());
+    const FrontLayout layout = front_layout(ui, get_font_atlas(), lang);
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
 
     begin_2d_render(screen);
@@ -205,7 +207,7 @@ void draw_front_menu(
     );
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
-    draw_text_2d(i18n_get(STR_GAME_TITLE), center_x, title_y, layout.title_text, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(lang, STR_GAME_TITLE), center_x, title_y, layout.title_text, TEXT_ALIGN_CENTER);
 
     // Subtle divider between primary game modes and utility actions.
     const UiRect divider = layout.divider;
@@ -215,7 +217,7 @@ void draw_front_menu(
         const int mode = i < FRONT_MODE_COUNT;
         UiButtonStyle style = (state->focus == i) ? UI_BTN_PRIMARY : (mode ? UI_BTN_NORMAL : UI_BTN_SUBTLE);
         ui_draw_button(
-            layout.items[i], front_label((FrontItem)i), mode ? layout.mode_text : layout.utility_text, style,
+            layout.items[i], front_label(lang, (FrontItem)i), mode ? layout.mode_text : layout.utility_text, style,
             state->focus == i, 1, pointer
         );
     }

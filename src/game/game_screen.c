@@ -125,14 +125,14 @@ PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const Poin
     return PAUSE_ACTION_NONE;
 }
 
-static TeamControlMode canvas_skip_control(const Scoreboard* scoreboard)
+static TeamControlMode canvas_skip_control(const Scoreboard* scoreboard, const InputProfile* profile)
 {
-    const InputProfile* profile = input_profile_get_active();
     TeamControlMode control = CONTROL_AI;
     for (int team = 0; team < 2; team++) {
         const TeamControlMode candidate = scoreboard->teams[team].control;
         if (team_is_ai(candidate)) continue;
-        if (profile->touch_overlay_active && profile->pad_device[candidate] == INPUT_DEVICE_TOUCH) return CONTROL_AI;
+        if (profile && profile->touch_overlay_active && profile->pad_device[candidate] == INPUT_DEVICE_TOUCH)
+            return CONTROL_AI;
         if (team_is_ai(control)) control = candidate;
     }
     return control;
@@ -145,7 +145,7 @@ static bool period_break_in_view(const MatchSession* match, const MatchSceneStat
 
 static void handle_hud_offer_pointer(
     StateInfo* stateInfo, const HudState* hud, const MatchSceneState* view, const ScreenGeometry* screen,
-    PointerState* pointer
+    PointerState* pointer, const InputProfile* input_profile
 )
 {
     if (!stateInfo || !hud || !screen || !pointer || !pointer->clicked) return;
@@ -156,7 +156,7 @@ static void handle_hud_offer_pointer(
 
     const Scoreboard* sb = &stateInfo->rules->scoreboard;
     if (stateInfo->match->return_play.kind != RETURN_NONE) {
-        const TeamControlMode human_ctrl = canvas_skip_control(sb);
+        const TeamControlMode human_ctrl = canvas_skip_control(sb, input_profile);
         const UiRect skip_rect = period_break_in_view(stateInfo->match, view) ? period_summary_action_rect()
                                                                               : hud_skip_return_rect(top_y, compact);
         if (!team_is_ai(human_ctrl) && ui_button_interact(skip_rect, pointer, 1).clicked) {
@@ -222,7 +222,7 @@ static int trophy_may_appear(const StateInfo* stateInfo)
 
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, MatchSceneState* view, const BodyData* bodies, MenuInfo* menuInfo,
-    const ScreenGeometry* screen, PointerState* pointer
+    const ScreenGeometry* screen, PointerState* pointer, const InputProfile* input_profile
 )
 {
     // if we just changed here, load basic settings.
@@ -244,7 +244,7 @@ void update_game_screen(
             pointer_clear_edges(pointer);
             return;
         }
-        handle_hud_offer_pointer(stateInfo, hud, view, screen, pointer);
+        handle_hud_offer_pointer(stateInfo, hud, view, screen, pointer, input_profile);
     } else {
         PauseAction action = update_pause_menu(&hud->pause_focus, stateInfo->key_states, pointer);
         if (action == PAUSE_ACTION_RESUME) {
@@ -474,7 +474,7 @@ void draw_match_scene(
     const StadiumDrawParams stadium_params = {
         .scoreboard = stadium_scoreboard_for_matchup(
             scene->teams, scene->num_teams, scene->rules->scoreboard.teams[0].value - 1,
-            scene->rules->scoreboard.teams[1].value - 1, board_runs[0], board_runs[1], i18n_get_language()
+            scene->rules->scoreboard.teams[1].value - 1, board_runs[0], board_runs[1], scene->language
         ),
         .mood = view->crowd_mood,
     };
@@ -511,9 +511,11 @@ void draw_game_screen(
     begin_2d_render(screen);
     PeriodSummaryState summary;
     if (period_break_in_view(scene->match, view) && period_summary_during_break(&summary, scene->rules)) {
-        const bool can_skip = !scene->paused && !team_is_ai(canvas_skip_control(&scene->rules->scoreboard));
+        const bool can_skip =
+            !scene->paused && !team_is_ai(canvas_skip_control(&scene->rules->scoreboard, scene->input_profile));
         draw_period_summary_menu(
-            &summary, scene->teams, scene->num_teams, can_skip ? STR_HUD_SKIP_RETURN : STR_COUNT, pointer
+            &summary, scene->teams, scene->num_teams, can_skip ? STR_HUD_SKIP_RETURN : STR_COUNT, pointer,
+            scene->language
         );
     } else {
         draw_statistics_2d(scene, hud, effective_alpha, scene->paused ? NULL : pointer, screen);
@@ -602,31 +604,31 @@ HudFigures hud_figures(const SceneView* scene)
     return f;
 }
 
-static const char* hud_info_event_text(GameEventType event)
+static const char* hud_info_event_text(GameEventType event, Language lang)
 {
     switch (event) {
     case EVENT_OUT:
-        return i18n_get(STR_HUD_OUT);
+        return i18n_get(lang, STR_HUD_OUT);
     case EVENT_WOUNDED:
-        return i18n_get(STR_HUD_WOUNDED);
+        return i18n_get(lang, STR_HUD_WOUNDED);
     case EVENT_RUN_SCORED:
-        return i18n_get(STR_HUD_RUN);
+        return i18n_get(lang, STR_HUD_RUN);
     case EVENT_OUT_OF_BOUNDS:
-        return i18n_get(STR_HUD_FOUL);
+        return i18n_get(lang, STR_HUD_FOUL);
     case EVENT_STRIKE:
-        return i18n_get(STR_HUD_STRIKE);
+        return i18n_get(lang, STR_HUD_STRIKE);
     case EVENT_BALL:
-        return i18n_get(STR_HUD_BALL);
+        return i18n_get(lang, STR_HUD_BALL);
     case EVENT_INNING_ENDING:
-        return i18n_get(STR_HUD_INNING_ENDING);
+        return i18n_get(lang, STR_HUD_INNING_ENDING);
     case EVENT_NEXT_PAIR:
-        return i18n_get(STR_HUD_NEXT_PAIR);
+        return i18n_get(lang, STR_HUD_NEXT_PAIR);
     case EVENT_TWO_RUNS_SCORED:
-        return i18n_get(STR_HUD_TWO_RUNS);
+        return i18n_get(lang, STR_HUD_TWO_RUNS);
     case EVENT_DECISIVE_RUN:
-        return i18n_get(STR_HUD_DECISIVE_RUN);
+        return i18n_get(lang, STR_HUD_DECISIVE_RUN);
     case EVENT_MATCH_ENDING:
-        return i18n_get(STR_HUD_MATCH_ENDING);
+        return i18n_get(lang, STR_HUD_MATCH_ENDING);
     case EVENT_NONE:
     default:
         return "";
@@ -704,15 +706,15 @@ static void format_hud_phase(
     case MATCH_PHASE_SECOND_PERIOD:
     case MATCH_PHASE_SUPER_INNING:
         snprintf(caption, caption_size, "%s", match_phase_name(phase.kind, lang));
-        snprintf(detail, detail_size, i18n_get(STR_HUD_INNING_FMT), phase.inning);
+        snprintf(detail, detail_size, i18n_get(lang, STR_HUD_INNING_FMT), phase.inning);
         break;
     case MATCH_PHASE_HOMERUN_CONTEST:
         if (phase.contest_round > 1) {
-            snprintf(caption, caption_size, i18n_get(STR_PHASE_CONTEST_ROUND_FMT), phase.contest_round);
+            snprintf(caption, caption_size, i18n_get(lang, STR_PHASE_CONTEST_ROUND_FMT), phase.contest_round);
         } else {
             snprintf(caption, caption_size, "%s", match_phase_name(phase.kind, lang));
         }
-        snprintf(detail, detail_size, i18n_get(STR_HUD_PAIR_FMT), figures->pair_number, figures->pair_count);
+        snprintf(detail, detail_size, i18n_get(lang, STR_HUD_PAIR_FMT), figures->pair_number, figures->pair_count);
         break;
     }
 }
@@ -731,7 +733,7 @@ static void format_hud_batter_labels(
     const char* batter_name =
         scene->teams[scene->rules->scoreboard.teams[batting_team_index].value - 1].players[index].name;
     if (figures->batter_is_joker && figures->phase.kind != MATCH_PHASE_HOMERUN_CONTEST) {
-        snprintf(name_out, name_size, "%s %s", i18n_get(STR_JOKER_SHORT), batter_name);
+        snprintf(name_out, name_size, "%s %s", i18n_get(scene->language, STR_JOKER_SHORT), batter_name);
     } else if (figures->batter_number > 0) {
         snprintf(name_out, name_size, "%d. %s", figures->batter_number, batter_name);
     } else {
@@ -747,7 +749,7 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int bat_idx = get_batting_team_index(sb);
-    const Language lang = i18n_get_language();
+    const Language lang = scene->language;
 
     const UiRect card =
         compact ? (UiRect){24.0f, top_y + 20.0f, 700.0f, 174.0f} : (UiRect){24.0f, top_y + 18.0f, 464.0f, 118.0f};
@@ -829,7 +831,7 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
         TeamControlMode ctrl = sb->teams[t].control;
         if (!team_is_ai(ctrl)) {
             UiRect badge = {name_x, ry + (row_h - badge_h) * 0.5f, badge_w, badge_h};
-            ui_draw_player_badge(badge, ctrl, ui_text_unchecked(badge_font));
+            ui_draw_player_badge(badge, ctrl, ui_text_unchecked(badge_font), lang);
             name_x += badge_w + (compact ? 12.0f : 10.0f);
         }
 
@@ -880,10 +882,11 @@ static void draw_hud_top_banner_2d(
     const int catch_idx = (bat_idx + 1) % 2;
     const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
     const TeamControlMode catch_ctrl = sb->teams[catch_idx].control;
+    const Language lang = scene->language;
     // Dead-ball return skip button (top-right sky, never overlapping the center callout banner).
-    if (scene->match->return_play.kind != RETURN_NONE && !team_is_ai(canvas_skip_control(sb))) {
+    if (scene->match->return_play.kind != RETURN_NONE && !team_is_ai(canvas_skip_control(sb, scene->input_profile))) {
         ui_draw_button(
-            hud_skip_return_rect(top_y, compact), i18n_get(STR_HUD_SKIP_RETURN),
+            hud_skip_return_rect(top_y, compact), i18n_get(lang, STR_HUD_SKIP_RETURN),
             ui_text_unchecked(compact ? 30.0f : 24.0f), UI_BTN_NORMAL, 0, 1, pointer
         );
     }
@@ -907,14 +910,14 @@ static void draw_hud_top_banner_2d(
         const char* pri_lbl;
         const char* sec_lbl;
         if (scene->match->offers.free_walk == 1) {
-            snprintf(title, sizeof(title), "%s", i18n_get(STR_HUD_FREE_WALK_PROMPT));
-            pri_lbl = i18n_get(STR_HUD_OFFER_TAKE);
-            sec_lbl = i18n_get(STR_HUD_OFFER_DECLINE);
+            snprintf(title, sizeof(title), "%s", i18n_get(lang, STR_HUD_FREE_WALK_PROMPT));
+            pri_lbl = i18n_get(lang, STR_HUD_OFFER_TAKE);
+            sec_lbl = i18n_get(lang, STR_HUD_OFFER_DECLINE);
         } else {
             int spd = 0, pow = 0;
             format_hud_batter_labels(scene, figures, title, sizeof(title), &spd, &pow);
-            pri_lbl = i18n_get(STR_HUD_OFFER_SELECT);
-            sec_lbl = i18n_get(STR_HUD_OFFER_NEXT);
+            pri_lbl = i18n_get(lang, STR_HUD_OFFER_SELECT);
+            sec_lbl = i18n_get(lang, STR_HUD_OFFER_NEXT);
         }
 
         const float title_sz = compact ? 38.0f : 30.0f;
@@ -934,7 +937,7 @@ static void draw_hud_top_banner_2d(
     // as a slim ribbon directly beneath it in the open sky (compact), so neither ever hides the other.
     if (!team_is_ai(catch_ctrl) && scene->match->ball.holder != -1 &&
         scene->rules->referee.wounding_evaluation_active == 1) {
-        const char* cue = i18n_get(STR_HINT_DROP_KOPPI);
+        const char* cue = i18n_get(lang, STR_HINT_DROP_KOPPI);
 
         UiRect pill;
         if (has_offer) {
@@ -954,7 +957,7 @@ static void draw_hud_top_banner_2d(
     }
 
     if (hud->info_event_timer != -1 && hud->info_event != EVENT_NONE) {
-        const char* text = hud_info_event_text(hud->info_event);
+        const char* text = hud_info_event_text(hud->info_event, lang);
         float br = 0.72f, bg = 0.93f, bb = 0.32f; // default meadow-lime accent
         if (hud->info_event == EVENT_RUN_SCORED || hud->info_event == EVENT_TWO_RUNS_SCORED ||
             hud->info_event == EVENT_DECISIVE_RUN || hud->info_event == EVENT_MATCH_ENDING) {
@@ -990,9 +993,9 @@ static void draw_hud_top_banner_2d(
     const char* hint_text = NULL;
     if (hud->hint_timer != -1) {
         StringId sid = hud_hint_string_for_rule(hud->hint_rule);
-        if (sid != STR_COUNT) hint_text = i18n_get(sid);
+        if (sid != STR_COUNT) hint_text = i18n_get(lang, sid);
     } else if (should_show_pitch_rights_cue(scene)) {
-        hint_text = i18n_get(STR_HINT_PITCH_RIGHTS);
+        hint_text = i18n_get(lang, STR_HINT_PITCH_RIGHTS);
     }
 
     if (hint_text != NULL) {
@@ -1052,27 +1055,27 @@ static void draw_hud_player_meter_card(
     const float badge_h = compact ? 38.0f : 28.0f;
     const float badge_font = compact ? 24.0f : 18.0f;
     UiRect badge = {card.x + pad_x, card.y + (card.h - badge_h) * 0.5f, badge_w, badge_h};
-    ui_draw_player_badge(badge, control, ui_text_unchecked(badge_font));
+    ui_draw_player_badge(badge, control, ui_text_unchecked(badge_font), scene->language);
 
     // Concise contextual gesture label beside the badge (bright when live, calm muted cue when idle).
     const char* role_lbl = NULL;
     int role_live = 0;
     if (is_batting) {
-        role_lbl = i18n_get(STR_HUD_METER_SWING);
+        role_lbl = i18n_get(scene->language, STR_HUD_METER_SWING);
         role_live =
             (hud->curr_swing_meter >= 0.0f || scene->input->swing_widget.beat == SWING_BEAT_LOADED ||
              scene->input->swing_widget.beat == SWING_BEAT_COMMITTED);
     } else {
         if (scene->input->pitch_widget.meter.mode != WIDGET_IDLE) {
-            role_lbl = i18n_get(STR_HUD_METER_PITCH);
+            role_lbl = i18n_get(scene->language, STR_HUD_METER_PITCH);
             role_live = 1;
         } else if (scene->input->throw_widget.meter.mode != WIDGET_IDLE || scene->input->throw_widget.power_committed) {
-            role_lbl = i18n_get(STR_HUD_METER_THROW);
+            role_lbl = i18n_get(scene->language, STR_HUD_METER_THROW);
             role_live = 1;
         } else if (fielding_primary_pitches(scene->match, &scene->rules->referee)) {
-            role_lbl = i18n_get(STR_HUD_METER_PITCH);
+            role_lbl = i18n_get(scene->language, STR_HUD_METER_PITCH);
         } else {
-            role_lbl = i18n_get(STR_HUD_METER_THROW);
+            role_lbl = i18n_get(scene->language, STR_HUD_METER_THROW);
         }
     }
 
@@ -1211,7 +1214,7 @@ static void draw_hud_base_diamond(const SceneView* scene, UiRect card, int compa
 
     const float pad_r = compact ? 14.5f : 10.5f;
     const float lbl_sz = compact ? 25.0f : 18.0f;
-    const char* base_lbls[4] = {i18n_get(STR_HUD_HOME_SHORT), "1", "2", "3"};
+    const char* base_lbls[4] = {i18n_get(scene->language, STR_HUD_HOME_SHORT), "1", "2", "3"};
 
     // Draw base pads + amber-gold armed/leading rings.
     for (int b = 0; b < 4; b++) {
@@ -1343,7 +1346,7 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
 
         char s_buf[16];
         char p_buf[16];
-        const int is_en = (i18n_get_language() == LANG_EN);
+        const int is_en = (scene->language == LANG_EN);
         snprintf(s_buf, sizeof(s_buf), "%c%d", is_en ? 'S' : 'N', speed);
         snprintf(p_buf, sizeof(p_buf), "%c%d", is_en ? 'P' : 'V', power);
 
@@ -1362,7 +1365,7 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
         // Between batters or ball in flight: show the batting club + remaining jokers so the card is never empty.
         const Scoreboard* sb = &scene->rules->scoreboard;
         const int bat_idx = get_batting_team_index(sb);
-        const Language lang = i18n_get_language();
+        const Language lang = scene->language;
         MatchTeams mt = {
             .team_data = scene->teams,
             .num_teams = (scene->num_teams > 0) ? scene->num_teams : 16,
@@ -1381,7 +1384,7 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
         );
         if (jokers > 0) {
             char j_buf[24];
-            snprintf(j_buf, sizeof(j_buf), "%s ×%d", i18n_get(STR_JOKER_SHORT), jokers);
+            snprintf(j_buf, sizeof(j_buf), "%s ×%d", i18n_get(lang, STR_JOKER_SHORT), jokers);
             const float j_font = compact ? 28.0f : 22.0f;
             draw_hud_text_center_rgba(
                 j_buf, divider_x - joker_w * 0.5f - 8.0f, card.y + (card.h - j_font) * 0.5f, joker_w - 8.0f,
@@ -1397,8 +1400,8 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
     // and Strikes (Lyönnit — strictly 0..3, with 3 authentic crimson strike diamonds).
     char ball_str[32];
     char strike_str[32];
-    snprintf(ball_str, sizeof(ball_str), i18n_get(STR_HUD_BALLS_FMT), figures->balls);
-    snprintf(strike_str, sizeof(strike_str), i18n_get(STR_HUD_STRIKES_FMT), figures->strikes);
+    snprintf(ball_str, sizeof(ball_str), i18n_get(scene->language, STR_HUD_BALLS_FMT), figures->balls);
+    snprintf(strike_str, sizeof(strike_str), i18n_get(scene->language, STR_HUD_STRIKES_FMT), figures->strikes);
 
     if (compact) {
         const float font_sz = 34.0f;
@@ -1551,11 +1554,12 @@ static void draw_pause_overlay_2d(
     draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);
 
     draw_centered_text_fit(
-        i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, ui_text_unchecked(66.0f)
+        i18n_get(scene->language, STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, ui_text_unchecked(66.0f)
     );
 
-    const char* exit_label = scene->season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
-    const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
+    const char* exit_label =
+        scene->season_fixture ? i18n_get(scene->language, STR_SEASON_TITLE) : i18n_get(scene->language, STR_MAIN_MENU);
+    const char* items[2] = {i18n_get(scene->language, STR_PAUSE_RESUME), exit_label};
     const int ptr = (hud->pause_focus == 1) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
         UiButtonStyle style = (ptr == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;

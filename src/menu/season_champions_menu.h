@@ -4,6 +4,7 @@
 // The Hall of Fame page, Mestarit: every finished season's champions on this machine, newest first, each with its
 // final, its runners-up and the squad's best player by the tehotilasto. Read-only; Back returns to the front door.
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -15,7 +16,7 @@ void enter_season_champions(SeasonChampionsState* state);
 ScreenResult
 update_season_champions(SeasonChampionsState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_season_champions(
-    const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen
+    const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen, Language lang
 );
 
 // Enshrine a finished season's champions in this machine's Hall of Fame, once: a season already there keeps its

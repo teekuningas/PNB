@@ -5,6 +5,7 @@
 // them, a row of pills sets the length (innings per period, or pairs per contest round), and Side Select goes on.
 
 #include "game_setup.h"
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -22,7 +23,7 @@ ScreenResult update_matchup_menu(
 );
 void draw_matchup_menu(
     const MatchupState* state, const TeamData* teamData, const PointerState* pointer, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 );
 
 #endif /* MATCHUP_MENU_H */

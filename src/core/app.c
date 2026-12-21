@@ -67,7 +67,8 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
         } else if (strcmp(argv[i], "--lang") == 0 && i + 1 < argc) {
             Language parsed_lang;
             if (i18n_parse_language(argv[i + 1], &parsed_lang)) {
-                i18n_set_language(parsed_lang);
+                config->has_language = 1;
+                config->language = parsed_lang;
             } else {
                 printf("Unknown language '%s' (expected 'fi' or 'en').\n", argv[i + 1]);
             }
@@ -102,10 +103,12 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
         }
     }
     printf("PNB %s\n", PNB_VERSION);
+    app->language = config->has_language ? config->language : LANG_FI;
+    input_profile_set_defaults(&app->input_profile);
     char user_controls_path[PATH_MAX];
     const char* controls_override =
         (platform_get_controls_path(user_controls_path, sizeof(user_controls_path)) == 0) ? user_controls_path : NULL;
-    key_config_load_active_with_user_file("data/controls.cfg", controls_override);
+    key_config_load_with_user_file("data/controls.cfg", controls_override, &app->key_bindings);
 
     app->state_info.match = &app->match;
     app->state_info.client_input = &app->client_input;
@@ -165,7 +168,7 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
 void app_draw_loading(AppContext* app)
 {
     render_begin_frame(&app->screen);
-    draw_loading_screen(app->resource_manager, &app->screen);
+    draw_loading_screen(app->resource_manager, &app->screen, app->language);
     render_end_frame();
 }
 
@@ -285,7 +288,7 @@ int app_pad_prefers_cardinal(const AppContext* app, int pad_index)
     return (sb->teams[catch_idx].control == (TeamControlMode)pad_index) ? 0 : 1;
 }
 
-int app_is_capturing_raw_input(const AppContext* app)
+static int app_is_capturing_raw_input(const AppContext* app)
 {
     if (!app || app->state_info.screen != SCREEN_MAIN_MENU) return 0;
     if (app->menu_data.stage == MENU_STAGE_CONTROLS) {
@@ -297,8 +300,9 @@ int app_is_capturing_raw_input(const AppContext* app)
     return 0;
 }
 
-const char* app_screen_title(const AppContext* app)
+static const char* app_screen_title(const AppContext* app)
 {
+    if (!app) return PNB_WINDOW_TITLE;
     if (app->state_info.screen == SCREEN_GAME) return app->state_info.paused ? "PNB: pause" : "PNB: match";
     if (app->state_info.screen != SCREEN_MAIN_MENU) return PNB_WINDOW_TITLE;
 
@@ -348,6 +352,54 @@ const char* app_screen_title(const AppContext* app)
         return "PNB: help";
     }
     return PNB_WINDOW_TITLE;
+}
+
+AppHostView app_host_view(const AppContext* app)
+{
+    if (app == NULL) {
+        return (AppHostView){
+            .ui_context = APP_UI_CTX_MENU,
+            .touch_ui_context = APP_UI_CTX_MENU,
+            .language = LANG_FI,
+            .screen_title = PNB_WINDOW_TITLE,
+        };
+    }
+    const InputRouter* router = &app->input_router;
+    const int touch_seated = router->routing_active &&
+                             (router->pad_source[0] == INPUT_SRC_TOUCH || router->pad_source[1] == INPUT_SRC_TOUCH);
+    const AppUiContext ui_ctx = app_get_ui_context(app);
+    AppUiContext touch_ui_ctx = ui_ctx;
+    if (app->state_info.screen == SCREEN_GAME && ui_ctx != APP_UI_CTX_PAUSED && router->routing_active &&
+        !touch_seated) {
+        touch_ui_ctx = APP_UI_CTX_WATCHING;
+    }
+    return (AppHostView){
+        .ui_context = ui_ctx,
+        .touch_ui_context = touch_ui_ctx,
+        .language = app->language,
+        .touch_seated = touch_seated,
+        .keep_touch_layout = touch_seated || (app->state_info.screen == SCREEN_MAIN_MENU &&
+                                              app->menu_data.stage == MENU_STAGE_SIDE_SELECT),
+        .capturing_raw_input = app_is_capturing_raw_input(app),
+        .gamepad_active = app->gamepad_active,
+        .screen_title = app_screen_title(app),
+    };
+}
+
+int app_is_bound_game_key(const AppContext* app, PhysicalKey key)
+{
+    if (app == NULL) return 0;
+    return key_config_is_bound(&app->key_bindings, key);
+}
+
+void app_frame_to_point(const AppContext* app, float x, float y, float* out_norm_x, float* out_norm_y)
+{
+    if (app == NULL) {
+        if (out_norm_x) *out_norm_x = 0.0f;
+        if (out_norm_y) *out_norm_y = 0.0f;
+        return;
+    }
+    screen_frame_to_point(&app->screen, x, y, out_norm_x, out_norm_y);
 }
 
 int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)
@@ -424,8 +476,7 @@ int app_shutdown(AppContext* app)
 // the touch deck is shown, menus included, where the deck hides but the hand is the same.
 static UiFrame app_ui_frame(const AppContext* app)
 {
-    const UiPointerPrecision pointer =
-        input_profile_get_active()->touch_overlay_active ? UI_POINTER_COARSE : UI_POINTER_FINE;
+    const UiPointerPrecision pointer = app->input_profile.touch_overlay_active ? UI_POINTER_COARSE : UI_POINTER_FINE;
     return ui_frame(&app->screen, pointer);
 }
 
@@ -450,7 +501,7 @@ static void app_route_input(AppContext* app, HostInput* input)
     // A key typed into a name is text, never a command.
     if (app_is_capturing_raw_input(app)) memset(input->keys_down, 0, sizeof(input->keys_down));
     unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
-    input_sample_keyboard(input->keys_down, key_config_get_active(), kb_down);
+    input_sample_keyboard(input->keys_down, &app->key_bindings, kb_down);
 
     InputSourceFrame frame;
     memset(&frame, 0, sizeof(frame));
@@ -491,9 +542,17 @@ static void app_route_input(AppContext* app, HostInput* input)
     if (input->pointer.latched_press && input->pointer.kind == POINTER_KIND_TOUCH) {
         app->input_router.last_active_source = INPUT_SRC_TOUCH;
     }
-    InputProfile profile = *input_profile_get_active();
-    input_router_step(&app->input_router, &frame, &app->key_states, &profile);
-    input_profile_set_active(&profile);
+    const bool touch_overlay = (input->touch_overlay_active != 0);
+    if (touch_overlay != app->input_profile.touch_overlay_active) {
+        app->input_profile.touch_overlay_active = touch_overlay;
+        if (!app->input_router.routing_active &&
+            (touch_overlay || app->input_profile.pad_device[0] != INPUT_DEVICE_GAMEPAD)) {
+            input_profile_set_pad_device(
+                &app->input_profile, 0, touch_overlay ? INPUT_DEVICE_TOUCH : INPUT_DEVICE_KEYBOARD
+            );
+        }
+    }
+    input_router_step(&app->input_router, &frame, &app->key_states, &app->input_profile);
 
     pointer_update(&app->pointer_state, &input->pointer, &app->screen);
     app->raw_input = input->text;
@@ -524,7 +583,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     case SCREEN_GAME:
         update_game_screen(
             &app->state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen,
-            &app->pointer_state
+            &app->pointer_state, &app->input_profile
         );
         break;
     case SCREEN_MAIN_MENU: {
@@ -535,7 +594,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         const UiFrame ui = app_ui_frame(app);
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &ui,
-            &app->input_router, &app->raw_input, &app->rng_seed
+            &app->input_router, &app->raw_input, &app->key_bindings, &app->language, &app->rng_seed
         );
         break;
     }
@@ -596,6 +655,8 @@ static SceneView app_scene_view(const AppContext* app)
         .input = app->state_info.client_input,
         .paused = app->state_info.paused,
         .season_fixture = app->state_info.season_fixture.active,
+        .input_profile = &app->input_profile,
+        .language = app->language,
     };
 }
 
@@ -628,7 +689,8 @@ static void app_draw(AppContext* app, double alpha)
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
             app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
             app->state_info.season_fixture.active, &app->stadium, app->menu_backdrop_seconds, alpha,
-            &app->pointer_state, &app->input_router, app->resource_manager, &ui, &app->screen
+            &app->pointer_state, &app->input_router, &app->key_bindings, app->language, app->resource_manager, &ui,
+            &app->screen
         );
         break;
     }
@@ -675,11 +737,13 @@ static void play_out_the_last_three_outs(AppContext* app)
     state_info->screen = SCREEN_GAME;
     state_info->change_screen = 1;
     update_game_screen(
-        state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen, &app->pointer_state
+        state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen, &app->pointer_state,
+        &app->input_profile
     );
     intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
     update_game_screen(
-        state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen, &app->pointer_state
+        state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen, &app->pointer_state,
+        &app->input_profile
     );
     state_info->rules->half_inning.outs = 3;
 }

@@ -216,9 +216,11 @@ void ui_draw_button(
     if (focused && enabled) ui_draw_focus_ring(r);
 }
 
-void ui_draw_back_button(const PointerState* ptr)
+void ui_draw_back_button(const PointerState* ptr, Language lang)
 {
-    ui_draw_button(ui_back_button_rect(), i18n_get(STR_UI_BACK), ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, 1, ptr);
+    ui_draw_button(
+        ui_back_button_rect(), i18n_get(lang, STR_UI_BACK), ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, 1, ptr
+    );
 }
 
 void ui_draw_kit_swatch(UiRect r, const TeamKit* kit)
@@ -347,7 +349,7 @@ void ui_draw_scrollbar(
     render_draw_rect_2d(thumb.x + 2.0f, thumb.y + 2.0f, thumb.w - 4.0f, thumb.h - 4.0f, 0.10f, 0.15f, 0.07f, alpha);
 }
 
-void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr)
+void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr, Language lang)
 {
     if (kb == NULL) return;
     render_draw_rect_2d(0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, 0.0f, 0.0f, 0.35f);
@@ -367,8 +369,8 @@ void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
         const UiButtonStyle style = ui_keyboard_key_is_ok(k) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
         ui_draw_button(
-            ui_keyboard_key_rect(k), ui_keyboard_key_label(kb, k), ui_text_unchecked(34.0f), style, kb->focus == k, 1,
-            ptr
+            ui_keyboard_key_rect(k), ui_keyboard_key_label(kb, k, lang), ui_text_unchecked(34.0f), style,
+            kb->focus == k, 1, ptr
         );
     }
 }
@@ -439,7 +441,7 @@ void ui_player_identity_rgba(TeamControlMode control, float out_rgba[4])
     }
 }
 
-void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_size)
+void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_size, Language lang)
 {
     if (control != CONTROL_PLAYER_1 && control != CONTROL_PLAYER_2) return;
     float c[4];
@@ -447,7 +449,7 @@ void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_siz
     render_draw_rect_2d(r.x, r.y, r.w, r.h, c[0], c[1], c[2], 0.98f);
     draw_rect_border(r, 2.0f, 0.06f, 0.10f, 0.04f, 0.92f);
 
-    const char* label = i18n_get((control == CONTROL_PLAYER_1) ? STR_HUD_P1_SHORT : STR_HUD_P2_SHORT);
+    const char* label = i18n_get(lang, (control == CONTROL_PLAYER_1) ? STR_HUD_P1_SHORT : STR_HUD_P2_SHORT);
     if (control == CONTROL_PLAYER_1) {
         draw_centered_fit_rgba(
             label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 1.0f, 1.0f, 1.0f, 1.0f

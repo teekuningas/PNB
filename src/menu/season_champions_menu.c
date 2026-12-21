@@ -46,43 +46,45 @@ update_season_champions(SeasonChampionsState* state, const KeyStates* keyStates,
     return SCREEN_STAY;
 }
 
-static void draw_champions_row(const HallOfFameEntry* e, int season_number, UiRect row)
+static void draw_champions_row(const HallOfFameEntry* e, int season_number, UiRect row, Language lang)
 {
     ui_draw_row_bg(row, 0, 0, 0, 0, 0);
     char line[192];
 
-    snprintf(line, sizeof(line), i18n_get(STR_HALL_SEASON_FMT), season_number);
+    snprintf(line, sizeof(line), i18n_get(lang, STR_HALL_SEASON_FMT), season_number);
     draw_text_2d(line, row.x + 28.0f, row.y + 20.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     if (e->user_club) {
         draw_text_2d(
-            i18n_get(STR_HALL_OWN_CLUB), row.x + 28.0f, row.y + 64.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_LEFT
+            i18n_get(lang, STR_HALL_OWN_CLUB), row.x + 28.0f, row.y + 64.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_LEFT
         );
     }
 
     ui_draw_star_2d(row.x + 230.0f, row.y + 42.0f, 17.0f);
     draw_text_2d_fit(e->club_name, row.x + 264.0f, row.y + 20.0f, 520.0f, ui_text_unchecked(46.0f), TEXT_ALIGN_LEFT);
 
-    snprintf(line, sizeof(line), i18n_get(STR_HALL_FINAL_FMT), e->final_wins, e->final_losses, e->runner_up_name);
+    snprintf(line, sizeof(line), i18n_get(lang, STR_HALL_FINAL_FMT), e->final_wins, e->final_losses, e->runner_up_name);
     draw_text_2d_fit(line, row.x + 820.0f, row.y + 16.0f, 560.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     if (e->best_player[0] != '\0') {
         snprintf(
-            line, sizeof(line), i18n_get(STR_HALL_BEST_FMT), e->best_player, e->best_kunnarit, e->best_lyodyt,
+            line, sizeof(line), i18n_get(lang, STR_HALL_BEST_FMT), e->best_player, e->best_kunnarit, e->best_lyodyt,
             e->best_tuodut
         );
         draw_text_2d_fit(line, row.x + 820.0f, row.y + 62.0f, 560.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     }
 }
 
-void draw_season_champions(const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen)
+void draw_season_champions(
+    const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen, Language lang
+)
 {
     draw_text_2d(
-        i18n_get(STR_SEASON_CHAMPIONS), VIRTUAL_WIDTH * 0.5f, 60.0f, ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
+        i18n_get(lang, STR_SEASON_CHAMPIONS), VIRTUAL_WIDTH * 0.5f, 60.0f, ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
     );
 
     const UiRect vp = champions_viewport();
     if (state->load_failed || state->hall.count <= 0) {
         draw_text_block_2d(
-            i18n_get(state->load_failed ? STR_HALL_LOAD_FAILED : STR_HALL_EMPTY), vp.x + 200.0f, vp.y + 120.0f,
+            i18n_get(lang, state->load_failed ? STR_HALL_LOAD_FAILED : STR_HALL_EMPTY), vp.x + 200.0f, vp.y + 120.0f,
             vp.w - 400.0f, ui_text_unchecked(34.0f), 50.0f
         );
         return;
@@ -99,7 +101,7 @@ void draw_season_champions(const SeasonChampionsState* state, const PointerState
             vp.w - scrollbar, CHAMPIONS_ROW_HEIGHT
         };
         if (row.y + row.h < vp.y || row.y > vp.y + vp.h) continue;
-        draw_champions_row(&state->hall.entries[index], index + 1, row);
+        draw_champions_row(&state->hall.entries[index], index + 1, row, lang);
     }
     render_clear_scissor_2d();
     ui_draw_scrollbar(vp, content_h, 18.0f, &state->scroll, pointer);

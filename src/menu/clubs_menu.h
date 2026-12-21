@@ -1,6 +1,7 @@
 #ifndef CLUBS_MENU_H
 #define CLUBS_MENU_H
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -20,7 +21,7 @@ ScreenResult update_clubs_menu(
 
 void draw_clubs_menu(
     const ClubsMenuState* state, const TeamData* teams, int num_teams, const PointerState* pointer,
-    const ScreenGeometry* screen, ResourceManager* rm
+    const ScreenGeometry* screen, Language lang, ResourceManager* rm
 );
 
 #endif /* CLUBS_MENU_H */

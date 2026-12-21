@@ -33,6 +33,9 @@ int test_period_summary_menu_transitions(void)
     MenuData menuData;
     MenuInfo menuInfo = {0};
     KeyStates keys;
+    KeyBindings bindings;
+    key_config_set_defaults(&bindings);
+    Language lang = LANG_FI;
     unsigned int rng_seed = 42u;
 
     // 1. Between periods: the summary, then the first batting order
@@ -42,7 +45,9 @@ int test_period_summary_menu_transitions(void)
     menuInfo.mode = MENU_ENTRY_INTER_PERIOD;
     st->change_screen = 1;
 
-    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+    update_main_menu(
+        st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+    );
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "INTER_PERIOD opens period summary first");
     ASSERT_EQ(MATCH_FLOW_BETWEEN_PERIODS, (int)menuData.period_summary.flow, "the summary knows what comes next");
     ASSERT_EQ(3, during_walk.phase_runs[0][0], "the preview already shows the first team's score");
@@ -53,12 +58,16 @@ int test_period_summary_menu_transitions(void)
     ASSERT_EQ(1, menuData.period_summary.team_ids[1], "summary snapshots team 1 roster index");
 
     // Without Action 1, the summary stays
-    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+    update_main_menu(
+        st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+    );
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "summary holds until KEY_2 is released");
 
     // Action 1 opens the first batting order
     keys.released[0][KEY_2] = 1;
-    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+    update_main_menu(
+        st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+    );
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER, (int)menuData.stage, "Action 1 opens the first batting order");
     ASSERT_EQ(0, menuData.batting_order.team, "Team 1's");
     ASSERT_EQ(1, menuData.setup.teams[1].club, "the setup carries Team 2's club from the scoreboard");
@@ -70,16 +79,22 @@ int test_period_summary_menu_transitions(void)
         menuInfo = (MenuInfo){.mode = modes[i], .period_break_skipped = true};
         st->change_screen = 1;
         keys.released[0][KEY_2] = 1;
-        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+        update_main_menu(
+            st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+        );
         const MenuStage lineup = (i == 2) ? MENU_STAGE_CONTEST_LINE_UP : MENU_STAGE_BATTING_ORDER;
         ASSERT_EQ(lineup, menuData.stage, "a skipped break opens the next lineup directly");
         ASSERT(!menuInfo.period_break_skipped, "only this menu entry consumes the skip");
         ASSERT(!keys.released[0][KEY_2], "the skip cannot act in the lineup");
         keys.released[0][KEY_1] = 1;
-        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+        update_main_menu(
+            st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+        );
         ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, menuData.stage, "Back can still show the settled scorecard");
         keys.released[0][KEY_2] = 1;
-        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+        update_main_menu(
+            st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+        );
         ASSERT_EQ(lineup, menuData.stage, "the settled card continues normally");
     }
 
@@ -91,12 +106,16 @@ int test_period_summary_menu_transitions(void)
     menuInfo.mode = MENU_ENTRY_SUPER_INNING;
     st->change_screen = 1;
 
-    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+    update_main_menu(
+        st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+    );
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "SUPER_INNING opens period summary first");
     ASSERT_EQ(2, menuData.period_summary.phase_runs[1][1], "summary snapshots period 2 runs");
 
     keys.released[1][KEY_2] = 1; // Pad 2 can also dismiss
-    update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+    update_main_menu(
+        st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+    );
     ASSERT_EQ(MENU_STAGE_BATTING_ORDER, (int)menuData.stage, "Action 1 opens the super inning's first order");
 
     // 3. A contest round (period 4: five pairs; the extra rounds, periods 5 and 6: three) opens Team 1's line-up.
@@ -110,14 +129,18 @@ int test_period_summary_menu_transitions(void)
         menuInfo.mode = MENU_ENTRY_HOMERUN_CONTEST;
         st->change_screen = 1;
 
-        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+        update_main_menu(
+            st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+        );
         ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)menuData.stage, "HOMERUN_CONTEST opens period summary first");
         ASSERT_EQ(
             c ? contest_periods[c - 1] : 2, menuData.period_summary.last_period, "summary records the last phase"
         );
 
         keys.released[0][KEY_2] = 1;
-        update_main_menu(st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &rng_seed);
+        update_main_menu(
+            st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+        );
         ASSERT_EQ(MENU_STAGE_CONTEST_LINE_UP, (int)menuData.stage, "Action 1 opens Team 1's contest line-up");
         ASSERT_EQ(expected_pairs[c], menuData.contest_line_up.pairs, "its pairs match the round");
         ASSERT_EQ(expected_pairs[c], menuData.setup.contest_pairs, "and the setup's");

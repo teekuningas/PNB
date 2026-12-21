@@ -95,14 +95,13 @@ static StringId slot_label_id(KeyBindSlot slot)
     }
 }
 
-static void persist_active_bindings(ControlsMenuState* state)
+static void persist_active_bindings(ControlsMenuState* state, const KeyBindings* bindings)
 {
     char path[PATH_MAX];
     state->saved_flash = 90;
     state->write_status = WRITE_FAILED;
     if (platform_ensure_save_dir() || platform_get_controls_path(path, sizeof(path))) return;
-    if (key_config_save_file(path, key_config_get_active()) == 0)
-        state->write_status = platform_commit_file(path, path);
+    if (key_config_save_file(path, bindings) == 0) state->write_status = platform_commit_file(path, path);
 }
 
 static void controls_focus_items(const ControlsMenuState* state, UiFocusItem items[CONTROLS_FOCUS_COUNT])
@@ -122,15 +121,13 @@ static void select_tab(ControlsMenuState* state, ControlsTab tab)
 }
 
 // One control acted on — by a click, or by Action 1 on the focused control.
-static void controls_activate(ControlsMenuState* state, int id)
+static void controls_activate(ControlsMenuState* state, KeyBindings* bindings, int id)
 {
     if (id >= CONTROLS_FOCUS_SLOT && id < CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT) {
         state->rebinding_slot = id - CONTROLS_FOCUS_SLOT;
-    } else if (id == CONTROLS_FOCUS_RESET) {
-        KeyBindings defaults;
-        key_config_set_defaults(&defaults);
-        key_config_set_active(&defaults);
-        persist_active_bindings(state);
+    } else if (id == CONTROLS_FOCUS_RESET && bindings) {
+        key_config_set_defaults(bindings);
+        persist_active_bindings(state, bindings);
     }
 }
 
@@ -150,7 +147,8 @@ int controls_menu_is_capturing(const ControlsMenuState* state)
 }
 
 ScreenResult update_controls_menu(
-    ControlsMenuState* state, const KeyStates* keyStates, const PointerState* pointer, const RawInputState* raw
+    ControlsMenuState* state, KeyBindings* bindings, const KeyStates* keyStates, const PointerState* pointer,
+    const RawInputState* raw
 )
 {
     if (!state || !keyStates) return SCREEN_BACK;
@@ -177,10 +175,10 @@ ScreenResult update_controls_menu(
                 state->rebinding_slot = -1;
                 return SCREEN_STAY;
             }
-            KeyBindings updated = *key_config_get_active();
-            key_config_rebind_slot(&updated, (KeyBindSlot)state->rebinding_slot, raw->pressed_key);
-            key_config_set_active(&updated);
-            persist_active_bindings(state);
+            if (bindings) {
+                key_config_rebind_slot(bindings, (KeyBindSlot)state->rebinding_slot, raw->pressed_key);
+                persist_active_bindings(state, bindings);
+            }
             state->rebinding_slot = -1;
         }
         return SCREEN_STAY;
@@ -201,7 +199,7 @@ ScreenResult update_controls_menu(
     controls_focus_items(state, items);
     const int chosen = ui_focus_chosen(items, CONTROLS_FOCUS_COUNT, pointer, &nav, &state->focus);
     if (chosen >= 0) {
-        controls_activate(state, chosen);
+        controls_activate(state, bindings, chosen);
         return SCREEN_STAY;
     }
 
@@ -264,24 +262,24 @@ static void draw_binding_row(
     const PointerState* pointer
 )
 {
-    const char* key_text =
-        listening ? i18n_get(STR_CONTROLS_PRESS_KEY) : key_config_key_label(key_config_get_slot(bindings, slot), lang);
+    const char* key_text = listening ? i18n_get(lang, STR_CONTROLS_PRESS_KEY)
+                                     : key_config_key_label(key_config_get_slot(bindings, slot), lang);
     draw_labelled_pill_row(
-        controls_row_rect(slot), i18n_get(slot_label_id(slot)), key_text, 232.0f, focused, listening, pointer
+        controls_row_rect(slot), i18n_get(lang, slot_label_id(slot)), key_text, 232.0f, focused, listening, pointer
     );
 }
 
-static void draw_keyboard_tab(const ControlsMenuState* state, const PointerState* pointer)
+static void draw_keyboard_tab(
+    const ControlsMenuState* state, const KeyBindings* bindings, Language lang, const PointerState* pointer
+)
 {
-    const KeyBindings* bindings = key_config_get_active();
-    const Language lang = i18n_get_language();
     const StringId kb_titles[2] = {STR_CONTROLS_KB1, STR_CONTROLS_KB2};
 
     for (int pad = 0; pad < 2; pad++) {
         UiRect card = controls_kb_card_rect(pad);
         ui_draw_panel(card);
         draw_text_2d(
-            i18n_get(kb_titles[pad]), card.x + 28.0f, card.y + 18.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_LEFT
+            i18n_get(lang, kb_titles[pad]), card.x + 28.0f, card.y + 18.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_LEFT
         );
         render_draw_rect_2d(card.x + 24.0f, card.y + 70.0f, card.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
@@ -302,57 +300,62 @@ static void draw_keyboard_tab(const ControlsMenuState* state, const PointerState
     );
 
     const UiRect reset = controls_reset_rect();
-    const char* hint =
-        (state->rebinding_slot >= 0) ? i18n_get(STR_CONTROLS_LISTEN_HINT) : i18n_get(STR_CONTROLS_REBIND_HINT);
+    const char* hint = (state->rebinding_slot >= 0) ? i18n_get(lang, STR_CONTROLS_LISTEN_HINT)
+                                                    : i18n_get(lang, STR_CONTROLS_REBIND_HINT);
     const float hint_x = bottom.x + 24.0f + 560.0f + 40.0f;
     const float hint_w = reset.x - 40.0f - hint_x;
     if (state->saved_flash > 0 && state->rebinding_slot < 0) {
         StringId message = state->write_status == WRITE_PENDING  ? STR_SAVING
                            : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
                                                                  : STR_CONTROLS_SAVED;
-        draw_text_2d_fit(i18n_get(message), hint_x, reset.y + 18.0f, hint_w, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(
+            i18n_get(lang, message), hint_x, reset.y + 18.0f, hint_w, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT
+        );
     } else {
         draw_text_2d_fit(hint, hint_x, reset.y + 18.0f, hint_w, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     }
     ui_draw_button(
-        reset, i18n_get(STR_CONTROLS_RESET), ui_text_unchecked(28.0f), UI_BTN_SUBTLE,
+        reset, i18n_get(lang, STR_CONTROLS_RESET), ui_text_unchecked(28.0f), UI_BTN_SUBTLE,
         state->focus == CONTROLS_FOCUS_RESET, 1, pointer
     );
 }
 
 // The five roles every controller shares, each with how this device plays it.
-static void draw_role_rows(const StringId values[CONTROLS_ROLE_ROWS])
+static void draw_role_rows(const StringId values[CONTROLS_ROLE_ROWS], Language lang)
 {
     const StringId roles[CONTROLS_ROLE_ROWS] = {
         STR_CONTROLS_ROLE_DIRECTIONS, STR_CONTROLS_ROW_ACTION, STR_CONTROLS_ROW_SECOND,
         STR_CONTROLS_ROLE_STRAFE,     STR_CONTROLS_ROW_PAUSE,
     };
     for (int i = 0; i < CONTROLS_ROLE_ROWS; i++) {
-        draw_labelled_pill_row(controls_role_row_rect(i), i18n_get(roles[i]), i18n_get(values[i]), 520.0f, 0, 0, NULL);
+        draw_labelled_pill_row(
+            controls_role_row_rect(i), i18n_get(lang, roles[i]), i18n_get(lang, values[i]), 520.0f, 0, 0, NULL
+        );
     }
 }
 
-static void draw_gamepad_tab(const InputRouter* router)
+static void draw_gamepad_tab(const InputRouter* router, Language lang)
 {
     const UiRect card = controls_device_card_rect();
     ui_draw_panel(card);
     draw_text_2d(
-        i18n_get(STR_CONTROLS_TAB_GAMEPAD), card.x + 32.0f, card.y + 24.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD), card.x + 32.0f, card.y + 24.0f, ui_text_unchecked(40.0f),
+        TEXT_ALIGN_LEFT
     );
 
     const StringId values[CONTROLS_ROLE_ROWS] = {
         STR_CONTROLS_GP_DIRECTIONS, STR_CONTROLS_GP_ACTION, STR_CONTROLS_GP_SECOND,
         STR_CONTROLS_GP_STRAFE,     STR_CONTROLS_GP_PAUSE,
     };
-    draw_role_rows(values);
+    draw_role_rows(values, lang);
     const UiRect last = controls_role_row_rect(CONTROLS_ROLE_ROWS - 1);
     draw_text_2d_fit(
-        i18n_get(STR_CONTROLS_GP_LAYOUT_NOTE), last.x + 8.0f, last.y + last.h + 28.0f, last.w, ui_text_unchecked(26.0f),
-        TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_CONTROLS_GP_LAYOUT_NOTE), last.x + 8.0f, last.y + last.h + 28.0f, last.w,
+        ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT
     );
     draw_text_2d_fit(
-        i18n_get(STR_CONTROLS_MENU_NOTE), last.x + 8.0f, last.y + last.h + 72.0f, last.w, ui_text_unchecked(26.0f),
-        TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_CONTROLS_MENU_NOTE), last.x + 8.0f, last.y + last.h + 72.0f, last.w,
+        ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT
     );
 
     // Live list of the gamepad slots, so a player sees their controller was recognised.
@@ -360,9 +363,9 @@ static void draw_gamepad_tab(const InputRouter* router)
     const float list_w = card.w - 1000.0f - 32.0f;
     render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
     draw_text_2d_fit(
-        i18n_get(STR_CONTROLS_GP_CONNECTED), list_x, card.y + 104.0f, list_w, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_CONTROLS_GP_CONNECTED), list_x, card.y + 104.0f, list_w, ui_text_unchecked(30.0f),
+        TEXT_ALIGN_LEFT
     );
-    const Language lang = i18n_get_language();
     for (int slot = 0; slot < 4; slot++) {
         const InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + slot);
         const int present = (router != NULL && router->present[src]) ? 1 : 0;
@@ -370,45 +373,47 @@ static void draw_gamepad_tab(const InputRouter* router)
         input_source_format_label(src, NULL, lang, name, sizeof(name));
         UiRect row = {list_x, card.y + 160.0f + (float)slot * 84.0f, list_w, 68.0f};
         draw_labelled_pill_row(
-            row, name, i18n_get(present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 260.0f, present, 0, NULL
+            row, name, i18n_get(lang, present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 260.0f, present, 0,
+            NULL
         );
     }
 }
 
-static void draw_touch_tab(void)
+static void draw_touch_tab(Language lang)
 {
     const UiRect card = controls_device_card_rect();
     ui_draw_panel(card);
     draw_text_2d(
-        i18n_get(STR_CONTROLS_TAB_TOUCH), card.x + 32.0f, card.y + 24.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_LEFT
+        i18n_get(lang, STR_CONTROLS_TAB_TOUCH), card.x + 32.0f, card.y + 24.0f, ui_text_unchecked(40.0f),
+        TEXT_ALIGN_LEFT
     );
 
     const StringId values[CONTROLS_ROLE_ROWS] = {
         STR_CONTROLS_TOUCH_DIRECTIONS, STR_CONTROLS_TOUCH_ACTION, STR_CONTROLS_TOUCH_SECOND,
         STR_CONTROLS_TOUCH_STRAFE,     STR_CONTROLS_TOUCH_PAUSE,
     };
-    draw_role_rows(values);
+    draw_role_rows(values, lang);
 
     const float note_x = card.x + 1000.0f;
     render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
     draw_text_block_2d(
-        i18n_get(STR_CONTROLS_TOUCH_NOTE), note_x, card.y + 104.0f, card.w - 1000.0f - 40.0f, ui_text_unchecked(28.0f),
-        44.0f
+        i18n_get(lang, STR_CONTROLS_TOUCH_NOTE), note_x, card.y + 104.0f, card.w - 1000.0f - 40.0f,
+        ui_text_unchecked(28.0f), 44.0f
     );
 }
 
 void draw_controls_menu(
-    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer,
-    const ScreenGeometry* screen, ResourceManager* rm
+    const ControlsMenuState* state, const InputRouter* router, const KeyBindings* bindings, const PointerState* pointer,
+    const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const char* tab_labels[CONTROLS_TAB_COUNT] = {
-        i18n_get(STR_CONTROLS_TAB_KEYBOARD),
-        i18n_get(STR_CONTROLS_TAB_GAMEPAD),
-        i18n_get(STR_CONTROLS_TAB_TOUCH),
+        i18n_get(lang, STR_CONTROLS_TAB_KEYBOARD),
+        i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD),
+        i18n_get(lang, STR_CONTROLS_TAB_TOUCH),
     };
     const UiTabStripSpec tabs = controls_tab_spec();
     ui_draw_tab_strip(
@@ -417,14 +422,14 @@ void draw_controls_menu(
 
     switch (state->tab) {
     case CONTROLS_TAB_GAMEPAD:
-        draw_gamepad_tab(router);
+        draw_gamepad_tab(router, lang);
         break;
     case CONTROLS_TAB_TOUCH:
-        draw_touch_tab();
+        draw_touch_tab(lang);
         break;
     case CONTROLS_TAB_KEYBOARD:
     default:
-        draw_keyboard_tab(state, pointer);
+        draw_keyboard_tab(state, bindings, lang, pointer);
         break;
     }
 }

@@ -217,20 +217,24 @@ void input_source_format_label(InputSource src, const KeyBindings* bindings, Lan
 
     if (src == INPUT_SRC_KEYBOARD_1 || src == INPUT_SRC_KEYBOARD_2) {
         const int kb_slot = input_source_keyboard_slot(src);
-        const KeyBindings* active = bindings ? bindings : key_config_get_active();
+        KeyBindings defaults;
+        if (!bindings) {
+            key_config_set_defaults(&defaults);
+            bindings = &defaults;
+        }
         char dir_buf[48];
-        key_config_format_directions(&active->pads[kb_slot], lang, 1, dir_buf, sizeof(dir_buf));
-        snprintf(out, out_size, i18n_get_for(lang, STR_INPUT_SRC_KB_FMT), kb_slot + 1, dir_buf);
+        key_config_format_directions(&bindings->pads[kb_slot], lang, 1, dir_buf, sizeof(dir_buf));
+        snprintf(out, out_size, i18n_get(lang, STR_INPUT_SRC_KB_FMT), kb_slot + 1, dir_buf);
         return;
     }
     if (src >= INPUT_SRC_GAMEPAD_0 && src <= INPUT_SRC_GAMEPAD_3) {
         int gp_num = (int)(src - INPUT_SRC_GAMEPAD_0) + 1;
-        snprintf(out, out_size, i18n_get_for(lang, STR_INPUT_SRC_GAMEPAD_FMT), gp_num);
+        snprintf(out, out_size, i18n_get(lang, STR_INPUT_SRC_GAMEPAD_FMT), gp_num);
         return;
     }
     if (src == INPUT_SRC_TOUCH) {
-        snprintf(out, out_size, "%s", i18n_get_for(lang, STR_TOUCH_CONTROLS));
+        snprintf(out, out_size, "%s", i18n_get(lang, STR_TOUCH_CONTROLS));
         return;
     }
-    snprintf(out, out_size, "%s", i18n_get_for(lang, STR_AI));
+    snprintf(out, out_size, "%s", i18n_get(lang, STR_AI));
 }

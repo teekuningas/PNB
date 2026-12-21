@@ -161,7 +161,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     MenuInfo menu = {0};
 
     st->change_screen = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
 
     ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "screen entry resets pitch widget");
     ASSERT_EQ(SWING_BEAT_POWER, st->client_input->swing_widget.beat, "screen entry resets swing widget");
@@ -182,12 +182,12 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     st->match->catching_action.kind = CATCHING_ACTION_THROWING;
     st->match->catching_action.as.throw.target = BASE_FIRST;
     st->client_input->throw_widget.meter = (InputWidget){.mode = WIDGET_CHARGE, .counter = 25, .counter_max = 100};
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_FLOAT_EQ(0.0f, hud.prev_catching_meter, 1e-5f, "prev_catching_meter holds prior tick value");
     ASSERT_FLOAT_EQ(0.25f, hud.curr_catching_meter, 1e-5f, "curr_catching_meter captures current tick value");
 
     st->client_input->throw_widget.meter.counter = 50;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_FLOAT_EQ(0.25f, hud.prev_catching_meter, 1e-5f, "next tick shifts previous curr into prev");
     ASSERT_FLOAT_EQ(0.50f, hud.curr_catching_meter, 1e-5f, "next tick samples updated curr");
 
@@ -200,7 +200,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
 static void skip_the_walk_out(StateInfo* st, HudState* hud, MatchSceneState* view, MenuInfo* menu)
 {
     intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-    update_game_screen(st, hud, view, test_bodies(), menu, NULL, NULL);
+    update_game_screen(st, hud, view, test_bodies(), menu, NULL, NULL, NULL);
 }
 
 int test_hud_pitch_hint_retires_when_throw_takes_over(void)
@@ -212,34 +212,34 @@ int test_hud_pitch_hint_retires_when_throw_takes_over(void)
     MenuInfo menu = {0};
     st->rules->scoreboard.teams[1].control = CONTROL_PLAYER_2;
     st->change_screen = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     skip_the_walk_out(st, &hud, &view, &menu);
     give_ball_to_pitcher(ctx);
 
     KeyStates* keys = st->key_states;
     keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_NONE, hud.hint_rule, "the ambiguous press says nothing about pitching");
     ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "the ambiguous press does not arm a meter");
 
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->down[CONTROL_PLAYER_2][KEY_DOWN] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_THROW_TARGET_TOO_CLOSE, hud.hint_rule, "a refused chord gives throw feedback, not pitch feedback");
     keys->down[CONTROL_PLAYER_2][KEY_DOWN] = 0;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->released[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_THROW_TARGET_TOO_CLOSE, hud.hint_rule, "the same hold cannot turn into a pitch on release");
 
     keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->released[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(
         RULE_PITCH_NEEDS_A_READY_BATTER, hud.hint_rule, "a completed plain tap can explain why pitching is blocked"
     );
@@ -247,35 +247,35 @@ int test_hud_pitch_hint_retires_when_throw_takes_over(void)
     keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
     keys->down[CONTROL_PLAYER_2][KEY_LEFT] = keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_NONE, hud.hint_rule, "an ambiguous chord retires an earlier pitch hint");
     ASSERT_EQ(CATCHING_ACTION_NONE, st->match->catching_action.kind, "two directions do not name a throw target");
     keys->down[CONTROL_PLAYER_2][KEY_LEFT] = keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 0;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->released[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_NONE, hud.hint_rule, "releasing an ambiguous chord cannot become a pitch tap");
 
     keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->released[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_NONE, hud.hint_rule, "starting to move on release does not start or refuse a pitch");
     ASSERT_EQ(WIDGET_IDLE, st->client_input->pitch_widget.meter.mode, "the ambiguous release leaves the meter idle");
     ASSERT_EQ(st->match->fielding_posts.baseman[BASE_HOME], st->match->ball.holder, "the pitcher does not drop either");
     keys->down[CONTROL_PLAYER_2][KEY_RIGHT] = 0;
     keys->released[CONTROL_PLAYER_2][KEY_2] = 0;
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = keys->down[CONTROL_PLAYER_2][KEY_2] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     keys->pressed[CONTROL_PLAYER_2][KEY_2] = 0;
     for (int tick = 0; tick < 12; tick++) {
-        update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+        update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
         ASSERT_EQ(RULE_NONE, hud.hint_rule, "waiting for a direction never flashes a pitch hint");
     }
     keys->down[CONTROL_PLAYER_2][KEY_LEFT] = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(CATCHING_ACTION_THROWING, st->match->catching_action.kind, "a direction added late still starts a throw");
     ASSERT_EQ(BASE_FIRST, st->match->catching_action.as.throw.target, "the throw targets the pressed base");
     ASSERT_EQ(RULE_NONE, hud.hint_rule, "starting the throw does not show a pitch hint");
@@ -284,7 +284,7 @@ int test_hud_pitch_hint_retires_when_throw_takes_over(void)
         .count = 1, .items = {{.side = REFUSAL_SIDE_BATTING, .rule = RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH}}
     };
     hud_ingest_refusals(&hud, &batting_refusal, RULE_NONE, &st->rules->scoreboard);
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     ASSERT_EQ(RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, hud.hint_rule, "the throw does not suppress batting feedback");
 
     cleanup_scenario(ctx);
@@ -346,7 +346,7 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
     MatchSceneState view = {0};
     MenuInfo menu = {0};
     st->change_screen = 1;
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL, NULL);
     skip_the_walk_out(st, &hud, &view, &menu);
 
     // Open a free walk offer for the human batting side (team 0, CONTROL_PLAYER_1).
@@ -367,7 +367,7 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
         .start_x = 740.0f,
         .start_y = 92.0f,
     };
-    update_game_screen(st, &hud, &view, test_bodies(), &menu, &screen, &ptr);
+    update_game_screen(st, &hud, &view, test_bodies(), &menu, &screen, &ptr, NULL);
     ASSERT_EQ(0, st->match->offers.free_walk, "clicking primary HUD Free Walk button accepts and closes the offer");
 
     cleanup_scenario(ctx);

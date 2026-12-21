@@ -111,9 +111,9 @@ static void draw_ceremony_3d(const Season* season, const SeasonMatch* game, Stad
 
 // The credits roll right to left along the very bottom of the screen, from the ceremony's clock at the moment drawn,
 // so they move as smoothly as the screen can show; each pass begins once the last has left.
-static void draw_credits_ribbon(float seconds, const ScreenGeometry* screen)
+static void draw_credits_ribbon(float seconds, const ScreenGeometry* screen, Language lang)
 {
-    const char* credits = i18n_get(STR_SEASON_CREDITS);
+    const char* credits = i18n_get(lang, STR_SEASON_CREDITS);
     const float width = get_text_width_2d(credits, (unsigned int)strlen(credits), CREDITS_SIZE);
     const float pass = (float)VIRTUAL_WIDTH + width;
     const float x = (float)VIRTUAL_WIDTH - fmodf(seconds * CREDITS_PIXELS_PER_SECOND, pass);
@@ -124,7 +124,7 @@ static void draw_credits_ribbon(float seconds, const ScreenGeometry* screen)
 
 void draw_season_ceremony(
     const SeasonCeremonyState* state, const Season* season, Stadium* stadium, double alpha, const PointerState* pointer,
-    const ScreenGeometry* screen, ResourceManager* rm
+    const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     const int has_champion = (season->gold_club >= 0 && season->gold_club < season->num_clubs);
@@ -140,7 +140,7 @@ void draw_season_ceremony(
             season->clubs, season->num_clubs, game != NULL ? game->club_a : season->gold_club,
             game != NULL ? game->club_b : season->silver_club,
             game != NULL && game->winner == 1 ? runner_up_wins : champion_wins,
-            game != NULL && game->winner == 1 ? champion_wins : runner_up_wins, i18n_get_language()
+            game != NULL && game->winner == 1 ? champion_wins : runner_up_wins, lang
         ),
         .mood = state->crowd,
     };
@@ -160,7 +160,9 @@ void draw_season_ceremony(
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
     const UiRect title_card = {center_x - 520.0f, 30.0f, 1040.0f, 214.0f};
     ui_draw_translucent_panel(title_card);
-    draw_text_2d(i18n_get(STR_SEASON_CEREMONY_TITLE), center_x, 52.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(lang, STR_SEASON_CEREMONY_TITLE), center_x, 52.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER
+    );
     if (has_champion) {
         const TeamData* champion = &season->clubs[season->gold_club];
         draw_text_2d_fit(
@@ -174,23 +176,23 @@ void draw_season_ceremony(
     const int has_bronze = (season->bronze_club >= 0 && season->bronze_club < season->num_clubs);
     if (has_silver && has_bronze) {
         snprintf(
-            medals, sizeof(medals), "%s  %s      %s  %s", i18n_get(STR_SEASON_SILVER),
-            season->clubs[season->silver_club].name, i18n_get(STR_SEASON_BRONZE),
+            medals, sizeof(medals), "%s  %s      %s  %s", i18n_get(lang, STR_SEASON_SILVER),
+            season->clubs[season->silver_club].name, i18n_get(lang, STR_SEASON_BRONZE),
             season->clubs[season->bronze_club].name
         );
     } else if (has_silver) {
         snprintf(
-            medals, sizeof(medals), "%s  %s", i18n_get(STR_SEASON_SILVER), season->clubs[season->silver_club].name
+            medals, sizeof(medals), "%s  %s", i18n_get(lang, STR_SEASON_SILVER), season->clubs[season->silver_club].name
         );
     }
     draw_text_2d_fit(medals, center_x, 196.0f, title_card.w - 80.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER);
 
     // The credits roll beneath the ceremony when the champions are the user's own club.
     if (has_champion && season->gold_club == season->user_club) {
-        draw_credits_ribbon(seconds, screen);
+        draw_credits_ribbon(seconds, screen, lang);
     }
 
     ui_draw_button(
-        ceremony_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1, 1, pointer
+        ceremony_continue_rect(), i18n_get(lang, STR_CONTINUE), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1, 1, pointer
     );
 }

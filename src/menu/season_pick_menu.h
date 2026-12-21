@@ -3,6 +3,7 @@
 
 // A field with more eligible clubs than places: your club, and the clubs that join it.
 
+#include "i18n.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "pointer_state.h"
@@ -21,7 +22,7 @@ ScreenResult update_season_pick(
 );
 void draw_season_pick(
     const SeasonPickState* state, const SeasonSetupState* setup, const TeamData* catalog, int catalog_count,
-    const PointerState* pointer, const ScreenGeometry* screen
+    const PointerState* pointer, const ScreenGeometry* screen, Language lang
 );
 
 #endif /* SEASON_PICK_MENU_H */

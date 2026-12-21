@@ -236,9 +236,6 @@ static const char* const KEY_LABELS[LANG_COUNT][PHYS_KEY_COUNT] = {
     },
 };
 
-static KeyBindings active_bindings;
-static int active_initialized = 0;
-
 void key_config_set_defaults(KeyBindings* bindings)
 {
     if (!bindings) return;
@@ -767,38 +764,31 @@ void key_config_format_directions(const PadBindings* pad, Language lang, int com
     );
 }
 
-void key_config_load_active(const char* path)
+void key_config_load_with_user_file(const char* base_path, const char* user_path, KeyBindings* bindings)
 {
-    int bad_lines = key_config_load_file(path, &active_bindings);
-    active_initialized = 1;
-    if (bad_lines > 0) {
-        printf("Warning: ignored %d unrecognized line(s) in %s.\n", bad_lines, path);
+    if (!bindings) return;
+    int bad_lines = key_config_load_file(base_path, bindings);
+    if (bad_lines > 0 && base_path) {
+        printf("Warning: ignored %d unrecognized line(s) in %s.\n", bad_lines, base_path);
     }
-}
-
-void key_config_load_active_with_user_file(const char* base_path, const char* user_path)
-{
-    key_config_load_active(base_path);
     if (user_path && user_path[0] != '\0') {
-        int bad_lines = key_config_load_overlay_file(user_path, &active_bindings);
-        if (bad_lines > 0) {
-            printf("Warning: ignored %d unrecognized line(s) in %s.\n", bad_lines, user_path);
+        int user_bad_lines = key_config_load_overlay_file(user_path, bindings);
+        if (user_bad_lines > 0) {
+            printf("Warning: ignored %d unrecognized line(s) in %s.\n", user_bad_lines, user_path);
         }
     }
 }
 
-void key_config_set_active(const KeyBindings* bindings)
+int key_config_is_bound(const KeyBindings* bindings, PhysicalKey key)
 {
-    if (!bindings) return;
-    active_bindings = *bindings;
-    active_initialized = 1;
-}
-
-const KeyBindings* key_config_get_active(void)
-{
-    if (!active_initialized) {
-        key_config_set_defaults(&active_bindings);
-        active_initialized = 1;
+    if (!bindings || key == PHYS_KEY_NONE) return 0;
+    if (bindings->pause == key) return 1;
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        const PadBindings* b = &bindings->pads[pad];
+        if (b->up == key || b->down == key || b->left == key || b->right == key || b->action == key ||
+            b->second_action == key || b->strafe_left == key || b->strafe_right == key) {
+            return 1;
+        }
     }
-    return &active_bindings;
+    return 0;
 }

@@ -58,7 +58,7 @@ void ui_draw_button(
 );
 
 // Standard top-left "< Takaisin" / "< Back" button at ui_back_button_rect().
-void ui_draw_back_button(const PointerState* ptr);
+void ui_draw_back_button(const PointerState* ptr, Language lang);
 
 // Crisp ink-framed club kit color swatch (jersey primary + stripe/sleeve accent).
 void ui_draw_kit_swatch(UiRect r, const TeamKit* kit);
@@ -80,7 +80,7 @@ void ui_draw_scrollbar(
 // Horizontal tab strip with active dark-forest tab and hoverable meadow tabs; `focused` rings the active
 // tab in sunlight when keyboard/gamepad focus rests on the strip.
 // The on-screen keyboard over a dimmed screen, with `text` (the name being typed) on its top line.
-void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr);
+void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr, Language lang);
 
 void ui_draw_tab_strip(
     const UiTabStripSpec* spec, const char* const* labels, int active_index, UiTextSize font_size, int focused,
@@ -91,7 +91,7 @@ void ui_draw_tab_strip(
 void ui_player_identity_rgba(TeamControlMode control, float out_rgba[4]);
 
 // Crisp framed P1/P2 identity badge pill; no-op for CONTROL_AI.
-void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_size);
+void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_size, Language lang);
 
 // Crisp 2D ink border, line segment, and rotated diamond primitives for broadcast HUD widgets.
 void ui_draw_border_2d(UiRect rect, float thickness, float r, float g, float b, float a);

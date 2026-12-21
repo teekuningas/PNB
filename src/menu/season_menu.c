@@ -186,12 +186,12 @@ ScreenResult update_season_menu(
 
 void draw_season_menu(
     const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
-    double alpha, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
+    double alpha, const PointerState* pointer, const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     // The champions' ceremony stands out on the field; every other page of the season sits on the menu ground.
     if (state->screen == SEASON_SCREEN_CEREMONY && season != NULL) {
-        draw_season_ceremony(&state->ceremony, season, stadium, alpha, pointer, screen, rm);
+        draw_season_ceremony(&state->ceremony, season, stadium, alpha, pointer, screen, lang, rm);
         return;
     }
 
@@ -200,25 +200,25 @@ void draw_season_menu(
 
     switch (state->screen) {
     case SEASON_SCREEN_ENTRY:
-        draw_season_entry(&state->entry, season, pointer);
+        draw_season_entry(&state->entry, season, pointer, lang);
         break;
     case SEASON_SCREEN_SETUP:
-        draw_season_setup(&state->setup, catalog, catalog_count, pointer, screen);
+        draw_season_setup(&state->setup, catalog, catalog_count, pointer, screen, lang);
         break;
     case SEASON_SCREEN_PICK_CLUBS:
-        draw_season_pick(&state->pick, &state->setup, catalog, catalog_count, pointer, screen);
+        draw_season_pick(&state->pick, &state->setup, catalog, catalog_count, pointer, screen, lang);
         break;
     case SEASON_SCREEN_HUB:
-        if (season) draw_season_hub(&state->hub, season, pointer, screen);
+        if (season) draw_season_hub(&state->hub, season, pointer, screen, lang);
         break;
     case SEASON_SCREEN_CEREMONY:
         break;
     case SEASON_SCREEN_LOAD:
     case SEASON_SCREEN_SAVE:
-        draw_season_slots(&state->slots, state->screen == SEASON_SCREEN_SAVE, pointer);
+        draw_season_slots(&state->slots, state->screen == SEASON_SCREEN_SAVE, pointer, lang);
         break;
     case SEASON_SCREEN_CHAMPIONS:
-        draw_season_champions(&state->champions, pointer, screen);
+        draw_season_champions(&state->champions, pointer, screen, lang);
         break;
     }
 }

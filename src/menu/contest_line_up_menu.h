@@ -1,6 +1,7 @@
 #ifndef CONTEST_LINE_UP_MENU_H
 #define CONTEST_LINE_UP_MENU_H
 
+#include "i18n.h"
 #include "menu_types.h"
 #include "resource_manager.h"
 #include "key_states.h"
@@ -23,7 +24,7 @@ ScreenResult
 update_contest_line_up_menu(ContestLineUpState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_contest_line_up_menu(
     const ContestLineUpState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
-    ResourceManager* rm
+    Language lang, ResourceManager* rm
 );
 
 #endif // CONTEST_LINE_UP_MENU_H

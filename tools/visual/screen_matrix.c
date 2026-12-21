@@ -27,7 +27,6 @@
 #include "app.h"
 #include "font.h"
 #include "pointer.h"
-#include "input_profile.h"
 #include "render.h"
 #include "ui_draw.h"
 #include "version.h"
@@ -44,6 +43,7 @@
 typedef struct {
     GLFWwindow* window;
     int touch;
+    ScreenGeometry screen;
     AppContext app;
     unsigned int now_ms;
     unsigned char keys_down[PHYS_KEY_COUNT];
@@ -57,6 +57,7 @@ static void poll_script(HostInput* input, const HostInputRequest* request, void*
     (void)request;
     Matrix* m = user_data;
     input->keyboard_present = 1;
+    input->touch_overlay_active = m->touch;
     memcpy(input->keys_down, m->keys_down, sizeof(input->keys_down));
     input->pointer = pointer_buffer_take(&m->pointer);
 }
@@ -96,7 +97,7 @@ static PhysicalKey key_named(const char* name)
 
 static int save_ppm(const Matrix* m, const char* dir, const char* name)
 {
-    const ScreenGeometry* screen = &m->app.screen;
+    const ScreenGeometry* screen = &m->screen;
     const size_t size = (size_t)screen->surface.width_px * (size_t)screen->surface.height_px * 3u;
     unsigned char* rgb = malloc(size);
     if (!rgb || render_read_rgb(screen, rgb) != 0) {
@@ -123,9 +124,11 @@ static int shot(Matrix* m, const char* dir, const char* name, const char* screen
         char want[128];
         snprintf(want, sizeof(want), "PNB: %s", screen);
         int ticks = 0;
-        while (strcmp(app_screen_title(&m->app), want) != 0) {
+        while (strcmp(app_host_view(&m->app).screen_title, want) != 0) {
             if (ticks++ >= MATRIX_SCREEN_WAIT_TICKS || !step(m)) {
-                fprintf(stderr, "screen_matrix: expected '%s', found '%s'\n", want, app_screen_title(&m->app));
+                fprintf(
+                    stderr, "screen_matrix: expected '%s', found '%s'\n", want, app_host_view(&m->app).screen_title
+                );
                 return -1;
             }
         }
@@ -141,7 +144,7 @@ static int shot(Matrix* m, const char* dir, const char* name, const char* screen
     if (!audit) return -1;
     const TextAudit text = font_audit();
     const UiTargetAudit targets = *ui_target_audit();
-    const float per_unit = m->app.screen.reference_per_unit;
+    const float per_unit = m->screen.reference_per_unit;
     fprintf(
         audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\n", name, text.drawn, text.smallest, text.smallest * per_unit,
         targets.drawn, targets.smallest, targets.smallest * per_unit, m->touch ? "touch" : "mouse"
@@ -154,12 +157,12 @@ static int tap(Matrix* m, const char* label)
 {
     UiRect r;
     if (!ui_target_find(label, &r)) {
-        fprintf(stderr, "screen_matrix: nothing says '%s' on '%s'\n", label, app_screen_title(&m->app));
+        fprintf(stderr, "screen_matrix: nothing says '%s' on '%s'\n", label, app_host_view(&m->app).screen_title);
         return -1;
     }
     float x = 0.0f;
     float y = 0.0f;
-    screen_frame_to_point(&m->app.screen, r.x + r.w * 0.5f, r.y + r.h * 0.5f, &x, &y);
+    app_frame_to_point(&m->app, r.x + r.w * 0.5f, r.y + r.h * 0.5f, &x, &y);
     pointer_buffer_press(&m->pointer, x, y, POINTER_KIND_TOUCH);
     if (!steps(m, MATRIX_KEY_DOWN_TICKS)) return -1;
     pointer_buffer_release(&m->pointer, x, y, POINTER_KIND_TOUCH);
@@ -285,13 +288,8 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    matrix.screen = screen_geometry(surface);
     matrix.touch = touch;
-    if (touch) {
-        // What the browser host reports when its touch deck is shown.
-        InputProfile profile = *input_profile_get_active();
-        profile.touch_overlay_active = true;
-        input_profile_set_active(&profile);
-    }
     int failed = !steps(&matrix, MATRIX_SETTLE_TICKS);
     char line[512];
     while (!failed && fgets(line, sizeof(line), tour)) {

@@ -79,24 +79,24 @@ UiRect ui_keyboard_key_rect(int key)
     }
 }
 
-const char* ui_keyboard_key_label(const UiKeyboard* kb, int key)
+const char* ui_keyboard_key_label(const UiKeyboard* kb, int key, Language lang)
 {
     if (key >= 0 && key < KEY_BACKSPACE) {
         return (kb != NULL && kb->shift) ? UPPER[key] : LOWER[key];
     }
     switch (key) {
     case KEY_BACKSPACE:
-        return i18n_get(STR_KEYBOARD_ERASE);
+        return i18n_get(lang, STR_KEYBOARD_ERASE);
     case KEY_SHIFT:
         return "Aa";
     case KEY_SPACE:
-        return i18n_get(STR_KEYBOARD_SPACE);
+        return i18n_get(lang, STR_KEYBOARD_SPACE);
     case KEY_PERIOD:
         return ".";
     case KEY_CANCEL:
-        return i18n_get(STR_KEYBOARD_CANCEL);
+        return i18n_get(lang, STR_KEYBOARD_CANCEL);
     case KEY_OK:
-        return i18n_get(STR_KEYBOARD_DONE);
+        return i18n_get(lang, STR_KEYBOARD_DONE);
     default:
         return "";
     }
@@ -133,7 +133,7 @@ void ui_keyboard_press(UiKeyboard* kb, int key, RawInputState* out)
     if (kb == NULL || out == NULL) return;
     raw_input_clear(out);
     if (key >= 0 && key < KEY_BACKSPACE) {
-        snprintf(out->text_utf8, sizeof(out->text_utf8), "%s", ui_keyboard_key_label(kb, key));
+        snprintf(out->text_utf8, sizeof(out->text_utf8), "%s", kb->shift ? UPPER[key] : LOWER[key]);
         kb->shift = 0;
     } else if (key == KEY_SPACE || key == KEY_PERIOD) {
         raw_input_push_codepoint(out, key == KEY_SPACE ? ' ' : '.');

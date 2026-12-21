@@ -153,10 +153,10 @@ const char* key_config_key_label(PhysicalKey key, Language lang);
 // or "W, A, S, D" when bound to custom keys).
 void key_config_format_directions(const PadBindings* pad, Language lang, int compact, char* out, size_t out_size);
 
-// Load, update, and query the active client keybindings (lazily initialized to defaults if not yet loaded).
-void key_config_load_active(const char* path);
-void key_config_load_active_with_user_file(const char* base_path, const char* user_path);
-void key_config_set_active(const KeyBindings* bindings);
-const KeyBindings* key_config_get_active(void);
+// Load base bindings from `base_path` (starting from defaults), then overlay `user_path` when provided.
+void key_config_load_with_user_file(const char* base_path, const char* user_path, KeyBindings* bindings);
+
+// True if `key` is bound to pause or any human pad control in `bindings`.
+int key_config_is_bound(const KeyBindings* bindings, PhysicalKey key);
 
 #endif /* KEY_CONFIG_H */

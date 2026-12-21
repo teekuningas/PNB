@@ -34,8 +34,4 @@ void input_profile_set_pad_device(InputProfile* profile, int pad_index, InputDev
 // True if `pad_index` (0..HUMAN_PAD_COUNT-1) is currently available for human assignment.
 int input_profile_pad_available(const InputProfile* profile, int pad_index);
 
-// Query or update the active client profile (lazily initialized to desktop defaults).
-const InputProfile* input_profile_get_active(void);
-void input_profile_set_active(const InputProfile* profile);
-
 #endif /* INPUT_PROFILE_H */
