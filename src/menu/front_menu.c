@@ -37,8 +37,6 @@ typedef struct {
 #define FRONT_MODE_WIDTH 520.0f
 #define FRONT_MODE_GAP 14.0f
 #define FRONT_UTILITY_GAP 16.0f
-// A button keeps this much clear around its words (ui_draw_button fits them inside its width less 32).
-#define FRONT_LABEL_PADDING 32.0f
 // The utilities sit this far below the modes' last gap, with the divider between.
 #define FRONT_SECTION_GAP 28.0f
 #define FRONT_DIVIDER_ABOVE_UTILITIES 20.0f
@@ -83,9 +81,9 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas)
 
     const float mode_h = ui_target_size(m, 66.0f);
     const float utility_h = ui_target_size(m, 60.0f);
-    const float mode_needs = widest_label(atlas, 0, FRONT_MODE_COUNT, layout.mode_text) + FRONT_LABEL_PADDING;
+    const float mode_needs = widest_label(atlas, 0, FRONT_MODE_COUNT, layout.mode_text) + UI_BUTTON_TEXT_INSET;
     const float utility_needs =
-        widest_label(atlas, FRONT_MODE_COUNT, FRONT_UTILITY_COUNT, layout.utility_text) + FRONT_LABEL_PADDING;
+        widest_label(atlas, FRONT_MODE_COUNT, FRONT_UTILITY_COUNT, layout.utility_text) + UI_BUTTON_TEXT_INSET;
     const float mode_w = mode_needs > FRONT_MODE_WIDTH ? mode_needs : FRONT_MODE_WIDTH;
     const float stack_bottom = layout.version_y - FRONT_STACK_ABOVE_VERSION;
 

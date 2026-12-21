@@ -209,7 +209,9 @@ void ui_draw_button(
         }
     }
 
-    draw_centered_fit_rgba(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 32.0f, font_size, tr, tg, tb, ta);
+    draw_centered_fit_rgba(
+        label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - UI_BUTTON_TEXT_INSET, font_size, tr, tg, tb, ta
+    );
     // Focus wears one mark on every control, whatever its style, so the arrows' position is never a guess.
     if (focused && enabled) ui_draw_focus_ring(r);
 }

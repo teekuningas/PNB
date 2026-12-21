@@ -79,6 +79,9 @@ typedef struct {
     float gap;
 } UiTabStripSpec;
 
+// A button keeps its words this far inside its width: drawing fits them there, and a layout leaves them that room.
+#define UI_BUTTON_TEXT_INSET 32.0f
+
 // Where a screen lays out and how big things must be there: its frame, the screen's 2D frame in virtual units, and the
 // floors for the pointer in use. Derived each tick from the screen and the pointer; update and draw read the same one,
 // so a control is pressed where it is drawn.

@@ -9,10 +9,6 @@ UiFrame test_frame(int width_px, int height_px, float px_per_reference, UiPointe
 const UiFrame* test_desktop_frame(void)
 {
     static UiFrame desktop;
-    static int made;
-    if (!made) {
-        desktop = test_frame(1920, 1080, 1.0f, UI_POINTER_FINE);
-        made = 1;
-    }
+    desktop = test_frame(1920, 1080, 1.0f, UI_POINTER_FINE);
     return &desktop;
 }

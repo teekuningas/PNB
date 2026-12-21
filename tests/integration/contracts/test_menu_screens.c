@@ -105,7 +105,8 @@ int test_front_menu_lays_out_for_the_screen(void)
                                               : ui_text_size(&ui->metrics, UI_TEXT_LABEL, 30.0f);
                 const char* label = i18n_get(LABELS[i]);
                 ASSERT(
-                    get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(size.least)) + 32.0f <=
+                    get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(size.least)) +
+                            UI_BUTTON_TEXT_INSET <=
                         r.w + 1e-3f,
                     "every item holds its words, shrunk no further than their floor"
                 );
