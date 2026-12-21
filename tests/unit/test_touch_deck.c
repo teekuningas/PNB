@@ -322,28 +322,36 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
     };
     const int window_count = (int)(sizeof(windows) / sizeof(windows[0]));
     const AppUiContext moments[] = {
-        APP_UI_CTX_BATTING, APP_UI_CTX_FIELDING_CHASE, APP_UI_CTX_RETURN, APP_UI_CTX_WATCHING
+        APP_UI_CTX_BATTING, APP_UI_CTX_BATTING_SELECT, APP_UI_CTX_FIELDING_CHASE, APP_UI_CTX_RETURN, APP_UI_CTX_WATCHING
     };
     for (int s = 0; s < window_count + HAND_COUNT; s++) {
         const int in_hand = s >= window_count;
         const ScreenGeometry design = screen_geometry(in_hand ? HANDS[s - window_count] : windows[s]);
         const UiPointerPrecision pointer = in_hand ? UI_POINTER_COARSE : UI_POINTER_FINE;
         const ScreenGeometry screen = screen_readable(&design, ui_least_unit(pointer));
-        for (int m = 0; m < 4; m++) {
+        for (int m = 0; m < 5; m++) {
             DeckPicture deck = {0};
-            HudSpace space = {.frame = ui_frame(&screen, pointer)};
+            HudSpace space = {.frame = ui_frame(&screen, pointer), .fullscreen_available = 1};
             if (in_hand) {
                 deck.offer = touch_deck_offer(moments[m], 1);
                 deck.layout = touch_deck_layout(&space.frame, 1);
                 space.deck = &deck;
             }
             const HudLayout at = hud_layout(&space);
+            const int deck_choice = hud_deck_carries_choice(&space);
+            ASSERT_EQ(
+                in_hand && moments[m] == APP_UI_CTX_BATTING_SELECT, deck_choice, "only choice offers live on deck"
+            );
+            ASSERT_EQ(
+                in_hand && moments[m] == APP_UI_CTX_RETURN, hud_deck_carries_skip(&space),
+                "only walk skip lives on deck"
+            );
             const UiRect cards[] = {
                 at.score,
                 at.batter,
                 at.meters,
                 at.bases_on_pad ? (UiRect){0} : at.bases,
-                in_hand ? at.banner_line : at.banner,
+                deck_choice ? at.banner_line : at.banner,
             };
             for (int a = 0; a < 5; a++) {
                 if (cards[a].h <= 0.0f) continue;
@@ -358,16 +366,38 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
             ASSERT(inside(at.word_beside, space.frame.safe), "a word beside a choice can be seen");
             ASSERT(!overlap(at.word_beside, cards[4]), "and does not cover it");
             if (!in_hand) {
+                const UiRect fs = touch_deck_layout(&space.frame, 1).control[DECK_FULLSCREEN];
                 ASSERT(inside(at.skip, space.frame.safe) && !overlap(at.skip, at.score), "Skip is clear of the score");
+                ASSERT(!overlap(at.skip, fs), "desktop Skip clears the fullscreen corner button");
                 ASSERT(inside(hud_choice_button(&space, &at, 1), at.banner), "the answers stand on their card");
             }
             const int meters_needed = !in_hand || moments[m] != APP_UI_CTX_RETURN;
             if (meters_needed) ASSERT(at.meters.w >= 200.0f, "a meter long enough to time by");
-            ASSERT_EQ(in_hand && m < 2, at.bases_on_pad, "a pad in play is the base map");
+            ASSERT_EQ(in_hand && m < 3, at.bases_on_pad, "a pad in play is the base map");
         }
         const UiFrame ui = ui_frame(&screen, pointer);
         ASSERT(inside(hud_pause_card(&ui), ui.safe), "the pause card fits");
         ASSERT(inside(hud_pause_item(&ui, 1), hud_pause_card(&ui)), "with its ways out on it");
+
+        // Fullscreen hit rect on touch matches touch_deck_step's slack and stops at midpoint to Pause.
+        Hand h = hand_on(in_hand ? HANDS[s - window_count] : windows[s]);
+        const DeckOffer offer = touch_deck_offer(APP_UI_CTX_BATTING, 1);
+        const UiRect hit_touch = touch_deck_control_hit_rect(&offer, &h.layout, DECK_FULLSCREEN, 1);
+        const UiRect hit_mouse = touch_deck_control_hit_rect(&offer, &h.layout, DECK_FULLSCREEN, 0);
+        ASSERT_FLOAT_EQ(h.layout.control[DECK_FULLSCREEN].w, hit_mouse.w, 1e-3f, "mouse hit matches visual rect");
+        ASSERT(hit_touch.w > hit_mouse.w, "touch hit includes slack");
+        ASSERT(
+            hit_touch.x >= h.layout.control[DECK_PAUSE].x + h.layout.control[DECK_PAUSE].w,
+            "touch fullscreen slack never crosses onto Pause"
+        );
+        // Pressing just inside touch hit rect (outside visual rect) holds DECK_FULLSCREEN in touch_deck_step.
+        float nx, ny;
+        norm_of(&h, hit_touch.x + 1.0f, hit_touch.y + hit_touch.h - 2.0f, &nx, &ny);
+        pointer_contact_press(&h.fingers, 7, nx, ny);
+        tick(&h, APP_UI_CTX_BATTING);
+        ASSERT_EQ(1, touch_deck_holds(&h.deck, DECK_FULLSCREEN), "slack-edge press holds fullscreen in C too");
+        lift(&h, 7);
+        tick(&h, APP_UI_CTX_BATTING);
     }
     return TEST_PASSED;
 }

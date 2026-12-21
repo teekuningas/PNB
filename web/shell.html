@@ -218,7 +218,9 @@
             function tellUnsafe() {
                 if (!wasmReady) return;
                 var css = getComputedStyle(document.getElementById("unsafe-probe"));
-                var corner = document.fullscreenElement && deckUse() === 1 ? 10 : 0;
+                var onPhone = deckUse() !== 0 ||
+                    (window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+                var corner = document.fullscreenElement && onPhone ? 10 : 0;
                 window.Module._pnb_wasm_set_unsafe(
                     Math.max(corner, parseFloat(css.paddingLeft) || 0), Math.max(corner, parseFloat(css.paddingTop) || 0),
                     Math.max(corner, parseFloat(css.paddingRight) || 0), Math.max(corner, parseFloat(css.paddingBottom) || 0)
@@ -227,7 +229,8 @@
 
             function tellFullscreen() {
                 if (!wasmReady) return;
-                window.Module._pnb_wasm_set_fullscreen(!root.requestFullscreen ? 0 : document.fullscreenElement ? 2 : 1);
+                var canFs = !!(root.requestFullscreen && document.fullscreenEnabled !== false);
+                window.Module._pnb_wasm_set_fullscreen(!canFs ? 0 : document.fullscreenElement ? 2 : 1);
                 tellUnsafe();
             }
             document.addEventListener("fullscreenchange", tellFullscreen);

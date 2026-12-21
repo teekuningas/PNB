@@ -90,6 +90,16 @@ play_season_day(SeasonMenuState* state, Season* season, SeasonMatchLaunch* out_l
     return SCREEN_STAY;
 }
 
+static void retry_season_autosave(SeasonHubState* hub, Season* season)
+{
+    hub->copy_status = WRITE_FAILED;
+    hub->copy_path[0] = '\0';
+    hub->copy_flash = 90;
+    if (!season) return;
+    hub->copy_status = season_autosave(season);
+    season_record_path(hub->copy_path, sizeof(hub->copy_path), season->id);
+}
+
 static void keep_season_copy(SeasonHubState* hub, const Season* season)
 {
     hub->copy_status = WRITE_FAILED;
@@ -137,7 +147,11 @@ static ScreenResult season_page_done(
         break;
     case SEASON_SCREEN_HUB:
         if (season_hub_chosen(&state->hub) == SEASON_HUB_SAVE) {
-            keep_season_copy(&state->hub, *season_ref);
+            if (season_save_status(*season_ref) == WRITE_FAILED) {
+                retry_season_autosave(&state->hub, *season_ref);
+            } else {
+                keep_season_copy(&state->hub, *season_ref);
+            }
             break;
         }
         return play_season_day(state, *season_ref, out_launch, rng_seed);

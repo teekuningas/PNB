@@ -568,29 +568,6 @@ int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces)
     return ferror(fp) ? -1 : 0;
 }
 
-int save_teams_to_xml(const TeamData* teams, int num_teams, const char* filename)
-{
-    if (!teams || num_teams < 1 || num_teams > MAX_LOADED_TEAMS || !filename || filename[0] == '\0') {
-        return -1;
-    }
-
-    FILE* fp = fopen(filename, "w");
-    if (!fp) return -1;
-
-    fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<teams>\n");
-    for (int i = 0; i < num_teams; i++) {
-        if (team_data_write_xml(fp, &teams[i], 2) != 0) {
-            fclose(fp);
-            return -1;
-        }
-    }
-    fprintf(fp, "</teams>\n");
-
-    int had_err = ferror(fp);
-    if (fclose(fp) != 0 || had_err) return -1;
-    return 0;
-}
-
 int team_catalog_set_club_name(TeamData* team, const char* name)
 {
     if (!team || !name || name[0] == '\0') return -1;
@@ -796,13 +773,4 @@ int team_catalog_is_stock_id(const char* base_filename, const char* club_id)
     int found = find_team_by_id(stock.teams, stock.count, club_id) >= 0;
     clean_player_data(&stock);
     return found;
-}
-
-int team_catalog_restore_imports(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)
-{
-    TeamCatalog defaults = {0};
-    if (!cat || load_catalog_imports(&defaults, base_filename, user_teams_dir) != 0) return -1;
-    clean_player_data(cat);
-    *cat = defaults;
-    return 0;
 }

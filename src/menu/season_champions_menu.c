@@ -5,6 +5,7 @@
 #include "display.h"
 #include "hall_of_fame.h"
 #include "i18n.h"
+#include "log.h"
 #include "menu_helpers.h"
 #include "platform.h"
 #include "ui_draw.h"
@@ -113,5 +114,7 @@ void season_champions_enshrine(const Season* season)
     if (season == NULL || platform_get_profile_champions_dir(dir, sizeof(dir)) != 0) return;
     HallOfFameEntry entry;
     if (!hall_of_fame_entry_from_season(season, &entry)) return;
-    hall_of_fame_save_entry_to_dir(&entry, dir);
+    if (hall_of_fame_save_entry_to_dir(&entry, dir) == WRITE_FAILED) {
+        pnb_log(LOG_WARN, "Failed to save Hall of Fame entry for season %s", entry.season_id);
+    }
 }

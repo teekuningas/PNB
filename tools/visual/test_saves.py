@@ -401,6 +401,56 @@ def check_desktop_clubs(context, url, screenshots):
     print("Clubs: legacy migration, per-club files, mouse/keyboard/gamepad, retry, reset and copy identity passed")
 
 
+def check_export_import_and_diagnostics(context, url):
+    import tempfile
+
+    page = open_game(context, url)
+    page.mouse.click(*control_point(page, "Clubs"), delay=80)
+    page.wait_for_timeout(160)
+
+    def click(x, y):
+        page.mouse.click(*canvas_point(page, x, y), delay=80)
+        page.wait_for_timeout(160)
+
+    # 1. Clubs Export triggers a browser download with a readable slug filename.
+    with page.expect_download(timeout=5000) as dl_info:
+        click(1168, 67)  # Export Vankkurit.
+    dl = dl_info.value
+    assert dl.suggested_filename == "vankkurit.xml", f"unexpected export filename: {dl.suggested_filename}"
+    with tempfile.NamedTemporaryFile("w+", suffix=".xml", delete=False) as tmp:
+        dl.save_as(tmp.name)
+        xml_text = Path(tmp.name).read_text(encoding="utf-8")
+        assert "<club " in xml_text and "<team_name>Vankkurit</team_name>" in xml_text
+        # 2. Clubs Import via browser file picker updates the club and persists across reload.
+        Path(tmp.name).write_text(
+            xml_text.replace("<team_name>Vankkurit</team_name>", "<team_name>BrowserImported</team_name>"),
+            encoding="utf-8",
+        )
+        with page.expect_file_chooser(timeout=5000) as fc_info:
+            click(1340, 67)  # Import.
+        fc_info.value.set_files(tmp.name)
+        wait_write_complete(page, f"{CLUBS_DIR}/t1.xml")
+        Path(tmp.name).unlink(missing_ok=True)
+    reload_game(page)
+    reloaded_club = ET.fromstring(read_file(page, f"{CLUBS_DIR}/t1.xml")).find("team")
+    assert reloaded_club.findtext("team_name") == "BrowserImported"
+
+    # 3. Diagnostics export lives under Controls -> Diagnostics and stays profile-free.
+    page.mouse.click(*control_point(page, "Controls"), delay=80)
+    page.wait_for_timeout(160)
+    click(1550, 67)  # Diagnostics tab (4th of 4 in {360, 36, 1360, 62}).
+    with page.expect_download(timeout=5000) as diag_dl_info:
+        click(1250, 456)  # Export diagnostics.
+    diag_dl = diag_dl_info.value
+    assert diag_dl.suggested_filename == "pnb-diagnostics.txt", diag_dl.suggested_filename
+    with tempfile.NamedTemporaryFile("w+", suffix=".txt", delete=False) as tmp:
+        diag_dl.save_as(tmp.name)
+        report = Path(tmp.name).read_text(encoding="utf-8")
+        Path(tmp.name).unlink(missing_ok=True)
+    assert "PNB" in report and "BrowserImported" not in report, "diagnostics report must be profile-free"
+    print("Clubs Export/Import and Controls -> Diagnostics export passed")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--screenshots", type=Path)
@@ -425,6 +475,11 @@ def main():
                 context.close()
                 context = browser.new_context(viewport={"width": 960, "height": 540}, service_workers="block")
                 check_desktop_clubs(context, url + "?lang=en", screenshots)
+                context.close()
+                context = browser.new_context(
+                    viewport={"width": 960, "height": 540}, accept_downloads=True, service_workers="block"
+                )
+                check_export_import_and_diagnostics(context, url + "?lang=en")
                 context.close()
                 context = browser.new_context(
                     viewport={"width": 667, "height": 375}, has_touch=True, is_mobile=True, service_workers="block"

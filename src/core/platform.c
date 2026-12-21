@@ -398,15 +398,26 @@ int platform_request_import_club(void)
         input.accept = ".xml,application/xml,text/xml";
         input.onchange = function() {
             var file = input.files && input.files[0];
-            if (!file) return;
+            if (!file) {
+                Module._pnb_pending_import_cancelled = 1;
+                return;
+            }
             var reader = new FileReader();
             reader.onload = function() {
                 if (typeof reader.result === "string") {
                     Module._pnb_pending_import = reader.result;
                 }
             };
+            reader.onerror = function() {
+                Module._pnb_pending_import_cancelled = 1;
+            };
             reader.readAsText(file, "UTF-8");
         };
+        input.addEventListener("cancel", function() {
+            Module._pnb_pending_import_cancelled = 1;
+        });
+        Module._pnb_pending_import = null;
+        Module._pnb_pending_import_cancelled = 0;
         input.click();
     });
     /* clang-format on */
@@ -422,11 +433,18 @@ int platform_take_imported_club(char* out_buf, size_t max_len)
 #ifdef __EMSCRIPTEN__
     /* clang-format off */
     return EM_ASM_INT({
-        if (!Module._pnb_pending_import) return 0;
-        var text = Module._pnb_pending_import;
-        Module._pnb_pending_import = null;
-        stringToUTF8(text, $0, $1);
-        return 1;
+        if (Module._pnb_pending_import) {
+            var text = Module._pnb_pending_import;
+            Module._pnb_pending_import = null;
+            Module._pnb_pending_import_cancelled = 0;
+            stringToUTF8(text, $0, $1);
+            return 1;
+        }
+        if (Module._pnb_pending_import_cancelled) {
+            Module._pnb_pending_import_cancelled = 0;
+            return -1;
+        }
+        return 0;
     }, out_buf, (int)max_len);
     /* clang-format on */
 #else

@@ -135,6 +135,7 @@ def check_play(page, cdp, url, html, screenshots, width, height):
     press(page, "deck pause")
     wait_context(page, 10, 3000)
     assert not deck_is_out(page), "the pause card's own buttons are under the finger"
+    assert "deck fullscreen" in controls(page), "fullscreen stays available on Pause"
     press(page, "Resume" if en else "Jatka")
     page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 10", timeout=3000)
     check_fullscreen(page)
@@ -167,6 +168,13 @@ def check_desktop_return(browser, url, html, screenshots):
     page.goto(url)
     page.wait_for_function("window.__pnbReady && Module._pnb_wasm_get_ui_context() === 12")
     assert not deck_is_out(page), "a desktop shows no deck"
+    assert "deck fullscreen" in controls(page), "desktop browser offers the fullscreen button"
+    page.mouse.click(*control_point(page, "deck fullscreen"))
+    page.wait_for_function("!!document.fullscreenElement", timeout=3000)
+    page.wait_for_timeout(200)
+    page.mouse.click(*control_point(page, "deck fullscreen"))
+    page.wait_for_function("!document.fullscreenElement", timeout=3000)
+    page.wait_for_timeout(200)
     if screenshots:
         page.screenshot(path=screenshots / "return-desktop.png")
     page.wait_for_function("""cameraFrames.length === 2 && cameraFrames[1][0] &&

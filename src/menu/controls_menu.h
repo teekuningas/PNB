@@ -13,8 +13,12 @@
 
 void init_controls_menu(ControlsMenuState* state);
 int controls_menu_is_capturing(const ControlsMenuState* state);
+// Returns 1 (and clears the flag) if the user activated "Export diagnostics" on the Diagnostics tab.
+int controls_menu_take_diagnostics_request(ControlsMenuState* state);
+// Displays the diagnostics export outcome on the Diagnostics tab.
+void controls_menu_set_diagnostics_result(ControlsMenuState* state, int ok, const char* exported_path);
 
-// Three tabs over the same five roles. Choosing a keyboard row listens for the key that rebinds it.
+// Four tabs: three over the same five roles (Keyboard rebindable), plus Diagnostics.
 ScreenResult update_controls_menu(
     ControlsMenuState* state, KeyBindings* bindings, const KeyStates* keyStates, const PointerState* pointer,
     const RawInputState* raw

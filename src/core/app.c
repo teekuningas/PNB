@@ -240,6 +240,7 @@ void app_on_focus_lost(AppContext* app)
     input_router_reset_input(&app->input_router);
     pointer_reset(&app->pointer_state);
     app->deck = (TouchDeck){0};
+    app->fullscreen_held = 0;
     raw_input_clear(&app->raw_input);
 }
 
@@ -404,12 +405,16 @@ static int screen_answers_to_its_frame(const AppContext* app)
     }
 }
 
-// What the picture shown now is laid out in: its geometry, the frame its screen uses, and the deck over it.
+// What the picture shown now is laid out in: its geometry, the frame its screen uses, the deck over it,
+// and the host fullscreen button (always in the readable frame, even over unmigrated menus or desktop web).
 typedef struct {
     ScreenGeometry screen;
     UiFrame ui;
     int deck_shown;
     DeckPicture deck;
+    int fullscreen_shown;
+    ScreenGeometry fullscreen_screen;
+    DeckLayout fullscreen_layout;
 } AppLayout;
 
 static DeckOffer app_deck_offer(const AppContext* app)
@@ -420,8 +425,8 @@ static DeckOffer app_deck_offer(const AppContext* app)
                         app->input_router.routing_active && !touch_is_seated(app);
     if (nobodys) context = APP_UI_CTX_WATCHING;
     DeckOffer offer = touch_deck_offer(context, app->fullscreen != FULLSCREEN_NONE);
-    if (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_FRONT) {
-        offer.shown[DECK_FULLSCREEN] = app->fullscreen != FULLSCREEN_NONE;
+    if (app->state_info.screen == SCREEN_GAME && context == APP_UI_CTX_PAUSED && app->fullscreen != FULLSCREEN_NONE) {
+        offer.shown[DECK_FULLSCREEN] = 1;
     }
     return offer;
 }
@@ -429,13 +434,20 @@ static DeckOffer app_deck_offer(const AppContext* app)
 static AppLayout app_layout(const AppContext* app)
 {
     const UiPointerPrecision precision = app->touch_in_use ? UI_POINTER_COARSE : UI_POINTER_FINE;
+    const ScreenGeometry readable = screen_readable(&app->screen, ui_least_unit(precision));
+    const UiFrame readable_ui = ui_frame(&readable, precision);
     AppLayout layout = {.screen = app->screen};
+    if (app->fullscreen != FULLSCREEN_NONE && app->state_info.screen != SCREEN_LOADING) {
+        layout.fullscreen_shown = 1;
+        layout.fullscreen_screen = readable;
+        layout.fullscreen_layout = touch_deck_layout(&readable_ui, 1);
+    }
     if (!screen_answers_to_its_frame(app)) {
         layout.ui = ui_design_frame(&layout.screen, precision);
         return layout;
     }
-    layout.screen = screen_readable(&app->screen, ui_least_unit(precision));
-    layout.ui = ui_frame(&layout.screen, precision);
+    layout.screen = readable;
+    layout.ui = readable_ui;
     if (!app->touch_in_use) return layout;
     layout.deck.offer = app_deck_offer(app);
     layout.deck.layout = touch_deck_layout(&layout.ui, app->fullscreen != FULLSCREEN_NONE);
@@ -455,26 +467,34 @@ static float app_nudge(const AppContext* app)
 
 static HudSpace app_hud_space(const AppContext* app, const AppLayout* layout)
 {
-    return (HudSpace){.frame = layout->ui, .deck = layout->deck_shown ? &layout->deck : NULL, .nudge = app_nudge(app)};
+    return (HudSpace){
+        .frame = layout->ui,
+        .deck = layout->deck_shown ? &layout->deck : NULL,
+        .fullscreen_available = layout->fullscreen_shown,
+        .fullscreen_on = app->fullscreen == FULLSCREEN_ON,
+        .fullscreen_held = app->fullscreen_held,
+        .nudge = app_nudge(app),
+    };
 }
 
 AppHostView app_host_view(const AppContext* app)
 {
     if (app == NULL) {
-        return (AppHostView){.ui_context = APP_UI_CTX_MENU, .language = LANG_FI, .screen_title = PNB_WINDOW_TITLE};
+        return (AppHostView){.ui_context = APP_UI_CTX_MENU, .screen_title = PNB_WINDOW_TITLE};
     }
     AppHostView view = {
         .ui_context = app_get_ui_context(app),
-        .language = app->language,
         .capturing_raw_input = app_is_capturing_raw_input(app),
         .gamepad_active = app->gamepad_active,
         .screen_title = app_screen_title(app),
     };
     const AppLayout layout = app_layout(app);
     view.reference_per_unit = layout.screen.reference_per_unit;
-    if (layout.deck_shown && layout.deck.offer.shown[DECK_FULLSCREEN]) {
-        const UiRect button = layout.deck.layout.control[DECK_FULLSCREEN];
-        const ScreenRect all = layout.screen.frame;
+    if (layout.fullscreen_shown) {
+        const DeckOffer* offer = layout.deck_shown ? &layout.deck.offer : NULL;
+        const DeckLayout* dl = layout.deck_shown ? &layout.deck.layout : &layout.fullscreen_layout;
+        const UiRect button = touch_deck_control_hit_rect(offer, dl, DECK_FULLSCREEN, app->touch_in_use);
+        const ScreenRect all = layout.fullscreen_screen.frame;
         view.fullscreen_button =
             (ScreenRect){(button.x - all.x) / all.w, (button.y - all.y) / all.h, button.w / all.w, button.h / all.h};
     }
@@ -605,9 +625,35 @@ static void app_route_input(AppContext* app, HostInput* input)
     // The fingers: the deck takes what lands on it, and the first of the others is the screen's pointer.
     const AppLayout layout = app_layout(app);
     app->fullscreen = input->fullscreen;
-    const DeckOffer offer = layout.deck_shown ? layout.deck.offer : (DeckOffer){{0}, {0}, 0};
+    DeckOffer offer = layout.deck_shown ? layout.deck.offer : (DeckOffer){{0}, {0}, 0};
+    const DeckLayout* deck_layout = &layout.deck.layout;
+    const ScreenGeometry* deck_screen = &layout.screen;
+    if (!layout.deck_shown && layout.fullscreen_shown && app->touch_in_use) {
+        offer.shown[DECK_FULLSCREEN] = 1;
+        deck_layout = &layout.fullscreen_layout;
+        deck_screen = &layout.fullscreen_screen;
+    }
     const DeckKeys deck_keys =
-        touch_deck_step(&app->deck, &offer, &layout.deck.layout, &layout.screen, &input->fingers, &input->pointer);
+        touch_deck_step(&app->deck, &offer, deck_layout, deck_screen, &input->fingers, &input->pointer);
+    // On mouse (desktop web), clicking the fullscreen chrome lights it up without leaking a click underneath.
+    if (layout.fullscreen_shown && !app->touch_in_use) {
+        float mx = 0.0f, my = 0.0f;
+        screen_point_to_frame(&layout.fullscreen_screen, input->pointer.norm_x, input->pointer.norm_y, &mx, &my);
+        const UiRect fs = layout.fullscreen_layout.control[DECK_FULLSCREEN];
+        const int over =
+            input->pointer.has_position && mx >= fs.x && mx <= fs.x + fs.w && my >= fs.y && my <= fs.y + fs.h;
+        const int was_down = input->pointer.is_down;
+        const int released = input->pointer.latched_release || input->pointer.cancelled || !was_down;
+        if (input->pointer.latched_press && over) app->fullscreen_held = 1;
+        if (app->fullscreen_held) {
+            input->pointer.latched_press = 0;
+            input->pointer.latched_release = 0;
+            input->pointer.is_down = 0;
+            if (!over || released) app->fullscreen_held = 0;
+        }
+    } else {
+        app->fullscreen_held = 0;
+    }
     if (app->touch_in_use || touch_is_seated(app)) {
         frame.present[INPUT_SRC_TOUCH] = 1;
         memcpy(frame.down[INPUT_SRC_TOUCH], deck_keys.down, KEY_COUNT);
@@ -677,7 +723,7 @@ static void app_export_diagnostics(AppContext* app)
     enum { REPORT_CAP = 65536 };
     char* report = (char*)malloc(REPORT_CAP);
     if (!report) {
-        help_menu_set_diagnostics_result(&app->menu_data.help_menu, 0, NULL);
+        controls_menu_set_diagnostics_result(&app->menu_data.controls_menu, 0, NULL);
         return;
     }
     const size_t len = diagnostics_build_report(&snap, report, REPORT_CAP);
@@ -685,7 +731,7 @@ static void app_export_diagnostics(AppContext* app)
     const int ok =
         (platform_export_file("pnb-diagnostics.txt", report, len, exported_path, sizeof(exported_path)) == 0);
     free(report);
-    help_menu_set_diagnostics_result(&app->menu_data.help_menu, ok, ok ? exported_path : NULL);
+    controls_menu_set_diagnostics_result(&app->menu_data.controls_menu, ok, ok ? exported_path : NULL);
 }
 
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
@@ -726,8 +772,8 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &layout.ui,
             &app->input_router, &app->raw_input, &app->key_bindings, &app->language, &app->rng_seed
         );
-        if (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HELP &&
-            help_menu_take_diagnostics_request(&app->menu_data.help_menu)) {
+        if (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_CONTROLS &&
+            controls_menu_take_diagnostics_request(&app->menu_data.controls_menu)) {
             app_export_diagnostics(app);
         }
         break;
@@ -826,7 +872,14 @@ static void app_draw(AppContext* app, double alpha)
             &app->pointer_state, &app->input_router, &app->key_bindings, app->language, app->resource_manager,
             &layout.ui, &layout.screen
         );
-        if (layout.deck_shown) touch_deck_draw(&layout.deck, &layout.ui, app_nudge(app), app->language);
+        if (layout.deck_shown) {
+            touch_deck_draw(&layout.deck, &layout.ui, app->fullscreen == FULLSCREEN_ON, app_nudge(app), app->language);
+        } else if (layout.fullscreen_shown) {
+            begin_2d_render(&layout.fullscreen_screen);
+            const UiRect fs = layout.fullscreen_layout.control[DECK_FULLSCREEN];
+            const int held = app->fullscreen_held || touch_deck_holds(&app->deck, DECK_FULLSCREEN);
+            touch_deck_draw_fullscreen_button(fs, held, app->fullscreen == FULLSCREEN_ON, app_nudge(app));
+        }
         break;
     }
     case SCREEN_LOADING:

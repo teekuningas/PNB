@@ -188,6 +188,18 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_TAB_KEYBOARD] = "Näppäimistö",
                 [STR_CONTROLS_TAB_GAMEPAD] = "Peliohjain",
                 [STR_CONTROLS_TAB_TOUCH] = "Kosketus",
+                [STR_CONTROLS_TAB_DIAGNOSTICS] = "Diagnostiikka",
+                [STR_CONTROLS_DIAG_NOTE] =
+                    "Vie profiiliton laiteraportti vianmääritystä varten. Raportti ei sisällä seuroja tai "
+                    "kausitallennuksia.",
+                [STR_CONTROLS_DIAG_VERSION] = "Versio",
+                [STR_CONTROLS_DIAG_PLATFORM] = "Alusta",
+                [STR_CONTROLS_DIAG_DISPLAY] = "Näyttö",
+                [STR_CONTROLS_DIAG_INPUT] = "Aktiivinen ohjain",
+                [STR_CONTROLS_DIAG_STORAGE] = "Tallennuskansio",
+                [STR_CONTROLS_DIAG_BROWSER_STORAGE] = "Selaimen muisti (/saves)",
+                [STR_DIAGNOSTICS_EXPORT] = "Vie diagnostiikka",
+                [STR_DIAGNOSTICS_SAVED_FMT] = "Diagnostiikka viety: %s",
                 [STR_CONTROLS_REBIND_HINT] = "Valitse rivi ja paina uutta näppäintä",
                 [STR_CONTROLS_LISTEN_HINT] = "Paina uutta näppäintä  ·  Esc tai 2. toimintanäppäin peruu",
                 [STR_CONTROLS_ROLE_DIRECTIONS] = "Suunnat",
@@ -249,6 +261,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_IMPORTED_FMT] = "Tuotu: %s",
                 [STR_CLUBS_IMPORT_NONE] = "Ei tuotavia seuroja kansiossa export/",
                 [STR_CLUBS_IMPORT_FAILED] = "Tuonti epäonnistui.",
+                [STR_CLUBS_IMPORT_TITLE] = "Tuo seura",
+                [STR_CLUBS_IMPORT_FOLDER_FMT] = "Kansio: %s",
+                [STR_CLUBS_IMPORT_EMPTY_HINT] =
+                    "Kansiossa ei ole seura-XML-tiedostoja. Vie seura tai kopioi .xml-tiedosto yllä olevaan "
+                    "kansioon ja paina Päivitä.",
+                [STR_CLUBS_IMPORT_REFRESH] = "Päivitä",
+                [STR_CLUBS_IMPORT_CLOSE] = "Sulje",
 
                 [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
                 [STR_HELP_CONTROLS_TITLE] = "Ohjaus",
@@ -309,8 +328,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "kunniaksi julkaistaan uudestaan perinteitä kunnioittaen mutta nykyaikaan "
                     "tuotuna.\n\n" ROSTER_NAMES_NOTE_FI "\n\n"
                     "Tuokoon peli iloa niin vanhoille kuin uusille pesäpallon ystäville!",
-                [STR_HELP_COPY_DIAGNOSTICS] = "Vie diagnostiikka",
-                [STR_HELP_DIAGNOSTICS_SAVED_FMT] = "Diagnostiikka viety: %s",
 
                 [STR_PAUSE_TITLE] = "TAUKO",
                 [STR_PAUSE_RESUME] = "Jatka",
@@ -547,6 +564,17 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CONTROLS_TAB_KEYBOARD] = "Keyboard",
             [STR_CONTROLS_TAB_GAMEPAD] = "Gamepad",
             [STR_CONTROLS_TAB_TOUCH] = "Touch",
+            [STR_CONTROLS_TAB_DIAGNOSTICS] = "Diagnostics",
+            [STR_CONTROLS_DIAG_NOTE] =
+                "Export a profile-free device report for troubleshooting. No clubs or season saves are included.",
+            [STR_CONTROLS_DIAG_VERSION] = "Version",
+            [STR_CONTROLS_DIAG_PLATFORM] = "Platform",
+            [STR_CONTROLS_DIAG_DISPLAY] = "Display",
+            [STR_CONTROLS_DIAG_INPUT] = "Active input",
+            [STR_CONTROLS_DIAG_STORAGE] = "Data folder",
+            [STR_CONTROLS_DIAG_BROWSER_STORAGE] = "Browser storage (/saves)",
+            [STR_DIAGNOSTICS_EXPORT] = "Export diagnostics",
+            [STR_DIAGNOSTICS_SAVED_FMT] = "Diagnostics exported: %s",
             [STR_CONTROLS_REBIND_HINT] = "Choose a row, then press the new key",
             [STR_CONTROLS_LISTEN_HINT] = "Press the new key  ·  Esc or Action 2 cancels",
             [STR_CONTROLS_ROLE_DIRECTIONS] = "Directions",
@@ -606,6 +634,13 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_IMPORTED_FMT] = "Imported: %s",
             [STR_CLUBS_IMPORT_NONE] = "No club files found in export/",
             [STR_CLUBS_IMPORT_FAILED] = "Import failed.",
+            [STR_CLUBS_IMPORT_TITLE] = "Import Club",
+            [STR_CLUBS_IMPORT_FOLDER_FMT] = "Folder: %s",
+            [STR_CLUBS_IMPORT_EMPTY_HINT] =
+                "No club XML files in this folder yet. Export a club or copy a .xml file into the folder above, "
+                "then choose Refresh.",
+            [STR_CLUBS_IMPORT_REFRESH] = "Refresh",
+            [STR_CLUBS_IMPORT_CLOSE] = "Close",
 
             [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
             [STR_HELP_CONTROLS_TITLE] = "Controls",
@@ -663,8 +698,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "occasion, it's being released again, brought up to date while staying true to its "
                 "roots.\n\n" ROSTER_NAMES_NOTE_EN "\n\n"
                 "May the game bring joy to pesäpallo fans old and new!",
-            [STR_HELP_COPY_DIAGNOSTICS] = "Copy diagnostics",
-            [STR_HELP_DIAGNOSTICS_SAVED_FMT] = "Diagnostics saved: %s",
 
             [STR_PAUSE_TITLE] = "PAUSED",
             [STR_PAUSE_RESUME] = "Resume",

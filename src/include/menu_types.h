@@ -148,32 +148,41 @@ typedef struct {
     int focus;
 } FrontMenuState;
 
-// State for the help screen: a tab per page over a scrolling page, Previous and Next, plus diagnostics export on About.
+// State for the help screen: a tab per page over a scrolling page, Previous and Next.
 typedef struct {
     int page;
-    int focus; // index into the Help focus table (the tabs, Copy diagnostics on About, the page, Previous, Next)
-    int diag_requested;
-    StringId diag_status_id;
-    char diag_status_arg[160];
-    int diag_flash;
+    int focus; // index into the Help focus table (the tabs, the page, Previous, Next)
     UiScrollState scroll;
 } HelpMenuState;
 
-// State for the Controls screen: one tab per kind of controller, keyboard keys rebindable
+// State for the Controls screen: one tab per kind of controller (keyboard rebindable), plus Diagnostics.
 typedef enum {
     CONTROLS_TAB_KEYBOARD = 0,
     CONTROLS_TAB_GAMEPAD = 1,
     CONTROLS_TAB_TOUCH = 2,
-    CONTROLS_TAB_COUNT = 3,
+    CONTROLS_TAB_DIAGNOSTICS = 3,
+    CONTROLS_TAB_COUNT = 4,
 } ControlsTab;
 
 typedef struct {
     ControlsTab tab;
-    int focus; // index into the screen's focus table (tabs, the binding rows, Reset)
+    int focus; // index into the screen's focus table (tabs, the binding rows, Reset, Diagnostics export)
     int rebinding_slot; // -1 when navigating, or 0..KEY_BIND_SLOT_COUNT-1 while listening for a key
     FileWriteStatus write_status;
     int saved_flash;
+    int diag_requested;
+    StringId diag_status_id;
+    char diag_status_arg[160];
+    int diag_flash;
 } ControlsMenuState;
+
+#define CLUBS_IMPORT_MAX 32
+
+typedef struct {
+    char filename[128];
+    char club_name[ROSTER_NAME_UTF8_BYTES];
+    TeamKit kit;
+} ClubsImportItem;
 
 // State for the minimal in-game Clubs & Kit Editor
 typedef struct {
@@ -200,6 +209,13 @@ typedef struct {
     char status_arg[160];
     int status_flash;
     int awaiting_import;
+    int import_open;
+    int import_focus; // 0 = file list, 1 = Import, 2 = Refresh, 3 = Close
+    int import_selected;
+    int import_count;
+    char import_dir[PATH_MAX];
+    ClubsImportItem import_items[CLUBS_IMPORT_MAX];
+    UiScrollState import_scroll;
     UiScrollState club_scroll;
 } ClubsMenuState;
 

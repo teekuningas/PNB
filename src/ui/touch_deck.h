@@ -92,6 +92,9 @@ int touch_deck_is_empty(const DeckOffer* offer);
 // The corner is the fullscreen button's where the host can give one, and Pause stands beside it; else it is Pause's.
 DeckLayout touch_deck_layout(const UiFrame* ui, int fullscreen_available);
 
+// The hit area of one control, matching touch_deck_step (visual rect for a mouse, slack-padded for a finger).
+UiRect touch_deck_control_hit_rect(const DeckOffer* offer, const DeckLayout* layout, DeckControl control, int touch);
+
 // The room a card at the top has beside or beneath the corner buttons.
 UiFrame touch_deck_clear_of_corner(const UiFrame* ui, const DeckLayout* layout);
 // The part of the picture a 3D view is composed for: all of it where the thumbs stand in its corners, and what is above
@@ -112,7 +115,9 @@ int touch_deck_holds(const TouchDeck* deck, DeckControl control);
 int touch_deck_pad_points(const TouchDeck* deck, int key);
 
 // Drawn before what stands on it (touch_deck_draw.c, the one part that is not pure).
-// `nudge` from 0 to 1 lights the fullscreen button.
-void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, float nudge, Language lang);
+// `fullscreen_on` switches the fullscreen icon from outward (enter) to inward (exit); `nudge` lights it from 0 to 1.
+void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, int fullscreen_on, float nudge, Language lang);
+// Standalone fullscreen toggle for screens without a full touch deck (Pause, menus, desktop web).
+void touch_deck_draw_fullscreen_button(UiRect r, int held, int fullscreen_on, float nudge);
 
 #endif /* TOUCH_DECK_H */

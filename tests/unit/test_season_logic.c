@@ -764,9 +764,8 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     ASSERT_NOT_NULL(s, "a two-club final");
     ASSERT(s->id[0] != '\0', "a season has an identity");
 
-    HallOfFame hall;
-    memset(&hall, 0, sizeof(hall));
-    ASSERT_EQ(0, hall_of_fame_record(&hall, s), "a season under way has no champions to record");
+    HallOfFameEntry e = {0};
+    ASSERT_EQ(0, hall_of_fame_entry_from_season(s, &e), "a season under way has no champions to record");
 
     SeasonScheduledSlot slot;
     ASSERT_EQ(1, season_find_user_match_today(s, &slot), "the user's final");
@@ -805,76 +804,70 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     ASSERT_EQ(5, season_best_player(restored, restored->gold_club), "the leaderboard is rebuilt from the match");
     season_destroy(restored);
 
-    ASSERT_EQ(1, hall_of_fame_record(&hall, s), "the champions are recorded");
-    ASSERT_EQ(0, hall_of_fame_record(&hall, s), "and recorded again change nothing");
-    ASSERT_EQ(1, hall.count, "one row per season");
-    const HallOfFameEntry* e = &hall.entries[0];
-    ASSERT(strcmp(e->club_name, s->clubs[s->gold_club].name) == 0, "the champions' name");
-    ASSERT(strcmp(e->runner_up_name, s->clubs[s->silver_club].name) == 0, "the runners-up's name");
-    ASSERT_EQ(1, e->final_wins, "the final, the champions' games first");
-    ASSERT_EQ(0, e->final_losses, "a one-game final");
-    ASSERT_EQ(1, e->user_club, "the user's club won it");
-    ASSERT(strcmp(e->best_player, s->clubs[s->gold_club].players[5].name) == 0, "the best player's name");
-    ASSERT_EQ(2, e->best_kunnarit, "his kunnarit");
-    ASSERT_EQ(1, e->best_lyodyt, "his other runs batted in");
-    ASSERT_EQ(3, e->best_tuodut, "his runs brought home");
-    ASSERT_EQ(1, hall_of_fame_titles(&hall, s->clubs[s->gold_club].id), "the champions have one star");
-    ASSERT_EQ(0, hall_of_fame_titles(&hall, s->clubs[s->silver_club].id), "the runners-up none");
+    ASSERT_EQ(1, hall_of_fame_entry_from_season(s, &e), "the champions entry is built from the finished season");
+    ASSERT(strcmp(e.club_name, s->clubs[s->gold_club].name) == 0, "the champions' name");
+    ASSERT(strcmp(e.runner_up_name, s->clubs[s->silver_club].name) == 0, "the runners-up's name");
+    ASSERT_EQ(1, e.final_wins, "the final, the champions' games first");
+    ASSERT_EQ(0, e.final_losses, "a one-game final");
+    ASSERT_EQ(1, e.user_club, "the user's club won it");
+    ASSERT(strcmp(e.best_player, s->clubs[s->gold_club].players[5].name) == 0, "the best player's name");
+    ASSERT_EQ(2, e.best_kunnarit, "his kunnarit");
+    ASSERT_EQ(1, e.best_lyodyt, "his other runs batted in");
+    ASSERT_EQ(3, e.best_tuodut, "his runs brought home");
 
-    // Another season, the same club: a second star. A name that needs escaping survives the file.
-    HallOfFameEntry second = *e;
+    // Another season, the same club: a second title. A name that needs escaping survives the per-title file.
+    HallOfFameEntry second = e;
     snprintf(second.season_id, sizeof(second.season_id), "s_second_title");
-    second.crowned_at = e->crowned_at + 10;
+    second.crowned_at = e.crowned_at + 10;
     snprintf(second.club_name, sizeof(second.club_name), "%s", "Ä & \"Ö\" <yhtiö>");
-    hall.entries[hall.count++] = second;
-    ASSERT_EQ(2, hall_of_fame_titles(&hall, e->club_id), "two seasons, two stars");
-    const char* path = "/tmp/pnb_test_hall_of_fame.xml";
-    ASSERT_EQ(0, hall_of_fame_save(&hall, path), "the Hall is written");
-    HallOfFame loaded;
-    ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "and read back");
-    ASSERT_EQ(2, loaded.count, "every row");
-    ASSERT_STR_EQ(hall.entries[0].season_id, loaded.entries[0].season_id, "first row season_id intact");
-    ASSERT_STR_EQ(hall.entries[0].club_name, loaded.entries[0].club_name, "first row club_name intact");
-    ASSERT(strcmp(loaded.entries[1].club_name, "Ä & \"Ö\" <yhtiö>") == 0, "an escaped name intact");
 
     // Per-title directory store (`profile/champions/<season-id>.xml`): oldest-first ordering + idempotent save.
     const char* champs_dir = "/tmp/pnb_test_champions_dir";
     char f1[256], f2[256];
-    snprintf(f1, sizeof(f1), "%s/%s.xml", champs_dir, hall.entries[0].season_id);
-    snprintf(f2, sizeof(f2), "%s/%s.xml", champs_dir, hall.entries[1].season_id);
+    snprintf(f1, sizeof(f1), "%s/%s.xml", champs_dir, e.season_id);
+    snprintf(f2, sizeof(f2), "%s/%s.xml", champs_dir, second.season_id);
     remove(f1);
     remove(f2);
-    ASSERT_EQ(WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&hall.entries[1], champs_dir), "save second title first");
-    ASSERT_EQ(WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&hall.entries[0], champs_dir), "save earlier title");
+    ASSERT_EQ(WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&second, champs_dir), "save second title first");
+    ASSERT_EQ(WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&e, champs_dir), "save earlier title");
+    ASSERT_EQ(
+        WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&e, champs_dir), "saving the same season overwrites cleanly"
+    );
     HallOfFame dir_hall;
     ASSERT_EQ(0, hall_of_fame_load_dir(&dir_hall, champs_dir), "load per-title directory");
-    ASSERT_EQ(2, dir_hall.count, "both titles loaded");
-    ASSERT_STR_EQ(hall.entries[0].season_id, dir_hall.entries[0].season_id, "sorted oldest-first by crowned_at");
-    ASSERT_STR_EQ(hall.entries[1].season_id, dir_hall.entries[1].season_id, "newer title is second");
+    ASSERT_EQ(2, dir_hall.count, "both titles loaded once");
+    ASSERT_STR_EQ(e.season_id, dir_hall.entries[0].season_id, "sorted oldest-first by crowned_at");
+    ASSERT_STR_EQ(second.season_id, dir_hall.entries[1].season_id, "newer title is second");
+    ASSERT_STR_EQ("Ä & \"Ö\" <yhtiö>", dir_hall.entries[1].club_name, "an escaped name intact");
     remove(f1);
     remove(f2);
-    ASSERT_EQ(0, team_catalog_remove_at(&state, copy), "delete the champions from the live catalog");
-    ASSERT_EQ(copy, team_catalog_add_clone(&state, 0), "copy the same club again into the empty slot");
-    ASSERT_EQ(
-        0, hall_of_fame_titles(&loaded, state.teams[copy].id), "a new copy does not inherit the old copy's titles"
+
+    // Legacy single-file Hall reader (`hall_of_fame.xml`) for migration.
+    const char* path = "/tmp/pnb_test_hall_of_fame.xml";
+    FILE* leg = fopen(path, "w");
+    ASSERT_NOT_NULL(leg, "open legacy hall_of_fame.xml");
+    fprintf(
+        leg,
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+        "<hall_of_fame version=\"1\">\n"
+        "  <champions season=\"%s\" crowned_at=\"%lld\" club_id=\"%s\" club=\"%s\" runner_up=\"%s\" won=\"1\" "
+        "lost=\"0\" user=\"1\" best=\"%s\" k=\"2\" l=\"1\" t=\"3\" />\n"
+        "</hall_of_fame>\n",
+        e.season_id, e.crowned_at, e.club_id, e.club_name, e.runner_up_name, e.best_player
     );
-    ASSERT_EQ(
-        2, hall_of_fame_titles(&loaded, s->clubs[s->gold_club].id), "the Season still holds the old copy's identity"
-    );
+    fclose(leg);
+    HallOfFame loaded;
+    ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "legacy Hall reads back");
+    ASSERT_EQ(1, loaded.count, "legacy row loaded");
+    ASSERT_STR_EQ(e.season_id, loaded.entries[0].season_id, "legacy season_id intact");
     remove(path);
     ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "a missing file is an empty Hall");
     ASSERT_EQ(0, loaded.count, "with nobody in it");
 
-    // A full Hall makes way for the newest champions by letting the oldest go.
-    hall.count = HALL_OF_FAME_MAX;
-    for (int i = 0; i < HALL_OF_FAME_MAX; i++) {
-        hall.entries[i] = *e;
-        snprintf(hall.entries[i].season_id, sizeof(hall.entries[i].season_id), "%u", 1000u + (unsigned int)i);
-    }
-    ASSERT_EQ(1, hall_of_fame_record(&hall, s), "a new season enters a full Hall");
-    ASSERT_EQ(HALL_OF_FAME_MAX, hall.count, "which stays full");
-    ASSERT_STR_EQ("1001", hall.entries[0].season_id, "the oldest row made way");
-    ASSERT_STR_EQ(s->id, hall.entries[HALL_OF_FAME_MAX - 1].season_id, "the newest is last");
+    ASSERT_EQ(0, team_catalog_remove_at(&state, copy), "delete the champions from the live catalog");
+    ASSERT_EQ(copy, team_catalog_add_clone(&state, 0), "copy the same club again into the empty slot");
+    ASSERT(strcmp(state.teams[copy].id, e.club_id) != 0, "a new copy gets a fresh identity");
+    ASSERT_STR_EQ(e.club_id, s->clubs[s->gold_club].id, "the Season still holds the old copy's identity");
 
     season_destroy(s);
     clean_player_data(&state);

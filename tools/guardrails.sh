@@ -183,7 +183,7 @@ unchecked_text=$(
     grep -rn 'ui_text_unchecked(' src --include='*.c' --include='*.h' |
         grep -v 'static inline UiTextSize ui_text_unchecked(' | grep -o 'ui_text_unchecked(' | wc -l
 )
-ratchet "text sizes with no role yet" "$unchecked_text" 251
+ratchet "text sizes with no role yet" "$unchecked_text" 250
 
 # ---------------------------------------------------------------------------
 # The refactor's own frontier, and it is now AT ZERO. ActionFlags was the pre-intent

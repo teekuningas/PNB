@@ -858,23 +858,9 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
     ks = release_key(1, KEY_1);
     ASSERT_EQ(SCREEN_BACK, (int)update_help_menu(&help, &ks, NULL, LANG_FI), "pad 2's Back leaves Help");
 
-    // About page offers a quiet "Copy diagnostics" control that requests an export without touching I/O directly.
-    help.page = HELP_PAGE_COUNT - 1;
-    KeyStates empty = {0};
-    PointerState click_diag = make_click(1600.0f, 168.0f, POINTER_KIND_MOUSE);
-    ASSERT_EQ(
-        SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_diag, LANG_EN),
-        "Copy diagnostics stays on the About page"
-    );
-    ASSERT_EQ(1, help_menu_take_diagnostics_request(&help), "Copy diagnostics queues an export request");
-    ASSERT_EQ(0, help_menu_take_diagnostics_request(&help), "taking the request clears it");
-    help_menu_set_diagnostics_result(&help, 1, "pnb-diagnostics.txt");
-    ASSERT_EQ(STR_HELP_DIAGNOSTICS_SAVED_FMT, help.diag_status_id, "diagnostics feedback stored");
-    ASSERT_STR_EQ("pnb-diagnostics.txt", help.diag_status_arg, "exported path stored");
-    ASSERT(help.diag_flash > 0, "feedback flash armed");
-
     // A click on a tab shows its page.
-    UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1556.0f, 76.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
+    KeyStates empty = {0};
+    UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1460.0f, 76.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
     PointerState click_tab3 = click_on(ui_tab_strip_item_rect(&tabs, 3), POINTER_KIND_MOUSE);
     ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_tab3, LANG_FI), "a tab click stays on Help");
     ASSERT_EQ(3, help.page, "and shows that page");
@@ -1288,6 +1274,27 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     update_controls_menu(&cm, &bindings, &empty, &click_reset, &raw);
     ASSERT_EQ(0, memcmp(&defaults, &bindings, sizeof(KeyBindings)), "Reset restores the built-in keys");
 
+    // Diagnostics tab offers "Export diagnostics", queuing an export request without touching I/O directly.
+    UiTabStripSpec ctrl_tabs = {.bounds = {360.0f, 36.0f, 1360.0f, 62.0f}, .count = CONTROLS_TAB_COUNT, .gap = 12.0f};
+    PointerState click_diag_tab =
+        click_on(ui_tab_strip_item_rect(&ctrl_tabs, CONTROLS_TAB_DIAGNOSTICS), POINTER_KIND_MOUSE);
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &empty, &click_diag_tab, &raw),
+        "Diagnostics tab click stays on Controls"
+    );
+    ASSERT_EQ(CONTROLS_TAB_DIAGNOSTICS, (int)cm.tab, "Diagnostics tab selected");
+    PointerState click_export_diag = make_click(1250.0f, 456.0f, POINTER_KIND_MOUSE);
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &empty, &click_export_diag, &raw),
+        "Export diagnostics stays on Controls"
+    );
+    ASSERT_EQ(1, controls_menu_take_diagnostics_request(&cm), "Export diagnostics queues an export request");
+    ASSERT_EQ(0, controls_menu_take_diagnostics_request(&cm), "taking the request clears it");
+    controls_menu_set_diagnostics_result(&cm, 1, "pnb-diagnostics.txt");
+    ASSERT_EQ(STR_DIAGNOSTICS_SAVED_FMT, cm.diag_status_id, "diagnostics feedback stored");
+    ASSERT_STR_EQ("pnb-diagnostics.txt", cm.diag_status_arg, "exported path stored");
+    ASSERT(cm.diag_flash > 0, "feedback flash armed");
+
     // With nothing open, Back leaves the screen.
     ASSERT_EQ(SCREEN_BACK, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, &raw), "Back leaves Controls");
 
@@ -1412,24 +1419,44 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     ASSERT_EQ(0, cm.focus, "returns to the club list");
     ASSERT_EQ(SCREEN_BACK, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back from the list leaves");
 
-    // 7. Export writes <root>/export/<id>.xml, Reset restores stock, and Import brings the exported edit back.
+    // 7. Export writes a readable slug in <root>/export/, Reset restores stock, and Import opens the file picker modal.
     cm.selected_club = 8;
-    PointerState click_export = make_click(1228.0f, 67.0f, POINTER_KIND_MOUSE);
+    PointerState click_export = make_click(1168.0f, 67.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &click_export, &raw);
     ASSERT_EQ(STR_CLUBS_EXPORTED_FMT, cm.status_id, "Export writes the club file and reports its path");
+    ASSERT(strstr(cm.status_arg, "pataassat.xml") != NULL, "Export uses a human-readable ASCII slug filename");
     ASSERT(cm.status_flash > 0, "Export flashes feedback");
 
-    PointerState click_reset = make_click(1660.0f, 67.0f, POINTER_KIND_MOUSE);
+    PointerState click_reset = make_click(1600.0f, 67.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
     ASSERT_EQ(1, cm.confirm_reset, "the first click arms Reset");
     update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
     ASSERT_EQ(0, cm.confirm_reset, "the second restores");
     ASSERT_STR_EQ("Pataässät", catalog->teams[8].name, "the shipped name is back");
 
-    PointerState click_import = make_click(1400.0f, 67.0f, POINTER_KIND_MOUSE);
+    PointerState click_import = make_click(1340.0f, 67.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &click_import, &raw);
-    ASSERT_EQ(STR_CLUBS_IMPORTED_FMT, cm.status_id, "Import loads the exported club back");
+    ASSERT_EQ(1, cm.import_open, "Import opens the desktop file picker modal");
+    ASSERT(cm.import_count >= 1, "picker finds the exported club XML");
+    ASSERT(strstr(cm.import_dir, "export") != NULL, "picker shows the export folder path");
+    int found_exported = -1;
+    for (int i = 0; i < cm.import_count; i++) {
+        if (strcmp(cm.import_items[i].filename, "pataassat.xml") == 0) found_exported = i;
+    }
+    ASSERT(found_exported >= 0, "exported club is listed with its filename");
+    ASSERT_STR_EQ("Pataässät!", cm.import_items[found_exported].club_name, "picker previews the club name from XML");
+    cm.import_selected = found_exported;
+    PointerState click_modal_import = make_click(620.0f, 839.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_modal_import, &raw);
+    ASSERT_EQ(0, cm.import_open, "confirming Import closes the modal");
+    ASSERT_EQ(STR_CLUBS_IMPORTED_FMT, cm.status_id, "Import loads the chosen exported club back");
     ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "Import restored the edited club name");
+
+    // Re-open Import modal and verify Close/Back dismisses it cleanly without modifying clubs.
+    update_clubs_menu(&cm, catalog, &empty, &click_import, &raw);
+    ASSERT_EQ(1, cm.import_open, "Import modal opens again");
+    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back closes the Import modal");
+    ASSERT_EQ(0, cm.import_open, "Import modal is closed");
 
     restore_synth_catalog(ctx->state, orig_td, orig_nt);
     cleanup_scenario(ctx);
@@ -2250,12 +2277,12 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     }
     clean_font();
     ASSERT(controls_visible, "the Controls overview fits without a scroll stop in either language");
-    ASSERT_EQ(5, help_count, "help: tabs, Copy diagnostics (About), body, Previous, Next");
+    ASSERT_EQ(4, help_count, "help: tabs, body, Previous, Next");
 
-    // Controls: the tab strip, sixteen pad rows and Pause, and Reset.
+    // Controls: the tab strip, sixteen pad rows and Pause, Reset, and Diagnostics export.
     ControlsMenuState controls;
     init_controls_menu(&controls);
-    ASSERT_EQ(19, reachable_focus_count(&controls, sizeof(controls), controls.focus, NULL, controls_arrow), "controls");
+    ASSERT_EQ(20, reachable_focus_count(&controls, sizeof(controls), controls.focus, NULL, controls_arrow), "controls");
 
     // Clubs: the list, Export, Import, Reset, the tab strip; the kit tab's 35 controls; the roster's 12 rows of 13
     // controls, less the first row's Up and the last row's Down.

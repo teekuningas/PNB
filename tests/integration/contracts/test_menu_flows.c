@@ -810,15 +810,13 @@ int test_app_get_ui_context_covers_all_phases(void)
     app.state_info.paused = 1;
     ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 0), "paused game snaps all pads 4-way");
 
-    // AppHostView: read-only host projection (context, language, title, capture, bindings).
+    // AppHostView: read-only host projection (context, title, capture, bindings).
     app.state_info.paused = 0;
-    app.language = LANG_EN;
     app.gamepad_active = 1;
     key_config_set_defaults(&app.key_bindings);
     app.screen = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
     AppHostView view = app_host_view(&app);
     ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, (int)view.ui_context, "host view exposes the context");
-    ASSERT_EQ((int)LANG_EN, (int)view.language, "host view projects app language");
     ASSERT_EQ(1, view.gamepad_active, "host view projects gamepad activity");
     ASSERT_STR_EQ("PNB: match", view.screen_title, "host view projects match screen title");
     ASSERT_EQ(0, view.capturing_raw_input, "match does not capture raw input");

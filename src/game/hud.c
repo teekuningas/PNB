@@ -472,7 +472,7 @@ static void draw_choice(
 {
     const Language lang = scene->language;
     const UiMetrics* m = &space->frame.metrics;
-    const int on_deck = space->deck != NULL;
+    const int on_deck = hud_deck_carries_choice(space);
     const UiRect card = on_deck ? at->banner_line : at->banner;
     render_draw_rect_2d(card.x + 5.0f, card.y + 5.0f, card.w, card.h, 0.04f, 0.07f, 0.02f, 0.24f);
     render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.93f, 0.98f, 0.80f, 0.95f);
@@ -1055,7 +1055,7 @@ void draw_hud(
     draw_score(scene, &figures, at.score, m);
 
     const int walk = scene->match->return_play.kind != RETURN_NONE;
-    if (walk && space->deck == NULL && !team_is_ai(hud_skip_control(sb))) {
+    if (walk && !hud_deck_carries_skip(space) && !team_is_ai(hud_skip_control(sb))) {
         ui_draw_button(
             at.skip, i18n_get(scene->language, STR_HUD_SKIP_RETURN), ui_text_size(m, UI_TEXT_BODY, 24.0f),
             UI_BTN_NORMAL, 0, 1, pointer
@@ -1064,7 +1064,7 @@ void draw_hud(
     const int choice_open = !team_is_ai(sb->teams[get_batting_team_index(sb)].control) &&
                             (scene->match->offers.free_walk == 1 || scene->match->offers.batter_seat == 1);
     // Choosing a batter, the batter's card is the question already: with the answers on the deck, it only lights up.
-    const int card_asks = choice_open && space->deck != NULL && scene->match->offers.free_walk != 1;
+    const int card_asks = choice_open && hud_deck_carries_choice(space) && scene->match->offers.free_walk != 1;
     if (choice_open && !card_asks) draw_choice(scene, &figures, space, &at, pointer);
     draw_word(scene, hud, &at, choice_open && !card_asks, m);
 

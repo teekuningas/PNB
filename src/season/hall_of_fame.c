@@ -49,44 +49,6 @@ int hall_of_fame_entry_from_season(const Season* season, HallOfFameEntry* out)
     return 1;
 }
 
-static int entries_same_result(const HallOfFameEntry* a, const HallOfFameEntry* b)
-{
-    return strcmp(a->season_id, b->season_id) == 0 && strcmp(a->club_id, b->club_id) == 0 &&
-           strcmp(a->club_name, b->club_name) == 0 && strcmp(a->runner_up_name, b->runner_up_name) == 0 &&
-           a->final_wins == b->final_wins && a->final_losses == b->final_losses && a->user_club == b->user_club &&
-           strcmp(a->best_player, b->best_player) == 0 && a->best_kunnarit == b->best_kunnarit &&
-           a->best_lyodyt == b->best_lyodyt && a->best_tuodut == b->best_tuodut;
-}
-
-int hall_of_fame_record(HallOfFame* hall, const Season* season)
-{
-    HallOfFameEntry entry;
-    if (hall == NULL || !hall_of_fame_entry_from_season(season, &entry)) return 0;
-
-    for (int i = 0; i < hall->count; i++) {
-        if (strcmp(hall->entries[i].season_id, entry.season_id) != 0) continue;
-        if (entries_same_result(&hall->entries[i], &entry)) return 0;
-        hall->entries[i] = entry;
-        return 1;
-    }
-    if (hall->count == HALL_OF_FAME_MAX) {
-        memmove(&hall->entries[0], &hall->entries[1], sizeof(HallOfFameEntry) * (HALL_OF_FAME_MAX - 1));
-        hall->count--;
-    }
-    hall->entries[hall->count++] = entry;
-    return 1;
-}
-
-int hall_of_fame_titles(const HallOfFame* hall, const char* club_id)
-{
-    if (hall == NULL || club_id == NULL || club_id[0] == '\0') return 0;
-    int titles = 0;
-    for (int i = 0; i < hall->count; i++) {
-        if (strcmp(hall->entries[i].club_id, club_id) == 0) titles++;
-    }
-    return titles;
-}
-
 static int parse_entry_attrs(const XmlNode* n, HallOfFameEntry* e)
 {
     memset(e, 0, sizeof(*e));
@@ -237,22 +199,4 @@ int hall_of_fame_load(HallOfFame* hall, const char* path)
     }
     xml_free(root);
     return 0;
-}
-
-int hall_of_fame_save(const HallOfFame* hall, const char* path)
-{
-    if (hall == NULL || path == NULL || path[0] == '\0') return -1;
-    FILE* fp = fopen(path, "w");
-    if (fp == NULL) return -1;
-    fprintf(
-        fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<hall_of_fame version=\"%d\" game_version=\"%s\">\n",
-        HALL_SAVE_SCHEMA, PNB_VERSION
-    );
-    for (int i = 0; i < hall->count; i++) {
-        fprintf(fp, "  <champions");
-        write_entry_attrs(fp, &hall->entries[i]);
-        fprintf(fp, " />\n");
-    }
-    fprintf(fp, "</hall_of_fame>\n");
-    return (fclose(fp) == 0) ? 0 : -1;
 }

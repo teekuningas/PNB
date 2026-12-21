@@ -40,12 +40,6 @@ typedef struct {
 // Build a title entry from a finished Season. Returns 1 on success, 0 if unfinished.
 int hall_of_fame_entry_from_season(const Season* season, HallOfFameEntry* out);
 
-// Record a finished season's champions into an in-memory Hall. Returns 1 when changed, 0 otherwise.
-int hall_of_fame_record(HallOfFame* hall, const Season* season);
-
-// How many titles the club with catalog id `club_id` has won: its stars.
-int hall_of_fame_titles(const HallOfFame* hall, const char* club_id);
-
 // Per-title directory store (`profile/champions/<season-id>.xml`).
 // `hall_of_fame_load_dir` loads every valid `<champion version="1">` file, oldest first.
 // Missing directory yields an empty Hall and returns 0; corrupt/unsupported files return -1.
@@ -54,8 +48,7 @@ FileWriteStatus hall_of_fame_save_entry_to_dir(const HallOfFameEntry* entry, con
 // Writes one HallOfFameEntry: the record writer platform.h asks for.
 int hall_of_fame_write_entry(const void* entry, const char* filename);
 
-// Legacy single-file Hall reader/writer (used for migrating legacy hall_of_fame.xml and unit tests).
+// Legacy single-file Hall reader (used for migrating legacy hall_of_fame.xml).
 int hall_of_fame_load(HallOfFame* hall, const char* path);
-int hall_of_fame_save(const HallOfFame* hall, const char* path);
 
 #endif /* HALL_OF_FAME_H */

@@ -37,7 +37,7 @@ static const SeasonHubTab playoffs_tabs[] = {
 static UiTabStripSpec hub_tab_spec(int has_regular)
 {
     return (UiTabStripSpec){
-        .bounds = {336.0f, 36.0f, 1500.0f, 62.0f},
+        .bounds = {336.0f, 36.0f, 1440.0f, 62.0f},
         .count = has_regular ? sizeof(full_tabs) / sizeof(*full_tabs) : sizeof(playoffs_tabs) / sizeof(*playoffs_tabs),
         .gap = 12.0f,
     };
@@ -823,12 +823,14 @@ void draw_season_hub(
     UiRect dock = hub_dock_rect();
     ui_draw_panel(dock);
     const UiRect save_btn = hub_save_btn_rect();
+    const int autosave_failed = (season_save_status(season) == WRITE_FAILED);
     ui_draw_button(
-        save_btn, i18n_get(lang, STR_SEASON_KEEP_COPY), ui_text_unchecked(28.0f), UI_BTN_SUBTLE,
-        state->focus == HUB_FOCUS_SAVE, state->copy_status != WRITE_PENDING, pointer
+        save_btn, i18n_get(lang, autosave_failed ? STR_CLUBS_RETRY_SAVE : STR_SEASON_KEEP_COPY),
+        ui_text_unchecked(28.0f), UI_BTN_SUBTLE, state->focus == HUB_FOCUS_SAVE, state->copy_status != WRITE_PENDING,
+        pointer
     );
     // A failure is said until a save succeeds, whichever save it was: the season's own, or a copy the player asked for.
-    const int save_failed = state->copy_status == WRITE_FAILED || season_save_status(season) == WRITE_FAILED;
+    const int save_failed = state->copy_status == WRITE_FAILED || autosave_failed;
     if (state->copy_flash > 0 || save_failed) {
         StringId msg = save_failed                           ? STR_SAVE_FAILED
                        : state->copy_status == WRITE_PENDING ? STR_SAVING

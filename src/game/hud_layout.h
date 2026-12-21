@@ -13,6 +13,9 @@
 typedef struct {
     UiFrame frame;
     const DeckPicture* deck;
+    int fullscreen_available; // host offers a fullscreen toggle even without a touch deck
+    int fullscreen_on; // host is currently in fullscreen
+    int fullscreen_held; // mouse/touch currently pressing the fullscreen toggle
     float nudge; // how brightly the deck's fullscreen button asks to be pressed (touch_deck.h)
 } HudSpace;
 
@@ -31,6 +34,10 @@ typedef struct {
 } HudLayout;
 
 HudLayout hud_layout(const HudSpace* space);
+// Whether the touch deck itself currently offers Skip or an open batting choice (not merely present in
+// watching/fielding).
+int hud_deck_carries_skip(const HudSpace* space);
+int hud_deck_carries_choice(const HudSpace* space);
 // The two buttons of an open choice.
 UiRect hud_choice_button(const HudSpace* space, const HudLayout* layout, int index);
 

@@ -41,6 +41,18 @@ static float below(UiRect r)
     return r.y + r.h;
 }
 
+int hud_deck_carries_skip(const HudSpace* space)
+{
+    return space != NULL && space->deck != NULL && space->deck->offer.shown[DECK_SKIP];
+}
+
+int hud_deck_carries_choice(const HudSpace* space)
+{
+    if (space == NULL || space->deck == NULL || !space->deck->offer.shown[DECK_ACTION]) return 0;
+    const StringId act = space->deck->offer.label[DECK_ACTION];
+    return act == STR_HUD_OFFER_SELECT || act == STR_HUD_OFFER_TAKE;
+}
+
 HudLayout hud_layout(const HudSpace* space)
 {
     const UiFrame* ui = &space->frame;
@@ -83,7 +95,13 @@ HudLayout hud_layout(const HudSpace* space)
 
     // The top row: the score, and beside it as much as fits before the corner buttons.
     const float top_y = safe.y + TOP;
-    const float row_end = deck != NULL ? deck->corner.x - deck->gap : right_of(safe) - EDGE;
+    float row_end = right_of(safe) - EDGE;
+    if (deck != NULL) {
+        row_end = deck->corner.x - deck->gap;
+    } else if (space->fullscreen_available) {
+        const DeckLayout corner = touch_deck_layout(ui, 1);
+        row_end = corner.control[DECK_FULLSCREEN].x - corner.gap;
+    }
     at.score = (UiRect){safe.x + EDGE, top_y, least(SCORE_W, row_end - safe.x - EDGE), SCORE_H};
     float next_y = below(at.score) + STACK;
     if (!dock_holds_all) {
@@ -114,7 +132,7 @@ HudLayout hud_layout(const HudSpace* space)
     at.banner_line.h = BANNER_LINE_H;
     at.word = (UiRect){at.banner.x, at.banner.y, at.banner.w, WORD_H};
 
-    const UiRect choice = space->deck != NULL ? at.banner_line : at.banner;
+    const UiRect choice = hud_deck_carries_choice(space) ? at.banner_line : at.banner;
     const float after_x = right_of(choice) + 28.0f;
     if (row_end - after_x >= WORD_BESIDE_LEAST && choice.y == top_y) {
         at.word_beside = (UiRect){after_x, top_y, row_end - after_x, WORD_H};

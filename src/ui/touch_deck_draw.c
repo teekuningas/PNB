@@ -65,8 +65,8 @@ static void draw_pause_sign(UiRect r, int held)
     render_draw_rect_2d(cx + 4.0f, y, 7.0f, h, ink.r, ink.g, ink.b, 0.95f);
 }
 
-// Four corners of a picture.
-static void draw_fullscreen_sign(UiRect r, int held)
+// Four corners of a picture: outward to enter fullscreen, inward to leave it.
+static void draw_fullscreen_sign(UiRect r, int held, int fullscreen_on)
 {
     const Ink ink = held ? SURFACE : PAPER;
     const UiRect s = grown(r, -0.31f * r.w);
@@ -75,13 +75,33 @@ static void draw_fullscreen_sign(UiRect r, int held)
     for (int corner = 0; corner < 4; corner++) {
         const int right = corner & 1;
         const int low = corner >> 1;
-        const float x = right ? s.x + s.w - arm : s.x;
-        const float y = low ? s.y + s.h - t : s.y;
-        render_draw_rect_2d(x, y, arm, t, ink.r, ink.g, ink.b, 0.95f);
-        render_draw_rect_2d(
-            right ? s.x + s.w - t : s.x, low ? s.y + s.h - arm : s.y, t, arm, ink.r, ink.g, ink.b, 0.95f
-        );
+        if (!fullscreen_on) {
+            const float x = right ? s.x + s.w - arm : s.x;
+            const float y = low ? s.y + s.h - t : s.y;
+            render_draw_rect_2d(x, y, arm, t, ink.r, ink.g, ink.b, 0.95f);
+            render_draw_rect_2d(
+                right ? s.x + s.w - t : s.x, low ? s.y + s.h - arm : s.y, t, arm, ink.r, ink.g, ink.b, 0.95f
+            );
+        } else {
+            // Inward corner brackets: each vertex sits one arm-length in from the outer corner.
+            const float vx = right ? s.x + s.w - arm : s.x + arm;
+            const float vy = low ? s.y + s.h - arm : s.y + arm;
+            const float hx = right ? vx : s.x;
+            const float hy = low ? vy : vy - t;
+            const float wx = right ? vx : vx - t;
+            const float wy = low ? vy : s.y;
+            render_draw_rect_2d(hx, hy, arm, t, ink.r, ink.g, ink.b, 0.95f);
+            render_draw_rect_2d(wx, wy, t, arm, ink.r, ink.g, ink.b, 0.95f);
+        }
     }
+}
+
+void touch_deck_draw_fullscreen_button(UiRect r, int held, int fullscreen_on, float nudge)
+{
+    ui_audit_control(r, "deck fullscreen");
+    draw_face(r, 0, held);
+    if (nudge > 0.0f) ui_draw_border_2d(grown(r, 4.0f), 5.0f, LIME.r, LIME.g, LIME.b, nudge);
+    draw_fullscreen_sign(r, held, fullscreen_on);
 }
 
 // The pad's dark face and an arrowhead at its rim each way, lit where the finger points. The bases and the runners are
@@ -118,7 +138,7 @@ static void draw_pad(UiRect r, const TouchDeck* held)
     }
 }
 
-void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, float nudge, Language lang)
+void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, int fullscreen_on, float nudge, Language lang)
 {
     // What tools call the controls that wear a sign instead of a word.
     static const char* const SIGNED[DECK_CONTROL_COUNT] = {
@@ -159,7 +179,7 @@ void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, float nudge, La
         case DECK_FULLSCREEN:
             draw_face(r, 0, held);
             if (nudge > 0.0f) ui_draw_border_2d(grown(r, 4.0f), 5.0f, LIME.r, LIME.g, LIME.b, nudge);
-            draw_fullscreen_sign(r, held);
+            draw_fullscreen_sign(r, held, fullscreen_on);
             break;
         case DECK_NONE:
         case DECK_CONTROL_COUNT:

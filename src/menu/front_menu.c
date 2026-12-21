@@ -6,6 +6,7 @@
 #include "version.h"
 #include "render.h"
 #include "i18n.h"
+#include "log.h"
 #include "key_states.h"
 #include "menu_types.h"
 #include "resource_manager.h"
@@ -203,7 +204,9 @@ static ScreenResult front_activate(int item, Language* lang)
     if (item == FRONT_ITEM_LANGUAGE) {
         if (lang) {
             *lang = i18n_next_language(*lang);
-            settings_persist_language(*lang);
+            if (settings_persist_language(*lang) == WRITE_FAILED) {
+                pnb_log(LOG_WARN, "Failed to persist language setting");
+            }
         }
         return SCREEN_STAY;
     }

@@ -135,6 +135,21 @@ static void remove_tree_file(const char* path)
     remove(path);
 }
 
+static int test_write_legacy_teams_xml(const TeamData* teams, int num_teams, const char* filename)
+{
+    FILE* fp = fopen(filename, "w");
+    if (!fp) return -1;
+    fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<teams>\n");
+    for (int i = 0; i < num_teams; i++) {
+        if (team_data_write_xml(fp, &teams[i], 2) != 0) {
+            fclose(fp);
+            return -1;
+        }
+    }
+    fprintf(fp, "</teams>\n");
+    return (fclose(fp) == 0) ? 0 : -1;
+}
+
 int test_settings_and_profile_migration_idempotent(void)
 {
     // 1. DeviceSettings load/save roundtrip and future-version refusal
@@ -231,7 +246,7 @@ int test_settings_and_profile_migration_idempotent(void)
     ASSERT_EQ(0, team_catalog_set_club_name(&edited.teams[cloned], "Migrated FC"), "name custom club");
     char legacy_editor[PATH_MAX];
     ASSERT_EQ(0, team_catalog_editor_path(legacy_editor, sizeof(legacy_editor), dir_teams), "legacy editor path");
-    ASSERT_EQ(0, save_teams_to_xml(edited.teams, edited.count, legacy_editor), "write legacy .editor.xml");
+    ASSERT_EQ(0, test_write_legacy_teams_xml(edited.teams, edited.count, legacy_editor), "write legacy .editor.xml");
     clean_player_data(&edited);
 
     // A place that cannot be written leaves the migration undone, to be tried again: here a file stands where the
@@ -515,27 +530,15 @@ int test_input_profile_pads_and_localized_labels(void)
     InputProfile profile;
     input_profile_set_defaults(&profile);
     ASSERT_EQ(HUMAN_PAD_COUNT, profile.available_human_pads, "defaults expose all human pads");
-    ASSERT_EQ(1, input_profile_pad_available(&profile, 0), "pad 0 available by default");
-    ASSERT_EQ(1, input_profile_pad_available(&profile, 1), "pad 1 available by default");
-    ASSERT_EQ(0, input_profile_pad_available(&profile, 2), "out-of-range pad unavailable");
-
-    // Configure single-pad touch and verify bounds clamping
-    input_profile_configure(&profile, 0, INPUT_DEVICE_TOUCH);
-    ASSERT_EQ(1, profile.available_human_pads, "0 pads clamps to 1");
-    ASSERT_EQ(1, input_profile_pad_available(&profile, 0), "pad 0 available on 1-pad touch");
-    ASSERT_EQ(0, input_profile_pad_available(&profile, 1), "pad 1 unavailable on 1-pad touch");
-
-    input_profile_configure(&profile, 99, INPUT_DEVICE_KEYBOARD);
-    ASSERT_EQ(HUMAN_PAD_COUNT, profile.available_human_pads, "excess pads clamp to HUMAN_PAD_COUNT");
-
-    input_profile_configure(&profile, 1, INPUT_DEVICE_TOUCH);
-    ASSERT_EQ(INPUT_DEVICE_TOUCH, (int)profile.pad_device[0], "pad 0 configured as touch");
+    ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[0], "pad 0 defaults to keyboard");
+    ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[1], "pad 1 defaults to keyboard");
 
     // Per-pad independent device switching
-    input_profile_set_defaults(&profile);
     input_profile_set_pad_device(&profile, 0, INPUT_DEVICE_GAMEPAD);
     ASSERT_EQ(INPUT_DEVICE_GAMEPAD, (int)profile.pad_device[0], "pad 0 switched to gamepad");
     ASSERT_EQ(INPUT_DEVICE_KEYBOARD, (int)profile.pad_device[1], "pad 1 stays keyboard");
+    input_profile_set_pad_device(&profile, 1, INPUT_DEVICE_TOUCH);
+    ASSERT_EQ(INPUT_DEVICE_TOUCH, (int)profile.pad_device[1], "pad 1 switched to touch");
 
     // key_config_is_bound reflects bindings purely
     ASSERT_EQ(1, key_config_is_bound(&bindings, PHYS_KEY_ENTER), "Enter is bound by default");

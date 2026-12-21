@@ -51,6 +51,7 @@ cd "$(dirname "$0")/.." || exit 2
 # controller decision (the human steers the controlled fielder too); the engine behaviours were already
 # the engine's.
 FLOOR=0
+TEST_ONLY_FLOOR=17
 
 # `main` is referenced by the C runtime, not by any object we compile.
 EXEMPT_SYMBOLS=" main "
@@ -59,6 +60,14 @@ if [ "$#" -eq 0 ]; then
     echo "dead_exports.sh: expected the object files as arguments (make passes them)" >&2
     exit 2
 fi
+
+prod_objs=()
+for obj in "$@"; do
+    case "$obj" in
+        */tests/*) ;;
+        *) prod_objs+=("$obj") ;;
+    esac
+done
 
 # nm -A prefixes every line with its object file, so one pass over all objects can be
 # parsed without tracking which file the reader is inside.
@@ -71,6 +80,14 @@ referenced="$(nm -A --undefined-only "$@" 2>/dev/null | awk -F: '{
     n = split($2, f, " ")
     if (n == 2 && f[1] == "U") print f[2]
 }' | sort -u)"
+
+referenced_prod=""
+if [ "${#prod_objs[@]}" -gt 0 ]; then
+    referenced_prod="$(nm -A --undefined-only "${prod_objs[@]}" 2>/dev/null | awk -F: '{
+        n = split($2, f, " ")
+        if (n == 2 && f[1] == "U") print f[2]
+    }' | sort -u)"
+fi
 
 # Map an object back to the source that produced it: obj/<build>/<path>.o, where
 # <path> is relative to src/ for the game and to the repo root for the test tiers.
@@ -85,11 +102,12 @@ source_of() {
 
 report=""
 count=0
+test_only_report=""
+test_only_count=0
 
 while IFS=$'\t' read -r sym obj; do
     [ -n "$sym" ] || continue
     case "$EXEMPT_SYMBOLS" in *" $sym "*) continue ;; esac
-    printf '%s\n' "$referenced" | grep -qx -- "$sym" && continue
 
     src="$(source_of "$obj")"
     # Only src/ is ours to hold to this standard; a helper local to a test tier is a
@@ -102,9 +120,28 @@ while IFS=$'\t' read -r sym obj; do
     # A symbol counts as ours only if the .c itself defines it at file scope.
     grep -qE "^[A-Za-z_].*[^A-Za-z0-9_]${sym}[[:space:]]*\(" "$src" || continue
 
+    if printf '%s\n' "$referenced_prod" | grep -qx -- "$sym"; then
+        continue
+    fi
+    if [ -f web/main_wasm.c ] && grep -qE "[^A-Za-z0-9_]${sym}[[:space:]]*\(" web/main_wasm.c; then
+        continue
+    fi
+
+    in_file_hits="$(grep -cE "[^A-Za-z0-9_]?${sym}[[:space:]]*\(" "$src")"
+    if printf '%s\n' "$referenced" | grep -qx -- "$sym"; then
+        # Referenced only by tests: an in-file caller means it's a testable production seam;
+        # no in-file caller means dead production code kept alive only by tests.
+        if [ "$in_file_hits" -le 1 ]; then
+            test_only_report="${test_only_report}$(printf '  %-42s %-38s %s' "$src" "$sym" "tests only, no prod caller")
+"
+            test_only_count=$((test_only_count + 1))
+        fi
+        continue
+    fi
+
     # The definition line always matches, so a second match means an in-file caller —
     # which is the difference between "delete it" and "make it static".
-    if [ "$(grep -cE "[^A-Za-z0-9_]?${sym}[[:space:]]*\(" "$src")" -gt 1 ]; then
+    if [ "$in_file_hits" -gt 1 ]; then
         verdict="file-local only — make it static"
     else
         verdict="no in-file caller — delete it"
@@ -126,19 +163,31 @@ fi
 echo
 printf '  %-42s %6s   ' "exported but unused elsewhere" "$count"
 
+status=0
 if [ "$count" -gt "$FLOOR" ]; then
     echo "REGRESSED (floor $FLOOR)"
     echo
     echo "  A new export nothing imports. Either give it a caller, make it static, or delete it."
-    exit 1
+    status=1
 elif [ "$count" -lt "$FLOOR" ]; then
     echo "IMPROVED — lower FLOOR to $count in this commit"
-    echo
-    echo "  tools/dead_exports.sh carries the floor; lowering it here is what makes the new"
-    echo "  level the one that holds from now on."
-    exit 1
+    status=1
+else
+    echo "ok"
 fi
 
-echo "ok"
+printf '  %-42s %6s   ' "test-only exports with no prod caller" "$test_only_count"
+if [ "$test_only_count" -gt "$TEST_ONLY_FLOOR" ]; then
+    echo "REGRESSED (floor $TEST_ONLY_FLOOR)"
+    echo
+    printf '%s' "$test_only_report"
+    echo "  A new src/ function with no production caller — only tests call it."
+    status=1
+elif [ "$test_only_count" -lt "$TEST_ONLY_FLOOR" ]; then
+    echo "IMPROVED — lower TEST_ONLY_FLOOR to $test_only_count in this commit"
+    status=1
+else
+    echo "ok"
+fi
 echo
-exit 0
+exit "$status"

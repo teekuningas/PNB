@@ -100,6 +100,21 @@ static void write_test_kits(FILE* fp, const char* jersey)
     );
 }
 
+static int test_save_teams_xml(const TeamData* teams, int num_teams, const char* filename)
+{
+    FILE* fp = fopen(filename, "w");
+    if (!fp) return -1;
+    fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<teams>\n");
+    for (int i = 0; i < num_teams; i++) {
+        if (team_data_write_xml(fp, &teams[i], 2) != 0) {
+            fclose(fp);
+            return -1;
+        }
+    }
+    fprintf(fp, "</teams>\n");
+    return (fclose(fp) == 0) ? 0 : -1;
+}
+
 int test_season_save_load_and_catalog_xml_roundtrip(void)
 {
     const char* path = "/tmp/pnb_test_season_roundtrip.xml";
@@ -110,12 +125,12 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     ASSERT_EQ(0, fill_player_data(&catalog, "data/teams.xml"), "default 12-club catalog loads");
     ASSERT_EQ(12, catalog.count, "12 clubs in catalog");
 
-    // Mutate club 8 ("Pataässät") with XML special chars + Nordic UTF-8, save_teams_to_xml, reload and verify!
+    // Mutate club 8 ("Pataässät") with XML special chars + Nordic UTF-8, write XML, reload and verify!
     ASSERT_EQ(0, team_catalog_set_club_name(&catalog.teams[8], "Pata & Ässät <1>"), "rename club 8");
     ASSERT_EQ(0, team_catalog_set_player_name(&catalog.teams[8].players[0], "Mäki & \"K\""), "rename player 0");
     catalog.teams[8].kit.pattern = KIT_PATTERN_HOOPS;
     catalog.teams[8].kit.pants_pinstripe = 1;
-    ASSERT_EQ(0, save_teams_to_xml(catalog.teams, catalog.count, teams_path), "save_teams_to_xml succeeds");
+    ASSERT_EQ(0, test_save_teams_xml(catalog.teams, catalog.count, teams_path), "teams XML write succeeds");
 
     TeamCatalog reloaded_cat;
     memset(&reloaded_cat, 0, sizeof(reloaded_cat));
@@ -443,13 +458,13 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
     ASSERT_EQ(2, team_catalog_add_clone(&state, 0), "copy a club for the editor save");
     ASSERT_EQ(0, team_catalog_set_club_name(&state.teams[1], "Edited DropIn"), "rename the imported club");
     ASSERT_EQ(0, team_catalog_remove_at(&state, 0), "remove the manually supplied club");
-    ASSERT_EQ(0, save_teams_to_xml(state.teams, state.count, edited_path), "save the editor's complete catalog");
+    ASSERT_EQ(0, test_save_teams_xml(state.teams, state.count, edited_path), "save the editor's complete catalog");
     ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "load the editor's catalog");
     ASSERT_EQ(2, state.count, "startup does not merge back clubs removed in the editor");
     ASSERT_STR_EQ("Edited DropIn", state.teams[0].name, "a drop-in cannot undo an edit on restart");
     ASSERT_STR_EQ("Only Club II", state.teams[1].name, "the copied club survives");
     ASSERT_EQ(WRITE_COMPLETE, platform_commit_file(edited_path, NULL), "reset deletes only the editor's catalog");
-    ASSERT_EQ(0, team_catalog_restore_imports(&state, "data/teams.xml", dir), "reset reloads the imports");
+    ASSERT_EQ(0, fill_player_data_with_user_dir(&state, "data/teams.xml", dir), "reset reloads the imports");
     ASSERT_STR_EQ("Only Club", state.teams[0].name, "reset preserves manually supplied teams.xml");
     ASSERT_STR_EQ("DropIn Club", state.teams[1].name, "reset restores the original drop-in");
     clean_player_data(&state);

@@ -92,7 +92,7 @@ static bool period_break_in_view(const MatchSession* match, const MatchSceneStat
 static void
 handle_hud_pointer(StateInfo* stateInfo, const MatchSceneState* view, const HudSpace* space, PointerState* pointer)
 {
-    if (!space || !pointer || !pointer->clicked || space->deck != NULL) return;
+    if (!space || !pointer || !pointer->clicked) return;
     const HudLayout at = hud_layout(space);
     const Scoreboard* sb = &stateInfo->rules->scoreboard;
     const MatchSession* match = stateInfo->match;
@@ -100,10 +100,12 @@ handle_hud_pointer(StateInfo* stateInfo, const MatchSceneState* view, const HudS
     TeamControlMode control;
     int key = -1;
     if (match->return_play.kind != RETURN_NONE) {
+        if (hud_deck_carries_skip(space)) return;
         control = hud_skip_control(sb);
         const UiRect skip = period_break_in_view(match, view) ? period_summary_action_rect(&space->frame) : at.skip;
         if (ui_button_interact(skip, pointer, 1).clicked) key = KEY_2;
     } else {
+        if (hud_deck_carries_choice(space)) return;
         control = sb->teams[get_batting_team_index(sb)].control;
         if (match->offers.free_walk != 1 && match->offers.batter_seat != 1) return;
         if (ui_button_interact(hud_choice_button(space, &at, 0), pointer, 1).clicked) key = KEY_2;
@@ -329,12 +331,20 @@ void draw_game_screen(
     draw_match_scene(scene, view, stadium, effective_alpha, screen);
 
     begin_2d_render(screen);
-    if (space->deck != NULL) touch_deck_draw(space->deck, &space->frame, space->nudge, scene->language);
+    if (space->deck != NULL && !scene->paused) {
+        touch_deck_draw(space->deck, &space->frame, space->fullscreen_on, space->nudge, scene->language);
+    } else if (space->fullscreen_available && !scene->paused) {
+        const DeckLayout corner = touch_deck_layout(&space->frame, 1);
+        const UiRect fs = corner.control[DECK_FULLSCREEN];
+        const int held = space->fullscreen_held || (pointer != NULL && ui_button_interact(fs, pointer, 1).pressed);
+        touch_deck_draw_fullscreen_button(fs, held, space->fullscreen_on, space->nudge);
+    }
     const PointerState* playing = scene->paused ? NULL : pointer;
     PeriodSummaryState summary;
     if (period_break_in_view(scene->match, view) && period_summary_during_break(&summary, scene->rules)) {
+        const bool deck_has_skip = space->deck != NULL && space->deck->offer.shown[DECK_SKIP];
         const bool can_skip =
-            !scene->paused && space->deck == NULL && !team_is_ai(hud_skip_control(&scene->rules->scoreboard));
+            !scene->paused && !deck_has_skip && !team_is_ai(hud_skip_control(&scene->rules->scoreboard));
         const UiFrame room =
             space->deck != NULL ? touch_deck_clear_of_corner(&space->frame, &space->deck->layout) : space->frame;
         draw_period_summary_menu(
@@ -351,6 +361,14 @@ void draw_game_screen(
             &space->frame, hud->pause_focus, scene->season_fixture ? STR_SEASON_TITLE : STR_MAIN_MENU, screen, pointer,
             scene->language
         );
+        if (space->fullscreen_available) {
+            const UiRect fs = space->deck != NULL ? space->deck->layout.control[DECK_FULLSCREEN]
+                                                  : touch_deck_layout(&space->frame, 1).control[DECK_FULLSCREEN];
+            const int held = space->fullscreen_held ||
+                             (space->deck != NULL && touch_deck_holds(&space->deck->held, DECK_FULLSCREEN)) ||
+                             (pointer != NULL && ui_button_interact(fs, pointer, 1).pressed);
+            touch_deck_draw_fullscreen_button(fs, held, space->fullscreen_on, space->nudge);
+        }
     }
 }
 

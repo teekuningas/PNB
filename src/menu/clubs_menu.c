@@ -78,17 +78,17 @@ static const KitColor CLUBS_PALETTE[CLUBS_PALETTE_COUNT] = {
 
 static UiRect clubs_export_rect(void)
 {
-    return (UiRect){1148.0f, 36.0f, 160.0f, 62.0f};
+    return (UiRect){1088.0f, 36.0f, 160.0f, 62.0f};
 }
 
 static UiRect clubs_import_rect(void)
 {
-    return (UiRect){1320.0f, 36.0f, 160.0f, 62.0f};
+    return (UiRect){1260.0f, 36.0f, 160.0f, 62.0f};
 }
 
 static UiRect clubs_reset_rect(void)
 {
-    return (UiRect){1492.0f, 36.0f, 344.0f, 62.0f};
+    return (UiRect){1432.0f, 36.0f, 344.0f, 62.0f};
 }
 
 static UiRect clubs_retry_rect(void)
@@ -342,6 +342,56 @@ static void clubs_set_status(ClubsMenuState* state, StringId id, const char* arg
     state->status_flash = 240;
 }
 
+static void format_club_export_filename(const TeamData* club, char* out, size_t out_size)
+{
+    const char* src = (club->name && club->name[0] != '\0') ? club->name : club->id;
+    size_t out_i = 0;
+    int last_dash = 1;
+    if (src != NULL) {
+        for (size_t i = 0; src[i] != '\0' && out_i + 5u < out_size;) {
+            const unsigned char c = (unsigned char)src[i];
+            char mapped = '\0';
+            if (c == 0xC3u && src[i + 1] != '\0') {
+                const unsigned char n = (unsigned char)src[i + 1];
+                if (n == 0xA4u || n == 0x84u || n == 0xA5u || n == 0x85u)
+                    mapped = 'a';
+                else if (n == 0xB6u || n == 0x96u)
+                    mapped = 'o';
+                i += 2;
+            } else {
+                if (isalnum(c)) {
+                    mapped = (char)tolower(c);
+                } else if (c == ' ' || c == '-' || c == '_') {
+                    mapped = '-';
+                }
+                i++;
+            }
+            if (mapped == '-') {
+                if (!last_dash) {
+                    out[out_i++] = '-';
+                    last_dash = 1;
+                }
+            } else if (mapped != '\0') {
+                out[out_i++] = mapped;
+                last_dash = 0;
+            }
+        }
+    }
+    while (out_i > 0u && out[out_i - 1u] == '-')
+        out_i--;
+    if (out_i == 0u && club->id != NULL) {
+        for (size_t i = 0; club->id[i] != '\0' && out_i + 5u < out_size; i++) {
+            const unsigned char c = (unsigned char)club->id[i];
+            if (isalnum(c) || c == '_' || c == '-') out[out_i++] = (char)c;
+        }
+    }
+    if (out_i == 0u) {
+        snprintf(out, out_size, "club.xml");
+    } else {
+        snprintf(out + out_i, out_size - out_i, ".xml");
+    }
+}
+
 static void export_selected_club(ClubsMenuState* state, const TeamData* club)
 {
     if (!club || !club->id) return;
@@ -378,16 +428,7 @@ static void export_selected_club(ClubsMenuState* state, const TeamData* club)
     buf[nread] = '\0';
 
     char filename[64];
-    size_t out_i = 0;
-    for (size_t i = 0; club->id[i] != '\0' && out_i + 5u < sizeof(filename); i++) {
-        unsigned char c = (unsigned char)club->id[i];
-        if (isalnum(c) || c == '_' || c == '-') filename[out_i++] = (char)c;
-    }
-    if (out_i == 0) {
-        snprintf(filename, sizeof(filename), "club.xml");
-    } else {
-        snprintf(filename + out_i, sizeof(filename) - out_i, ".xml");
-    }
+    format_club_export_filename(club, filename, sizeof(filename));
 
     char exported_path[PATH_MAX];
     int rc = platform_export_file(filename, buf, nread, exported_path, sizeof(exported_path));
@@ -416,32 +457,169 @@ static int apply_imported_club(ClubsMenuState* state, TeamCatalog* catalog, Team
     return idx;
 }
 
+enum {
+    IMPORT_FOCUS_LIST = 0,
+    IMPORT_FOCUS_IMPORT,
+    IMPORT_FOCUS_REFRESH,
+    IMPORT_FOCUS_CLOSE,
+    IMPORT_FOCUS_COUNT,
+};
+
+static UiRect clubs_import_modal_rect(void)
+{
+    return (UiRect){460.0f, 180.0f, 1000.0f, 720.0f};
+}
+
+static UiScrollListSpec clubs_import_list_spec(int count)
+{
+    const UiRect m = clubs_import_modal_rect();
+    return (UiScrollListSpec){
+        .viewport = {m.x + 36.0f, m.y + 150.0f, m.w - 72.0f, 444.0f},
+        .item_count = count,
+        .row_height = 58.0f,
+        .row_gap = 6.0f,
+        .scrollbar_w = 16.0f,
+    };
+}
+
+static UiRect clubs_import_btn_rect(int idx)
+{
+    const UiRect m = clubs_import_modal_rect();
+    const float y = m.y + m.h - 92.0f;
+    if (idx == 0) return (UiRect){m.x + 36.0f, y, 260.0f, 62.0f};
+    if (idx == 1) return (UiRect){m.x + 314.0f, y, 220.0f, 62.0f};
+    return (UiRect){m.x + m.w - 256.0f, y, 220.0f, 62.0f};
+}
+
+static void copy_bounded(char* dst, size_t dst_size, const char* src)
+{
+    if (dst_size == 0u) return;
+    if (src == NULL) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t len = strlen(src);
+    if (len >= dst_size) len = dst_size - 1u;
+    memcpy(dst, src, len);
+    dst[len] = '\0';
+}
+
+static void clubs_import_scan(ClubsMenuState* state)
+{
+    state->import_count = 0;
+    state->import_dir[0] = '\0';
+    if (platform_get_export_dir(state->import_dir, sizeof(state->import_dir)) != 0) {
+        return;
+    }
+    platform_ensure_dir(state->import_dir);
+    char names[CLUBS_IMPORT_MAX][256];
+    const int found = platform_list_dir_xml_files(state->import_dir, names, CLUBS_IMPORT_MAX);
+    for (int i = 0; i < found && state->import_count < CLUBS_IMPORT_MAX; i++) {
+        char path[PATH_MAX];
+        int written = snprintf(path, sizeof(path), "%s/%s", state->import_dir, names[i]);
+        if (written < 0 || (size_t)written >= sizeof(path)) continue;
+        TeamData preview;
+        if (club_load_file(path, &preview) != 0) continue;
+        ClubsImportItem* item = &state->import_items[state->import_count++];
+        memset(item, 0, sizeof(*item));
+        copy_bounded(item->filename, sizeof(item->filename), names[i]);
+        copy_bounded(
+            item->club_name, sizeof(item->club_name),
+            (preview.name && preview.name[0] != '\0') ? preview.name : names[i]
+        );
+        item->kit = preview.kit;
+        team_data_free_single(&preview);
+    }
+    if (state->import_selected >= state->import_count) state->import_selected = state->import_count - 1;
+    if (state->import_selected < 0) state->import_selected = 0;
+    memset(&state->import_scroll, 0, sizeof(state->import_scroll));
+}
+
+static void clubs_import_selected_file(ClubsMenuState* state, TeamCatalog* catalog)
+{
+    if (state->import_count <= 0 || state->import_selected < 0 || state->import_selected >= state->import_count) {
+        clubs_set_status(state, STR_CLUBS_IMPORT_NONE, NULL);
+        return;
+    }
+    char path[PATH_MAX];
+    int written =
+        snprintf(path, sizeof(path), "%s/%s", state->import_dir, state->import_items[state->import_selected].filename);
+    if (written < 0 || (size_t)written >= sizeof(path)) {
+        clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
+        state->import_open = 0;
+        return;
+    }
+    TeamData incoming;
+    if (club_load_file(path, &incoming) == 0 && apply_imported_club(state, catalog, &incoming) >= 0) {
+        state->import_open = 0;
+    } else {
+        clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
+    }
+}
+
 static void import_clubs_action(ClubsMenuState* state, TeamCatalog* catalog)
 {
+    (void)catalog;
     int rc = platform_request_import_club();
     if (rc == 0) {
         state->awaiting_import = 1;
         return;
     }
-    char export_dir[PATH_MAX];
-    if (platform_get_export_dir(export_dir, sizeof(export_dir)) != 0) {
-        clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
+    clubs_import_scan(state);
+    state->import_open = 1;
+    state->import_focus = (state->import_count > 0) ? IMPORT_FOCUS_LIST : IMPORT_FOCUS_REFRESH;
+}
+
+static void
+update_import_modal(ClubsMenuState* state, TeamCatalog* catalog, const UiNav* nav, const PointerState* pointer)
+{
+    if (nav->back) {
+        state->import_open = 0;
         return;
     }
-    char names[MAX_LOADED_TEAMS][256];
-    const int found = platform_list_dir_xml_files(export_dir, names, MAX_LOADED_TEAMS);
-    int imported = 0;
-    for (int i = 0; i < found; i++) {
-        char path[PATH_MAX];
-        int written = snprintf(path, sizeof(path), "%s/%s", export_dir, names[i]);
-        if (written < 0 || (size_t)written >= sizeof(path)) continue;
-        TeamData incoming;
-        if (club_load_file(path, &incoming) == 0 && apply_imported_club(state, catalog, &incoming) >= 0) {
-            imported++;
+    const UiScrollListSpec spec = clubs_import_list_spec(state->import_count);
+    if (state->import_count > 0) {
+        const UiScrollListResult res = ui_scroll_list_update(&state->import_scroll, &spec, pointer);
+        if (res.took_click) {
+            if (res.clicked_index >= 0 && res.clicked_index < state->import_count) {
+                state->import_selected = res.clicked_index;
+            }
+            state->import_focus = IMPORT_FOCUS_LIST;
+            return;
         }
     }
-    if (imported == 0) {
-        clubs_set_status(state, STR_CLUBS_IMPORT_NONE, NULL);
+
+    UiFocusItem items[IMPORT_FOCUS_COUNT] = {
+        [IMPORT_FOCUS_LIST] = {spec.viewport, state->import_count > 0},
+        [IMPORT_FOCUS_IMPORT] = {clubs_import_btn_rect(0), state->import_count > 0},
+        [IMPORT_FOCUS_REFRESH] = {clubs_import_btn_rect(1), 1},
+        [IMPORT_FOCUS_CLOSE] = {clubs_import_btn_rect(2), 1},
+    };
+    const int chosen = ui_focus_chosen(items, IMPORT_FOCUS_COUNT, pointer, nav, &state->import_focus);
+    if (chosen == IMPORT_FOCUS_LIST || chosen == IMPORT_FOCUS_IMPORT) {
+        clubs_import_selected_file(state, catalog);
+        return;
+    }
+    if (chosen == IMPORT_FOCUS_REFRESH) {
+        clubs_import_scan(state);
+        if (state->import_count > 0) state->import_focus = IMPORT_FOCUS_LIST;
+        return;
+    }
+    if (chosen == IMPORT_FOCUS_CLOSE) {
+        state->import_open = 0;
+        return;
+    }
+    if (pointer && pointer->active && pointer->clicked &&
+        !ui_rect_contains(clubs_import_modal_rect(), pointer->x, pointer->y)) {
+        state->import_open = 0;
+        return;
+    }
+
+    const UiDir dir = ui_nav_dir(nav);
+    if (state->import_focus == IMPORT_FOCUS_LIST && ui_list_step(&state->import_selected, state->import_count, dir)) {
+        ui_scroll_list_ensure_visible(&state->import_scroll, &spec, state->import_selected);
+    } else {
+        state->import_focus = ui_focus_neighbor(items, IMPORT_FOCUS_COUNT, state->import_focus, dir);
     }
 }
 
@@ -809,13 +987,16 @@ ScreenResult update_clubs_menu(
     if (state->awaiting_import) {
         static char picked[65536]; // a club file is a few kilobytes; one cut short here does not parse
         TeamData incoming;
-        if (platform_take_imported_club(picked, sizeof(picked))) {
+        const int take = platform_take_imported_club(picked, sizeof(picked));
+        if (take > 0) {
             state->awaiting_import = 0;
             if (club_parse_xml_string(picked, &incoming) == 0) {
                 apply_imported_club(state, catalog, &incoming);
             } else {
                 clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
             }
+        } else if (take < 0) {
+            state->awaiting_import = 0;
         }
     }
 
@@ -826,9 +1007,13 @@ ScreenResult update_clubs_menu(
 
     const UiNav nav = ui_nav_from_any(keyStates);
 
-    // An open name field is the innermost layer: it takes every key until it is committed or cancelled.
+    // An open name field or desktop import picker is the innermost layer.
     if (state->editing_target != 0) {
         update_text_edit(state, catalog, &nav, pointer, raw);
+        return SCREEN_STAY;
+    }
+    if (state->import_open) {
+        update_import_modal(state, catalog, &nav, pointer);
         return SCREEN_STAY;
     }
     if (nav.back) return clubs_back(state);
@@ -1187,11 +1372,113 @@ draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* club, const P
     }
 }
 
+static void format_display_path(const char* full_path, char* out, size_t out_size)
+{
+    if (out_size == 0u) return;
+    if (full_path == NULL) {
+        out[0] = '\0';
+        return;
+    }
+    const char* home = getenv("HOME");
+    if (home != NULL && home[0] != '\0') {
+        const size_t hlen = strlen(home);
+        if (strncmp(full_path, home, hlen) == 0 && (full_path[hlen] == '/' || full_path[hlen] == '\0')) {
+            snprintf(out, out_size, "~%s", full_path + hlen);
+            return;
+        }
+    }
+    copy_bounded(out, out_size, full_path);
+}
+
+static void draw_import_modal(
+    const ClubsMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, Language lang,
+    UiTextSize title_text, UiTextSize body_text, UiTextSize small_text
+)
+{
+    ui_draw_veil(screen, 0.58f);
+    const UiRect m = clubs_import_modal_rect();
+    render_draw_rect_2d(m.x + 8.0f, m.y + 8.0f, m.w, m.h, 0.04f, 0.07f, 0.02f, 0.34f);
+    render_draw_rect_2d(m.x, m.y, m.w, m.h, 0.87f, 0.94f, 0.68f, 0.99f);
+    ui_draw_border_2d(m, 2.5f, 0.08f, 0.13f, 0.05f, 0.92f);
+
+    draw_text_2d(i18n_get(lang, STR_CLUBS_IMPORT_TITLE), m.x + 36.0f, m.y + 24.0f, title_text, TEXT_ALIGN_LEFT);
+    char short_dir[PATH_MAX];
+    format_display_path(state->import_dir, short_dir, sizeof(short_dir));
+    char folder_line[PATH_MAX + 32];
+    snprintf(folder_line, sizeof(folder_line), i18n_get(lang, STR_CLUBS_IMPORT_FOLDER_FMT), short_dir);
+    print_text_2d_ellipsized_rgba(
+        folder_line, (unsigned int)strlen(folder_line), m.x + 36.0f, m.y + 84.0f, m.w - 72.0f, small_text, 0.08f, 0.13f,
+        0.05f, 0.90f
+    );
+    render_draw_rect_2d(m.x + 36.0f, m.y + 128.0f, m.w - 72.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+
+    const UiScrollListSpec spec = clubs_import_list_spec(state->import_count);
+    render_draw_rect_2d(spec.viewport.x, spec.viewport.y, spec.viewport.w, spec.viewport.h, 0.90f, 0.96f, 0.78f, 0.85f);
+    ui_draw_border_2d(spec.viewport, 2.0f, 0.08f, 0.12f, 0.05f, 0.50f);
+
+    if (state->import_count <= 0) {
+        draw_text_block_2d(
+            i18n_get(lang, STR_CLUBS_IMPORT_EMPTY_HINT), spec.viewport.x + 32.0f, spec.viewport.y + 140.0f,
+            spec.viewport.w - 64.0f, body_text, 42.0f
+        );
+    } else {
+        const float content_h = ui_scroll_list_content_height(&spec);
+        const float content_w = spec.viewport.w - spec.scrollbar_w - 8.0f;
+        render_set_scissor_2d(screen, spec.viewport.x, spec.viewport.y, spec.viewport.w, spec.viewport.h);
+        for (int i = 0; i < state->import_count; i++) {
+            const UiRect row = {
+                spec.viewport.x + 8.0f,
+                spec.viewport.y + 8.0f + (float)i * (spec.row_height + spec.row_gap) - state->import_scroll.scroll_y,
+                content_w - 16.0f,
+                spec.row_height,
+            };
+            if (row.y + row.h < spec.viewport.y || row.y > spec.viewport.y + spec.viewport.h) continue;
+            const int selected = (i == state->import_selected);
+            const UiButtonResult st = ui_button_interact(row, pointer, 1);
+            const int light = ui_draw_row_bg(
+                row, selected && state->import_focus == IMPORT_FOCUS_LIST, selected, st.hovered, st.pressed, 0
+            );
+            const float tr = light ? 0.95f : 0.06f;
+            const float tg = light ? 0.99f : 0.10f;
+            const float tb = light ? 0.86f : 0.04f;
+            ui_draw_kit_swatch((UiRect){row.x + 14.0f, row.y + 11.0f, 24.0f, 36.0f}, &state->import_items[i].kit);
+            const float file_w = 340.0f;
+            const float name_x = row.x + 52.0f;
+            const float name_w = (row.x + row.w - file_w - 24.0f) - name_x;
+            print_text_2d_ellipsized_rgba(
+                state->import_items[i].club_name, (unsigned int)strlen(state->import_items[i].club_name), name_x,
+                row.y + 14.0f, name_w, body_text, tr, tg, tb, 1.0f
+            );
+            print_text_2d_ellipsized_rgba(
+                state->import_items[i].filename, (unsigned int)strlen(state->import_items[i].filename),
+                row.x + row.w - file_w - 14.0f, row.y + 17.0f, file_w, small_text, tr, tg, tb, 0.72f
+            );
+        }
+        render_clear_scissor_2d();
+        ui_draw_scrollbar(spec.viewport, content_h, spec.scrollbar_w, &state->import_scroll, pointer);
+        if (state->import_focus == IMPORT_FOCUS_LIST) ui_draw_focus_ring(spec.viewport);
+    }
+
+    ui_draw_button(
+        clubs_import_btn_rect(0), i18n_get(lang, STR_CLUBS_IMPORT), body_text, UI_BTN_PRIMARY,
+        state->import_focus == IMPORT_FOCUS_IMPORT, state->import_count > 0, pointer
+    );
+    ui_draw_button(
+        clubs_import_btn_rect(1), i18n_get(lang, STR_CLUBS_IMPORT_REFRESH), body_text, UI_BTN_SUBTLE,
+        state->import_focus == IMPORT_FOCUS_REFRESH, 1, pointer
+    );
+    ui_draw_button(
+        clubs_import_btn_rect(2), i18n_get(lang, STR_CLUBS_IMPORT_CLOSE), body_text, UI_BTN_NORMAL,
+        state->import_focus == IMPORT_FOCUS_CLOSE, 1, pointer
+    );
+}
+
 void draw_clubs_menu(
     const ClubsMenuState* state, const TeamData* teams, int num_teams, const PointerState* pointer,
     const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
+    const PointerState* bg_pointer = (state->editing_target != 0 || state->import_open) ? NULL : pointer;
     begin_2d_render(screen);
     draw_menu_layout_2d(rm, screen);
 
@@ -1202,23 +1489,23 @@ void draw_clubs_menu(
     const UiTextSize header_btn_text = ui_text_unchecked(26.0f);
     ui_draw_button(
         clubs_export_rect(), i18n_get(lang, STR_CLUBS_EXPORT), header_btn_text, UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_EXPORT, state->write_status != WRITE_PENDING, pointer
+        state->focus == CLUBS_FOCUS_EXPORT, state->write_status != WRITE_PENDING, bg_pointer
     );
     ui_draw_button(
         clubs_import_rect(), i18n_get(lang, STR_CLUBS_IMPORT), header_btn_text, UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_IMPORT, state->write_status != WRITE_PENDING, pointer
+        state->focus == CLUBS_FOCUS_IMPORT, state->write_status != WRITE_PENDING, bg_pointer
     );
 
     const char* reset_label = i18n_get(lang, state->confirm_reset ? STR_CLUBS_CONFIRM_RESET : STR_CLUBS_RESET_EDITS);
     ui_draw_button(
         clubs_reset_rect(), reset_label, header_btn_text, state->confirm_reset ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_RESET, state->write_status != WRITE_PENDING, pointer
+        state->focus == CLUBS_FOCUS_RESET, state->write_status != WRITE_PENDING, bg_pointer
     );
 
     if (state->write_status == WRITE_FAILED) {
         ui_draw_button(
             clubs_retry_rect(), i18n_get(lang, STR_CLUBS_RETRY_SAVE), ui_text_unchecked(24.0f), UI_BTN_SUBTLE,
-            state->focus == CLUBS_FOCUS_RETRY, 1, pointer
+            state->focus == CLUBS_FOCUS_RETRY, 1, bg_pointer
         );
     }
     const UiTextSize status_text = ui_text_unchecked(22.0f);
@@ -1243,7 +1530,7 @@ void draw_clubs_menu(
     ui_draw_panel(clubs_left_panel_rect());
     if (teams && num_teams > 0) {
         UiScrollListSpec list_spec = clubs_list_spec(num_teams);
-        ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, pointer, screen);
+        ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, bg_pointer, screen);
         if (state->focus == CLUBS_FOCUS_LIST) {
             ui_draw_focus_ring(list_spec.viewport);
         }
@@ -1252,25 +1539,26 @@ void draw_clubs_menu(
     // Right workspace tabs & active editor panel
     const char* tab_labels[2] = {i18n_get(lang, STR_CLUBS_TAB_KIT), i18n_get(lang, STR_CLUBS_TAB_ROSTER)};
     UiTabStripSpec tabs = clubs_tab_spec();
-    ui_draw_tab_strip(
-        &tabs, tab_labels, state->active_tab, ui_text_unchecked(28.0f), state->focus == CLUBS_FOCUS_TABS, pointer
-    );
+    const UiTextSize tab_text = ui_text_unchecked(28.0f);
+    ui_draw_tab_strip(&tabs, tab_labels, state->active_tab, tab_text, state->focus == CLUBS_FOCUS_TABS, bg_pointer);
     ui_draw_panel(clubs_workspace_rect());
 
     if (teams && state->selected_club >= 0 && state->selected_club < num_teams) {
         const TeamData* club = &teams[state->selected_club];
         if (state->active_tab == 0) {
-            draw_clubs_kit_tab(state, club, num_teams, pointer, lang);
+            draw_clubs_kit_tab(state, club, num_teams, bg_pointer, lang);
         } else {
-            draw_clubs_roster_tab(state, club, pointer, lang);
+            draw_clubs_roster_tab(state, club, bg_pointer, lang);
         }
     }
 
     if (state->editing_target != 0) {
         ui_draw_keyboard(&state->keyboard, state->edit_buf, pointer, screen, lang);
+    } else if (state->import_open) {
+        draw_import_modal(state, pointer, screen, lang, ui_text_unchecked(44.0f), tab_text, status_text);
     } else if (state->active_tab == 1) {
         draw_text_2d_fit(
-            i18n_get(lang, STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, ui_text_unchecked(22.0f),
+            i18n_get(lang, STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, status_text,
             TEXT_ALIGN_CENTER
         );
     }

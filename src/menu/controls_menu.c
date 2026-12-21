@@ -1,22 +1,26 @@
 #include "controls_menu.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "display.h"
 #include "font.h"
 #include "i18n.h"
 #include "key_config.h"
+#include "log.h"
 #include "menu_helpers.h"
 #include "platform.h"
 #include "ui_draw.h"
 #include "ui_layout.h"
+#include "version.h"
 
-// The screen's focus table: the three tabs, then every keyboard binding row (KeyBindSlot order, Pause
-// last), then Reset. Binding rows and Reset belong to the Keyboard tab and are disabled on the others.
+// The screen's focus table: the four tabs, then every keyboard binding row (KeyBindSlot order, Pause
+// last), Reset (Keyboard tab), and Export diagnostics (Diagnostics tab).
 enum {
     CONTROLS_FOCUS_TABS = 0, // the tab strip: one control, whose choice is the tab shown
     CONTROLS_FOCUS_SLOT,
     CONTROLS_FOCUS_RESET = CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT,
+    CONTROLS_FOCUS_DIAG_EXPORT,
     CONTROLS_FOCUS_COUNT,
 };
 
@@ -25,7 +29,7 @@ enum {
 static UiTabStripSpec controls_tab_spec(void)
 {
     return (UiTabStripSpec){
-        .bounds = {420.0f, 36.0f, 1080.0f, 62.0f},
+        .bounds = {360.0f, 36.0f, 1360.0f, 62.0f},
         .count = CONTROLS_TAB_COUNT,
         .gap = 12.0f,
     };
@@ -69,6 +73,12 @@ static UiRect controls_role_row_rect(int index)
 {
     UiRect card = controls_device_card_rect();
     return (UiRect){card.x + 32.0f, card.y + 96.0f + (float)index * 84.0f, 900.0f, 68.0f};
+}
+
+static UiRect controls_diag_export_rect(void)
+{
+    UiRect card = controls_device_card_rect();
+    return (UiRect){card.x + 1000.0f, card.y + 300.0f, 440.0f, 68.0f};
 }
 
 static StringId slot_label_id(KeyBindSlot slot)
@@ -115,11 +125,13 @@ static void controls_focus_items(const ControlsMenuState* state, UiFocusItem ite
 {
     const UiTabStripSpec tabs = controls_tab_spec();
     const int keyboard = (state->tab == CONTROLS_TAB_KEYBOARD);
+    const int diagnostics = (state->tab == CONTROLS_TAB_DIAGNOSTICS);
     items[CONTROLS_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
     for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
         items[CONTROLS_FOCUS_SLOT + s] = (UiFocusItem){controls_row_rect((KeyBindSlot)s), keyboard};
     }
     items[CONTROLS_FOCUS_RESET] = (UiFocusItem){controls_reset_rect(), keyboard};
+    items[CONTROLS_FOCUS_DIAG_EXPORT] = (UiFocusItem){controls_diag_export_rect(), diagnostics};
 }
 
 static void select_tab(ControlsMenuState* state, ControlsTab tab)
@@ -135,22 +147,46 @@ static void controls_activate(ControlsMenuState* state, KeyBindings* bindings, i
     } else if (id == CONTROLS_FOCUS_RESET && bindings) {
         key_config_set_defaults(bindings);
         persist_active_bindings(state, bindings);
+    } else if (id == CONTROLS_FOCUS_DIAG_EXPORT) {
+        state->diag_requested = 1;
     }
 }
 
 void init_controls_menu(ControlsMenuState* state)
 {
     if (!state) return;
+    memset(state, 0, sizeof(*state));
     state->tab = CONTROLS_TAB_KEYBOARD;
     state->focus = CONTROLS_FOCUS_SLOT + KEY_BIND_P1_UP;
     state->rebinding_slot = -1;
     state->write_status = WRITE_COMPLETE;
-    state->saved_flash = 0;
 }
 
 int controls_menu_is_capturing(const ControlsMenuState* state)
 {
     return (state != NULL && state->rebinding_slot >= 0) ? 1 : 0;
+}
+
+int controls_menu_take_diagnostics_request(ControlsMenuState* state)
+{
+    if (!state || !state->diag_requested) return 0;
+    state->diag_requested = 0;
+    return 1;
+}
+
+void controls_menu_set_diagnostics_result(ControlsMenuState* state, int ok, const char* exported_path)
+{
+    if (!state) return;
+    state->diag_status_id = ok ? STR_DIAGNOSTICS_SAVED_FMT : STR_SAVE_FAILED;
+    if (ok && exported_path) {
+        size_t len = strlen(exported_path);
+        if (len >= sizeof(state->diag_status_arg)) len = sizeof(state->diag_status_arg) - 1u;
+        memcpy(state->diag_status_arg, exported_path, len);
+        state->diag_status_arg[len] = '\0';
+    } else {
+        state->diag_status_arg[0] = '\0';
+    }
+    state->diag_flash = 240;
 }
 
 ScreenResult update_controls_menu(
@@ -159,6 +195,7 @@ ScreenResult update_controls_menu(
 )
 {
     if (!state || !keyStates) return SCREEN_BACK;
+    if (state->diag_flash > 0) state->diag_flash--;
     if (state->write_status == WRITE_PENDING) {
         char path[PATH_MAX];
         state->write_status =
@@ -253,14 +290,15 @@ static void draw_labelled_pill_row(
     }
 
     unsigned int klen = (unsigned int)strlen(value);
-    float kfit = font_atlas_fit_size(get_font_atlas(), value, klen, pill.w - 20.0f, 26.0f, 16.0f);
+    const float pill_max_w = pill.w - 20.0f;
+    float kfit = font_atlas_fit_size(get_font_atlas(), value, klen, pill_max_w, 26.0f, 16.0f);
     float kw = get_text_width_2d(value, klen, ui_text_unchecked(kfit));
+    float kx = (kw < pill_max_w) ? (pill.x + (pill.w - kw) * 0.5f) : (pill.x + 10.0f);
     float kr = listening ? 0.96f : 0.06f;
     float kg = listening ? 0.98f : 0.10f;
     float kb = listening ? 0.86f : 0.04f;
-    print_text_2d_rgba(
-        value, klen, pill.x + (pill.w - kw) * 0.5f, pill.y + (pill.h - kfit) * 0.5f, ui_text_unchecked(kfit), kr, kg,
-        kb, 1.0f
+    print_text_2d_ellipsized_rgba(
+        value, klen, kx, pill.y + (pill.h - kfit) * 0.5f, pill_max_w, ui_text_unchecked(kfit), kr, kg, kb, 1.0f
     );
 }
 
@@ -409,6 +447,83 @@ static void draw_touch_tab(Language lang)
     );
 }
 
+static void draw_diagnostics_tab(
+    const ControlsMenuState* state, const InputRouter* router, const ScreenGeometry* screen, Language lang,
+    const PointerState* pointer, UiTextSize tab_text
+)
+{
+    const UiRect card = controls_device_card_rect();
+    ui_draw_panel(card);
+    draw_text_2d(
+        i18n_get(lang, STR_CONTROLS_TAB_DIAGNOSTICS), card.x + 32.0f, card.y + 24.0f, tab_text, TEXT_ALIGN_LEFT
+    );
+
+    char display_buf[64];
+    if (screen != NULL) {
+        snprintf(
+            display_buf, sizeof(display_buf), "%dx%d @ %.2fx", screen->surface.width_px, screen->surface.height_px,
+            (double)screen->surface.px_per_reference
+        );
+    } else {
+        snprintf(display_buf, sizeof(display_buf), "-");
+    }
+
+    char input_buf[64];
+    if (router != NULL) {
+        input_source_format_label(router->last_active_source, NULL, lang, input_buf, sizeof(input_buf));
+    } else {
+        snprintf(input_buf, sizeof(input_buf), "-");
+    }
+
+    char storage_buf[PATH_MAX];
+#ifdef __EMSCRIPTEN__
+    snprintf(storage_buf, sizeof(storage_buf), "%s", i18n_get(lang, STR_CONTROLS_DIAG_BROWSER_STORAGE));
+#else
+    char raw_root[PATH_MAX];
+    if (platform_get_root_dir(raw_root, sizeof(raw_root)) != 0) {
+        snprintf(storage_buf, sizeof(storage_buf), "-");
+    } else {
+        const char* home = getenv("HOME");
+        const size_t hlen = (home != NULL) ? strlen(home) : 0u;
+        if (hlen > 0u && strncmp(raw_root, home, hlen) == 0 && (raw_root[hlen] == '/' || raw_root[hlen] == '\0')) {
+            snprintf(storage_buf, sizeof(storage_buf), "~%s", raw_root + hlen);
+        } else {
+            snprintf(storage_buf, sizeof(storage_buf), "%s", raw_root);
+        }
+    }
+#endif
+
+    const StringId labels[5] = {
+        STR_CONTROLS_DIAG_VERSION, STR_CONTROLS_DIAG_PLATFORM, STR_CONTROLS_DIAG_DISPLAY,
+        STR_CONTROLS_DIAG_INPUT,   STR_CONTROLS_DIAG_STORAGE,
+    };
+    const char* values[5] = {PNB_VERSION, pnb_platform_name(), display_buf, input_buf, storage_buf};
+    for (int i = 0; i < 5; i++) {
+        draw_labelled_pill_row(controls_role_row_rect(i), i18n_get(lang, labels[i]), values[i], 520.0f, 0, 0, NULL);
+    }
+
+    const float note_x = card.x + 1000.0f;
+    const float note_w = card.w - 1000.0f - 40.0f;
+    render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+    draw_text_block_2d(i18n_get(lang, STR_CONTROLS_DIAG_NOTE), note_x, card.y + 104.0f, note_w, tab_text, 42.0f);
+
+    const UiRect export_btn = controls_diag_export_rect();
+    ui_draw_button(
+        export_btn, i18n_get(lang, STR_DIAGNOSTICS_EXPORT), tab_text, UI_BTN_PRIMARY,
+        state->focus == CONTROLS_FOCUS_DIAG_EXPORT, 1, pointer
+    );
+
+    if (state->diag_flash > 0) {
+        char msg[256];
+        if (state->diag_status_arg[0] != '\0') {
+            snprintf(msg, sizeof(msg), i18n_get(lang, state->diag_status_id), state->diag_status_arg);
+        } else {
+            snprintf(msg, sizeof(msg), "%s", i18n_get(lang, state->diag_status_id));
+        }
+        draw_text_block_2d(msg, note_x, export_btn.y + export_btn.h + 24.0f, note_w, tab_text, 38.0f);
+    }
+}
+
 void draw_controls_menu(
     const ControlsMenuState* state, const InputRouter* router, const KeyBindings* bindings, const PointerState* pointer,
     const ScreenGeometry* screen, Language lang, ResourceManager* rm
@@ -421,11 +536,11 @@ void draw_controls_menu(
         i18n_get(lang, STR_CONTROLS_TAB_KEYBOARD),
         i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD),
         i18n_get(lang, STR_CONTROLS_TAB_TOUCH),
+        i18n_get(lang, STR_CONTROLS_TAB_DIAGNOSTICS),
     };
     const UiTabStripSpec tabs = controls_tab_spec();
-    ui_draw_tab_strip(
-        &tabs, tab_labels, (int)state->tab, ui_text_unchecked(30.0f), state->focus == CONTROLS_FOCUS_TABS, pointer
-    );
+    const UiTextSize tab_text = ui_text_unchecked(30.0f);
+    ui_draw_tab_strip(&tabs, tab_labels, (int)state->tab, tab_text, state->focus == CONTROLS_FOCUS_TABS, pointer);
 
     switch (state->tab) {
     case CONTROLS_TAB_GAMEPAD:
@@ -433,6 +548,9 @@ void draw_controls_menu(
         break;
     case CONTROLS_TAB_TOUCH:
         draw_touch_tab(lang);
+        break;
+    case CONTROLS_TAB_DIAGNOSTICS:
+        draw_diagnostics_tab(state, router, screen, lang, pointer, tab_text);
         break;
     case CONTROLS_TAB_KEYBOARD:
     default:

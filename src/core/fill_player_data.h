@@ -25,7 +25,6 @@ int team_data_clone(const TeamData* src, TeamData* dst);
 int team_data_equal(const TeamData* a, const TeamData* b);
 int team_data_parse_xml_node(const XmlNode* team_node, int is_custom, TeamData* out_team);
 int team_data_write_xml(FILE* fp, const TeamData* team, int indent_spaces);
-int save_teams_to_xml(const TeamData* teams, int num_teams, const char* filename);
 
 // Versioned single-club record I/O (`<club version="1">` and `<club_removed version="1">`).
 int club_save_file(const TeamData* club, const char* filename);
@@ -43,7 +42,5 @@ int team_catalog_remove_at(TeamCatalog* cat, int index);
 int team_catalog_set_club_name(TeamData* team, const char* name);
 int team_catalog_set_player_name(PlayerData* player, const char* name);
 int team_catalog_is_stock_id(const char* base_filename, const char* club_id);
-// Reload the shipped clubs and imports without the editor's saved catalog.
-int team_catalog_restore_imports(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir);
 
 #endif /* FILL_PLAYER_DATA_H */

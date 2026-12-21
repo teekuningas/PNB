@@ -186,24 +186,36 @@ UiRect touch_deck_view(const UiFrame* ui, const DeckLayout* layout)
     return view;
 }
 
-static float distance_to(UiRect r, float x, float y)
+UiRect touch_deck_control_hit_rect(const DeckOffer* offer, const DeckLayout* layout, DeckControl control, int touch)
 {
-    const float dx = fmaxf(fmaxf(r.x - x, x - (r.x + r.w)), 0.0f);
-    const float dy = fmaxf(fmaxf(r.y - y, y - (r.y + r.h)), 0.0f);
-    return sqrtf(dx * dx + dy * dy);
+    if (layout == NULL || control <= DECK_NONE || control >= DECK_CONTROL_COUNT) return (UiRect){0};
+    UiRect r = layout->control[control];
+    if (!touch) return r;
+    float left = DECK_SLACK;
+    if (control == DECK_FULLSCREEN && offer != NULL && offer->shown[DECK_PAUSE]) {
+        const UiRect pause = layout->control[DECK_PAUSE];
+        const float half_gap = 0.5f * (r.x - (pause.x + pause.w));
+        if (half_gap >= 0.0f && half_gap < left) left = half_gap;
+    }
+    return (UiRect){r.x - left, r.y - DECK_SLACK, r.w + left + DECK_SLACK, r.h + 2.0f * DECK_SLACK};
 }
 
 // The control a finger landing here means: the nearest offered, if near enough.
 static DeckControl control_at(const DeckOffer* offer, const DeckLayout* layout, float x, float y)
 {
     DeckControl nearest = DECK_NONE;
-    float least = DECK_SLACK;
+    float least_euclid = 1e9f;
     for (int c = DECK_NONE + 1; c < DECK_CONTROL_COUNT; c++) {
         if (!offer->shown[c]) continue;
-        const float d = distance_to(layout->control[c], x, y);
-        if (d < least) {
+        const UiRect r = layout->control[c];
+        const float dx = fmaxf(fmaxf(r.x - x, x - (r.x + r.w)), 0.0f);
+        const float dy = fmaxf(fmaxf(r.y - y, y - (r.y + r.h)), 0.0f);
+        const float euclid = sqrtf(dx * dx + dy * dy);
+        const int box = (c == DECK_FULLSCREEN || c == DECK_PAUSE);
+        const float reach = box ? fmaxf(dx, dy) : euclid;
+        if (reach < DECK_SLACK && euclid < least_euclid) {
             nearest = (DeckControl)c;
-            least = d;
+            least_euclid = euclid;
         }
     }
     return nearest;

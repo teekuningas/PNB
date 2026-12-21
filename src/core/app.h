@@ -77,6 +77,7 @@ typedef struct {
     DeckUse deck_use;
     int touch_in_use;
     HostFullscreen fullscreen;
+    int fullscreen_held; // mouse currently pressing the fullscreen button
     TouchDeck deck;
     int gamepad_active; // a gamepad gave input past its deadzone in the last tick
 
@@ -94,7 +95,6 @@ typedef void (*AppInputPollFn)(HostInput* input, const HostInputRequest* request
 // Hosts read this instead of reaching inside AppContext.
 typedef struct {
     AppUiContext ui_context;
-    Language language;
     int capturing_raw_input;
     int gamepad_active;
     const char* screen_title;

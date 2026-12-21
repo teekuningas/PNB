@@ -86,7 +86,8 @@ int platform_export_file(const char* filename, const char* content, size_t len, 
 // WebAssembly: opens a file picker for a club XML file (no-op on native, where Clubs Import reads
 // files placed in <root>/export/). Returns 0 if a picker was opened, 1 if native scan should run.
 int platform_request_import_club(void);
-// Consumes the most recently picked browser club XML text into `out_buf`. Returns 1 if data arrived, 0 otherwise.
+// Consumes the most recently picked browser club XML text into `out_buf`. Returns 1 if data arrived,
+// -1 if the dialog was cancelled, or 0 if still pending / unsupported.
 int platform_take_imported_club(char* out_buf, size_t max_len);
 
 // Suspends the current thread for approximately `milliseconds` ms.
