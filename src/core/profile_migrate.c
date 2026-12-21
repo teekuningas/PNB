@@ -48,6 +48,21 @@ static int has_any_legacy_data(const char* root_dir, int is_wasm)
     return 0;
 }
 
+static void commit_migrated_file(const char* dst, const char* staged)
+{
+#ifdef __EMSCRIPTEN__
+    // Make newly migrated files immediately visible in MEMFS for app_init_core on the first boot,
+    // while still committing them asynchronously to IDBFS.
+    if (rename(staged, dst) == 0) {
+        platform_commit_file(dst, dst);
+    } else {
+        remove(staged);
+    }
+#else
+    platform_commit_file(dst, staged);
+#endif
+}
+
 static void migrate_controls(const char* root_dir)
 {
     char src[PATH_MAX], device_dir[PATH_MAX], dst[PATH_MAX], staged[PATH_MAX];
@@ -60,7 +75,7 @@ static void migrate_controls(const char* root_dir)
     KeyBindings kb;
     key_config_load_file(src, &kb);
     if (key_config_save_file(staged, &kb) == 0) {
-        platform_commit_file(dst, staged);
+        commit_migrated_file(dst, staged);
     } else {
         remove(staged);
     }
@@ -111,7 +126,7 @@ static void migrate_seasons(const char* root_dir, int is_wasm)
             }
             if (platform_ensure_dir(seasons_dir) == 0 && platform_get_staging_path(staged, sizeof(staged), dst) == 0) {
                 if (season_save(s, staged) == 0) {
-                    platform_commit_file(dst, staged);
+                    commit_migrated_file(dst, staged);
                 } else {
                     remove(staged);
                 }
@@ -160,7 +175,7 @@ static void migrate_clubs(const char* root_dir, const char* base_teams_xml)
             if (written < 0 || (size_t)written >= sizeof(dst) || path_exists(dst)) continue;
             if (platform_get_staging_path(staged, sizeof(staged), dst) != 0) continue;
             if (club_save_file(club, staged) == 0) {
-                platform_commit_file(dst, staged);
+                commit_migrated_file(dst, staged);
             } else {
                 remove(staged);
             }
@@ -175,7 +190,7 @@ static void migrate_clubs(const char* root_dir, const char* base_teams_xml)
             if (written < 0 || (size_t)written >= sizeof(dst) || path_exists(dst)) continue;
             if (platform_get_staging_path(staged, sizeof(staged), dst) != 0) continue;
             if (club_save_tombstone(base->id, staged) == 0) {
-                platform_commit_file(dst, staged);
+                commit_migrated_file(dst, staged);
             } else {
                 remove(staged);
             }

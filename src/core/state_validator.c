@@ -37,7 +37,7 @@ void state_validator_init(const char* jsonPath)
     if (jsonPath) {
         snprintf(g_dumpPath, sizeof(g_dumpPath), "%s", jsonPath);
         g_isActive = 1;
-        pnb_log(LOG_INFO, "[StateValidator] Invariant dump path: %s", g_dumpPath);
+        pnb_log(LOG_INFO, "[StateValidator] Invariant checking enabled.");
     } else {
         g_dumpPath[0] = '\0';
         g_isActive = 0;
@@ -320,7 +320,7 @@ void state_validator_dump(StateInfo* state, const char* reason)
 
     FILE* f = fopen(target, "w");
     if (!f) {
-        pnb_log(LOG_ERROR, "Failed to open invariant dump file: %s", target);
+        pnb_log(LOG_ERROR, "Failed to open invariant dump file.");
         return;
     }
 
@@ -356,11 +356,11 @@ void state_validator_dump(StateInfo* state, const char* reason)
     int bad = ferror(f);
     if (fclose(f) != 0 || bad) {
         if (use_staging) remove(staged);
-        pnb_log(LOG_ERROR, "Failed to write invariant dump file: %s", g_dumpPath);
+        pnb_log(LOG_ERROR, "Failed to write invariant dump file.");
         return;
     }
     platform_commit_file(g_dumpPath, target);
-    pnb_log(LOG_ERROR, "State invariant dumped (%s) to %s", reason ? reason : "unknown", g_dumpPath);
+    pnb_log(LOG_ERROR, "State invariant dumped (%s).", reason ? reason : "unknown");
 }
 
 int state_validator_check(StateInfo* state)

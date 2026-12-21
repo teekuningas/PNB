@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
-"""Check game saves in real browser storage: playwright-python tools/visual/test_saves.py.
+"""Check profile storage, settings and saves in real browser storage:
+    playwright-python tools/visual/test_saves.py
 
-Covers two tabs saving different slots, a delayed then aborted browser write, unavailable storage, retry
-and deliberate replacement of incompatible and unreadable saves. Exercises Clubs with mouse alone,
-keyboard, simulated gamepad and touch: name editing, roster order, kit isolation, an imported club,
-retry, reset, new identity after copying again, and preservation of the earlier Season.
+Covers:
+- Season auto-save into /saves/profile/seasons/<id>.xml (<season version="5">),
+  two-tab isolation without clobbering, Keep a copy with a delayed then aborted
+  IndexedDB transaction + retry, unavailable storage, Load + Delete (2-press
+  confirm) including cleanup of unreadable files.
+- Device language persistence in /saves/device/settings.cfg across reload, and
+  ?lang= overriding only the current session without overwriting saved settings.
+- One-time non-destructive legacy migration from /saves/teams/import.xml and
+  /saves/season_0.xml into /saves/profile/{clubs,seasons}/.
+- Per-club files in /saves/profile/clubs/<id>.xml (<club version="1">): mouse,
+  keyboard, simulated gamepad and touch editing, failed write + Retry, Reset
+  Edits, copy identity + deletion, and preservation of existing Season files.
 """
 
 import argparse
@@ -19,7 +28,9 @@ from playwright.sync_api import sync_playwright
 from test_touch import QuietHandler, canvas_point, install_gamepad, press_gamepad, touch
 
 
-EDITED_CATALOG = "/saves/teams/.editor.xml"
+SEASONS_DIR = "/saves/profile/seasons"
+CLUBS_DIR = "/saves/profile/clubs"
+SETTINGS_FILE = "/saves/device/settings.cfg"
 
 
 def keys(page, *sequence):
@@ -41,78 +52,125 @@ def reload_game(page):
     page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
 
 
-def saved_catalog(page):
-    page.wait_for_function(
-        "path => Module.pnbWrites.get(path)?.status === 0", arg=EDITED_CATALOG
-    )
-    return ET.fromstring(page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", EDITED_CATALOG))
-
-
-def open_save(page):
-    keys(page, "ArrowDown", "Enter", "Enter", "Enter", "Enter", "ArrowLeft", "Enter")
-
-
-def read(page, slot):
-    return page.evaluate("""i => {
-        const path = `/saves/season_${i}.xml`;
+def read_file(page, path):
+    return page.evaluate("""path => {
         return FS.analyzePath(path).exists ? FS.readFile(path, {encoding: 'utf8'}) : null;
-    }""", slot)
+    }""", path)
 
 
-def saved_season(page, slot):
+def list_xml(page, directory):
+    return page.evaluate("""dir => {
+        if (!FS.analyzePath(dir).exists) return [];
+        return FS.readdir(dir)
+            .filter(name => !name.startsWith('.') && name.toLowerCase().endsWith('.xml'))
+            .sort();
+    }""", directory)
+
+
+def wait_write_complete(page, path):
+    page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 0", arg=path)
+
+
+def wait_new_write(page, prefix, known):
     page.wait_for_function(
-        "slot => Module.pnbWrites.get(`/saves/season_${slot}.xml`)?.status === 0", arg=slot
+        """({prefix, known}) => {
+            for (const [path, w] of Module.pnbWrites.entries()) {
+                if (path.startsWith(prefix) && !known.includes(path) && w.status === 0) return true;
+            }
+            return false;
+        }""",
+        arg={"prefix": prefix, "known": sorted(known)},
     )
-    return read(page, slot)
+    return page.evaluate(
+        """({prefix, known}) => {
+            for (const [path, w] of Module.pnbWrites.entries()) {
+                if (path.startsWith(prefix) && !known.includes(path) && w.status === 0) return path;
+            }
+            return null;
+        }""",
+        {"prefix": prefix, "known": sorted(known)},
+    )
+
+
+def saved_club_team(page, club_id="t1"):
+    path = f"{CLUBS_DIR}/{club_id}.xml"
+    wait_write_complete(page, path)
+    root = ET.fromstring(read_file(page, path))
+    assert root.tag == "club" and root.get("version") == "1"
+    team = root.find("team")
+    assert team is not None and team.get("id") == club_id
+    return team
+
+
+def start_new_season(page):
+    # Front menu -> Season -> New Season -> Setup -> Start (auto-saves and opens Hub).
+    keys(page, "ArrowDown", "Enter", "Enter", "Enter", "Enter")
+
+
+def check_settings(context, base_url):
+    page = open_game(context, base_url)
+    assert read_file(page, SETTINGS_FILE) is None
+    # Front menu: Play (0) -> down x4 -> Controls (4) -> down -> Language (6) -> Enter toggles fi -> en.
+    keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
+    wait_write_complete(page, SETTINGS_FILE)
+    cfg = read_file(page, SETTINGS_FILE)
+    assert cfg and "language = en" in cfg, f"expected language = en in {cfg!r}"
+
+    reload_game(page)
+    assert "language = en" in (read_file(page, SETTINGS_FILE) or "")
+
+    # Query param overrides only this session, without overwriting saved settings.cfg.
+    fi_tab = open_game(context, base_url + "?lang=fi")
+    assert "language = en" in (read_file(fi_tab, SETTINGS_FILE) or "")
+    fi_tab.close()
+    page.close()
+    print("Settings: language persistence in device/settings.cfg and ?lang= override passed")
 
 
 def check_saves(context, url, screenshots):
     first = open_game(context, url)
-    # Seed two unusable slots in the format used by previous browser releases.
-    first.evaluate("""() => new Promise((resolve, reject) => {
-        FS.writeFile('/saves/season_2.xml', '<season version="1" />');
-        FS.writeFile('/saves/season_3.xml', '<broken');
-        FS.syncfs(false, error => error ? reject(error) : resolve());
-    })""")
     second = open_game(context, url.replace("lang=en", "lang=fi"))
-    open_save(first)
-    keys(first, "Enter")
-    original = saved_season(first, 0)
-    assert original and '<season version="4"' in original and '<alternate_kit ' in original
+
+    start_new_season(first)
+    first_path = wait_new_write(first, SEASONS_DIR + "/", set())
+    original = read_file(first, first_path)
+    assert original and '<season version="5"' in original and "<alternate_kit " in original
     season = ET.fromstring(original)
     assert season.get("num_clubs") == "12" and season.get("regular_format") == "3"
     assert len(season.findall("regular_matches/m")) == 30
+
     check = open_game(context, url)
-    assert read(check, 0) == original
+    assert read_file(check, first_path) == original
     check.close()
 
-    open_save(second)
-    if screenshots:
-        second.screenshot(path=screenshots / "save-replace.png")
-    keys(second, "ArrowDown", "Enter")
-    other = saved_season(second, 1)
-    assert other
+    # Stale second tab starts its own Season; must not clobber the first tab's file.
+    start_new_season(second)
+    second_path = wait_new_write(second, SEASONS_DIR + "/", {first_path})
+    assert second_path != first_path
+    other = read_file(second, second_path)
+    assert other and '<season version="5"' in other
     second.close()
     first.close()
-    page = open_game(context, url)
-    assert read(page, 0) == original, "a stale tab erased the first tab's save"
-    assert read(page, 1) == other
-    assert read(page, 2) == '<season version="1" />' and read(page, 3) == "<broken"
 
-    open_save(page)
-    # Queue the save behind another writer, then abort it after the put succeeds.
+    page = open_game(context, url)
+    assert read_file(page, first_path) == original, "a stale tab erased the first tab's save"
+    assert read_file(page, second_path) == other
+
+    # Open Season -> Load -> top season -> Hub, then test Keep a copy with a delayed + aborted IDB tx.
+    keys(page, "ArrowDown", "Enter", "ArrowDown", "Enter", "Enter")
     page.evaluate("""() => {
         const blocker = IDBFS.dbs['/saves'].transaction(IDBFS.DB_STORE_NAME, 'readwrite');
         const store = blocker.objectStore(IDBFS.DB_STORE_NAME);
         function hold() {
-            if (!window.unblock) store.get('/saves/season_2.xml').onsuccess = hold;
+            if (!window.unblock) store.get('/saves/profile/seasons').onsuccess = hold;
         }
         hold();
         const put = IDBObjectStore.prototype.put;
         IDBObjectStore.prototype.put = function(value, key) {
             const request = put.call(this, value, key);
-            if (key === '/saves/season_2.xml') {
+            if (typeof key === 'string' && key.startsWith('/saves/profile/seasons/') && key.endsWith('.xml')) {
                 IDBObjectStore.prototype.put = put;
+                window.abortedPath = key;
                 request.addEventListener('success', () => {
                     request.transaction.abort();
                     window.aborted = true;
@@ -121,55 +179,80 @@ def check_saves(context, url, screenshots):
             return request;
         };
     }""")
-    keys(page, "ArrowDown", "ArrowDown", "Enter")
-    keys(page, "ArrowDown", "Escape")
-    page.mouse.click(80, 32)  # The usual Back button.
+    keys(page, "ArrowLeft", "Enter")  # Focus Keep a copy, trigger save.
     page.wait_for_timeout(150)
-    assert read(page, 2) == '<season version="1" />'
+    assert len(list_xml(page, SEASONS_DIR)) == 2
     page.evaluate("window.unblock = true")
     page.wait_for_function("window.aborted")
-    page.wait_for_timeout(150)
-    assert read(page, 2) == '<season version="1" />', "failed replacement changed the local slot"
+    aborted_path = page.evaluate("window.abortedPath")
+    page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 2", arg=aborted_path)
+    assert read_file(page, aborted_path) is None, "aborted copy must not remain locally"
     if screenshots:
         page.screenshot(path=screenshots / "save-failed.png")
     check = open_game(context, url)
-    assert read(check, 2) == '<season version="1" />', "failed replacement changed the stored slot"
+    assert read_file(check, aborted_path) is None, "aborted copy must not remain in IDBFS"
     check.close()
-    keys(page, "Enter")  # Retry the same slot without leaving the screen.
-    replacement = saved_season(page, 2)
-    assert '<season version="4"' in replacement
-    keys(page, "Enter", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
-    saved_season(page, 3)
-    page.reload()
-    page.wait_for_function("window.__pnbReady && Module._pnb_idbfs_ready")
-    assert [read(page, i) for i in range(4)] == [original, other, replacement, replacement]
-    open_save(page)
+
+    # Retry Keep a copy in place: succeeds with a brand-new season file.
+    keys(page, "Enter")
+    copy_path = wait_new_write(page, SEASONS_DIR + "/", {first_path, second_path, aborted_path})
+    copied = read_file(page, copy_path)
+    assert copied and '<season version="5"' in copied
+
+    # Unavailable storage fails cleanly without disturbing existing seasons.
     page.evaluate("Module._pnb_idbfs_ready = false")
     keys(page, "Enter")
-    assert read(page, 0) == original, "unavailable storage must not replace a playable save"
+    page.wait_for_timeout(150)
+    assert len(list_xml(page, SEASONS_DIR)) == 3
     page.evaluate("Module._pnb_idbfs_ready = true")
-    keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "ArrowDown", "Enter")
-    assert saved_season(page, 4), "the Season remains open for a retry"
-    print("Season: separate tabs, failed transaction, retry and replacement of both unusable slots passed")
+
+    # Seed an unreadable season file, reload, and delete it via the 2-press Delete control on Load.
+    broken_path = f"{SEASONS_DIR}/broken.xml"
+    page.evaluate("""path => new Promise((resolve, reject) => {
+        FS.writeFile(path, '<broken');
+        FS.syncfs(false, error => error ? reject(error) : resolve());
+    })""", broken_path)
+    reload_game(page)
+    assert read_file(page, broken_path) == "<broken"
+    keys(page, "ArrowDown", "Enter", "ArrowDown", "Enter")  # Season -> Load.
+    if screenshots:
+        page.screenshot(path=screenshots / "season-load.png")
+    # Row 3 (after 3 valid seasons) is broken.xml; Delete button center is (1566, 226 + 3 * 126 = 604).
+    dx, dy = canvas_point(page, 1566, 604)
+    page.mouse.click(dx, dy, delay=80)
+    page.wait_for_timeout(160)
+    assert read_file(page, broken_path) == "<broken", "first Delete press must only arm confirmation"
+    page.mouse.click(dx, dy, delay=80)
+    page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 0", arg=broken_path)
+    assert read_file(page, broken_path) is None
+    reload_game(page)
+    assert read_file(page, broken_path) is None
+    assert set(list_xml(page, SEASONS_DIR)) == {
+        Path(first_path).name,
+        Path(second_path).name,
+        Path(copy_path).name,
+    }
+    page.close()
+    print("Season: auto-save, separate tabs, Keep a copy, failed tx retry, and 2-press Delete passed")
 
 
 def check_club_kits(context, url, screenshots):
     page = open_game(context, url)
     page.wait_for_function("__pnbPad.isActive()")
 
-    def first_club(path):
-        xml = page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", path)
-        return ET.fromstring(xml).find("team[@id='t1']")
+    def stock_kits():
+        xml = read_file(page, "/data/teams.xml")
+        club = ET.fromstring(xml).find("team[@id='t1']")
+        return club.find("kit").attrib, club.find("alternate_kit").attrib
 
-    def kits(path):
-        club = first_club(path)
+    def club_kits(club):
         return club.find("kit").attrib, club.find("alternate_kit").attrib
 
     def tap(x, y):
         page.touchscreen.tap(*canvas_point(page, x, y))
         page.wait_for_timeout(160)
 
-    home, away = kits("/data/teams.xml")
+    home, away = stock_kits()
     keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "Enter")  # Clubs with the physical keyboard.
     assert not page.evaluate("__pnbPad.isActive()")
     cdp = context.new_cdp_session(page)
@@ -181,7 +264,7 @@ def check_club_kits(context, url, screenshots):
     page.wait_for_function("__pnbPad.isActive()")
     page.wait_for_timeout(160)
     tap(1185, 808)  # Forest Green jersey swatch.
-    saved_catalog(page)
+    saved_club_team(page, "t1")
     if screenshots:
         page.screenshot(path=screenshots / "club-kit-away.png")
     tap(950, 290)  # Club name.
@@ -190,15 +273,17 @@ def check_club_kits(context, url, screenshots):
     if screenshots:
         page.screenshot(path=screenshots / "club-touch-keyboard.png")
     tap(1430, 980)  # Done.
-    saved_catalog(page)
+    saved_club_team(page, "t1")
     reload_game(page)
-    assert kits(EDITED_CATALOG) == (home, {**away, "jersey": "#15783c"}), "only the away jersey edit should survive reload"
-    assert first_club(EDITED_CATALOG).findtext("team_name") == "Vankkurit.q"
+    reloaded = ET.fromstring(read_file(page, f"{CLUBS_DIR}/t1.xml")).find("team")
+    assert club_kits(reloaded) == (home, {**away, "jersey": "#15783c"}), "only the away jersey edit should survive reload"
+    assert reloaded.findtext("team_name") == "Vankkurit.q"
     print("Clubs: touchscreen name and away-kit edits survived reload without changing the home kit")
 
 
 def check_desktop_clubs(context, url, screenshots):
     page = open_game(context, url)
+    # Seed legacy 1.5 drop-in club XML before any profile/.migrated marker exists.
     page.evaluate("""() => new Promise((resolve, reject) => {
         const stock = FS.readFile('/data/teams.xml', {encoding: 'utf8'});
         const imported = stock.match(/<team id="t1">[\\s\\S]*?<\\/team>/)[0].replace('Vankkurit', 'Imported');
@@ -207,9 +292,12 @@ def check_desktop_clubs(context, url, screenshots):
         FS.syncfs(false, error => error ? reject(error) : resolve());
     })""")
     reload_game(page)
-    open_save(page)
-    keys(page, "Enter")
-    season = saved_season(page, 0)
+    # First boot after upgrade migrates /saves/teams/import.xml -> /saves/profile/clubs/t1.xml immediately.
+    wait_write_complete(page, f"{CLUBS_DIR}/t1.xml")
+    assert read_file(page, "/saves/profile/.migrated") is not None
+    start_new_season(page)
+    season_path = wait_new_write(page, SEASONS_DIR + "/", set())
+    season = read_file(page, season_path)
     assert season and "<team_name>Imported</team_name>" in season
     reload_game(page)
 
@@ -217,8 +305,8 @@ def check_desktop_clubs(context, url, screenshots):
         page.mouse.click(*canvas_point(page, x, y), delay=80)
         page.wait_for_timeout(160)
 
-    def club():
-        return saved_catalog(page).find("team[@id='t1']")
+    def club(club_id="t1"):
+        return saved_club_team(page, club_id)
 
     click(960, 559)  # Clubs.
     click(950, 290)  # Club name.
@@ -267,44 +355,51 @@ def check_desktop_clubs(context, url, screenshots):
     assert club().findtext("team_name") == "Importedq", "gamepad can erase and finish with the on-screen keyboard"
     assert club().findall("players/player")[1].findtext("speed") == "1"
 
-    # Failed replacement must not touch the previous catalog, and the same edits can be retried.
-    committed = page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", EDITED_CATALOG)
+    # Failed replacement must not touch the previous club file, and Retry saves the pending edit.
+    t1_path = f"{CLUBS_DIR}/t1.xml"
+    committed = read_file(page, t1_path)
     page.evaluate("Module._pnb_idbfs_ready = false")
     click(1600, 690)  # Away preview.
     click(1185, 808)  # Green jersey.
-    page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 2", arg=EDITED_CATALOG)
-    assert page.evaluate("path => FS.readFile(path, {encoding: 'utf8'})", EDITED_CATALOG) == committed
+    page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 2", arg=t1_path)
+    assert read_file(page, t1_path) == committed
     page.evaluate("Module._pnb_idbfs_ready = true")
-    click(1370, 65)  # Try Again.
+    click(754, 67)  # Retry (x=652..856, y=36..98).
     assert club().find("alternate_kit").get("jersey") == "#15783c"
-    assert read(page, 0) == season, "editing clubs must not alter an existing Season file"
+    assert read_file(page, season_path) == season, "editing clubs must not alter an existing Season file"
 
+    # Reset Edits removes per-club overrides, keeps legacy import.xml untouched, and restores stock Vankkurit.
     click(1650, 65)
     click(1650, 65)  # Confirm reset.
     page.wait_for_function(
-        "path => Module.pnbWrites.get(path)?.status === 0 && !FS.analyzePath(path).exists", arg=EDITED_CATALOG
+        "path => Module.pnbWrites.get(path)?.status === 0 && !FS.analyzePath(path).exists", arg=t1_path
     )
     reload_game(page)
-    assert not page.evaluate("path => FS.analyzePath(path).exists", EDITED_CATALOG)
-    assert page.evaluate("FS.analyzePath('/saves/teams/import.xml').exists")
-    assert read(page, 0) == season
+    assert list_xml(page, CLUBS_DIR) == []
+    assert read_file(page, "/saves/teams/import.xml") is not None
+    assert read_file(page, season_path) == season
 
+    # Copy creates a new per-club file; deleting and copying again assigns a fresh club ID.
     click(960, 559)  # Clubs.
-    click(1380, 295)  # Copy the imported club.
-    old_copy = saved_catalog(page).findall("team")[-1]
-    assert old_copy.findtext("team_name") == "Imported II"
+    click(1380, 295)  # Copy Vankkurit.
+    old_copy_path = wait_new_write(page, CLUBS_DIR + "/", set())
+    old_copy = ET.fromstring(read_file(page, old_copy_path)).find("team")
+    assert old_copy.findtext("team_name") == "Vankkurit II"
     reload_game(page)
     click(960, 559)
     click(300, 922)  # The copy at the end of the catalog.
     click(1660, 295)
     click(1660, 295)  # Confirm deletion.
-    assert saved_catalog(page).find(f"team[@id='{old_copy.get('id')}']") is None
-    click(300, 178)  # The original imported club.
-    click(1380, 295)
-    new_copy = saved_catalog(page).findall("team")[-1]
-    assert new_copy.findtext("team_name") == "Imported II" and new_copy.get("id") != old_copy.get("id")
-    assert read(page, 0) == season
-    print("Clubs: mouse, keyboard and simulated gamepad editing; save retry, reset and copy identity passed")
+    page.wait_for_function(
+        "path => Module.pnbWrites.get(path)?.status === 0 && !FS.analyzePath(path).exists", arg=old_copy_path
+    )
+    click(300, 178)  # Stock Vankkurit.
+    click(1380, 295)  # Copy again.
+    new_copy_path = wait_new_write(page, CLUBS_DIR + "/", {old_copy_path})
+    new_copy = ET.fromstring(read_file(page, new_copy_path)).find("team")
+    assert new_copy.findtext("team_name") == "Vankkurit II" and new_copy.get("id") != old_copy.get("id")
+    assert read_file(page, season_path) == season
+    print("Clubs: legacy migration, per-club files, mouse/keyboard/gamepad, retry, reset and copy identity passed")
 
 
 def main():
@@ -323,6 +418,9 @@ def main():
                     args=["--enable-unsafe-swiftshader", "--use-gl=angle", "--use-angle=swiftshader"]
                 )
                 url = f"http://127.0.0.1:{server.server_port}/play/"
+                context = browser.new_context(viewport={"width": 960, "height": 540}, service_workers="block")
+                check_settings(context, url)
+                context.close()
                 context = browser.new_context(viewport={"width": 960, "height": 540}, service_workers="block")
                 check_saves(context, url + "?lang=en", screenshots)
                 context.close()

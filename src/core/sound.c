@@ -94,7 +94,14 @@ int init_sound(int sound_enabled)
         return 0;
     }
 
-    if (ma_engine_init(NULL, &engine) != MA_SUCCESS) {
+    ma_engine_config cfg = ma_engine_config_init();
+#ifndef __EMSCRIPTEN__
+    // Miniaudio defaults PulseAudio to 25 ms x 3 (75 ms), making bat cracks and catches feel late.
+    // Request 10 ms periods (matching miniaudio's own low-latency default on other native backends).
+    cfg.periodSizeInMilliseconds = 10;
+#endif
+
+    if (ma_engine_init(&cfg, &engine) != MA_SUCCESS) {
         pnb_log(LOG_WARN, "Audio: ma_engine_init failed.");
         return -2;
     }
