@@ -25,7 +25,16 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from test_touch import QuietHandler, canvas_point, control_point, install_gamepad, press_gamepad, touch
+from test_touch import (
+    QuietHandler,
+    control_point,
+    control_points,
+    controls,
+    install_gamepad,
+    press_gamepad,
+    touch,
+    wait_for_control,
+)
 
 
 SEASONS_DIR = "/saves/profile/seasons"
@@ -217,12 +226,13 @@ def check_saves(context, url, screenshots):
     keys(page, "ArrowDown", "Enter", "ArrowDown", "Enter")  # Season -> Load.
     if screenshots:
         page.screenshot(path=screenshots / "season-load.png")
-    # Row 3 (after 3 valid seasons) is broken.xml; Delete button center is (1566, 226 + 3 * 126 = 604).
-    dx, dy = canvas_point(page, 1566, 604)
+    # Row 3 (after 3 valid seasons) is broken.xml; its Delete button is the last Delete control on Load.
+    dx, dy = control_points(page, "Delete")[-1]
     page.mouse.click(dx, dy, delay=80)
     page.wait_for_timeout(160)
     assert read_file(page, broken_path) == "<broken", "first Delete press must only arm confirmation"
-    page.mouse.click(dx, dy, delay=80)
+    cx, cy = control_point(page, "Confirm?")
+    page.mouse.click(cx, cy, delay=80)
     page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 0", arg=broken_path)
     assert read_file(page, broken_path) is None
     reload_game(page)
@@ -246,29 +256,56 @@ def check_club_kits(context, url, screenshots):
     def club_kits(club):
         return club.find("kit").attrib, club.find("alternate_kit").attrib
 
-    def tap(x, y):
-        page.touchscreen.tap(*canvas_point(page, x, y))
+    def tap_label(label):
+        wait_for_control(page, label)
+        page.touchscreen.tap(*control_point(page, label))
         page.wait_for_timeout(160)
+
+    def scroll_workspace(cdp, dy_px):
+        box = page.locator("#canvas").bounding_box()
+        sx = box["x"] + box["width"] * 0.5
+        sy = box["y"] + box["height"] * 0.65
+        touch(cdp, "touchStart", {"x": sx, "y": sy, "id": 2})
+        page.wait_for_timeout(60)
+        for frac in (0.33, 0.67, 1.0):
+            touch(cdp, "touchMove", {"x": sx, "y": sy + dy_px * frac, "id": 2})
+            page.wait_for_timeout(40)
+        touch(cdp, "touchEnd")
+        page.wait_for_timeout(160)
+
+    def ensure_visible(cdp, label, dy_px):
+        for _ in range(8):
+            found = controls(page).get(label)
+            if found and 0.18 <= found["y"] and found["y"] + found["h"] <= 0.92:
+                return
+            scroll_workspace(cdp, dy_px)
+        assert label in controls(page), f"could not scroll {label!r} into view"
 
     home, away = stock_kits()
     # Clubs with the physical keyboard: on a phone held sideways the four modes stand two by two.
     keys(page, "ArrowRight", "ArrowDown", "Enter")
+    # Narrow 2-step flow on a 667x375 touch phone: pick Vankkurit to open its workspace.
+    if "Seuran nimi" not in controls(page):
+        tap_label("Vankkurit")
     cdp = context.new_cdp_session(page)
-    x, y = canvas_point(page, 1600, 690)
+    ensure_visible(cdp, "Vaihtoasu", -120)
+    x, y = control_point(page, "Vaihtoasu")
     touch(cdp, "touchStart", {"x": x, "y": y, "id": 1})
     page.wait_for_timeout(160)
     touch(cdp, "touchEnd")
     page.wait_for_timeout(160)
-    tap(1185, 808)  # Forest Green jersey swatch.
+    ensure_visible(cdp, "#15783c", -120)
+    tap_label("#15783c")  # Forest Green jersey swatch.
     saved_club_team(page, "t1")
     if screenshots:
         page.screenshot(path=screenshots / "club-kit-away.png")
-    tap(950, 290)  # Club name.
-    tap(1065, 980)  # Period.
-    tap(430, 706)  # q
+    ensure_visible(cdp, "Seuran nimi", 140)
+    tap_label("Seuran nimi")
+    tap_label(".")
+    tap_label("q")
     if screenshots:
         page.screenshot(path=screenshots / "club-touch-keyboard.png")
-    tap(1430, 980)  # Done.
+    tap_label("Valmis")
     saved_club_team(page, "t1")
     reload_game(page)
     reloaded = ET.fromstring(read_file(page, f"{CLUBS_DIR}/t1.xml")).find("team")
@@ -297,41 +334,40 @@ def check_desktop_clubs(context, url, screenshots):
     assert season and "<team_name>Imported</team_name>" in season
     reload_game(page)
 
-    def click(x, y):
-        page.mouse.click(*canvas_point(page, x, y), delay=80)
+    def click_label(label, index=0):
+        wait_for_control(page, label)
+        page.mouse.click(*control_points(page, label)[index], delay=80)
         page.wait_for_timeout(160)
 
     def club(club_id="t1"):
         return saved_club_team(page, club_id)
 
-    page.mouse.click(*control_point(page, "Clubs"), delay=80)
-    page.wait_for_timeout(160)
-    click(950, 290)  # Club name.
+    click_label("Clubs")
+    click_label("Club Name")
     if screenshots:
         page.screenshot(path=screenshots / "club-mouse-keyboard.png")
-    click(430, 706)  # q
-    click(1430, 980)  # Done.
+    click_label("q")
+    click_label("Done")
     assert club().findtext("team_name") == "Importedq"
 
-    click(1515, 159)  # Roster.
-    click(855, 295)  # First player's name.
-    click(430, 706)  # q
-    click(1215, 980)  # Cancel.
-    click(1145, 295)  # First player's speed: 1.
+    click_label("Roster (12)")
+    click_label("Saukko")
+    click_label("q")
+    click_label("Cancel")
+    # Saukko starts at Speed 5; four '-' presses step it down to 1.
+    for _ in range(4):
+        click_label("-", 0)
     first = club().find("players/player")
     assert (first.get("id"), first.findtext("name"), first.findtext("speed")) == ("p101", "Saukko", "1")
-    click(1790, 295)  # Move to slot 2.
+    click_label("v", 0)  # Move to slot 2.
     players = club().findall("players/player")
     assert (players[1].get("id"), players[1].findtext("name"), players[1].findtext("speed")) == ("p101", "Saukko", "1")
 
     reload_game(page)
     keys(page, "s", "s", "s", "Space", "Space")  # Keyboard 2 still navigates the outer menus.
-    x, y = canvas_point(page, 880, 30)
-    right, bottom = canvas_point(page, 1040, 100)
-    header = {"x": x, "y": y, "width": right - x, "height": bottom - y}
-    closed = page.screenshot(clip=header)
+    assert "Done" not in controls(page), "on-screen keyboard starts closed"
     keys(page, "Space")
-    assert page.screenshot(clip=header) != closed, "keyboard activation opens the floating dialog"
+    assert "Done" in controls(page), "keyboard activation opens the floating dialog"
     if screenshots:
         page.screenshot(path=screenshots / "club-physical-keyboard.png")
     keys(page, "ArrowUp", "Enter", "q", "w", "a", "s", "d", "Backspace", "Backspace", "Backspace", "Backspace", ".")
@@ -343,7 +379,7 @@ def check_desktop_clubs(context, url, screenshots):
     page.keyboard.up("Enter")
     assert club().findtext("team_name") == "Importedq.", "arrows choose keys and direct typing saves the same name"
     page.wait_for_timeout(160)
-    assert page.screenshot(clip=header) == closed, "releasing the saving Enter must not reopen the dialog"
+    assert "Done" not in controls(page), "releasing the saving Enter must not reopen the dialog"
 
     reload_game(page)
     install_gamepad(page)
@@ -356,18 +392,27 @@ def check_desktop_clubs(context, url, screenshots):
     t1_path = f"{CLUBS_DIR}/t1.xml"
     committed = read_file(page, t1_path)
     page.evaluate("Module._pnb_idbfs_ready = false")
-    click(1600, 690)  # Away preview.
-    click(1185, 808)  # Green jersey.
+    # Scroll the Kit workspace down if Alternate Kit or the Forest Green swatch sits near the viewport's bottom.
+    for target in ("Alternate Kit", "#15783c"):
+        for _ in range(4):
+            c = controls(page).get(target)
+            if c and c["y"] + c["h"] <= 0.84:
+                break
+            wx, wy = control_point(page, "Club Name") if "Club Name" in controls(page) else (600, 270)
+            page.mouse.move(wx, wy)
+            page.mouse.wheel(0, 240)
+            page.wait_for_timeout(120)
+        click_label(target)
     page.wait_for_function("path => Module.pnbWrites.get(path)?.status === 2", arg=t1_path)
     assert read_file(page, t1_path) == committed
     page.evaluate("Module._pnb_idbfs_ready = true")
-    click(754, 67)  # Retry (x=652..856, y=36..98).
+    click_label("Try Again")
     assert club().find("alternate_kit").get("jersey") == "#15783c"
     assert read_file(page, season_path) == season, "editing clubs must not alter an existing Season file"
 
     # Reset Edits removes per-club overrides, keeps legacy import.xml untouched, and restores stock Vankkurit.
-    click(1650, 65)
-    click(1650, 65)  # Confirm reset.
+    click_label("Reset Edits")
+    click_label("Confirm Reset?")
     page.wait_for_function(
         "path => Module.pnbWrites.get(path)?.status === 0 && !FS.analyzePath(path).exists", arg=t1_path
     )
@@ -377,23 +422,37 @@ def check_desktop_clubs(context, url, screenshots):
     assert read_file(page, season_path) == season
 
     # Copy creates a new per-club file; deleting and copying again assigns a fresh club ID.
-    page.mouse.click(*control_point(page, "Clubs"), delay=80)
-    page.wait_for_timeout(160)
-    click(1380, 295)  # Copy Vankkurit.
+    click_label("Clubs")
+    click_label("Copy club")
     old_copy_path = wait_new_write(page, CLUBS_DIR + "/", set())
     old_copy = ET.fromstring(read_file(page, old_copy_path)).find("team")
     assert old_copy.findtext("team_name") == "Vankkurit II"
     reload_game(page)
-    page.mouse.click(*control_point(page, "Clubs"), delay=80)
-    page.wait_for_timeout(160)
-    click(300, 922)  # The copy at the end of the catalog.
-    click(1660, 295)
-    click(1660, 295)  # Confirm deletion.
+    click_label("Clubs")
+    # Scroll the club list to reach the copy at the end of the catalog if needed.
+    lx, ly = control_point(page, "Vankkurit")
+    page.mouse.move(lx, ly)
+    for _ in range(6):
+        c = controls(page).get("Vankkurit II")
+        if c and c["y"] + c["h"] <= 0.82:
+            break
+        page.mouse.wheel(0, 300)
+        page.wait_for_timeout(120)
+    click_label("Vankkurit II")
+    click_label("Delete club")
+    click_label("Confirm?")
     page.wait_for_function(
         "path => Module.pnbWrites.get(path)?.status === 0 && !FS.analyzePath(path).exists", arg=old_copy_path
     )
-    click(300, 178)  # Stock Vankkurit.
-    click(1380, 295)  # Copy again.
+    page.mouse.move(lx, ly)
+    for _ in range(6):
+        c = controls(page).get("Vankkurit")
+        if c and c["y"] >= 0.14:
+            break
+        page.mouse.wheel(0, -300)
+        page.wait_for_timeout(120)
+    click_label("Vankkurit")
+    click_label("Copy club")
     new_copy_path = wait_new_write(page, CLUBS_DIR + "/", {old_copy_path})
     new_copy = ET.fromstring(read_file(page, new_copy_path)).find("team")
     assert new_copy.findtext("team_name") == "Vankkurit II" and new_copy.get("id") != old_copy.get("id")
@@ -408,13 +467,14 @@ def check_export_import_and_diagnostics(context, url):
     page.mouse.click(*control_point(page, "Clubs"), delay=80)
     page.wait_for_timeout(160)
 
-    def click(x, y):
-        page.mouse.click(*canvas_point(page, x, y), delay=80)
+    def click_label(label):
+        wait_for_control(page, label)
+        page.mouse.click(*control_point(page, label), delay=80)
         page.wait_for_timeout(160)
 
     # 1. Clubs Export triggers a browser download with a readable slug filename.
     with page.expect_download(timeout=5000) as dl_info:
-        click(1168, 67)  # Export Vankkurit.
+        click_label("Export")
     dl = dl_info.value
     assert dl.suggested_filename == "vankkurit.xml", f"unexpected export filename: {dl.suggested_filename}"
     with tempfile.NamedTemporaryFile("w+", suffix=".xml", delete=False) as tmp:
@@ -427,7 +487,7 @@ def check_export_import_and_diagnostics(context, url):
             encoding="utf-8",
         )
         with page.expect_file_chooser(timeout=5000) as fc_info:
-            click(1340, 67)  # Import.
+            click_label("Import")
         fc_info.value.set_files(tmp.name)
         wait_write_complete(page, f"{CLUBS_DIR}/t1.xml")
         Path(tmp.name).unlink(missing_ok=True)
@@ -436,11 +496,10 @@ def check_export_import_and_diagnostics(context, url):
     assert reloaded_club.findtext("team_name") == "BrowserImported"
 
     # 3. Diagnostics export lives under Controls -> Diagnostics and stays profile-free.
-    page.mouse.click(*control_point(page, "Controls"), delay=80)
-    page.wait_for_timeout(160)
-    click(1550, 67)  # Diagnostics tab (4th of 4 in {360, 36, 1360, 62}).
+    click_label("Controls")
+    click_label("Diagnostics")
     with page.expect_download(timeout=5000) as diag_dl_info:
-        click(1250, 456)  # Export diagnostics.
+        click_label("Export diagnostics")
     diag_dl = diag_dl_info.value
     assert diag_dl.suggested_filename == "pnb-diagnostics.txt", diag_dl.suggested_filename
     with tempfile.NamedTemporaryFile("w+", suffix=".txt", delete=False) as tmp:

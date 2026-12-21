@@ -15,7 +15,6 @@
 #include "match_labels.h"
 
 #define TEXT_WRAP_MAX_LINES 64
-#define TEXT_FIT_MIN_SIZE 16.0f
 
 const char* season_regular_format_label(SeasonRegularFormat format, Language lang)
 {
@@ -164,25 +163,6 @@ static void draw_text_2d_alpha(const char* text, float x, float y, UiTextSize si
 void draw_text_2d(const char* text, float x, float y, UiTextSize size, TextAlign align)
 {
     draw_text_2d_alpha(text, x, y, size, align, 1.0f);
-}
-
-// Text too wide for `max_width` shrinks to fit, down to its floor, or TEXT_FIT_MIN_SIZE for text with no role yet.
-static void draw_text_2d_fit_alpha(
-    const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align, float alpha
-)
-{
-    if (!text) return;
-
-    unsigned int len = (unsigned int)strlen(text);
-    float fitted =
-        font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, TEXT_FIT_MIN_SIZE));
-    float final_y = y + (size.units - fitted) * 0.5f;
-    draw_text_2d_alpha(text, x, final_y, ui_text_fitted(size, fitted), align, alpha);
-}
-
-void draw_text_2d_fit(const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align)
-{
-    draw_text_2d_fit_alpha(text, x, y, max_width, size, align, 1.0f);
 }
 
 void draw_text_block_2d(const char* text, float x, float y, float width, UiTextSize size, float line_spacing)

@@ -36,6 +36,12 @@ draw_scout_player(UiRect r, StringId format, const PlayerData* player, int value
 void draw_team_scout(UiRect r, const TeamData* team, const UiMetrics* metrics, Language lang)
 {
     if (!team || !team->players || team->num_players <= 0 || r.h <= 0.0f) return;
+    const int cols = scout_columns(r.w);
+    const int ratings_rows = (2 + cols - 1) / cols;
+    const float ratings_h = ui_grid_height(ratings_rows, 1, SCOUT_LINE, 0.0f);
+    if (r.h + 1.0f < ratings_h) return;
+    const int show_leaders = r.h + 1.0f >= team_scout_height(r.w);
+
     float avg_speed = 0.0f;
     float avg_power = 0.0f;
     season_team_stat_averages(team, &avg_speed, &avg_power);
@@ -49,9 +55,11 @@ void draw_team_scout(UiRect r, const TeamData* team, const UiMetrics* metrics, L
     const UiTextSize size = ui_text(metrics, UI_TEXT_CAPTION);
     UiRect item[SCOUT_ITEMS];
     for (int i = 0; i < SCOUT_ITEMS; i++)
-        item[i] = ui_grid_cell(r, scout_columns(r.w), SCOUT_LINE, 24.0f, 0.0f, i);
+        item[i] = ui_grid_cell(r, cols, SCOUT_LINE, 24.0f, 0.0f, i);
     draw_scout_rating(item[0], STR_COL_SPEED, avg_speed, 0, size, lang);
     draw_scout_rating(item[1], STR_COL_POWER, avg_power, 1, size, lang);
-    draw_scout_player(item[2], STR_UI_SCOUT_FASTEST_FMT, fastest, fastest->speed, size, lang);
-    draw_scout_player(item[3], STR_UI_SCOUT_STRONGEST_FMT, strongest, strongest->power, size, lang);
+    if (show_leaders) {
+        draw_scout_player(item[2], STR_UI_SCOUT_FASTEST_FMT, fastest, fastest->speed, size, lang);
+        draw_scout_player(item[3], STR_UI_SCOUT_STRONGEST_FMT, strongest, strongest->power, size, lang);
+    }
 }

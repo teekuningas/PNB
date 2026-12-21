@@ -11,15 +11,22 @@
 #define TAB_GAP 10.0f
 #define TAB_TEXT_INSET 20.0f
 
+float ui_labels_least_width(const FontAtlas* atlas, const char* const* labels, int count, UiTextSize size, float inset)
+{
+    float least = 0.0f;
+    for (int i = 0; i < count; i++) {
+        if (!labels[i]) continue;
+        const unsigned int len = (unsigned int)strlen(labels[i]);
+        const float w = font_atlas_measure_width(atlas, labels[i], len, size.least) + inset;
+        if (w > least) least = w;
+    }
+    return least;
+}
+
 UiTabs ui_tabs(const UiFrame* ui, const FontAtlas* atlas, const char* const* labels, int count)
 {
     const UiTextSize size = ui_text(&ui->metrics, UI_TEXT_LABEL);
-    float least = 0.0f; // the widest tab, its words shrunk as far as they may
-    for (int i = 0; i < count; i++) {
-        const unsigned int len = (unsigned int)strlen(labels[i]);
-        const float w = font_atlas_measure_width(atlas, labels[i], len, size.least) + TAB_TEXT_INSET;
-        if (w > least) least = w;
-    }
+    const float least = ui_labels_least_width(atlas, labels, count, size, TAB_TEXT_INSET);
     const float across = ui->safe.w - 2.0f * ui_margin(ui);
     int rows = 1;
     while (rows < count) {

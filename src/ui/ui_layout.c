@@ -1,7 +1,6 @@
 #include "ui_layout.h"
 
 #include <stddef.h>
-#include "display.h"
 
 #define UI_SCROLL_MIN_THUMB_H 44.0f
 #define UI_SCROLL_GUTTER 8.0f // between a scrollbar and what it scrolls
@@ -10,14 +9,6 @@
 UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
 {
     return (UiFrame){.rect = screen->frame, .safe = screen->safe, .metrics = ui_metrics(screen, pointer)};
-}
-
-UiFrame ui_design_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
-{
-    UiFrame ui = ui_frame(screen, pointer);
-    ui.safe = (UiRect){0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT};
-    ui.metrics = (UiMetrics){{0}, 0.0f}; // every size is the design's own
-    return ui;
 }
 
 UiRect ui_grid_cell(UiRect area, int columns, float row_h, float gap_x, float gap_y, int index)
@@ -66,6 +57,95 @@ UiRect ui_rest(UiRect room, float h)
 {
     if (h >= room.h) return room;
     return (UiRect){room.x, room.y + (room.h - h) / 3.0f, room.w, h};
+}
+
+UiChoiceRow ui_choice_row(
+    float x, float y, float w, float label_w, float label_h, int count, float choice_least_w, float choice_h, float gap
+)
+{
+    UiChoiceRow row = {0};
+    if (count < 1) count = 1;
+    if (count > UI_CHOICE_ROW_MAX) count = UI_CHOICE_ROW_MAX;
+    row.count = count;
+
+    const float needed_row = (float)count * choice_least_w + (float)(count - 1) * gap;
+    const float beside_w = w - label_w - gap;
+    if (label_w > 0.0f && beside_w >= needed_row) {
+        const float h = label_h > choice_h ? label_h : choice_h;
+        row.stacked = 0;
+        row.columns = count;
+        row.label = (UiRect){x, y, label_w, h};
+        row.choices = (UiRect){x + label_w + gap, y + 0.5f * (h - choice_h), beside_w, choice_h};
+        for (int i = 0; i < count; i++)
+            row.choice[i] = ui_grid_cell(row.choices, count, choice_h, gap, gap, i);
+        row.bounds = (UiRect){x, y, w, h};
+        return row;
+    }
+
+    int cols = count;
+    while (cols > 1 && (float)cols * choice_least_w + (float)(cols - 1) * gap > w)
+        cols--;
+    const float label_gap = label_h > 0.0f ? 6.0f : 0.0f;
+    const float choices_h = ui_grid_height(count, cols, choice_h, gap);
+    row.stacked = 1;
+    row.columns = cols;
+    row.label = (UiRect){x, y, w, label_h};
+    row.choices = (UiRect){x, y + label_h + label_gap, w, choices_h};
+    for (int i = 0; i < count; i++)
+        row.choice[i] = ui_grid_cell(row.choices, cols, choice_h, gap, gap, i);
+    row.bounds = (UiRect){x, y, w, label_h + label_gap + choices_h};
+    return row;
+}
+
+static void ui_scroll_clamp_height(UiScrollState* state, float content_height, float viewport_height);
+
+UiFocusItem ui_scroll_focus_item(UiRect viewport, UiRect item, int enabled, int is_focused)
+{
+    if (!enabled) return (UiFocusItem){item, 0};
+    const float view_top = viewport.y;
+    const float view_bottom = viewport.y + viewport.h;
+    const int shown = (item.y >= view_top - 0.5f && item.y + item.h <= view_bottom + 0.5f);
+    if (shown) return (UiFocusItem){item, 1};
+    if (!is_focused) return (UiFocusItem){item, 0};
+    float top = item.y < view_top ? view_top : item.y;
+    float bottom = item.y + item.h > view_bottom ? view_bottom : item.y + item.h;
+    if (top > view_bottom) top = view_bottom;
+    if (bottom < top) bottom = top;
+    return (UiFocusItem){{item.x, top, item.w, bottom - top}, 1};
+}
+
+static void
+ui_scroll_ensure_range(UiScrollState* state, float viewport_h, float content_h, float item_top, float item_bottom)
+{
+    if (!state) return;
+    if (item_top < state->scroll_y) {
+        state->scroll_y = item_top;
+    } else if (item_bottom > state->scroll_y + viewport_h) {
+        state->scroll_y = item_bottom - viewport_h;
+    }
+    ui_scroll_clamp_height(state, content_h, viewport_h);
+}
+
+void ui_scroll_pane_move_focus(
+    UiScrollState* scroll, UiRect viewport, float content_h, const UiFocusItem* all_items,
+    const UiFocusItem* visible_items, int count, int pane_first, int pane_count, int* focus, UiDir dir
+)
+{
+    if (!focus || dir == UI_DIR_NONE) return;
+    const int in_pane = (*focus >= pane_first && *focus < pane_first + pane_count);
+    if (in_pane) {
+        const int next = ui_focus_neighbor(all_items + pane_first, pane_count, *focus - pane_first, dir);
+        if (next != *focus - pane_first) {
+            *focus = pane_first + next;
+            const UiRect r = all_items[*focus].rect;
+            const float scroll_y = scroll ? scroll->scroll_y : 0.0f;
+            ui_scroll_ensure_range(
+                scroll, viewport.h, content_h, r.y - viewport.y + scroll_y, r.y + r.h - viewport.y + scroll_y
+            );
+            return;
+        }
+    }
+    *focus = ui_focus_neighbor(visible_items, count, *focus, dir);
 }
 
 static void ui_scroll_clamp_height(UiScrollState* state, float content_height, float viewport_height)
@@ -663,4 +743,69 @@ int ui_tab_strip_update(const UiTabStripSpec* spec, const PointerState* ptr)
         }
     }
     return -1;
+}
+
+UiTableColumns ui_table_columns(float x, float w, const UiTableColSpec* cols, int count, float gap)
+{
+    UiTableColumns out = {0};
+    if (!cols || count <= 0) return out;
+    if (count > UI_TABLE_MAX_COLS) count = UI_TABLE_MAX_COLS;
+    if (w < 0.0f) w = 0.0f;
+    if (gap < 0.0f) gap = 0.0f;
+
+    for (int i = 0; i < count; i++)
+        out.shown[i] = 1;
+    out.shown_count = count;
+
+    for (;;) {
+        float needed = 0.0f;
+        int max_rank = 0;
+        for (int i = 0; i < count; i++) {
+            if (!out.shown[i]) continue;
+            needed += cols[i].least_w > 0.0f ? cols[i].least_w : 0.0f;
+            if (cols[i].rank > max_rank) max_rank = cols[i].rank;
+        }
+        if (out.shown_count > 1) needed += (float)(out.shown_count - 1) * gap;
+        if (needed <= w + 0.01f || max_rank <= 0) break;
+        for (int i = 0; i < count; i++) {
+            if (out.shown[i] && cols[i].rank == max_rank) {
+                out.shown[i] = 0;
+                out.shown_count--;
+            }
+        }
+    }
+
+    float base_sum = 0.0f;
+    float weight_sum = 0.0f;
+    for (int i = 0; i < count; i++) {
+        if (!out.shown[i]) continue;
+        base_sum += cols[i].least_w > 0.0f ? cols[i].least_w : 0.0f;
+        weight_sum += cols[i].weight > 0.0f ? cols[i].weight : 0.0f;
+    }
+    const float gaps_total = (out.shown_count > 1) ? ((float)(out.shown_count - 1) * gap) : 0.0f;
+    const float avail = w > gaps_total ? (w - gaps_total) : 0.0f;
+    const float surplus = avail - base_sum;
+
+    float cursor = x;
+    int placed = 0;
+    for (int i = 0; i < count; i++) {
+        if (!out.shown[i]) continue;
+        if (placed > 0) cursor += gap;
+        const float lw = cols[i].least_w > 0.0f ? cols[i].least_w : 0.0f;
+        float cw = lw;
+        if (surplus > 0.0f) {
+            if (weight_sum > 0.0f) {
+                cw += surplus * ((cols[i].weight > 0.0f ? cols[i].weight : 0.0f) / weight_sum);
+            } else if (out.shown_count > 0) {
+                cw += surplus / (float)out.shown_count;
+            }
+        } else if (base_sum > 0.0f && avail < base_sum) {
+            cw = avail * (lw / base_sum);
+        }
+        out.x[i] = cursor;
+        out.w[i] = cw;
+        cursor += cw;
+        placed++;
+    }
+    return out;
 }

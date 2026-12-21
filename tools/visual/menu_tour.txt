@@ -21,7 +21,8 @@ tap Sarja|Season
 shot 09_season_entry season-entry
 key Return
 shot 10_season_setup season-setup
-key Return Return Return
+tap Aloita sarja >|Start Season >
+key Return
 shot 10a_season_controller side-select
 key Return
 shot 10b_season_lineup batting-order

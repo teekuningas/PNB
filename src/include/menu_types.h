@@ -176,6 +176,7 @@ typedef struct {
     StringId diag_status_id;
     char diag_status_arg[160];
     int diag_flash;
+    UiScrollState scroll;
 } ControlsMenuState;
 
 #define CLUBS_IMPORT_MAX 32
@@ -219,6 +220,8 @@ typedef struct {
     ClubsImportItem import_items[CLUBS_IMPORT_MAX];
     UiScrollState import_scroll;
     UiScrollState club_scroll;
+    UiScrollState work_scroll;
+    int narrow_editing; // 1 when narrow screen stepped from the club list into the chosen club's editor
 } ClubsMenuState;
 
 // Snapshot shown between periods / tiebreakers before batting-order or contest-pair selection.
@@ -283,11 +286,14 @@ typedef struct {
 
 // A new season's settings: your club, a preset, and the rules a preset sets (each may be changed).
 typedef struct {
-    int focus; // index into the Setup focus table (club list, presets, rule pills, Start)
+    int focus; // index into the Setup focus table (club list/row, preset tabs, rule pills, Start)
     int user_club;
+    int picking_club; // narrow screens open the club list in the body; Back closes it
+    int club_in_view; // the club the list last scrolled to, or -1
     SeasonPreset preset;
     SeasonConfig config;
     UiScrollState club_scroll;
+    UiScrollState rules_scroll;
 } SeasonSetupState;
 
 // A competition with more eligible clubs than places: which clubs play.

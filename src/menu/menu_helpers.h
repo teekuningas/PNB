@@ -26,7 +26,6 @@ void draw_menu_layout_2d(ResourceManager* rm, const ScreenGeometry* screen);
 typedef enum { TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER } TextAlign;
 
 void draw_text_2d(const char* text, float x, float y, UiTextSize size, TextAlign align);
-void draw_text_2d_fit(const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align);
 void draw_text_block_2d(const char* text, float x, float y, float width, UiTextSize size, float line_spacing);
 
 #endif /* MENU_HELPERS_H */

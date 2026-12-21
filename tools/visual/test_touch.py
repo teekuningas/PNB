@@ -232,28 +232,28 @@ def wait_context(page, expected, timeout=30000):
     )
 
 
-def canvas_point(page, x, y):
-    """A point of the 1920x1080 design, for screens still drawn as it, fitted whole into the picture and centred."""
-    box = page.locator("#canvas").bounding_box()
-    scale = min(box["width"] / 1920, box["height"] / 1080)
-    return (box["x"] + box["width"] / 2 + (x - 960) * scale, box["y"] + box["height"] / 2 + (y - 540) * scale)
-
-
 # Quick Match opens on the catalog's first two clubs.
 FIRST_CLUB = "Vankkurit"
 SECOND_CLUB = "Huti"
 
 
-def control_point(page, label):
-    """Where the control that says `label` was last drawn: the centre a finger presses, in page pixels."""
+def control_points(page, label):
+    """Every drawn control that says `label`, in draw order: their centres in page pixels."""
     found = page.evaluate("""label => {
         Module._pnb_wasm_publish_controls();
-        return window.pnbControls.find(c => c.label === label) || null;
+        return window.pnbControls.filter(c => c.label === label);
     }""", label)
     assert found, f"nothing on screen says {label!r}"
     box = page.locator("#canvas").bounding_box()
-    return (box["x"] + (found["x"] + found["w"] / 2) * box["width"],
-            box["y"] + (found["y"] + found["h"] / 2) * box["height"])
+    return [
+        (box["x"] + (c["x"] + c["w"] / 2) * box["width"], box["y"] + (c["y"] + c["h"] / 2) * box["height"])
+        for c in found
+    ]
+
+
+def control_point(page, label):
+    """Where the control that says `label` was last drawn: the centre a finger presses, in page pixels."""
+    return control_points(page, label)[0]
 
 
 HELP_WORDS = {

@@ -192,6 +192,7 @@ static void toggle_seat(SideSelectState* state, InputSource src, const InputSour
 #define SIDE_CARD_NARROWEST 210.0f
 #define SIDE_CARD_MOST 520.0f
 #define SIDE_LANE_LEAST 460.0f
+#define SIDE_LANE_WANT 520.0f
 #define SIDE_CARD_HEAD 52.0f
 #define SIDE_CARD_NAME 44.0f
 #define SIDE_CARD_FOOT 48.0f
@@ -234,7 +235,9 @@ SideSelectLayout side_select_layout(const SideSelectState* state, const InputRou
     const int three_abreast = beside_cards >= 2.0f * SIDE_CARD_LEAST ||
                               (beside_cards >= 2.0f * SIDE_CARD_NARROWEST && stacked_h > 0.7f * ui->safe.h);
     float card_w = 0.28f * across;
-    if (card_w > 0.5f * beside_cards) card_w = 0.5f * beside_cards;
+    const float beside_wanted = across - SIDE_LANE_WANT - 2.0f * UI_GAP;
+    const float card_cap = beside_wanted >= 2.0f * SIDE_CARD_NARROWEST ? 0.5f * beside_wanted : 0.5f * beside_cards;
+    if (card_w > card_cap) card_w = card_cap;
     if (card_w > SIDE_CARD_MOST) card_w = SIDE_CARD_MOST;
     if (!three_abreast) card_w = half_w;
     const float card_h = side_card_height(card_w);
@@ -400,8 +403,9 @@ static void draw_side_team_card(
     ui_draw_kit_swatch((UiRect){kit.strip.x, name_cy - 0.5f * swatch, swatch, swatch}, shown->kit);
     ui_draw_words_left(shown->team->name, kit.rest.x, name_cy, kit.rest.w, ui_text(metrics, UI_TEXT_HEADING), 0);
     UiRect scout = name.rest;
-    scout.h = team_scout_height(scout.w);
-    if (scout.h <= name.rest.h + 1.0f) draw_team_scout(scout, shown->team, metrics, lang);
+    const float full_scout = team_scout_height(scout.w);
+    if (full_scout <= scout.h + 1.0f) scout.h = full_scout;
+    draw_team_scout(scout, shown->team, metrics, lang);
 }
 
 static void draw_side_device(

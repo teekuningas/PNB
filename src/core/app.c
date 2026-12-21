@@ -196,8 +196,11 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
 
 void app_draw_loading(AppContext* app)
 {
-    render_begin_frame(&app->screen);
-    draw_loading_screen(app->resource_manager, &app->screen, app->language);
+    const UiPointerPrecision precision = app->touch_in_use ? UI_POINTER_COARSE : UI_POINTER_FINE;
+    const ScreenGeometry readable = screen_readable(&app->screen, ui_least_unit(precision));
+    const UiFrame ui = ui_frame(&readable, precision);
+    render_begin_frame(&readable);
+    draw_loading_screen(app->resource_manager, &ui, &readable, app->language);
     render_end_frame();
 }
 
@@ -390,40 +393,14 @@ static int touch_is_seated(const AppContext* app)
            (router->pad_source[0] == INPUT_SRC_TOUCH || router->pad_source[1] == INPUT_SRC_TOUCH);
 }
 
-// The screens that lay out for whatever frame they are given. The rest are drawn as the 1920x1080 design, fitted whole.
-static int screen_answers_to_its_frame(const AppContext* app)
-{
-    if (app->state_info.screen == SCREEN_GAME) return 1;
-    if (app->state_info.screen != SCREEN_MAIN_MENU) return 0;
-    switch (app->menu_data.stage) {
-    case MENU_STAGE_FRONT:
-    case MENU_STAGE_MATCHUP:
-    case MENU_STAGE_SIDE_SELECT:
-    case MENU_STAGE_BATTING_ORDER:
-    case MENU_STAGE_CONTEST_LINE_UP:
-    case MENU_STAGE_HUTUNKEITTO:
-    case MENU_STAGE_PERIOD_SUMMARY:
-    case MENU_STAGE_GAME_OVER:
-    case MENU_STAGE_HELP:
-        return 1;
-    case MENU_STAGE_SEASON: {
-        const SeasonMenuScreen page = app->menu_data.season_menu.screen;
-        return page == SEASON_SCREEN_ENTRY || page == SEASON_SCREEN_PICK_CLUBS || page == SEASON_SCREEN_CEREMONY;
-    }
-    default:
-        return 0;
-    }
-}
-
 // What the picture shown now is laid out in: its geometry, the frame its screen uses, the deck over it,
-// and the host fullscreen button (always in the readable frame, even over unmigrated menus or desktop web).
+// and the host fullscreen button. Every screen lays out in the readable frame.
 typedef struct {
     ScreenGeometry screen;
     UiFrame ui;
     int deck_shown;
     DeckPicture deck;
     int fullscreen_shown;
-    ScreenGeometry fullscreen_screen;
     DeckLayout fullscreen_layout;
 } AppLayout;
 
@@ -446,20 +423,13 @@ static AppLayout app_layout(const AppContext* app)
     const UiPointerPrecision precision = app->touch_in_use ? UI_POINTER_COARSE : UI_POINTER_FINE;
     const ScreenGeometry readable = screen_readable(&app->screen, ui_least_unit(precision));
     const UiFrame readable_ui = ui_frame(&readable, precision);
-    AppLayout layout = {.screen = app->screen};
+    AppLayout layout = {.screen = readable, .ui = readable_ui};
     if (app->fullscreen != FULLSCREEN_NONE && app->state_info.screen != SCREEN_LOADING) {
         layout.fullscreen_shown = 1;
-        layout.fullscreen_screen = readable;
         layout.fullscreen_layout = touch_deck_layout(&readable_ui, 1);
+        layout.ui.corner = layout.fullscreen_layout.control[DECK_FULLSCREEN];
     }
-    if (!screen_answers_to_its_frame(app)) {
-        layout.ui = ui_design_frame(&layout.screen, precision);
-        return layout;
-    }
-    layout.screen = readable;
-    layout.ui = readable_ui;
-    if (layout.fullscreen_shown) layout.ui.corner = layout.fullscreen_layout.control[DECK_FULLSCREEN];
-    if (!app->touch_in_use) return layout;
+    if (!app->touch_in_use || app->state_info.screen == SCREEN_LOADING) return layout;
     layout.deck.offer = app_deck_offer(app);
     layout.deck.layout = touch_deck_layout(&layout.ui, app->fullscreen != FULLSCREEN_NONE);
     layout.deck.held = app->deck;
@@ -514,7 +484,7 @@ AppHostView app_host_view(const AppContext* app)
         const DeckOffer* offer = layout.deck_shown ? &layout.deck.offer : NULL;
         const DeckLayout* dl = layout.deck_shown ? &layout.deck.layout : &layout.fullscreen_layout;
         const UiRect button = touch_deck_control_hit_rect(offer, dl, DECK_FULLSCREEN, app->touch_in_use);
-        const ScreenRect all = layout.fullscreen_screen.frame;
+        const ScreenRect all = layout.screen.frame;
         view.fullscreen_button =
             (ScreenRect){(button.x - all.x) / all.w, (button.y - all.y) / all.h, button.w / all.w, button.h / all.h};
     }
@@ -651,14 +621,14 @@ static void app_route_input(AppContext* app, HostInput* input)
     if (!layout.deck_shown && layout.fullscreen_shown && app->touch_in_use) {
         offer.shown[DECK_FULLSCREEN] = 1;
         deck_layout = &layout.fullscreen_layout;
-        deck_screen = &layout.fullscreen_screen;
+        deck_screen = &layout.screen;
     }
     const DeckKeys deck_keys =
         touch_deck_step(&app->deck, &offer, deck_layout, deck_screen, &input->fingers, &input->pointer);
     // On mouse (desktop web), clicking the fullscreen chrome lights it up without leaking a click underneath.
     if (layout.fullscreen_shown && !app->touch_in_use) {
         float mx = 0.0f, my = 0.0f;
-        screen_point_to_frame(&layout.fullscreen_screen, input->pointer.norm_x, input->pointer.norm_y, &mx, &my);
+        screen_point_to_frame(&layout.screen, input->pointer.norm_x, input->pointer.norm_y, &mx, &my);
         const UiRect fs = layout.fullscreen_layout.control[DECK_FULLSCREEN];
         const int over =
             input->pointer.has_position && mx >= fs.x && mx <= fs.x + fs.w && my >= fs.y && my <= fs.y + fs.h;
@@ -895,7 +865,7 @@ static void app_draw(AppContext* app, double alpha)
         if (layout.deck_shown) {
             touch_deck_draw(&layout.deck, &layout.ui, app->fullscreen == FULLSCREEN_ON, app_nudge(app), app->language);
         } else if (layout.fullscreen_shown) {
-            begin_2d_render(&layout.fullscreen_screen);
+            begin_2d_render(&layout.screen);
             const UiRect fs = layout.fullscreen_layout.control[DECK_FULLSCREEN];
             const int held = app->fullscreen_held || touch_deck_holds(&app->deck, DECK_FULLSCREEN);
             touch_deck_draw_fullscreen_button(fs, held, app->fullscreen == FULLSCREEN_ON, app_nudge(app));

@@ -227,6 +227,11 @@ static void run_contract_tests(void)
     RUN_TEST(test_line_ups_lay_out_for_every_screen);
     RUN_TEST(test_side_select_and_hutunkeitto_lay_out_for_every_screen);
     RUN_TEST(test_help_and_season_doors_lay_out_for_every_screen);
+    RUN_TEST(test_season_setup_lays_out_for_every_screen);
+    RUN_TEST(test_season_load_and_champions_lay_out_for_every_screen);
+    RUN_TEST(test_season_hub_lays_out_for_every_screen);
+    RUN_TEST(test_controls_lays_out_for_every_screen);
+    RUN_TEST(test_clubs_and_keyboard_lay_out_for_every_screen);
     RUN_TEST(test_cards_over_the_field_leave_the_way_on_its_corner);
     RUN_TEST(test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select);
     RUN_TEST(test_side_select_seats_each_device_and_routes_the_match);

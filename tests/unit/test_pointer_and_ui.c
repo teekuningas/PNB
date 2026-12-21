@@ -539,16 +539,35 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
     ASSERT(ui_keyboard_key_is_ok(kb.focus), "focus opens on Done, so an unchanged name is one press away");
     ASSERT_EQ(1, kb.shift, "an empty name starts with a capital");
 
-    // Every key sits on the panel and no two overlap, so the arrows and a finger find each one.
-    const UiRect panel = ui_keyboard_rect();
-    for (int a = 0; a < UI_KEYBOARD_KEY_COUNT; a++) {
-        const UiRect r = ui_keyboard_key_rect(a);
-        ASSERT(r.x >= panel.x && r.y >= panel.y && r.x + r.w <= panel.x + panel.w, "key inside the panel");
-        ASSERT(r.y + r.h <= panel.y + panel.h, "key inside the panel's height");
-        for (int b = a + 1; b < UI_KEYBOARD_KEY_COUNT; b++) {
-            const UiRect q = ui_keyboard_key_rect(b);
-            const int apart = r.x + r.w <= q.x || q.x + q.w <= r.x || r.y + r.h <= q.y || q.y + q.h <= r.y;
-            ASSERT(apart, "keys never overlap");
+    // Every key sits on the panel and no two overlap, on desktop and narrow phones alike.
+    const ScreenSurface surfaces[3] = {
+        {1920, 1080, 1.0f, {0}},
+        {1080, 2424, 2.625f, {0, 40, 0, 0}},
+        {750, 1334, 2.0f, {0}},
+    };
+    const UiPointerPrecision precs[3] = {UI_POINTER_FINE, UI_POINTER_COARSE, UI_POINTER_COARSE};
+    for (int s = 0; s < 3; s++) {
+        const ScreenGeometry g = screen_geometry(surfaces[s]);
+        const ScreenGeometry r = screen_readable(&g, ui_least_unit(precs[s]));
+        const UiFrame f = ui_frame(&r, precs[s]);
+        const UiKeyboardLayout kl = ui_keyboard_layout(&f);
+        const UiRect panel = kl.panel;
+        ASSERT(panel.x >= f.safe.x - 0.01f && panel.y >= f.safe.y - 0.01f, "keyboard inside safe area");
+        ASSERT(
+            panel.x + panel.w <= f.safe.x + f.safe.w + 0.01f && panel.y + panel.h <= f.safe.y + f.safe.h + 0.01f,
+            "keyboard stays inside safe area"
+        );
+        for (int a = 0; a < UI_KEYBOARD_KEY_COUNT; a++) {
+            const UiRect kr = kl.key[a];
+            ASSERT(kr.x >= panel.x - 0.01f && kr.y >= panel.y - 0.01f, "key inside the panel");
+            ASSERT(kr.x + kr.w <= panel.x + panel.w + 0.01f && kr.y + kr.h <= panel.y + panel.h + 0.01f, "key fits");
+            ASSERT(kr.h >= f.metrics.target_floor - 0.01f, "every key keeps the finger's height floor");
+            for (int b = a + 1; b < UI_KEYBOARD_KEY_COUNT; b++) {
+                const UiRect q = kl.key[b];
+                const int apart = kr.x + kr.w <= q.x + 0.01f || q.x + q.w <= kr.x + 0.01f ||
+                                  kr.y + kr.h <= q.y + 0.01f || q.y + q.h <= kr.y + 0.01f;
+                ASSERT(apart, "keys never overlap");
+            }
         }
     }
 
@@ -666,7 +685,7 @@ int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void)
 
     // 6. The back button, at its one place: the corner of where the screen lays out.
     const ScreenGeometry back_screen = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
-    const UiFrame back_ui = ui_design_frame(&back_screen, UI_POINTER_FINE);
+    const UiFrame back_ui = ui_frame(&back_screen, UI_POINTER_FINE);
     ASSERT_EQ(
         1,
         ui_back_clicked(
@@ -806,5 +825,90 @@ int test_ui_scaffold_keeps_still(void)
         before[0] = now[0];
         before[1] = now[1];
     }
+    return TEST_PASSED;
+}
+
+int test_ui_choice_row_and_scroll_focus(void)
+{
+    // Wide: label left, three choices beside it in one row.
+    const UiChoiceRow wide = ui_choice_row(100.0f, 50.0f, 900.0f, 260.0f, 40.0f, 3, 180.0f, 64.0f, 10.0f);
+    ASSERT_EQ(0, wide.stacked, "wide choice row keeps choices beside the label");
+    ASSERT_EQ(3, wide.columns, "all three choices in one row");
+    ASSERT(wide.choice[0].x >= wide.label.x + wide.label.w, "choices clear the label");
+    ASSERT(wide.choice[0].y == wide.choice[2].y, "all three share one baseline");
+
+    // Narrow: label on top, choices fold across rows when too wide for one.
+    const UiChoiceRow stacked = ui_choice_row(0.0f, 0.0f, 440.0f, 220.0f, 36.0f, 3, 170.0f, 64.0f, 10.0f);
+    ASSERT_EQ(1, stacked.stacked, "narrow choice row stacks beneath the label");
+    ASSERT_EQ(2, stacked.columns, "three 170u choices fold to two columns in 440u");
+    ASSERT(stacked.choice[0].y > stacked.label.y + stacked.label.h, "choices stand beneath the label");
+    ASSERT(stacked.choice[2].y > stacked.choice[0].y, "third choice wraps to the second row");
+
+    // Two long choices in a narrow phone stack into one column so neither truncates.
+    const UiChoiceRow long_two = ui_choice_row(0.0f, 0.0f, 440.0f, 220.0f, 36.0f, 2, 260.0f, 64.0f, 10.0f);
+    ASSERT_EQ(1, long_two.stacked, "long pair stacks beneath label");
+    ASSERT_EQ(1, long_two.columns, "and folds to one column");
+    ASSERT(long_two.choice[1].y > long_two.choice[0].y, "second choice beneath first");
+
+    // Scrolling pane focus: arrows reach off-screen pane items and scroll them into view, then leave at the edge.
+    const UiRect vp = {0.0f, 100.0f, 400.0f, 140.0f};
+    const float content_h = 300.0f;
+    UiScrollState scroll = {0};
+    UiFocusItem all[4] = {
+        {{0.0f, 100.0f, 400.0f, 60.0f}, 1}, // pane 0 (in view)
+        {{0.0f, 170.0f, 400.0f, 60.0f}, 1}, // pane 1 (in view)
+        {{0.0f, 240.0f, 400.0f, 60.0f}, 1}, // pane 2 (below view!)
+        {{0.0f, 260.0f, 400.0f, 60.0f}, 1}, // outside dock button
+    };
+    UiFocusItem vis[4] = {
+        ui_scroll_focus_item(vp, all[0].rect, 1, 0),
+        ui_scroll_focus_item(vp, all[1].rect, 1, 1),
+        ui_scroll_focus_item(vp, all[2].rect, 1, 0),
+        all[3],
+    };
+    ASSERT_EQ(0, vis[2].enabled, "off-screen pane item is disabled for pointer / outside focus");
+    int focus = 1;
+    ui_scroll_pane_move_focus(&scroll, vp, content_h, all, vis, 4, 0, 3, &focus, UI_DIR_DOWN);
+    ASSERT_EQ(2, focus, "DOWN from last visible pane item reaches off-screen pane item");
+    ASSERT(scroll.scroll_y >= 60.0f, "and scrolls it into view");
+    // Update rects after scrolling and press DOWN again: leaves pane to dock button (item 3).
+    for (int i = 0; i < 3; i++)
+        all[i].rect.y -= scroll.scroll_y;
+    for (int i = 0; i < 3; i++)
+        vis[i] = ui_scroll_focus_item(vp, all[i].rect, 1, i == focus);
+    ui_scroll_pane_move_focus(&scroll, vp, content_h, all, vis, 4, 0, 3, &focus, UI_DIR_DOWN);
+    ASSERT_EQ(3, focus, "DOWN past the last pane item leaves to the dock");
+    return TEST_PASSED;
+}
+
+int test_ui_table_columns(void)
+{
+    const UiTableColSpec cols[6] = {
+        {40.0f, 0.0f, 0}, // # (stays)
+        {180.0f, 1.0f, 0}, // Club (stays, absorbs surplus)
+        {50.0f, 0.0f, 2}, // W (rank 2, drops with L)
+        {50.0f, 0.0f, 2}, // L (rank 2)
+        {80.0f, 0.0f, 1}, // R (rank 1)
+        {60.0f, 0.0f, 0}, // PTS (stays)
+    };
+    // Wide: all 6 shown, surplus goes to Club.
+    const UiTableColumns wide = ui_table_columns(10.0f, 800.0f, cols, 6, 8.0f);
+    ASSERT_EQ(6, wide.shown_count, "wide table keeps all six columns");
+    ASSERT(wide.w[1] > 400.0f, "weighted column absorbs surplus width");
+    ASSERT_NEAR(810.0f, wide.x[5] + wide.w[5], 0.1f, "last column ends at x + w");
+
+    // Medium (420u): rank 2 pair (W, L) drops together, keeping #, Club, R, PTS (40+180+80+60+24 = 384 <= 420).
+    const UiTableColumns med = ui_table_columns(0.0f, 420.0f, cols, 6, 8.0f);
+    ASSERT_EQ(4, med.shown_count, "medium table drops rank 2 columns together");
+    ASSERT_EQ(0, med.shown[2], "W stepped aside");
+    ASSERT_EQ(0, med.shown[3], "L stepped aside with W");
+    ASSERT_EQ(1, med.shown[4], "R stays");
+
+    // Narrow (320u): rank 1 (R) also drops, leaving only rank 0 (#, Club, PTS = 280+16 = 296 <= 320).
+    const UiTableColumns nar = ui_table_columns(0.0f, 320.0f, cols, 6, 8.0f);
+    ASSERT_EQ(3, nar.shown_count, "narrow table drops rank 1 too");
+    ASSERT_EQ(0, nar.shown[4], "R stepped aside");
+    ASSERT(nar.shown[0] && nar.shown[1] && nar.shown[5], "rank 0 columns always stay");
+    ASSERT_NEAR(320.0f, nar.x[5] + nar.w[5], 0.1f, "kept columns fill width");
     return TEST_PASSED;
 }

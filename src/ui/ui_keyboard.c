@@ -26,57 +26,68 @@ static const char* const UPPER[KEY_BACKSPACE] = {
     "Z", "X", "C", "V", "B", "N", "M", "-", "'",
 };
 
-// The panel sits in the lower half of the screen, and shows the text it types on its own top line, so it may
-// cover the field it edits.
-static const float PANEL_X = 360.0f;
-static const float PANEL_Y = 560.0f;
-static const float PANEL_W = 1200.0f;
-static const float PANEL_H = 500.0f;
-static const float KEY_W = 96.0f;
-static const float KEY_H = 82.0f;
-static const float KEY_GAP = 10.0f;
-static const float KEYS_X = 382.0f; // PANEL_X + (PANEL_W - (11 * KEY_W + 10 * KEY_GAP)) / 2
-static const float KEYS_Y = 668.0f;
-
-UiRect ui_keyboard_rect(void)
+// The panel sits toward the bottom of the safe area, and shows the text it types on its own top line,
+// so it may cover the field it edits. Eleven letters across a narrow phone share the width cleanly
+// while keeping every key at least the finger's height.
+UiKeyboardLayout ui_keyboard_layout(const UiFrame* ui)
 {
-    return (UiRect){PANEL_X, PANEL_Y, PANEL_W, PANEL_H};
-}
+    UiKeyboardLayout out = {0};
+    const UiRect safe = ui->safe;
+    const float control_h = ui_control_height(&ui->metrics);
+    const int tight_h = safe.h < 460.0f;
+    const float outer_pad = (safe.w < 700.0f || tight_h) ? 4.0f : 16.0f;
+    float panel_w = safe.w - 2.0f * outer_pad;
+    if (panel_w > 1200.0f) panel_w = 1200.0f;
+    const float inner_pad = (panel_w < 700.0f || tight_h) ? 6.0f : 22.0f;
+    const float gap = (panel_w < 700.0f) ? 3.0f : (tight_h ? 4.0f : 10.0f);
+    const float text_gap = tight_h ? 6.0f : (safe.h < 520.0f ? 8.0f : 16.0f);
 
-UiRect ui_keyboard_text_rect(void)
-{
-    return (UiRect){KEYS_X, PANEL_Y + 22.0f, 11.0f * KEY_W + 10.0f * KEY_GAP, 70.0f};
-}
+    const float text_h =
+        (safe.h < 430.0f) ? 48.0f : ((control_h > 64.0f) ? control_h : (safe.h < 520.0f ? 56.0f : 70.0f));
+    float key_h = (safe.h < 560.0f) ? control_h : 82.0f;
+    if (key_h < control_h) key_h = control_h;
 
-UiRect ui_keyboard_key_rect(int key)
-{
-    const float step = KEY_W + KEY_GAP;
-    if (key >= 0 && key < 2 * KEY_ROW_LETTERS) {
-        const int row = key / KEY_ROW_LETTERS;
-        const int col = key % KEY_ROW_LETTERS;
-        return (UiRect){KEYS_X + (float)col * step, KEYS_Y + (float)row * (KEY_H + KEY_GAP), KEY_W, KEY_H};
+    const float max_panel_h = safe.h - 2.0f * outer_pad;
+    const float fixed_h = 2.0f * inner_pad + text_h + text_gap + 3.0f * gap;
+    if (fixed_h + 4.0f * key_h > max_panel_h) {
+        const float fit_h = (max_panel_h - fixed_h) * 0.25f;
+        key_h = (fit_h > control_h) ? fit_h : control_h;
     }
-    const float row2_y = KEYS_Y + 2.0f * (KEY_H + KEY_GAP);
-    const float row3_y = KEYS_Y + 3.0f * (KEY_H + KEY_GAP);
-    if (key >= 2 * KEY_ROW_LETTERS && key < KEY_BACKSPACE) {
-        return (UiRect){KEYS_X + (float)(key - 2 * KEY_ROW_LETTERS) * step, row2_y, KEY_W, KEY_H};
+    const float panel_h = fixed_h + 4.0f * key_h;
+    const float panel_x = safe.x + 0.5f * (safe.w - panel_w);
+    float panel_y = safe.y + safe.h - outer_pad - panel_h;
+    if (panel_y < safe.y + outer_pad) panel_y = safe.y + outer_pad;
+
+    out.panel = (UiRect){panel_x, panel_y, panel_w, panel_h};
+    const float grid_x = panel_x + inner_pad;
+    const float grid_w = panel_w - 2.0f * inner_pad;
+    out.text = (UiRect){grid_x, panel_y + inner_pad, grid_w, text_h};
+    if (ui->corner.w > 0.0f && out.text.y < ui->corner.y + ui->corner.h && out.text.y + out.text.h > ui->corner.y &&
+        out.text.x + out.text.w > ui->corner.x - 8.0f && ui->corner.x - 8.0f > out.text.x + 120.0f) {
+        out.text.w = ui->corner.x - 8.0f - out.text.x;
     }
-    switch (key) {
-    case KEY_BACKSPACE:
-        return (UiRect){KEYS_X + 9.0f * step, row2_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
-    case KEY_SHIFT:
-        return (UiRect){KEYS_X, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
-    case KEY_SPACE:
-        return (UiRect){KEYS_X + 2.0f * step, row3_y, 4.0f * KEY_W + 3.0f * KEY_GAP, KEY_H};
-    case KEY_PERIOD:
-        return (UiRect){KEYS_X + 6.0f * step, row3_y, KEY_W, KEY_H};
-    case KEY_CANCEL:
-        return (UiRect){KEYS_X + 7.0f * step, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
-    case KEY_OK:
-        return (UiRect){KEYS_X + 9.0f * step, row3_y, 2.0f * KEY_W + KEY_GAP, KEY_H};
-    default:
-        return (UiRect){0.0f, 0.0f, 0.0f, 0.0f};
+
+    const float key_w = (grid_w - 10.0f * gap) / (float)KEY_ROW_LETTERS;
+    const float step = key_w + gap;
+    const float keys_y = out.text.y + out.text.h + text_gap;
+    const float row2_y = keys_y + 2.0f * (key_h + gap);
+    const float row3_y = keys_y + 3.0f * (key_h + gap);
+
+    for (int k = 0; k < 2 * KEY_ROW_LETTERS; k++) {
+        const int row = k / KEY_ROW_LETTERS;
+        const int col = k % KEY_ROW_LETTERS;
+        out.key[k] = (UiRect){grid_x + (float)col * step, keys_y + (float)row * (key_h + gap), key_w, key_h};
     }
+    for (int k = 2 * KEY_ROW_LETTERS; k < KEY_BACKSPACE; k++) {
+        out.key[k] = (UiRect){grid_x + (float)(k - 2 * KEY_ROW_LETTERS) * step, row2_y, key_w, key_h};
+    }
+    out.key[KEY_BACKSPACE] = (UiRect){grid_x + 9.0f * step, row2_y, 2.0f * key_w + gap, key_h};
+    out.key[KEY_SHIFT] = (UiRect){grid_x, row3_y, 2.0f * key_w + gap, key_h};
+    out.key[KEY_SPACE] = (UiRect){grid_x + 2.0f * step, row3_y, 4.0f * key_w + 3.0f * gap, key_h};
+    out.key[KEY_PERIOD] = (UiRect){grid_x + 6.0f * step, row3_y, key_w, key_h};
+    out.key[KEY_CANCEL] = (UiRect){grid_x + 7.0f * step, row3_y, 2.0f * key_w + gap, key_h};
+    out.key[KEY_OK] = (UiRect){grid_x + 9.0f * step, row3_y, 2.0f * key_w + gap, key_h};
+    return out;
 }
 
 const char* ui_keyboard_key_label(const UiKeyboard* kb, int key, Language lang)
@@ -107,10 +118,11 @@ int ui_keyboard_key_is_ok(int key)
     return key == KEY_OK;
 }
 
-void ui_keyboard_focus_items(UiFocusItem items[UI_KEYBOARD_KEY_COUNT])
+void ui_keyboard_focus_items(const UiFrame* ui, UiFocusItem items[UI_KEYBOARD_KEY_COUNT])
 {
+    const UiKeyboardLayout layout = ui_keyboard_layout(ui);
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
-        items[k] = (UiFocusItem){ui_keyboard_key_rect(k), 1};
+        items[k] = (UiFocusItem){layout.key[k], 1};
     }
 }
 

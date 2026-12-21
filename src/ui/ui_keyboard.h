@@ -18,19 +18,23 @@ typedef struct {
     int shift; // the next letter is a capital
 } UiKeyboard;
 
+typedef struct {
+    UiRect panel;
+    UiRect text;
+    UiRect key[UI_KEYBOARD_KEY_COUNT];
+} UiKeyboardLayout;
+
 // Focus Done on opening the dialog or typing directly.
 void ui_keyboard_reset(UiKeyboard* kb, const char* text);
 
-// The panel, the line that shows the text being typed, and one key's rect.
-UiRect ui_keyboard_rect(void);
-UiRect ui_keyboard_text_rect(void);
-UiRect ui_keyboard_key_rect(int key);
+// The panel, the line that shows the text being typed, and every key's rect sized to `ui->safe`.
+UiKeyboardLayout ui_keyboard_layout(const UiFrame* ui);
 
 // What a key shows: its letter in the case it would type now, or a special key's mark.
 const char* ui_keyboard_key_label(const UiKeyboard* kb, int key, Language lang);
 int ui_keyboard_key_is_ok(int key);
 
-void ui_keyboard_focus_items(UiFocusItem items[UI_KEYBOARD_KEY_COUNT]);
+void ui_keyboard_focus_items(const UiFrame* ui, UiFocusItem items[UI_KEYBOARD_KEY_COUNT]);
 
 // One key pressed: writes into `out` what a physical keyboard would have sent (a character, Backspace, or
 // Enter for OK). Shift is a one-shot capital; ui_keyboard_follow_text sets it again where a word starts, so

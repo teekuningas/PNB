@@ -55,8 +55,7 @@ void ui_audit_control(UiRect r, const char* label)
     }
 }
 
-// Text too wide for `max_w` shrinks to fit, down to its floor, or 16 units for text with no role yet, and is then cut
-// short with dots.
+// Text too wide for `max_w` shrinks to fit, down to its floor (or 16 units fallback), and is then cut short with dots.
 void ui_draw_words_fitted(
     const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
 )
@@ -69,18 +68,6 @@ void ui_draw_words_fitted(
     const float w = get_text_width_2d(text, len, fitted);
     const float x = cx - 0.5f * (w < max_w ? w : max_w);
     print_text_2d_ellipsized_rgba(text, len, x, cy - fitted.units * 0.5f, max_w, fitted, r, g, b, a);
-}
-
-static void draw_left_fit_rgba(
-    const char* text, float x, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
-)
-{
-    if (!text || text[0] == '\0') return;
-    unsigned int len = (unsigned int)strlen(text);
-    const UiTextSize fitted = ui_text_fitted(
-        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
-    );
-    print_text_2d_rgba(text, len, x, cy - fitted.units * 0.5f, fitted, r, g, b, a);
 }
 
 void ui_draw_panel(UiRect r)
@@ -216,9 +203,8 @@ void ui_draw_button(
         }
     }
 
-    ui_draw_words_fitted(
-        label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - UI_BUTTON_TEXT_INSET, font_size, tr, tg, tb, ta
-    );
+    const float inset = (r.w >= 110.0f) ? UI_BUTTON_TEXT_INSET : (r.w > 24.0f ? 10.0f : 4.0f);
+    ui_draw_words_fitted(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - inset, font_size, tr, tg, tb, ta);
     // Focus wears one mark on every control, whatever its style, so the arrows' position is never a guess.
     if (focused && enabled) ui_draw_focus_ring(r);
 }
@@ -291,6 +277,98 @@ void ui_draw_words_left(const char* text, float x, float cy, float max_w, UiText
     }
 }
 
+void ui_draw_words_right(const char* text, float right_x, float cy, float max_w, UiTextSize size, int light)
+{
+    if (!text || text[0] == '\0' || max_w <= 0.0f) return;
+    const unsigned int len = (unsigned int)strlen(text);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
+    );
+    float w = font_atlas_measure_width(get_font_atlas(), text, len, fitted.units);
+    if (w > max_w) w = max_w;
+    const float y = cy - 0.5f * fitted.units;
+    if (light) {
+        print_text_2d_ellipsized_rgba(text, len, right_x - w, y, max_w, fitted, 0.95f, 0.99f, 0.86f, 1.0f);
+    } else {
+        print_text_2d_ellipsized_rgba(text, len, right_x - w, y, max_w, fitted, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
+}
+
+void ui_draw_club_pairing(
+    UiRect r, const TeamData* club_a, const TeamData* club_b, const char* middle, const UiMetrics* metrics,
+    int highlight
+)
+{
+    if (r.w <= 8.0f || r.h <= 8.0f) return;
+    render_draw_rect_2d(
+        r.x, r.y, r.w, r.h, highlight ? 0.99f : 0.93f, highlight ? 0.97f : 0.97f, highlight ? 0.78f : 0.85f, 0.92f
+    );
+    draw_rect_border(r, highlight ? 2.5f : 1.5f, 0.08f, 0.12f, 0.05f, highlight ? 0.78f : 0.42f);
+
+    const UiTextSize name_sz = ui_text(metrics, UI_TEXT_LABEL);
+    const UiTextSize mid_sz = ui_text(metrics, UI_TEXT_LABEL);
+    const UiRect inner = ui_inset(r, 12.0f);
+    const char* name_a = club_a ? club_a->name : "";
+    const char* name_b = club_b ? club_b->name : "";
+    const char* mid = middle ? middle : "";
+    const float mid_need =
+        mid[0] != '\0'
+            ? (font_atlas_measure_width(get_font_atlas(), mid, (unsigned int)strlen(mid), mid_sz.units) + 20.0f)
+            : 0.0f;
+
+    const float swatch_w = 24.0f;
+    const float swatch_gap = 10.0f;
+    // Stay on one line when both clubs keep comfortable room on either side of the middle scoreline.
+    const int one_line = (inner.w - mid_need >= 2.0f * (swatch_w + swatch_gap + 150.0f));
+
+    if (one_line) {
+        const float cy = inner.y + 0.5f * inner.h;
+        const float swatch_h = inner.h < 38.0f ? inner.h : 38.0f;
+        const float mid_w = mid_need > 60.0f ? mid_need : 60.0f;
+        const float side_w = 0.5f * (inner.w - mid_w) - 8.0f;
+        const float text_w = side_w - swatch_w - swatch_gap;
+
+        if (club_a) {
+            ui_draw_kit_swatch((UiRect){inner.x, cy - 0.5f * swatch_h, swatch_w, swatch_h}, &club_a->kit);
+            ui_draw_words_left(name_a, inner.x + swatch_w + swatch_gap, cy, text_w, name_sz, 0);
+        }
+        if (mid[0] != '\0') {
+            ui_draw_words_fitted(mid, inner.x + 0.5f * inner.w, cy, mid_w, mid_sz, 0.06f, 0.10f, 0.04f, 1.0f);
+        }
+        if (club_b) {
+            const float sb_x = inner.x + inner.w - swatch_w;
+            ui_draw_kit_swatch((UiRect){sb_x, cy - 0.5f * swatch_h, swatch_w, swatch_h}, &club_b->kit);
+            ui_draw_words_right(name_b, sb_x - swatch_gap, cy, text_w, name_sz, 0);
+        }
+        return;
+    }
+
+    // Two lines: clubs across the top, scoreline centred underneath.
+    const float top_cy = inner.y + 0.5f * name_sz.units + 2.0f;
+    const float bot_cy = inner.y + inner.h - 0.5f * mid_sz.units - 2.0f;
+    const float swatch_h = name_sz.units < 30.0f ? name_sz.units : 30.0f;
+    const float dash_w = 24.0f;
+    const float side_w = 0.5f * (inner.w - dash_w) - 4.0f;
+    const float text_w = side_w - swatch_w - swatch_gap;
+
+    if (club_a) {
+        ui_draw_kit_swatch((UiRect){inner.x, top_cy - 0.5f * swatch_h, swatch_w, swatch_h}, &club_a->kit);
+        ui_draw_words_left(name_a, inner.x + swatch_w + swatch_gap, top_cy, text_w, name_sz, 0);
+    }
+    ui_draw_words_fitted("-", inner.x + 0.5f * inner.w, top_cy, dash_w, name_sz, 0.08f, 0.12f, 0.05f, 0.65f);
+    if (club_b) {
+        const float sb_x = inner.x + inner.w - swatch_w;
+        ui_draw_kit_swatch((UiRect){sb_x, top_cy - 0.5f * swatch_h, swatch_w, swatch_h}, &club_b->kit);
+        ui_draw_words_right(name_b, sb_x - swatch_gap, top_cy, text_w, name_sz, 0);
+    }
+    if (mid[0] != '\0') {
+        ui_draw_words_fitted(
+            mid, inner.x + 0.5f * inner.w, bot_cy, inner.w, ui_text(metrics, UI_TEXT_CAPTION), 0.06f, 0.10f, 0.04f,
+            0.90f
+        );
+    }
+}
+
 void ui_draw_rating(UiRect cell, float value, int decimals, int is_power, UiTextSize size, int light)
 {
     const float bar_h = 14.0f;
@@ -359,6 +437,21 @@ void ui_draw_heading(UiRect r, const char* title, const char* subtitle, const Ui
     if (subtitle) ui_draw_words_left(subtitle, r.x, top + h - 0.5f * subtitle_size.units, r.w, subtitle_size, 0);
 }
 
+void ui_draw_choice_label(UiRect r, const char* label, const char* note, const UiMetrics* metrics)
+{
+    const UiTextSize label_size = ui_text(metrics, UI_TEXT_LABEL);
+    if (!note || note[0] == '\0') {
+        ui_draw_words_left(label, r.x, r.y + 0.5f * r.h, r.w, label_size, 0);
+        return;
+    }
+    const UiTextSize note_size = ui_text(metrics, UI_TEXT_CAPTION);
+    const float between = 4.0f;
+    const float h = label_size.units + between + note_size.units;
+    const float top = r.y + 0.5f * (r.h - h);
+    ui_draw_words_left(label, r.x, top + 0.5f * label_size.units, r.w, label_size, 0);
+    ui_draw_words_left(note, r.x, top + h - 0.5f * note_size.units, r.w, note_size, 0);
+}
+
 #define HINT_LINE_STEP 1.12f
 
 void ui_draw_hint(UiRect r, const char* text, const UiMetrics* metrics)
@@ -403,30 +496,30 @@ void ui_draw_scrollbar(
 }
 
 void ui_draw_keyboard(
-    const UiKeyboard* kb, const char* text, const PointerState* ptr, const ScreenGeometry* screen, Language lang
+    const UiKeyboard* kb, const char* text, const PointerState* ptr, const UiFrame* ui, const ScreenGeometry* screen,
+    Language lang
 )
 {
-    if (kb == NULL) return;
+    if (kb == NULL || ui == NULL) return;
     ui_draw_veil(screen, 0.35f);
+    const UiKeyboardLayout layout = ui_keyboard_layout(ui);
     // Opaque meadow under the card: the keys must read cleanly over whatever screen they cover.
-    const UiRect panel = ui_keyboard_rect();
+    const UiRect panel = layout.panel;
     render_draw_rect_2d(panel.x, panel.y, panel.w, panel.h, 0.72f, 0.93f, 0.32f, 1.0f);
     ui_draw_panel(panel);
 
-    const UiRect line = ui_keyboard_text_rect();
+    const UiRect line = layout.text;
     render_draw_rect_2d(line.x, line.y, line.w, line.h, 0.99f, 1.0f, 0.92f, 0.96f);
     draw_rect_border(line, 3.0f, 0.12f, 0.34f, 0.06f, 0.95f);
     char shown[ROSTER_NAME_UTF8_BYTES + 1];
     snprintf(shown, sizeof(shown), "%s_", text ? text : "");
     const float cy = line.y + line.h * 0.5f;
-    draw_left_fit_rgba(shown, line.x + 18.0f, cy, line.w - 36.0f, ui_text_unchecked(42.0f), 0.0f, 0.0f, 0.0f, 1.0f);
+    ui_draw_words_left(shown, line.x + 14.0f, cy, line.w - 28.0f, ui_text(&ui->metrics, UI_TEXT_BODY), 0);
 
+    const UiTextSize key_text = ui_text(&ui->metrics, UI_TEXT_LABEL);
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
         const UiButtonStyle style = ui_keyboard_key_is_ok(k) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
-        ui_draw_button(
-            ui_keyboard_key_rect(k), ui_keyboard_key_label(kb, k, lang), ui_text_unchecked(34.0f), style,
-            kb->focus == k, 1, ptr
-        );
+        ui_draw_button(layout.key[k], ui_keyboard_key_label(kb, k, lang), key_text, style, kb->focus == k, 1, ptr);
     }
 }
 

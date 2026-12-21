@@ -1,18 +1,26 @@
 #include "all_contracts.h"
 #include "batting_order_menu.h"
+#include "clubs_menu.h"
 #include "contest_line_up_menu.h"
+#include "controls_menu.h"
+#include "fill_player_data.h"
 #include "font.h"
 #include "help_menu.h"
 #include "hutunkeitto_menu.h"
 #include "matchup_menu.h"
 #include "menu_inputs.h"
 #include "scenario_builder.h"
+#include "season_champions_menu.h"
 #include "season_entry_menu.h"
+#include "season_hub_menu.h"
 #include "season_pick_menu.h"
+#include "season_setup_menu.h"
+#include "season_slots_menu.h"
 #include "side_select_menu.h"
 #include "test_frames.h"
 #include "test_helpers.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 // The menu screens that answer to their frame, on every window and every hand-held screen at once: each control is big
@@ -87,24 +95,31 @@ typedef struct {
 typedef int (*Arrow)(void* state, const Shown* shown, int key);
 static int arrows_reach(const void* start, size_t size, int start_focus, const Shown* shown, Arrow arrow)
 {
-    enum { MOST = 32, STATE_BYTES = 2048 };
+    enum { MOST = 128 };
     static const int KEYS[4] = {KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT};
-    static _Alignas(16) unsigned char queue[MOST][STATE_BYTES];
-    static _Alignas(16) unsigned char state[STATE_BYTES];
+    unsigned char* queue = malloc(size * MOST);
+    unsigned char* state = malloc(size);
+    if (!queue || !state || start_focus < 0 || start_focus >= MOST) {
+        free(queue);
+        free(state);
+        return -1;
+    }
     int seen[MOST] = {0};
-    if (size > STATE_BYTES) return -1;
-    memcpy(queue[0], start, size);
+    memcpy(queue, start, size);
     seen[start_focus] = 1;
     int tail = 1;
     for (int head = 0; head < tail; head++) {
         for (int k = 0; k < 4; k++) {
-            memcpy(state, queue[head], size);
+            memcpy(state, queue + (size_t)head * size, size);
             const int focus = arrow(state, shown, KEYS[k]);
             if (focus < 0 || focus >= MOST || seen[focus]) continue;
             seen[focus] = 1;
-            memcpy(queue[tail++], state, size);
+            memcpy(queue + (size_t)tail * size, state, size);
+            tail++;
         }
     }
+    free(state);
+    free(queue);
     return tail;
 }
 
@@ -370,6 +385,461 @@ int test_help_and_season_doors_lay_out_for_every_screen(void)
             }
         }
     }
+    clean_font();
+    return TEST_PASSED;
+}
+
+static int season_setup_arrow(void* s, const Shown* shown, int key)
+{
+    const KeyStates ks = release_key(0, key);
+    update_season_setup(s, 12, &ks, NULL, &shown->ui, shown->lang);
+    return ((SeasonSetupState*)s)->focus;
+}
+
+int test_season_setup_lays_out_for_every_screen(void)
+{
+    init_font();
+    char msg[160];
+    int saw_wide = 0;
+    int saw_narrow = 0;
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        for (int l = 0; l < LANG_COUNT; l++) {
+            const Shown shown = {frame_of(&WINDOWS[w]), (Language)l};
+            for (int po = 0; po < 2; po++) {
+                SeasonSetupState st;
+                enter_season_setup(&st, 12);
+                if (po) {
+                    st.preset = SEASON_PRESET_PLAYOFFS;
+                    st.config = season_config_for_preset(SEASON_PRESET_PLAYOFFS, 12);
+                }
+                const SeasonSetupLayout at = season_setup_layout(&st, 12, &shown.ui, shown.lang);
+                saw_wide += at.wide;
+                saw_narrow += !at.wide;
+
+                // All top-level non-scrolled controls + visible rule pills inside viewport must be clean.
+                UiFocusItem items[32];
+                int n = 0;
+                for (int t = 0; t < SEASON_PRESET_COUNT; t++)
+                    items[n++] = (UiFocusItem){ui_tab_strip_item_rect(&at.presets, t), 1};
+                items[n++] = (UiFocusItem){at.at.way_on, 1};
+                if (at.wide) {
+                    items[n++] = (UiFocusItem){at.club_list.viewport, 1};
+                } else {
+                    items[n++] = ui_scroll_focus_item(at.rules_viewport, at.club_row.choice[0], 1, 0);
+                }
+                const UiChoiceRow* rows[5] = {&at.format, &at.rounds, &at.playoff_clubs, &at.series, &at.innings};
+                for (int r = 0; r < 5; r++) {
+                    for (int c = 0; c < rows[r]->count; c++)
+                        items[n++] = ui_scroll_focus_item(at.rules_viewport, rows[r]->choice[c], 1, 0);
+                }
+                const char* fault = controls_fault(&shown.ui, items, n);
+                snprintf(msg, sizeof(msg), "season setup on %s: %s", WINDOWS[w].name, fault ? fault : "");
+                ASSERT(fault == NULL, msg);
+
+                // Every choice pill (even scrolled ones) must be at least target_floor tall and wide.
+                for (int r = 0; r < 5; r++) {
+                    for (int c = 0; c < rows[r]->count; c++) {
+                        const UiRect rc = rows[r]->choice[c];
+                        const float side = rc.w < rc.h ? rc.w : rc.h;
+                        snprintf(msg, sizeof(msg), "season setup pill size on %s", WINDOWS[w].name);
+                        ASSERT(side >= shown.ui.metrics.target_floor - 0.01f, msg);
+                    }
+                }
+
+                // Arrows reach every control in the active format (17 in full season, 14 in playoffs-only).
+                const int expected = po ? 14 : 17;
+                snprintf(msg, sizeof(msg), "season setup on %s: arrows reach every control", WINDOWS[w].name);
+                ASSERT_EQ(expected, arrows_reach(&st, sizeof(st), st.focus, &shown, season_setup_arrow), msg);
+
+                // Narrow club picker subview holds a valid full-size club list.
+                if (!at.wide && po == 0) {
+                    st.picking_club = 1;
+                    const SeasonSetupLayout pick = season_setup_layout(&st, 12, &shown.ui, shown.lang);
+                    const UiFocusItem list_only[1] = {{pick.club_list.viewport, 1}};
+                    fault = controls_fault(&shown.ui, list_only, 1);
+                    snprintf(msg, sizeof(msg), "season setup picker on %s: %s", WINDOWS[w].name, fault ? fault : "");
+                    ASSERT(fault == NULL, msg);
+                }
+            }
+        }
+    }
+    ASSERT(saw_wide > 0 && saw_narrow > 0, "season setup tests both wide and narrow layouts");
+    clean_font();
+    return TEST_PASSED;
+}
+
+static int season_slots_arrow(void* s, const Shown* shown, int key)
+{
+    const KeyStates ks = release_key(0, key);
+    Season* season = NULL;
+    update_season_slots(s, &season, &ks, NULL, &shown->ui, shown->lang);
+    return ((SeasonSlotsState*)s)->focus;
+}
+
+int test_season_load_and_champions_lay_out_for_every_screen(void)
+{
+    init_font();
+    char msg[160];
+    int slots_wide = 0, slots_narrow = 0;
+    int champs_wide = 0, champs_narrow = 0;
+    SeasonSlotsState* slots = calloc(1, sizeof(*slots));
+    ASSERT_NOT_NULL(slots, "allocate SeasonSlotsState");
+
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        for (int l = 0; l < LANG_COUNT; l++) {
+            const Shown shown = {frame_of(&WINDOWS[w]), (Language)l};
+
+            // Populated Load list: 5 readable saves + 1 unreadable save at the end (11 enabled controls).
+            memset(slots, 0, sizeof(*slots));
+            slots->count = 6;
+            slots->confirm_delete = -1;
+            slots->write_status = WRITE_COMPLETE;
+            for (int i = 0; i < 6; i++) {
+                slots->info[i].status = (i < 5) ? SEASON_LOAD_OK : SEASON_LOAD_INVALID;
+                snprintf(slots->info[i].user_club_name, sizeof(slots->info[i].user_club_name), "Club %d", i + 1);
+            }
+            const SeasonSlotsLayout sl = season_slots_layout(slots->count, &shown.ui, shown.lang);
+            slots_wide += sl.wide_card;
+            slots_narrow += !sl.wide_card;
+
+            UiFocusItem items[12];
+            for (int i = 0; i < 6; i++) {
+                const UiRect lr = season_slots_load_rect(&sl, 0.0f, i);
+                const UiRect dr = season_slots_delete_rect(&sl, 0.0f, i);
+                items[i * 2] = ui_scroll_focus_item(sl.viewport, lr, i < 5, 0);
+                items[i * 2 + 1] = ui_scroll_focus_item(sl.viewport, dr, 1, 0);
+                snprintf(msg, sizeof(msg), "season load card size on %s", WINDOWS[w].name);
+                ASSERT((lr.w < lr.h ? lr.w : lr.h) >= shown.ui.metrics.target_floor - 0.01f, msg);
+                ASSERT((dr.w < dr.h ? dr.w : dr.h) >= shown.ui.metrics.target_floor - 0.01f, msg);
+                ASSERT(!overlap(lr, dr), "load card and delete button never overlap");
+            }
+            const char* fault = controls_fault(&shown.ui, items, 12);
+            snprintf(msg, sizeof(msg), "season load on %s: %s", WINDOWS[w].name, fault ? fault : "");
+            ASSERT(fault == NULL, msg);
+            snprintf(msg, sizeof(msg), "season load on %s: arrows reach every enabled control", WINDOWS[w].name);
+            ASSERT_EQ(11, arrows_reach(slots, sizeof(*slots), slots->focus, &shown, season_slots_arrow), msg);
+
+            // Champions cards: 8 rows stay inside the safe area and scroll cleanly.
+            const SeasonChampionsLayout cl = season_champions_layout(8, &shown.ui);
+            champs_wide += cl.wide_card;
+            champs_narrow += !cl.wide_card;
+            const UiRect first_row = season_champions_row_rect(&cl, 0.0f, 0);
+            snprintf(msg, sizeof(msg), "season champions on %s: first card inside viewport", WINDOWS[w].name);
+            ASSERT(
+                first_row.x >= shown.ui.safe.x &&
+                    first_row.x + first_row.w <= shown.ui.safe.x + shown.ui.safe.w + 0.01f,
+                msg
+            );
+            ASSERT(first_row.y >= shown.ui.safe.y && !overlap(first_row, ui_back_button_rect(&shown.ui)), msg);
+            ASSERT(!overlap(first_row, shown.ui.corner), msg);
+        }
+    }
+    free(slots);
+    ASSERT(slots_wide > 0 && slots_narrow > 0, "season load tests both wide and narrow cards");
+    ASSERT(champs_wide > 0 && champs_narrow > 0, "season champions tests both wide and narrow cards");
+    clean_font();
+    return TEST_PASSED;
+}
+
+static const Season* hub_test_season;
+static int season_hub_arrow(void* s, const Shown* shown, int key)
+{
+    SeasonHubState* hub = s;
+    const KeyStates ks = release_key(0, key);
+    const SeasonHubTab tab = hub->tab;
+    const int focus = hub->focus;
+    float scroll;
+    do {
+        scroll = hub->scroll.scroll_y;
+        update_season_hub(hub, hub_test_season, &ks, NULL, &shown->ui, shown->lang);
+    } while (hub->tab == tab && hub->focus == focus && hub->scroll.scroll_y != scroll);
+    return hub->focus;
+}
+
+int test_season_hub_lays_out_for_every_screen(void)
+{
+    init_font();
+    TeamCatalog cat = {0};
+    ASSERT_EQ(0, fill_player_data(&cat, "data/teams.xml"), "load shipped 12-club catalog");
+    char msg[160];
+    unsigned int seed = 42u;
+    const SeasonConfig full_cfg = {
+        .regular_format = SEASON_REGULAR_SHORTENED, .playoff_teams = 8, .wins_to_advance = 2, .innings_per_period = 2
+    };
+    Season* full = season_create(&full_cfg, cat.teams, cat.count, NULL, 0, 0, &seed);
+    ASSERT_NOT_NULL(full, "create 12-club full season");
+
+    int banner_wide = 0, banner_narrow = 0;
+    int bracket_wide = 0, bracket_narrow = 0;
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        for (int l = 0; l < LANG_COUNT; l++) {
+            const Shown shown = {frame_of(&WINDOWS[w]), (Language)l};
+            for (int t = 0; t < SEASON_HUB_TAB_COUNT; t++) {
+                SeasonHubState hub;
+                enter_season_hub(&hub, full);
+                hub.tab = (SeasonHubTab)t;
+                const SeasonHubLayout at = season_hub_layout(&hub, full, &shown.ui, shown.lang);
+                banner_wide += at.banner_wide;
+                banner_narrow += !at.banner_wide;
+                if (t == SEASON_HUB_TAB_PLAYOFFS) {
+                    bracket_wide += at.bracket_wide;
+                    bracket_narrow += !at.bracket_wide;
+                }
+
+                UiFocusItem items[16];
+                int n = 0;
+                for (int i = 0; i < at.tabs.count; i++)
+                    items[n++] = (UiFocusItem){ui_tab_strip_item_rect(&at.tabs, i), 1};
+                items[n++] = (UiFocusItem){at.save, 1};
+                items[n++] = (UiFocusItem){at.at.way_on, 1};
+                if (t == SEASON_HUB_TAB_SCHEDULE) {
+                    items[n++] = (UiFocusItem){at.sched_prev, 1};
+                    items[n++] = (UiFocusItem){at.sched_next, 1};
+                } else if (t == SEASON_HUB_TAB_STATS) {
+                    items[n++] = (UiFocusItem){at.stats_batters, 1};
+                    items[n++] = (UiFocusItem){at.stats_runners, 1};
+                }
+                const char* fault = controls_fault(&shown.ui, items, n);
+                snprintf(msg, sizeof(msg), "season hub tab %d on %s: %s", t, WINDOWS[w].name, fault ? fault : "");
+                ASSERT(fault == NULL, msg);
+                ASSERT(!overlap(at.banner, at.panel), "banner and tab panel never overlap");
+
+                // Every active tab's controls are reachable with arrows without switching tabs.
+                hub_test_season = full;
+                const int has_scroll = ui_scroll_max_offset(at.content_h, at.viewport.h) > 0.0f;
+                const int extras = (t == SEASON_HUB_TAB_SCHEDULE || t == SEASON_HUB_TAB_STATS) ? 2 : 0;
+                const int expected = 3 + has_scroll + extras; // tabs, save, main + optional body + tab buttons
+                const int reached = arrows_reach(&hub, sizeof(hub), hub.focus, &shown, season_hub_arrow);
+                snprintf(msg, sizeof(msg), "season hub tab %d on %s: arrows reach every control", t, WINDOWS[w].name);
+                ASSERT(reached >= expected, msg);
+            }
+        }
+    }
+    ASSERT(banner_wide > 0 && banner_narrow > 0, "hub tests both wide and narrow banners");
+    ASSERT(bracket_wide > 0 && bracket_narrow > 0, "hub tests both wide and stacked playoff brackets");
+    season_destroy(full);
+    clean_player_data(&cat);
+    clean_font();
+    return TEST_PASSED;
+}
+
+static int controls_menu_arrow(void* s, const Shown* shown, int key)
+{
+    const KeyStates ks = release_key(0, key);
+    KeyBindings bindings;
+    key_config_set_defaults(&bindings);
+    RawInputState raw;
+    raw_input_clear(&raw);
+    update_controls_menu(s, &bindings, &ks, NULL, &shown->ui, shown->lang, &raw);
+    return ((ControlsMenuState*)s)->focus;
+}
+
+int test_controls_lays_out_for_every_screen(void)
+{
+    init_font();
+    char msg[160];
+    int saw_wide = 0, saw_narrow = 0;
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        for (int l = 0; l < LANG_COUNT; l++) {
+            const Shown shown = {frame_of(&WINDOWS[w]), (Language)l};
+            for (int t = 0; t < CONTROLS_TAB_COUNT; t++) {
+                ControlsMenuState st;
+                init_controls_menu(&st);
+                st.tab = (ControlsTab)t;
+                st.focus = (t == CONTROLS_TAB_KEYBOARD) ? 1 : 0;
+                const ControlsLayout at = controls_layout(&st, &shown.ui, shown.lang);
+                saw_wide += at.wide;
+                saw_narrow += !at.wide;
+
+                UiFocusItem items[32];
+                int n = 0;
+                for (int i = 0; i < CONTROLS_TAB_COUNT; i++)
+                    items[n++] = (UiFocusItem){ui_tab_strip_item_rect(&at.tabs, i), 1};
+                if (t == CONTROLS_TAB_KEYBOARD) {
+                    for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
+                        items[n++] = ui_scroll_focus_item(at.viewport, at.row[s], 1, 0);
+                        snprintf(msg, sizeof(msg), "controls binding row size on %s", WINDOWS[w].name);
+                        ASSERT(at.row[s].h >= shown.ui.metrics.target_floor - 0.01f, msg);
+                    }
+                    items[n++] = (UiFocusItem){at.reset, 1};
+                } else if (t == CONTROLS_TAB_DIAGNOSTICS) {
+                    items[n++] = (UiFocusItem){at.diag_export, 1};
+                }
+                const char* fault = controls_fault(&shown.ui, items, n);
+                snprintf(msg, sizeof(msg), "controls tab %d on %s: %s", t, WINDOWS[w].name, fault ? fault : "");
+                ASSERT(fault == NULL, msg);
+            }
+
+            // Arrows reach every Keyboard tab control (tabs + 17 bindings + Reset = 19) even when scrolled.
+            ControlsMenuState kb;
+            init_controls_menu(&kb);
+            snprintf(msg, sizeof(msg), "controls keyboard on %s: arrows reach every control", WINDOWS[w].name);
+            ASSERT(arrows_reach(&kb, sizeof(kb), kb.focus, &shown, controls_menu_arrow) >= 19, msg);
+        }
+    }
+    ASSERT(saw_wide > 0 && saw_narrow > 0, "controls tests both wide and narrow layouts");
+    clean_font();
+    return TEST_PASSED;
+}
+
+static TeamCatalog clubs_test_catalog;
+static int clubs_menu_arrow(void* s, const Shown* shown, int key)
+{
+    ClubsMenuState* cm = s;
+    const KeyStates ks = release_key(0, key);
+    RawInputState raw;
+    raw_input_clear(&raw);
+    const int focus = cm->focus;
+    int club;
+    do {
+        club = cm->selected_club;
+        update_clubs_menu(cm, &clubs_test_catalog, &ks, NULL, &shown->ui, shown->lang, &raw);
+    } while (cm->focus == focus && cm->selected_club != club);
+    return cm->focus;
+}
+
+int test_clubs_and_keyboard_lay_out_for_every_screen(void)
+{
+    init_font();
+    ASSERT_EQ(0, fill_player_data(&clubs_test_catalog, "data/teams.xml"), "load shipped 12-club catalog");
+    char msg[160];
+    int saw_wide = 0, saw_narrow = 0;
+    ClubsMenuState* st = calloc(1, sizeof(*st));
+    ASSERT_NOT_NULL(st, "allocate ClubsMenuState");
+
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        for (int l = 0; l < LANG_COUNT; l++) {
+            const Shown shown = {frame_of(&WINDOWS[w]), (Language)l};
+
+            // 1. On-screen keyboard: keys sit inside safe area, never overlap, keep finger height floor and >= 29 ref
+            // px width.
+            const UiKeyboardLayout kl = ui_keyboard_layout(&shown.ui);
+            const ScreenGeometry base = screen_geometry(
+                (ScreenSurface){WINDOWS[w].width_px, WINDOWS[w].height_px, WINDOWS[w].px_per_reference, {0}}
+            );
+            const float ref_per_u = screen_readable(&base, ui_least_unit(WINDOWS[w].pointer)).reference_per_unit;
+            for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
+                const UiRect kr = kl.key[k];
+                snprintf(msg, sizeof(msg), "keyboard key %d on %s", k, WINDOWS[w].name);
+                ASSERT(kr.h >= shown.ui.metrics.target_floor - 0.01f, msg);
+                ASSERT(kr.w * ref_per_u >= 29.0f, msg);
+                ASSERT(
+                    kr.x >= shown.ui.safe.x - 0.01f && kr.y >= shown.ui.safe.y - 0.01f &&
+                        kr.x + kr.w <= shown.ui.safe.x + shown.ui.safe.w + 0.01f &&
+                        kr.y + kr.h <= shown.ui.safe.y + shown.ui.safe.h + 0.01f,
+                    msg
+                );
+            }
+
+            // 2. Import modal: list + 3 buttons inside safe area, above pointer floor.
+            const ClubsImportLayout il = clubs_import_layout(4, &shown.ui);
+            const UiFocusItem modal_items[4] = {
+                {il.list.viewport, 1}, {il.btn_import, 1}, {il.btn_refresh, 1}, {il.btn_close, 1}
+            };
+            for (int m = 0; m < 4; m++) {
+                const UiRect r = modal_items[m].rect;
+                ASSERT((r.w < r.h ? r.w : r.h) >= shown.ui.metrics.target_floor - 0.01f, "import modal target size");
+                ASSERT(
+                    r.x >= shown.ui.safe.x && r.y >= shown.ui.safe.y &&
+                        r.x + r.w <= shown.ui.safe.x + shown.ui.safe.w + 0.01f &&
+                        r.y + r.h <= shown.ui.safe.y + shown.ui.safe.h + 0.01f,
+                    "import modal inside safe area"
+                );
+                for (int m2 = m + 1; m2 < 4; m2++)
+                    ASSERT(!overlap(r, modal_items[m2].rect), "import modal controls never overlap");
+            }
+
+            // 3. Clubs list & Kit/Roster views.
+            init_clubs_menu(st, clubs_test_catalog.count);
+            const ClubsLayout list_lay = clubs_layout(st, clubs_test_catalog.count, 12, &shown.ui, shown.lang);
+            saw_wide += list_lay.wide;
+            saw_narrow += !list_lay.wide;
+            if (!list_lay.wide) {
+                const UiFocusItem step1[4] = {
+                    {list_lay.club_list.viewport, 1},
+                    {list_lay.btn_export, 1},
+                    {list_lay.btn_import, 1},
+                    {list_lay.btn_reset, 1}
+                };
+                const char* fault = controls_fault(&shown.ui, step1, 4);
+                snprintf(msg, sizeof(msg), "clubs narrow list on %s: %s", WINDOWS[w].name, fault ? fault : "");
+                ASSERT(fault == NULL, msg);
+                // Narrow Step 1: arrows reach list + Export + Import + Reset (4 items).
+                ASSERT_EQ(
+                    4, arrows_reach(st, sizeof(*st), st->focus, &shown, clubs_menu_arrow), "narrow clubs list reach"
+                );
+            }
+
+            // Editor view (Kit tab, then Roster tab).
+            for (int tab = 0; tab < 2; tab++) {
+                init_clubs_menu(st, clubs_test_catalog.count);
+                st->narrow_editing = 1;
+                st->active_tab = tab;
+                st->focus = list_lay.wide ? 0 : 5;
+                const ClubsLayout lay = clubs_layout(st, clubs_test_catalog.count, 12, &shown.ui, shown.lang);
+
+                UiFocusItem items[140];
+                int n = 0;
+                if (lay.wide) {
+                    items[n++] = (UiFocusItem){lay.club_list.viewport, 1};
+                    items[n++] = (UiFocusItem){lay.btn_export, 1};
+                    items[n++] = (UiFocusItem){lay.btn_import, 1};
+                    items[n++] = (UiFocusItem){lay.btn_reset, 1};
+                }
+                for (int t = 0; t < 2; t++)
+                    items[n++] = (UiFocusItem){ui_tab_strip_item_rect(&lay.tabs, t), 1};
+                if (tab == 0) {
+                    const UiRect kit_rects[] = {
+                        lay.kit_name,      lay.kit_copy,         lay.kit_delete,        lay.kit_choice[0],
+                        lay.kit_choice[1], lay.kit_pants_stripe, lay.kit_random_colors,
+                    };
+                    for (size_t i = 0; i < sizeof(kit_rects) / sizeof(kit_rects[0]); i++) {
+                        items[n++] = ui_scroll_focus_item(lay.workspace_viewport, kit_rects[i], 1, 0);
+                        ASSERT(
+                            (kit_rects[i].w < kit_rects[i].h ? kit_rects[i].w : kit_rects[i].h) >=
+                                shown.ui.metrics.target_floor - 0.01f,
+                            "clubs kit control above pointer floor"
+                        );
+                    }
+                    for (int p = 0; p < 4; p++)
+                        items[n++] = ui_scroll_focus_item(lay.workspace_viewport, lay.kit_pattern[p], 1, 0);
+                    for (int p = 0; p < 6; p++)
+                        items[n++] = ui_scroll_focus_item(lay.workspace_viewport, lay.kit_part[p], 1, 0);
+                    for (int c = 0; c < CLUBS_PALETTE_COUNT; c++) {
+                        items[n++] = ui_scroll_focus_item(lay.workspace_viewport, lay.kit_swatch[c], 1, 0);
+                        const UiRect sr = lay.kit_swatch[c];
+                        ASSERT(
+                            (sr.w < sr.h ? sr.w : sr.h) >= shown.ui.metrics.target_floor - 0.01f,
+                            "clubs swatch above pointer floor"
+                        );
+                    }
+                } else {
+                    for (int r = 0; r < 12; r++) {
+                        const UiRect rrects[7] = {lay.roster_name[r],    lay.roster_spd_dec[r], lay.roster_spd_inc[r],
+                                                  lay.roster_pwr_dec[r], lay.roster_pwr_inc[r], lay.roster_up[r],
+                                                  lay.roster_down[r]};
+                        for (int c = 0; c < 7; c++) {
+                            const int en = !((c == 5 && r == 0) || (c == 6 && r == 11));
+                            items[n++] = ui_scroll_focus_item(lay.workspace_viewport, rrects[c], en, 0);
+                            if (en) {
+                                ASSERT(
+                                    (rrects[c].w < rrects[c].h ? rrects[c].w : rrects[c].h) >=
+                                        shown.ui.metrics.target_floor - 0.01f,
+                                    "clubs roster stepper/button above pointer floor"
+                                );
+                            }
+                        }
+                    }
+                }
+                const char* fault = controls_fault(&shown.ui, items, n);
+                snprintf(msg, sizeof(msg), "clubs tab %d on %s: %s", tab, WINDOWS[w].name, fault ? fault : "");
+                ASSERT(fault == NULL, msg);
+            }
+        }
+    }
+    free(st);
+    clean_player_data(&clubs_test_catalog);
+    ASSERT(saw_wide > 0 && saw_narrow > 0, "clubs tests both wide and narrow flows");
     clean_font();
     return TEST_PASSED;
 }

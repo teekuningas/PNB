@@ -102,8 +102,6 @@ typedef struct {
 } UiFrame;
 
 UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer);
-// The same for a screen still laid out as the 1920x1080 design: that is all the room it knows.
-UiFrame ui_design_frame(const ScreenGeometry* screen, UiPointerPrecision pointer);
 
 // A grid laid row by row from the top of `area`: `columns` equal columns `gap_x` apart, rows `row_h` tall and `gap_y`
 // apart. The cell of item `index`, and the height `count` items take.
@@ -122,6 +120,55 @@ UiCut ui_cut_right(UiRect r, float w, float gap);
 UiRect ui_inset(UiRect r, float by);
 // `h` of a taller room, resting a third of the way down what it leaves, not in the middle; a shorter room whole.
 UiRect ui_rest(UiRect room, float h);
+
+// A label with `count` choices beside it (1..UI_CHOICE_ROW_MAX), or beneath it where they do not fit; a read-only
+// value is one choice at rest. Choices that do not fit in one row fold across rows inside the row's width.
+#define UI_CHOICE_ROW_MAX 4
+typedef struct {
+    UiRect bounds;
+    UiRect label;
+    UiRect choices;
+    UiRect choice[UI_CHOICE_ROW_MAX];
+    int count;
+    int columns;
+    int stacked;
+} UiChoiceRow;
+
+UiChoiceRow ui_choice_row(
+    float x, float y, float w, float label_w, float label_h, int count, float choice_least_w, float choice_h, float gap
+);
+
+// A table whose columns step aside when width runs short: rank 0 always stays, higher ranks drop first (all columns
+// sharing the highest active rank drop together). Any surplus width beyond the kept columns' `least_w` is shared in
+// proportion to `weight`.
+#define UI_TABLE_MAX_COLS 12
+typedef struct {
+    float least_w;
+    float weight;
+    int rank;
+} UiTableColSpec;
+
+typedef struct {
+    float x[UI_TABLE_MAX_COLS];
+    float w[UI_TABLE_MAX_COLS];
+    int shown[UI_TABLE_MAX_COLS];
+    int shown_count;
+} UiTableColumns;
+
+UiTableColumns ui_table_columns(float x, float w, const UiTableColSpec* cols, int count, float gap);
+
+// Clip a control inside a scrolling viewport: one wholly in view is enabled as given; one outside takes no pointer
+// and no spatial focus unless it holds focus now, in which case its rect is clamped to the viewport.
+UiFocusItem ui_scroll_focus_item(UiRect viewport, UiRect item, int enabled, int is_focused);
+
+// Move focus across a screen that has a scrolling pane holding items [pane_first, pane_first + pane_count).
+// `all_items` has every pane item enabled at its unclipped scrolled rect; `visible_items` clips pane items with
+// ui_scroll_focus_item. Inside the pane arrows reach off-screen pane items and scroll them into view; at the pane's
+// edge they leave to `visible_items`.
+void ui_scroll_pane_move_focus(
+    UiScrollState* scroll, UiRect viewport, float content_h, const UiFocusItem* all_items,
+    const UiFocusItem* visible_items, int count, int pane_first, int pane_count, int* focus, UiDir dir
+);
 
 // Cells of one size in a viewport, scrolled when they stand taller than it. A grid that reads down fills its first
 // column before its second, as a numbered list does; one that reads across fills its rows.

@@ -29,7 +29,7 @@ void open_season_ceremony(SeasonMenuState* state, const Season* season);
 // SCREEN_BACK when Back leaves the Season.
 ScreenResult update_season_menu(
     SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
-    const PointerState* pointer, const UiFrame* ui, SeasonMatchLaunch* out_launch, unsigned int* rng_seed
+    const PointerState* pointer, const UiFrame* ui, Language lang, SeasonMatchLaunch* out_launch, unsigned int* rng_seed
 );
 // Back from the page shown, to the page it was opened from; SCREEN_BACK when it leaves the Season.
 ScreenResult season_menu_back(SeasonMenuState* state);

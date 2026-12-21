@@ -106,7 +106,7 @@ int test_front_menu_lays_out_for_the_screen(void)
                                               : ui_text_size(&ui->metrics, UI_TEXT_LABEL, 30.0f);
                 const char* label = i18n_get(L, LABELS[i]);
                 ASSERT(
-                    get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(size.least)) +
+                    get_text_width_2d(label, (unsigned int)strlen(label), ui_text_fitted(size, size.least)) +
                             UI_BUTTON_TEXT_INSET <=
                         r.w + 1e-3f,
                     "every item holds its words, shrunk no further than their floor"
@@ -999,7 +999,9 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     KeyStates confirm = release_key(0, KEY_2);
     KeyStates back = release_key(0, KEY_1);
     SeasonMatchLaunch out;
-    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(
+        &sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed
+    );
     ASSERT_EQ(SEASON_SCREEN_CHAMPIONS, (int)sm.screen, "Mestarit opens the Hall of Fame");
     ASSERT_EQ(0, sm.champions.load_failed, "a readable Hall is not an error");
     ASSERT_EQ(1, sm.champions.hall.count, "with the season's champions in it, once");
@@ -1007,7 +1009,9 @@ int test_season_champions_are_enshrined_once_and_shown(void)
         strcmp(sm.champions.hall.entries[0].club_name, season->clubs[season->gold_club].name) == 0,
         "the champions are the season's gold"
     );
-    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &back, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(
+        &sm, &none_under_way, &ctx->state->catalog, &back, NULL, test_desktop_frame(), LANG_FI, &out, &seed
+    );
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "Back returns to the front door");
 
     // An unreadable or future-version champion file is left untouched and surfaces load_failed when no valid titles
@@ -1028,7 +1032,9 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     ASSERT_EQ(-1, hall_of_fame_load_dir(&after, champs_dir), "an unreadable title dir fails cleanly");
     init_season_menu(&sm, none_under_way);
     sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
-    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(
+        &sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed
+    );
     ASSERT_EQ(SEASON_SCREEN_CHAMPIONS, (int)sm.screen, "an unreadable Hall still opens its page");
     ASSERT_EQ(1, sm.champions.load_failed, "an unreadable Hall displays an error, not the empty state");
     broken = fopen(broken_path, "w");
@@ -1053,7 +1059,9 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     }
     init_season_menu(&sm, none_under_way);
     sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
-    update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(
+        &sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed
+    );
     ASSERT_EQ(0, sm.champions.load_failed, "a missing Hall is not an error");
     ASSERT_EQ(0, sm.champions.hall.count, "a missing Hall displays the empty state");
     season_destroy(season);
@@ -1065,25 +1073,31 @@ int test_season_champions_are_enshrined_once_and_shown(void)
 
 int test_season_schedule_choices_follow_visual_order(void)
 {
-    const PointerState leftmost = {.active = 1, .clicked = 1, .x = 1167, .y = 393, .start_x = 1167, .start_y = 393};
+    init_font();
+    const UiFrame* ui = test_desktop_frame();
     const KeyStates idle = {0};
     const KeyStates right = release_key(0, KEY_RIGHT);
     const KeyStates confirm = release_key(0, KEY_2);
     SeasonSetupState setup;
     enter_season_setup(&setup, 12);
-    update_season_setup(&setup, 12, &idle, &leftmost);
+    const SeasonSetupLayout layout12 = season_setup_layout(&setup, 12, ui, LANG_FI);
+    const PointerState leftmost12 = click_on(layout12.rounds.choice[0], POINTER_KIND_MOUSE);
+    update_season_setup(&setup, 12, &idle, &leftmost12, ui, LANG_FI);
     ASSERT_EQ(SEASON_REGULAR_SHORTENED, setup.config.regular_format, "Shortened is the leftmost option");
-    update_season_setup(&setup, 12, &right, NULL);
-    update_season_setup(&setup, 12, &confirm, NULL);
+    update_season_setup(&setup, 12, &right, NULL, ui, LANG_FI);
+    update_season_setup(&setup, 12, &confirm, NULL, ui, LANG_FI);
     ASSERT_EQ(SEASON_REGULAR_ONCE, setup.config.regular_format, "right from Shortened reaches Once");
-    update_season_setup(&setup, 12, &right, NULL);
-    update_season_setup(&setup, 12, &confirm, NULL);
+    update_season_setup(&setup, 12, &right, NULL, ui, LANG_FI);
+    update_season_setup(&setup, 12, &confirm, NULL, ui, LANG_FI);
     ASSERT_EQ(SEASON_REGULAR_TWICE, setup.config.regular_format, "right from Once reaches Twice");
 
     enter_season_setup(&setup, 5);
     setup.config.regular_format = SEASON_REGULAR_TWICE;
-    update_season_setup(&setup, 5, &idle, &leftmost);
+    const SeasonSetupLayout layout5 = season_setup_layout(&setup, 5, ui, LANG_FI);
+    const PointerState leftmost5 = click_on(layout5.rounds.choice[0], POINTER_KIND_MOUSE);
+    update_season_setup(&setup, 5, &idle, &leftmost5, ui, LANG_FI);
     ASSERT_EQ(SEASON_REGULAR_ONCE, setup.config.regular_format, "Once moves left when Shortened is unavailable");
+    clean_font();
     return TEST_PASSED;
 }
 
@@ -1108,11 +1122,11 @@ int test_regular_season_picks_twelve_only_when_the_catalog_is_larger(void)
         SeasonMenuState state;
         SeasonMatchLaunch out;
         init_season_menu(&state, season);
-        update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+        update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
         ASSERT_EQ(SEASON_SCREEN_SETUP, state.screen, "start from the same setup for every catalog");
         state.setup.user_club = catalog.count - 1;
-        update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
-        update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+        update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
+        update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
         if (catalog.count > 12) {
             ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, state.screen, "a larger catalog must confirm the chosen field");
             ASSERT_EQ(1, state.pick.picked[28], "the player's club outside the first twelve is locked in");
@@ -1124,10 +1138,10 @@ int test_regular_season_picks_twelve_only_when_the_catalog_is_larger(void)
             }
             ASSERT_EQ(12, count, "the picker is prefilled to exactly twelve");
             state.pick.picked[other] = 0;
-            update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+            update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
             ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, state.screen, "an incomplete field cannot start");
             state.pick.picked[other] = 1;
-            update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+            update_season_menu(&state, &season, &catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
         }
         ASSERT_EQ(SEASON_SCREEN_HUB, state.screen, "the chosen field starts a regular season");
         ASSERT_NOT_NULL(season, "create the selected competition");
@@ -1164,17 +1178,17 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     *season = NULL;
     init_season_menu(&sm, *season);
     sm.screen = SEASON_SCREEN_HUB;
-    update_season_menu(&sm, season, catalog, &empty, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &empty, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "the Hub without a season falls back to the front door");
 
     // Without a season under way, focus opens on New season; it opens Setup.
     init_season_menu(&sm, *season);
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "New season opens Setup");
     ASSERT_EQ(SEASON_PRESET_SHORT, (int)sm.setup.preset, "Short is the default preset");
-    update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "Back from Setup is the front door");
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
 
     // A playoffs-only season of four clubs from twelve asks which clubs play, around yours.
     sm.setup.preset = SEASON_PRESET_PLAYOFFS;
@@ -1183,33 +1197,34 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     sm.setup.config.wins_to_advance = 1;
     sm.setup.config.innings_per_period = 4;
     sm.setup.user_club = 8; // Pataässät
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "Action 1 on the club list moves on to Start");
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, (int)sm.screen, "Start asks which clubs play");
     ASSERT_EQ(1, sm.pick.picked[8], "your club is in the field");
-    update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_SETUP, (int)sm.screen, "Back from the field is Setup");
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_PICK_CLUBS, (int)sm.screen, "Start asks again");
 
     // The field opens full with Start focused: one confirm starts the season, its Hub on the playoffs.
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_NOT_NULL(*season, "the season is created");
     ASSERT_EQ(4, (*season)->num_clubs, "four clubs play it");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Start opens the Hub");
     ASSERT_EQ(SEASON_HUB_TAB_PLAYOFFS, (int)sm.hub.tab, "a playoffs-only Hub opens on the playoffs");
-    const PointerState settings = {
-        .active = 1, .clicked = 1, .kind = POINTER_KIND_TOUCH, .x = 1650, .y = 65, .start_x = 1650, .start_y = 65
-    };
-    update_season_menu(&sm, season, catalog, &empty, &settings, test_desktop_frame(), &out, &seed);
+    init_font();
+    const SeasonHubLayout hub_layout = season_hub_layout(&sm.hub, *season, test_desktop_frame(), LANG_FI);
+    const PointerState settings = click_on(ui_tab_strip_item_rect(&hub_layout.tabs, 3), POINTER_KIND_TOUCH);
+    update_season_menu(&sm, season, catalog, &empty, &settings, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_HUB_TAB_SETTINGS, sm.hub.tab, "the settings tab is reachable in a playoffs-only season");
     enter_season_hub(&sm.hub, *season);
 
     // The Hub opens on the day's match: Action 1 is SCREEN_DONE, with the fixture for the router.
     SeasonMenuState play = sm;
     ASSERT_EQ(
-        SCREEN_DONE, (int)update_season_menu(&play, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed),
+        SCREEN_DONE,
+        (int)update_season_menu(&play, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed),
         "the day's match starts"
     );
     ASSERT(out.control[0] == CONTROL_PLAYER_1 || out.control[1] == CONTROL_PLAYER_1, "the user plays it");
@@ -1221,10 +1236,8 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     char orig_id[SEASON_ID_MAX];
     snprintf(orig_id, sizeof(orig_id), "%s", (*season)->id);
     // Keep a copy from the Hub: focus Save (Keep a copy) and confirm.
-    const PointerState click_copy = {
-        .active = 1, .clicked = 1, .kind = POINTER_KIND_MOUSE, .x = 1240, .y = 915, .start_x = 1240, .start_y = 915
-    };
-    update_season_menu(&sm, season, catalog, &empty, &click_copy, test_desktop_frame(), &out, &seed);
+    const PointerState click_copy = click_on(hub_layout.save, POINTER_KIND_MOUSE);
+    update_season_menu(&sm, season, catalog, &empty, &click_copy, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Keep a copy stays on the Hub");
     ASSERT_EQ(WRITE_COMPLETE, sm.hub.copy_status, "the copy was written");
     ASSERT(sm.hub.copy_flash > 0, "the Hub flashes Saved feedback");
@@ -1237,34 +1250,37 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     // Delete the newest entry (2-press confirm), then load the next one.
     const int before_delete = sm.slots.count;
     sm.slots.focus = 1; // row 0 Delete button
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(0, sm.slots.confirm_delete, "first press arms Delete");
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(before_delete - 1, sm.slots.count, "second press deletes the saved season");
     sm.slots.focus = 0; // row 0 Load card
-    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_NOT_NULL(*season, "loading the entry restores the season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "and opens its Hub");
-    update_season_menu(&sm, season, catalog, &empty, &settings, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &empty, &settings, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_HUB_TAB_SETTINGS, sm.hub.tab, "settings remain reachable after load");
     ASSERT_EQ(4, (*season)->config.innings_per_period, "visiting the read-only tab preserves the saved custom innings");
 
     // Back steps up the pages: ceremony to the Hub, the Hub to the front door, the front door out.
     open_season_ceremony(&sm, *season);
-    update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), &out, &seed);
+    update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), LANG_FI, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Back from the ceremony is the Hub");
     ASSERT_EQ(
-        SCREEN_STAY, (int)update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), &out, &seed),
+        SCREEN_STAY,
+        (int)update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), LANG_FI, &out, &seed),
         "Back from the Hub"
     );
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "is the front door");
     ASSERT_EQ(SEASON_ENTRY_NEW, sm.entry.focus, "as it was left");
     ASSERT_EQ(
-        SCREEN_BACK, (int)update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), &out, &seed),
+        SCREEN_BACK,
+        (int)update_season_menu(&sm, season, catalog, &back, NULL, test_desktop_frame(), LANG_FI, &out, &seed),
         "and the front door leaves the Season"
     );
 
     if (prev_home) setenv("HOME", prev_home, 1);
+    clean_font();
     season_destroy(*season);
     *season = NULL;
     restore_synth_catalog(ctx->state, orig_td, orig_nt);
@@ -1282,6 +1298,7 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     mkdir("/tmp/pnb_test_controls_menu_home", 0755);
     setenv("HOME", "/tmp/pnb_test_controls_menu_home", 1);
 
+    init_font();
     KeyBindings defaults;
     key_config_set_defaults(&defaults);
     KeyBindings bindings = defaults;
@@ -1298,53 +1315,57 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     // Walk focus from Keyboard 1's Up row down to its Action row, and start rebinding.
     KeyStates down = release_key(0, KEY_DOWN);
     for (int i = 0; i < KEY_BIND_P1_ACTION; i++)
-        update_controls_menu(&cm, &bindings, &down, NULL, &raw);
-    update_controls_menu(&cm, &bindings, &confirm, NULL, &raw);
+        update_controls_menu(&cm, &bindings, &down, NULL, test_desktop_frame(), LANG_FI, &raw);
+    update_controls_menu(&cm, &bindings, &confirm, NULL, test_desktop_frame(), LANG_FI, &raw);
     ASSERT_EQ(1, controls_menu_is_capturing(&cm), "Action 1 on a row listens for its key");
     ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "listening on P1 action");
 
     // A gamepad cannot type a key, so its Action 2 closes a listening row: Back closes the open layer first.
     KeyStates pad_back = release_key(1, KEY_1);
     ASSERT_EQ(
-        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, &raw), "Back closes the listening row"
+        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, test_desktop_frame(), LANG_FI, &raw),
+        "Back closes the listening row"
     );
     ASSERT_EQ(0, controls_menu_is_capturing(&cm), "and stops listening");
-    update_controls_menu(&cm, &bindings, &confirm, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &confirm, NULL, test_desktop_frame(), LANG_FI, &raw);
     ASSERT_EQ(KEY_BIND_P1_ACTION, cm.rebinding_slot, "focus stayed on P1 action, listening again");
 
     // Escape on a non-pause row cancels without changing a binding.
     raw_input_push_key(&raw, PHYS_KEY_ESCAPE);
-    update_controls_menu(&cm, &bindings, &empty, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &empty, NULL, test_desktop_frame(), LANG_FI, &raw);
     ASSERT_EQ(0, controls_menu_is_capturing(&cm), "Escape cancels listening");
     ASSERT_EQ(PHYS_KEY_ENTER, bindings.pads[0].action, "P1 action unchanged after cancel");
 
     // A key another role holds swaps with it.
     raw_input_clear(&raw);
-    update_controls_menu(&cm, &bindings, &confirm, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &confirm, NULL, test_desktop_frame(), LANG_FI, &raw);
     raw_input_push_key(&raw, PHYS_KEY_SPACE);
-    update_controls_menu(&cm, &bindings, &empty, NULL, &raw);
+    update_controls_menu(&cm, &bindings, &empty, NULL, test_desktop_frame(), LANG_FI, &raw);
     ASSERT_EQ(0, controls_menu_is_capturing(&cm), "key capture finishes listening");
     ASSERT_EQ(PHYS_KEY_SPACE, bindings.pads[0].action, "P1 action rebound to Space");
     ASSERT_EQ(PHYS_KEY_ENTER, bindings.pads[1].action, "P2 action auto-swapped to Enter");
 
-    // Reset in the keyboard tab's bottom card restores the built-in keys.
-    PointerState click_reset = make_click(1636.0f, 875.0f, POINTER_KIND_MOUSE);
+    // Reset in the keyboard tab's dock restores the built-in keys.
+    const ControlsLayout kb_layout = controls_layout(&cm, test_desktop_frame(), LANG_FI);
+    PointerState click_reset = click_on(kb_layout.reset, POINTER_KIND_MOUSE);
     raw_input_clear(&raw);
-    update_controls_menu(&cm, &bindings, &empty, &click_reset, &raw);
+    update_controls_menu(&cm, &bindings, &empty, &click_reset, test_desktop_frame(), LANG_FI, &raw);
     ASSERT_EQ(0, memcmp(&defaults, &bindings, sizeof(KeyBindings)), "Reset restores the built-in keys");
 
     // Diagnostics tab offers "Export diagnostics", queuing an export request without touching I/O directly.
-    UiTabStripSpec ctrl_tabs = {.bounds = {360.0f, 36.0f, 1360.0f, 62.0f}, .count = CONTROLS_TAB_COUNT, .gap = 12.0f};
     PointerState click_diag_tab =
-        click_on(ui_tab_strip_item_rect(&ctrl_tabs, CONTROLS_TAB_DIAGNOSTICS), POINTER_KIND_MOUSE);
+        click_on(ui_tab_strip_item_rect(&kb_layout.tabs, CONTROLS_TAB_DIAGNOSTICS), POINTER_KIND_MOUSE);
     ASSERT_EQ(
-        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &empty, &click_diag_tab, &raw),
+        SCREEN_STAY,
+        (int)update_controls_menu(&cm, &bindings, &empty, &click_diag_tab, test_desktop_frame(), LANG_FI, &raw),
         "Diagnostics tab click stays on Controls"
     );
     ASSERT_EQ(CONTROLS_TAB_DIAGNOSTICS, (int)cm.tab, "Diagnostics tab selected");
-    PointerState click_export_diag = make_click(1250.0f, 456.0f, POINTER_KIND_MOUSE);
+    const ControlsLayout diag_layout = controls_layout(&cm, test_desktop_frame(), LANG_FI);
+    PointerState click_export_diag = click_on(diag_layout.diag_export, POINTER_KIND_MOUSE);
     ASSERT_EQ(
-        SCREEN_STAY, (int)update_controls_menu(&cm, &bindings, &empty, &click_export_diag, &raw),
+        SCREEN_STAY,
+        (int)update_controls_menu(&cm, &bindings, &empty, &click_export_diag, test_desktop_frame(), LANG_FI, &raw),
         "Export diagnostics stays on Controls"
     );
     ASSERT_EQ(1, controls_menu_take_diagnostics_request(&cm), "Export diagnostics queues an export request");
@@ -1355,7 +1376,11 @@ int test_controls_menu_rebinding_conflict_swap_and_reset(void)
     ASSERT(cm.diag_flash > 0, "feedback flash armed");
 
     // With nothing open, Back leaves the screen.
-    ASSERT_EQ(SCREEN_BACK, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, &raw), "Back leaves Controls");
+    ASSERT_EQ(
+        SCREEN_BACK, (int)update_controls_menu(&cm, &bindings, &pad_back, NULL, test_desktop_frame(), LANG_FI, &raw),
+        "Back leaves Controls"
+    );
+    clean_font();
 
     if (prev_home) setenv("HOME", prev_home, 1);
     return TEST_PASSED;
@@ -1374,6 +1399,8 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     TeamCatalog* catalog = &ctx->state->catalog;
     ASSERT_EQ(12, catalog->count, "starts with 12 default clubs");
 
+    init_font();
+    const UiFrame* ui = test_desktop_frame();
     ClubsMenuState cm;
     init_clubs_menu(&cm, catalog->count);
     KeyStates empty = {0};
@@ -1382,14 +1409,15 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
 
     // 1. Club 8 (Pataässät): click its name, type Nordic text, commit with Enter.
     cm.selected_club = 8;
-    PointerState click_name = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_name, &raw);
+    ClubsLayout lay = clubs_layout(&cm, catalog->count, catalog->teams[8].num_players, ui, LANG_FI);
+    PointerState click_name = click_on(lay.kit_name, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_name, ui, LANG_FI, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "clicking the club name opens it");
     raw_input_push_codepoint(&raw, '!');
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
     raw_input_clear(&raw);
     raw_input_push_key(&raw, PHYS_KEY_ENTER);
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Enter commits the name");
     ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "the new name keeps its Nordic letters");
 
@@ -1397,60 +1425,62 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     KeyStates confirm = release_key(0, KEY_2);
     KeyStates pad_back = release_key(1, KEY_1);
     raw_input_clear(&raw);
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &confirm, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "the click left focus on the name; Action 1 reopens it");
-    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &pad_back, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "a pad's Action 2 closes the name field");
     ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "cancelling keeps the name");
 
     // 2. The Wide Stripe pattern pill, and swatch 4 (Crimson Red) for the jersey.
-    PointerState click_pat = make_click(1260.0f, 415.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_pat, &raw);
+    PointerState click_pat = click_on(lay.kit_pattern[3], POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_pat, ui, LANG_FI, &raw);
     ASSERT_EQ(KIT_PATTERN_WIDE_STRIPE, (int)catalog->teams[8].kit.pattern, "the pattern pill sets the pattern");
-    PointerState click_swatch = make_click(1180.0f, 730.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_swatch, &raw);
+    PointerState click_swatch = click_on(lay.kit_swatch[4], POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_swatch, ui, LANG_FI, &raw);
     ASSERT_EQ(212, (int)catalog->teams[8].kit.jersey.r, "the swatch colours the jersey Crimson");
 
-    PointerState click_away = make_click(1600.0f, 690.0f, POINTER_KIND_TOUCH);
-    update_clubs_menu(&cm, catalog, &empty, &click_away, &raw);
+    PointerState click_away = click_on(lay.kit_choice[1], POINTER_KIND_TOUCH);
+    update_clubs_menu(&cm, catalog, &empty, &click_away, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.active_kit, "tapping the away preview switches the editor");
     KeyStates pad_up = release_key(1, KEY_UP);
     KeyStates pad_down = release_key(1, KEY_DOWN);
     KeyStates pad_confirm = release_key(1, KEY_2);
-    update_clubs_menu(&cm, catalog, &pad_up, NULL, &raw);
-    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &pad_up, NULL, ui, LANG_FI, &raw);
+    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(0, cm.active_kit, "a gamepad can confirm the home preview");
-    update_clubs_menu(&cm, catalog, &pad_down, NULL, &raw);
-    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &pad_down, NULL, ui, LANG_FI, &raw);
+    update_clubs_menu(&cm, catalog, &pad_confirm, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.active_kit, "a gamepad can confirm the away preview");
-    PointerState click_blue = make_click(838.0f, 890.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_blue, &raw);
+    PointerState click_blue = click_on(lay.kit_swatch[13], POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_blue, ui, LANG_FI, &raw);
     ASSERT_EQ(216, catalog->teams[8].alternate_kit.jersey.b, "the away jersey gets the selected blue");
     ASSERT_EQ(212, catalog->teams[8].kit.jersey.r, "editing away leaves the home jersey alone");
-    PointerState click_random = make_click(1098.0f, 475.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_random, &raw);
+    PointerState click_random = click_on(lay.kit_random_colors, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_random, ui, LANG_FI, &raw);
     ASSERT_EQ(212, catalog->teams[8].kit.jersey.r, "random colors only affect the active kit");
     ASSERT_EQ(0, kit_colors_clash(&catalog->teams[8].kit, &catalog->teams[8].alternate_kit), "random colors contrast");
 
-    // 3. The Roster tab: player 0's speed to 5, then player 0 down to the second place.
-    PointerState click_roster = make_click(1540.0f, 161.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_roster, &raw);
+    // 3. The Roster tab: step player 0's speed up to 5 with +, then player 0 down to the second place.
+    PointerState click_roster = click_on(ui_tab_strip_item_rect(&lay.tabs, 1), POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_roster, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.active_tab, "the Roster tab is open");
-    PointerState click_spd5 = make_click(1335.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_spd5, &raw);
-    ASSERT_EQ(5, catalog->teams[8].players[0].speed, "the fifth speed pip sets speed 5");
+    ClubsLayout rlay = clubs_layout(&cm, catalog->count, catalog->teams[8].num_players, ui, LANG_FI);
+    PointerState click_spd_inc = click_on(rlay.roster_spd_inc[0], POINTER_KIND_MOUSE);
+    for (int step = 0; step < 5; step++)
+        update_clubs_menu(&cm, catalog, &empty, &click_spd_inc, ui, LANG_FI, &raw);
+    ASSERT_EQ(5, catalog->teams[8].players[0].speed, "the speed + stepper reaches speed 5");
     char p0_before[64];
     snprintf(p0_before, sizeof(p0_before), "%s", catalog->teams[8].players[0].name);
-    PointerState click_down = make_click(1780.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_down, &raw);
+    PointerState click_down = click_on(rlay.roster_down[0], POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_down, ui, LANG_FI, &raw);
     ASSERT_STR_EQ(p0_before, catalog->teams[8].players[1].name, "Move Down swaps player 0 into the second place");
 
     // 4. Copy and Delete sit beside the club's name: Copy makes a 13th club, the copy chosen.
-    PointerState click_kit = make_click(900.0f, 161.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_kit, &raw);
+    PointerState click_kit = click_on(ui_tab_strip_item_rect(&rlay.tabs, 0), POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_kit, ui, LANG_FI, &raw);
     ASSERT_EQ(0, cm.active_tab, "back on the Club & kit tab");
-    PointerState click_copy = make_click(1384.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_copy, &raw);
+    PointerState click_copy = click_on(lay.kit_copy, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_copy, ui, LANG_FI, &raw);
     ASSERT_EQ(13, catalog->count, "Copy clones the chosen club");
     ASSERT_EQ(12, cm.selected_club, "the copy is the chosen club");
     char source_jersey[8], copied_jersey[8];
@@ -1462,39 +1492,44 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     ASSERT_STR_EQ(source_jersey, copied_jersey, "copy keeps the away jersey");
 
     // 5. Delete is two clicks; Back disarms an armed Delete before anything else.
-    PointerState click_del = make_click(1664.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw);
+    PointerState click_del = click_on(lay.kit_delete, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_del, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.confirm_delete, "the first click arms Delete");
     KeyStates back = release_key(0, KEY_1);
-    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back disarms it");
+    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, ui, LANG_FI, &raw), "Back disarms it");
     ASSERT_EQ(0, cm.confirm_delete, "Delete is disarmed");
-    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw);
-    update_clubs_menu(&cm, catalog, &empty, &click_del, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &click_del, ui, LANG_FI, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &click_del, ui, LANG_FI, &raw);
     ASSERT_EQ(12, catalog->count, "the second click deletes the copy");
 
     // 6. Back steps out of the club's workspace to its list, and from the list out of the screen.
-    cm.focus = 5; // a control in the workspace
-    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back from the workspace");
+    cm.focus = 6; // a control in the workspace
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, ui, LANG_FI, &raw), "Back from the workspace"
+    );
     ASSERT_EQ(0, cm.focus, "returns to the club list");
-    ASSERT_EQ(SCREEN_BACK, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back from the list leaves");
+    ASSERT_EQ(
+        SCREEN_BACK, (int)update_clubs_menu(&cm, catalog, &back, NULL, ui, LANG_FI, &raw), "Back from the list leaves"
+    );
 
     // 7. Export writes a readable slug in <root>/export/, Reset restores stock, and Import opens the file picker modal.
     cm.selected_club = 8;
-    PointerState click_export = make_click(1168.0f, 67.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_export, &raw);
+    lay = clubs_layout(&cm, catalog->count, catalog->teams[8].num_players, ui, LANG_FI);
+    PointerState click_export = click_on(lay.btn_export, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_export, ui, LANG_FI, &raw);
     ASSERT_EQ(STR_CLUBS_EXPORTED_FMT, cm.status_id, "Export writes the club file and reports its path");
     ASSERT(strstr(cm.status_arg, "pataassat.xml") != NULL, "Export uses a human-readable ASCII slug filename");
     ASSERT(cm.status_flash > 0, "Export flashes feedback");
 
-    PointerState click_reset = make_click(1600.0f, 67.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
+    PointerState click_reset = click_on(lay.btn_reset, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_reset, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.confirm_reset, "the first click arms Reset");
-    update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &click_reset, ui, LANG_FI, &raw);
     ASSERT_EQ(0, cm.confirm_reset, "the second restores");
     ASSERT_STR_EQ("Pataässät", catalog->teams[8].name, "the shipped name is back");
 
-    PointerState click_import = make_click(1340.0f, 67.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_import, &raw);
+    PointerState click_import = click_on(lay.btn_import, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_import, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.import_open, "Import opens the desktop file picker modal");
     ASSERT(cm.import_count >= 1, "picker finds the exported club XML");
     ASSERT(strstr(cm.import_dir, "export") != NULL, "picker shows the export folder path");
@@ -1505,18 +1540,23 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     ASSERT(found_exported >= 0, "exported club is listed with its filename");
     ASSERT_STR_EQ("Pataässät!", cm.import_items[found_exported].club_name, "picker previews the club name from XML");
     cm.import_selected = found_exported;
-    PointerState click_modal_import = make_click(620.0f, 839.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &click_modal_import, &raw);
+    ClubsImportLayout il = clubs_import_layout(cm.import_count, ui);
+    PointerState click_modal_import = click_on(il.btn_import, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_modal_import, ui, LANG_FI, &raw);
     ASSERT_EQ(0, cm.import_open, "confirming Import closes the modal");
     ASSERT_EQ(STR_CLUBS_IMPORTED_FMT, cm.status_id, "Import loads the chosen exported club back");
     ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "Import restored the edited club name");
 
     // Re-open Import modal and verify Close/Back dismisses it cleanly without modifying clubs.
-    update_clubs_menu(&cm, catalog, &empty, &click_import, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &click_import, ui, LANG_FI, &raw);
     ASSERT_EQ(1, cm.import_open, "Import modal opens again");
-    ASSERT_EQ(SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back closes the Import modal");
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_clubs_menu(&cm, catalog, &back, NULL, ui, LANG_FI, &raw),
+        "Back closes the Import modal"
+    );
     ASSERT_EQ(0, cm.import_open, "Import modal is closed");
 
+    clean_font();
     restore_synth_catalog(ctx->state, orig_td, orig_nt);
     cleanup_scenario(ctx);
     if (prev_home) setenv("HOME", prev_home, 1);
@@ -1527,7 +1567,7 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
 
 static PointerState tap_key(int key)
 {
-    return click_on(ui_keyboard_key_rect(key), POINTER_KIND_TOUCH);
+    return click_on(ui_keyboard_layout(test_desktop_frame()).key[key], POINTER_KIND_TOUCH);
 }
 
 static int key_labelled(const UiKeyboard* kb, const char* label)
@@ -1543,6 +1583,8 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     const char* prev_home = getenv("HOME");
     mkdir("/tmp/pnb_test_keyboard_home", 0755);
     setenv("HOME", "/tmp/pnb_test_keyboard_home", 1);
+    init_font();
+    const UiFrame* ui = test_desktop_frame();
     ScenarioContext* ctx = create_scenario();
     TeamData* orig_td = NULL;
     int orig_nt = 0;
@@ -1555,68 +1597,70 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
     ClubsMenuState cm;
     init_clubs_menu(&cm, catalog->count);
     cm.selected_club = 3;
+    const ClubsLayout lay = clubs_layout(&cm, catalog->count, catalog->teams[3].num_players, ui, LANG_FI);
 
     // A mouse opens and cancels an edit without a physical keyboard.
-    PointerState mouse = make_click(900.0f, 295.0f, POINTER_KIND_MOUSE);
-    update_clubs_menu(&cm, catalog, &empty, &mouse, &raw);
+    PointerState mouse = click_on(lay.kit_name, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &mouse, ui, LANG_FI, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "a click opens the club name");
     PointerState mouse_cancel = click_on(
-        ui_keyboard_key_rect(key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_CANCEL))), POINTER_KIND_MOUSE
+        ui_keyboard_layout(ui).key[key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_CANCEL))],
+        POINTER_KIND_MOUSE
     );
-    update_clubs_menu(&cm, catalog, &empty, &mouse_cancel, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &mouse_cancel, ui, LANG_FI, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "clicking Cancel closes the field");
 
     // A tap opens it with the on-screen keyboard; Erase, a letter and Done rename the club.
-    PointerState tap = make_click(900.0f, 295.0f, POINTER_KIND_TOUCH);
-    update_clubs_menu(&cm, catalog, &empty, &tap, &raw);
+    PointerState tap = click_on(lay.kit_name, POINTER_KIND_TOUCH);
+    update_clubs_menu(&cm, catalog, &empty, &tap, ui, LANG_FI, &raw);
     PointerState erase = tap_key(key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_ERASE)));
-    update_clubs_menu(&cm, catalog, &empty, &erase, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &erase, ui, LANG_FI, &raw);
     PointerState letter = tap_key(key_labelled(&cm.keyboard, "x"));
-    update_clubs_menu(&cm, catalog, &empty, &letter, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &letter, ui, LANG_FI, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "tapping keys keeps the field open");
     PointerState done = tap_key(key_labelled(&cm.keyboard, i18n_get(LANG_FI, STR_KEYBOARD_DONE)));
-    update_clubs_menu(&cm, catalog, &empty, &done, &raw);
+    update_clubs_menu(&cm, catalog, &empty, &done, ui, LANG_FI, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Done commits the name");
     ASSERT_STR_EQ("Jypx", catalog->teams[3].name, "touch typed the new name");
 
     // A gamepad's Action 1 on the field brings the keyboard up with focus on Done; the arrows walk the keys.
     KeyStates confirm = release_key(0, KEY_2);
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &confirm, NULL, ui, LANG_FI, &raw);
     KeyStates left = release_key(0, KEY_LEFT);
-    update_clubs_menu(&cm, catalog, &left, NULL, &raw);
-    update_clubs_menu(&cm, catalog, &left, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &left, NULL, ui, LANG_FI, &raw);
+    update_clubs_menu(&cm, catalog, &left, NULL, ui, LANG_FI, &raw);
     ASSERT_STR_EQ(".", ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus, LANG_FI), "period is left of Cancel");
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
-    update_clubs_menu(&cm, catalog, &left, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &confirm, NULL, ui, LANG_FI, &raw);
+    update_clubs_menu(&cm, catalog, &left, NULL, ui, LANG_FI, &raw);
     ASSERT_STR_EQ(
         i18n_get(LANG_FI, STR_KEYBOARD_SPACE), ui_keyboard_key_label(&cm.keyboard, cm.keyboard.focus, LANG_FI),
         "Space is left of period"
     );
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &confirm, NULL, ui, LANG_FI, &raw);
     ASSERT_STR_EQ("Jypx. ", cm.edit_buf, "Action 1 types the focused key");
 
     KeyStates pad_back = release_key(0, KEY_1);
-    update_clubs_menu(&cm, catalog, &pad_back, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &pad_back, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "Action 2 cancels");
     ASSERT_STR_EQ("Jypx", catalog->teams[3].name, "a cancelled edit keeps the name");
 
-    update_clubs_menu(&cm, catalog, &confirm, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &confirm, NULL, ui, LANG_FI, &raw);
     raw_input_push_key(&raw, PHYS_KEY_UP);
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
     raw_input_clear(&raw);
     raw_input_push_key(&raw, PHYS_KEY_ENTER);
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(1, clubs_menu_is_capturing(&cm), "Enter at the focused Erase key does not close the dialog");
     ASSERT_STR_EQ("Jyp", cm.edit_buf, "physical arrows and Enter can select an on-screen key");
 
     raw_input_clear(&raw);
     raw_input_push_key(&raw, PHYS_KEY_W);
     raw_input_push_codepoint(&raw, 'w');
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
     ASSERT_STR_EQ("Jypw", cm.edit_buf, "a printable direction binding types in the dialog");
     raw_input_clear(&raw);
     raw_input_push_key(&raw, PHYS_KEY_ENTER);
-    update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+    update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
     ASSERT_EQ(0, clubs_menu_is_capturing(&cm), "after typing, Enter saves and closes the dialog");
     ASSERT_STR_EQ("Jypw", catalog->teams[3].name, "keyboard editing saves the name");
 
@@ -1634,31 +1678,33 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
         raw_input_clear(&raw);
         PointerState field = mouse;
         if (player) {
-            PointerState roster_tab = make_click(1515.0f, 159.0f, POINTER_KIND_MOUSE);
-            update_clubs_menu(&cm, catalog, &empty, &roster_tab, &raw);
-            field = make_click(855.0f, 295.0f, POINTER_KIND_MOUSE);
+            PointerState roster_tab = click_on(ui_tab_strip_item_rect(&lay.tabs, 1), POINTER_KIND_MOUSE);
+            update_clubs_menu(&cm, catalog, &empty, &roster_tab, ui, LANG_FI, &raw);
+            ClubsLayout rlay = clubs_layout(&cm, catalog->count, club->num_players, ui, LANG_FI);
+            field = click_on(rlay.roster_name[0], POINTER_KIND_MOUSE);
         }
-        update_clubs_menu(&cm, catalog, &empty, &field, &raw);
+        update_clubs_menu(&cm, catalog, &empty, &field, ui, LANG_FI, &raw);
         ASSERT_STR_EQ(max_name, cm.edit_buf, "long names open at a complete character boundary");
-        update_clubs_menu(&cm, catalog, &empty, &done, &raw);
+        update_clubs_menu(&cm, catalog, &empty, &done, ui, LANG_FI, &raw);
         ASSERT_STR_EQ(
             imported, player ? club->players[0].name : club->name, "Done without typing preserves the original"
         );
 
-        update_clubs_menu(&cm, catalog, &empty, &field, &raw);
+        update_clubs_menu(&cm, catalog, &empty, &field, ui, LANG_FI, &raw);
         raw_input_push_key(&raw, PHYS_KEY_BACKSPACE);
         for (int i = 0; i < ROSTER_NAME_MAX_CHARS; i++)
-            update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+            update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
         ASSERT_STR_EQ("", cm.edit_buf, "backspace erases one complete letter at a time");
         raw_input_clear(&raw);
         raw_input_push_codepoint(&raw, 0xE4u);
         for (int i = 0; i <= ROSTER_NAME_MAX_CHARS; i++)
-            update_clubs_menu(&cm, catalog, &empty, NULL, &raw);
+            update_clubs_menu(&cm, catalog, &empty, NULL, ui, LANG_FI, &raw);
         ASSERT_STR_EQ(max_name, cm.edit_buf, "the character cap accepts all 18 two-byte letters and rejects the 19th");
         raw_input_clear(&raw);
-        update_clubs_menu(&cm, catalog, &empty, &done, &raw);
+        update_clubs_menu(&cm, catalog, &empty, &done, ui, LANG_FI, &raw);
         ASSERT_EQ(WRITE_COMPLETE, cm.write_status, "a maximum-length name saves successfully");
     }
+    clean_font();
 
     char clubs_dir[PATH_MAX];
     TeamCatalog reloaded = {0};
@@ -1932,7 +1978,7 @@ static ScreenResult step_controls(void* s, ProbeWorld* w, const KeyStates* k, co
 {
     RawInputState raw;
     raw_input_clear(&raw);
-    return update_controls_menu(s, &w->bindings, k, p, &raw);
+    return update_controls_menu(s, &w->bindings, k, p, test_desktop_frame(), w->language, &raw);
 }
 
 static void open_clubs(void* s, ProbeWorld* w)
@@ -1945,12 +1991,11 @@ static ScreenResult step_clubs(void* s, ProbeWorld* w, const KeyStates* k, const
 {
     RawInputState raw;
     raw_input_clear(&raw);
-    return update_clubs_menu(s, &w->ctx->state->catalog, k, p, &raw);
+    return update_clubs_menu(s, &w->ctx->state->catalog, k, p, test_desktop_frame(), w->language, &raw);
 }
 static UiRect clubs_opening(const void* s)
 {
-    (void)s;
-    return rect_at(1496.0f, 36.0f, 328.0f, 62.0f);
+    return clubs_layout(s, 12, 12, test_desktop_frame(), LANG_FI).btn_reset;
 }
 
 static void open_period_summary(void* s, ProbeWorld* w)
@@ -1978,7 +2023,7 @@ static ScreenResult step_season(void* s, ProbeWorld* w, const KeyStates* k, cons
     SeasonMatchLaunch launch;
     unsigned int seed = 5u;
     return update_season_menu(
-        s, &w->ctx->state->season, &w->ctx->state->catalog, k, p, test_desktop_frame(), &launch, &seed
+        s, &w->ctx->state->season, &w->ctx->state->catalog, k, p, test_desktop_frame(), w->language, &launch, &seed
     );
 }
 static UiRect season_opening(const void* s)
@@ -2003,6 +2048,7 @@ int test_every_screen_speaks_one_grammar(void)
     int orig_nt = 0;
     swap_to_real_catalog(world.ctx->state, &orig_td, &orig_nt);
 
+    init_font();
     const ScreenProbe probes[] = {
         {"front", sizeof(FrontMenuState), 0, open_front, step_front, front_opening},
         {"matchup", sizeof(MatchupState), 0, open_matchup, step_matchup, matchup_opening},
@@ -2090,6 +2136,7 @@ int test_every_screen_speaks_one_grammar(void)
         ASSERT_EQ(0, memcmp(state, other, pr->size), msg);
     }
 
+    clean_font();
     restore_synth_catalog(world.ctx->state, orig_td, orig_nt);
     cleanup_scenario(world.ctx);
     if (prev_home) setenv("HOME", prev_home, 1);
@@ -2178,7 +2225,7 @@ static int controls_arrow(void* s, void* ctx, int key, int* view)
     key_config_set_defaults(&bindings);
     RawInputState raw;
     raw_input_clear(&raw);
-    update_controls_menu(s, &bindings, &ks, NULL, &raw);
+    update_controls_menu(s, &bindings, &ks, NULL, test_desktop_frame(), LANG_FI, &raw);
     *view = (int)((ControlsMenuState*)s)->tab;
     return ((ControlsMenuState*)s)->focus;
 }
@@ -2188,7 +2235,7 @@ static int clubs_arrow(void* s, void* ctx, int key, int* view)
     KeyStates ks = release_key(0, key);
     RawInputState raw;
     raw_input_clear(&raw);
-    update_clubs_menu(s, &((StateInfo*)ctx)->catalog, &ks, NULL, &raw);
+    update_clubs_menu(s, &((StateInfo*)ctx)->catalog, &ks, NULL, test_desktop_frame(), LANG_FI, &raw);
     *view = ((ClubsMenuState*)s)->active_tab;
     return ((ClubsMenuState*)s)->focus;
 }
@@ -2201,7 +2248,8 @@ static int season_arrow(void* s, void* ctx, int key, int* view)
     unsigned int seed = 1u;
     SeasonMenuState* sm = s;
     update_season_menu(
-        sm, &((StateInfo*)ctx)->season, &((StateInfo*)ctx)->catalog, &ks, NULL, test_desktop_frame(), &out, &seed
+        sm, &((StateInfo*)ctx)->season, &((StateInfo*)ctx)->catalog, &ks, NULL, test_desktop_frame(), LANG_FI, &out,
+        &seed
     );
     switch (sm->screen) {
     case SEASON_SCREEN_ENTRY:
@@ -2349,16 +2397,19 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     ASSERT_EQ(4, help_count, "help: tabs, body, Previous, Next");
 
     // Controls: the tab strip, sixteen pad rows and Pause, Reset, and Diagnostics export.
+    init_font();
     ControlsMenuState controls;
     init_controls_menu(&controls);
     ASSERT_EQ(20, reachable_focus_count(&controls, sizeof(controls), controls.focus, NULL, controls_arrow), "controls");
+    clean_font();
 
-    // Clubs: the list, Export, Import, Reset, the tab strip; the kit tab's 35 controls; the roster's 12 rows of 13
-    // controls, less the first row's Up and the last row's Down.
+    // Clubs: the list, Export, Import, Reset, the tab strip; the kit tab's 35 controls; the roster's 12 rows of 7
+    // controls (name, speed -/+, power -/+, up/down), less the first row's Up and the last row's Down.
+    init_font();
     ClubsMenuState clubs;
     init_clubs_menu(&clubs, ctx->state->match_roster_count);
     ASSERT_EQ(
-        5 + 35 + 12 * 13 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow),
+        5 + 35 + 12 * 7 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow),
         "clubs editor"
     );
     // Up/Down on the club list choose the club: past the last club, Down stays on the list.
@@ -2367,6 +2418,7 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         clubs_arrow(&clubs, ctx->state, KEY_DOWN, &(int){0});
     ASSERT_EQ(ctx->state->match_roster_count - 1, clubs.selected_club, "Down walks the club list to its last club");
     ASSERT_EQ(0, clubs_arrow(&clubs, ctx->state, KEY_DOWN, &(int){0}), "Down past the last club stays on the list");
+    clean_font();
 
     // The Season's pages: the front door (New, Load and Champions without a season), Setup, the field, the Hub, the
     // slots.
@@ -2379,12 +2431,12 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     SeasonMatchLaunch out;
     unsigned int seed = 7u;
     update_season_menu(
-        &season, &ctx->state->season, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), &out, &seed
+        &season, &ctx->state->season, &ctx->state->catalog, &confirm, NULL, test_desktop_frame(), LANG_FI, &out, &seed
     );
     ASSERT_EQ(SEASON_SCREEN_SETUP, (int)season.screen, "New Season opens Setup");
     ASSERT_EQ(
-        20, reachable_focus_count(&season, sizeof(season), season.setup.focus, ctx->state, season_arrow),
-        "season setup: club list, presets, every rule pill, Start"
+        17, reachable_focus_count(&season, sizeof(season), season.setup.focus, ctx->state, season_arrow),
+        "season setup: club list, preset tabs, every rule pill, Start"
     );
     season.setup.preset = SEASON_PRESET_PLAYOFFS;
     season.setup.config = season_config_for_preset(SEASON_PRESET_PLAYOFFS, ctx->state->match_roster_count);

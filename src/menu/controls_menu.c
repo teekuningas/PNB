@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "display.h"
 #include "font.h"
 #include "i18n.h"
 #include "key_config.h"
@@ -25,60 +24,164 @@ enum {
 };
 
 #define CONTROLS_ROLE_ROWS 5
+#define CONTROLS_PANEL_PAD 16.0f
+#define CONTROLS_WIDE_LEAST 960.0f
+#define CONTROLS_ROW_GAP 6.0f
+#define CONTROLS_HEAD_H 38.0f
+#define CONTROLS_COL_GAP 24.0f
+#define CONTROLS_SCROLL_STEP 120.0f
 
-static UiTabStripSpec controls_tab_spec(void)
+static void controls_tab_labels(Language lang, const char* labels[CONTROLS_TAB_COUNT])
 {
-    return (UiTabStripSpec){
-        .bounds = {360.0f, 36.0f, 1360.0f, 62.0f},
-        .count = CONTROLS_TAB_COUNT,
-        .gap = 12.0f,
-    };
+    labels[CONTROLS_TAB_KEYBOARD] = i18n_get(lang, STR_CONTROLS_TAB_KEYBOARD);
+    labels[CONTROLS_TAB_GAMEPAD] = i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD);
+    labels[CONTROLS_TAB_TOUCH] = i18n_get(lang, STR_CONTROLS_TAB_TOUCH);
+    labels[CONTROLS_TAB_DIAGNOSTICS] = i18n_get(lang, STR_CONTROLS_TAB_DIAGNOSTICS);
 }
 
-static UiRect controls_kb_card_rect(int pad)
+static float role_row_height(float width, const UiMetrics* m)
 {
-    return (pad == 0) ? (UiRect){96.0f, 126.0f, 840.0f, 650.0f} : (UiRect){984.0f, 126.0f, 840.0f, 650.0f};
+    const float control_h = ui_control_height(m);
+    const float label_h = ui_text(m, UI_TEXT_LABEL).units;
+    if (width >= 560.0f) return control_h > 58.0f ? control_h : 58.0f;
+    return label_h + control_h + 18.0f;
 }
 
-static UiRect controls_bottom_card_rect(void)
+static float measure_wrapped_height(const char* text, float max_w, UiTextSize size, float line_h)
 {
-    return (UiRect){96.0f, 800.0f, 1728.0f, 150.0f};
+    if (!text || text[0] == '\0' || max_w <= 20.0f) return 0.0f;
+    TextLine lines[24];
+    const int n = text_layout_wrap(get_font_atlas(), text, max_w, size.units, lines, 24);
+    return (float)(n > 0 ? n : 1) * line_h;
 }
 
-static UiRect controls_row_rect(KeyBindSlot slot)
+static float info_tab_content_height(ControlsTab tab, float avail_w, int wide, const UiMetrics* m, Language lang)
 {
-    if (slot == KEY_BIND_PAUSE) {
-        UiRect bottom = controls_bottom_card_rect();
-        return (UiRect){bottom.x + 24.0f, bottom.y + 42.0f, 560.0f, 66.0f};
+    const UiTextSize label_sz = ui_text(m, UI_TEXT_LABEL);
+    const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
+    const float col_w = wide ? (0.5f * (avail_w - CONTROLS_COL_GAP)) : avail_w;
+    const float rh = role_row_height(col_w, m);
+    const float rows_h = (float)CONTROLS_ROLE_ROWS * rh + (float)(CONTROLS_ROLE_ROWS - 1) * 8.0f;
+
+    if (tab == CONTROLS_TAB_GAMEPAD) {
+        const float note_lh = cap_sz.units * 1.35f;
+        const float n1 = measure_wrapped_height(i18n_get(lang, STR_CONTROLS_GP_LAYOUT_NOTE), col_w, cap_sz, note_lh);
+        const float n2 = measure_wrapped_height(i18n_get(lang, STR_CONTROLS_MENU_NOTE), col_w, cap_sz, note_lh);
+        const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h + 14.0f + n1 + 8.0f + n2;
+        const float slot_h = role_row_height(col_w, m);
+        const float right_h = CONTROLS_HEAD_H + 8.0f + 4.0f * slot_h + 3.0f * 8.0f;
+        if (wide) return left_h > right_h ? left_h : right_h;
+        return left_h + 20.0f + right_h;
     }
-    int pad = (slot >= KEY_BIND_P2_UP) ? 1 : 0;
-    int row = (int)slot - pad * 8;
-    UiRect card = controls_kb_card_rect(pad);
-    return (UiRect){card.x + 24.0f, card.y + 84.0f + (float)row * 68.0f, card.w - 48.0f, 60.0f};
+    if (tab == CONTROLS_TAB_TOUCH) {
+        const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h;
+        const float note_h =
+            measure_wrapped_height(i18n_get(lang, STR_CONTROLS_TOUCH_NOTE), col_w, label_sz, label_sz.units * 1.4f);
+        if (wide) return left_h > note_h ? left_h : note_h;
+        return left_h + 20.0f + note_h;
+    }
+    // Diagnostics tab
+    const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h;
+    const float note_h =
+        measure_wrapped_height(i18n_get(lang, STR_CONTROLS_DIAG_NOTE), col_w, label_sz, label_sz.units * 1.4f) + 64.0f;
+    if (wide) return left_h > note_h ? left_h : note_h;
+    return left_h + 20.0f + note_h;
 }
 
-static UiRect controls_reset_rect(void)
+ControlsLayout controls_layout(const ControlsMenuState* state, const UiFrame* ui, Language lang)
 {
-    UiRect bottom = controls_bottom_card_rect();
-    return (UiRect){bottom.x + bottom.w - 352.0f, bottom.y + 42.0f, 328.0f, 66.0f};
-}
+    const UiMetrics* m = &ui->metrics;
+    const char* tlabels[CONTROLS_TAB_COUNT];
+    controls_tab_labels(lang, tlabels);
+    const UiTabs tabs = ui_tabs(ui, get_font_atlas(), tlabels, CONTROLS_TAB_COUNT);
 
-// The Gamepad and Touch tabs: one card, the five roles on the left and notes on the right.
-static UiRect controls_device_card_rect(void)
-{
-    return (UiRect){96.0f, 126.0f, 1728.0f, 650.0f};
-}
+    const int has_dock = (state->tab == CONTROLS_TAB_KEYBOARD || state->tab == CONTROLS_TAB_DIAGNOSTICS);
+    const UiScaffoldNeeds needs = {
+        .tabs = &tabs,
+        .dock_rows = has_dock ? 1 : 0,
+        .beside_w = (state->tab == CONTROLS_TAB_KEYBOARD) ? UI_LESSER_WIDTH : 0.0f,
+    };
+    ControlsLayout layout = {.at = ui_scaffold(ui, &needs)};
+    layout.tabs = ui_tabs_spec(&tabs, &layout.at);
+    layout.panel = layout.at.body;
+    layout.viewport = ui_inset(layout.panel, CONTROLS_PANEL_PAD);
 
-static UiRect controls_role_row_rect(int index)
-{
-    UiRect card = controls_device_card_rect();
-    return (UiRect){card.x + 32.0f, card.y + 96.0f + (float)index * 84.0f, 900.0f, 68.0f};
-}
+    const float control_h = ui_control_height(m);
+    if (state->tab == CONTROLS_TAB_KEYBOARD) {
+        const char* reset_lbl = i18n_get(lang, STR_CONTROLS_RESET);
+        const UiTextSize btn_sz = ui_text(m, UI_TEXT_LABEL);
+        float rw = ui_labels_least_width(get_font_atlas(), &reset_lbl, 1, btn_sz, UI_BUTTON_TEXT_INSET);
+        if (rw < UI_LESSER_WIDTH) rw = UI_LESSER_WIDTH;
+        if (rw > 300.0f) rw = 300.0f;
+        const float full_dock_w = (layout.at.way_on.x + layout.at.way_on.w) - layout.at.beside.x;
+        if (rw > full_dock_w) rw = full_dock_w;
+        layout.reset = (UiRect){layout.at.beside.x, layout.at.beside.y, rw, control_h};
+        if (full_dock_w > rw + 120.0f) {
+            layout.reset_hint = (UiRect){
+                layout.reset.x + layout.reset.w + 16.0f,
+                layout.reset.y,
+                full_dock_w - rw - 16.0f,
+                control_h,
+            };
+        }
+    } else if (state->tab == CONTROLS_TAB_DIAGNOSTICS) {
+        layout.diag_export = layout.at.way_on;
+    }
 
-static UiRect controls_diag_export_rect(void)
-{
-    UiRect card = controls_device_card_rect();
-    return (UiRect){card.x + 1000.0f, card.y + 300.0f, 440.0f, 68.0f};
+    layout.row_h = control_h > 52.0f ? control_h : 52.0f;
+
+    for (int pass = 0; pass < 2; pass++) {
+        const float sb = (pass == 1) ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
+        const float avail_w = layout.viewport.w - sb;
+        layout.wide = (avail_w >= CONTROLS_WIDE_LEAST) ? 1 : 0;
+
+        if (state->tab == CONTROLS_TAB_KEYBOARD) {
+            const float step = layout.row_h + CONTROLS_ROW_GAP;
+            const float x0 = layout.viewport.x;
+            const float y0 = layout.viewport.y;
+            if (layout.wide) {
+                const float col_w = 0.5f * (avail_w - CONTROLS_COL_GAP);
+                for (int pad = 0; pad < 2; pad++) {
+                    const float cx = x0 + (float)pad * (col_w + CONTROLS_COL_GAP);
+                    layout.kb_head[pad] = (UiRect){cx, y0, col_w, CONTROLS_HEAD_H};
+                    for (int r = 0; r < 8; r++) {
+                        layout.row[pad * 8 + r] =
+                            (UiRect){cx, y0 + CONTROLS_HEAD_H + 8.0f + (float)r * step, col_w, layout.row_h};
+                    }
+                }
+                const float pause_y = y0 + CONTROLS_HEAD_H + 8.0f + 8.0f * step + 10.0f;
+                layout.row[KEY_BIND_PAUSE] = (UiRect){x0, pause_y, col_w, layout.row_h};
+                layout.content_h = (pause_y + layout.row_h) - y0;
+            } else {
+                float y = y0;
+                for (int pad = 0; pad < 2; pad++) {
+                    layout.kb_head[pad] = (UiRect){x0, y, avail_w, CONTROLS_HEAD_H};
+                    y += CONTROLS_HEAD_H + 8.0f;
+                    for (int r = 0; r < 8; r++) {
+                        layout.row[pad * 8 + r] = (UiRect){x0, y, avail_w, layout.row_h};
+                        y += step;
+                    }
+                    y += 10.0f;
+                }
+                layout.row[KEY_BIND_PAUSE] = (UiRect){x0, y, avail_w, layout.row_h};
+                layout.content_h = (y + layout.row_h) - y0;
+            }
+        } else {
+            layout.content_h = info_tab_content_height(state->tab, avail_w, layout.wide, m, lang);
+        }
+
+        layout.has_scrollbar = ui_scroll_max_offset(layout.content_h, layout.viewport.h) > 0.0f;
+        if (pass == 0 && !layout.has_scrollbar) break;
+    }
+
+    if (state->tab == CONTROLS_TAB_KEYBOARD && layout.has_scrollbar && state->scroll.scroll_y > 0.0f) {
+        const float sy = state->scroll.scroll_y;
+        layout.kb_head[0].y -= sy;
+        layout.kb_head[1].y -= sy;
+        for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++)
+            layout.row[s].y -= sy;
+    }
+    return layout;
 }
 
 static StringId slot_label_id(KeyBindSlot slot)
@@ -121,25 +224,31 @@ static void persist_active_bindings(ControlsMenuState* state, const KeyBindings*
     state->write_status = platform_commit_file(path, staged);
 }
 
-static void controls_focus_items(const ControlsMenuState* state, UiFocusItem items[CONTROLS_FOCUS_COUNT])
+static void controls_focus_items(
+    const ControlsMenuState* state, const ControlsLayout* layout, int clip_scroll,
+    UiFocusItem items[CONTROLS_FOCUS_COUNT]
+)
 {
-    const UiTabStripSpec tabs = controls_tab_spec();
     const int keyboard = (state->tab == CONTROLS_TAB_KEYBOARD);
     const int diagnostics = (state->tab == CONTROLS_TAB_DIAGNOSTICS);
-    items[CONTROLS_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
+    items[CONTROLS_FOCUS_TABS] = (UiFocusItem){layout->tabs.bounds, 1};
     for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
-        items[CONTROLS_FOCUS_SLOT + s] = (UiFocusItem){controls_row_rect((KeyBindSlot)s), keyboard};
+        const int id = CONTROLS_FOCUS_SLOT + s;
+        items[id] = clip_scroll ? ui_scroll_focus_item(layout->viewport, layout->row[s], keyboard, state->focus == id)
+                                : (UiFocusItem){layout->row[s], keyboard};
     }
-    items[CONTROLS_FOCUS_RESET] = (UiFocusItem){controls_reset_rect(), keyboard};
-    items[CONTROLS_FOCUS_DIAG_EXPORT] = (UiFocusItem){controls_diag_export_rect(), diagnostics};
+    items[CONTROLS_FOCUS_RESET] = (UiFocusItem){layout->reset, keyboard};
+    items[CONTROLS_FOCUS_DIAG_EXPORT] = (UiFocusItem){layout->diag_export, diagnostics};
 }
 
 static void select_tab(ControlsMenuState* state, ControlsTab tab)
 {
-    state->tab = tab;
+    if (state->tab != tab) {
+        state->tab = tab;
+        memset(&state->scroll, 0, sizeof(state->scroll));
+    }
 }
 
-// One control acted on — by a click, or by Action 1 on the focused control.
 static void controls_activate(ControlsMenuState* state, KeyBindings* bindings, int id)
 {
     if (id >= CONTROLS_FOCUS_SLOT && id < CONTROLS_FOCUS_SLOT + KEY_BIND_SLOT_COUNT) {
@@ -191,7 +300,7 @@ void controls_menu_set_diagnostics_result(ControlsMenuState* state, int ok, cons
 
 ScreenResult update_controls_menu(
     ControlsMenuState* state, KeyBindings* bindings, const KeyStates* keyStates, const PointerState* pointer,
-    const RawInputState* raw
+    const UiFrame* ui, Language lang, const RawInputState* raw
 )
 {
     if (!state || !keyStates) return SCREEN_BACK;
@@ -230,18 +339,24 @@ ScreenResult update_controls_menu(
 
     if (nav.back) return SCREEN_BACK;
 
-    // A click on a tab is the strip's own: it shows that tab.
-    const UiTabStripSpec tabs = controls_tab_spec();
-    const int clicked_tab = ui_tab_strip_update(&tabs, pointer);
+    const ControlsLayout layout = controls_layout(state, ui, lang);
+    if (layout.content_h > 0.0f) {
+        ui_scroll_pane_update(&state->scroll, layout.viewport, layout.content_h, UI_SCROLLBAR_WIDTH, pointer);
+    }
+
+    const int clicked_tab = ui_tab_strip_update(&layout.tabs, pointer);
     if (clicked_tab >= 0) {
         select_tab(state, (ControlsTab)clicked_tab);
         state->focus = CONTROLS_FOCUS_TABS;
         return SCREEN_STAY;
     }
 
-    UiFocusItem items[CONTROLS_FOCUS_COUNT];
-    controls_focus_items(state, items);
-    const int chosen = ui_focus_chosen(items, CONTROLS_FOCUS_COUNT, pointer, &nav, &state->focus);
+    const PointerState* act_ptr = (pointer && (state->scroll.drag_active || state->scroll.thumb_drag)) ? NULL : pointer;
+    UiFocusItem all_items[CONTROLS_FOCUS_COUNT];
+    UiFocusItem visible_items[CONTROLS_FOCUS_COUNT];
+    controls_focus_items(state, &layout, 0, all_items);
+    controls_focus_items(state, &layout, 1, visible_items);
+    const int chosen = ui_focus_chosen(visible_items, CONTROLS_FOCUS_COUNT, act_ptr, &nav, &state->focus);
     if (chosen >= 0) {
         controls_activate(state, bindings, chosen);
         return SCREEN_STAY;
@@ -250,37 +365,29 @@ ScreenResult update_controls_menu(
     int tab = (int)state->tab;
     const UiDir dir = ui_nav_dir(&nav);
     if (nav.prev_tab || nav.next_tab) {
-        // The tab keys turn the tab from anywhere; the rows of the tab left behind go with it.
         ui_tabs_step(&tab, CONTROLS_TAB_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
         select_tab(state, (ControlsTab)tab);
         state->focus = CONTROLS_FOCUS_TABS;
     } else if (state->focus == CONTROLS_FOCUS_TABS && ui_tabs_step(&tab, CONTROLS_TAB_COUNT, dir)) {
         select_tab(state, (ControlsTab)tab);
+    } else if (state->tab == CONTROLS_TAB_KEYBOARD) {
+        ui_scroll_pane_move_focus(
+            &state->scroll, layout.viewport, layout.content_h, all_items, visible_items, CONTROLS_FOCUS_COUNT,
+            CONTROLS_FOCUS_SLOT, KEY_BIND_SLOT_COUNT, &state->focus, dir
+        );
     } else {
-        state->focus = ui_focus_neighbor(items, CONTROLS_FOCUS_COUNT, state->focus, dir);
+        const int next = ui_focus_neighbor(visible_items, CONTROLS_FOCUS_COUNT, state->focus, dir);
+        if (next != state->focus) {
+            state->focus = next;
+        } else if (layout.has_scrollbar) {
+            (void)ui_scroll_pane_step(&state->scroll, layout.viewport.h, layout.content_h, dir, CONTROLS_SCROLL_STEP);
+        }
     }
     return SCREEN_STAY;
 }
 
-// A label on the left of a row and a value pill on its right — the shape every tab's rows share.
-static void draw_labelled_pill_row(
-    UiRect row, const char* label, const char* value, float pill_w, int focused, int listening,
-    const PointerState* pointer
-)
+static void draw_pill_box(UiRect pill, const char* value, int listening, UiTextSize size)
 {
-    UiButtonResult st = ui_button_interact(row, pointer, 1);
-    int light = ui_draw_row_bg(row, NULL, focused, listening, st.hovered, st.pressed, 0);
-    float tr = light ? 0.95f : 0.08f;
-    float tg = light ? 0.99f : 0.12f;
-    float tb = light ? 0.86f : 0.05f;
-
-    unsigned int alen = (unsigned int)strlen(label);
-    float afit = font_atlas_fit_size(get_font_atlas(), label, alen, row.w - pill_w - 48.0f, 28.0f, 18.0f);
-    print_text_2d_rgba(
-        label, alen, row.x + 18.0f, row.y + (row.h - afit) * 0.5f, ui_text_unchecked(afit), tr, tg, tb, 1.0f
-    );
-
-    UiRect pill = {row.x + row.w - pill_w - 12.0f, row.y + 8.0f, pill_w, row.h - 16.0f};
     if (listening) {
         render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.12f, 0.24f, 0.09f, 0.95f);
         ui_draw_border_2d(pill, 2.5f, 0.96f, 0.96f, 0.72f, 1.0f);
@@ -288,175 +395,232 @@ static void draw_labelled_pill_row(
         render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.95f, 0.98f, 0.87f, 0.95f);
         ui_draw_border_2d(pill, 2.0f, 0.08f, 0.12f, 0.05f, 0.65f);
     }
-
-    unsigned int klen = (unsigned int)strlen(value);
-    const float pill_max_w = pill.w - 20.0f;
-    float kfit = font_atlas_fit_size(get_font_atlas(), value, klen, pill_max_w, 26.0f, 16.0f);
-    float kw = get_text_width_2d(value, klen, ui_text_unchecked(kfit));
-    float kx = (kw < pill_max_w) ? (pill.x + (pill.w - kw) * 0.5f) : (pill.x + 10.0f);
-    float kr = listening ? 0.96f : 0.06f;
-    float kg = listening ? 0.98f : 0.10f;
-    float kb = listening ? 0.86f : 0.04f;
-    print_text_2d_ellipsized_rgba(
-        value, klen, kx, pill.y + (pill.h - kfit) * 0.5f, pill_max_w, ui_text_unchecked(kfit), kr, kg, kb, 1.0f
-    );
+    const float r = listening ? 0.96f : 0.06f;
+    const float g = listening ? 0.98f : 0.10f;
+    const float b = listening ? 0.86f : 0.04f;
+    ui_draw_words_fitted(value, pill.x + 0.5f * pill.w, pill.y + 0.5f * pill.h, pill.w - 16.0f, size, r, g, b, 1.0f);
 }
 
-static void draw_binding_row(
-    KeyBindSlot slot, const KeyBindings* bindings, Language lang, int focused, int listening,
-    const PointerState* pointer
+// A label and a value pill: side by side when wide, stacked cleanly when narrow.
+static void draw_labelled_pill_row(
+    UiRect row, const char* label, const char* value, float pill_frac, int focused, int listening, int interactive,
+    const UiMetrics* m, const PointerState* pointer
 )
 {
-    const char* key_text = listening ? i18n_get(lang, STR_CONTROLS_PRESS_KEY)
-                                     : key_config_key_label(key_config_get_slot(bindings, slot), lang);
-    draw_labelled_pill_row(
-        controls_row_rect(slot), i18n_get(lang, slot_label_id(slot)), key_text, 232.0f, focused, listening, pointer
-    );
+    const UiButtonResult st = interactive ? ui_button_interact(row, pointer, 1) : (UiButtonResult){0};
+    const int light = ui_draw_row_bg(row, interactive ? label : NULL, focused, listening, st.hovered, st.pressed, 0);
+    const UiTextSize label_sz = ui_text(m, UI_TEXT_LABEL);
+    const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
+
+    const UiRect inner = ui_inset(row, 10.0f);
+    const int stacked = (!interactive && row.w < 560.0f);
+    if (stacked) {
+        const float top_cy = inner.y + 0.5f * label_sz.units;
+        ui_draw_words_left(label, inner.x + 4.0f, top_cy, inner.w - 8.0f, label_sz, light);
+        const float pill_y = inner.y + label_sz.units + 6.0f;
+        const UiRect pill = {inner.x, pill_y, inner.w, inner.y + inner.h - pill_y};
+        draw_pill_box(pill, value, listening, cap_sz);
+        return;
+    }
+
+    float pill_w = row.w * pill_frac;
+    if (pill_w < 140.0f) pill_w = 140.0f;
+    if (pill_w > 520.0f) pill_w = 520.0f;
+    if (pill_w > row.w * 0.58f) pill_w = row.w * 0.58f;
+    const UiRect pill = {row.x + row.w - pill_w - 10.0f, row.y + 6.0f, pill_w, row.h - 12.0f};
+    const float label_w = pill.x - (row.x + 16.0f) - 12.0f;
+    ui_draw_words_left(label, row.x + 16.0f, row.y + 0.5f * row.h, label_w, label_sz, light);
+    draw_pill_box(pill, value, listening, interactive ? cap_sz : cap_sz);
 }
 
 static void draw_keyboard_tab(
-    const ControlsMenuState* state, const KeyBindings* bindings, Language lang, const PointerState* pointer
+    const ControlsMenuState* state, const ControlsLayout* layout, const KeyBindings* bindings, const UiMetrics* m,
+    const ScreenGeometry* screen, Language lang, const PointerState* pointer
 )
 {
     const StringId kb_titles[2] = {STR_CONTROLS_KB1, STR_CONTROLS_KB2};
+    const UiRect vp = layout->viewport;
+    const UiTextSize body_sz = ui_text(m, UI_TEXT_BODY);
+    const PointerState* vp_ptr = (pointer && !state->scroll.drag_active && !state->scroll.thumb_drag &&
+                                  ui_rect_contains(vp, pointer->x, pointer->y))
+                                     ? pointer
+                                     : NULL;
 
+    render_set_scissor_2d(screen, vp.x - 6.0f, vp.y - 6.0f, vp.w + 12.0f, vp.h + 12.0f);
     for (int pad = 0; pad < 2; pad++) {
-        UiRect card = controls_kb_card_rect(pad);
-        ui_draw_panel(card);
-        draw_text_2d(
-            i18n_get(lang, kb_titles[pad]), card.x + 28.0f, card.y + 18.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_LEFT
-        );
-        render_draw_rect_2d(card.x + 24.0f, card.y + 70.0f, card.w - 48.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
-
-        for (int r = 0; r < 8; r++) {
-            KeyBindSlot slot = (KeyBindSlot)(pad * 8 + r);
-            draw_binding_row(
-                slot, bindings, lang, state->focus == CONTROLS_FOCUS_SLOT + (int)slot,
-                state->rebinding_slot == (int)slot, pointer
-            );
+        const UiRect h = layout->kb_head[pad];
+        if (h.y + h.h >= vp.y && h.y <= vp.y + vp.h) {
+            ui_draw_words_left(i18n_get(lang, kb_titles[pad]), h.x + 6.0f, h.y + 0.5f * h.h, h.w - 12.0f, body_sz, 0);
+            render_draw_rect_2d(h.x, h.y + h.h + 2.0f, h.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
         }
     }
-
-    UiRect bottom = controls_bottom_card_rect();
-    ui_draw_panel(bottom);
-    draw_binding_row(
-        KEY_BIND_PAUSE, bindings, lang, state->focus == CONTROLS_FOCUS_SLOT + KEY_BIND_PAUSE,
-        state->rebinding_slot == KEY_BIND_PAUSE, pointer
-    );
-
-    const UiRect reset = controls_reset_rect();
-    const char* hint = (state->rebinding_slot >= 0) ? i18n_get(lang, STR_CONTROLS_LISTEN_HINT)
-                                                    : i18n_get(lang, STR_CONTROLS_REBIND_HINT);
-    const float hint_x = bottom.x + 24.0f + 560.0f + 40.0f;
-    const float hint_w = reset.x - 40.0f - hint_x;
-    if (state->saved_flash > 0 && state->rebinding_slot < 0) {
-        StringId message = state->write_status == WRITE_PENDING  ? STR_SAVING
-                           : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
-                                                                 : STR_CONTROLS_SAVED;
-        draw_text_2d_fit(
-            i18n_get(lang, message), hint_x, reset.y + 18.0f, hint_w, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT
+    for (int s = 0; s < KEY_BIND_SLOT_COUNT; s++) {
+        const UiRect r = layout->row[s];
+        if (r.y + r.h < vp.y || r.y > vp.y + vp.h) continue;
+        const int listening = (state->rebinding_slot == s);
+        const char* key_text = listening ? i18n_get(lang, STR_CONTROLS_PRESS_KEY)
+                                         : key_config_key_label(key_config_get_slot(bindings, (KeyBindSlot)s), lang);
+        draw_labelled_pill_row(
+            r, i18n_get(lang, slot_label_id((KeyBindSlot)s)), key_text, 0.38f, state->focus == CONTROLS_FOCUS_SLOT + s,
+            listening, 1, m, vp_ptr
         );
-    } else {
-        draw_text_2d_fit(hint, hint_x, reset.y + 18.0f, hint_w, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     }
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(vp, layout->content_h, UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
+
     ui_draw_button(
-        reset, i18n_get(lang, STR_CONTROLS_RESET), ui_text_unchecked(28.0f), UI_BTN_SUBTLE,
+        layout->reset, i18n_get(lang, STR_CONTROLS_RESET), ui_text(m, UI_TEXT_LABEL), UI_BTN_SUBTLE,
         state->focus == CONTROLS_FOCUS_RESET, 1, pointer
     );
+    if (layout->reset_hint.w > 0.0f) {
+        const char* hint;
+        if (state->saved_flash > 0 && state->rebinding_slot < 0) {
+            const StringId message = state->write_status == WRITE_PENDING  ? STR_SAVING
+                                     : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
+                                                                           : STR_CONTROLS_SAVED;
+            hint = i18n_get(lang, message);
+        } else {
+            hint = i18n_get(lang, state->rebinding_slot >= 0 ? STR_CONTROLS_LISTEN_HINT : STR_CONTROLS_REBIND_HINT);
+        }
+        ui_draw_hint(layout->reset_hint, hint, m);
+    }
 }
 
-// The five roles every controller shares, each with how this device plays it.
-static void draw_role_rows(const StringId values[CONTROLS_ROLE_ROWS], Language lang)
+static float draw_role_rows_at(
+    float x, float y, float w, const StringId values[CONTROLS_ROLE_ROWS], const UiMetrics* m, Language lang
+)
 {
-    const StringId roles[CONTROLS_ROLE_ROWS] = {
+    static const StringId ROLES[CONTROLS_ROLE_ROWS] = {
         STR_CONTROLS_ROLE_DIRECTIONS, STR_CONTROLS_ROW_ACTION, STR_CONTROLS_ROW_SECOND,
         STR_CONTROLS_ROLE_STRAFE,     STR_CONTROLS_ROW_PAUSE,
     };
+    const float rh = role_row_height(w, m);
     for (int i = 0; i < CONTROLS_ROLE_ROWS; i++) {
         draw_labelled_pill_row(
-            controls_role_row_rect(i), i18n_get(lang, roles[i]), i18n_get(lang, values[i]), 520.0f, 0, 0, NULL
+            (UiRect){x, y, w, rh}, i18n_get(lang, ROLES[i]), i18n_get(lang, values[i]), 0.56f, 0, 0, 0, m, NULL
         );
+        y += rh + 8.0f;
     }
+    return y;
 }
 
-static void draw_gamepad_tab(const InputRouter* router, Language lang)
+static void draw_gamepad_tab(
+    const ControlsMenuState* state, const ControlsLayout* layout, const InputRouter* router, const UiMetrics* m,
+    const ScreenGeometry* screen, Language lang, const PointerState* pointer
+)
 {
-    const UiRect card = controls_device_card_rect();
-    ui_draw_panel(card);
-    draw_text_2d(
-        i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD), card.x + 32.0f, card.y + 24.0f, ui_text_unchecked(40.0f),
-        TEXT_ALIGN_LEFT
-    );
+    const UiRect vp = layout->viewport;
+    const float sb = layout->has_scrollbar ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
+    const float avail_w = vp.w - sb;
+    const float col_w = layout->wide ? (0.5f * (avail_w - CONTROLS_COL_GAP)) : avail_w;
+    const float left_x = vp.x;
+    const float right_x = layout->wide ? (vp.x + col_w + CONTROLS_COL_GAP) : vp.x;
+    const float sy = layout->has_scrollbar ? state->scroll.scroll_y : 0.0f;
+    const UiTextSize body_sz = ui_text(m, UI_TEXT_BODY);
+    const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
 
-    const StringId values[CONTROLS_ROLE_ROWS] = {
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
+    float y = vp.y - sy;
+    ui_draw_words_left(
+        i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD), left_x + 4.0f, y + 0.5f * CONTROLS_HEAD_H, col_w - 8.0f, body_sz, 0
+    );
+    y += CONTROLS_HEAD_H + 8.0f;
+
+    static const StringId VALUES[CONTROLS_ROLE_ROWS] = {
         STR_CONTROLS_GP_DIRECTIONS, STR_CONTROLS_GP_ACTION, STR_CONTROLS_GP_SECOND,
         STR_CONTROLS_GP_STRAFE,     STR_CONTROLS_GP_PAUSE,
     };
-    draw_role_rows(values, lang);
-    const UiRect last = controls_role_row_rect(CONTROLS_ROLE_ROWS - 1);
-    draw_text_2d_fit(
-        i18n_get(lang, STR_CONTROLS_GP_LAYOUT_NOTE), last.x + 8.0f, last.y + last.h + 28.0f, last.w,
-        ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT
-    );
-    draw_text_2d_fit(
-        i18n_get(lang, STR_CONTROLS_MENU_NOTE), last.x + 8.0f, last.y + last.h + 72.0f, last.w,
-        ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT
-    );
+    y = draw_role_rows_at(left_x, y, col_w, VALUES, m, lang) + 6.0f;
 
-    // Live list of the gamepad slots, so a player sees their controller was recognised.
-    const float list_x = card.x + 1000.0f;
-    const float list_w = card.w - 1000.0f - 32.0f;
-    render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
-    draw_text_2d_fit(
-        i18n_get(lang, STR_CONTROLS_GP_CONNECTED), list_x, card.y + 104.0f, list_w, ui_text_unchecked(30.0f),
-        TEXT_ALIGN_LEFT
+    const float note_lh = cap_sz.units * 1.35f;
+    const char* n1 = i18n_get(lang, STR_CONTROLS_GP_LAYOUT_NOTE);
+    draw_text_block_2d(n1, left_x + 4.0f, y, col_w - 8.0f, cap_sz, note_lh);
+    y += measure_wrapped_height(n1, col_w - 8.0f, cap_sz, note_lh) + 8.0f;
+    const char* n2 = i18n_get(lang, STR_CONTROLS_MENU_NOTE);
+    draw_text_block_2d(n2, left_x + 4.0f, y, col_w - 8.0f, cap_sz, note_lh);
+    y += measure_wrapped_height(n2, col_w - 8.0f, cap_sz, note_lh) + 20.0f;
+
+    float ry = layout->wide ? (vp.y - sy) : y;
+    if (layout->wide) {
+        render_draw_rect_2d(
+            left_x + col_w + 0.5f * CONTROLS_COL_GAP - 1.0f, vp.y, 2.0f, vp.h, 0.08f, 0.12f, 0.05f, 0.18f
+        );
+    }
+    ui_draw_words_left(
+        i18n_get(lang, STR_CONTROLS_GP_CONNECTED), right_x + 4.0f, ry + 0.5f * CONTROLS_HEAD_H, col_w - 8.0f, body_sz, 0
     );
+    ry += CONTROLS_HEAD_H + 8.0f;
+    const float slot_h = role_row_height(col_w, m);
     for (int slot = 0; slot < 4; slot++) {
         const InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + slot);
         const int present = (router != NULL && router->present[src]) ? 1 : 0;
         char name[48];
         input_source_format_label(src, NULL, lang, name, sizeof(name));
-        UiRect row = {list_x, card.y + 160.0f + (float)slot * 84.0f, list_w, 68.0f};
         draw_labelled_pill_row(
-            row, name, i18n_get(lang, present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 260.0f, present, 0,
-            NULL
+            (UiRect){right_x, ry, col_w, slot_h}, name,
+            i18n_get(lang, present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 0.44f, present, 0, 0, m, NULL
         );
+        ry += slot_h + 8.0f;
     }
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(vp, layout->content_h, UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
 }
 
-static void draw_touch_tab(Language lang)
+static void draw_touch_tab(
+    const ControlsMenuState* state, const ControlsLayout* layout, const UiMetrics* m, const ScreenGeometry* screen,
+    Language lang, const PointerState* pointer
+)
 {
-    const UiRect card = controls_device_card_rect();
-    ui_draw_panel(card);
-    draw_text_2d(
-        i18n_get(lang, STR_CONTROLS_TAB_TOUCH), card.x + 32.0f, card.y + 24.0f, ui_text_unchecked(40.0f),
-        TEXT_ALIGN_LEFT
-    );
+    const UiRect vp = layout->viewport;
+    const float sb = layout->has_scrollbar ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
+    const float avail_w = vp.w - sb;
+    const float col_w = layout->wide ? (0.5f * (avail_w - CONTROLS_COL_GAP)) : avail_w;
+    const float left_x = vp.x;
+    const float right_x = layout->wide ? (vp.x + col_w + CONTROLS_COL_GAP) : vp.x;
+    const float sy = layout->has_scrollbar ? state->scroll.scroll_y : 0.0f;
+    const UiTextSize body_sz = ui_text(m, UI_TEXT_BODY);
+    const UiTextSize label_sz = ui_text(m, UI_TEXT_LABEL);
 
-    const StringId values[CONTROLS_ROLE_ROWS] = {
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
+    float y = vp.y - sy;
+    ui_draw_words_left(
+        i18n_get(lang, STR_CONTROLS_TAB_TOUCH), left_x + 4.0f, y + 0.5f * CONTROLS_HEAD_H, col_w - 8.0f, body_sz, 0
+    );
+    y += CONTROLS_HEAD_H + 8.0f;
+
+    static const StringId VALUES[CONTROLS_ROLE_ROWS] = {
         STR_CONTROLS_TOUCH_DIRECTIONS, STR_CONTROLS_TOUCH_ACTION, STR_CONTROLS_TOUCH_SECOND,
         STR_CONTROLS_TOUCH_STRAFE,     STR_CONTROLS_TOUCH_PAUSE,
     };
-    draw_role_rows(values, lang);
+    y = draw_role_rows_at(left_x, y, col_w, VALUES, m, lang) + 14.0f;
 
-    const float note_x = card.x + 1000.0f;
-    render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+    const float note_y = layout->wide ? (vp.y - sy + CONTROLS_HEAD_H + 8.0f) : y;
+    if (layout->wide) {
+        render_draw_rect_2d(
+            left_x + col_w + 0.5f * CONTROLS_COL_GAP - 1.0f, vp.y, 2.0f, vp.h, 0.08f, 0.12f, 0.05f, 0.18f
+        );
+    }
     draw_text_block_2d(
-        i18n_get(lang, STR_CONTROLS_TOUCH_NOTE), note_x, card.y + 104.0f, card.w - 1000.0f - 40.0f,
-        ui_text_unchecked(28.0f), 44.0f
+        i18n_get(lang, STR_CONTROLS_TOUCH_NOTE), right_x + 4.0f, note_y, col_w - 8.0f, label_sz, label_sz.units * 1.4f
     );
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(vp, layout->content_h, UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
 }
 
 static void draw_diagnostics_tab(
-    const ControlsMenuState* state, const InputRouter* router, const ScreenGeometry* screen, Language lang,
-    const PointerState* pointer, UiTextSize tab_text
+    const ControlsMenuState* state, const ControlsLayout* layout, const InputRouter* router, const UiMetrics* m,
+    const ScreenGeometry* screen, Language lang, const PointerState* pointer
 )
 {
-    const UiRect card = controls_device_card_rect();
-    ui_draw_panel(card);
-    draw_text_2d(
-        i18n_get(lang, STR_CONTROLS_TAB_DIAGNOSTICS), card.x + 32.0f, card.y + 24.0f, tab_text, TEXT_ALIGN_LEFT
-    );
+    const UiRect vp = layout->viewport;
+    const float sb = layout->has_scrollbar ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
+    const float avail_w = vp.w - sb;
+    const float col_w = layout->wide ? (0.5f * (avail_w - CONTROLS_COL_GAP)) : avail_w;
+    const float left_x = vp.x;
+    const float right_x = layout->wide ? (vp.x + col_w + CONTROLS_COL_GAP) : vp.x;
+    const float sy = layout->has_scrollbar ? state->scroll.scroll_y : 0.0f;
+    const UiTextSize body_sz = ui_text(m, UI_TEXT_BODY);
+    const UiTextSize label_sz = ui_text(m, UI_TEXT_LABEL);
 
     char display_buf[64];
     if (screen != NULL) {
@@ -493,25 +657,35 @@ static void draw_diagnostics_tab(
     }
 #endif
 
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
+    float y = vp.y - sy;
+    ui_draw_words_left(
+        i18n_get(lang, STR_CONTROLS_TAB_DIAGNOSTICS), left_x + 4.0f, y + 0.5f * CONTROLS_HEAD_H, col_w - 8.0f, body_sz,
+        0
+    );
+    y += CONTROLS_HEAD_H + 8.0f;
+
     const StringId labels[5] = {
         STR_CONTROLS_DIAG_VERSION, STR_CONTROLS_DIAG_PLATFORM, STR_CONTROLS_DIAG_DISPLAY,
         STR_CONTROLS_DIAG_INPUT,   STR_CONTROLS_DIAG_STORAGE,
     };
     const char* values[5] = {PNB_VERSION, pnb_platform_name(), display_buf, input_buf, storage_buf};
+    const float rh = role_row_height(col_w, m);
     for (int i = 0; i < 5; i++) {
-        draw_labelled_pill_row(controls_role_row_rect(i), i18n_get(lang, labels[i]), values[i], 520.0f, 0, 0, NULL);
+        draw_labelled_pill_row(
+            (UiRect){left_x, y, col_w, rh}, i18n_get(lang, labels[i]), values[i], 0.56f, 0, 0, 0, m, NULL
+        );
+        y += rh + 8.0f;
     }
 
-    const float note_x = card.x + 1000.0f;
-    const float note_w = card.w - 1000.0f - 40.0f;
-    render_draw_rect_2d(card.x + 968.0f, card.y + 96.0f, 2.0f, 420.0f, 0.08f, 0.12f, 0.05f, 0.20f);
-    draw_text_block_2d(i18n_get(lang, STR_CONTROLS_DIAG_NOTE), note_x, card.y + 104.0f, note_w, tab_text, 42.0f);
-
-    const UiRect export_btn = controls_diag_export_rect();
-    ui_draw_button(
-        export_btn, i18n_get(lang, STR_DIAGNOSTICS_EXPORT), tab_text, UI_BTN_PRIMARY,
-        state->focus == CONTROLS_FOCUS_DIAG_EXPORT, 1, pointer
-    );
+    float note_y = layout->wide ? (vp.y - sy + CONTROLS_HEAD_H + 8.0f) : (y + 14.0f);
+    if (layout->wide) {
+        render_draw_rect_2d(
+            left_x + col_w + 0.5f * CONTROLS_COL_GAP - 1.0f, vp.y, 2.0f, vp.h, 0.08f, 0.12f, 0.05f, 0.18f
+        );
+    }
+    const char* diag_note = i18n_get(lang, STR_CONTROLS_DIAG_NOTE);
+    draw_text_block_2d(diag_note, right_x + 4.0f, note_y, col_w - 8.0f, label_sz, label_sz.units * 1.4f);
 
     if (state->diag_flash > 0) {
         char msg[256];
@@ -520,41 +694,51 @@ static void draw_diagnostics_tab(
         } else {
             snprintf(msg, sizeof(msg), "%s", i18n_get(lang, state->diag_status_id));
         }
-        draw_text_block_2d(msg, note_x, export_btn.y + export_btn.h + 24.0f, note_w, tab_text, 38.0f);
+        const float status_y =
+            note_y + measure_wrapped_height(diag_note, col_w - 8.0f, label_sz, label_sz.units * 1.4f) + 18.0f;
+        draw_text_block_2d(
+            msg, right_x + 4.0f, status_y, col_w - 8.0f, ui_text(m, UI_TEXT_CAPTION), label_sz.units * 1.25f
+        );
     }
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(vp, layout->content_h, UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
+
+    ui_draw_button(
+        layout->diag_export, i18n_get(lang, STR_DIAGNOSTICS_EXPORT), body_sz, UI_BTN_PRIMARY,
+        state->focus == CONTROLS_FOCUS_DIAG_EXPORT, 1, pointer
+    );
 }
 
 void draw_controls_menu(
     const ControlsMenuState* state, const InputRouter* router, const KeyBindings* bindings, const PointerState* pointer,
-    const ScreenGeometry* screen, Language lang, ResourceManager* rm
+    const UiFrame* ui, const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm, screen);
 
-    const char* tab_labels[CONTROLS_TAB_COUNT] = {
-        i18n_get(lang, STR_CONTROLS_TAB_KEYBOARD),
-        i18n_get(lang, STR_CONTROLS_TAB_GAMEPAD),
-        i18n_get(lang, STR_CONTROLS_TAB_TOUCH),
-        i18n_get(lang, STR_CONTROLS_TAB_DIAGNOSTICS),
-    };
-    const UiTabStripSpec tabs = controls_tab_spec();
-    const UiTextSize tab_text = ui_text_unchecked(30.0f);
-    ui_draw_tab_strip(&tabs, tab_labels, (int)state->tab, tab_text, state->focus == CONTROLS_FOCUS_TABS, pointer);
+    const UiMetrics* m = &ui->metrics;
+    const ControlsLayout layout = controls_layout(state, ui, lang);
+    const char* tlabels[CONTROLS_TAB_COUNT];
+    controls_tab_labels(lang, tlabels);
+    ui_draw_tab_strip(
+        &layout.tabs, tlabels, (int)state->tab, ui_text(m, UI_TEXT_LABEL), state->focus == CONTROLS_FOCUS_TABS, pointer
+    );
+    ui_draw_panel(layout.panel);
 
     switch (state->tab) {
     case CONTROLS_TAB_GAMEPAD:
-        draw_gamepad_tab(router, lang);
+        draw_gamepad_tab(state, &layout, router, m, screen, lang, pointer);
         break;
     case CONTROLS_TAB_TOUCH:
-        draw_touch_tab(lang);
+        draw_touch_tab(state, &layout, m, screen, lang, pointer);
         break;
     case CONTROLS_TAB_DIAGNOSTICS:
-        draw_diagnostics_tab(state, router, screen, lang, pointer, tab_text);
+        draw_diagnostics_tab(state, &layout, router, m, screen, lang, pointer);
         break;
     case CONTROLS_TAB_KEYBOARD:
     default:
-        draw_keyboard_tab(state, bindings, lang, pointer);
+        draw_keyboard_tab(state, &layout, bindings, m, screen, lang, pointer);
         break;
     }
 }

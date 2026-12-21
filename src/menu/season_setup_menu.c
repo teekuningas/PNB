@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "display.h"
+#include "font.h"
 #include "menu_helpers.h"
 #include "ui_draw.h"
 #include "i18n.h"
@@ -10,71 +10,14 @@
 #include "render.h"
 #include "ui_layout.h"
 
-static UiRect setup_left_panel(void)
-{
-    return (UiRect){84.0f, 132.0f, 580.0f, 848.0f};
-}
-
-static UiScrollListSpec setup_club_list_spec(int catalog_count)
-{
-    UiRect p = setup_left_panel();
-    return (UiScrollListSpec){
-        .viewport = {p.x + 20.0f, p.y + 68.0f, p.w - 40.0f, p.h - 88.0f},
-        .item_count = catalog_count,
-        .row_height = 54.0f,
-        .row_gap = 6.0f,
-        .scrollbar_w = 16.0f,
-    };
-}
-
-static UiRect setup_right_panel(void)
-{
-    return (UiRect){692.0f, 132.0f, 1144.0f, 848.0f};
-}
-
-static UiRect setup_preset_pill_rect(int idx)
-{
-    UiRect p = setup_right_panel();
-    const float gap = 12.0f;
-    const float w = (p.w - 56.0f - (SEASON_PRESET_COUNT - 1) * gap) / SEASON_PRESET_COUNT;
-    return (UiRect){p.x + 28.0f + (float)idx * (w + gap), p.y + 30.0f, w, 58.0f};
-}
-
-static UiRect setup_format_pill_rect(int idx)
-{
-    UiRect p = setup_right_panel();
-    return (UiRect){p.x + 360.0f + (float)idx * 374.0f, p.y + 144.0f, 358.0f, 54.0f};
-}
-
-static UiRect setup_rounds_pill_rect(int idx)
-{
-    UiRect p = setup_right_panel();
-    return (UiRect){p.x + 360.0f + (float)idx * 246.0f, p.y + 234.0f, 230.0f, 54.0f};
-}
-
-static UiRect setup_playoff_clubs_pill_rect(int idx)
-{
-    UiRect p = setup_right_panel();
-    return (UiRect){p.x + 360.0f + (float)idx * 170.0f, p.y + 324.0f, 152.0f, 54.0f};
-}
-
-static UiRect setup_series_pill_rect(int idx)
-{
-    UiRect p = setup_right_panel();
-    return (UiRect){p.x + 360.0f + (float)idx * 246.0f, p.y + 414.0f, 230.0f, 54.0f};
-}
-
-static UiRect setup_innings_pill_rect(int idx)
-{
-    UiRect p = setup_right_panel();
-    return (UiRect){p.x + 360.0f + (float)idx * 170.0f, p.y + 504.0f, 152.0f, 54.0f};
-}
-
-static UiRect setup_start_btn_rect(void)
-{
-    UiRect p = setup_right_panel();
-    return (UiRect){p.x + p.w - 436.0f, p.y + p.h - 92.0f, 408.0f, 66.0f};
-}
+#define SETUP_WIDE_LEAST 1100.0f
+#define SETUP_PAD 16.0f
+#define SETUP_ROW_GAP 12.0f
+#define SETUP_PILL_GAP 10.0f
+#define SETUP_CLUB_HEAD_H 38.0f
+#define SETUP_NARROW_MOST_W 960.0f
+#define SETUP_LABEL_MIN 220.0f
+#define SETUP_LABEL_MAX 330.0f
 
 static const SeasonRegularFormat regular_formats[] = {
     SEASON_REGULAR_SHORTENED,
@@ -82,47 +25,333 @@ static const SeasonRegularFormat regular_formats[] = {
     SEASON_REGULAR_TWICE,
 };
 static const int playoff_sizes[] = {2, 4, 8};
-
-static UiFocusItem setup_rounds_item(int index, int field)
-{
-    const int first = season_regular_games_per_club(SEASON_REGULAR_SHORTENED, field) ? 0 : 1;
-    if (index < first) return (UiFocusItem){0};
-    return (UiFocusItem){setup_rounds_pill_rect(index - first), 1};
-}
+static const int innings_values[] = {1, 2, 4};
 
 enum {
-    SETUP_FOCUS_CLUB_LIST = 0,
-    SETUP_FOCUS_PRESET = 1,
-    SETUP_FOCUS_FORMAT = SETUP_FOCUS_PRESET + SEASON_PRESET_COUNT, // full season / playoffs only
-    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2,
-    SETUP_FOCUS_PLAYOFF = SETUP_FOCUS_ROUNDS + sizeof(regular_formats) / sizeof(*regular_formats),
-    SETUP_FOCUS_SERIES = SETUP_FOCUS_PLAYOFF + sizeof(playoff_sizes) / sizeof(*playoff_sizes),
-    SETUP_FOCUS_INNINGS = SETUP_FOCUS_SERIES + 3, // 1 / 2 / 4 innings
+    SETUP_FOCUS_PRESETS = 0, // preset tab strip: one control, Left/Right steps presets
+    SETUP_FOCUS_CLUB_LIST, // club list (wide / narrow picker) or "Your club" choice button (narrow rules)
+    SETUP_FOCUS_FORMAT, // 2 choices
+    SETUP_FOCUS_ROUNDS = SETUP_FOCUS_FORMAT + 2, // up to 3 choices
+    SETUP_FOCUS_PLAYOFF = SETUP_FOCUS_ROUNDS + 3, // up to 3 choices
+    SETUP_FOCUS_SERIES = SETUP_FOCUS_PLAYOFF + 3, // 3 choices
+    SETUP_FOCUS_INNINGS = SETUP_FOCUS_SERIES + 3, // 3 choices
     SETUP_FOCUS_START = SETUP_FOCUS_INNINGS + 3,
     SETUP_FOCUS_COUNT,
 };
 
-static int setup_focus_items(
-    const SeasonSetupState* state, const UiScrollListSpec* spec, int num_teams, UiFocusItem items[SETUP_FOCUS_COUNT]
+static void setup_preset_labels(Language lang, const char* labels[SEASON_PRESET_COUNT])
+{
+    static const StringId IDS[SEASON_PRESET_COUNT] = {
+        STR_SEASON_PRESET_SHORT,
+        STR_SEASON_PRESET_LONG,
+        STR_SEASON_PRESET_PLAYOFFS,
+        STR_SEASON_PRESET_CUSTOM,
+    };
+    for (int i = 0; i < SEASON_PRESET_COUNT; i++)
+        labels[i] = i18n_get(lang, IDS[i]);
+}
+
+static int setup_playoff_count(int num_clubs)
+{
+    int n = 0;
+    for (int i = 0; i < 3; i++) {
+        if (num_clubs >= playoff_sizes[i]) n++;
+    }
+    return n > 0 ? n : 1;
+}
+
+static float choice_min_width(const UiMetrics* metrics, const char* const* labels, int count)
+{
+    const UiTextSize label_size = ui_text(metrics, UI_TEXT_LABEL);
+    // Keep button words comfortably readable (at least ~72% of body/label size or role floor) before folding.
+    const float min_font = label_size.least > 0.72f * label_size.units ? label_size.least : 0.72f * label_size.units;
+    const UiTextSize measure = {label_size.units, min_font};
+    float w = ui_labels_least_width(get_font_atlas(), labels, count, measure, UI_BUTTON_TEXT_INSET);
+    const float target = ui_control_height(metrics);
+    return w < target ? target : w;
+}
+
+static float label_min_width(const UiMetrics* metrics, const char* label, const char* note)
+{
+    const UiTextSize label_size = ui_text(metrics, UI_TEXT_LABEL);
+    const float label_floor = label_size.least > 0.78f * label_size.units ? label_size.least : 0.78f * label_size.units;
+    const UiTextSize measure = {label_size.units, label_floor};
+    float w = ui_labels_least_width(get_font_atlas(), &label, 1, measure, 8.0f);
+    if (note && note[0] != '\0') {
+        const float note_w = ui_labels_least_width(get_font_atlas(), &note, 1, ui_text(metrics, UI_TEXT_CAPTION), 8.0f);
+        if (note_w > w) w = note_w;
+    }
+    return w;
+}
+
+static float row_label_width(float base_lw, float need_lw)
+{
+    return need_lw > base_lw ? need_lw : base_lw;
+}
+
+static void shift_choice_row(UiChoiceRow* row, float dy)
+{
+    row->bounds.y += dy;
+    row->label.y += dy;
+    row->choices.y += dy;
+    for (int i = 0; i < row->count; i++)
+        row->choice[i].y += dy;
+}
+
+static void layout_rule_rows(
+    SeasonSetupLayout* layout, const SeasonSetupState* state, int num_clubs, const UiFrame* ui, Language lang
 )
 {
+    const UiMetrics* m = &ui->metrics;
+    const float control_h = ui_control_height(m);
+    const float label_h = ui_text(m, UI_TEXT_LABEL).units + 8.0f;
+    const float sub_label_h = ui_text(m, UI_TEXT_LABEL).units + ui_text(m, UI_TEXT_CAPTION).units + 12.0f;
     const int regular = state->config.regular_format != SEASON_REGULAR_NONE;
-    const int field = season_field_size(&state->config, num_teams);
-    items[SETUP_FOCUS_CLUB_LIST] = (UiFocusItem){spec->viewport, 1};
-    for (int i = 0; i < SEASON_PRESET_COUNT; i++) {
-        items[SETUP_FOCUS_PRESET + i] = (UiFocusItem){setup_preset_pill_rect(i), 1};
+    const int field = season_field_size(&state->config, num_clubs);
+    const float x = layout->rules_viewport.x;
+    const float w = layout->rules_viewport.w;
+
+    float label_w = 0.30f * w;
+    if (label_w < SETUP_LABEL_MIN) label_w = SETUP_LABEL_MIN;
+    if (label_w > SETUP_LABEL_MAX) label_w = SETUP_LABEL_MAX;
+
+    const char* fmt_labels[2] = {i18n_get(lang, STR_SEASON_FMT_FULL), i18n_get(lang, STR_SEASON_FMT_PLAYOFFS)};
+    const char* series_labels[3] = {
+        i18n_get(lang, STR_SEASON_BO1), i18n_get(lang, STR_SEASON_BO3), i18n_get(lang, STR_SEASON_BO5)
+    };
+    const char* num_labels[3] = {"2", "4", "8"};
+
+    layout->rounds_first = season_regular_games_per_club(SEASON_REGULAR_SHORTENED, field) ? 0 : 1;
+    char round_bufs[3][64];
+    const char* round_labels[3];
+    const int round_count = 3 - layout->rounds_first;
+    for (int i = 0; i < round_count; i++) {
+        const SeasonRegularFormat fmt = regular_formats[layout->rounds_first + i];
+        snprintf(
+            round_bufs[i], sizeof(round_bufs[i]), "%s · %d", season_regular_format_label(fmt, lang),
+            season_regular_games_per_club(fmt, field)
+        );
+        round_labels[i] = round_bufs[i];
     }
+
+    const float fmt_w = choice_min_width(m, fmt_labels, 2);
+    const float rounds_w = choice_min_width(m, round_labels, round_count);
+    const float series_w = choice_min_width(m, series_labels, 3);
+    const float num_w = choice_min_width(m, num_labels, 3);
+
+    const float club_lw = label_min_width(m, i18n_get(lang, STR_SEASON_YOUR_CLUB), NULL);
+    const float fmt_lw = label_min_width(m, i18n_get(lang, STR_SEASON_FORMAT_LABEL), NULL);
+    const float rounds_lw =
+        label_min_width(m, i18n_get(lang, STR_SEASON_ROUNDS_LABEL), i18n_get(lang, STR_SEASON_MATCHES_PER_CLUB));
+    const float po_lw =
+        label_min_width(m, i18n_get(lang, regular ? STR_SEASON_PLAYOFF_CLUBS_LABEL : STR_SEASON_CLUBS_LABEL), NULL);
+    const float series_lw = label_min_width(m, i18n_get(lang, STR_SEASON_SERIES_LABEL), NULL);
+    const float inn_lw = label_min_width(m, i18n_get(lang, STR_INNINGS_PER_PERIOD), NULL);
+
+    // Lay out twice if the content overflows the viewport so rows clear the scrollbar cleanly.
+    for (int pass = 0; pass < 2; pass++) {
+        const float avail_w = (pass == 1) ? (w - UI_SCROLLBAR_WIDTH - 8.0f) : w;
+        float lw = label_w;
+        if (lw > 0.36f * avail_w) lw = 0.36f * avail_w;
+        float y = layout->rules_viewport.y;
+
+        if (!layout->wide) {
+            layout->club_row = ui_choice_row(
+                x, y, avail_w, row_label_width(lw, club_lw), label_h, 1, 240.0f, control_h, SETUP_PILL_GAP
+            );
+            y += layout->club_row.bounds.h + SETUP_ROW_GAP;
+        } else {
+            layout->club_row = (UiChoiceRow){0};
+        }
+
+        layout->format =
+            ui_choice_row(x, y, avail_w, row_label_width(lw, fmt_lw), label_h, 2, fmt_w, control_h, SETUP_PILL_GAP);
+        y += layout->format.bounds.h + SETUP_ROW_GAP;
+
+        if (regular) {
+            layout->rounds = ui_choice_row(
+                x, y, avail_w, row_label_width(lw, rounds_lw), sub_label_h, round_count, rounds_w, control_h,
+                SETUP_PILL_GAP
+            );
+            y += layout->rounds.bounds.h + SETUP_ROW_GAP;
+        } else {
+            layout->rounds = (UiChoiceRow){0};
+        }
+
+        const int po_count = setup_playoff_count(num_clubs);
+        layout->playoff_clubs = ui_choice_row(
+            x, y, avail_w, row_label_width(lw, po_lw), label_h, po_count, num_w, control_h, SETUP_PILL_GAP
+        );
+        y += layout->playoff_clubs.bounds.h + SETUP_ROW_GAP;
+
+        layout->series = ui_choice_row(
+            x, y, avail_w, row_label_width(lw, series_lw), label_h, 3, series_w, control_h, SETUP_PILL_GAP
+        );
+        y += layout->series.bounds.h + SETUP_ROW_GAP;
+
+        layout->innings =
+            ui_choice_row(x, y, avail_w, row_label_width(lw, inn_lw), label_h, 3, num_w, control_h, SETUP_PILL_GAP);
+        y += layout->innings.bounds.h;
+
+        layout->rules_content_h = y - layout->rules_viewport.y;
+        if (pass == 0 && ui_scroll_max_offset(layout->rules_content_h, layout->rules_viewport.h) <= 0.0f) break;
+    }
+
+    const float sy = state->rules_scroll.scroll_y;
+    if (sy > 0.0f && ui_scroll_max_offset(layout->rules_content_h, layout->rules_viewport.h) > 0.0f) {
+        if (!layout->wide) shift_choice_row(&layout->club_row, -sy);
+        shift_choice_row(&layout->format, -sy);
+        if (regular) shift_choice_row(&layout->rounds, -sy);
+        shift_choice_row(&layout->playoff_clubs, -sy);
+        shift_choice_row(&layout->series, -sy);
+        shift_choice_row(&layout->innings, -sy);
+    }
+}
+
+SeasonSetupLayout season_setup_layout(const SeasonSetupState* state, int num_clubs, const UiFrame* ui, Language lang)
+{
+    const UiMetrics* m = &ui->metrics;
+    const float control_h = ui_control_height(m);
+    const float across = ui->safe.w - 2.0f * ui_margin(ui);
+    const int wide = across >= SETUP_WIDE_LEAST;
+    const int picking = !wide && state->picking_club;
+
+    const char* preset_labels[SEASON_PRESET_COUNT];
+    setup_preset_labels(lang, preset_labels);
+    const UiTabs tabs = ui_tabs(ui, get_font_atlas(), preset_labels, SEASON_PRESET_COUNT);
+
+    // Wide asks for enough body height to show presets + all 5 rows without scrolling when possible (dock moves to bar
+    // on a landscape phone so the whole form fits at once).
+    const float wide_body_h = 2.0f * SETUP_PAD + control_h + 14.0f + 5.0f * control_h + 4.0f * SETUP_ROW_GAP;
+    const UiScaffoldNeeds needs = {
+        .tabs = (!wide && !picking) ? &tabs : NULL,
+        .most_w = wide ? 0.0f : SETUP_NARROW_MOST_W,
+        .body_h = picking ? 0.0f : wide_body_h,
+        .dock_rows = picking ? 0 : 1,
+    };
+    SeasonSetupLayout layout = {.at = ui_scaffold(ui, &needs), .wide = wide, .picking_club = picking};
+
+    const float row_h = ui_row_height(m);
+    if (picking) {
+        layout.left_panel = layout.at.body;
+        layout.club_list = (UiScrollListSpec){
+            .viewport = ui_inset(layout.left_panel, SETUP_PAD),
+            .item_count = num_clubs,
+            .row_height = row_h,
+            .row_gap = UI_ROW_GAP,
+            .scrollbar_w = UI_SCROLLBAR_WIDTH,
+        };
+        return layout;
+    }
+
+    if (wide) {
+        float left_w = 0.30f * layout.at.body.w;
+        if (left_w < 360.0f) left_w = 360.0f;
+        if (left_w > 560.0f) left_w = 560.0f;
+        const float list_full_h =
+            2.0f * SETUP_PAD + SETUP_CLUB_HEAD_H + 8.0f + ui_grid_height(num_clubs, 1, row_h, UI_ROW_GAP);
+        const float want_h = list_full_h > wide_body_h ? list_full_h : wide_body_h;
+        const UiRect both = ui_rest(layout.at.body, want_h);
+        const UiCut split = ui_cut_left(both, left_w, UI_GAP);
+        layout.left_panel = split.strip;
+        layout.right_panel = split.rest;
+
+        const UiCut head = ui_cut_top(ui_inset(layout.left_panel, SETUP_PAD), SETUP_CLUB_HEAD_H, 8.0f);
+        layout.club_head = head.strip;
+        layout.club_list = (UiScrollListSpec){
+            .viewport = head.rest,
+            .item_count = num_clubs,
+            .row_height = row_h,
+            .row_gap = UI_ROW_GAP,
+            .scrollbar_w = UI_SCROLLBAR_WIDTH,
+        };
+
+        const UiCut preset_cut = ui_cut_top(ui_inset(layout.right_panel, SETUP_PAD), control_h, 14.0f);
+        layout.presets = (UiTabStripSpec){
+            .bounds = preset_cut.strip,
+            .count = SEASON_PRESET_COUNT,
+            .gap = 10.0f,
+            .columns = 0,
+        };
+        layout.rules_viewport = preset_cut.rest;
+    } else {
+        layout.presets = ui_tabs_spec(&tabs, &layout.at);
+        layout.right_panel = layout.at.body;
+        layout.rules_viewport = ui_inset(layout.right_panel, SETUP_PAD);
+    }
+
+    layout_rule_rows(&layout, state, num_clubs, ui, lang);
+
+    // On tall narrow screens where all rows fit comfortably, rest the panel instead of stretching empty space.
+    if (!wide) {
+        const float needed_panel_h = layout.rules_content_h + 2.0f * SETUP_PAD;
+        if (needed_panel_h < layout.at.body.h) {
+            const UiRect rested = ui_rest(layout.at.body, needed_panel_h);
+            const float dy = rested.y - layout.right_panel.y;
+            layout.right_panel = rested;
+            layout.rules_viewport = ui_inset(rested, SETUP_PAD);
+            if (dy != 0.0f) {
+                shift_choice_row(&layout.club_row, dy);
+                shift_choice_row(&layout.format, dy);
+                if (layout.rounds.count > 0) shift_choice_row(&layout.rounds, dy);
+                shift_choice_row(&layout.playoff_clubs, dy);
+                shift_choice_row(&layout.series, dy);
+                shift_choice_row(&layout.innings, dy);
+            }
+        }
+    }
+    return layout;
+}
+
+static void setup_focus_items(
+    const SeasonSetupState* state, const SeasonSetupLayout* layout, int clip_scroll,
+    UiFocusItem items[SETUP_FOCUS_COUNT]
+)
+{
+    memset(items, 0, sizeof(UiFocusItem) * SETUP_FOCUS_COUNT);
+    if (layout->picking_club) {
+        items[SETUP_FOCUS_CLUB_LIST] = (UiFocusItem){layout->club_list.viewport, 1};
+        return;
+    }
+
+    const UiRect vp = layout->rules_viewport;
+    if (layout->wide) {
+        items[SETUP_FOCUS_CLUB_LIST] = (UiFocusItem){layout->club_list.viewport, 1};
+    } else {
+        items[SETUP_FOCUS_CLUB_LIST] =
+            clip_scroll ? ui_scroll_focus_item(vp, layout->club_row.choice[0], 1, state->focus == SETUP_FOCUS_CLUB_LIST)
+                        : (UiFocusItem){layout->club_row.choice[0], 1};
+    }
+    items[SETUP_FOCUS_PRESETS] = (UiFocusItem){layout->presets.bounds, 1};
+
     for (int i = 0; i < 2; i++) {
-        items[SETUP_FOCUS_FORMAT + i] = (UiFocusItem){setup_format_pill_rect(i), 1};
+        const int id = SETUP_FOCUS_FORMAT + i;
+        items[id] = clip_scroll ? ui_scroll_focus_item(vp, layout->format.choice[i], 1, state->focus == id)
+                                : (UiFocusItem){layout->format.choice[i], 1};
     }
     for (int i = 0; i < 3; i++) {
-        items[SETUP_FOCUS_ROUNDS + i] = regular ? setup_rounds_item(i, field) : (UiFocusItem){0};
-        items[SETUP_FOCUS_PLAYOFF + i] = (UiFocusItem){setup_playoff_clubs_pill_rect(i), num_teams >= playoff_sizes[i]};
-        items[SETUP_FOCUS_SERIES + i] = (UiFocusItem){setup_series_pill_rect(i), 1};
-        items[SETUP_FOCUS_INNINGS + i] = (UiFocusItem){setup_innings_pill_rect(i), 1};
+        const int id = SETUP_FOCUS_ROUNDS + i;
+        const int ok = layout->rounds.count > 0 && i >= layout->rounds_first;
+        const UiRect r = ok ? layout->rounds.choice[i - layout->rounds_first] : (UiRect){0};
+        items[id] = clip_scroll ? ui_scroll_focus_item(vp, r, ok, state->focus == id) : (UiFocusItem){r, ok};
     }
-    items[SETUP_FOCUS_START] = (UiFocusItem){setup_start_btn_rect(), 1};
-    return SETUP_FOCUS_COUNT;
+    for (int i = 0; i < 3; i++) {
+        const int id = SETUP_FOCUS_PLAYOFF + i;
+        const int ok = i < layout->playoff_clubs.count;
+        const UiRect r = ok ? layout->playoff_clubs.choice[i] : (UiRect){0};
+        items[id] = clip_scroll ? ui_scroll_focus_item(vp, r, ok, state->focus == id) : (UiFocusItem){r, ok};
+    }
+    for (int i = 0; i < 3; i++) {
+        const int id = SETUP_FOCUS_SERIES + i;
+        items[id] = clip_scroll ? ui_scroll_focus_item(vp, layout->series.choice[i], 1, state->focus == id)
+                                : (UiFocusItem){layout->series.choice[i], 1};
+    }
+    for (int i = 0; i < 3; i++) {
+        const int id = SETUP_FOCUS_INNINGS + i;
+        items[id] = clip_scroll ? ui_scroll_focus_item(vp, layout->innings.choice[i], 1, state->focus == id)
+                                : (UiFocusItem){layout->innings.choice[i], 1};
+    }
+    items[SETUP_FOCUS_START] = (UiFocusItem){layout->at.way_on, 1};
 }
 
 static void setup_apply_preset(SeasonSetupState* state, SeasonPreset preset, int num_teams)
@@ -133,23 +362,24 @@ static void setup_apply_preset(SeasonSetupState* state, SeasonPreset preset, int
     }
 }
 
-// One setup control acted on — by a click, or by Action 1 on the focused control. Returns 1 to start.
-static int setup_activate(SeasonSetupState* state, int focus, int num_teams)
+static int setup_activate(SeasonSetupState* state, const SeasonSetupLayout* layout, int focus)
 {
     SeasonConfig* cfg = &state->config;
-    const int inn_vals[3] = {1, 2, 4};
-
     if (focus == SETUP_FOCUS_CLUB_LIST) {
-        // The club is chosen by moving through the list; choosing it moves on to Start.
-        state->focus = SETUP_FOCUS_START;
+        if (layout->wide) {
+            state->focus = SETUP_FOCUS_START;
+        } else if (layout->picking_club) {
+            state->picking_club = 0;
+            state->focus = SETUP_FOCUS_CLUB_LIST;
+        } else {
+            state->picking_club = 1;
+            state->club_in_view = -1;
+            state->focus = SETUP_FOCUS_CLUB_LIST;
+        }
         return 0;
     }
     if (focus == SETUP_FOCUS_START) {
         return 1;
-    }
-    if (focus >= SETUP_FOCUS_PRESET && focus < SETUP_FOCUS_PRESET + SEASON_PRESET_COUNT) {
-        setup_apply_preset(state, (SeasonPreset)(focus - SETUP_FOCUS_PRESET), num_teams);
-        return 0;
     }
     if (focus == SETUP_FOCUS_FORMAT) {
         if (cfg->regular_format == SEASON_REGULAR_NONE) cfg->regular_format = SEASON_REGULAR_ONCE;
@@ -159,10 +389,10 @@ static int setup_activate(SeasonSetupState* state, int focus, int num_teams)
         cfg->regular_format = regular_formats[focus - SETUP_FOCUS_ROUNDS];
     } else if (focus >= SETUP_FOCUS_PLAYOFF && focus < SETUP_FOCUS_SERIES) {
         cfg->playoff_teams = playoff_sizes[focus - SETUP_FOCUS_PLAYOFF];
-    } else if (focus >= SETUP_FOCUS_SERIES && focus < SETUP_FOCUS_SERIES + 3) {
+    } else if (focus >= SETUP_FOCUS_SERIES && focus < SETUP_FOCUS_INNINGS) {
         cfg->wins_to_advance = focus - SETUP_FOCUS_SERIES + 1;
-    } else if (focus >= SETUP_FOCUS_INNINGS && focus < SETUP_FOCUS_INNINGS + 3) {
-        cfg->innings_per_period = inn_vals[focus - SETUP_FOCUS_INNINGS];
+    } else if (focus >= SETUP_FOCUS_INNINGS && focus < SETUP_FOCUS_START) {
+        cfg->innings_per_period = innings_values[focus - SETUP_FOCUS_INNINGS];
     } else {
         return 0;
     }
@@ -175,6 +405,7 @@ void enter_season_setup(SeasonSetupState* state, int num_clubs)
     memset(state, 0, sizeof(*state));
     state->preset = SEASON_PRESET_SHORT;
     state->config = season_config_for_preset(SEASON_PRESET_SHORT, num_clubs);
+    state->club_in_view = -1;
     state->focus = SETUP_FOCUS_CLUB_LIST;
 }
 
@@ -183,42 +414,124 @@ int season_setup_needs_pick(const SeasonSetupState* state, int num_clubs)
     return num_clubs > season_field_size(&state->config, num_clubs);
 }
 
-ScreenResult
-update_season_setup(SeasonSetupState* state, int num_clubs, const KeyStates* keyStates, const PointerState* pointer)
+static void show_chosen_club(SeasonSetupState* state, const SeasonSetupLayout* layout)
+{
+    if (!layout->wide && !layout->picking_club) return;
+    if (state->club_in_view == state->user_club) return;
+    ui_scroll_list_ensure_visible(&state->club_scroll, &layout->club_list, state->user_club);
+    state->club_in_view = state->user_club;
+}
+
+ScreenResult update_season_setup(
+    SeasonSetupState* state, int num_clubs, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui,
+    Language lang
+)
 {
     if (num_clubs < 2) return SCREEN_BACK;
     if (state->user_club >= num_clubs) state->user_club = 0;
 
-    const UiNav nav = ui_nav_from_any(keyStates);
-    if (nav.back) return SCREEN_BACK;
+    SeasonSetupLayout layout = season_setup_layout(state, num_clubs, ui, lang);
+    if (layout.wide && state->picking_club) state->picking_club = 0;
+    show_chosen_club(state, &layout);
 
-    // A click inside the club list is the list's own: a row chooses your club.
-    const UiScrollListSpec spec = setup_club_list_spec(num_clubs);
-    const UiScrollListResult list_res = ui_scroll_list_update(&state->club_scroll, &spec, pointer);
-    if (list_res.took_click) {
-        if (list_res.clicked_index >= 0 && list_res.clicked_index < num_clubs)
-            state->user_club = list_res.clicked_index;
-        state->focus = SETUP_FOCUS_CLUB_LIST;
+    const UiNav nav = ui_nav_from_any(keyStates);
+    if (nav.back) {
+        if (state->picking_club) {
+            state->picking_club = 0;
+            state->focus = SETUP_FOCUS_CLUB_LIST;
+            return SCREEN_STAY;
+        }
+        return SCREEN_BACK;
+    }
+
+    if (layout.picking_club) {
+        const UiScrollListResult res = ui_scroll_list_update(&state->club_scroll, &layout.club_list, pointer);
+        if (res.took_click) {
+            if (res.clicked_index >= 0 && res.clicked_index < num_clubs) {
+                state->user_club = res.clicked_index;
+                state->picking_club = 0;
+                state->focus = SETUP_FOCUS_CLUB_LIST;
+            }
+            return SCREEN_STAY;
+        }
+        if (nav.confirm) {
+            state->picking_club = 0;
+            state->focus = SETUP_FOCUS_CLUB_LIST;
+            return SCREEN_STAY;
+        }
+        if (ui_list_step(&state->user_club, num_clubs, ui_nav_dir(&nav))) {
+            ui_scroll_list_ensure_visible(&state->club_scroll, &layout.club_list, state->user_club);
+            state->club_in_view = state->user_club;
+        }
         return SCREEN_STAY;
     }
 
-    UiFocusItem items[SETUP_FOCUS_COUNT];
-    setup_focus_items(state, &spec, num_clubs, items);
-    const int chosen = ui_focus_chosen(items, SETUP_FOCUS_COUNT, pointer, &nav, &state->focus);
-    if (chosen >= 0) return setup_activate(state, chosen, num_clubs) ? SCREEN_DONE : SCREEN_STAY;
+    ui_scroll_pane_update(
+        &state->rules_scroll, layout.rules_viewport, layout.rules_content_h, UI_SCROLLBAR_WIDTH, pointer
+    );
+    layout = season_setup_layout(state, num_clubs, ui, lang);
+
+    if (layout.wide) {
+        const UiScrollListResult list_res = ui_scroll_list_update(&state->club_scroll, &layout.club_list, pointer);
+        if (list_res.took_click) {
+            if (list_res.clicked_index >= 0 && list_res.clicked_index < num_clubs)
+                state->user_club = list_res.clicked_index;
+            state->focus = SETUP_FOCUS_CLUB_LIST;
+            state->club_in_view = state->user_club;
+            return SCREEN_STAY;
+        }
+    }
+
+    const int clicked_preset = ui_tab_strip_update(&layout.presets, pointer);
+    if (clicked_preset >= 0) {
+        setup_apply_preset(state, (SeasonPreset)clicked_preset, num_clubs);
+        state->focus = SETUP_FOCUS_PRESETS;
+        return SCREEN_STAY;
+    }
+
+    UiFocusItem visible[SETUP_FOCUS_COUNT];
+    UiFocusItem all[SETUP_FOCUS_COUNT];
+    setup_focus_items(state, &layout, 1, visible);
+    setup_focus_items(state, &layout, 0, all);
+
+    // If a format change hid the focused rounds pill, hand focus to Format.
+    if (state->focus < 0 || state->focus >= SETUP_FOCUS_COUNT || !all[state->focus].enabled) {
+        state->focus = SETUP_FOCUS_FORMAT;
+    }
+
+    const PointerState* rules_ptr =
+        (pointer && !state->rules_scroll.drag_active && !state->rules_scroll.thumb_drag) ? pointer : NULL;
+    const int chosen = ui_focus_chosen(visible, SETUP_FOCUS_COUNT, rules_ptr, &nav, &state->focus);
+    if (chosen >= 0) return setup_activate(state, &layout, chosen) ? SCREEN_DONE : SCREEN_STAY;
 
     const UiDir dir = ui_nav_dir(&nav);
     if (nav.prev_tab || nav.next_tab) {
         int preset = state->preset;
         if (ui_tabs_step(&preset, SEASON_PRESET_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT)) {
             setup_apply_preset(state, (SeasonPreset)preset, num_clubs);
-            state->focus = SETUP_FOCUS_PRESET + preset;
+            state->focus = SETUP_FOCUS_PRESETS;
         }
-    } else if (state->focus == SETUP_FOCUS_CLUB_LIST && ui_list_step(&state->user_club, num_clubs, dir)) {
-        ui_scroll_list_ensure_visible(&state->club_scroll, &spec, state->user_club);
-    } else {
-        state->focus = ui_focus_neighbor(items, SETUP_FOCUS_COUNT, state->focus, dir);
+        return SCREEN_STAY;
     }
+    if (layout.wide && state->focus == SETUP_FOCUS_CLUB_LIST && ui_list_step(&state->user_club, num_clubs, dir)) {
+        ui_scroll_list_ensure_visible(&state->club_scroll, &layout.club_list, state->user_club);
+        state->club_in_view = state->user_club;
+        return SCREEN_STAY;
+    }
+    if (state->focus == SETUP_FOCUS_PRESETS) {
+        int preset = state->preset;
+        if (ui_tabs_step(&preset, SEASON_PRESET_COUNT, dir)) {
+            setup_apply_preset(state, (SeasonPreset)preset, num_clubs);
+            return SCREEN_STAY;
+        }
+    }
+
+    // Choice rows inside the scrolling rules pane: Format..Innings on wide, Club..Innings on narrow.
+    const int pane_first = layout.wide ? SETUP_FOCUS_FORMAT : SETUP_FOCUS_CLUB_LIST;
+    ui_scroll_pane_move_focus(
+        &state->rules_scroll, layout.rules_viewport, layout.rules_content_h, all, visible, SETUP_FOCUS_COUNT,
+        pane_first, SETUP_FOCUS_START - pane_first, &state->focus, dir
+    );
     return SCREEN_STAY;
 }
 
@@ -259,145 +572,167 @@ int launch_new_season(
     return 1;
 }
 
-void draw_season_setup(
-    const SeasonSetupState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
-    const ScreenGeometry* screen, Language lang
+static void draw_club_choice_button(
+    UiRect r, const TeamData* club, const UiMetrics* metrics, int focused, const PointerState* pointer
 )
 {
-    draw_text_2d(
-        i18n_get(lang, STR_SEASON_NEW), VIRTUAL_WIDTH * 0.5f, 38.0f, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER
-    );
-
-    UiRect lp = setup_left_panel();
-    ui_draw_panel(lp);
-    draw_text_2d(
-        i18n_get(lang, STR_SEASON_YOUR_CLUB), lp.x + 24.0f, lp.y + 18.0f, ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT
-    );
-    if (catalog && catalog_count > 0) {
-        draw_text_2d(
-            i18n_get(lang, STR_COL_SPEED), lp.x + lp.w - 184.0f, lp.y + 24.0f, ui_text_unchecked(24.0f),
-            TEXT_ALIGN_CENTER
-        );
-        draw_text_2d(
-            i18n_get(lang, STR_COL_POWER), lp.x + lp.w - 84.0f, lp.y + 24.0f, ui_text_unchecked(24.0f),
-            TEXT_ALIGN_CENTER
-        );
-        UiScrollListSpec spec = setup_club_list_spec(catalog_count);
-        // Still drawn as the design, whose sizes no floor lifts.
-        const UiMetrics no_floors = {{0}, 0.0f};
-        ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, &no_floors, pointer, screen);
-        if (state->focus == SETUP_FOCUS_CLUB_LIST) {
-            ui_draw_focus_ring(spec.viewport);
-        }
+    const UiButtonResult st = ui_button_interact(r, pointer, 1);
+    const char* name = club ? club->name : "";
+    const int light = ui_draw_row_bg(r, name, focused, 0, st.hovered, st.pressed, 0);
+    const UiRect inner = ui_inset(r, 12.0f);
+    const float cy = r.y + 0.5f * r.h;
+    const float swatch = 26.0f;
+    const UiCut arrow = ui_cut_right(inner, 22.0f, 8.0f);
+    if (club != NULL) {
+        const UiCut kit = ui_cut_left(arrow.rest, swatch, 10.0f);
+        ui_draw_kit_swatch((UiRect){kit.strip.x, cy - 0.5f * swatch, swatch, swatch}, &club->kit);
+        ui_draw_words_left(name, kit.rest.x, cy, kit.rest.w, ui_text(metrics, UI_TEXT_LABEL), light);
     }
+    ui_draw_words_left(">", arrow.strip.x, cy, arrow.strip.w, ui_text(metrics, UI_TEXT_LABEL), light);
+}
 
-    // Right: Presets + Inline Rules
-    UiRect rp = setup_right_panel();
-    ui_draw_panel(rp);
-
-    const StringId preset_labels[SEASON_PRESET_COUNT] = {
-        STR_SEASON_PRESET_SHORT,
-        STR_SEASON_PRESET_LONG,
-        STR_SEASON_PRESET_PLAYOFFS,
-        STR_SEASON_PRESET_CUSTOM,
-    };
-    for (int p = 0; p < SEASON_PRESET_COUNT; p++) {
-        UiButtonStyle st = ((int)state->preset == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
+static void draw_choice_pills(
+    const UiChoiceRow* row, const char* const* labels, int active_index, int focus_base, int current_focus,
+    const UiMetrics* metrics, const PointerState* pointer
+)
+{
+    const UiTextSize words = ui_text(metrics, UI_TEXT_LABEL);
+    for (int i = 0; i < row->count; i++) {
         ui_draw_button(
-            setup_preset_pill_rect(p), i18n_get(lang, preset_labels[p]), ui_text_unchecked(26.0f), st,
-            state->focus == SETUP_FOCUS_PRESET + p, 1, pointer
+            row->choice[i], labels[i], words, i == active_index ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+            current_focus == focus_base + i, 1, pointer
+        );
+    }
+}
+
+void draw_season_setup(
+    const SeasonSetupState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
+    const UiFrame* ui, const ScreenGeometry* screen, Language lang
+)
+{
+    const UiMetrics* m = &ui->metrics;
+    const SeasonSetupLayout layout = season_setup_layout(state, catalog_count, ui, lang);
+
+    if (layout.picking_club) {
+        ui_draw_heading(layout.at.heading, i18n_get(lang, STR_SEASON_YOUR_CLUB), NULL, m);
+        ui_draw_panel(layout.left_panel);
+        if (catalog && catalog_count > 0) {
+            ui_draw_team_list(&layout.club_list, &state->club_scroll, catalog, state->user_club, m, pointer, screen);
+            ui_draw_focus_ring(layout.club_list.viewport);
+        }
+        return;
+    }
+
+    const char* preset_labels[SEASON_PRESET_COUNT];
+    setup_preset_labels(lang, preset_labels);
+
+    if (layout.wide) {
+        ui_draw_heading(layout.at.heading, i18n_get(lang, STR_SEASON_NEW), NULL, m);
+        ui_draw_panel(layout.left_panel);
+        const UiRect head = layout.club_head;
+        const float cy = head.y + 0.5f * head.h;
+        ui_draw_words_left(i18n_get(lang, STR_SEASON_YOUR_CLUB), head.x, cy, head.w, ui_text(m, UI_TEXT_LABEL), 0);
+        if (catalog && catalog_count > 0) {
+            ui_draw_team_list(&layout.club_list, &state->club_scroll, catalog, state->user_club, m, pointer, screen);
+            if (state->focus == SETUP_FOCUS_CLUB_LIST) ui_draw_focus_ring(layout.club_list.viewport);
+        }
+    } else {
+        ui_draw_tab_strip(
+            &layout.presets, preset_labels, (int)state->preset, ui_text(m, UI_TEXT_LABEL),
+            state->focus == SETUP_FOCUS_PRESETS, pointer
         );
     }
 
-    render_draw_rect_2d(rp.x + 28.0f, rp.y + 112.0f, rp.w - 56.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+    ui_draw_panel(layout.right_panel);
+    if (layout.wide) {
+        ui_draw_tab_strip(
+            &layout.presets, preset_labels, (int)state->preset, ui_text(m, UI_TEXT_LABEL),
+            state->focus == SETUP_FOCUS_PRESETS, pointer
+        );
+        const UiRect p = layout.presets.bounds;
+        render_draw_rect_2d(p.x, p.y + p.h + 6.0f, p.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
+    }
 
     const SeasonConfig* cfg = &state->config;
     const int regular = cfg->regular_format != SEASON_REGULAR_NONE;
     const int field = season_field_size(cfg, catalog_count);
-    draw_text_2d(
-        i18n_get(lang, STR_SEASON_FORMAT_LABEL), rp.x + 28.0f, rp.y + 156.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
-    );
-    ui_draw_button(
-        setup_format_pill_rect(0), i18n_get(lang, STR_SEASON_FMT_FULL), ui_text_unchecked(26.0f),
-        regular ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_FORMAT, 1, pointer
-    );
-    ui_draw_button(
-        setup_format_pill_rect(1), i18n_get(lang, STR_SEASON_FMT_PLAYOFFS), ui_text_unchecked(26.0f),
-        !regular ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_FORMAT + 1, 1, pointer
-    );
+    const UiRect vp = layout.rules_viewport;
+    const PointerState* vp_ptr = (pointer && !state->rules_scroll.drag_active && !state->rules_scroll.thumb_drag &&
+                                  ui_rect_contains(vp, pointer->x, pointer->y))
+                                     ? pointer
+                                     : NULL;
+
+    render_set_scissor_2d(screen, layout.right_panel.x, vp.y - 6.0f, layout.right_panel.w, vp.h + 12.0f);
+    if (!layout.wide) {
+        const TeamData* club =
+            (catalog && state->user_club >= 0 && state->user_club < catalog_count) ? &catalog[state->user_club] : NULL;
+        ui_draw_choice_label(layout.club_row.label, i18n_get(lang, STR_SEASON_YOUR_CLUB), NULL, m);
+        draw_club_choice_button(layout.club_row.choice[0], club, m, state->focus == SETUP_FOCUS_CLUB_LIST, vp_ptr);
+    }
+
+    const char* fmt_labels[2] = {i18n_get(lang, STR_SEASON_FMT_FULL), i18n_get(lang, STR_SEASON_FMT_PLAYOFFS)};
+    ui_draw_choice_label(layout.format.label, i18n_get(lang, STR_SEASON_FORMAT_LABEL), NULL, m);
+    draw_choice_pills(&layout.format, fmt_labels, regular ? 0 : 1, SETUP_FOCUS_FORMAT, state->focus, m, vp_ptr);
 
     if (regular) {
-        draw_text_2d(
-            i18n_get(lang, STR_SEASON_ROUNDS_LABEL), rp.x + 28.0f, rp.y + 228.0f, ui_text_unchecked(30.0f),
-            TEXT_ALIGN_LEFT
-        );
-        draw_text_2d(
-            i18n_get(lang, STR_SEASON_MATCHES_PER_CLUB), rp.x + 28.0f, rp.y + 263.0f, ui_text_unchecked(22.0f),
-            TEXT_ALIGN_LEFT
-        );
-        for (int i = 0; i < 3; i++) {
-            const UiFocusItem item = setup_rounds_item(i, field);
-            if (!item.enabled) continue;
-            const SeasonRegularFormat format = regular_formats[i];
-            const int games = season_regular_games_per_club(format, field);
-            char label[64];
-            snprintf(label, sizeof(label), "%s · %d", season_regular_format_label(format, lang), games);
-            ui_draw_button(
-                item.rect, label, ui_text_unchecked(26.0f),
-                cfg->regular_format == format ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == SETUP_FOCUS_ROUNDS + i,
-                1, pointer
+        char round_bufs[3][64];
+        const char* round_labels[3];
+        int active_round = 0;
+        for (int i = 0; i < layout.rounds.count; i++) {
+            const SeasonRegularFormat fmt = regular_formats[layout.rounds_first + i];
+            snprintf(
+                round_bufs[i], sizeof(round_bufs[i]), "%s · %d", season_regular_format_label(fmt, lang),
+                season_regular_games_per_club(fmt, field)
             );
+            round_labels[i] = round_bufs[i];
+            if (cfg->regular_format == fmt) active_round = i;
         }
-    }
-
-    draw_text_2d(
-        i18n_get(lang, regular ? STR_SEASON_PLAYOFF_CLUBS_LABEL : STR_SEASON_CLUBS_LABEL), rp.x + 28.0f, rp.y + 336.0f,
-        ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
-    );
-    const char* po_strs[3] = {"2", "4", "8"};
-    for (int i = 0; i < 3; i++) {
-        if (catalog_count < playoff_sizes[i]) continue;
-        UiButtonStyle st = (cfg->playoff_teams == playoff_sizes[i]) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(
-            setup_playoff_clubs_pill_rect(i), po_strs[i], ui_text_unchecked(28.0f), st,
-            state->focus == SETUP_FOCUS_PLAYOFF + i, 1, pointer
+        ui_draw_choice_label(
+            layout.rounds.label, i18n_get(lang, STR_SEASON_ROUNDS_LABEL), i18n_get(lang, STR_SEASON_MATCHES_PER_CLUB), m
+        );
+        draw_choice_pills(
+            &layout.rounds, round_labels, active_round, SETUP_FOCUS_ROUNDS + layout.rounds_first, state->focus, m,
+            vp_ptr
         );
     }
 
-    draw_text_2d(
-        i18n_get(lang, STR_SEASON_SERIES_LABEL), rp.x + 28.0f, rp.y + 426.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
-    );
-    const StringId bo_strs[3] = {STR_SEASON_BO1, STR_SEASON_BO3, STR_SEASON_BO5};
-    for (int i = 0; i < 3; i++) {
-        UiButtonStyle st = (cfg->wins_to_advance == i + 1) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(
-            setup_series_pill_rect(i), i18n_get(lang, bo_strs[i]), ui_text_unchecked(26.0f), st,
-            state->focus == SETUP_FOCUS_SERIES + i, 1, pointer
-        );
+    const char* po_labels[3] = {"2", "4", "8"};
+    int active_po = 0;
+    for (int i = 0; i < layout.playoff_clubs.count; i++) {
+        if (cfg->playoff_teams == playoff_sizes[i]) active_po = i;
     }
-
-    draw_text_2d(
-        i18n_get(lang, STR_INNINGS_PER_PERIOD), rp.x + 28.0f, rp.y + 516.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT
+    ui_draw_choice_label(
+        layout.playoff_clubs.label, i18n_get(lang, regular ? STR_SEASON_PLAYOFF_CLUBS_LABEL : STR_SEASON_CLUBS_LABEL),
+        NULL, m
     );
-    const int inn_vals[3] = {1, 2, 4};
-    const char* inn_strs[3] = {"1", "2", "4"};
-    for (int i = 0; i < 3; i++) {
-        UiButtonStyle st = (cfg->innings_per_period == inn_vals[i]) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
-        ui_draw_button(
-            setup_innings_pill_rect(i), inn_strs[i], ui_text_unchecked(28.0f), st,
-            state->focus == SETUP_FOCUS_INNINGS + i, 1, pointer
-        );
-    }
+    draw_choice_pills(&layout.playoff_clubs, po_labels, active_po, SETUP_FOCUS_PLAYOFF, state->focus, m, vp_ptr);
 
-    const UiRect start = setup_start_btn_rect();
+    const char* series_labels[3] = {
+        i18n_get(lang, STR_SEASON_BO1), i18n_get(lang, STR_SEASON_BO3), i18n_get(lang, STR_SEASON_BO5)
+    };
+    ui_draw_choice_label(layout.series.label, i18n_get(lang, STR_SEASON_SERIES_LABEL), NULL, m);
+    draw_choice_pills(
+        &layout.series, series_labels, cfg->wins_to_advance - 1, SETUP_FOCUS_SERIES, state->focus, m, vp_ptr
+    );
+
+    const char* inn_labels[3] = {"1", "2", "4"};
+    int active_inn = 1;
+    for (int i = 0; i < 3; i++) {
+        if (cfg->innings_per_period == innings_values[i]) active_inn = i;
+    }
+    ui_draw_choice_label(layout.innings.label, i18n_get(lang, STR_INNINGS_PER_PERIOD), NULL, m);
+    draw_choice_pills(&layout.innings, inn_labels, active_inn, SETUP_FOCUS_INNINGS, state->focus, m, vp_ptr);
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(vp, layout.rules_content_h, UI_SCROLLBAR_WIDTH, &state->rules_scroll, pointer);
+
     if (regular) {
         char count[64];
         snprintf(count, sizeof(count), i18n_get(lang, STR_SEASON_CLUB_COUNT_FMT), field);
-        draw_text_2d(count, rp.x + 28.0f, start.y + 16.0f, ui_text_unchecked(30.0f), TEXT_ALIGN_LEFT);
+        ui_draw_hint(layout.at.hint, count, m);
     }
     const StringId cta = season_setup_needs_pick(state, catalog_count) ? STR_SEASON_PICK_CLUBS : STR_SEASON_START;
     ui_draw_button(
-        start, i18n_get(lang, cta), ui_text_unchecked(34.0f), UI_BTN_PRIMARY, state->focus == SETUP_FOCUS_START, 1,
-        pointer
+        layout.at.way_on, i18n_get(lang, cta), ui_text(m, UI_TEXT_BODY), UI_BTN_PRIMARY,
+        state->focus == SETUP_FOCUS_START, 1, pointer
     );
 }

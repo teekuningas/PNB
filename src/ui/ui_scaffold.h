@@ -20,6 +20,9 @@ typedef struct {
 } UiTabs;
 UiTabs ui_tabs(const UiFrame* ui, const FontAtlas* atlas, const char* const* labels, int count);
 
+// The widest of `labels` at `size.least` plus `inset`, so buttons or pills keep every word readable without cutting.
+float ui_labels_least_width(const FontAtlas* atlas, const char* const* labels, int count, UiTextSize size, float inset);
+
 typedef struct {
     const UiTabs* tabs; // NULL for a screen with a title
     float most_w; // the body grows no wider than this, centred; 0 for the whole frame

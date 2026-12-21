@@ -3,24 +3,17 @@
 
 #include "text_layout.h"
 
-// A text size in virtual units, the font's full height, that has met its role's floor: ui_text_size (ui_metrics.h)
-// makes one. Text too wide for its place may shrink to fit, down to its floor and never below. Text not yet given a
-// role says so with ui_text_unchecked, and `make guardrails` counts those, a number that may only fall until every text
-// on every screen has a role.
+// A text size in virtual units, the font's full height, that has met its role's floor: ui_text / ui_text_size
+// (ui_metrics.h) make one. Text too wide for its place may shrink to fit, down to its floor and never below.
 typedef struct {
     float units;
-    float least; // the smallest it may shrink to fit: its role's floor; 0 for text with no role yet
+    float least; // the smallest it may shrink to fit: its role's floor
 } UiTextSize;
 
-static inline UiTextSize ui_text_unchecked(float units)
+// The smallest `size` may shrink to fit: its floor, or `fallback` when no floor was set.
+static inline float ui_text_least(UiTextSize size, float fallback)
 {
-    return (UiTextSize){units, 0.0f};
-}
-
-// The smallest `size` may shrink to fit: its floor, or for text with no role yet, the helper's own old minimum.
-static inline float ui_text_least(UiTextSize size, float no_role_minimum)
-{
-    return size.least > 0.0f ? size.least : no_role_minimum;
+    return size.least > 0.0f ? size.least : fallback;
 }
 
 // `size` shrunk to `fitted` units to fit a width: the same text, still no smaller than it may be.

@@ -9,14 +9,30 @@
 #include "menu_types.h"
 #include "pointer_state.h"
 #include "render.h"
+#include "ui_scaffold.h"
+
+typedef struct {
+    UiScaffold at;
+    UiRect viewport;
+    float row_h;
+    float row_gap;
+    float content_h;
+    int wide_card;
+    int has_scrollbar;
+} SeasonChampionsLayout;
+
+SeasonChampionsLayout season_champions_layout(int count, const UiFrame* ui);
+UiRect season_champions_row_rect(const SeasonChampionsLayout* layout, float scroll_y, int shown);
 
 // Reads the Hall of Fame as it stands on this machine.
 void enter_season_champions(SeasonChampionsState* state);
 // Up and Down scroll a list too long for the page; Back leaves it.
-ScreenResult
-update_season_champions(SeasonChampionsState* state, const KeyStates* keyStates, const PointerState* pointer);
+ScreenResult update_season_champions(
+    SeasonChampionsState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui
+);
 void draw_season_champions(
-    const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen, Language lang
+    const SeasonChampionsState* state, const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen,
+    Language lang
 );
 
 // Enshrine a finished season's champions in this machine's Hall of Fame, once: a season already there keeps its

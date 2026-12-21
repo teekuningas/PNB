@@ -174,16 +174,14 @@ vocab_pending=$(awk -F'\t' '!/^#/ && NF > 1 && $2 != "predicate"' "$VOCAB_LEDGER
 ratchet "rule definitions not yet a predicate" "$vocab_pending" 10
 
 # ---------------------------------------------------------------------------
-# Text with no role yet. Every text is drawn at a UiTextSize; ui_text_size makes a checked one from the text's role
-# and the screen's floors (src/ui/ui_metrics.h), and ui_text_unchecked marks a size that has not been given a role,
-# or one that shrinks to fit and can fall under any floor. Each screen that moves to roles and layout lowers this,
-# until every text on every screen has a floor and ui_text_unchecked can go.
+# Text with no role yet, and it is now AT ZERO. Every text is drawn at a UiTextSize from ui_text / ui_text_size
+# (src/ui/ui_metrics.h), carrying its role's floor. The row stays at zero so unchecked text sizes never creep back.
 # ---------------------------------------------------------------------------
 unchecked_text=$(
     grep -rn 'ui_text_unchecked(' src --include='*.c' --include='*.h' |
-        grep -v 'static inline UiTextSize ui_text_unchecked(' | grep -o 'ui_text_unchecked(' | wc -l
+        grep -o 'ui_text_unchecked(' | wc -l
 )
-ratchet "text sizes with no role yet" "$unchecked_text" 154
+ratchet "text sizes with no role yet" "$unchecked_text" 0
 
 # ---------------------------------------------------------------------------
 # The refactor's own frontier, and it is now AT ZERO. ActionFlags was the pre-intent

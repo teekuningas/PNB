@@ -301,6 +301,8 @@ int main(int argc, char* argv[])
     RUN_TEST(test_ui_grid_folds_then_scrolls_and_walks_as_it_reads);
     RUN_TEST(test_ui_scaffold_gives_a_short_body_the_docks_row);
     RUN_TEST(test_ui_scaffold_keeps_still);
+    RUN_TEST(test_ui_choice_row_and_scroll_focus);
+    RUN_TEST(test_ui_table_columns);
     RUN_TEST(test_crowd_claps_a_round_for_each_ruling);
     RUN_TEST(test_crowd_never_stutters_into_a_second_round);
     RUN_TEST(test_crowd_applause_swells_and_fades_with_its_recording);

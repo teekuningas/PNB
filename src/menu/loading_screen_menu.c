@@ -1,26 +1,33 @@
-#include "display.h"
-#include "render.h"
-#include "i18n.h"
-#include "menu_helpers.h"
-#include "resource_manager.h"
 #include "loading_screen_menu.h"
 
-// Render loading screen using 2D pipeline
-void draw_loading_screen(ResourceManager* rm, const ScreenGeometry* screen, Language lang)
+#include "i18n.h"
+#include "menu_helpers.h"
+#include "render.h"
+#include "resource_manager.h"
+#include "ui_draw.h"
+#include "ui_metrics.h"
+
+// Render loading screen using 2D pipeline inside the readable safe frame.
+void draw_loading_screen(ResourceManager* rm, const UiFrame* ui, const ScreenGeometry* screen, Language lang)
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm, screen);
 
-    const float center_x = VIRTUAL_WIDTH * 0.5f;
+    const UiRect safe = ui->safe;
+    const UiMetrics* m = &ui->metrics;
+    const float center_x = safe.x + safe.w * 0.5f;
+    const float max_w = safe.w - 48.0f;
 
-    draw_text_2d(
-        i18n_get(lang, STR_LOADING_TITLE), center_x, VIRTUAL_HEIGHT * 0.4f, ui_text_unchecked(52.0f), TEXT_ALIGN_CENTER
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_LOADING_TITLE), center_x, safe.y + safe.h * 0.4f, max_w, ui_text(m, UI_TEXT_TITLE), 0.0f,
+        0.0f, 0.0f, 1.0f
     );
-    draw_text_2d(
-        i18n_get(lang, STR_LOADING_SUBTITLE), center_x, VIRTUAL_HEIGHT * 0.55f, ui_text_unchecked(40.0f),
-        TEXT_ALIGN_CENTER
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_LOADING_SUBTITLE), center_x, safe.y + safe.h * 0.55f, max_w, ui_text(m, UI_TEXT_HEADING),
+        0.0f, 0.0f, 0.0f, 1.0f
     );
-    draw_text_2d(
-        i18n_get(lang, STR_LOADING_CREDIT), center_x, VIRTUAL_HEIGHT * 0.7f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_LOADING_CREDIT), center_x, safe.y + safe.h * 0.7f, max_w, ui_text(m, UI_TEXT_BODY), 0.0f,
+        0.0f, 0.0f, 1.0f
     );
 }

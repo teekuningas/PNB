@@ -235,6 +235,8 @@ int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void);
 int test_ui_grid_folds_then_scrolls_and_walks_as_it_reads(void);
 int test_ui_scaffold_gives_a_short_body_the_docks_row(void);
 int test_ui_scaffold_keeps_still(void);
+int test_ui_choice_row_and_scroll_focus(void);
+int test_ui_table_columns(void);
 
 // The crowd's rounds of applause and its hush (stadium/crowd.c).
 int test_crowd_claps_a_round_for_each_ruling(void);

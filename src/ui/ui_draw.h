@@ -22,7 +22,7 @@ typedef enum {
 // button, tab and list row drawn,
 // where it is and what it says, so a tool can judge a picture's targets and press a control by its words, as a person
 // reading the screen would (the screen matrix's `tap`). Written by those draws; read by nothing in play.
-#define UI_AUDIT_CONTROLS_MAX 96
+#define UI_AUDIT_CONTROLS_MAX 256
 #define UI_AUDIT_LABEL_MAX 48
 typedef struct {
     UiRect rect;
@@ -92,8 +92,20 @@ void ui_draw_heading(UiRect r, const char* title, const char* subtitle, const Ui
 // A line of help in small print, on as many lines as its room asks for; it steps aside where it does not fit.
 void ui_draw_hint(UiRect r, const char* text, const UiMetrics* metrics);
 
+// A choice row's label and optional second-line note, vertically centred in `r`.
+void ui_draw_choice_label(UiRect r, const char* label, const char* note, const UiMetrics* metrics);
+
 // Words from `x` rightwards, centred on `cy`: shrunk as far as their floor to fit `max_w`, then cut short with dots.
 void ui_draw_words_left(const char* text, float x, float cy, float max_w, UiTextSize size, int light);
+// Words ending at `right_x`, centred on `cy`: shrunk as far as their floor to fit `max_w`, then cut short with dots.
+void ui_draw_words_right(const char* text, float right_x, float cy, float max_w, UiTextSize size, int light);
+
+// Two clubs facing each other across `middle` ("vs", a series score, or a period scoreline): one line where wide, or
+// clubs on top and `middle` centred beneath when narrow so neither club name nor scoreline is cut short.
+void ui_draw_club_pairing(
+    UiRect r, const TeamData* club_a, const TeamData* club_b, const char* middle, const UiMetrics* metrics,
+    int highlight
+);
 
 // Vertical scrollbar matching ui_scroll_thumb_rect() exactly; no-op when content fits viewport.
 void ui_draw_scrollbar(
@@ -104,7 +116,8 @@ void ui_draw_scrollbar(
 // tab in sunlight when keyboard/gamepad focus rests on the strip.
 // The on-screen keyboard over a dimmed screen, with `text` (the name being typed) on its top line.
 void ui_draw_keyboard(
-    const UiKeyboard* kb, const char* text, const PointerState* ptr, const ScreenGeometry* screen, Language lang
+    const UiKeyboard* kb, const char* text, const PointerState* ptr, const UiFrame* ui, const ScreenGeometry* screen,
+    Language lang
 );
 
 void ui_draw_tab_strip(

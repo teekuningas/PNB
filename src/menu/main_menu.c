@@ -439,12 +439,17 @@ static ScreenResult update_screen(
         return update_game_over_menu(keyStates, pointer, ui);
     case MENU_STAGE_SEASON:
         return update_season_menu(
-            &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, ui, launch, rng_seed
+            &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, ui,
+            lang ? *lang : LANG_FI, launch, rng_seed
         );
     case MENU_STAGE_CLUBS:
-        return update_clubs_menu(&menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, rawInput);
+        return update_clubs_menu(
+            &menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, ui, lang ? *lang : LANG_FI, rawInput
+        );
     case MENU_STAGE_CONTROLS:
-        return update_controls_menu(&menuData->controls_menu, key_bindings, keyStates, pointer, rawInput);
+        return update_controls_menu(
+            &menuData->controls_menu, key_bindings, keyStates, pointer, ui, lang ? *lang : LANG_FI, rawInput
+        );
     case MENU_STAGE_HELP:
         return update_help_menu(&menuData->help_menu, keyStates, pointer, ui, lang ? *lang : LANG_FI);
     }
@@ -453,9 +458,10 @@ static ScreenResult update_screen(
 
 // The back button leaves the screen shown. A pointer reaches every control directly, so it never needs to step out
 // of a screen's inner layers the way Back on a pad does; in the Season, the screen is the page shown.
-static ScreenResult back_clicked(MenuData* menuData)
+static ScreenResult back_clicked(MenuData* menuData, const UiFrame* ui)
 {
     if (menuData->stage == MENU_STAGE_SEASON) return season_menu_back(&menuData->season_menu);
+    if (menuData->stage == MENU_STAGE_CLUBS) return clubs_menu_back_clicked(&menuData->clubs_menu, ui);
     return SCREEN_BACK;
 }
 
@@ -529,7 +535,7 @@ void update_main_menu(
         SeasonMatchLaunch launch;
         memset(&launch, 0, sizeof(launch));
         const ScreenResult result = (menu_screen_has_back(menuData) && ui_back_clicked(pointer, ui))
-                                        ? back_clicked(menuData)
+                                        ? back_clicked(menuData, ui)
                                         : update_screen(
                                               stateInfo, menuData, keyStates, pointer, ui, inputRouter, rawInput,
                                               key_bindings, lang, &launch, rng_seed
@@ -560,10 +566,10 @@ void draw_main_menu(
         draw_front_menu(&menuData->front_menu, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_CLUBS:
-        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, screen, lang, rm);
+        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_CONTROLS:
-        draw_controls_menu(&menuData->controls_menu, inputRouter, key_bindings, pointer, screen, lang, rm);
+        draw_controls_menu(&menuData->controls_menu, inputRouter, key_bindings, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_HELP:
         draw_help_menu(&menuData->help_menu, pointer, ui, screen, lang, rm);

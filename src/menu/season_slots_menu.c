@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "display.h"
 #include "font.h"
 #include "i18n.h"
 #include "menu_helpers.h"
@@ -12,37 +11,87 @@
 #include "ui_draw.h"
 #include "ui_layout.h"
 
-#define SEASON_ROW_HEIGHT 112.0f
-#define SEASON_ROW_GAP 14.0f
-#define SEASON_ROW_STEP (SEASON_ROW_HEIGHT + SEASON_ROW_GAP)
-#define SEASON_DELETE_W 188.0f
-#define SEASON_DELETE_GAP 16.0f
+#define SLOTS_MOST_W 1360.0f
+#define SLOTS_WIDE_CARD 680.0f
+#define SLOTS_ROW_GAP 14.0f
+#define SLOTS_DEL_GAP 14.0f
+#define SLOTS_STACK_GAP 8.0f
 
-static UiRect seasons_viewport(void)
+static float slots_delete_width(const UiMetrics* metrics, Language lang)
 {
-    return (UiRect){252.0f, 162.0f, 1416.0f, 812.0f};
+    const char* labels[2] = {i18n_get(lang, STR_SEASON_DELETE), i18n_get(lang, STR_CLUBS_CONFIRM_DELETE)};
+    const UiTextSize size = ui_text(metrics, UI_TEXT_LABEL);
+    const float min_font = size.least > 0.78f * size.units ? size.least : 0.78f * size.units;
+    float w =
+        ui_labels_least_width(get_font_atlas(), labels, 2, (UiTextSize){size.units, min_font}, UI_BUTTON_TEXT_INSET);
+    return w < UI_LESSER_WIDTH ? UI_LESSER_WIDTH : w;
 }
 
-static float seasons_content_height(int count)
+SeasonSlotsLayout season_slots_layout(int count, const UiFrame* ui, Language lang)
 {
-    if (count <= 0) return 0.0f;
-    return (float)count * SEASON_ROW_STEP - SEASON_ROW_GAP;
+    const UiMetrics* m = &ui->metrics;
+    const UiScaffoldNeeds needs = {.most_w = SLOTS_MOST_W};
+    SeasonSlotsLayout layout = {.at = ui_scaffold(ui, &needs), .row_gap = SLOTS_ROW_GAP};
+    layout.viewport = layout.at.body;
+
+    const float control_h = ui_control_height(m);
+    const float body_h = ui_text(m, UI_TEXT_BODY).units;
+    const float label_h = ui_text(m, UI_TEXT_LABEL).units;
+    layout.del_w = slots_delete_width(m, lang);
+
+    // Compute once without scrollbar, and re-check if overflow narrows the cards across the wide/narrow fold.
+    for (int pass = 0; pass < 2; pass++) {
+        const float sb = (pass == 1) ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
+        const float avail_w = layout.viewport.w - sb;
+        layout.wide_card = (avail_w >= SLOTS_WIDE_CARD) ? 1 : 0;
+        if (layout.wide_card) {
+            float h = body_h + label_h + 52.0f;
+            if (h < control_h + 28.0f) h = control_h + 28.0f;
+            if (h < 114.0f) h = 114.0f;
+            layout.info_h = h;
+            layout.row_h = h;
+        } else {
+            float ih = body_h + label_h + 46.0f;
+            if (ih < control_h + 24.0f) ih = control_h + 24.0f;
+            if (ih < 106.0f) ih = 106.0f;
+            layout.info_h = ih;
+            layout.row_h = ih + SLOTS_STACK_GAP + control_h;
+        }
+        layout.content_h = (count > 0) ? ((float)count * (layout.row_h + layout.row_gap) - layout.row_gap) : 0.0f;
+        layout.has_scrollbar = (ui_scroll_max_offset(layout.content_h, layout.viewport.h) > 0.0f) ? 1 : 0;
+        if (pass == 0 && !layout.has_scrollbar) break;
+    }
+    return layout;
 }
 
-static UiRect season_load_rect(const SeasonSlotsState* state, int row)
+static UiRect slots_row_bounds(const SeasonSlotsLayout* layout, float scroll_y, int row)
 {
-    const UiRect vp = seasons_viewport();
-    const float content_h = seasons_content_height(state->count);
-    const float scrollbar = (ui_scroll_max_offset(content_h, vp.h) > 0.0f) ? 30.0f : 0.0f;
-    const float y = vp.y + 8.0f + (float)row * SEASON_ROW_STEP - state->scroll.scroll_y;
-    const float w = vp.w - 16.0f - scrollbar - SEASON_DELETE_W - SEASON_DELETE_GAP;
-    return (UiRect){vp.x + 8.0f, y, w, SEASON_ROW_HEIGHT};
+    const float sb = layout->has_scrollbar ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
+    const float y = layout->viewport.y + (float)row * (layout->row_h + layout->row_gap) - scroll_y;
+    return (UiRect){layout->viewport.x, y, layout->viewport.w - sb, layout->row_h};
 }
 
-static UiRect season_delete_rect(const SeasonSlotsState* state, int row)
+UiRect season_slots_load_rect(const SeasonSlotsLayout* layout, float scroll_y, int row)
 {
-    const UiRect load = season_load_rect(state, row);
-    return (UiRect){load.x + load.w + SEASON_DELETE_GAP, load.y + 24.0f, SEASON_DELETE_W, 64.0f};
+    const UiRect r = slots_row_bounds(layout, scroll_y, row);
+    if (layout->wide_card) {
+        return ui_cut_right(r, layout->del_w, SLOTS_DEL_GAP).rest;
+    }
+    return (UiRect){r.x, r.y, r.w, layout->info_h};
+}
+
+UiRect season_slots_delete_rect(const SeasonSlotsLayout* layout, float scroll_y, int row)
+{
+    const UiRect r = slots_row_bounds(layout, scroll_y, row);
+    if (layout->wide_card) {
+        const UiRect strip = ui_cut_right(r, layout->del_w, SLOTS_DEL_GAP).strip;
+        const float h = layout->row_h - 36.0f >= 64.0f ? (layout->row_h - 36.0f) : 64.0f;
+        const float clamped_h = h > strip.h ? strip.h : h;
+        return (UiRect){strip.x, strip.y + 0.5f * (strip.h - clamped_h), strip.w, clamped_h};
+    }
+    const float del_h = layout->row_h - layout->info_h - SLOTS_STACK_GAP;
+    const float del_w = layout->del_w < r.w ? layout->del_w : r.w;
+    return (UiRect){r.x + r.w - del_w, r.y + layout->info_h + SLOTS_STACK_GAP, del_w, del_h};
 }
 
 static int season_entry_comes_before(const SeasonSaveSlotInfo* sa, const SeasonSaveSlotInfo* sb)
@@ -153,24 +202,12 @@ static void scan_saved_seasons(SeasonSlotsState* state)
                ((state->focus % 2) == 0 && state->info[state->focus / 2].status != SEASON_LOAD_OK)) {
         state->focus = first_enabled_focus(state);
     }
-    const UiRect vp = seasons_viewport();
-    const float max_scroll = ui_scroll_max_offset(seasons_content_height(state->count), vp.h);
-    if (state->scroll.scroll_y > max_scroll) state->scroll.scroll_y = max_scroll;
-    if (state->scroll.scroll_y < 0.0f) state->scroll.scroll_y = 0.0f;
 }
 
-static void ensure_row_visible(SeasonSlotsState* state, int row)
+static void clamp_slots_scroll(SeasonSlotsState* state, const UiFrame* ui, Language lang)
 {
-    if (row < 0 || row >= state->count) return;
-    const UiRect vp = seasons_viewport();
-    const float top = (float)row * SEASON_ROW_STEP;
-    const float bottom = top + SEASON_ROW_HEIGHT;
-    if (top < state->scroll.scroll_y) {
-        state->scroll.scroll_y = top;
-    } else if (bottom > state->scroll.scroll_y + vp.h) {
-        state->scroll.scroll_y = bottom - vp.h;
-    }
-    const float max_scroll = ui_scroll_max_offset(seasons_content_height(state->count), vp.h);
+    const SeasonSlotsLayout layout = season_slots_layout(state->count, ui, lang);
+    const float max_scroll = ui_scroll_max_offset(layout.content_h, layout.viewport.h);
     if (state->scroll.scroll_y > max_scroll) state->scroll.scroll_y = max_scroll;
     if (state->scroll.scroll_y < 0.0f) state->scroll.scroll_y = 0.0f;
 }
@@ -202,15 +239,27 @@ void enter_season_slots(SeasonSlotsState* state)
     scan_saved_seasons(state);
 }
 
-static void seasons_focus_items(const SeasonSlotsState* state, UiFocusItem items[SEASON_LIST_MAX * 2])
+static void seasons_focus_items(
+    const SeasonSlotsState* state, const SeasonSlotsLayout* layout, int clip_scroll,
+    UiFocusItem items[SEASON_LIST_MAX * 2]
+)
 {
+    const float sy = state->scroll.scroll_y;
+    const UiRect vp = layout->viewport;
     for (int i = 0; i < state->count; i++) {
-        items[i * 2] = (UiFocusItem){season_load_rect(state, i), state->info[i].status == SEASON_LOAD_OK};
-        items[i * 2 + 1] = (UiFocusItem){season_delete_rect(state, i), state->write_status != WRITE_PENDING};
+        const UiRect load_r = season_slots_load_rect(layout, sy, i);
+        const UiRect del_r = season_slots_delete_rect(layout, sy, i);
+        const int load_ok = state->info[i].status == SEASON_LOAD_OK;
+        const int del_ok = state->write_status != WRITE_PENDING;
+        items[i * 2] = clip_scroll ? ui_scroll_focus_item(vp, load_r, load_ok, state->focus == i * 2)
+                                   : (UiFocusItem){load_r, load_ok};
+        items[i * 2 + 1] = clip_scroll ? ui_scroll_focus_item(vp, del_r, del_ok, state->focus == i * 2 + 1)
+                                       : (UiFocusItem){del_r, del_ok};
     }
 }
 
-static ScreenResult seasons_activate(SeasonSlotsState* state, int chosen, Season** season_ref)
+static ScreenResult
+seasons_activate(SeasonSlotsState* state, int chosen, Season** season_ref, const UiFrame* ui, Language lang)
 {
     const int row = chosen / 2;
     const int is_delete = (chosen % 2) == 1;
@@ -219,7 +268,10 @@ static ScreenResult seasons_activate(SeasonSlotsState* state, int chosen, Season
     if (!is_delete) {
         state->confirm_delete = -1;
         state->load_failed = load_season_entry(season_ref, &state->info[row]);
-        if (state->load_failed) scan_saved_seasons(state);
+        if (state->load_failed) {
+            scan_saved_seasons(state);
+            clamp_slots_scroll(state, ui, lang);
+        }
         return state->load_failed ? SCREEN_STAY : SCREEN_DONE;
     }
 
@@ -246,12 +298,14 @@ static ScreenResult seasons_activate(SeasonSlotsState* state, int chosen, Season
     if (state->write_status == WRITE_COMPLETE) {
         state->pending_delete_path[0] = '\0';
         scan_saved_seasons(state);
+        clamp_slots_scroll(state, ui, lang);
     }
     return SCREEN_STAY;
 }
 
 ScreenResult update_season_slots(
-    SeasonSlotsState* state, Season** season_ref, const KeyStates* keyStates, const PointerState* pointer
+    SeasonSlotsState* state, Season** season_ref, const KeyStates* keyStates, const PointerState* pointer,
+    const UiFrame* ui, Language lang
 )
 {
     if (state->write_status == WRITE_PENDING) {
@@ -260,14 +314,15 @@ ScreenResult update_season_slots(
         if (state->write_status != WRITE_PENDING) {
             state->pending_delete_path[0] = '\0';
             scan_saved_seasons(state);
+            clamp_slots_scroll(state, ui, lang);
         }
         return SCREEN_STAY;
     }
 
-    const UiRect vp = seasons_viewport();
-    const float content_h = seasons_content_height(state->count);
+    const SeasonSlotsLayout layout = season_slots_layout(state->count, ui, lang);
+    const UiRect vp = layout.viewport;
     if (state->count > 0) {
-        ui_scroll_pane_update(&state->scroll, vp, content_h, 18.0f, pointer);
+        ui_scroll_pane_update(&state->scroll, vp, layout.content_h, UI_SCROLLBAR_WIDTH, pointer);
     }
 
     const UiNav nav = ui_nav_from_any(keyStates);
@@ -282,39 +337,53 @@ ScreenResult update_season_slots(
     if (state->count <= 0) return SCREEN_STAY;
 
     const int item_count = state->count * 2;
-    UiFocusItem items[SEASON_LIST_MAX * 2];
-    seasons_focus_items(state, items);
+    UiFocusItem all_items[SEASON_LIST_MAX * 2];
+    UiFocusItem visible_items[SEASON_LIST_MAX * 2];
+    seasons_focus_items(state, &layout, 0, all_items);
+    seasons_focus_items(state, &layout, 1, visible_items);
 
     const PointerState* vp_pointer = (pointer && !state->scroll.drag_active && !state->scroll.thumb_drag &&
                                       ui_rect_contains(vp, pointer->x, pointer->y))
                                          ? pointer
                                          : NULL;
-    const int chosen = ui_focus_chosen(items, item_count, vp_pointer, &nav, &state->focus);
-    if (chosen >= 0) return seasons_activate(state, chosen, season_ref);
+    const int chosen = ui_focus_chosen(visible_items, item_count, vp_pointer, &nav, &state->focus);
+    if (chosen >= 0) return seasons_activate(state, chosen, season_ref, ui, lang);
 
-    const int next_focus = ui_focus_neighbor(items, item_count, state->focus, ui_nav_dir(&nav));
-    if (next_focus != state->focus) {
+    const int prev_focus = state->focus;
+    ui_scroll_pane_move_focus(
+        &state->scroll, vp, layout.content_h, all_items, visible_items, item_count, 0, item_count, &state->focus,
+        ui_nav_dir(&nav)
+    );
+    if (state->focus != prev_focus) {
         state->confirm_delete = -1;
-        state->focus = next_focus;
-        ensure_row_visible(state, state->focus / 2);
     }
     return SCREEN_STAY;
 }
 
 void draw_season_slots(
-    const SeasonSlotsState* state, const PointerState* pointer, const ScreenGeometry* screen, Language lang
+    const SeasonSlotsState* state, const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen,
+    Language lang
 )
 {
-    draw_text_2d(
-        i18n_get(lang, STR_SEASON_LOAD_TITLE), VIRTUAL_WIDTH * 0.5f, 70.0f, ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
-    );
+    const UiMetrics* m = &ui->metrics;
+    const SeasonSlotsLayout layout = season_slots_layout(state->count, ui, lang);
+    const char* subtitle = NULL;
+    if (state->load_failed || state->write_status != WRITE_COMPLETE) {
+        const StringId message = state->load_failed                     ? STR_SEASON_LOAD_FAILED
+                                 : state->write_status == WRITE_PENDING ? STR_SAVING
+                                                                        : STR_SEASON_SAVE_FAILED;
+        subtitle = i18n_get(lang, message);
+    }
+    ui_draw_heading(layout.at.heading, i18n_get(lang, STR_SEASON_LOAD_TITLE), subtitle, m);
 
-    const UiRect vp = seasons_viewport();
+    const UiRect vp = layout.viewport;
     if (state->count <= 0) {
-        draw_text_block_2d(
-            i18n_get(lang, STR_SEASON_NO_SAVES), vp.x + 200.0f, vp.y + 160.0f, vp.w - 400.0f, ui_text_unchecked(36.0f),
-            50.0f
-        );
+        const UiTextSize body = ui_text(m, UI_TEXT_BODY);
+        const UiRect card = ui_rest(vp, 180.0f);
+        ui_draw_panel(card);
+        const UiRect inner = ui_inset(card, 32.0f);
+        const float line_h = body.units * 1.4f;
+        draw_text_block_2d(i18n_get(lang, STR_SEASON_NO_SAVES), inner.x, inner.y + 24.0f, inner.w, body, line_h);
         return;
     }
 
@@ -322,36 +391,41 @@ void draw_season_slots(
                                       ui_rect_contains(vp, pointer->x, pointer->y))
                                          ? pointer
                                          : NULL;
-    const float content_h = seasons_content_height(state->count);
 
-    const UiTextSize detail_text = ui_text_unchecked(25.0f);
-    const UiTextSize label_text = ui_text_unchecked(30.0f);
-    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
+    const UiTextSize name_text = ui_text(m, UI_TEXT_BODY);
+    const UiTextSize detail_text = ui_text(m, UI_TEXT_LABEL);
+    const float sy = state->scroll.scroll_y;
+    render_set_scissor_2d(screen, vp.x - 6.0f, vp.y - 6.0f, vp.w + 12.0f, vp.h + 12.0f);
     for (int i = 0; i < state->count; i++) {
-        const UiRect r = season_load_rect(state, i);
-        if (r.y + r.h < vp.y || r.y > vp.y + vp.h) continue;
+        const UiRect r = season_slots_load_rect(&layout, sy, i);
+        const UiRect del = season_slots_delete_rect(&layout, sy, i);
+        const float top = r.y;
+        const float bot = (del.y + del.h > r.y + r.h) ? (del.y + del.h) : (r.y + r.h);
+        if (bot < vp.y || top > vp.y + vp.h) continue;
 
         const SeasonSaveSlotInfo* info = &state->info[i];
         const int enabled = state->write_status != WRITE_PENDING && info->status == SEASON_LOAD_OK;
+        const char* audit = enabled ? info->user_club_name : NULL;
         UiButtonResult st = ui_button_interact(r, vp_pointer, enabled);
-        int light = ui_draw_row_bg(r, NULL, state->focus == i * 2, 0, st.hovered, st.pressed, !enabled);
-        float tr = light ? 0.96f : 0.08f;
-        float tg = light ? 0.99f : 0.12f;
-        float tb = light ? 0.86f : 0.05f;
+        const int light = ui_draw_row_bg(r, audit, state->focus == i * 2, 0, st.hovered, st.pressed, !enabled);
 
         if (info->status != SEASON_LOAD_OK) {
-            StringId caption =
+            const StringId caption =
                 (info->status == SEASON_LOAD_UNSUPPORTED) ? STR_SEASON_SAVE_INCOMPATIBLE : STR_SEASON_LOAD_FAILED;
-            const char* label = i18n_get(lang, caption);
-            print_text_2d_rgba(
-                label, (unsigned int)strlen(label), r.x + 36.0f, r.y + 38.0f, label_text, tr, tg, tb, 0.75f
-            );
+            const UiRect inner = ui_inset(r, 24.0f);
+            ui_draw_words_left(i18n_get(lang, caption), inner.x, inner.y + 0.5f * inner.h, inner.w, detail_text, light);
         } else {
-            ui_draw_kit_swatch((UiRect){r.x + 28.0f, r.y + 28.0f, 36.0f, 56.0f}, &info->user_club_kit);
-            print_text_2d_rgba(
-                info->user_club_name, (unsigned int)strlen(info->user_club_name), r.x + 86.0f, r.y + 20.0f,
-                ui_text_unchecked(34.0f), tr, tg, tb, 1.0f
+            const UiRect inner = ui_inset(r, 14.0f);
+            const float swatch_w = 34.0f;
+            const float swatch_h = inner.h < 56.0f ? inner.h : 56.0f;
+            const UiCut kit = ui_cut_left(inner, swatch_w, 18.0f);
+            ui_draw_kit_swatch(
+                (UiRect){kit.strip.x, inner.y + 0.5f * (inner.h - swatch_h), swatch_w, swatch_h}, &info->user_club_kit
             );
+
+            const float top_cy = inner.y + 0.5f * name_text.units + 4.0f;
+            const float bot_cy = inner.y + inner.h - 0.5f * detail_text.units - 4.0f;
+            ui_draw_words_left(info->user_club_name, kit.rest.x, top_cy, kit.rest.w, name_text, light);
 
             char detail[128];
             if (info->phase == SEASON_PHASE_FINISHED) {
@@ -367,25 +441,16 @@ void draw_season_slots(
                     season_playoff_step_name(info->playoff_step, info->has_bronze, lang)
                 );
             }
-            print_text_2d_rgba(
-                detail, (unsigned int)strlen(detail), r.x + 86.0f, r.y + 62.0f, detail_text, tr, tg, tb, 0.85f
-            );
+            ui_draw_words_left(detail, kit.rest.x, bot_cy, kit.rest.w, detail_text, light);
         }
 
         const int armed = (state->confirm_delete == i);
         const char* del_label = i18n_get(lang, armed ? STR_CLUBS_CONFIRM_DELETE : STR_SEASON_DELETE);
         ui_draw_button(
-            season_delete_rect(state, i), del_label, detail_text, armed ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-            state->focus == i * 2 + 1, state->write_status != WRITE_PENDING, vp_pointer
+            del, del_label, detail_text, armed ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == i * 2 + 1,
+            state->write_status != WRITE_PENDING, vp_pointer
         );
     }
     render_clear_scissor_2d();
-    ui_draw_scrollbar(vp, content_h, 18.0f, &state->scroll, pointer);
-
-    if (state->load_failed || state->write_status != WRITE_COMPLETE) {
-        StringId message = state->load_failed                     ? STR_SEASON_LOAD_FAILED
-                           : state->write_status == WRITE_PENDING ? STR_SAVING
-                                                                  : STR_SEASON_SAVE_FAILED;
-        draw_text_2d(i18n_get(lang, message), VIRTUAL_WIDTH * 0.5f, 994.0f, label_text, TEXT_ALIGN_CENTER);
-    }
+    ui_draw_scrollbar(vp, layout.content_h, UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
 }

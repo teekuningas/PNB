@@ -101,6 +101,11 @@ static void place_figures(FrontLayout* layout, UiRect safe, UiRect menu)
         layout->catcher = (UiRect){x + 0.5f * h, y, 0.8f * h, h};
         return;
     }
+    if (beside < 180.0f) {
+        layout->batter = (UiRect){0};
+        layout->catcher = (UiRect){0};
+        return;
+    }
     const float h = held_between(safe.h * FRONT_FIGURE_AT, 0.0f, safe.w * FRONT_FIGURE_OF_WIDTH);
     const float y = safe.y + safe.h * FRONT_TOP_AT;
     const float scale = h / 864.0f; // of the 1080p design, where the batter stands 768 left of the middle
@@ -242,12 +247,16 @@ void draw_front_menu(
 
     const UiRect batter = layout.batter;
     const UiRect catcher = layout.catcher;
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/batter.png"), batter.x, batter.y, batter.w, batter.h
-    );
-    draw_texture_2d(
-        resource_manager_get_texture(rm, "data/textures/catcher.png"), catcher.x, catcher.y, catcher.w, catcher.h
-    );
+    if (batter.w > 0.0f && batter.h > 0.0f) {
+        draw_texture_2d(
+            resource_manager_get_texture(rm, "data/textures/batter.png"), batter.x, batter.y, batter.w, batter.h
+        );
+    }
+    if (catcher.w > 0.0f && catcher.h > 0.0f) {
+        draw_texture_2d(
+            resource_manager_get_texture(rm, "data/textures/catcher.png"), catcher.x, catcher.y, catcher.w, catcher.h
+        );
+    }
 
     draw_text_2d(
         i18n_get(lang, STR_GAME_TITLE), ui->safe.x + 0.5f * ui->safe.w, layout.title_y, layout.title_text,
