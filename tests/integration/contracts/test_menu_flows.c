@@ -120,11 +120,11 @@ static void press_on(MenuRun* run, int humans)
         tick(run, (KeyStates){0}, NULL);
         break;
     case MENU_STAGE_BATTING_ORDER:
-        md->batting_order.focus = BATTING_ORDER_FOCUS_CONTINUE;
+        md->batting_order.focus = LINE_UP_FOCUS_CONTINUE;
         tick(run, release_key(md->batting_order.control, KEY_2), NULL);
         break;
     case MENU_STAGE_CONTEST_LINE_UP:
-        md->contest_line_up.focus = CONTEST_LINE_UP_FOCUS_CONTINUE;
+        md->contest_line_up.focus = LINE_UP_FOCUS_CONTINUE;
         tick(run, release_key(md->contest_line_up.control, KEY_2), NULL);
         break;
     case MENU_STAGE_HUTUNKEITTO:

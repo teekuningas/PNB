@@ -1,8 +1,9 @@
 #include "hutunkeitto_menu.h"
 #include "camera_reels.h"
 #include <stdio.h>
-#include "display.h"
 #include "field_layout.h"
+#include "game_screen.h"
+#include "hud.h"
 #include "menu_helpers.h"
 #include "player_renderer.h"
 #include "rng.h"
@@ -13,6 +14,7 @@
 #include "key_states.h"
 #include "menu_types.h"
 #include "ui_layout.h"
+#include "ui_scaffold.h"
 
 #define BAT_DEFAULT_HEIGHT -1.0f
 #define LEFT_HAND_DEFAULT_HEIGHT 0.1f
@@ -26,36 +28,58 @@
 #define BAT_HEIGHT_CONSTANT 0.58f
 #define MOVING_AWAY_SPEED 0.002f
 
-static UiRect hutunkeitto_grip_minus_rect(int side)
-{
-    float cx = (side == 0) ? 460.0f : 1460.0f;
-    return (UiRect){cx - 214.0f, 266.0f, 88.0f, 68.0f};
-}
+#define TOSS_NAME_WIDTH 620.0f
+#define TOSS_NAME_HEIGHT 64.0f
+#define TOSS_GRIP_STEP 88.0f
+#define TOSS_GRIP_READY 220.0f
+#define TOSS_GRIP_PAD 10.0f
+#define TOSS_TOP_AT 0.145f
 
-static UiRect hutunkeitto_grip_ready_rect(int side)
+HutunkeittoLayout hutunkeitto_layout(const UiFrame* ui)
 {
-    float cx = (side == 0) ? 460.0f : 1460.0f;
-    return (UiRect){cx - 110.0f, 266.0f, 220.0f, 68.0f};
-}
+    const float control_h = ui_control_height(&ui->metrics);
+    const float margin = ui_margin(ui);
+    const UiRect safe = ui->safe;
+    float top = safe.y + TOSS_TOP_AT * safe.h;
+    const float beneath_corner = ui->corner.y + ui->corner.h + UI_GAP;
+    if (ui->corner.h > 0.0f && top < beneath_corner) top = beneath_corner;
+    const UiRect room = {safe.x + margin, top, safe.w - 2.0f * margin, safe.y + safe.h - margin - top};
 
-static UiRect hutunkeitto_grip_plus_rect(int side)
-{
-    float cx = (side == 0) ? 460.0f : 1460.0f;
-    return (UiRect){cx + 126.0f, 266.0f, 88.0f, 68.0f};
-}
+    HutunkeittoLayout at;
+    at.question = (UiRect){room.x, top, room.w, TOSS_NAME_HEIGHT};
+    if (at.question.w > 1100.0f)
+        at.question = (UiRect){safe.x + 0.5f * safe.w - 550.0f, top, 1100.0f, TOSS_NAME_HEIGHT};
+    at.chooser = at.question;
+    at.chooser.y = safe.y + 0.47f * safe.h;
+    for (int side = 0; side < 2; side++) {
+        const UiRect half = ui_grid_cell(room, 2, room.h, UI_GAP, 0.0f, side);
+        const float w = half.w < TOSS_NAME_WIDTH ? half.w : TOSS_NAME_WIDTH;
+        const UiRect column = {half.x + 0.5f * (half.w - w), half.y, w, half.h};
+        const UiCut named = ui_cut_top(column, TOSS_NAME_HEIGHT, UI_GAP);
+        at.name[side] = named.strip;
+        at.choice[side] = ui_cut_top(named.rest, control_h + 12.0f, 0.0f).strip;
 
-static UiRect hutunkeitto_choice_card_rect(int side)
-{
-    return (side == 0) ? (UiRect){180.0f, 294.0f, 600.0f, 88.0f} : (UiRect){1140.0f, 294.0f, 600.0f, 88.0f};
-}
-
-static UiRect hutunkeitto_pause_item_rect(int index)
-{
-    const float w = 520.0f;
-    const float h = 76.0f;
-    const float x = ((float)VIRTUAL_WIDTH - w) * 0.5f;
-    const float y = (index == 0) ? 314.0f : 418.0f;
-    return (UiRect){x, y, w, h};
+        // The two steps stand either side of Ready, or beneath it where the three do not fit in a row.
+        const float abreast = 2.0f * TOSS_GRIP_STEP + TOSS_GRIP_READY + 4.0f * TOSS_GRIP_PAD;
+        const int in_row = abreast <= w;
+        const float grip_w = in_row ? abreast : w;
+        const float grip_h = (in_row ? control_h : 2.0f * control_h + TOSS_GRIP_PAD) + 2.0f * TOSS_GRIP_PAD;
+        at.grip[side] = (UiRect){column.x + 0.5f * (w - grip_w), named.rest.y, grip_w, grip_h};
+        const UiRect inner = ui_inset(at.grip[side], TOSS_GRIP_PAD);
+        if (in_row) {
+            const UiCut narrower = ui_cut_left(inner, TOSS_GRIP_STEP, TOSS_GRIP_PAD);
+            const UiCut wider = ui_cut_right(narrower.rest, TOSS_GRIP_STEP, TOSS_GRIP_PAD);
+            at.narrower[side] = narrower.strip;
+            at.wider[side] = wider.strip;
+            at.ready[side] = wider.rest;
+        } else {
+            const UiCut ready = ui_cut_top(inner, control_h, TOSS_GRIP_PAD);
+            at.ready[side] = ready.strip;
+            at.narrower[side] = ui_grid_cell(ready.rest, 2, control_h, TOSS_GRIP_PAD, 0.0f, 0);
+            at.wider[side] = ui_grid_cell(ready.rest, 2, control_h, TOSS_GRIP_PAD, 0.0f, 1);
+        }
+    }
+    return at;
 }
 
 static void init_hutunkeitto_state(HutunkeittoState* state)
@@ -111,19 +135,19 @@ void finish_hutunkeitto(const HutunkeittoState* state, GameSetup* setup)
 }
 
 static ScreenResult advance_hutunkeitto(
-    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
-    unsigned int* rng_seed
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui,
+    const GameSetup* setup, unsigned int* rng_seed
 );
 
 // One tick of the hutunkeitto, and of the stands behind it: the tick the climb is decided, they greet the winner.
 ScreenResult update_hutunkeitto_menu(
-    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
-    unsigned int* rng_seed
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui,
+    const GameSetup* setup, unsigned int* rng_seed
 )
 {
     const int was_paused = state->paused;
     const HutunkeittoPhase before = state->phase;
-    const ScreenResult result = advance_hutunkeitto(state, keyStates, pointer, setup, rng_seed);
+    const ScreenResult result = advance_hutunkeitto(state, keyStates, pointer, ui, setup, rng_seed);
     if (!was_paused) {
         const int decided = (before == HUTUNKEITTO_LIFT && state->phase == HUTUNKEITTO_CHOICE);
         const CrowdMoodInput crowd_in = {
@@ -135,8 +159,8 @@ ScreenResult update_hutunkeitto_menu(
 }
 
 static ScreenResult advance_hutunkeitto(
-    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const GameSetup* setup,
-    unsigned int* rng_seed
+    HutunkeittoState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui,
+    const GameSetup* setup, unsigned int* rng_seed
 )
 {
     const TeamControlMode team1_control = setup->teams[0].control;
@@ -146,22 +170,9 @@ static ScreenResult advance_hutunkeitto(
     // Hutunkeitto takes place on the field (point of no return): Esc / Action 2 toggles the Pause card
     // instead of rewinding to Batting Order, so players cannot accidentally abort or re-roll the toss.
     if (state->paused) {
-        if (any_nav.back) {
-            state->paused = 0;
-            return SCREEN_STAY;
-        }
-        const UiFocusItem items[2] = {{hutunkeitto_pause_item_rect(0), 1}, {hutunkeitto_pause_item_rect(1), 1}};
-        const int chosen = ui_focus_chosen(items, 2, pointer, &any_nav, &state->pause_focus);
-        if (chosen == 0) {
-            state->paused = 0;
-            return SCREEN_STAY;
-        }
-        if (chosen == 1) {
-            state->paused = 0;
-            return SCREEN_BACK;
-        }
-        state->pause_focus = ui_focus_neighbor(items, 2, state->pause_focus, ui_nav_dir(&any_nav));
-        return SCREEN_STAY;
+        const PauseAction action = update_pause_menu(&state->pause_focus, keyStates, pointer, ui);
+        if (action != PAUSE_ACTION_NONE) state->paused = 0;
+        return action == PAUSE_ACTION_MAIN_MENU ? SCREEN_BACK : SCREEN_STAY;
     }
 
     if (any_nav.back) {
@@ -170,6 +181,7 @@ static ScreenResult advance_hutunkeitto(
         return SCREEN_STAY;
     }
 
+    const HutunkeittoLayout at = hutunkeitto_layout(ui);
     if (state->phase == HUTUNKEITTO_TOSS) {
         state->bat_timer_limit = 30 + seeded_rand(rng_seed, 15);
         state->bat_timer = 0;
@@ -192,9 +204,9 @@ static ScreenResult advance_hutunkeitto(
     } else if (state->phase == HUTUNKEITTO_GRIP) {
         if (!team_is_ai(team1_control)) {
             if (!state->left_ready) {
-                int ptr_plus = ui_button_interact(hutunkeitto_grip_plus_rect(0), pointer, 1).pressed;
-                int ptr_minus = ui_button_interact(hutunkeitto_grip_minus_rect(0), pointer, 1).pressed;
-                int ptr_ready = ui_button_interact(hutunkeitto_grip_ready_rect(0), pointer, 1).clicked;
+                int ptr_plus = ui_button_interact(at.wider[0], pointer, 1).pressed;
+                int ptr_minus = ui_button_interact(at.narrower[0], pointer, 1).pressed;
+                int ptr_ready = ui_button_interact(at.ready[0], pointer, 1).clicked;
                 if (keyStates->down[team1_control][KEY_UP] || ptr_plus) {
                     if (state->left_scale_count < SCALE_LIMIT) {
                         state->left_scale_count += 1;
@@ -213,9 +225,9 @@ static ScreenResult advance_hutunkeitto(
         }
         if (!team_is_ai(team2_control)) {
             if (!state->right_ready) {
-                int ptr_plus = ui_button_interact(hutunkeitto_grip_plus_rect(1), pointer, 1).pressed;
-                int ptr_minus = ui_button_interact(hutunkeitto_grip_minus_rect(1), pointer, 1).pressed;
-                int ptr_ready = ui_button_interact(hutunkeitto_grip_ready_rect(1), pointer, 1).clicked;
+                int ptr_plus = ui_button_interact(at.wider[1], pointer, 1).pressed;
+                int ptr_minus = ui_button_interact(at.narrower[1], pointer, 1).pressed;
+                int ptr_ready = ui_button_interact(at.ready[1], pointer, 1).clicked;
                 if (keyStates->down[team2_control][KEY_UP] || ptr_plus) {
                     if (state->right_scale_count < SCALE_LIMIT) {
                         state->right_scale_count += 1;
@@ -295,7 +307,7 @@ static ScreenResult advance_hutunkeitto(
             return SCREEN_DONE;
         }
         // The winning captain's pad chooses: who bats first, Team 1 or Team 2.
-        const UiFocusItem items[2] = {{hutunkeitto_choice_card_rect(0), 1}, {hutunkeitto_choice_card_rect(1), 1}};
+        const UiFocusItem items[2] = {{at.choice[0], 1}, {at.choice[1], 1}};
         const UiNav nav = ui_nav_from_pad(keyStates, control);
         const int chosen = ui_focus_chosen(items, 2, pointer, &nav, &state->focus);
         if (chosen >= 0) {
@@ -430,10 +442,19 @@ static void draw_hutunkeitto_toss_3d(
     render_draw_mesh(hand_model, ref_tex, ref_mat, RENDER_SHADING_LIT);
 }
 
+// Words on a panel of their own over the stadium, or straight on the menu's meadow without one.
+static void draw_toss_words(UiRect r, const char* text, UiTextSize size, int on_panel)
+{
+    if (on_panel) ui_draw_translucent_panel(r);
+    ui_draw_words_fitted(
+        text, r.x + 0.5f * r.w, r.y + 0.5f * r.h, r.w - UI_BUTTON_TEXT_INSET, size, 0.0f, 0.0f, 0.0f, 1.0f
+    );
+}
+
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
     TeamControlMode team2_control, int is_season_fixture, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const ScreenGeometry* screen, Language lang, ResourceManager* rm
+    const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     CrowdMood mood = state->crowd;
@@ -464,125 +485,53 @@ void draw_hutunkeitto_menu(
     begin_2d_render(screen);
     const PointerState* active_ptr = state->paused ? NULL : pointer;
 
-    const float center_x = VIRTUAL_WIDTH / 2.0f;
-    const float team_y = VIRTUAL_HEIGHT * 0.16f;
-    const float team1_x = VIRTUAL_WIDTH * 0.25f;
-    const float team2_x = VIRTUAL_WIDTH * 0.75f;
-    const float team_size = 38.0f;
-    const int human1 = !team_is_ai(team1_control);
-    const int human2 = !team_is_ai(team2_control);
+    const HutunkeittoLayout at = hutunkeitto_layout(ui);
+    const UiMetrics* m = &ui->metrics;
+    const int human[2] = {!team_is_ai(team1_control), !team_is_ai(team2_control)};
+    const int ready[2] = {state->left_ready, state->right_ready};
+    char team_label[2][96];
+    for (int side = 0; side < 2; side++)
+        format_team_label(teams, side, lang, team_label[side], sizeof(team_label[side]));
 
-    // Each side's name stands over its own arm (team 1 grips from the left, team 2 from the right) from
-    // the toss to the choice, so it is always clear whose hand is whose.
-    char team1_label[96];
-    char team2_label[96];
-    format_team_label(teams, 0, lang, team1_label, sizeof(team1_label));
-    format_team_label(teams, 1, lang, team2_label, sizeof(team2_label));
-
-    if (state->phase != HUTUNKEITTO_CHOICE) {
-        if (has_stadium) {
-            ui_draw_translucent_panel((UiRect){team1_x - 310.0f, team_y - 16.0f, 620.0f, 74.0f});
-            ui_draw_translucent_panel((UiRect){team2_x - 310.0f, team_y - 16.0f, 620.0f, 74.0f});
-        }
-        draw_text_2d_fit(
-            team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.30f, ui_text_unchecked(team_size), TEXT_ALIGN_CENTER
-        );
-        draw_text_2d_fit(
-            team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.30f, ui_text_unchecked(team_size), TEXT_ALIGN_CENTER
-        );
-    }
-
-    if (state->phase == HUTUNKEITTO_GRIP) {
-        if (human1 && !state->left_ready) {
-            if (has_stadium) {
-                ui_draw_translucent_panel((UiRect){460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
-            }
-            ui_draw_button(
-                hutunkeitto_grip_minus_rect(0), "-", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
-            );
-            ui_draw_button(
-                hutunkeitto_grip_ready_rect(0), i18n_get(lang, STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY,
-                0, 1, active_ptr
-            );
-            ui_draw_button(
-                hutunkeitto_grip_plus_rect(0), "+", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
-            );
-        }
-        if (human2 && !state->right_ready) {
-            if (has_stadium) {
-                ui_draw_translucent_panel((UiRect){1460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
-            }
-            ui_draw_button(
-                hutunkeitto_grip_minus_rect(1), "-", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
-            );
-            ui_draw_button(
-                hutunkeitto_grip_ready_rect(1), i18n_get(lang, STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY,
-                0, 1, active_ptr
-            );
-            ui_draw_button(
-                hutunkeitto_grip_plus_rect(1), "+", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
-            );
-        }
-    } else if (state->phase == HUTUNKEITTO_CHOICE) {
-        const float title_y = VIRTUAL_HEIGHT * 0.16f;
-        const float title_size = 50.0f;
-
-        if (has_stadium) {
-            ui_draw_translucent_panel((UiRect){center_x - 560.0f, title_y - 18.0f, 1120.0f, 92.0f});
-        }
-        draw_text_2d_fit(
-            i18n_get(lang, STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f,
-            ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
-        );
+    if (state->phase == HUTUNKEITTO_CHOICE) {
+        const UiTextSize heading = ui_text(m, UI_TEXT_HEADING);
+        draw_toss_words(at.question, i18n_get(lang, STR_HUTUNKEITTO_WHO_BATS_FIRST), heading, has_stadium);
         if (!state->toss_held) {
             // Before a super inning nobody grips the bat: say whose choice it is and why (§11).
             char chooser_line[160];
             snprintf(
                 chooser_line, sizeof(chooser_line), i18n_get(lang, STR_HUTUNKEITTO_WINNER_CHOOSES_FMT),
-                state->chooser == 0 ? team1_label : team2_label
+                team_label[state->chooser == 0 ? 0 : 1]
             );
-            if (has_stadium) {
-                ui_draw_translucent_panel((UiRect){center_x - 520.0f, VIRTUAL_HEIGHT * 0.48f - 14.0f, 1040.0f, 66.0f});
-            }
-            draw_text_2d_fit(
-                chooser_line, center_x, VIRTUAL_HEIGHT * 0.48f, VIRTUAL_WIDTH - 120.0f, ui_text_unchecked(32.0f),
-                TEXT_ALIGN_CENTER
+            draw_toss_words(at.chooser, chooser_line, ui_text(m, UI_TEXT_LABEL), has_stadium);
+        }
+        for (int side = 0; side < 2; side++) {
+            const int focused = state->focus == side;
+            if (has_stadium) ui_draw_translucent_panel(at.choice[side]);
+            ui_draw_button(
+                at.choice[side], team_label[side], ui_text(m, UI_TEXT_BODY), focused ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
+                focused, 1, active_ptr
             );
         }
-
-        if (has_stadium) {
-            ui_draw_translucent_panel(hutunkeitto_choice_card_rect(0));
-            ui_draw_translucent_panel(hutunkeitto_choice_card_rect(1));
+    } else {
+        // Each side's name stands over its own arm from the toss to the choice, so it is always clear whose hand is
+        // whose.
+        for (int side = 0; side < 2; side++) {
+            draw_toss_words(at.name[side], team_label[side], ui_text(m, UI_TEXT_HEADING), has_stadium);
+            if (state->phase != HUTUNKEITTO_GRIP || !human[side] || ready[side]) continue;
+            if (has_stadium) ui_draw_translucent_panel(at.grip[side]);
+            const UiTextSize words = ui_text(m, UI_TEXT_BODY);
+            ui_draw_button(at.narrower[side], "-", words, UI_BTN_NORMAL, 0, 1, active_ptr);
+            ui_draw_button(at.ready[side], i18n_get(lang, STR_UI_READY), words, UI_BTN_PRIMARY, 0, 1, active_ptr);
+            ui_draw_button(at.wider[side], "+", words, UI_BTN_NORMAL, 0, 1, active_ptr);
         }
-        ui_draw_button(
-            hutunkeitto_choice_card_rect(0), team1_label, ui_text_unchecked(40.0f),
-            (state->focus == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, state->focus == 0, 1, active_ptr
-        );
-        ui_draw_button(
-            hutunkeitto_choice_card_rect(1), team2_label, ui_text_unchecked(40.0f),
-            (state->focus == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, state->focus == 1, 1, active_ptr
-        );
     }
 
     if (state->paused) {
         render_blur_screen(screen, 1.35f);
         begin_2d_render(screen);
-        ui_draw_veil(screen, 0.45f);
-        const UiRect card = {((float)VIRTUAL_WIDTH - 760.0f) * 0.5f, 180.0f, 760.0f, 354.0f};
-        ui_draw_translucent_panel(card);
-        draw_text_2d_fit(
-            i18n_get(lang, STR_PAUSE_TITLE), center_x, card.y + 40.0f, card.w - 80.0f, ui_text_unchecked(66.0f),
-            TEXT_ALIGN_CENTER
+        draw_pause_card(
+            ui, state->pause_focus, is_season_fixture ? STR_SEASON_TITLE : STR_MAIN_MENU, screen, pointer, lang
         );
-
-        const char* exit_label = is_season_fixture ? i18n_get(lang, STR_SEASON_TITLE) : i18n_get(lang, STR_MAIN_MENU);
-        const char* labels[2] = {i18n_get(lang, STR_PAUSE_RESUME), exit_label};
-        const int pf = (state->pause_focus == 1) ? 1 : 0;
-        for (int i = 0; i < 2; i++) {
-            ui_draw_button(
-                hutunkeitto_pause_item_rect(i), labels[i], ui_text_unchecked(42.0f),
-                (pf == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, pf == i, 1, pointer
-            );
-        }
     }
 }

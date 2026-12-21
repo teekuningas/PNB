@@ -26,7 +26,7 @@ typedef enum {
 #define UI_AUDIT_LABEL_MAX 48
 typedef struct {
     UiRect rect;
-    char label[UI_AUDIT_LABEL_MAX]; // empty for a list row, whose words are drawn apart from it
+    char label[UI_AUDIT_LABEL_MAX]; // empty for a row that did not say
 } UiAuditedControl;
 typedef struct {
     int drawn;
@@ -54,8 +54,9 @@ void ui_draw_veil(const ScreenGeometry* screen, float alpha);
 // Sunlit keyboard/gamepad focus ring around a composite control (a list's chosen row, a scroll pane).
 void ui_draw_focus_ring(UiRect r);
 
-// Interactive list-row backdrop; returns 1 if foreground text should be drawn in light ink (pressed).
-int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled);
+// Interactive list-row backdrop; returns 1 if foreground text should be drawn in light ink (pressed). `label` is what
+// the row says, for the audit: its words are drawn apart from it. NULL where a row is no choice of its own.
+int ui_draw_row_bg(UiRect r, const char* label, int focused, int marked, int hovered, int pressed, int disabled);
 
 // Tactile button (Normal, Primary dark-forest CTA, or Subtle pill) with centered auto-fitted text.
 void ui_draw_button(
@@ -72,11 +73,27 @@ void ui_draw_kit_swatch(UiRect r, const TeamKit* kit);
 // Crisp ink-framed horizontal stat bar (is_power=0: forest-emerald speed; is_power=1: crimson power).
 void ui_draw_rating_bar(float x, float y, float w, float h, float value, float max_value, int is_power);
 
-// Scrollable, scissor-clipped club list with inline Speed/Power bars and scrollbar.
+// A rating in its cell: the number, `decimals` places of it, and a bar in what room is left. `light` is for a pressed
+// row's ink.
+void ui_draw_rating(UiRect cell, float value, int decimals, int is_power, UiTextSize size, int light);
+
+// Scrollable, scissor-clipped club list with its scrollbar; the chosen club's row wears the amber of a choice, and rows
+// wide enough carry the club's Speed and Power.
 void ui_draw_team_list(
     const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
-    const PointerState* ptr, const ScreenGeometry* screen
+    const UiMetrics* metrics, const PointerState* ptr, const ScreenGeometry* screen
 );
+
+// A screen's title in the bar beside Back, and beneath it, if the screen has one, a line that says whose or what kind.
+// Quiet: it says where the player is, and the body is what they came for. One size and one place on every screen; words
+// too long for the bar shrink, then are cut short.
+void ui_draw_heading(UiRect r, const char* title, const char* subtitle, const UiMetrics* metrics);
+
+// A line of help in small print, on as many lines as its room asks for; it steps aside where it does not fit.
+void ui_draw_hint(UiRect r, const char* text, const UiMetrics* metrics);
+
+// Words from `x` rightwards, centred on `cy`: shrunk as far as their floor to fit `max_w`, then cut short with dots.
+void ui_draw_words_left(const char* text, float x, float cy, float max_w, UiTextSize size, int light);
 
 // Vertical scrollbar matching ui_scroll_thumb_rect() exactly; no-op when content fits viewport.
 void ui_draw_scrollbar(
@@ -106,7 +123,7 @@ void ui_draw_border_2d(UiRect rect, float thickness, float r, float g, float b, 
 void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, float r, float g, float b, float a);
 // The area between two circles; a disc when `inner` is 0.
 void ui_draw_ring_2d(float cx, float cy, float inner, float outer, float r, float g, float b, float a);
-// Words centred on (cx, cy), shrunk to fit `max_w` as far as their floor.
+// Words centred on (cx, cy), shrunk to fit `max_w` as far as their floor, then cut short with dots.
 void ui_draw_words_fitted(
     const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
 );

@@ -4,12 +4,12 @@
 #include "display.h"
 
 #define UI_SCROLL_MIN_THUMB_H 44.0f
-#define UI_SCROLL_GUTTER 8.0f
+#define UI_SCROLL_GUTTER 8.0f // between a scrollbar and what it scrolls
 #define UI_FOCUS_EDGE_SLACK 4.0f // touching or barely overlapping controls still count as neighbours
 
 UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
 {
-    return (UiFrame){screen->frame, screen->safe, ui_metrics(screen, pointer)};
+    return (UiFrame){.rect = screen->frame, .safe = screen->safe, .metrics = ui_metrics(screen, pointer)};
 }
 
 UiFrame ui_design_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
@@ -37,6 +37,133 @@ float ui_grid_height(int count, int columns, float row_h, float gap_y)
     return (float)rows * row_h + (float)(rows - 1) * gap_y;
 }
 
+UiCut ui_cut_top(UiRect r, float h, float gap)
+{
+    return (UiCut){{r.x, r.y, r.w, h}, {r.x, r.y + h + gap, r.w, r.h - h - gap}};
+}
+
+UiCut ui_cut_bottom(UiRect r, float h, float gap)
+{
+    return (UiCut){{r.x, r.y + r.h - h, r.w, h}, {r.x, r.y, r.w, r.h - h - gap}};
+}
+
+UiCut ui_cut_left(UiRect r, float w, float gap)
+{
+    return (UiCut){{r.x, r.y, w, r.h}, {r.x + w + gap, r.y, r.w - w - gap, r.h}};
+}
+
+UiCut ui_cut_right(UiRect r, float w, float gap)
+{
+    return (UiCut){{r.x + r.w - w, r.y, w, r.h}, {r.x, r.y, r.w - w - gap, r.h}};
+}
+
+UiRect ui_inset(UiRect r, float by)
+{
+    return (UiRect){r.x + by, r.y + by, r.w - 2.0f * by, r.h - 2.0f * by};
+}
+
+UiRect ui_rest(UiRect room, float h)
+{
+    if (h >= room.h) return room;
+    return (UiRect){room.x, room.y + (room.h - h) / 3.0f, room.w, h};
+}
+
+static void ui_scroll_clamp_height(UiScrollState* state, float content_height, float viewport_height)
+{
+    if (!state) return;
+    float max_scroll = ui_scroll_max_offset(content_height, viewport_height);
+    if (state->scroll_y < 0.0f) state->scroll_y = 0.0f;
+    if (state->scroll_y > max_scroll) state->scroll_y = max_scroll;
+}
+
+static int grid_rows(const UiGrid* grid)
+{
+    return (grid->count + grid->columns - 1) / grid->columns;
+}
+
+UiGrid ui_grid_fitted(UiRect room, int count, float least_w, float row_h, float gap_x, float gap_y, int reads_down)
+{
+    UiGrid grid = {room, count, 1, row_h, gap_x, gap_y, reads_down};
+    const float cell = least_w + gap_x;
+    const int most = cell > 0.0f ? (int)((room.w + gap_x) / cell) : 1;
+    while (grid.columns < most && grid.columns < count && ui_grid_content_height(&grid) > room.h)
+        grid.columns++;
+    return grid;
+}
+
+float ui_grid_content_height(const UiGrid* grid)
+{
+    return ui_grid_height(grid->count, grid->columns, grid->row_h, grid->gap_y);
+}
+
+UiRect ui_grid_item(const UiGrid* grid, const UiScrollState* scroll, int index)
+{
+    UiRect area = grid->viewport;
+    if (ui_scroll_max_offset(ui_grid_content_height(grid), area.h) > 0.0f) {
+        area.w -= UI_SCROLLBAR_WIDTH + UI_SCROLL_GUTTER;
+        if (scroll) area.y -= scroll->scroll_y;
+    }
+    const int rows = grid_rows(grid);
+    const int across = grid->reads_down ? (index % rows) * grid->columns + index / rows : index;
+    return ui_grid_cell(area, grid->columns, grid->row_h, grid->gap_x, grid->gap_y, across);
+}
+
+int ui_grid_shows(const UiGrid* grid, const UiScrollState* scroll, int index)
+{
+    const UiRect cell = ui_grid_item(grid, scroll, index);
+    const UiRect view = grid->viewport;
+    return (cell.y >= view.y - 0.5f && cell.y + cell.h <= view.y + view.h + 0.5f) ? 1 : 0;
+}
+
+void ui_grid_ensure_visible(UiScrollState* scroll, const UiGrid* grid, int index)
+{
+    if (!scroll || index < 0 || index >= grid->count) return;
+    const UiScrollState at_top = {0};
+    const float top = ui_grid_item(grid, &at_top, index).y - grid->viewport.y;
+    if (top < scroll->scroll_y) {
+        scroll->scroll_y = top;
+    } else if (top + grid->row_h > scroll->scroll_y + grid->viewport.h) {
+        scroll->scroll_y = top + grid->row_h - grid->viewport.h;
+    }
+    ui_scroll_clamp_height(scroll, ui_grid_content_height(grid), grid->viewport.h);
+}
+
+int ui_grid_step(const UiGrid* grid, int* index, UiDir dir)
+{
+    if (!index || *index < 0 || *index >= grid->count) return 0;
+    const int rows = grid_rows(grid);
+    int row = grid->reads_down ? *index % rows : *index / grid->columns;
+    int column = grid->reads_down ? *index / rows : *index % grid->columns;
+    switch (dir) {
+    case UI_DIR_UP:
+        row--;
+        break;
+    case UI_DIR_DOWN:
+        row++;
+        break;
+    case UI_DIR_LEFT:
+        column--;
+        break;
+    case UI_DIR_RIGHT:
+        column++;
+        break;
+    case UI_DIR_NONE:
+        return 0;
+    }
+    if (row < 0 || row >= rows || column < 0 || column >= grid->columns) return 0;
+    const int next = grid->reads_down ? column * rows + row : row * grid->columns + column;
+    if (next >= grid->count) return 0;
+    *index = next;
+    return 1;
+}
+
+float ui_margin(const UiFrame* ui)
+{
+    const float shorter = ui->safe.w < ui->safe.h ? ui->safe.w : ui->safe.h;
+    const float margin = shorter * 48.0f / 1080.0f;
+    return margin < 20.0f ? 20.0f : (margin > 48.0f ? 48.0f : margin);
+}
+
 int ui_rect_contains(UiRect r, float x, float y)
 {
     if (r.w <= 0.0f || r.h <= 0.0f) return 0;
@@ -45,19 +172,39 @@ int ui_rect_contains(UiRect r, float x, float y)
 
 UiRect ui_back_button_rect(const UiFrame* ui)
 {
-    return (UiRect){ui->safe.x + 48.0f, ui->safe.y + 36.0f, 240.0f, ui_target_size(&ui->metrics, 62.0f)};
+    const float margin = ui_margin(ui);
+    return (UiRect){ui->safe.x + margin, ui->safe.y + 0.75f * margin, 180.0f, ui_control_height(&ui->metrics)};
 }
 
-UiRect ui_result_card_rect(const UiFrame* ui, float top, float h)
+UiRect ui_way_on_rect(const UiFrame* ui)
 {
-    const float room = ui->safe.w - 48.0f;
-    const float w = room < 1400.0f ? room : 1400.0f;
-    return (UiRect){ui->safe.x + 0.5f * (ui->safe.w - w), ui->safe.y + top, w, h};
+    const float margin = ui_margin(ui);
+    const float h = ui_control_height(&ui->metrics);
+    const UiRect safe = ui->safe;
+    return (UiRect){safe.x + safe.w - margin - UI_WAY_ON_WIDTH, safe.y + safe.h - margin - h, UI_WAY_ON_WIDTH, h};
 }
 
-UiRect ui_result_action_rect(const UiFrame* ui, float down)
+#define RESULT_CARD_MOST 1400.0f
+#define RESULT_CARD_BESIDE_LEAST 760.0f
+
+UiRect ui_result_card_rect(const UiFrame* ui, float h)
 {
-    return (UiRect){ui->safe.x + 0.5f * (ui->safe.w - 440.0f), ui->safe.y + down * ui->safe.h, 440.0f, 72.0f};
+    const float margin = 24.0f;
+    const UiRect safe = ui->safe;
+    UiRect room = {safe.x + margin, safe.y + margin, safe.w - 2.0f * margin, h};
+    if (ui->corner.w > 0.0f) {
+        const float beside = ui->corner.x - UI_GAP - room.x;
+        if (beside >= RESULT_CARD_BESIDE_LEAST) {
+            // Centred in the picture while it clears the corner on both sides, so nothing shifts when a corner appears.
+            const float centred = 2.0f * (ui->corner.x - UI_GAP) - 2.0f * safe.x - safe.w;
+            room.w = centred >= RESULT_CARD_BESIDE_LEAST ? centred : beside;
+            if (centred >= RESULT_CARD_BESIDE_LEAST) room.x = safe.x + 0.5f * (safe.w - centred);
+        } else {
+            room.y = ui->corner.y + ui->corner.h + UI_GAP;
+        }
+    }
+    const float w = room.w < RESULT_CARD_MOST ? room.w : RESULT_CARD_MOST;
+    return (UiRect){room.x + 0.5f * (room.w - w), room.y, w, h};
 }
 
 int ui_back_clicked(const PointerState* ptr, const UiFrame* ui)
@@ -93,14 +240,6 @@ float ui_scroll_max_offset(float content_height, float viewport_height)
         return 0.0f;
     }
     return content_height - viewport_height;
-}
-
-static void ui_scroll_clamp_height(UiScrollState* state, float content_height, float viewport_height)
-{
-    if (!state) return;
-    float max_scroll = ui_scroll_max_offset(content_height, viewport_height);
-    if (state->scroll_y < 0.0f) state->scroll_y = 0.0f;
-    if (state->scroll_y > max_scroll) state->scroll_y = max_scroll;
 }
 
 int ui_scroll_thumb_rect(
@@ -283,10 +422,12 @@ UiRect ui_tab_strip_item_rect(const UiTabStripSpec* spec, int index)
     if (!spec || spec->count <= 0 || index < 0 || index >= spec->count) {
         return (UiRect){0.0f, 0.0f, 0.0f, 0.0f};
     }
-    float total_gap = spec->gap * (float)(spec->count - 1);
-    float item_w = (spec->bounds.w - total_gap) / (float)spec->count;
-    if (item_w < 0.0f) item_w = 0.0f;
-    return (UiRect){spec->bounds.x + (float)index * (item_w + spec->gap), spec->bounds.y, item_w, spec->bounds.h};
+    const int columns = spec->columns > 0 ? spec->columns : spec->count;
+    const int rows = (spec->count + columns - 1) / columns;
+    const float row_h = (spec->bounds.h - spec->gap * (float)(rows - 1)) / (float)rows;
+    UiRect tab = ui_grid_cell(spec->bounds, columns, row_h, spec->gap, spec->gap, index);
+    if (tab.w < 0.0f) tab.w = 0.0f;
+    return tab;
 }
 
 static UiNav nav_or(UiNav a, UiNav b)
@@ -450,6 +591,34 @@ int ui_focus_chosen(const UiFocusItem* items, int count, const PointerState* ptr
         return *focus;
     }
     return -1;
+}
+
+void ui_grid_focus_items(const UiGrid* grid, const UiScrollState* scroll, int focus, UiFocusItem* items)
+{
+    const float view_top = grid->viewport.y;
+    const float view_bottom = view_top + grid->viewport.h;
+    for (int i = 0; i < grid->count; i++) {
+        UiRect cell = ui_grid_item(grid, scroll, i);
+        const int shown = ui_grid_shows(grid, scroll, i);
+        if (!shown) {
+            float top = cell.y < view_top ? view_top : cell.y;
+            float bottom = cell.y + cell.h > view_bottom ? view_bottom : cell.y + cell.h;
+            if (top > view_bottom) top = view_bottom;
+            if (bottom < top) bottom = top;
+            cell.y = top;
+            cell.h = bottom - top;
+        }
+        items[i] = (UiFocusItem){cell, shown || i == focus};
+    }
+}
+
+void ui_grid_move_focus(
+    const UiGrid* grid, UiScrollState* scroll, const UiFocusItem* items, int count, int* focus, UiDir dir
+)
+{
+    if (dir == UI_DIR_NONE) return;
+    if (!ui_grid_step(grid, focus, dir)) *focus = ui_focus_neighbor(items, count, *focus, dir);
+    ui_grid_ensure_visible(scroll, grid, *focus);
 }
 
 // One step along a choosing control's axis: `back` steps toward the first choice, `forward` toward the last.

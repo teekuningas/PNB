@@ -95,8 +95,6 @@ DeckLayout touch_deck_layout(const UiFrame* ui, int fullscreen_available);
 // The hit area of one control, matching touch_deck_step (visual rect for a mouse, slack-padded for a finger).
 UiRect touch_deck_control_hit_rect(const DeckOffer* offer, const DeckLayout* layout, DeckControl control, int touch);
 
-// The room a card at the top has beside or beneath the corner buttons.
-UiFrame touch_deck_clear_of_corner(const UiFrame* ui, const DeckLayout* layout);
 // The part of the picture a 3D view is composed for: all of it where the thumbs stand in its corners, and what is above
 // them where they fill its breadth.
 UiRect touch_deck_view(const UiFrame* ui, const DeckLayout* layout);

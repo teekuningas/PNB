@@ -269,7 +269,7 @@ static void draw_labelled_pill_row(
 )
 {
     UiButtonResult st = ui_button_interact(row, pointer, 1);
-    int light = ui_draw_row_bg(row, focused, listening, st.hovered, st.pressed, 0);
+    int light = ui_draw_row_bg(row, NULL, focused, listening, st.hovered, st.pressed, 0);
     float tr = light ? 0.95f : 0.08f;
     float tg = light ? 0.99f : 0.12f;
     float tb = light ? 0.86f : 0.05f;

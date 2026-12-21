@@ -239,6 +239,11 @@ def canvas_point(page, x, y):
     return (box["x"] + box["width"] / 2 + (x - 960) * scale, box["y"] + box["height"] / 2 + (y - 540) * scale)
 
 
+# Quick Match opens on the catalog's first two clubs.
+FIRST_CLUB = "Vankkurit"
+SECOND_CLUB = "Huti"
+
+
 def control_point(page, label):
     """Where the control that says `label` was last drawn: the centre a finger presses, in page pixels."""
     found = page.evaluate("""label => {
@@ -251,42 +256,65 @@ def control_point(page, label):
             box["y"] + (found["y"] + found["h"] / 2) * box["height"])
 
 
-def help_capture(page, top, bottom):
+HELP_WORDS = {
+    "en": {"help": "Help", "controls": "Controls", "batting": "Batting", "next": "Next >", "back": "< Back"},
+    "fi": {"help": "Ohjeet", "controls": "Ohjaus", "batting": "Lyöminen", "next": "Seuraava >", "back": "< Takaisin"},
+}
+
+
+def help_pane(page):
+    """The reading pane as drawn: from beneath Help's lowest tab to above its Next button, or to the bottom of the
+    picture where a short screen has Next in its top bar."""
     page.wait_for_timeout(120)
-    x, y = canvas_point(page, 146, top)
-    right, lower = canvas_point(page, 1560, bottom)
-    return page.screenshot(clip={"x": x, "y": y, "width": right - x, "height": lower - y})
+    box = page.locator("#canvas").bounding_box()
+    page.evaluate("Module._pnb_wasm_publish_controls()")
+    drawn = page.evaluate("window.pnbControls")
+    words = next((w for w in HELP_WORDS.values() if any(c["label"] == w["next"] for c in drawn)), None)
+    assert words, "Help shows its Next button"
+    of = {c["label"]: c for c in drawn}
+    tabs = [of[words["controls"]], of[words["batting"]]] + [c for c in drawn if c["label"] in ("About", "Tietoja")]
+    above = max(t["y"] + t["h"] for t in tabs)
+    below = of[words["next"]]["y"] if of[words["next"]]["y"] > above else 0.94
+    top = box["y"] + (above + 0.03) * box["height"]
+    bottom = box["y"] + (below - 0.03) * box["height"]
+    return {"x": box["x"] + 0.2 * box["width"], "y": top, "width": 0.6 * box["width"], "height": bottom - top}
+
+
+def help_capture(page):
+    return page.screenshot(clip=help_pane(page))
 
 
 def check_touch_help(page, cdp, screenshots, width, lang):
-    def tap(x, y):
-        page.touchscreen.tap(*canvas_point(page, x, y))
+    words = HELP_WORDS[lang]
 
-    page.touchscreen.tap(*control_point(page, "Help" if lang == "en" else "Ohjeet"))  # The front menu's Help.
-    controls_page = help_capture(page, 142, 208)
+    def tap(label):
+        page.touchscreen.tap(*control_point(page, label))
+        page.wait_for_timeout(120)
+
+    tap(words["help"])  # The front menu's Help.
+    controls_page = help_capture(page)
     assert not deck_is_out(page), "a menu has no deck"
     if screenshots:
         page.screenshot(path=screenshots / f"help-{lang}-{width}.png")
-    tap(1664, 947)  # Next.
-    batting = help_capture(page, 142, 208)
+    tap(words["next"])
+    batting = help_capture(page)
     assert batting != controls_page
-    body = help_capture(page, 230, 835)
-    x, y = canvas_point(page, 760, 760)
-    _, up = canvas_point(page, 760, 360)
-    touch(cdp, "touchStart", {"x": x, "y": y, "id": 1})
+    pane = help_pane(page)
+    x = pane["x"] + 0.5 * pane["width"]
+    touch(cdp, "touchStart", {"x": x, "y": pane["y"] + 0.9 * pane["height"], "id": 1})
     page.wait_for_timeout(100)
-    touch(cdp, "touchMove", {"x": x, "y": up, "id": 1})
+    touch(cdp, "touchMove", {"x": x, "y": pane["y"] + 0.1 * pane["height"], "id": 1})
     page.wait_for_timeout(100)
     touch(cdp, "touchEnd")
-    assert help_capture(page, 230, 835) != body, "a swipe scrolls the reading pane"
+    assert help_capture(page) != batting, "a swipe scrolls the reading pane"
     if screenshots:
         page.screenshot(path=screenshots / f"help-batting-scrolled-{lang}-{width}.png")
-    tap(440, 73)  # Controls tab.
-    assert help_capture(page, 142, 208) == controls_page
-    tap(700, 73)  # Batting tab.
-    assert help_capture(page, 230, 835) == body, "returning to a page resets its reading position"
-    tap(148, 67)  # Canvas Back.
-    assert help_capture(page, 142, 208) != batting
+    tap(words["controls"])
+    assert help_capture(page) == controls_page
+    tap(words["batting"])
+    assert help_capture(page) == batting, "returning to a page resets its reading position"
+    tap(words["back"])
+    control_point(page, words["help"])  # The front menu again.
     print(f"Touch Help passed ({lang}, {width}px)")
 
 
@@ -295,21 +323,24 @@ def check_desktop_help(browser, url):
     page.goto(url + "?lang=en")
     page.wait_for_function("window.__pnbReady")
     page.mouse.click(*control_point(page, "Help"))
-    controls_page = help_capture(page, 142, 208)
+    controls_page = help_capture(page)
     page.keyboard.press("Enter", delay=80)
-    batting = help_capture(page, 142, 208)
+    batting = help_capture(page)
     assert batting != controls_page
     install_gamepad(page)
     page.evaluate("testPadButtons[4].pressed = true")  # Left shoulder: previous tab.
     page.wait_for_timeout(100)
     page.evaluate("testPadButtons[4].pressed = false")
-    assert help_capture(page, 142, 208) == controls_page
-    before_hover = help_capture(page, 36, 112)
-    page.mouse.move(*canvas_point(page, 700, 73))
-    assert help_capture(page, 36, 112) != before_hover, "mouse highlights the inactive Batting tab"
-    assert help_capture(page, 142, 208) == controls_page, "hover does not turn the page"
-    page.mouse.click(*canvas_point(page, 700, 73))
-    assert help_capture(page, 142, 208) == batting
+    assert help_capture(page) == controls_page
+    x, y = control_point(page, "Batting")
+    around_tab = {"x": x - 40, "y": y - 12, "width": 80, "height": 24}
+    before_hover = page.screenshot(clip=around_tab)
+    page.mouse.move(x, y)
+    page.wait_for_timeout(120)
+    assert page.screenshot(clip=around_tab) != before_hover, "mouse highlights the inactive Batting tab"
+    assert help_capture(page) == controls_page, "hover does not turn the page"
+    page.mouse.click(x, y)
+    assert help_capture(page) == batting
     page.close()
     print("Desktop mouse, keyboard and gamepad Help passed")
 
@@ -321,7 +352,7 @@ def check_seated_gamepad(browser, url, screenshots):
     install_gamepad(page, 2)
 
     press_gamepad(page, 0)  # Quick Match.
-    page.mouse.click(*canvas_point(page, 1624, 856))  # Choose Sides.
+    page.mouse.click(*control_point(page, "Choose Sides >"))
     page.wait_for_timeout(160)
     if screenshots:
         page.screenshot(path=screenshots / "seated-gamepad-choose-sides.png")
@@ -332,7 +363,7 @@ def check_seated_gamepad(browser, url, screenshots):
     # If the AI wins the toss, it chooses immediately. Otherwise the player chooses.
     page.wait_for_function("[2, 12].includes(Module._pnb_wasm_get_ui_context())", timeout=30000)
     if page.evaluate("Module._pnb_wasm_get_ui_context() === 2"):
-        page.mouse.click(*canvas_point(page, 460, 330))
+        page.mouse.click(*control_point(page, FIRST_CLUB))
     wait_context(page, 12)  # The first walk-out in a regular match.
     page.keyboard.press("Enter", delay=100)
     press_gamepad(page, 1)
@@ -385,13 +416,12 @@ def check_mixed_match(browser, url, screenshots, keyboard):
     page.goto(url + "?lang=en")
     page.wait_for_function("window.__pnbReady")
 
-    def tap(x, y):
-        page.touchscreen.tap(*canvas_point(page, x, y))
+    def tap(label):
+        page.touchscreen.tap(*control_point(page, label))
         page.wait_for_timeout(200)
 
-    page.touchscreen.tap(*control_point(page, "Quick Match"))
-    page.wait_for_timeout(200)
-    tap(1624, 856)
+    tap("Quick Match")
+    tap("Choose Sides >")
     if keyboard:
         page.keyboard.press("ArrowRight", delay=120)  # Keyboard takes Team 2.
         page.wait_for_timeout(200)
@@ -401,14 +431,14 @@ def check_mixed_match(browser, url, screenshots, keyboard):
     device = "keyboard" if keyboard else "gamepad"
     if screenshots:
         page.screenshot(path=screenshots / f"touch-vs-{device}.png")
-    tap(960, 852)
-    tap(960, 876)
-    tap(960, 876)
+    tap("Batting Order >")
+    tap("Continue")  # Team 1's order.
+    tap("Continue")  # Team 2's.
     wait_context(page, 1, 5000)
-    tap(460, 300)
-    tap(1460, 300)
+    tap("Ready")  # The left captain, whose controls are then gone.
+    tap("Ready")
     wait_context(page, 2)
-    tap(1460, 330)  # Team 2 bats; touch fields.
+    tap(SECOND_CLUB)  # Team 2 bats; touch fields.
     wait_context(page, 12)
     press(page, "Skip")
     page.wait_for_function("[6, 7, 8, 11].includes(Module._pnb_wasm_get_ui_context())", timeout=3000)
@@ -426,22 +456,21 @@ def check_seated_touch(page, url, screenshots):
     page.goto(url + "?lang=fi")
     page.wait_for_function("window.__pnbReady")
 
-    def tap(x, y):
-        page.touchscreen.tap(*canvas_point(page, x, y))
+    def tap(label):
+        page.touchscreen.tap(*control_point(page, label))
         page.wait_for_timeout(160)
 
-    page.touchscreen.tap(*control_point(page, "Pikapeli"))  # Quick Match.
-    page.wait_for_timeout(160)
-    tap(1624, 856)  # Choose Sides.
+    tap("Pikapeli")  # Quick Match.
+    tap("Valitse puolet >")  # Choose Sides.
     if screenshots:
         page.screenshot(path=screenshots / "seated-touch-choose-sides.png")
-    tap(960, 852)  # Batting Order.
-    tap(960, 876)  # Opening toss.
+    tap("Lyöntijärjestykseen >")  # Batting Order.
+    tap("Jatka")  # Opening toss.
     wait_context(page, 1)
-    tap(460, 300)  # Ready.
+    tap("Valmis")  # Ready.
     page.wait_for_function("[2, 12].includes(Module._pnb_wasm_get_ui_context())", timeout=30000)
     if page.evaluate("Module._pnb_wasm_get_ui_context() === 2"):
-        tap(460, 330)
+        tap(FIRST_CLUB)
     wait_context(page, 12)
 
     install_gamepad(page)

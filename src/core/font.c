@@ -6,6 +6,7 @@
 
 #include "font.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
@@ -34,7 +35,7 @@ static TextAudit text_audit;
 
 void font_audit_reset(void)
 {
-    text_audit = (TextAudit){0, 0.0f};
+    text_audit = (TextAudit){0};
 }
 
 TextAudit font_audit(void)
@@ -81,6 +82,7 @@ void print_text_2d_ellipsized_rgba(
         return;
     }
 
+    if (text_audit.cut++ == 0) snprintf(text_audit.first_cut, sizeof(text_audit.first_cut), "%.*s", (int)len, str);
     const char dots[] = "...";
     const float dots_width = font_atlas_measure_width(&font_atlas, dots, sizeof(dots) - 1u, size);
     if (dots_width > max_width) return;

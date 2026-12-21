@@ -146,17 +146,32 @@ static int shot(Matrix* m, const char* dir, const char* name, const char* screen
     const UiTargetAudit targets = *ui_target_audit();
     const float per_unit = app_host_view(&m->app).reference_per_unit;
     fprintf(
-        audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\n", name, text.drawn, text.smallest, text.smallest * per_unit,
-        targets.drawn, targets.smallest, targets.smallest * per_unit, m->touch ? "touch" : "mouse"
+        audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\t%d\t%s\n", name, text.drawn, text.smallest, text.smallest * per_unit,
+        targets.drawn, targets.smallest, targets.smallest * per_unit, m->touch ? "touch" : "mouse",
+        text.cut, text.first_cut
     );
     return fclose(audit) == 0 ? 0 : -1;
+}
+
+// The control that says one of `labels`, "Sarja|Season": one tour then plays in either language.
+static int find_target(const char* labels, UiRect* out)
+{
+    char all[256];
+    snprintf(all, sizeof(all), "%s", labels);
+    for (char* at = all; at != NULL;) {
+        char* bar = strchr(at, '|');
+        if (bar) *bar = '\0';
+        if (ui_target_find(at, out)) return 1;
+        at = bar ? bar + 1 : NULL;
+    }
+    return 0;
 }
 
 // A finger on the control that says `label` in the last frame drawn, held as long as a key, then lifted.
 static int tap(Matrix* m, const char* label)
 {
     UiRect r;
-    if (!ui_target_find(label, &r)) {
+    if (!find_target(label, &r)) {
         fprintf(stderr, "screen_matrix: nothing says '%s' on '%s'\n", label, app_host_view(&m->app).screen_title);
         return -1;
     }

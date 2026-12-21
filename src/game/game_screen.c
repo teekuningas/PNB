@@ -89,8 +89,7 @@ static bool period_break_in_view(const MatchSession* match, const MatchSceneStat
 
 // The picture's own buttons for a mouse: Skip on a walk, and an open choice's two. A deck carries the same choices
 // under the thumbs, and then the picture has none.
-static void
-handle_hud_pointer(StateInfo* stateInfo, const MatchSceneState* view, const HudSpace* space, PointerState* pointer)
+static void handle_hud_pointer(StateInfo* stateInfo, const HudSpace* space, PointerState* pointer)
 {
     if (!space || !pointer || !pointer->clicked) return;
     const HudLayout at = hud_layout(space);
@@ -102,8 +101,7 @@ handle_hud_pointer(StateInfo* stateInfo, const MatchSceneState* view, const HudS
     if (match->return_play.kind != RETURN_NONE) {
         if (hud_deck_carries_skip(space)) return;
         control = hud_skip_control(sb);
-        const UiRect skip = period_break_in_view(match, view) ? period_summary_action_rect(&space->frame) : at.skip;
-        if (ui_button_interact(skip, pointer, 1).clicked) key = KEY_2;
+        if (ui_button_interact(at.skip, pointer, 1).clicked) key = KEY_2;
     } else {
         if (hud_deck_carries_choice(space)) return;
         control = sb->teams[get_batting_team_index(sb)].control;
@@ -174,7 +172,7 @@ void update_game_screen(
             pointer_clear_edges(pointer);
             return;
         }
-        handle_hud_pointer(stateInfo, view, space, pointer);
+        handle_hud_pointer(stateInfo, space, pointer);
     } else {
         PauseAction action =
             update_pause_menu(&hud->pause_focus, stateInfo->key_states, pointer, space != NULL ? &space->frame : NULL);
@@ -345,11 +343,9 @@ void draw_game_screen(
         const bool deck_has_skip = space->deck != NULL && space->deck->offer.shown[DECK_SKIP];
         const bool can_skip =
             !scene->paused && !deck_has_skip && !team_is_ai(hud_skip_control(&scene->rules->scoreboard));
-        const UiFrame room =
-            space->deck != NULL ? touch_deck_clear_of_corner(&space->frame, &space->deck->layout) : space->frame;
         draw_period_summary_menu(
-            &summary, scene->teams, scene->num_teams, can_skip ? STR_HUD_SKIP_RETURN : STR_COUNT, playing, &room,
-            scene->language
+            &summary, scene->teams, scene->num_teams, can_skip ? STR_HUD_SKIP_RETURN : STR_COUNT, playing,
+            &space->frame, scene->language
         );
     } else {
         draw_hud(scene, hud, effective_alpha, space, playing);

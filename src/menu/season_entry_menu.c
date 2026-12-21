@@ -1,29 +1,28 @@
 #include "season_entry_menu.h"
 
-#include "display.h"
-#include "menu_helpers.h"
 #include "ui_draw.h"
 #include "i18n.h"
 #include "ui_layout.h"
 
-static UiRect entry_btn_rect(int idx)
+#define ENTRY_WIDTH 520.0f
+#define ENTRY_GAP 18.0f
+
+SeasonEntryLayout season_entry_layout(const Season* season, const UiFrame* ui)
 {
-    const float w = 520.0f;
-    const float h = 76.0f;
-    return (UiRect){((float)VIRTUAL_WIDTH - w) * 0.5f, 360.0f + (float)idx * 98.0f, w, h};
+    const UiScaffoldNeeds needs = {.most_w = ENTRY_WIDTH};
+    SeasonEntryLayout layout = {.at = ui_scaffold(ui, &needs)};
+    const float h = ui_control_height(&ui->metrics);
+    const int first = season == NULL ? SEASON_ENTRY_NEW : SEASON_ENTRY_CONTINUE;
+    const UiRect column = ui_rest(layout.at.body, ui_grid_height(SEASON_ENTRY_COUNT - first, 1, h, ENTRY_GAP));
+    for (int i = first; i < SEASON_ENTRY_COUNT; i++)
+        layout.item[i] = ui_grid_cell(column, 1, h, 0.0f, ENTRY_GAP, i - first);
+    return layout;
 }
 
-// Continue shows only while a season is under way; the buttons below it close up when it is absent.
-static UiRect entry_item_rect(int item, const Season* season)
-{
-    if (season == NULL) return (item == SEASON_ENTRY_CONTINUE) ? (UiRect){0} : entry_btn_rect(item - 1);
-    return entry_btn_rect(item);
-}
-
-static void entry_focus_items(const Season* season, UiFocusItem items[SEASON_ENTRY_COUNT])
+static void entry_focus_items(const SeasonEntryLayout* layout, UiFocusItem items[SEASON_ENTRY_COUNT])
 {
     for (int i = 0; i < SEASON_ENTRY_COUNT; i++) {
-        items[i] = (UiFocusItem){entry_item_rect(i, season), i != SEASON_ENTRY_CONTINUE || season != NULL};
+        items[i] = (UiFocusItem){layout->item[i], layout->item[i].w > 0.0f};
     }
 }
 
@@ -33,12 +32,14 @@ void enter_season_entry(SeasonEntryState* state, const Season* season)
 }
 
 ScreenResult update_season_entry(
-    SeasonEntryState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer
+    SeasonEntryState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer,
+    const UiFrame* ui
 )
 {
     if (state->focus == SEASON_ENTRY_CONTINUE && season == NULL) state->focus = SEASON_ENTRY_NEW;
     UiFocusItem items[SEASON_ENTRY_COUNT];
-    entry_focus_items(season, items);
+    const SeasonEntryLayout layout = season_entry_layout(season, ui);
+    entry_focus_items(&layout, items);
 
     const UiNav nav = ui_nav_from_any(keyStates);
     if (nav.back) return SCREEN_BACK;
@@ -47,23 +48,24 @@ ScreenResult update_season_entry(
     return SCREEN_STAY;
 }
 
-void draw_season_entry(const SeasonEntryState* state, const Season* season, const PointerState* pointer, Language lang)
+void draw_season_entry(
+    const SeasonEntryState* state, const Season* season, const PointerState* pointer, const UiFrame* ui, Language lang
+)
 {
-    draw_text_2d(
-        i18n_get(lang, STR_SEASON_TITLE), VIRTUAL_WIDTH * 0.5f, 110.0f, ui_text_unchecked(84.0f), TEXT_ALIGN_CENTER
-    );
-
-    const char* labels[SEASON_ENTRY_COUNT] = {
-        i18n_get(lang, STR_SEASON_RESUME),
-        i18n_get(lang, STR_SEASON_NEW),
-        i18n_get(lang, STR_SEASON_LOAD),
-        i18n_get(lang, STR_SEASON_CHAMPIONS),
+    static const StringId LABELS[SEASON_ENTRY_COUNT] = {
+        [SEASON_ENTRY_CONTINUE] = STR_SEASON_RESUME,
+        [SEASON_ENTRY_NEW] = STR_SEASON_NEW,
+        [SEASON_ENTRY_LOAD] = STR_SEASON_LOAD,
+        [SEASON_ENTRY_CHAMPIONS] = STR_SEASON_CHAMPIONS,
     };
+    const SeasonEntryLayout layout = season_entry_layout(season, ui);
+    ui_draw_heading(layout.at.heading, i18n_get(lang, STR_SEASON_TITLE), NULL, &ui->metrics);
     for (int i = 0; i < SEASON_ENTRY_COUNT; i++) {
-        if (i == SEASON_ENTRY_CONTINUE && season == NULL) continue;
-        UiButtonStyle style = (state->focus == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
+        if (layout.item[i].w <= 0.0f) continue;
+        const int focused = state->focus == i;
         ui_draw_button(
-            entry_item_rect(i, season), labels[i], ui_text_unchecked(40.0f), style, state->focus == i, 1, pointer
+            layout.item[i], i18n_get(lang, LABELS[i]), ui_text(&ui->metrics, UI_TEXT_BODY),
+            focused ? UI_BTN_PRIMARY : UI_BTN_NORMAL, focused, 1, pointer
         );
     }
 }

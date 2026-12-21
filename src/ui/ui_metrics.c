@@ -31,6 +31,29 @@ float ui_least_unit(UiPointerPrecision pointer)
                                         : TEXT_FLOOR_EM[UI_TEXT_CAPTION] * UI_FONT_HEIGHT_PER_EM / 20.0f;
 }
 
+// Desktop sizes, in units.
+static const float TEXT_SCALE[UI_TEXT_ROLE_COUNT] = {
+    [UI_TEXT_CAPTION] = 22.0f, [UI_TEXT_LABEL] = 28.0f, [UI_TEXT_BODY] = 30.0f,
+    [UI_TEXT_HEADING] = 36.0f, [UI_TEXT_TITLE] = 54.0f,
+};
+#define UI_CONTROL_HEIGHT 64.0f
+#define UI_ROW_HEIGHT 52.0f
+
+UiTextSize ui_text(const UiMetrics* metrics, UiTextRole role)
+{
+    return ui_text_size(metrics, role, TEXT_SCALE[role]);
+}
+
+float ui_control_height(const UiMetrics* metrics)
+{
+    return ui_target_size(metrics, UI_CONTROL_HEIGHT);
+}
+
+float ui_row_height(const UiMetrics* metrics)
+{
+    return ui_target_size(metrics, UI_ROW_HEIGHT);
+}
+
 UiTextSize ui_text_size(const UiMetrics* metrics, UiTextRole role, float design)
 {
     const float floor = metrics->text_floor[role];

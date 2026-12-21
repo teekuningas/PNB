@@ -5,6 +5,7 @@
 #include "pointer.h"
 #include "ui_keyboard.h"
 #include "ui_layout.h"
+#include "ui_scaffold.h"
 #include "ui_metrics.h"
 
 #include <math.h>
@@ -681,5 +682,129 @@ int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void)
         "a click on the back button"
     );
     ASSERT_EQ(0, ui_back_clicked(&click, &back_ui), "a click elsewhere");
+    return TEST_PASSED;
+}
+
+// A grid takes the fewest columns whose rows fit, scrolls only when its width allows no more, and the arrows walk it in
+// the order it is read.
+int test_ui_grid_folds_then_scrolls_and_walks_as_it_reads(void)
+{
+    const UiGrid tall = ui_grid_fitted((UiRect){0.0f, 0.0f, 1300.0f, 700.0f}, 12, 480.0f, 50.0f, 10.0f, 5.0f, 1);
+    ASSERT_EQ(1, tall.columns, "twelve rows that fit stand in one column, however wide the room");
+    const UiGrid folded = ui_grid_fitted((UiRect){0.0f, 0.0f, 1300.0f, 400.0f}, 12, 480.0f, 50.0f, 10.0f, 5.0f, 1);
+    ASSERT_EQ(2, folded.columns, "a lower room folds them in two");
+    const UiGrid narrow = ui_grid_fitted((UiRect){0.0f, 100.0f, 500.0f, 200.0f}, 12, 480.0f, 50.0f, 10.0f, 5.0f, 1);
+    ASSERT_EQ(1, narrow.columns, "a room no wider than one column keeps one");
+    ASSERT(ui_grid_content_height(&narrow) > narrow.viewport.h, "and scrolls");
+
+    // Read down: the seventh cell heads the second column. Read across, it does not.
+    const UiRect first = ui_grid_item(&folded, NULL, 0);
+    const UiRect seventh = ui_grid_item(&folded, NULL, 6);
+    ASSERT(seventh.y == first.y && seventh.x > first.x, "a grid read down fills a column before the next");
+    UiGrid across = folded;
+    across.reads_down = 0;
+    ASSERT(ui_grid_item(&across, NULL, 1).y == first.y, "one read across fills its row");
+
+    int at = 0;
+    ASSERT_EQ(1, ui_grid_step(&folded, &at, UI_DIR_RIGHT), "RIGHT crosses the columns");
+    ASSERT_EQ(6, at, "to the cell level with it");
+    ASSERT_EQ(0, ui_grid_step(&folded, &at, UI_DIR_UP), "at the top edge the arrow is not the grid's");
+    ASSERT_EQ(6, at, "and focus has not moved");
+    at = 5;
+    ASSERT_EQ(0, ui_grid_step(&folded, &at, UI_DIR_DOWN), "nor does the foot of a column lead to the next one's head");
+
+    // Out of view: no pointer, no spatial focus; walking there brings it into view.
+    UiScrollState scroll = {0};
+    UiFocusItem items[13];
+    ui_grid_focus_items(&narrow, &scroll, 0, items);
+    items[12] = (UiFocusItem){{0.0f, 320.0f, 500.0f, 50.0f}, 1}; // a button beneath the grid
+    ASSERT(items[0].enabled && !items[11].enabled, "only cells in view are offered");
+    int focus = 0;
+    for (int i = 0; i < 11; i++) {
+        ui_grid_focus_items(&narrow, &scroll, focus, items);
+        ui_grid_move_focus(&narrow, &scroll, items, 13, &focus, UI_DIR_DOWN);
+        ASSERT_EQ(i + 1, focus, "DOWN walks through cells out of view");
+        ASSERT(ui_grid_shows(&narrow, &scroll, focus), "and shows each");
+    }
+    ui_grid_focus_items(&narrow, &scroll, focus, items);
+    ui_grid_move_focus(&narrow, &scroll, items, 13, &focus, UI_DIR_DOWN);
+    ASSERT_EQ(12, focus, "past the last cell, DOWN reaches the button");
+    // The wheel turns the focused cell out of view beneath: what is left of it never covers the button.
+    focus = 11;
+    scroll.scroll_y = 0.0f;
+    ui_grid_focus_items(&narrow, &scroll, focus, items);
+    ASSERT(
+        items[11].rect.y + items[11].rect.h <= narrow.viewport.y + narrow.viewport.h,
+        "a cell out of view covers nothing"
+    );
+    focus = 0;
+    scroll.scroll_y = ui_scroll_max_offset(ui_grid_content_height(&narrow), narrow.viewport.h);
+    ui_grid_focus_items(&narrow, &scroll, focus, items);
+    ASSERT_FLOAT_EQ(
+        0.0f, items[0].rect.h, 0.01f, "one turned out of view above has no height left, not less than none"
+    );
+    return TEST_PASSED;
+}
+
+// Back stands at the left and the way on at the right, a short frame's body takes the dock's row, and only tabs that do
+// not fit the bar get rows of their own.
+int test_ui_scaffold_gives_a_short_body_the_docks_row(void)
+{
+    const ScreenGeometry desk = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
+    const UiFrame tall = ui_frame(&desk, UI_POINTER_FINE);
+    UiScaffoldNeeds needs = {.body_h = 700.0f, .dock_rows = 1, .most_w = 1000.0f};
+    UiScaffold at = ui_scaffold(&tall, &needs);
+    const UiRect back = ui_back_button_rect(&tall);
+    const UiRect corner_of_all = ui_way_on_rect(&tall);
+    ASSERT(!at.dock_in_bar && at.way_on.y > at.body.y + at.body.h, "with height to spare the way on stands beneath");
+    ASSERT(at.way_on.x == corner_of_all.x && at.way_on.y == corner_of_all.y, "in the one corner every way on has");
+    ASSERT(at.heading.x > back.x + back.w && at.heading.y == back.y && at.heading.h == back.h, "the title beside Back");
+    ASSERT_FLOAT_EQ(960.0f, at.body.x + 0.5f * at.body.w, 0.01f, "a body of its own width is centred");
+    ASSERT(
+        at.hint.x == at.body.x && at.hint.x + at.hint.w < at.way_on.x, "help begins under the body, clear of the way on"
+    );
+
+    const ScreenGeometry hand = screen_geometry((ScreenSurface){2424, 1080, 2.625f, {0}});
+    const ScreenGeometry readable = screen_readable(&hand, ui_least_unit(UI_POINTER_COARSE));
+    UiFrame low = ui_frame(&readable, UI_POINTER_COARSE);
+    low.corner = (UiRect){low.safe.w - 88.0f, 16.0f, 68.0f, 68.0f};
+    needs = (UiScaffoldNeeds){.body_h = 450.0f, .dock_rows = 1};
+    at = ui_scaffold(&low, &needs);
+    ASSERT(at.dock_in_bar, "on a phone held sideways it stands in the bar");
+    ASSERT_FLOAT_EQ(ui_back_button_rect(&low).y, at.way_on.y, 0.01f, "level with Back");
+    ASSERT(at.way_on.x + at.way_on.w < low.corner.x, "clear of the corner button");
+    ASSERT(at.heading.x + at.heading.w <= at.way_on.x, "and of the title");
+    ASSERT(at.body.h >= 450.0f, "and the body has the height it asked for");
+
+    const UiTabs wide = {.count = 6, .least_w = low.safe.w, .columns_beneath = 3, .beneath_h = 138.0f};
+    needs.tabs = &wide;
+    at = ui_scaffold(&low, &needs);
+    ASSERT(at.tabs_beneath && at.heading.y > ui_back_button_rect(&low).y, "tabs too wide for the bar go beneath it");
+    ASSERT(at.body.y >= at.heading.y + at.heading.h, "and the body beneath them");
+    return TEST_PASSED;
+}
+
+// The title, the body's top and the way on stand where the frame puts them, whatever a screen holds: nothing jumps from
+// screen to screen, and widening a window by a pixel moves nothing by more.
+int test_ui_scaffold_keeps_still(void)
+{
+    float before[2] = {0.0f, 0.0f};
+    for (int width = 700; width <= 1920; width++) {
+        const ScreenGeometry window = screen_geometry((ScreenSurface){width, 800, 1.0f, {0}});
+        const ScreenGeometry readable = screen_readable(&window, ui_least_unit(UI_POINTER_FINE));
+        const UiFrame ui = ui_frame(&readable, UI_POINTER_FINE);
+        const UiScaffoldNeeds bare = {.dock_rows = 1};
+        const UiScaffoldNeeds full = {.dock_rows = 1, .most_w = 900.0f, .beside_w = UI_LESSER_WIDTH};
+        const UiScaffold a = ui_scaffold(&ui, &bare);
+        const UiScaffold b = ui_scaffold(&ui, &full);
+        ASSERT(a.heading.x == b.heading.x && a.heading.y == b.heading.y, "one place for every title");
+        ASSERT(a.body.y == b.body.y && a.way_on.x == b.way_on.x && a.way_on.y == b.way_on.y, "one top, one way on");
+        // Where they look to be, in reference pixels from the picture's corner.
+        const float px = readable.reference_per_unit;
+        const float now[2] = {(a.heading.x - ui.safe.x) * px, (a.body.y - ui.safe.y) * px};
+        if (width > 700) ASSERT(fabsf(now[0] - before[0]) < 1.0f && fabsf(now[1] - before[1]) < 1.0f, "no jump");
+        before[0] = now[0];
+        before[1] = now[1];
+    }
     return TEST_PASSED;
 }

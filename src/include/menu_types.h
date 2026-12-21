@@ -76,6 +76,7 @@ typedef struct {
     int innings; // 1, 2 or 4 full innings per period (a match)
     int contest_pairs; // 3 or 5 pairs per round (a contest)
     int num_clubs;
+    int in_view[2]; // the club each list last scrolled to, or -1: a new choice is brought into view once
     UiScrollState scroll[2];
 } MatchupState;
 
@@ -94,12 +95,13 @@ typedef struct {
 
 // A team's batting order: twelve rows and Continue. Choosing a row marks it; choosing another swaps the two.
 typedef struct {
-    int focus; // a row 0..11, or BATTING_ORDER_FOCUS_CONTINUE
+    int focus; // a row 0..11, or LINE_UP_FOCUS_CONTINUE
     int mark; // the row marked to swap, or -1
     int team; // the team slot (0 or 1) this order is for
     TeamControlMode control;
     int batting_order[PLAYERS_IN_TEAM + JOKER_COUNT];
     BattingOrderPlayer players[PLAYERS_IN_TEAM + JOKER_COUNT];
+    UiScrollState scroll; // only where the rows are taller than the screen
 } BattingOrderState;
 
 // Hutunkeitto (§11): at the start of the match the referee tosses the bat, the two captains take it hand
@@ -230,12 +232,13 @@ typedef struct {
 
 // A team's home-run contest line-up: who bats and who runs in each pair.
 typedef struct {
-    int focus; // a player row 0..11, or CONTEST_LINE_UP_FOCUS_CONTINUE
+    int focus; // a player row 0..11, or LINE_UP_FOCUS_CONTINUE
     int team; // the team slot (0 or 1) this line-up is for
     int club; // index into StateInfo.match_rosters
     TeamControlMode control;
     int pairs; // batter-runner pairs to fill
     int choices[2][MAX_HOMERUN_PAIRS]; // [0]=batters, [1]=runners; -1 is a free slot
+    UiScrollState scroll;
 } ContestLineUpState;
 
 typedef enum {

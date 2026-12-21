@@ -5,7 +5,7 @@
 
 OUTDIR is what tools/visual/matrix.sh wrote: one folder per screen, each with an audit.tsv of (shot, texts drawn,
 smallest text in virtual units and in reference pixels, targets drawn, smallest target side in virtual units and in
-reference pixels, and touch or mouse). Nothing on a screen may be smaller than the caption floor, 11 sp: a text size
+reference pixels, touch or mouse, how many texts were cut short, and the first of them). Nothing on a screen may be smaller than the caption floor, 11 sp: a text size
 is the font's full height, 1.107 em for Liberation Serif, so 12.2 here. A finger's target is 44 reference px, a mouse's
 24. Values under their floor are marked '!', and each table ends with how many pictures fall under it.
 """
@@ -58,9 +58,16 @@ def main():
                 cell["text"] = (int(fields[1]), float(fields[3]))
                 cell["target"] = (int(fields[4]), float(fields[6]))
                 cell["pointer"] = fields[7]
+                cell["cut"] = (int(fields[8]), fields[9]) if len(fields) > 9 else (0, "")
 
     table(rows, screens, "text", lambda cell: CAPTION_FLOOR, "Smallest text")
     table(rows, screens, "target", lambda cell: TARGET_FLOOR[cell["pointer"]], "Smallest target")
+    print("Texts cut short, though shrunk to their floor")
+    for shot, row in rows.items():
+        for screen in screens:
+            count, first = row.get(screen, {}).get("cut", (0, ""))
+            if count:
+                print(f"{shot.ljust(32)}{screen.ljust(16)}{count}, the first {first!r}")
 
 
 if __name__ == "__main__":

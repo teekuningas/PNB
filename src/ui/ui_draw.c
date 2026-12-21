@@ -55,7 +55,8 @@ void ui_audit_control(UiRect r, const char* label)
     }
 }
 
-// Text too wide for `max_w` shrinks to fit, down to its floor, or 16 units for text with no role yet.
+// Text too wide for `max_w` shrinks to fit, down to its floor, or 16 units for text with no role yet, and is then cut
+// short with dots.
 void ui_draw_words_fitted(
     const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
 )
@@ -65,8 +66,9 @@ void ui_draw_words_fitted(
     const UiTextSize fitted = ui_text_fitted(
         size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
     );
-    float w = get_text_width_2d(text, len, fitted);
-    print_text_2d_rgba(text, len, cx - w * 0.5f, cy - fitted.units * 0.5f, fitted, r, g, b, a);
+    const float w = get_text_width_2d(text, len, fitted);
+    const float x = cx - 0.5f * (w < max_w ? w : max_w);
+    print_text_2d_ellipsized_rgba(text, len, x, cy - fitted.units * 0.5f, max_w, fitted, r, g, b, a);
 }
 
 static void draw_left_fit_rgba(
@@ -110,9 +112,9 @@ void ui_draw_focus_ring(UiRect r)
     draw_rect_border(inner, 2.0f, 0.98f, 0.90f, 0.42f, 0.96f);
 }
 
-int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled)
+int ui_draw_row_bg(UiRect r, const char* label, int focused, int marked, int hovered, int pressed, int disabled)
 {
-    if (!disabled) ui_audit_control(r, NULL);
+    if (!disabled) ui_audit_control(r, label);
     if (disabled) {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.08f, 0.12f, 0.05f, 0.05f);
         draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.14f);
@@ -155,7 +157,7 @@ void ui_draw_button(
     const PointerState* ptr
 )
 {
-    if (enabled) ui_audit_control(r, label);
+    if (enabled && style != UI_BTN_NORMAL) ui_audit_control(r, label); // a normal button's row audits itself
     UiButtonResult st = ui_button_interact(r, ptr, enabled);
     float tr = 0.0f;
     float tg = 0.0f;
@@ -206,7 +208,7 @@ void ui_draw_button(
             draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.48f);
         }
     } else {
-        int light_ink = ui_draw_row_bg(r, focused, 0, st.hovered, st.pressed, !enabled);
+        int light_ink = ui_draw_row_bg(r, label, focused, 0, st.hovered, st.pressed, !enabled);
         if (light_ink) {
             tr = 0.95f;
             tg = 0.99f;
@@ -224,7 +226,8 @@ void ui_draw_button(
 void ui_draw_back_button(const PointerState* ptr, const UiFrame* ui, Language lang)
 {
     ui_draw_button(
-        ui_back_button_rect(ui), i18n_get(lang, STR_UI_BACK), ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, 1, ptr
+        ui_back_button_rect(ui), i18n_get(lang, STR_UI_BACK), ui_text(&ui->metrics, UI_TEXT_BODY), UI_BTN_SUBTLE, 0, 1,
+        ptr
     );
 }
 
@@ -273,66 +276,111 @@ void ui_draw_rating_bar(float x, float y, float w, float h, float value, float m
     draw_rect_border((UiRect){x, y, w, h}, 1.5f, 0.07f, 0.11f, 0.05f, 0.65f);
 }
 
+void ui_draw_words_left(const char* text, float x, float cy, float max_w, UiTextSize size, int light)
+{
+    if (!text || text[0] == '\0' || max_w <= 0.0f) return;
+    const unsigned int len = (unsigned int)strlen(text);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
+    );
+    const float y = cy - 0.5f * fitted.units;
+    if (light) {
+        print_text_2d_ellipsized_rgba(text, len, x, y, max_w, fitted, 0.95f, 0.99f, 0.86f, 1.0f);
+    } else {
+        print_text_2d_ellipsized_rgba(text, len, x, y, max_w, fitted, 0.0f, 0.0f, 0.0f, 1.0f);
+    }
+}
+
+void ui_draw_rating(UiRect cell, float value, int decimals, int is_power, UiTextSize size, int light)
+{
+    const float bar_h = 14.0f;
+    char number[16];
+    snprintf(number, sizeof(number), "%.*f", decimals, (double)value);
+    const float number_w = size.units * (decimals > 0 ? 1.7f : 0.95f);
+    const float cy = cell.y + 0.5f * cell.h;
+    ui_draw_words_left(number, cell.x, cy, number_w, size, light);
+    ui_draw_rating_bar(cell.x + number_w, cy - 0.5f * bar_h, cell.w - number_w, bar_h, value, 5.0f, is_power);
+}
+
+// A row this wide has room for the club's two ratings beside its name.
+#define TEAM_ROW_WITH_RATINGS 430.0f
+
 void ui_draw_team_list(
     const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
-    const PointerState* ptr, const ScreenGeometry* screen
+    const UiMetrics* metrics, const PointerState* ptr, const ScreenGeometry* screen
 )
 {
     if (!spec || !teams || spec->item_count <= 0) return;
 
-    float content_h = ui_scroll_list_content_height(spec);
-    ui_draw_panel((UiRect){spec->viewport.x - 14.0f, spec->viewport.y - 14.0f, spec->viewport.w + 28.0f,
-                           spec->viewport.h + 28.0f});
-
     const PointerState* list_ptr =
         (ptr && ptr->active && ui_rect_contains(spec->viewport, ptr->x, ptr->y)) ? ptr : NULL;
+    const UiTextSize name_size = ui_text(metrics, UI_TEXT_LABEL);
+    const UiTextSize number_size = ui_text(metrics, UI_TEXT_CAPTION);
+    const float pad = 14.0f;
+    const float swatch = 26.0f;
 
     render_set_scissor_2d(screen, spec->viewport.x, spec->viewport.y, spec->viewport.w, spec->viewport.h);
     for (int i = 0; i < spec->item_count; i++) {
-        UiRect row = ui_scroll_list_row_rect(spec, scroll, i);
-        if (row.y + row.h < spec->viewport.y || row.y > spec->viewport.y + spec->viewport.h) {
-            continue;
+        const UiRect row = ui_scroll_list_row_rect(spec, scroll, i);
+        if (row.y + row.h < spec->viewport.y || row.y > spec->viewport.y + spec->viewport.h) continue;
+        const UiButtonResult st = ui_button_interact(row, list_ptr, 1);
+        const int light = ui_draw_row_bg(row, teams[i].name, 0, selected == i, st.hovered, st.pressed, 0);
+
+        UiRect rest = {row.x + pad, row.y, row.w - 2.0f * pad, row.h};
+        if (row.w >= TEAM_ROW_WITH_RATINGS) {
+            float avg_speed = 0.0f;
+            float avg_power = 0.0f;
+            season_team_stat_averages(&teams[i], &avg_speed, &avg_power);
+            const float cell_w = 0.17f * row.w;
+            const UiCut power = ui_cut_right(rest, cell_w, pad);
+            const UiCut speed = ui_cut_right(power.rest, cell_w, pad);
+            ui_draw_rating(speed.strip, avg_speed, 1, 0, number_size, light);
+            ui_draw_rating(power.strip, avg_power, 1, 1, number_size, light);
+            rest = speed.rest;
         }
-        UiButtonResult st = ui_button_interact(row, list_ptr, 1);
-        int light = ui_draw_row_bg(row, selected == i, 0, st.hovered, st.pressed, 0);
-        float tr = light ? 0.95f : 0.0f;
-        float tg = light ? 0.99f : 0.0f;
-        float tb = light ? 0.86f : 0.0f;
-
-        const float bars_w = 196.0f;
-        const float swatch_sz = (row.h >= 50.0f) ? 28.0f : 22.0f;
-        ui_draw_kit_swatch(
-            (UiRect){row.x + 16.0f, row.y + (row.h - swatch_sz) * 0.5f, swatch_sz, swatch_sz}, &teams[i].kit
-        );
-        const char* name = teams[i].name;
-        unsigned int len = (unsigned int)strlen(name);
-        float text_x = row.x + 16.0f + swatch_sz + 14.0f;
-        const float max_width = row.w - bars_w - (text_x - row.x) - 20.0f;
-        float fitted = font_atlas_fit_size(get_font_atlas(), name, len, max_width, 36.0f, 18.0f);
-        print_text_2d_ellipsized_rgba(
-            name, len, text_x, row.y + (row.h - fitted) * 0.5f, max_width, ui_text_unchecked(fitted), tr, tg, tb, 1.0f
-        );
-
-        float avg_speed = 0.0f;
-        float avg_power = 0.0f;
-        season_team_stat_averages(&teams[i], &avg_speed, &avg_power);
-        float bx = row.x + row.w - bars_w - 14.0f;
-        ui_draw_rating_bar(bx, row.y + 15.0f, 88.0f, 13.0f, avg_speed, 5.0f, 0);
-        ui_draw_rating_bar(bx + 100.0f, row.y + 15.0f, 88.0f, 13.0f, avg_power, 5.0f, 1);
-
-        char mini[24];
-        snprintf(mini, sizeof(mini), "%.1f", avg_speed);
-        print_text_2d_rgba(
-            mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, ui_text_unchecked(19.0f), tr, tg, tb, 0.85f
-        );
-        snprintf(mini, sizeof(mini), "%.1f", avg_power);
-        print_text_2d_rgba(
-            mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, ui_text_unchecked(19.0f), tr, tg, tb, 0.85f
-        );
+        const UiCut kit = ui_cut_left(rest, swatch, 0.8f * pad);
+        ui_draw_kit_swatch((UiRect){kit.strip.x, row.y + 0.5f * (row.h - swatch), swatch, swatch}, &teams[i].kit);
+        ui_draw_words_left(teams[i].name, kit.rest.x, row.y + 0.5f * row.h, kit.rest.w, name_size, light);
     }
     render_clear_scissor_2d();
 
-    ui_draw_scrollbar(spec->viewport, content_h, spec->scrollbar_w, scroll, ptr);
+    ui_draw_scrollbar(spec->viewport, ui_scroll_list_content_height(spec), spec->scrollbar_w, scroll, ptr);
+}
+
+void ui_draw_heading(UiRect r, const char* title, const char* subtitle, const UiMetrics* metrics)
+{
+    // A heading's size, let down as far as a label's before it is cut: one long title is no reason to move them all.
+    const UiTextSize title_size = ui_text_size(metrics, UI_TEXT_LABEL, ui_text(metrics, UI_TEXT_HEADING).units);
+    const UiTextSize subtitle_size = ui_text(metrics, UI_TEXT_CAPTION);
+    const float between = subtitle ? 5.0f : 0.0f;
+    const float h = title_size.units + between + (subtitle ? subtitle_size.units : 0.0f);
+    const float top = r.y + 0.5f * (r.h - h);
+    ui_draw_words_left(title, r.x, top + 0.5f * title_size.units, r.w, title_size, 0);
+    if (subtitle) ui_draw_words_left(subtitle, r.x, top + h - 0.5f * subtitle_size.units, r.w, subtitle_size, 0);
+}
+
+#define HINT_LINE_STEP 1.12f
+
+void ui_draw_hint(UiRect r, const char* text, const UiMetrics* metrics)
+{
+    enum { MOST_LINES = 4 };
+    if (!text || r.w <= 0.0f || r.h <= 0.0f) return;
+    // At its size, or let down to its floor where that is what it takes.
+    UiTextSize size = ui_text(metrics, UI_TEXT_CAPTION);
+    TextLine lines[MOST_LINES];
+    int count = text_layout_wrap(get_font_atlas(), text, r.w, size.units, lines, MOST_LINES);
+    if ((float)count * HINT_LINE_STEP * size.units > r.h) {
+        size = ui_text_fitted(size, size.least);
+        count = text_layout_wrap(get_font_atlas(), text, r.w, size.units, lines, MOST_LINES);
+    }
+    const float step = HINT_LINE_STEP * size.units;
+    if ((float)count * step > r.h) return;
+    const float y = r.y + 0.5f * (r.h - (float)count * step);
+    for (int i = 0; i < count; i++) {
+        print_text_2d_rgba(
+            text + lines[i].start, lines[i].length, r.x, y + (float)i * step, size, 0.0f, 0.0f, 0.0f, 0.86f
+        );
+    }
 }
 
 void ui_draw_scrollbar(
@@ -382,12 +430,23 @@ void ui_draw_keyboard(
     }
 }
 
+#define TAB_WORDS_INSET 18.0f
+
 void ui_draw_tab_strip(
     const UiTabStripSpec* spec, const char* const* labels, int active_index, UiTextSize font_size, int focused,
     const PointerState* ptr
 )
 {
     if (!spec || !labels || spec->count <= 0) return;
+
+    // One size for the whole strip: the longest word's.
+    float units = font_size.units;
+    for (int i = 0; i < spec->count; i++) {
+        const float room = ui_tab_strip_item_rect(spec, i).w - TAB_WORDS_INSET;
+        const unsigned int len = (unsigned int)strlen(labels[i]);
+        units = font_atlas_fit_size(get_font_atlas(), labels[i], len, room, units, ui_text_least(font_size, 16.0f));
+    }
+    font_size = ui_text_fitted(font_size, units);
 
     for (int i = 0; i < spec->count; i++) {
         UiRect r = ui_tab_strip_item_rect(spec, i);
@@ -400,26 +459,28 @@ void ui_draw_tab_strip(
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.95f);
             draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
             ui_draw_words_fitted(
-                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - TAB_WORDS_INSET, font_size, 0.94f, 0.99f, 0.80f,
+                1.0f
             );
             if (focused) ui_draw_focus_ring(r);
         } else if (st.pressed) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.16f, 0.24f, 0.12f, 0.88f);
             draw_rect_border(r, 2.0f, 0.06f, 0.09f, 0.04f, 0.92f);
             ui_draw_words_fitted(
-                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.84f, 1.0f
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - TAB_WORDS_INSET, font_size, 0.94f, 0.99f, 0.84f,
+                1.0f
             );
         } else if (st.hovered) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.98f, 0.78f, 0.88f);
             draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.75f);
             ui_draw_words_fitted(
-                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.0f, 0.0f, 0.0f, 1.0f
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - TAB_WORDS_INSET, font_size, 0.0f, 0.0f, 0.0f, 1.0f
             );
         } else {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.95f, 0.99f, 0.86f, 0.52f);
             draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.42f);
             ui_draw_words_fitted(
-                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.0f, 0.0f, 0.0f, 0.90f
+                labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - TAB_WORDS_INSET, font_size, 0.0f, 0.0f, 0.0f, 0.90f
             );
         }
     }
@@ -458,11 +519,9 @@ void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_siz
 
     const char* label = i18n_get(lang, (control == CONTROL_PLAYER_1) ? STR_HUD_P1_SHORT : STR_HUD_P2_SHORT);
     if (control == CONTROL_PLAYER_1) {
-        ui_draw_words_fitted(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 1.0f, 1.0f, 1.0f, 1.0f);
+        ui_draw_words_fitted(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w, font_size, 1.0f, 1.0f, 1.0f, 1.0f);
     } else {
-        ui_draw_words_fitted(
-            label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 0.07f, 0.10f, 0.04f, 1.0f
-        );
+        ui_draw_words_fitted(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w, font_size, 0.07f, 0.10f, 0.04f, 1.0f);
     }
 }
 

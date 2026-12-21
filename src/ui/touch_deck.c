@@ -22,9 +22,6 @@
 // The least room between the thumbs worth standing anything in.
 #define MIDDLE_LEAST 380.0f
 
-// A card narrower than this beside the corner buttons goes beneath them.
-#define CARD_BESIDE_LEAST 760.0f
-
 // The middle of the pad gives no direction, out to this share of its radius.
 #define PAD_REST 0.16f
 // A finger beside a control still means it, this many units out.
@@ -161,20 +158,6 @@ DeckLayout touch_deck_layout(const UiFrame* ui, int fullscreen_available)
 int touch_deck_leaves_middle(const DeckLayout* layout)
 {
     return layout->right.x - (layout->left.x + layout->left.w) - 2.0f * layout->gap >= MIDDLE_LEAST;
-}
-
-UiFrame touch_deck_clear_of_corner(const UiFrame* ui, const DeckLayout* layout)
-{
-    UiFrame clear = *ui;
-    const float beside = layout->corner.x - ui->safe.x;
-    if (beside >= CARD_BESIDE_LEAST) {
-        clear.safe.w = beside;
-    } else {
-        const float down = layout->corner.y + layout->corner.h - ui->safe.y;
-        clear.safe.y += down;
-        clear.safe.h -= down;
-    }
-    return clear;
 }
 
 UiRect touch_deck_view(const UiFrame* ui, const DeckLayout* layout)

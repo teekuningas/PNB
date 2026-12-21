@@ -104,8 +104,8 @@ void touch_deck_draw_fullscreen_button(UiRect r, int held, int fullscreen_on, fl
     draw_fullscreen_sign(r, held, fullscreen_on);
 }
 
-// The pad's dark face and an arrowhead at its rim each way, lit where the finger points. The bases and the runners are
-// drawn on it by the HUD: a direction and the base it means are one place.
+// The pad's dark face and an arrowhead at its rim each way, lit where the finger points. The HUD marks on it, faintly,
+// the base each direction means; the bases and the runners themselves are on the HUD's own map, clear of the thumb.
 static void draw_pad(UiRect r, const TouchDeck* held)
 {
     draw_face(r, 1, 0);

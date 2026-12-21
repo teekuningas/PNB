@@ -24,7 +24,6 @@
 #define BASES_H 96.0f
 #define METERS_H 80.0f
 #define METERS_MAX_W 600.0f
-#define SKIP_W 236.0f
 
 static float least(float a, float b)
 {
@@ -179,19 +178,8 @@ HudLayout hud_layout(const HudSpace* space)
         at.meters = (UiRect){mx, below(safe) - EDGE - METERS_H, w, METERS_H};
     }
 
-    // 6. Desktop/mouse Skip button on a walk: top-right beside the scorebug if it fits, else cleanly beneath it.
-    const float skip_h = ui_target_size(&ui->metrics, 50.0f);
-    const float skip_w = least(SKIP_W, safe.w - 2.0f * EDGE);
-    if (corner_x - skip_w >= right_of(at.score) + 12.0f) {
-        at.skip = (UiRect){corner_x - skip_w, top_y, skip_w, skip_h};
-        if (at.word.y == top_y && at.skip.x < right_of(at.word) + 12.0f) {
-            at.skip.y = below(at.word) + 10.0f;
-        }
-    } else {
-        float sy = below(at.score) + 10.0f;
-        if (at.word.y >= below(at.score) && sy < below(at.word) + 8.0f) sy = below(at.word) + 8.0f;
-        at.skip = (UiRect){right_of(safe) - EDGE - skip_w, sy, skip_w, skip_h};
-    }
+    // 6. Skip on a walk, where every other way on is. The base diamond's corner is free then: a walk is not a play.
+    at.skip = ui_way_on_rect(ui);
     return at;
 }
 

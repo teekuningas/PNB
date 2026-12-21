@@ -46,6 +46,8 @@ float get_text_width_2d(const char* str, unsigned int len, UiTextSize size);
 typedef struct {
     int drawn; // visible text draws
     float smallest; // the smallest size drawn, in virtual units; 0 when nothing was drawn
+    int cut; // texts that did not fit their place at their smallest and were cut short
+    char first_cut[48]; // the first of them, whole
 } TextAudit;
 void font_audit_reset(void);
 TextAudit font_audit(void);

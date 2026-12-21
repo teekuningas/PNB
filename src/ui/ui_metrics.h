@@ -39,6 +39,11 @@ UiMetrics ui_metrics(const ScreenGeometry* screen, UiPointerPrecision pointer);
 // button is a finger's target, a 20-unit caption is small print under a mouse.
 float ui_least_unit(UiPointerPrecision pointer);
 
+// The one scale menu screens draw from: each role has one size, and each kind of control one height.
+UiTextSize ui_text(const UiMetrics* metrics, UiTextRole role);
+float ui_control_height(const UiMetrics* metrics); // a button, a tab, a stepper
+float ui_row_height(const UiMetrics* metrics); // a row in a list or a table
+
 // The size to draw a text of `role` designed at `design` units: the design, raised to the role's floor if under it,
 // and allowed to shrink to fit no further than that floor.
 UiTextSize ui_text_size(const UiMetrics* metrics, UiTextRole role, float design);

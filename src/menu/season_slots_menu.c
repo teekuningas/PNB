@@ -334,7 +334,7 @@ void draw_season_slots(
         const SeasonSaveSlotInfo* info = &state->info[i];
         const int enabled = state->write_status != WRITE_PENDING && info->status == SEASON_LOAD_OK;
         UiButtonResult st = ui_button_interact(r, vp_pointer, enabled);
-        int light = ui_draw_row_bg(r, state->focus == i * 2, 0, st.hovered, st.pressed, !enabled);
+        int light = ui_draw_row_bg(r, NULL, state->focus == i * 2, 0, st.hovered, st.pressed, !enabled);
         float tr = light ? 0.96f : 0.08f;
         float tg = light ? 0.99f : 0.12f;
         float tb = light ? 0.86f : 0.05f;

@@ -110,6 +110,8 @@ int menu_screen_has_back(const MenuData* menuData)
     case MENU_STAGE_CONTROLS:
         return !controls_menu_is_capturing(&menuData->controls_menu);
     case MENU_STAGE_SEASON:
+        // The ceremony's one way on leads where Back would.
+        if (menuData->season_menu.screen == SEASON_SCREEN_CEREMONY) return 0;
         return menuData->season_menu.screen != SEASON_SCREEN_LOAD ||
                menuData->season_menu.slots.write_status != WRITE_PENDING;
     case MENU_STAGE_HELP:
@@ -422,29 +424,29 @@ static ScreenResult update_screen(
     case MENU_STAGE_FRONT:
         return update_front_menu(&menuData->front_menu, keyStates, pointer, ui, lang);
     case MENU_STAGE_MATCHUP:
-        return update_matchup_menu(&menuData->matchup, keyStates, pointer, rng_seed);
+        return update_matchup_menu(&menuData->matchup, keyStates, pointer, ui, rng_seed);
     case MENU_STAGE_SIDE_SELECT:
-        return update_side_select_menu(&menuData->side_select, pointer, inputRouter);
+        return update_side_select_menu(&menuData->side_select, pointer, inputRouter, ui);
     case MENU_STAGE_BATTING_ORDER:
-        return update_batting_order_menu(&menuData->batting_order, keyStates, pointer);
+        return update_batting_order_menu(&menuData->batting_order, keyStates, pointer, ui);
     case MENU_STAGE_CONTEST_LINE_UP:
-        return update_contest_line_up_menu(&menuData->contest_line_up, keyStates, pointer);
+        return update_contest_line_up_menu(&menuData->contest_line_up, keyStates, pointer, ui);
     case MENU_STAGE_HUTUNKEITTO:
-        return update_hutunkeitto_menu(&menuData->hutunkeitto, keyStates, pointer, &menuData->setup, rng_seed);
+        return update_hutunkeitto_menu(&menuData->hutunkeitto, keyStates, pointer, ui, &menuData->setup, rng_seed);
     case MENU_STAGE_PERIOD_SUMMARY:
         return update_period_summary_menu(keyStates, pointer, ui);
     case MENU_STAGE_GAME_OVER:
         return update_game_over_menu(keyStates, pointer, ui);
     case MENU_STAGE_SEASON:
         return update_season_menu(
-            &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, launch, rng_seed
+            &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, ui, launch, rng_seed
         );
     case MENU_STAGE_CLUBS:
         return update_clubs_menu(&menuData->clubs_menu, &stateInfo->catalog, keyStates, pointer, rawInput);
     case MENU_STAGE_CONTROLS:
         return update_controls_menu(&menuData->controls_menu, key_bindings, keyStates, pointer, rawInput);
     case MENU_STAGE_HELP:
-        return update_help_menu(&menuData->help_menu, keyStates, pointer, lang ? *lang : LANG_FI);
+        return update_help_menu(&menuData->help_menu, keyStates, pointer, ui, lang ? *lang : LANG_FI);
     }
     return SCREEN_STAY;
 }
@@ -564,26 +566,26 @@ void draw_main_menu(
         draw_controls_menu(&menuData->controls_menu, inputRouter, key_bindings, pointer, screen, lang, rm);
         break;
     case MENU_STAGE_HELP:
-        draw_help_menu(&menuData->help_menu, pointer, screen, lang, rm);
+        draw_help_menu(&menuData->help_menu, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_MATCHUP:
-        draw_matchup_menu(&menuData->matchup, team_data, pointer, screen, lang, rm);
+        draw_matchup_menu(&menuData->matchup, team_data, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_SIDE_SELECT:
         draw_side_select_menu(
-            &menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, key_bindings, screen, lang, rm
+            &menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, key_bindings, ui, screen, lang, rm
         );
         break;
     case MENU_STAGE_BATTING_ORDER:
-        draw_batting_order_menu(&menuData->batting_order, &teams, pointer, screen, lang, rm);
+        draw_batting_order_menu(&menuData->batting_order, &teams, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_CONTEST_LINE_UP:
-        draw_contest_line_up_menu(&menuData->contest_line_up, &teams, pointer, screen, lang, rm);
+        draw_contest_line_up_menu(&menuData->contest_line_up, &teams, pointer, ui, screen, lang, rm);
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
             &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control,
-            season_fixture_active, stadium, backdrop_seconds, pointer, screen, lang, rm
+            season_fixture_active, stadium, backdrop_seconds, pointer, ui, screen, lang, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
@@ -595,7 +597,8 @@ void draw_main_menu(
         break;
     case MENU_STAGE_SEASON:
         draw_season_menu(
-            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, screen, lang, rm
+            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, ui, screen, lang,
+            rm
         );
         break;
     }

@@ -169,20 +169,20 @@ static ScreenResult season_page_done(
 
 static ScreenResult update_season_page(
     SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
-    const PointerState* pointer, unsigned int* rng_seed
+    const PointerState* pointer, const UiFrame* ui, unsigned int* rng_seed
 )
 {
     switch (state->screen) {
     case SEASON_SCREEN_ENTRY:
-        return update_season_entry(&state->entry, *season_ref, keyStates, pointer);
+        return update_season_entry(&state->entry, *season_ref, keyStates, pointer, ui);
     case SEASON_SCREEN_SETUP:
         return update_season_setup(&state->setup, catalog->count, keyStates, pointer);
     case SEASON_SCREEN_PICK_CLUBS:
-        return update_season_pick(&state->pick, &state->setup, catalog->count, keyStates, pointer, rng_seed);
+        return update_season_pick(&state->pick, &state->setup, catalog->count, keyStates, pointer, ui, rng_seed);
     case SEASON_SCREEN_HUB:
         return update_season_hub(&state->hub, *season_ref, keyStates, pointer);
     case SEASON_SCREEN_CEREMONY:
-        return update_season_ceremony(&state->ceremony, *season_ref, keyStates, pointer);
+        return update_season_ceremony(&state->ceremony, *season_ref, keyStates, pointer, ui);
     case SEASON_SCREEN_LOAD:
         return update_season_slots(&state->slots, season_ref, keyStates, pointer);
     case SEASON_SCREEN_CHAMPIONS:
@@ -193,14 +193,14 @@ static ScreenResult update_season_page(
 
 ScreenResult update_season_menu(
     SeasonMenuState* state, Season** season_ref, const TeamCatalog* catalog, const KeyStates* keyStates,
-    const PointerState* pointer, SeasonMatchLaunch* out_launch, unsigned int* rng_seed
+    const PointerState* pointer, const UiFrame* ui, SeasonMatchLaunch* out_launch, unsigned int* rng_seed
 )
 {
     // A page that needs the season under way has nothing to show without one.
     const int needs_season = (state->screen == SEASON_SCREEN_HUB || state->screen == SEASON_SCREEN_CEREMONY);
     if (needs_season && *season_ref == NULL) state->screen = SEASON_SCREEN_ENTRY;
 
-    const ScreenResult result = update_season_page(state, season_ref, catalog, keyStates, pointer, rng_seed);
+    const ScreenResult result = update_season_page(state, season_ref, catalog, keyStates, pointer, ui, rng_seed);
     if (result == SCREEN_BACK) return season_menu_back(state);
     if (result == SCREEN_DONE) return season_page_done(state, season_ref, catalog, out_launch, rng_seed);
     return SCREEN_STAY;
@@ -208,12 +208,13 @@ ScreenResult update_season_menu(
 
 void draw_season_menu(
     const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
-    double alpha, const PointerState* pointer, const ScreenGeometry* screen, Language lang, ResourceManager* rm
+    double alpha, const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen, Language lang,
+    ResourceManager* rm
 )
 {
     // The champions' ceremony stands out on the field; every other page of the season sits on the menu ground.
     if (state->screen == SEASON_SCREEN_CEREMONY && season != NULL) {
-        draw_season_ceremony(&state->ceremony, season, stadium, alpha, pointer, screen, lang, rm);
+        draw_season_ceremony(&state->ceremony, season, stadium, alpha, pointer, ui, screen, lang, rm);
         return;
     }
 
@@ -222,13 +223,13 @@ void draw_season_menu(
 
     switch (state->screen) {
     case SEASON_SCREEN_ENTRY:
-        draw_season_entry(&state->entry, season, pointer, lang);
+        draw_season_entry(&state->entry, season, pointer, ui, lang);
         break;
     case SEASON_SCREEN_SETUP:
         draw_season_setup(&state->setup, catalog, catalog_count, pointer, screen, lang);
         break;
     case SEASON_SCREEN_PICK_CLUBS:
-        draw_season_pick(&state->pick, &state->setup, catalog, catalog_count, pointer, screen, lang);
+        draw_season_pick(&state->pick, &state->setup, catalog, catalog_count, pointer, ui, screen, lang);
         break;
     case SEASON_SCREEN_HUB:
         if (season) draw_season_hub(&state->hub, season, pointer, screen, lang);

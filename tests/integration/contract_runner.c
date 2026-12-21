@@ -223,6 +223,11 @@ static void run_contract_tests(void)
     // The menu screens, one at a time (test_menu_screens.c)
     RUN_TEST(test_front_menu_navigation_and_language_toggle);
     RUN_TEST(test_front_menu_lays_out_for_the_screen);
+    RUN_TEST(test_matchup_lays_out_for_every_screen);
+    RUN_TEST(test_line_ups_lay_out_for_every_screen);
+    RUN_TEST(test_side_select_and_hutunkeitto_lay_out_for_every_screen);
+    RUN_TEST(test_help_and_season_doors_lay_out_for_every_screen);
+    RUN_TEST(test_cards_over_the_field_leave_the_way_on_its_corner);
     RUN_TEST(test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select);
     RUN_TEST(test_side_select_seats_each_device_and_routes_the_match);
     RUN_TEST(test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out);

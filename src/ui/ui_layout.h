@@ -72,7 +72,21 @@ typedef struct {
     UiRect bounds;
     int count;
     float gap;
+    int columns; // tabs to a row where the strip folds into rows; 0 for one row of them all
 } UiTabStripSpec;
+
+// How wide a scrollbar is drawn. A finger scrolls what the bar measures, so the bar is no target of its own.
+#define UI_SCROLLBAR_WIDTH 16.0f
+
+// The step between a screen's parts.
+#define UI_GAP 16.0f
+
+// The way on, on every screen, and the lesser button that may stand at the dock's other end.
+#define UI_WAY_ON_WIDTH 300.0f
+#define UI_LESSER_WIDTH 196.0f
+
+// Between one row and the next, in a list and in a table.
+#define UI_ROW_GAP 4.0f
 
 // A button keeps its words this far inside its width: drawing fits them there, and a layout leaves them that room.
 #define UI_BUTTON_TEXT_INSET 32.0f
@@ -84,6 +98,7 @@ typedef struct {
     UiRect rect; // the whole picture
     UiRect safe; // the part of it nothing of the device covers
     UiMetrics metrics;
+    UiRect corner; // the buttons in the picture's corner (fullscreen, a match's Pause), which all else keeps clear of
 } UiFrame;
 
 UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer);
@@ -95,12 +110,63 @@ UiFrame ui_design_frame(const ScreenGeometry* screen, UiPointerPrecision pointer
 UiRect ui_grid_cell(UiRect area, int columns, float row_h, float gap_x, float gap_y, int index);
 float ui_grid_height(int count, int columns, float row_h, float gap_y);
 
+// Cutting a rect: a strip off one side, and what is left of it past a gap. A layout is a few of these in a row.
+typedef struct {
+    UiRect strip;
+    UiRect rest;
+} UiCut;
+UiCut ui_cut_top(UiRect r, float h, float gap);
+UiCut ui_cut_bottom(UiRect r, float h, float gap);
+UiCut ui_cut_left(UiRect r, float w, float gap);
+UiCut ui_cut_right(UiRect r, float w, float gap);
+UiRect ui_inset(UiRect r, float by);
+// `h` of a taller room, resting a third of the way down what it leaves, not in the middle; a shorter room whole.
+UiRect ui_rest(UiRect room, float h);
+
+// Cells of one size in a viewport, scrolled when they stand taller than it. A grid that reads down fills its first
+// column before its second, as a numbered list does; one that reads across fills its rows.
+typedef struct {
+    UiRect viewport;
+    int count;
+    int columns;
+    float row_h;
+    float gap_x;
+    float gap_y;
+    int reads_down;
+} UiGrid;
+
+// The grid with the fewest columns whose rows all fit `room`, as many as keep a cell `least_w` wide; when none do, it
+// has the most columns and scrolls.
+UiGrid ui_grid_fitted(UiRect room, int count, float least_w, float row_h, float gap_x, float gap_y, int reads_down);
+float ui_grid_content_height(const UiGrid* grid);
+// A cell where the grid's scroll puts it.
+UiRect ui_grid_item(const UiGrid* grid, const UiScrollState* scroll, int index);
+// Whether the whole cell is in view, so a pointer can press it.
+int ui_grid_shows(const UiGrid* grid, const UiScrollState* scroll, int index);
+void ui_grid_ensure_visible(UiScrollState* scroll, const UiGrid* grid, int index);
+// The grid's cells as the first `count` items of a focus table. A cell out of view takes no pointer and no spatial
+// focus; the one focus rests on keeps what still shows of it, so the arrows always have somewhere to start.
+void ui_grid_focus_items(const UiGrid* grid, const UiScrollState* scroll, int focus, UiFocusItem* items);
+// The arrows on a screen whose focus table begins with a grid: through the grid while a cell lies that way, bringing it
+// into view, else spatially among all `count` items.
+void ui_grid_move_focus(
+    const UiGrid* grid, UiScrollState* scroll, const UiFocusItem* items, int count, int* focus, UiDir dir
+);
+// The arrows inside a grid: 1 when a cell lies that way, in view or not, and `*index` has moved to it; at the edge 0,
+// and focus moves spatially.
+int ui_grid_step(const UiGrid* grid, int* index, UiDir dir);
+
 int ui_rect_contains(UiRect r, float x, float y);
+// How far a screen keeps from the frame's sides: in proportion to the frame's shorter side, between a phone's and a
+// desktop's.
+float ui_margin(const UiFrame* ui);
 // The back button's one place: the corner of where the screen lays out.
 UiRect ui_back_button_rect(const UiFrame* ui);
-// A result's card over the field, `top` from the top and `h` tall, and its one button, `down` the picture (0 to 1).
-UiRect ui_result_card_rect(const UiFrame* ui, float top, float h);
-UiRect ui_result_action_rect(const UiFrame* ui, float down);
+// The way on's one place: the opposite corner, on a menu, on a card over the field and on a walk alike, so a player
+// goes from screen to screen without looking for it.
+UiRect ui_way_on_rect(const UiFrame* ui);
+// A result's card over the field, `h` tall: beside the corner buttons where it stays broad there, else beneath them.
+UiRect ui_result_card_rect(const UiFrame* ui, float h);
 
 UiButtonResult ui_button_interact(UiRect rect, const PointerState* ptr, int enabled);
 

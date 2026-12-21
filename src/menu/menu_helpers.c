@@ -197,37 +197,3 @@ void draw_text_block_2d(const char* text, float x, float y, float width, UiTextS
         }
     }
 }
-
-void draw_phase_score_lines(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, float line_h, UiTextSize size,
-    Language lang
-)
-{
-    char line[128];
-    int row = 0;
-    for (int kind = (int)first; kind <= (int)last && kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
-        snprintf(
-            line, sizeof(line), i18n_get(lang, STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
-            phase_runs[kind][0], phase_runs[kind][1]
-        );
-        draw_text_2d_fit(line, area.x + 0.5f * area.w, area.y + (float)row * line_h, area.w, size, TEXT_ALIGN_CENTER);
-        row++;
-    }
-}
-
-void draw_phase_score_row(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, UiTextSize size, Language lang
-)
-{
-    char row[512] = "";
-    for (int kind = (int)first; kind <= (int)last && kind <= MATCH_PHASE_HOMERUN_CONTEST; kind++) {
-        char phase[128];
-        snprintf(
-            phase, sizeof(phase), i18n_get(lang, STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
-            phase_runs[kind][0], phase_runs[kind][1]
-        );
-        const size_t used = strlen(row);
-        snprintf(row + used, sizeof(row) - used, "%s%s", (used > 0) ? "        " : "", phase);
-    }
-    draw_text_2d_fit(row, area.x + 0.5f * area.w, area.y, area.w, size, TEXT_ALIGN_CENTER);
-}

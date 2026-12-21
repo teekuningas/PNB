@@ -269,7 +269,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CLUBS_IMPORT_REFRESH] = "Päivitä",
                 [STR_CLUBS_IMPORT_CLOSE] = "Sulje",
 
-                [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
                 [STR_HELP_CONTROLS_TITLE] = "Ohjaus",
                 [STR_HELP_CONTROLS_BODY] =
                     "Valitse joukkueellesi ohjain Puolten valinta -ruudussa: näppäimistö, peliohjain tai "
@@ -337,9 +336,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_UI_PREV] = "< Edellinen",
                 [STR_UI_NEXT] = "Seuraava >",
                 [STR_UI_READY] = "Valmis",
-                [STR_UI_SWAPPING] = "Merkitty vaihtoon",
                 [STR_UI_SCOUT_FASTEST_FMT] = "Nopein: %s (%d)",
-                [STR_UI_SCOUT_STRONGEST_FMT] = "Voimakkain: %s (%d)",
+                [STR_UI_SCOUT_STRONGEST_FMT] = "Vahvin: %s (%d)",
                 [STR_UI_TOUCH_SWAP_HINT] = "Valitse kaksi pelaajaa vaihtaaksesi järjestystä",
                 [STR_CONTEST_LINE_UP_HINT] = "Valitse pelaaja vapauttaaksesi paikan ja sitten tilalle tuleva",
 
@@ -642,7 +640,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CLUBS_IMPORT_REFRESH] = "Refresh",
             [STR_CLUBS_IMPORT_CLOSE] = "Close",
 
-            [STR_HELP_PAGE_NUM_FMT] = "%d / %d",
             [STR_HELP_CONTROLS_TITLE] = "Controls",
             [STR_HELP_CONTROLS_BODY] =
                 "On the Choose Sides screen, assign a keyboard, gamepad or touch controller to your team.\n\n"
@@ -707,7 +704,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_UI_PREV] = "< Previous",
             [STR_UI_NEXT] = "Next >",
             [STR_UI_READY] = "Ready",
-            [STR_UI_SWAPPING] = "Marked to swap",
             [STR_UI_SCOUT_FASTEST_FMT] = "Fastest: %s (%d)",
             [STR_UI_SCOUT_STRONGEST_FMT] = "Strongest: %s (%d)",
             [STR_UI_TOUCH_SWAP_HINT] = "Select two players to swap batting order",

@@ -232,6 +232,9 @@ int test_pointer_latching_drag_slop_and_focus_reset(void);
 int test_ui_button_scroll_list_and_tab_strip(void);
 int test_ui_nav_and_spatial_focus(void);
 int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void);
+int test_ui_grid_folds_then_scrolls_and_walks_as_it_reads(void);
+int test_ui_scaffold_gives_a_short_body_the_docks_row(void);
+int test_ui_scaffold_keeps_still(void);
 
 // The crowd's rounds of applause and its hush (stadium/crowd.c).
 int test_crowd_claps_a_round_for_each_ruling(void);

@@ -397,9 +397,19 @@ static int screen_answers_to_its_frame(const AppContext* app)
     if (app->state_info.screen != SCREEN_MAIN_MENU) return 0;
     switch (app->menu_data.stage) {
     case MENU_STAGE_FRONT:
+    case MENU_STAGE_MATCHUP:
+    case MENU_STAGE_SIDE_SELECT:
+    case MENU_STAGE_BATTING_ORDER:
+    case MENU_STAGE_CONTEST_LINE_UP:
+    case MENU_STAGE_HUTUNKEITTO:
     case MENU_STAGE_PERIOD_SUMMARY:
     case MENU_STAGE_GAME_OVER:
+    case MENU_STAGE_HELP:
         return 1;
+    case MENU_STAGE_SEASON: {
+        const SeasonMenuScreen page = app->menu_data.season_menu.screen;
+        return page == SEASON_SCREEN_ENTRY || page == SEASON_SCREEN_PICK_CLUBS || page == SEASON_SCREEN_CEREMONY;
+    }
     default:
         return 0;
     }
@@ -448,6 +458,7 @@ static AppLayout app_layout(const AppContext* app)
     }
     layout.screen = readable;
     layout.ui = readable_ui;
+    if (layout.fullscreen_shown) layout.ui.corner = layout.fullscreen_layout.control[DECK_FULLSCREEN];
     if (!app->touch_in_use) return layout;
     layout.deck.offer = app_deck_offer(app);
     layout.deck.layout = touch_deck_layout(&layout.ui, app->fullscreen != FULLSCREEN_NONE);
@@ -455,6 +466,7 @@ static AppLayout app_layout(const AppContext* app)
     // In a match the deck keeps its room while it offers nothing, so a pause moves no figure behind its card.
     layout.deck_shown = app->state_info.screen == SCREEN_GAME || !touch_deck_is_empty(&layout.deck.offer);
     if (app->state_info.screen == SCREEN_GAME) {
+        layout.ui.corner = layout.deck.layout.corner;
         layout.screen.view = touch_deck_view(&layout.ui, &layout.deck.layout);
     }
     return layout;

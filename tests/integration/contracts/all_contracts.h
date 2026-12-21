@@ -224,6 +224,11 @@ int test_period_summary_menu_transitions(void);
 // The menu screens, one at a time (test_menu_screens.c)
 int test_front_menu_navigation_and_language_toggle(void);
 int test_front_menu_lays_out_for_the_screen(void);
+int test_matchup_lays_out_for_every_screen(void);
+int test_line_ups_lay_out_for_every_screen(void);
+int test_side_select_and_hutunkeitto_lay_out_for_every_screen(void);
+int test_help_and_season_doors_lay_out_for_every_screen(void);
+int test_cards_over_the_field_leave_the_way_on_its_corner(void);
 int test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select(void);
 int test_side_select_seats_each_device_and_routes_the_match(void);
 int test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out(void);

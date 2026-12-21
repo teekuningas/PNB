@@ -17,12 +17,13 @@
 
 void enter_season_ceremony(SeasonCeremonyState* state);
 ScreenResult update_season_ceremony(
-    SeasonCeremonyState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer
+    SeasonCeremonyState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer,
+    const UiFrame* ui
 );
 // Drawn at `alpha`, the fraction of a tick since the last one, so the reel and the credits move at frame rate.
 void draw_season_ceremony(
     const SeasonCeremonyState* state, const Season* season, Stadium* stadium, double alpha, const PointerState* pointer,
-    const ScreenGeometry* screen, Language lang, ResourceManager* rm
+    const UiFrame* ui, const ScreenGeometry* screen, Language lang, ResourceManager* rm
 );
 
 #endif /* SEASON_CEREMONY_MENU_H */

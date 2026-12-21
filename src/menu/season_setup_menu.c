@@ -283,7 +283,9 @@ void draw_season_setup(
             TEXT_ALIGN_CENTER
         );
         UiScrollListSpec spec = setup_club_list_spec(catalog_count);
-        ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, pointer, screen);
+        // Still drawn as the design, whose sizes no floor lifts.
+        const UiMetrics no_floors = {{0}, 0.0f};
+        ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, &no_floors, pointer, screen);
         if (state->focus == SETUP_FOCUS_CLUB_LIST) {
             ui_draw_focus_ring(spec.viewport);
         }

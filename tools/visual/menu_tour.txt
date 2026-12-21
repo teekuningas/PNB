@@ -1,5 +1,5 @@
 # Main menu routes by keyboard, and the front menu's choices by tapping what they say, so one tour reaches the same
-# screens however a screen's layout folds. Each shot checks the screen. Run it with tools/visual/matrix.sh.
+# screens however a screen's layout folds, in Finnish or in English (-- --lang en). Each shot checks the screen. Run it with tools/visual/matrix.sh.
 shot 01_front front
 key Return
 shot 02_matchup matchup
@@ -7,16 +7,17 @@ key Return Return Return
 shot 03_side_select side-select
 key Return
 shot 04_batting_order batting-order
-key Up Return
+tap Saukko
 shot 05_batting_order_marked batting-order
-key Escape Down Return
+key Escape
+tap Jatka|Continue
 wait 1.5
 shot 06_hutunkeitto toss
 key Escape
 shot 07_hutunkeitto_pause toss-pause
 key Down Return
 shot 08_return_to_front front
-tap Sarja
+tap Sarja|Season
 shot 09_season_entry season-entry
 key Return
 shot 10_season_setup season-setup
@@ -35,18 +36,24 @@ shot 10f_season_stats season-hub
 key period
 shot 10g_season_settings season-hub
 key Escape Escape
-tap Kotiutuskilpailu
+tap Kotiutuskilpailu|Home-Run Contest
 shot 11_contest_matchup contest-matchup
 key Escape
-tap Seurat
+tap Seurat|Clubs
 shot 12_clubs clubs
 key Right Right Right
 shot 13_clubs_focus_moved clubs
 key Escape Escape
-tap Ohjaimet
+tap Ohjaimet|Controls
 shot 14_controls controls
 key Escape
-tap Ohjeet
+tap Ohjeet|Help
 shot 15_help help
 key Up Right
 shot 16_help_tabs help
+key Escape
+tap Sarja|Season
+tap Uusi sarja|New Season
+tap Pudotuspelit|Playoffs
+tap Valitse seurat >|Pick Clubs >
+shot 17_season_field season-pick-clubs

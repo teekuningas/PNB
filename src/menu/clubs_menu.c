@@ -1170,8 +1170,8 @@ draw_kit_picker(const ClubsMenuState* state, const TeamData* club, const Pointer
         UiRect r = clubs_kit_choice_rect(i);
         UiRect label = {r.x, r.y, r.w, 44.0f};
         UiButtonResult st = ui_button_interact(r, pointer, 1);
-        ui_draw_row_bg(r, 0, 0, 0, 0, 0);
-        ui_draw_row_bg(label, 0, state->active_kit == i, st.hovered, 0, 0);
+        ui_draw_row_bg(r, NULL, 0, 0, 0, 0, 0);
+        ui_draw_row_bg(label, NULL, 0, state->active_kit == i, st.hovered, 0, 0);
         draw_text_2d(
             i18n_get(lang, labels[i]), r.x + r.w * 0.5f, r.y + 12.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER
         );
@@ -1306,7 +1306,7 @@ draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* club, const P
         const int row_focus = state->focus - (CLUBS_FOCUS_ROSTER + i * ROSTER_COLS);
         const int focused = (row_focus >= 0 && row_focus < ROSTER_COLS);
         // The focused control inside the row wears the ring; the row itself only lifts, to show which player.
-        ui_draw_row_bg(row, 0, 0, focused, 0, 0);
+        ui_draw_row_bg(row, NULL, 0, 0, focused, 0, 0);
 
         char slot_str[8];
         if (i < PLAYERS_IN_TEAM) {
@@ -1436,7 +1436,7 @@ static void draw_import_modal(
             const int selected = (i == state->import_selected);
             const UiButtonResult st = ui_button_interact(row, pointer, 1);
             const int light = ui_draw_row_bg(
-                row, selected && state->import_focus == IMPORT_FOCUS_LIST, selected, st.hovered, st.pressed, 0
+                row, NULL, selected && state->import_focus == IMPORT_FOCUS_LIST, selected, st.hovered, st.pressed, 0
             );
             const float tr = light ? 0.95f : 0.06f;
             const float tg = light ? 0.99f : 0.10f;
@@ -1530,7 +1530,9 @@ void draw_clubs_menu(
     ui_draw_panel(clubs_left_panel_rect());
     if (teams && num_teams > 0) {
         UiScrollListSpec list_spec = clubs_list_spec(num_teams);
-        ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, bg_pointer, screen);
+        // Still drawn as the design, whose sizes no floor lifts.
+        const UiMetrics no_floors = {{0}, 0.0f};
+        ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, &no_floors, bg_pointer, screen);
         if (state->focus == CLUBS_FOCUS_LIST) {
             ui_draw_focus_ring(list_spec.viewport);
         }

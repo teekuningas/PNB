@@ -7,7 +7,6 @@
 #include "session.h"
 #include "game_setup.h"
 #include "resource_manager.h"
-#include "rules_pure/match_phase.h"
 
 void launch_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup, unsigned int* rng_seed);
 void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo);
@@ -29,17 +28,5 @@ typedef enum { TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER } TextAlign;
 void draw_text_2d(const char* text, float x, float y, UiTextSize size, TextAlign align);
 void draw_text_2d_fit(const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align);
 void draw_text_block_2d(const char* text, float x, float y, float width, UiTextSize size, float line_spacing);
-
-// Draws one centered "phase   a - b" line per match phase, from `first` up to and including `last`, `line_h` apart from
-// the top of `area`. `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
-void draw_phase_score_lines(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, float line_h, UiTextSize size,
-    Language lang
-);
-
-// The same phases as one centered row, "phase  a - b" after "phase  a - b", for a card that must stay low.
-void draw_phase_score_row(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, UiTextSize size, Language lang
-);
 
 #endif /* MENU_HELPERS_H */

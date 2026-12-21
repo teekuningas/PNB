@@ -33,7 +33,7 @@ typedef struct {
     UiRect word; // referee word or hint when no batter/choice card occupies the slot beneath the scorebug
     UiRect word_below_batter; // referee word or hint while the quiet batter strip is visible
     UiRect word_beside; // referee word or hint while an open choice is visible
-    UiRect skip; // desktop/mouse Skip button on a walk
+    UiRect skip; // Skip on a walk (ui_way_on_rect), where no deck carries it
     UiRect meters; // bottom timing ribbon(s); empty on a walk in the hand
     UiRect bases; // independent base diamond card; empty on a walk in the hand
 } HudLayout;

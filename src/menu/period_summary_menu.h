@@ -14,7 +14,6 @@ bool period_summary_during_break(PeriodSummaryState* state, const GameRulesState
 
 // Any human pad, or the pointer, continues to the line-ups.
 ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui);
-UiRect period_summary_action_rect(const UiFrame* ui);
 
 void draw_period_summary_menu(
     const PeriodSummaryState* state, const TeamData* team_data, int num_teams, StringId action,

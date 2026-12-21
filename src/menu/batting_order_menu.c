@@ -1,8 +1,6 @@
 #include "batting_order_menu.h"
 #include <stdio.h>
 #include <string.h>
-#include "display.h"
-#include "font.h"
 #include "menu_helpers.h"
 #include "ui_draw.h"
 #include "render.h"
@@ -11,38 +9,16 @@
 #include "menu_types.h"
 #include "ui_layout.h"
 
-static UiRect batting_order_panel_rect(void)
+LineUpLayout batting_order_layout(const UiFrame* ui)
 {
-    return (UiRect){210.0f, 198.0f, 1500.0f, 622.0f};
-}
-
-static UiRect batting_order_row_rect(int index)
-{
-    return (UiRect){234.0f, 260.0f + (float)index * 45.0f, 1452.0f, 41.0f};
-}
-
-static UiRect batting_order_continue_rect(void)
-{
-    return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 842.0f, 440.0f, 68.0f};
-}
-
-static UiRect batting_order_item_rect(int item)
-{
-    return (item == BATTING_ORDER_FOCUS_CONTINUE) ? batting_order_continue_rect() : batting_order_row_rect(item);
-}
-
-static void batting_order_focus_items(UiFocusItem items[BATTING_ORDER_FOCUS_COUNT])
-{
-    for (int i = 0; i < BATTING_ORDER_FOCUS_COUNT; i++) {
-        items[i] = (UiFocusItem){batting_order_item_rect(i), 1};
-    }
+    return line_up_layout(ui, 0.0f);
 }
 
 static int is_valid_batting_order(const int* order)
 {
     if (order == NULL) return 0;
-    const int n = PLAYERS_IN_TEAM + JOKER_COUNT;
-    int seen[PLAYERS_IN_TEAM + JOKER_COUNT] = {0};
+    const int n = ROSTER_SIZE;
+    int seen[ROSTER_SIZE] = {0};
     for (int i = 0; i < n; i++) {
         if (order[i] < 0 || order[i] >= n || seen[order[i]]) {
             return 0;
@@ -56,12 +32,13 @@ void enter_batting_order(BattingOrderState* state, int team, const GameSetup* se
 {
     const GameSetupTeam* side = &setup->teams[team];
     const TeamData* club = &rosters[side->club];
-    state->focus = BATTING_ORDER_FOCUS_CONTINUE; // the order the team brings is ready to play
+    state->focus = LINE_UP_FOCUS_CONTINUE; // the order the team brings is ready to play
     state->mark = -1;
+    state->scroll = (UiScrollState){0};
     state->team = team;
     state->control = side->control;
     const int use_setup = is_valid_batting_order(side->batting_order);
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
+    for (int i = 0; i < ROSTER_SIZE; i++) {
         state->batting_order[i] = use_setup ? side->batting_order[i] : i;
         utf8_copy_prefix(state->players[i].name, sizeof(state->players[i].name), club->players[i].name, SIZE_MAX);
         state->players[i].speed = club->players[i].speed;
@@ -91,7 +68,7 @@ static void mark_or_swap(BattingOrderState* state, int row)
 
 static ScreenResult batting_order_activate(BattingOrderState* state, int item)
 {
-    if (item == BATTING_ORDER_FOCUS_CONTINUE) return SCREEN_DONE;
+    if (item == LINE_UP_FOCUS_CONTINUE) return SCREEN_DONE;
     mark_or_swap(state, item);
     return SCREEN_STAY;
 }
@@ -106,129 +83,58 @@ static ScreenResult batting_order_back(BattingOrderState* state)
     return SCREEN_BACK;
 }
 
-ScreenResult
-update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer)
+ScreenResult update_batting_order_menu(
+    BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui
+)
 {
-    UiFocusItem items[BATTING_ORDER_FOCUS_COUNT];
-    batting_order_focus_items(items);
+    const LineUpLayout layout = batting_order_layout(ui);
+    const UiGrid* rows = &layout.table.rows;
+    ui_scroll_pane_update(&state->scroll, rows->viewport, ui_grid_content_height(rows), UI_SCROLLBAR_WIDTH, pointer);
+    UiFocusItem items[LINE_UP_FOCUS_COUNT];
+    line_up_focus_items(&layout, &state->scroll, state->focus, 1, items);
 
     const UiNav nav = ui_nav_from_pad(keyStates, state->control);
     if (nav.back) return batting_order_back(state);
-    const int chosen = ui_focus_chosen(items, BATTING_ORDER_FOCUS_COUNT, pointer, &nav, &state->focus);
+    const int chosen = ui_focus_chosen(items, LINE_UP_FOCUS_COUNT, pointer, &nav, &state->focus);
     if (chosen >= 0) return batting_order_activate(state, chosen);
-    state->focus = ui_focus_neighbor(items, BATTING_ORDER_FOCUS_COUNT, state->focus, ui_nav_dir(&nav));
+    ui_grid_move_focus(rows, &state->scroll, items, LINE_UP_FOCUS_COUNT, &state->focus, ui_nav_dir(&nav));
     return SCREEN_STAY;
 }
 
 void draw_batting_order_menu(
-    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
-    Language lang, ResourceManager* rm
+    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const UiFrame* ui,
+    const ScreenGeometry* screen, Language lang, ResourceManager* rm
 )
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm, screen);
 
-    const float center_x = VIRTUAL_WIDTH / 2.0f;
-    const float title_y = 44.0f;
-    const float subtitle_y = 128.0f;
-    const float headers_y = 216.0f;
-    const float title_size = 66.0f;
-    const float subtitle_size = 44.0f;
-    const float header_size = 30.0f;
-    const float text_size = 31.0f;
+    const LineUpLayout layout = batting_order_layout(ui);
+    const PlayerTable* table = &layout.table;
+    const UiGrid* rows = &table->rows;
+    char team_label[128];
+    format_team_label(teams, state->team, lang, team_label, sizeof(team_label));
+    ui_draw_heading(layout.at.heading, i18n_get(lang, STR_BATTING_ORDER_TITLE), team_label, &ui->metrics);
 
-    const float col_number_x = 264.0f;
-    const float col_name_x = 342.0f;
-    const float col_speed_x = 960.0f;
-    const float col_power_x = 1230.0f;
-    const float col_badge_x = 1485.0f;
-    const float name_max_width = (col_speed_x - 36.0f) - col_name_x;
-
-    draw_text_2d(
-        i18n_get(lang, STR_BATTING_ORDER_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
-    );
-
-    char subtitle[128];
-    format_team_label(teams, state->team, lang, subtitle, sizeof(subtitle));
-    draw_text_2d_fit(
-        subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, ui_text_unchecked(subtitle_size), TEXT_ALIGN_CENTER
-    );
-
-    ui_draw_panel(batting_order_panel_rect());
-
-    draw_text_2d(i18n_get(lang, STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
-    draw_text_2d(
-        i18n_get(lang, STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
-    );
-    draw_text_2d(
-        i18n_get(lang, STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT
-    );
-
-    for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
-        UiRect row = batting_order_row_rect(i);
-        UiButtonResult st = ui_button_interact(row, pointer, 1);
-        int is_focused = (state->focus == i);
-        int is_marked = (state->mark == i);
-        int light = ui_draw_row_bg(row, is_focused, is_marked, st.hovered, st.pressed, 0);
-        float tr = light ? 0.95f : 0.0f;
-        float tg = light ? 0.99f : 0.0f;
-        float tb = light ? 0.86f : 0.0f;
-
-        float row_text_y = row.y + (row.h - text_size) * 0.5f;
-        char num_str[8];
-        if (i < PLAYERS_IN_TEAM) {
-            snprintf(num_str, sizeof(num_str), "%d.", i + 1);
-        } else {
-            snprintf(num_str, sizeof(num_str), "%s", i18n_get(lang, STR_JOKER_SHORT));
-        }
-
-        int player_index = state->batting_order[i];
-        print_text_2d_rgba(
-            num_str, (unsigned int)strlen(num_str), col_number_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
-            1.0f
-        );
-
-        const char* pname = state->players[player_index].name;
-        unsigned int plen = (unsigned int)strlen(pname);
-        float fitted = font_atlas_fit_size(get_font_atlas(), pname, plen, name_max_width, text_size, 18.0f);
-        print_text_2d_rgba(
-            pname, plen, col_name_x, row.y + (row.h - fitted) * 0.5f, ui_text_unchecked(fitted), tr, tg, tb, 1.0f
-        );
-
-        char stat_str[16];
-        int spd = state->players[player_index].speed;
-        int pwr = state->players[player_index].power;
-        snprintf(stat_str, sizeof(stat_str), "%d", spd);
-        print_text_2d_rgba(
-            stat_str, (unsigned int)strlen(stat_str), col_speed_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
-            1.0f
-        );
-        ui_draw_rating_bar(col_speed_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)spd, 5.0f, 0);
-
-        snprintf(stat_str, sizeof(stat_str), "%d", pwr);
-        print_text_2d_rgba(
-            stat_str, (unsigned int)strlen(stat_str), col_power_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
-            1.0f
-        );
-        ui_draw_rating_bar(col_power_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)pwr, 5.0f, 1);
-
-        if (is_marked) {
-            const char* badge = i18n_get(lang, STR_UI_SWAPPING);
-            unsigned int blen = (unsigned int)strlen(badge);
-            float bf = font_atlas_fit_size(get_font_atlas(), badge, blen, 180.0f, 24.0f, 16.0f);
-            print_text_2d_rgba(
-                badge, blen, col_badge_x, row.y + (row.h - bf) * 0.5f, ui_text_unchecked(bf), 0.11f, 0.17f, 0.08f, 0.92f
-            );
-        }
+    ui_draw_panel(table->panel);
+    draw_player_table_header(table, &ui->metrics, lang);
+    render_set_scissor_2d(screen, table->panel.x, rows->viewport.y - 6.0f, table->panel.w, rows->viewport.h + 12.0f);
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+        const UiRect row = ui_grid_item(rows, &state->scroll, i);
+        const BattingOrderPlayer* player = &state->players[state->batting_order[i]];
+        const int shown = ui_grid_shows(rows, &state->scroll, i);
+        const UiButtonResult st = ui_button_interact(row, pointer, shown);
+        const int light =
+            ui_draw_row_bg(row, player->name, state->focus == i, state->mark == i, st.hovered, st.pressed, 0);
+        const PlayerRow shown_player = {i, player->name, player->speed, player->power, NULL};
+        draw_player_row(table, row, &shown_player, &ui->metrics, light, lang);
     }
+    render_clear_scissor_2d();
+    ui_draw_scrollbar(rows->viewport, ui_grid_content_height(rows), UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
 
+    ui_draw_hint(layout.at.hint, i18n_get(lang, STR_UI_TOUCH_SWAP_HINT), &ui->metrics);
     ui_draw_button(
-        batting_order_continue_rect(), i18n_get(lang, STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
-        state->focus == BATTING_ORDER_FOCUS_CONTINUE, 1, pointer
-    );
-
-    draw_text_2d_fit(
-        i18n_get(lang, STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
-        ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
+        layout.at.way_on, i18n_get(lang, STR_CONTINUE), ui_text(&ui->metrics, UI_TEXT_BODY), UI_BTN_PRIMARY,
+        state->focus == LINE_UP_FOCUS_CONTINUE, 1, pointer
     );
 }

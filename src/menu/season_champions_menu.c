@@ -49,7 +49,7 @@ update_season_champions(SeasonChampionsState* state, const KeyStates* keyStates,
 
 static void draw_champions_row(const HallOfFameEntry* e, int season_number, UiRect row, Language lang)
 {
-    ui_draw_row_bg(row, 0, 0, 0, 0, 0);
+    ui_draw_row_bg(row, NULL, 0, 0, 0, 0, 0);
     char line[192];
 
     snprintf(line, sizeof(line), i18n_get(lang, STR_HALL_SEASON_FMT), season_number);

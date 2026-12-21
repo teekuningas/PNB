@@ -2,65 +2,16 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "display.h"
 #include "font.h"
 #include "menu_helpers.h"
 #include "ui_draw.h"
-#include "season.h"
 #include "i18n.h"
 #include "key_config.h"
 #include "kit_atlas.h"
 #include "render.h"
 #include "team_data.h"
+#include "team_scout.h"
 #include "ui_layout.h"
-
-// --- Geometry (1920x1080 virtual coordinates) ---
-
-static UiRect side_team_card_rect(int side)
-{
-    return (side == 0) ? (UiRect){76.0f, 188.0f, 510.0f, 596.0f} : (UiRect){1334.0f, 188.0f, 510.0f, 596.0f};
-}
-
-static UiRect side_center_panel_rect(void)
-{
-    return (UiRect){616.0f, 188.0f, 688.0f, 596.0f};
-}
-
-static UiRect side_device_row_rect(int visible_index, int count)
-{
-    const float step = count > 5 ? 480.0f / (float)count : 92.0f;
-    return (UiRect){642.0f, 292.0f + (float)visible_index * step, 636.0f, step - 14.0f};
-}
-
-static UiRect side_device_left_btn_rect(UiRect row)
-{
-    return (UiRect){row.x + 8.0f, row.y + 9.0f, 54.0f, row.h - 18.0f};
-}
-
-static UiRect side_device_right_btn_rect(UiRect row)
-{
-    return (UiRect){row.x + row.w - 62.0f, row.y + 9.0f, 54.0f, row.h - 18.0f};
-}
-
-static UiRect side_device_pill_rect(UiRect row, SideSelectSide side)
-{
-    const float track_x = row.x + 72.0f;
-    const float track_w = row.w - 144.0f;
-    const float pill_w = 344.0f;
-    const float pill_h = row.h - 14.0f;
-    float px = track_x + (track_w - pill_w) * 0.5f;
-    if (side == SIDE_SELECT_LEFT) {
-        px = track_x;
-    } else if (side == SIDE_SELECT_RIGHT) {
-        px = track_x + track_w - pill_w;
-    }
-    return (UiRect){px, row.y + 7.0f, pill_w, pill_h};
-}
-
-static UiRect side_continue_btn_rect(void)
-{
-    return (UiRect){((float)VIRTUAL_WIDTH - 480.0f) * 0.5f, 816.0f, 480.0f, 72.0f};
-}
 
 // --- Seating: pure helpers over the devices present ---
 
@@ -232,21 +183,110 @@ static void toggle_seat(SideSelectState* state, InputSource src, const InputSour
     }
 }
 
+// --- Layout ---
+
+#define SIDE_PAD 14.0f
+#define SIDE_LANE_HEADING 44.0f
+#define SIDE_ROW_GAP 12.0f
+#define SIDE_CARD_LEAST 330.0f
+#define SIDE_CARD_NARROWEST 210.0f
+#define SIDE_CARD_MOST 520.0f
+#define SIDE_LANE_LEAST 460.0f
+#define SIDE_CARD_HEAD 52.0f
+#define SIDE_CARD_NAME 44.0f
+#define SIDE_CARD_FOOT 48.0f
+
+static float side_card_height(float w)
+{
+    return SIDE_CARD_HEAD + SIDE_CARD_NAME + team_scout_height(w - 2.0f * SIDE_PAD) + SIDE_CARD_FOOT + 4.0f * SIDE_PAD;
+}
+
+static StringId side_select_title(const SideSelectState* state)
+{
+    return state->fixed_side != SIDE_SELECT_CENTER ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE;
+}
+
+// The pill takes most of the way between the arrows, and stands at its left, its middle or its right.
+static SideDeviceRow side_device_row(UiRect row, SideSelectSide side, float arrow_w)
+{
+    SideDeviceRow at = {.row = row};
+    const UiCut left = ui_cut_left(row, arrow_w, 8.0f);
+    const UiCut right = ui_cut_right(left.rest, arrow_w, 8.0f);
+    at.left = left.strip;
+    at.right = right.strip;
+    const UiRect track = right.rest;
+    const float pill_w = (track.w < 450.0f ? 0.86f : 0.68f) * track.w;
+    at.pill = (UiRect){track.x + 0.5f * (float)(side + 1) * (track.w - pill_w), track.y, pill_w, track.h};
+    return at;
+}
+
+SideSelectLayout side_select_layout(const SideSelectState* state, const InputRouter* router, const UiFrame* ui)
+{
+    InputSource present[INPUT_SRC_COUNT];
+    const int count = collect_present_sources(router, present);
+    const float control_h = ui_control_height(&ui->metrics);
+    const float across = ui->safe.w - 2.0f * ui_margin(ui);
+    const float lane_h = SIDE_LANE_HEADING + ui_grid_height(count, 1, control_h, SIDE_ROW_GAP) + 3.0f * SIDE_PAD;
+    // Side by side where the three have room to be generous, or where the frame is too short to stack them.
+    const float half_w = 0.5f * (across - UI_GAP);
+    const float stacked_h = side_card_height(half_w) + UI_GAP + lane_h;
+    const float beside_cards = across - SIDE_LANE_LEAST - 2.0f * UI_GAP;
+    const int three_abreast = beside_cards >= 2.0f * SIDE_CARD_LEAST ||
+                              (beside_cards >= 2.0f * SIDE_CARD_NARROWEST && stacked_h > 0.7f * ui->safe.h);
+    float card_w = 0.28f * across;
+    if (card_w > 0.5f * beside_cards) card_w = 0.5f * beside_cards;
+    if (card_w > SIDE_CARD_MOST) card_w = SIDE_CARD_MOST;
+    if (!three_abreast) card_w = half_w;
+    const float card_h = side_card_height(card_w);
+
+    SideSelectLayout layout = {0};
+    const UiScaffoldNeeds needs = {
+        .body_h = three_abreast ? (card_h > lane_h ? card_h : lane_h) : card_h + UI_GAP + lane_h,
+        .dock_rows = 1,
+    };
+    layout.at = ui_scaffold(ui, &needs);
+    const UiRect body = ui_rest(layout.at.body, needs.body_h);
+    UiRect cards = body;
+    if (!three_abreast) {
+        // The devices keep their rows; the cards take what is left, and their scouts step aside where that is too
+        // little.
+        const float left = body.h - UI_GAP - lane_h;
+        const float bare_h = side_card_height(card_w) - team_scout_height(card_w - 2.0f * SIDE_PAD);
+        cards.h = left < bare_h ? bare_h : (left < card_h ? left : card_h);
+    }
+    layout.card[0] = ui_cut_left(cards, card_w, 0.0f).strip;
+    layout.card[1] = ui_cut_right(cards, card_w, 0.0f).strip;
+    layout.lane = three_abreast ? (UiRect){body.x + card_w + UI_GAP, body.y, body.w - 2.0f * (card_w + UI_GAP), body.h}
+                                : ui_cut_top(body, cards.h, UI_GAP).rest;
+
+    const UiCut head = ui_cut_top(ui_inset(layout.lane, SIDE_PAD), SIDE_LANE_HEADING, SIDE_PAD);
+    layout.lane_heading = head.strip;
+    // More devices than the lane has rows for share what height there is.
+    const float room = (head.rest.h + SIDE_ROW_GAP) / (float)(count > 0 ? count : 1) - SIDE_ROW_GAP;
+    const float row_h = room < control_h ? room : control_h;
+    for (int i = 0; i < count; i++) {
+        const UiRect row = ui_grid_cell(head.rest, 1, row_h, 0.0f, SIDE_ROW_GAP, i);
+        layout.device[i] = side_device_row(row, state->source_side[present[i]], control_h);
+    }
+    return layout;
+}
+
 // The pointer's controls: each device row's arrows and pill, the team cards when one device is alone, Continue.
 static ScreenResult side_select_pointer(
-    SideSelectState* state, const PointerState* pointer, const InputSource present[INPUT_SRC_COUNT], int count
+    SideSelectState* state, const SideSelectLayout* layout, const PointerState* pointer,
+    const InputSource present[INPUT_SRC_COUNT], int count
 )
 {
     if (!pointer || !pointer->active) return SCREEN_STAY;
-    if (ui_button_interact(side_continue_btn_rect(), pointer, 1).clicked) return SCREEN_DONE;
+    if (ui_button_interact(layout->at.way_on, pointer, 1).clicked) return SCREEN_DONE;
     for (int i = 0; i < count; i++) {
         const InputSource src = present[i];
-        const UiRect row = side_device_row_rect(i, count);
-        if (ui_button_interact(side_device_left_btn_rect(row), pointer, 1).clicked) {
+        const SideDeviceRow* row = &layout->device[i];
+        if (ui_button_interact(row->left, pointer, 1).clicked) {
             slide_source(state, src, -1, present, count);
-        } else if (ui_button_interact(side_device_right_btn_rect(row), pointer, 1).clicked) {
+        } else if (ui_button_interact(row->right, pointer, 1).clicked) {
             slide_source(state, src, 1, present, count);
-        } else if (ui_button_interact(side_device_pill_rect(row, state->source_side[src]), pointer, 1).clicked) {
+        } else if (ui_button_interact(row->pill, pointer, 1).clicked) {
             toggle_seat(state, src, present, count);
         }
     }
@@ -255,7 +295,7 @@ static ScreenResult side_select_pointer(
         const InputSource only = present[0];
         for (int side = 0; side < 2; side++) {
             const SideSelectSide team = (side == 0) ? SIDE_SELECT_LEFT : SIDE_SELECT_RIGHT;
-            if (ui_button_interact(side_team_card_rect(side), pointer, 1).clicked) {
+            if (ui_button_interact(layout->card[side], pointer, 1).clicked) {
                 state->source_side[only] = (state->source_side[only] == team) ? SIDE_SELECT_CENTER : team;
             }
         }
@@ -263,25 +303,26 @@ static ScreenResult side_select_pointer(
     return SCREEN_STAY;
 }
 
-ScreenResult update_side_select_menu(SideSelectState* state, const PointerState* pointer, const InputRouter* router)
+ScreenResult update_side_select_menu(
+    SideSelectState* state, const PointerState* pointer, const InputRouter* router, const UiFrame* ui
+)
 {
     InputSource present[INPUT_SRC_COUNT];
     int present_count = 0;
     sync_side_select_presence(state, router, present, &present_count);
+    const SideSelectLayout layout = side_select_layout(state, router, ui);
 
     if (state->fixed_side != SIDE_SELECT_CENTER) {
         for (int i = 0; i < present_count; i++) {
             const UiNav nav = ui_nav_from_source(router, present[i]);
             if (nav.back) return SCREEN_BACK;
-            if (nav.confirm || nav.left || nav.right ||
-                ui_button_interact(side_device_row_rect(i, present_count), pointer, 1).clicked) {
+            if (nav.confirm || nav.left || nav.right || ui_button_interact(layout.device[i].row, pointer, 1).clicked) {
                 memset(state->source_side, 0, sizeof(state->source_side));
                 state->source_side[present[i]] = state->fixed_side;
                 return nav.confirm ? SCREEN_DONE : SCREEN_STAY;
             }
         }
-        return ui_button_interact(side_continue_btn_rect(), pointer, present_count > 0).clicked ? SCREEN_DONE
-                                                                                                : SCREEN_STAY;
+        return ui_button_interact(layout.at.way_on, pointer, present_count > 0).clicked ? SCREEN_DONE : SCREEN_STAY;
     }
 
     // Every device speaks for itself: its Left and Right slide it between the teams, and any device's Action 1
@@ -292,261 +333,171 @@ ScreenResult update_side_select_menu(SideSelectState* state, const PointerState*
         if (nav.confirm) return SCREEN_DONE;
         if (nav.left || nav.right) slide_source(state, present[i], nav.left ? -1 : 1, present, present_count);
     }
-    return side_select_pointer(state, pointer, present, present_count);
+    return side_select_pointer(state, &layout, pointer, present, present_count);
 }
 
 // --- Drawing ---
 
+static void
+draw_words_on_identity(const char* text, float x, float cy, float w, UiTextSize size, TeamControlMode control)
+{
+    // Cobalt carries light words; amber and the AI's quiet green carry dark ones.
+    ui_draw_words_left(text, x, cy, w, size, control == CONTROL_PLAYER_1);
+}
+
+// The wash of the player's colour behind a team's own things, or the AI's quiet green.
+static void draw_identity_ground(UiRect r, TeamControlMode control, float strength)
+{
+    float rgba[4] = {0.24f, 0.31f, 0.19f, 1.0f};
+    if (control != CONTROL_AI) ui_player_identity_rgba(control, rgba);
+    render_draw_rect_2d(r.x, r.y, r.w, r.h, rgba[0], rgba[1], rgba[2], control == CONTROL_AI ? 0.2f : strength);
+}
+
+typedef struct {
+    int side;
+    const TeamData* team;
+    const TeamKit* kit;
+    TeamControlMode control;
+    InputSource source;
+} SideTeam;
+
 static void draw_side_team_card(
-    UiRect card, int side, const TeamData* team, const TeamKit* kit, TeamControlMode control, InputSource claimed_src,
-    const KeyBindings* bindings, Language lang
+    UiRect card, const SideTeam* shown, const KeyBindings* bindings, const UiMetrics* metrics, Language lang
 )
 {
+    const TeamControlMode control = shown->control;
+    const UiTextSize label = ui_text(metrics, UI_TEXT_LABEL);
+    const UiTextSize caption = ui_text(metrics, UI_TEXT_CAPTION);
     ui_draw_panel(card);
 
-    // Top identity header stripe (P1 Cobalt Blue, P2 Amber-Gold, or calm neutral AI)
-    UiRect header = {card.x + 2.0f, card.y + 2.0f, card.w - 4.0f, 66.0f};
-    if (control != CONTROL_AI) {
-        float rgba[4];
-        ui_player_identity_rgba(control, rgba);
-        render_draw_rect_2d(header.x, header.y, header.w, header.h, rgba[0], rgba[1], rgba[2], 0.96f);
-        ui_draw_border_2d(card, 3.5f, rgba[0], rgba[1], rgba[2], 0.96f);
-    } else {
-        render_draw_rect_2d(header.x, header.y, header.w, header.h, 0.24f, 0.31f, 0.19f, 0.22f);
-    }
+    const UiCut head = ui_cut_top(card, SIDE_CARD_HEAD, SIDE_PAD);
+    draw_identity_ground(head.strip, control, 0.96f);
+    const UiRect bar = ui_inset(head.strip, SIDE_PAD);
+    const float bar_cy = bar.y + 0.5f * bar.h;
+    const float badge_w = control == CONTROL_AI ? 0.0f : 56.0f;
+    draw_words_on_identity(
+        i18n_get(lang, shown->side == 0 ? STR_TEAM_1 : STR_TEAM_2), bar.x, bar_cy, bar.w - badge_w - SIDE_PAD, label,
+        control
+    );
+    ui_draw_player_badge((UiRect){bar.x + bar.w - badge_w, bar_cy - 17.0f, badge_w, 34.0f}, control, caption, lang);
 
-    const char* side_label = i18n_get(lang, (side == 0) ? STR_TEAM_1 : STR_TEAM_2);
-    int light_hdr_text = (control == CONTROL_PLAYER_1);
-    float hr = light_hdr_text ? 0.97f : 0.08f;
-    float hg = light_hdr_text ? 0.99f : 0.14f;
-    float hb = light_hdr_text ? 0.95f : 0.05f;
-    print_text_2d_rgba(
-        side_label, (unsigned int)strlen(side_label), header.x + 20.0f, header.y + 17.0f, ui_text_unchecked(32.0f), hr,
-        hg, hb, 1.0f
+    // Who plays the team, along the card's foot.
+    const UiRect inner = {card.x + SIDE_PAD, head.rest.y, card.w - 2.0f * SIDE_PAD, head.rest.h - SIDE_PAD};
+    const UiCut foot = ui_cut_bottom(inner, SIDE_CARD_FOOT, SIDE_PAD);
+    draw_identity_ground(foot.strip, control, 0.16f);
+    char player[96];
+    input_source_format_label(shown->source, bindings, lang, player, sizeof(player));
+    ui_draw_words_fitted(
+        player, foot.strip.x + 0.5f * foot.strip.w, foot.strip.y + 0.5f * foot.strip.h, foot.strip.w - SIDE_PAD,
+        caption, 0.0f, 0.0f, 0.0f, 1.0f
     );
 
-    if (control != CONTROL_AI) {
-        ui_draw_player_badge(
-            (UiRect){header.x + header.w - 78.0f, header.y + 14.0f, 62.0f, 38.0f}, control, ui_text_unchecked(26.0f),
-            lang
-        );
-    } else {
-        const char* ai_lbl = i18n_get(lang, STR_AI);
-        float aw = get_text_width_2d(ai_lbl, (unsigned int)strlen(ai_lbl), ui_text_unchecked(28.0f));
-        print_text_2d_rgba(
-            ai_lbl, (unsigned int)strlen(ai_lbl), header.x + header.w - 20.0f - aw, header.y + 19.0f,
-            ui_text_unchecked(28.0f), 0.15f, 0.22f, 0.11f, 0.9f
-        );
+    if (shown->team == NULL) return;
+    const float swatch = 30.0f;
+    const UiCut name = ui_cut_top(foot.rest, SIDE_CARD_NAME, 0.5f * SIDE_PAD);
+    const UiCut kit = ui_cut_left(name.strip, swatch, 10.0f);
+    const float name_cy = name.strip.y + 0.5f * name.strip.h;
+    ui_draw_kit_swatch((UiRect){kit.strip.x, name_cy - 0.5f * swatch, swatch, swatch}, shown->kit);
+    ui_draw_words_left(shown->team->name, kit.rest.x, name_cy, kit.rest.w, ui_text(metrics, UI_TEXT_HEADING), 0);
+    UiRect scout = name.rest;
+    scout.h = team_scout_height(scout.w);
+    if (scout.h <= name.rest.h + 1.0f) draw_team_scout(scout, shown->team, metrics, lang);
+}
+
+static void draw_side_device(
+    const SideDeviceRow* at, const char* label, TeamControlMode control, const UiMetrics* metrics, Language lang
+)
+{
+    const UiRect pill = at->pill;
+    const UiTextSize size = ui_text(metrics, UI_TEXT_CAPTION);
+    const float cy = pill.y + 0.5f * pill.h;
+    if (control == CONTROL_AI) {
+        render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.95f, 0.98f, 0.88f, 0.96f);
+        ui_draw_border_2d(pill, 2.0f, 0.08f, 0.16f, 0.05f, 0.65f);
+        ui_draw_words_fitted(label, pill.x + 0.5f * pill.w, cy, pill.w - 16.0f, size, 0.0f, 0.0f, 0.0f, 1.0f);
+        return;
     }
-
-    if (team != NULL) {
-        // Club kit swatch + centered club name
-        const float swatch_sz = 36.0f;
-        const float gap = 14.0f;
-        float max_name_w = card.w - 48.0f - swatch_sz - gap;
-        float fitted = font_atlas_fit_size(
-            get_font_atlas(), team->name, (unsigned int)strlen(team->name), max_name_w, 44.0f, 20.0f
-        );
-        float tw = get_text_width_2d(team->name, (unsigned int)strlen(team->name), ui_text_unchecked(fitted));
-        float total_w = swatch_sz + gap + tw;
-        float start_x = card.x + (card.w - total_w) * 0.5f;
-        ui_draw_kit_swatch((UiRect){start_x, card.y + 98.0f, swatch_sz, swatch_sz}, kit);
-        draw_text_2d(
-            team->name, start_x + swatch_sz + gap, card.y + 94.0f + (44.0f - fitted) * 0.5f, ui_text_unchecked(fitted),
-            TEXT_ALIGN_LEFT
-        );
-
-        // Speed & Power bars
-        float avg_speed = 0.0f;
-        float avg_power = 0.0f;
-        season_team_stat_averages(team, &avg_speed, &avg_power);
-
-        const float bx = card.x + 32.0f;
-        const float bw = card.w - 64.0f;
-        char stat_buf[48];
-        snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(lang, STR_COL_SPEED), avg_speed);
-        draw_text_2d(stat_buf, bx, card.y + 178.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
-        ui_draw_rating_bar(bx, card.y + 214.0f, bw, 20.0f, avg_speed, 5.0f, 0);
-
-        snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(lang, STR_COL_POWER), avg_power);
-        draw_text_2d(stat_buf, bx, card.y + 256.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
-        ui_draw_rating_bar(bx, card.y + 292.0f, bw, 20.0f, avg_power, 5.0f, 1);
-
-        // Standouts
-        if (team->players && team->num_players > 0) {
-            int fast_idx = 0;
-            int strong_idx = 0;
-            for (int i = 1; i < team->num_players; i++) {
-                if (team->players[i].speed > team->players[fast_idx].speed) fast_idx = i;
-                if (team->players[i].power > team->players[strong_idx].power) strong_idx = i;
-            }
-            char line[96];
-            snprintf(
-                line, sizeof(line), i18n_get(lang, STR_UI_SCOUT_FASTEST_FMT), team->players[fast_idx].name,
-                team->players[fast_idx].speed
-            );
-            draw_text_2d_fit(line, bx, card.y + 344.0f, bw, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
-            snprintf(
-                line, sizeof(line), i18n_get(lang, STR_UI_SCOUT_STRONGEST_FMT), team->players[strong_idx].name,
-                team->players[strong_idx].power
-            );
-            draw_text_2d_fit(line, bx, card.y + 382.0f, bw, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
-        }
-    }
-
-    // Bottom controller badge pill
-    UiRect foot = {card.x + 28.0f, card.y + card.h - 92.0f, card.w - 56.0f, 64.0f};
-    if (control != CONTROL_AI) {
-        float rgba[4];
-        ui_player_identity_rgba(control, rgba);
-        render_draw_rect_2d(foot.x, foot.y, foot.w, foot.h, rgba[0], rgba[1], rgba[2], 0.16f);
-        ui_draw_border_2d(foot, 2.0f, rgba[0], rgba[1], rgba[2], 0.85f);
-    } else {
-        render_draw_rect_2d(foot.x, foot.y, foot.w, foot.h, 0.82f, 0.90f, 0.68f, 0.7f);
-        ui_draw_border_2d(foot, 2.0f, 0.10f, 0.16f, 0.06f, 0.35f);
-    }
-    char ctrl_lbl[96];
-    input_source_format_label(claimed_src, bindings, lang, ctrl_lbl, sizeof(ctrl_lbl));
-    draw_text_2d_fit(
-        ctrl_lbl, foot.x + foot.w * 0.5f, foot.y + 18.0f, foot.w - 28.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER
-    );
+    draw_identity_ground(pill, control, 0.94f);
+    ui_draw_border_2d(pill, 2.5f, 0.05f, 0.10f, 0.04f, 0.95f);
+    const UiCut badge = ui_cut_left(ui_inset(pill, 8.0f), 42.0f, 8.0f);
+    ui_draw_player_badge((UiRect){badge.strip.x, cy - 17.0f, badge.strip.w, 34.0f}, control, size, lang);
+    draw_words_on_identity(label, badge.rest.x, cy, badge.rest.w, size, control);
 }
 
 void draw_side_select_menu(
     const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
-    const InputRouter* inputRouter, const KeyBindings* bindings, const ScreenGeometry* screen, Language lang,
-    ResourceManager* rm
+    const InputRouter* inputRouter, const KeyBindings* bindings, const UiFrame* ui, const ScreenGeometry* screen,
+    Language lang, ResourceManager* rm
 )
 {
     begin_2d_render(screen);
     draw_menu_layout_2d(rm, screen);
 
-    const float center_x = VIRTUAL_WIDTH * 0.5f;
-
+    const UiMetrics* m = &ui->metrics;
+    const SideSelectLayout layout = side_select_layout(state, inputRouter, ui);
     const int fixed = state->fixed_side != SIDE_SELECT_CENTER;
-    draw_text_2d(
-        i18n_get(lang, fixed ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE), center_x, 48.0f,
-        ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
-    );
-
-    char summary[96];
     const int contest = (setup->game_mode == GAME_MODE_HOMERUN_CONTEST);
-    if (contest) {
-        snprintf(summary, sizeof(summary), i18n_get(lang, STR_SIDE_SELECT_SUMMARY_CONTEST_FMT), setup->contest_pairs);
-    } else {
-        snprintf(
-            summary, sizeof(summary), i18n_get(lang, STR_SIDE_SELECT_SUMMARY_NORMAL_FMT),
-            setup->half_innings_in_period / 2
-        );
-    }
-    draw_text_2d_fit(summary, center_x, 128.0f, 900.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_CENTER);
+    char summary[96];
+    snprintf(
+        summary, sizeof(summary),
+        i18n_get(lang, contest ? STR_SIDE_SELECT_SUMMARY_CONTEST_FMT : STR_SIDE_SELECT_SUMMARY_NORMAL_FMT),
+        contest ? setup->contest_pairs : setup->half_innings_in_period / 2
+    );
+    ui_draw_heading(layout.at.heading, i18n_get(lang, side_select_title(state)), summary, m);
 
     InputSource present[INPUT_SRC_COUNT];
-    int present_count = collect_present_sources(inputRouter, present);
-    InputSource left_src = find_claimed_source(state, present, present_count, SIDE_SELECT_LEFT);
-    InputSource right_src = find_claimed_source(state, present, present_count, SIDE_SELECT_RIGHT);
-
-    TeamControlMode c1 = CONTROL_AI;
-    TeamControlMode c2 = CONTROL_AI;
-    InputSource pad0 = INPUT_SRC_NONE;
-    InputSource pad1 = INPUT_SRC_NONE;
-    resolve_side_controls(left_src, right_src, &c1, &c2, &pad0, &pad1);
+    const int present_count = collect_present_sources(inputRouter, present);
+    const InputSource seated[2] = {
+        find_claimed_source(state, present, present_count, SIDE_SELECT_LEFT),
+        find_claimed_source(state, present, present_count, SIDE_SELECT_RIGHT),
+    };
+    TeamControlMode controls[2];
+    InputSource pads[HUMAN_PAD_COUNT];
+    resolve_side_controls(seated[0], seated[1], &controls[0], &controls[1], &pads[0], &pads[1]);
 
     TeamKit kits[2];
     kit_resolve_matchup(teams->team_data, teams->num_teams, teams->team_ids[0], teams->team_ids[1], kits);
-    const TeamControlMode controls[] = {c1, c2};
-    const InputSource sources[] = {left_src, right_src};
     for (int side = 0; side < 2; side++) {
         const int id = teams->team_ids[side];
         const TeamData* team = teams->team_data && id >= 0 && id < teams->num_teams ? &teams->team_data[id] : NULL;
-        draw_side_team_card(
-            side_team_card_rect(side), side, team, &kits[side], controls[side], sources[side], bindings, lang
-        );
+        const SideTeam shown = {side, team, &kits[side], controls[side], seated[side]};
+        draw_side_team_card(layout.card[side], &shown, bindings, m, lang);
     }
 
-    // Center Controllers Lane
-    UiRect lane = side_center_panel_rect();
-    ui_draw_panel(lane);
-    draw_text_2d(
-        i18n_get(lang, STR_SIDE_SELECT_CONTROLLERS), center_x, lane.y + 20.0f, ui_text_unchecked(34.0f),
-        TEXT_ALIGN_CENTER
+    ui_draw_panel(layout.lane);
+    const UiRect lane = layout.lane_heading;
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_SIDE_SELECT_CONTROLLERS), lane.x + 0.5f * lane.w, lane.y + 0.5f * lane.h, lane.w,
+        ui_text(m, UI_TEXT_HEADING), 0.0f, 0.0f, 0.0f, 1.0f
     );
-    draw_text_2d_fit(
-        i18n_get(lang, fixed ? STR_CHOOSE_CONTROLLER_HINT : STR_SIDE_SELECT_HINT), center_x, lane.y + 62.0f,
-        lane.w - 40.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
-    );
-
     for (int i = 0; i < present_count; i++) {
-        InputSource src = present[i];
-        SideSelectSide side = state->source_side[src];
-        UiRect row = side_device_row_rect(i, present_count);
+        const InputSource src = present[i];
+        const SideSelectSide side = state->source_side[src];
+        const SideDeviceRow* row = &layout.device[i];
+        render_draw_rect_2d(row->row.x, row->row.y, row->row.w, row->row.h, 0.80f, 0.88f, 0.66f, 0.65f);
+        ui_draw_border_2d(row->row, 1.5f, 0.08f, 0.14f, 0.05f, 0.30f);
 
-        // Track rail backdrop
-        render_draw_rect_2d(row.x, row.y, row.w, row.h, 0.80f, 0.88f, 0.66f, 0.65f);
-        ui_draw_border_2d(row, 1.5f, 0.08f, 0.14f, 0.05f, 0.30f);
-
-        int can_left = (side == SIDE_SELECT_RIGHT) ||
-                       (side == SIDE_SELECT_CENTER && (left_src == INPUT_SRC_NONE || left_src == src));
-        int can_right = (side == SIDE_SELECT_LEFT) ||
-                        (side == SIDE_SELECT_CENTER && (right_src == INPUT_SRC_NONE || right_src == src));
-
+        const int can_left = side == SIDE_SELECT_RIGHT ||
+                             (side == SIDE_SELECT_CENTER && (seated[0] == INPUT_SRC_NONE || seated[0] == src));
+        const int can_right = side == SIDE_SELECT_LEFT ||
+                              (side == SIDE_SELECT_CENTER && (seated[1] == INPUT_SRC_NONE || seated[1] == src));
+        const UiTextSize arrow = ui_text(m, UI_TEXT_BODY);
         if (!fixed) {
-            ui_draw_button(
-                side_device_left_btn_rect(row), "<", ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, can_left, pointer
-            );
-            ui_draw_button(
-                side_device_right_btn_rect(row), ">", ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, can_right, pointer
-            );
-        } else if (ui_button_interact(row, pointer, 1).hovered) {
-            ui_draw_focus_ring(row);
+            ui_draw_button(row->left, "<", arrow, UI_BTN_SUBTLE, 0, can_left, pointer);
+            ui_draw_button(row->right, ">", arrow, UI_BTN_SUBTLE, 0, can_right, pointer);
+        } else if (ui_button_interact(row->row, pointer, 1).hovered) {
+            ui_draw_focus_ring(row->row);
         }
-
-        // Slideable device pill
-        UiRect pill = side_device_pill_rect(row, side);
-        TeamControlMode pill_ctrl = CONTROL_AI;
-        if (side == SIDE_SELECT_LEFT) pill_ctrl = c1;
-        if (side == SIDE_SELECT_RIGHT) pill_ctrl = c2;
-
-        if (pill_ctrl != CONTROL_AI) {
-            float rgba[4];
-            ui_player_identity_rgba(pill_ctrl, rgba);
-            render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, rgba[0], rgba[1], rgba[2], 0.94f);
-            ui_draw_border_2d(pill, 2.5f, 0.05f, 0.10f, 0.04f, 0.95f);
-        } else {
-            render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.95f, 0.98f, 0.88f, 0.96f);
-            ui_draw_border_2d(pill, 2.0f, 0.08f, 0.16f, 0.05f, 0.65f);
-        }
-
+        const TeamControlMode control = side == SIDE_SELECT_CENTER ? CONTROL_AI : controls[side == SIDE_SELECT_RIGHT];
         char label[96];
         input_source_format_label(src, bindings, lang, label, sizeof(label));
-        const float text_x = (pill_ctrl != CONTROL_AI) ? (pill.x + 68.0f) : (pill.x + pill.w * 0.5f);
-        const float max_w = (pill_ctrl != CONTROL_AI) ? (pill.w - 82.0f) : (pill.w - 24.0f);
-        const float fitted =
-            font_atlas_fit_size(get_font_atlas(), label, (unsigned int)strlen(label), max_w, 26.0f, 17.0f);
-        const float ty = pill.y + (pill.h - fitted) * 0.5f;
-
-        if (pill_ctrl != CONTROL_AI) {
-            ui_draw_player_badge(
-                (UiRect){pill.x + 10.0f, pill.y + (pill.h - 36.0f) * 0.5f, 48.0f, 36.0f}, pill_ctrl,
-                ui_text_unchecked(22.0f), lang
-            );
-            const int light_pill = (pill_ctrl == CONTROL_PLAYER_1);
-            print_text_2d_rgba(
-                label, (unsigned int)strlen(label), text_x, ty, ui_text_unchecked(fitted), light_pill ? 0.97f : 0.08f,
-                light_pill ? 0.99f : 0.07f, light_pill ? 0.95f : 0.02f, 1.0f
-            );
-        } else {
-            float tw = get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(fitted));
-            print_text_2d_rgba(
-                label, (unsigned int)strlen(label), text_x - tw * 0.5f, ty, ui_text_unchecked(fitted), 0.08f, 0.14f,
-                0.05f, 1.0f
-            );
-        }
+        ui_audit_control(fixed ? row->row : row->pill, label);
+        draw_side_device(row, label, control, m, lang);
     }
 
-    StringId cta = contest ? STR_SIDE_SELECT_CONTINUE_CONTEST : STR_SIDE_SELECT_CONTINUE_LINEUP;
+    ui_draw_hint(layout.at.hint, i18n_get(lang, fixed ? STR_CHOOSE_CONTROLLER_HINT : STR_SIDE_SELECT_HINT), m);
     ui_draw_button(
-        side_continue_btn_rect(), i18n_get(lang, cta), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1,
-        !fixed || present_count > 0, pointer
+        layout.at.way_on, i18n_get(lang, contest ? STR_SIDE_SELECT_CONTINUE_CONTEST : STR_SIDE_SELECT_CONTINUE_LINEUP),
+        ui_text(m, UI_TEXT_BODY), UI_BTN_PRIMARY, 1, !fixed || present_count > 0, pointer
     );
 }

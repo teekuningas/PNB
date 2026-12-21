@@ -3,7 +3,7 @@
 #   tools/visual/matrix.sh tools/visual/hand_tour.txt OUTDIR -- --fixture super-inning --control1 0 --control2 2
 wait 2
 shot 01_walk_out match
-tap Ohita
+tap Ohita|Skip
 wait 1.5
 shot 02_choose_batter match
 key Return

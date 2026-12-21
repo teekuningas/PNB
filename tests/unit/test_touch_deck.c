@@ -149,8 +149,9 @@ int test_deck_controls_fit_a_finger_on_every_hand_held_screen(void)
                 }
             }
         }
-        const UiFrame clear = touch_deck_clear_of_corner(&h.ui, &h.layout);
-        const UiRect card = ui_result_card_rect(&clear, 32.0f, 200.0f);
+        UiFrame in_match = h.ui;
+        in_match.corner = h.layout.corner;
+        const UiRect card = ui_result_card_rect(&in_match, 200.0f);
         ASSERT(
             inside(card, h.ui.safe) && !overlap(card, h.layout.corner), "a result's card keeps off the corner buttons"
         );
@@ -313,7 +314,6 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
     ASSERT(d.banner.x == d.score.x && d.banner.w == d.score.w && d.banner.h == 108.0f, "desktop unified choice");
     ASSERT(d.word.y == d.score.y && d.word.x >= d.score.x + d.score.w, "desktop referee word in sky beside score");
     ASSERT(d.word_beside.x == d.word.x && d.word_beside.y == d.word.y, "choice beneath score leaves sky word clear");
-    ASSERT(d.skip.w == 236.0f && d.skip.x + d.skip.w == 1900.0f, "desktop Skip top-right");
     ASSERT(d.bases.x == 1748.0f && d.bases.y == 964.0f && d.bases.w == 152.0f && d.bases.h == 96.0f, "desktop bases");
     ASSERT(d.meters.w == 600.0f && d.meters.h == 80.0f && !overlap(d.meters, d.bases), "desktop meters clear of bases");
     const UiRect resume = hud_pause_item(&at_desk.frame, 0);
@@ -409,6 +409,9 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
                         inside(at.skip, space.frame.safe) && !overlap(at.skip, at.score), "Skip is clear of the score"
                     );
                     ASSERT(!overlap(at.skip, fs), "desktop Skip clears the fullscreen corner button");
+                    ASSERT(!overlap(at.skip, at.word), "and the referee's word");
+                    const UiRect way_on = ui_way_on_rect(&space.frame);
+                    ASSERT(at.skip.x == way_on.x && at.skip.y == way_on.y, "Skip stands where every way on does");
                     ASSERT(inside(hud_choice_button(&space, &at, 1), at.banner), "the answers stand on their card");
                 }
                 const int meters_needed = !in_hand || moments[m] != APP_UI_CTX_RETURN;
