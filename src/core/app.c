@@ -13,11 +13,13 @@
 #include "font.h"
 #include "game_setup.h"
 #include "game_record.h"
+#include "help_menu.h"
 #include "i18n.h"
 #include "input.h"
 #include "intent_channel.h"
 #include "key_config.h"
 #include "loading_screen_menu.h"
+#include "log.h"
 #include "main_menu.h"
 #include "menu_helpers.h"
 #include "platform.h"
@@ -72,7 +74,7 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
                 config->has_language = 1;
                 config->language = parsed_lang;
             } else {
-                printf("Unknown language '%s' (expected 'fi' or 'en').\n", argv[i + 1]);
+                pnb_log(LOG_WARN, "Unknown language '%s' (expected 'fi' or 'en').", argv[i + 1]);
             }
             i++;
         }
@@ -92,6 +94,16 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
     // One-time idempotent migration from legacy storage layouts before reading device/ or profile/.
     profile_migrate_if_needed("data/teams.xml");
 
+    {
+        char diag_dir[PATH_MAX], log_path[PATH_MAX];
+        if (platform_get_diagnostics_dir(diag_dir, sizeof(diag_dir)) == 0 && platform_ensure_dir(diag_dir) == 0 &&
+            platform_get_diagnostics_log_path(log_path, sizeof(log_path)) == 0) {
+            pnb_log_init(log_path);
+        } else {
+            pnb_log_init(NULL);
+        }
+    }
+
     if (!config->debug_state_enabled) {
         state_validator_init(NULL);
     } else if (config->debug_state_path != NULL) {
@@ -107,7 +119,10 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
             state_validator_set_active(1);
         }
     }
-    printf("PNB %s\n", PNB_VERSION);
+    pnb_log(
+        LOG_INFO, "PNB %s (%s) %dx%d @%.2f", PNB_VERSION, pnb_platform_name(), surface.width_px, surface.height_px,
+        (double)surface.px_per_reference
+    );
     DeviceSettings device_settings = {0};
     char settings_path[PATH_MAX];
     if (platform_get_settings_path(settings_path, sizeof(settings_path)) == 0) {
@@ -141,7 +156,7 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
 
     app->resource_manager = resource_manager_init();
     if (app->resource_manager == NULL) {
-        printf("Could not init resource manager. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not init resource manager. Exiting.");
         return -1;
     }
 
@@ -149,27 +164,27 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
     const char* clubs_dir =
         (platform_get_profile_clubs_dir(profile_clubs_dir, sizeof(profile_clubs_dir)) == 0) ? profile_clubs_dir : NULL;
     if (fill_player_data_from_profile(&app->state_info.catalog, "data/teams.xml", clubs_dir) != 0) {
-        printf("Could not init team data. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not init team data. Exiting.");
         return -1;
     }
     match_rosters_from_catalog(&app->state_info);
     if (init_main_menu(&app->menu_data, &app->menu_info, app->resource_manager) != 0) {
-        printf("Could not init main menu. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not init main menu. Exiting.");
         return -1;
     }
     if (init_input(&app->key_states) != 0) {
-        printf("Could not init input. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not init input. Exiting.");
         return -1;
     }
     input_router_init(&app->input_router);
     pointer_reset(&app->pointer_state);
     raw_input_clear(&app->raw_input);
     if (init_sound(app->state_info.sound_enabled) != 0) {
-        printf("Warning: sound system unavailable; continuing without audio.\n");
+        pnb_log(LOG_WARN, "Sound system unavailable; continuing without audio.");
         app->state_info.sound_enabled = 0;
     }
     if (init_font() != 0) {
-        printf("Could not init font. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not init font. Exiting.");
         return -1;
     }
 
@@ -187,13 +202,13 @@ void app_draw_loading(AppContext* app)
 int app_init_game(AppContext* app, const AppConfig* config)
 {
     if (body_data_load(&app->bodies, BODY_DATA_DIRECTORY) != 0) {
-        printf("Could not read the players' bodies. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not read the players' bodies. Exiting.");
         return -1;
     }
     if (init_game_screen(
             &app->state_info, &app->hud, &app->match_scene, &app->stadium, &app->bodies, app->resource_manager
         ) != 0) {
-        printf("Could not init game screen. Exiting.\n");
+        pnb_log(LOG_ERROR, "Could not init game screen. Exiting.");
         return -1;
     }
 
@@ -460,25 +475,26 @@ int app_shutdown(AppContext* app)
     app->state_info.match_rosters = NULL;
     app->state_info.match_roster_count = 0;
     if (clean_player_data(&app->state_info.catalog) != 0) {
-        printf("Could not clean player data completely\n");
+        pnb_log(LOG_WARN, "Could not clean player data completely.");
         retvalue = -1;
     }
     if (clean_game_screen(&app->stadium) != 0) {
-        printf("Could not clean game screen completely\n");
+        pnb_log(LOG_WARN, "Could not clean game screen completely.");
         retvalue = -1;
     }
     body_data_free(&app->bodies);
     if (clean_main_menu() != 0) {
-        printf("Could not clean main menu completely\n");
+        pnb_log(LOG_WARN, "Could not clean main menu completely.");
         retvalue = -1;
     }
     clean_font();
     if (clean_sound() != 0) {
-        printf("Could not clean sound completely\n");
+        pnb_log(LOG_WARN, "Could not clean sound completely.");
         retvalue = -1;
     }
     resource_manager_shutdown(app->resource_manager);
     app->resource_manager = NULL;
+    pnb_log_flush();
     return retvalue;
 }
 
@@ -568,6 +584,35 @@ static void app_route_input(AppContext* app, HostInput* input)
     app->raw_input = input->text;
 }
 
+static void app_export_diagnostics(AppContext* app)
+{
+    pnb_log_flush();
+    char inv_path[PATH_MAX];
+    const int has_inv = (platform_get_invariant_dump_path(inv_path, sizeof(inv_path)) == 0);
+    const DiagnosticsSnapshot snap = {
+        .version = PNB_VERSION,
+        .platform = pnb_platform_name(),
+        .surface = app->screen.surface,
+        .sound_enabled = app->state_info.sound_enabled,
+        .language = app->language,
+        .router = &app->input_router,
+        .bindings = &app->key_bindings,
+        .invariant_path = has_inv ? inv_path : NULL,
+    };
+    enum { REPORT_CAP = 65536 };
+    char* report = (char*)malloc(REPORT_CAP);
+    if (!report) {
+        help_menu_set_diagnostics_result(&app->menu_data.help_menu, 0, NULL);
+        return;
+    }
+    const size_t len = diagnostics_build_report(&snap, report, REPORT_CAP);
+    char exported_path[PATH_MAX];
+    const int ok =
+        (platform_export_file("pnb-diagnostics.txt", report, len, exported_path, sizeof(exported_path)) == 0);
+    free(report);
+    help_menu_set_diagnostics_result(&app->menu_data.help_menu, ok, ok ? exported_path : NULL);
+}
+
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
     raw_input_clear(&app->raw_input);
@@ -606,6 +651,10 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &ui,
             &app->input_router, &app->raw_input, &app->key_bindings, &app->language, &app->rng_seed
         );
+        if (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HELP &&
+            help_menu_take_diagnostics_request(&app->menu_data.help_menu)) {
+            app_export_diagnostics(app);
+        }
         break;
     }
     default:

@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "loadobj.h"
+#include "log.h"
 #include "render.h"
 #include "resource_manager.h"
 
@@ -33,7 +34,7 @@ ResourceManager* resource_manager_init(void)
 {
     ResourceManager* rm = (ResourceManager*)malloc(sizeof(ResourceManager));
     if (rm == NULL) {
-        printf("Failed to allocate ResourceManager\n");
+        pnb_log(LOG_ERROR, "Failed to allocate ResourceManager");
         return NULL;
     }
     rm->count = 0;
@@ -60,7 +61,7 @@ RenderTexture resource_manager_get_texture(ResourceManager* rm, const char* path
     if (res != NULL && res->type == RESOURCE_TYPE_TEXTURE) {
         return res->handle.texture_id;
     }
-    printf("Texture not found: %s\n", path);
+    pnb_log(LOG_WARN, "Texture not found: %s", path);
     return RENDER_INVALID_TEXTURE;
 }
 
@@ -70,7 +71,7 @@ RenderMesh resource_manager_get_model(ResourceManager* rm, const char* path)
     if (res != NULL && res->type == RESOURCE_TYPE_MODEL) {
         return res->handle.mesh_id;
     }
-    printf("Model not found: %s\n", path);
+    pnb_log(LOG_WARN, "Model not found: %s", path);
     return RENDER_INVALID_MESH;
 }
 
@@ -85,7 +86,7 @@ int resource_manager_load_all_menu_assets(ResourceManager* rm)
     add_model_resource(rm, "data/models/hutunkeitto_bat.obj", "Sphere.001");
     add_model_resource(rm, "data/models/hutunkeitto_hand.obj", "Cube.001");
 
-    printf("Loaded %d menu assets into resource manager.\n", rm->count);
+    pnb_log(LOG_INFO, "Loaded %d menu assets into resource manager.", rm->count);
     return 0;
 }
 
@@ -102,7 +103,7 @@ int resource_manager_load_all_game_assets(ResourceManager* rm)
     add_model_resource(rm, "data/models/plane.obj", "Plane");
     add_model_resource(rm, "data/models/pallo.obj", "Icosphere");
 
-    printf("Loaded game assets. Total resources: %d\n", rm->count);
+    pnb_log(LOG_INFO, "Loaded game assets. Total resources: %d", rm->count);
     return 0;
 }
 
@@ -119,7 +120,7 @@ static Resource* find_resource(ResourceManager* rm, const char* path)
 static void add_texture_resource(ResourceManager* rm, const char* path)
 {
     if (rm->count >= MAX_RESOURCES) {
-        printf("Resource manager full!\n");
+        pnb_log(LOG_ERROR, "Resource manager full!");
         return;
     }
     if (find_resource(rm, path) != NULL) {
@@ -130,7 +131,7 @@ static void add_texture_resource(ResourceManager* rm, const char* path)
     int height = 0;
     int nr_channels = 0;
     if (!stbi_info(path, &width, &height, &nr_channels)) {
-        printf("Couldn't inspect texture: %s\n", path);
+        pnb_log(LOG_WARN, "Couldn't inspect texture: %s", path);
         return;
     }
 
@@ -140,7 +141,7 @@ static void add_texture_resource(ResourceManager* rm, const char* path)
     stbi_set_flip_vertically_on_load(1);
     unsigned char* data = stbi_load(path, &width, &height, &nr_channels, req_channels);
     if (data == NULL) {
-        printf("Couldn't load texture: %s\n", path);
+        pnb_log(LOG_WARN, "Couldn't load texture: %s", path);
         return;
     }
 
@@ -160,7 +161,7 @@ static void add_texture_resource(ResourceManager* rm, const char* path)
 static void add_model_resource(ResourceManager* rm, const char* path, const char* object_name)
 {
     if (rm->count >= MAX_RESOURCES) {
-        printf("Resource manager full!\n");
+        pnb_log(LOG_ERROR, "Resource manager full!");
         return;
     }
     if (find_resource(rm, path) != NULL) {
@@ -169,7 +170,7 @@ static void add_model_resource(ResourceManager* rm, const char* path, const char
 
     MeshObject mesh;
     if (load_obj(path, object_name, &mesh) != OBJ_NO_ERROR) {
-        printf("\nError with load_obj for %s\n", path);
+        pnb_log(LOG_ERROR, "Error with load_obj for %s", path);
         return;
     }
 

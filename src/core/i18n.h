@@ -263,6 +263,8 @@ typedef enum {
     STR_HELP_FIELDING_BODY,
     STR_HELP_ABOUT_TITLE,
     STR_HELP_ABOUT_BODY,
+    STR_HELP_COPY_DIAGNOSTICS,
+    STR_HELP_DIAGNOSTICS_SAVED_FMT,
 
     // In-game pause overlay & shared back-to-menu label
     STR_PAUSE_TITLE,

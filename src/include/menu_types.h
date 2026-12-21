@@ -148,10 +148,14 @@ typedef struct {
     int focus;
 } FrontMenuState;
 
-// State for the help screen: a tab per page over a scrolling page, Previous and Next.
+// State for the help screen: a tab per page over a scrolling page, Previous and Next, plus diagnostics export on About.
 typedef struct {
     int page;
-    int focus; // index into the Help focus table (the tabs, the page, Previous, Next)
+    int focus; // index into the Help focus table (the tabs, Copy diagnostics on About, the page, Previous, Next)
+    int diag_requested;
+    StringId diag_status_id;
+    char diag_status_arg[160];
+    int diag_flash;
     UiScrollState scroll;
 } HelpMenuState;
 

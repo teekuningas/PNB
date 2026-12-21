@@ -235,6 +235,7 @@ void render_draw_font_quads_2d(
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "log.h"
 
 #ifdef __EMSCRIPTEN__
 #include <GLES2/gl2.h>
@@ -771,7 +772,7 @@ static GLuint compile_shader(GLenum type, const char* source, const char* label)
 {
     GLuint shader = glCreateShader(type);
     if (shader == 0) {
-        fprintf(stderr, "render: glCreateShader failed for %s\n", label);
+        pnb_log(LOG_ERROR, "render: glCreateShader failed for %s", label);
         return 0;
     }
     glShaderSource(shader, 1, &source, NULL);
@@ -782,7 +783,7 @@ static GLuint compile_shader(GLenum type, const char* source, const char* label)
     if (ok != GL_TRUE) {
         char log[512];
         glGetShaderInfoLog(shader, (GLsizei)sizeof(log), NULL, log);
-        fprintf(stderr, "render: %s shader compile error:\n%s\n", label, log);
+        pnb_log(LOG_ERROR, "render: %s shader compile error: %s", label, log);
         glDeleteShader(shader);
         return 0;
     }
@@ -832,7 +833,7 @@ static GLuint link_program(
     if (ok != GL_TRUE) {
         char log[512];
         glGetProgramInfoLog(prog, (GLsizei)sizeof(log), NULL, log);
-        fprintf(stderr, "render: %s program link error:\n%s\n", label, log);
+        pnb_log(LOG_ERROR, "render: %s program link error: %s", label, log);
         glDeleteProgram(prog);
         return 0;
     }
@@ -963,7 +964,7 @@ static RenderMesh upload_vbo_3d(const RenderVertex3D* verts, GLsizei vertex_coun
         }
     }
     if (slot_idx < 0) {
-        fprintf(stderr, "render: mesh slot table full (%d)\n", MAX_RENDER_MESHES);
+        pnb_log(LOG_ERROR, "render: mesh slot table full (%d)", MAX_RENDER_MESHES);
         return RENDER_INVALID_MESH;
     }
 
@@ -1209,11 +1210,11 @@ int render_init(void)
 #ifndef __EMSCRIPTEN__
     GLenum glew_err = glewInit();
     if (glew_err != GLEW_OK) {
-        fprintf(stderr, "render: failed to initialize GLEW: %s\n", glewGetErrorString(glew_err));
+        pnb_log(LOG_ERROR, "render: failed to initialize GLEW: %s", (const char*)glewGetErrorString(glew_err));
         return -1;
     }
     if (!GLEW_VERSION_2_0) {
-        fprintf(stderr, "render: OpenGL 2.0+ is required\n");
+        pnb_log(LOG_ERROR, "render: OpenGL 2.0+ is required");
         return -1;
     }
 #endif
@@ -1821,7 +1822,7 @@ RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int ver
         }
     }
     if (slot_idx < 0) {
-        fprintf(stderr, "render: crowd mesh slot table full (%d)\n", MAX_CROWD_MESHES);
+        pnb_log(LOG_ERROR, "render: crowd mesh slot table full (%d)", MAX_CROWD_MESHES);
         return RENDER_INVALID_CROWD_MESH;
     }
 

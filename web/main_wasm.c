@@ -16,6 +16,7 @@
 #include <emscripten/html5.h>
 
 #include "app.h"
+#include "log.h"
 #include "gamepad.h"
 #include "i18n.h"
 #include "input.h"
@@ -350,7 +351,7 @@ static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void*
     (void)event_type;
     (void)reserved;
     (void)user_data;
-    fprintf(stderr, "PNB: WebGL context lost\n");
+    pnb_log(LOG_ERROR, "WebGL context lost");
     emscripten_cancel_main_loop();
     unregister_browser_callbacks();
     clean_sound();
@@ -590,7 +591,7 @@ static void wasm_frame(void)
     if (wasm_phase == WASM_PHASE_LOAD_GAME) {
         double t0 = emscripten_get_now();
         if (app_init_game(&app_context, &app_config) != 0) {
-            fprintf(stderr, "PNB: failed to initialize game assets\n");
+            pnb_log(LOG_ERROR, "Failed to initialize game assets");
             emscripten_cancel_main_loop();
             unregister_browser_callbacks();
             app_shutdown(&app_context);
@@ -607,7 +608,7 @@ static void wasm_frame(void)
             return;
         }
         double elapsed_ms = emscripten_get_now() - t0;
-        printf("PNB: loaded game assets in %.0f ms\n", elapsed_ms);
+        pnb_log(LOG_INFO, "Loaded game assets in %.0f ms", elapsed_ms);
         wasm_phase = WASM_PHASE_RUNNING;
         const AppHostView view = app_host_view(&app_context);
         notify_ui_state_if_changed(&view);
@@ -696,7 +697,7 @@ void pnb_wasm_start(void)
         ctx = emscripten_webgl_create_context("#canvas", &attrs);
     }
     if (ctx <= 0) {
-        fprintf(stderr, "PNB: failed to create WebGL context (%d)\n", (int)ctx);
+        pnb_log(LOG_ERROR, "Failed to create WebGL context (%d)", (int)ctx);
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnError) {
@@ -712,7 +713,7 @@ void pnb_wasm_start(void)
     emscripten_webgl_make_context_current(ctx);
 
     if (render_init() != 0) {
-        fprintf(stderr, "PNB: failed to initialize render backend\n");
+        pnb_log(LOG_ERROR, "Failed to initialize render backend");
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnError) {
@@ -726,7 +727,7 @@ void pnb_wasm_start(void)
     }
 
     if (app_init_core(&app_context, &app_config, last_surface) != 0) {
-        fprintf(stderr, "PNB: failed to initialize app core\n");
+        pnb_log(LOG_ERROR, "Failed to initialize app core");
         app_shutdown(&app_context);
         render_shutdown();
         /* clang-format off */

@@ -12,6 +12,7 @@
 #include <GLFW/glfw3.h>
 
 #include "app.h"
+#include "log.h"
 #include "gamepad.h"
 #include "input.h"
 #include "platform.h"
@@ -372,7 +373,7 @@ static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refr
 static int init_desktop_window(GLFWwindow** out_window, int fullscreen, ScreenSurface* out_surface, int* out_hz)
 {
     if (!glfwInit()) {
-        fprintf(stderr, "Failed to initialize GLFW\n");
+        pnb_log(LOG_ERROR, "Failed to initialize GLFW");
         return -1;
     }
 
@@ -382,7 +383,7 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, ScreenSu
         window = create_glfw_window(fullscreen, 0, out_hz);
     }
     if (window == NULL) {
-        fprintf(stderr, "Failed to open GLFW window\n");
+        pnb_log(LOG_ERROR, "Failed to open GLFW window");
         glfwTerminate();
         return -1;
     }
@@ -404,7 +405,7 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, ScreenSu
     raw_input_clear(&glfw_raw_buf);
 
     if (render_init() != 0) {
-        fprintf(stderr, "Failed to initialize render backend\n");
+        pnb_log(LOG_ERROR, "Failed to initialize render backend");
         glfwDestroyWindow(window);
         glfwTerminate();
         return -1;

@@ -10,6 +10,7 @@
 #include "font.h"
 #include "i18n.h"
 #include "kit_atlas.h"
+#include "log.h"
 #include "menu_helpers.h"
 #include "platform.h"
 #include "rng.h"
@@ -649,7 +650,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
             // The copy is the club now chosen; its name is what a player changes first.
             state->focus = CLUBS_FOCUS_NAME;
         } else {
-            fprintf(stderr, "Clubs: could not copy the selected club\n");
+            pnb_log(LOG_WARN, "Clubs: could not copy the selected club");
         }
     } else if (id == CLUBS_FOCUS_DELETE) {
         if (catalog->count <= 2) return;

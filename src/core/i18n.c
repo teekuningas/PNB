@@ -309,6 +309,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "kunniaksi julkaistaan uudestaan perinteitä kunnioittaen mutta nykyaikaan "
                     "tuotuna.\n\n" ROSTER_NAMES_NOTE_FI "\n\n"
                     "Tuokoon peli iloa niin vanhoille kuin uusille pesäpallon ystäville!",
+                [STR_HELP_COPY_DIAGNOSTICS] = "Vie diagnostiikka",
+                [STR_HELP_DIAGNOSTICS_SAVED_FMT] = "Diagnostiikka viety: %s",
 
                 [STR_PAUSE_TITLE] = "TAUKO",
                 [STR_PAUSE_RESUME] = "Jatka",
@@ -654,6 +656,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "occasion, it's being released again, brought up to date while staying true to its "
                 "roots.\n\n" ROSTER_NAMES_NOTE_EN "\n\n"
                 "May the game bring joy to pesäpallo fans old and new!",
+            [STR_HELP_COPY_DIAGNOSTICS] = "Copy diagnostics",
+            [STR_HELP_DIAGNOSTICS_SAVED_FMT] = "Diagnostics saved: %s",
 
             [STR_PAUSE_TITLE] = "PAUSED",
             [STR_PAUSE_RESUME] = "Resume",

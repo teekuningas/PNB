@@ -6,6 +6,7 @@
 #include "menu_helpers.h"
 #include "ui_draw.h"
 #include "i18n.h"
+#include "log.h"
 #include "render.h"
 #include "ui_layout.h"
 
@@ -244,7 +245,7 @@ int launch_new_season(
         selected[num_selected++] = i;
     }
     if (num_selected != field || user_pos < 0 || (picked == NULL && field != catalog_count)) {
-        fprintf(stderr, "Cannot start Season: expected %d teams including the player's team\n", field);
+        pnb_log(LOG_WARN, "Cannot start Season: expected %d teams including the player's team", field);
         return 0;
     }
 

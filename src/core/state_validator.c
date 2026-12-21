@@ -9,6 +9,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include "base_control.h"
+#include "log.h"
+#include "platform.h"
 #include "rules_pure/player_utils.h"
 
 // History Buffer Settings
@@ -22,7 +24,7 @@ typedef struct {
 } GameSnapshot;
 
 // Global State
-static char g_dumpPath[256] = {0};
+static char g_dumpPath[PATH_MAX] = {0};
 static int g_isActive = 0;
 
 static GameSnapshot g_history[HISTORY_SIZE];
@@ -35,7 +37,7 @@ void state_validator_init(const char* jsonPath)
     if (jsonPath) {
         snprintf(g_dumpPath, sizeof(g_dumpPath), "%s", jsonPath);
         g_isActive = 1;
-        printf("[StateValidator] Debug logging enabled. Dump path: %s\n", g_dumpPath);
+        pnb_log(LOG_INFO, "[StateValidator] Invariant dump path: %s", g_dumpPath);
     } else {
         g_dumpPath[0] = '\0';
         g_isActive = 0;
@@ -312,9 +314,13 @@ void state_validator_dump(StateInfo* state, const char* reason)
 {
     if (!g_dumpPath[0] || state == NULL || state->match == NULL) return;
 
-    FILE* f = fopen(g_dumpPath, "w");
+    char staged[PATH_MAX];
+    const int use_staging = (platform_get_staging_path(staged, sizeof(staged), g_dumpPath) == 0);
+    const char* target = use_staging ? staged : g_dumpPath;
+
+    FILE* f = fopen(target, "w");
     if (!f) {
-        fprintf(stderr, "Failed to open dump file: %s\n", g_dumpPath);
+        pnb_log(LOG_ERROR, "Failed to open invariant dump file: %s", target);
         return;
     }
 
@@ -347,8 +353,14 @@ void state_validator_dump(StateInfo* state, const char* reason)
 
     fprintf(f, "  ]\n");
     fprintf(f, "}\n");
-    fclose(f);
-    printf("State dumped to %s\n", g_dumpPath);
+    int bad = ferror(f);
+    if (fclose(f) != 0 || bad) {
+        if (use_staging) remove(staged);
+        pnb_log(LOG_ERROR, "Failed to write invariant dump file: %s", g_dumpPath);
+        return;
+    }
+    platform_commit_file(g_dumpPath, target);
+    pnb_log(LOG_ERROR, "State invariant dumped (%s) to %s", reason ? reason : "unknown", g_dumpPath);
 }
 
 int state_validator_check(StateInfo* state)

@@ -3,6 +3,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "sound.h"
+#include "log.h"
 #include "miniaudio.h"
 
 #define CLIP_VOICE_SLOTS 2
@@ -94,15 +95,30 @@ int init_sound(int sound_enabled)
     }
 
     if (ma_engine_init(NULL, &engine) != MA_SUCCESS) {
+        pnb_log(LOG_WARN, "Audio: ma_engine_init failed.");
         return -2;
     }
 
     if (ma_engine_start(&engine) != MA_SUCCESS) {
+        pnb_log(LOG_WARN, "Audio: ma_engine_start failed.");
         ma_engine_uninit(&engine);
         return -3;
     }
 
+    {
+        const ma_device* dev = ma_engine_get_device(&engine);
+        if (dev != NULL) {
+            const char* backend = (dev->pContext != NULL) ? ma_get_backend_name(dev->pContext->backend) : "unknown";
+            pnb_log(
+                LOG_INFO, "Audio: backend=%s rate=%u Hz period=%u frames x %u", backend ? backend : "unknown",
+                (unsigned int)dev->sampleRate, (unsigned int)dev->playback.internalPeriodSizeInFrames,
+                (unsigned int)dev->playback.internalPeriods
+            );
+        }
+    }
+
     if (ma_sound_init_from_file(&engine, "data/sounds/menu.flac", 0, NULL, NULL, &menu_music) != MA_SUCCESS) {
+        pnb_log(LOG_WARN, "Audio: failed to load data/sounds/menu.flac.");
         ma_engine_uninit(&engine);
         return -4;
     }
@@ -111,6 +127,7 @@ int init_sound(int sound_enabled)
 
     for (int i = 0; i < SOUND_CLIP_COUNT; i++) {
         if (init_clip_bank((SoundClipKind)i) != 0) {
+            pnb_log(LOG_WARN, "Audio: failed to load clip %s.", CLIP_PATHS[i] ? CLIP_PATHS[i] : "?");
             uninit_all_clips();
             ma_sound_uninit(&menu_music);
             menu_loaded = 0;

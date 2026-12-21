@@ -278,6 +278,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_kit_atlas_parsing_clash_and_uv_islands);
     RUN_TEST(test_platform_save_path_bounds);
     RUN_TEST(test_settings_and_profile_migration_idempotent);
+    RUN_TEST(test_log_ring_and_diagnostics_report);
     RUN_TEST(test_load_obj_formats_and_error_paths);
 
     printf("\n--- Normalized 2D pointer, scissor math, and pure UI layout ---\n");

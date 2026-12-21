@@ -9,6 +9,7 @@
 #include "key_config.h"
 #include "loadobj.h"
 #include "platform.h"
+#include "log.h"
 #include "profile_migrate.h"
 #include "raw_input.h"
 #include "season.h"
@@ -289,6 +290,82 @@ int test_settings_and_profile_migration_idempotent(void)
     ASSERT_NOT_NULL(check_legacy, "legacy controls.cfg untouched");
     fclose(check_legacy);
 
+    return TEST_PASSED;
+}
+
+int test_log_ring_and_diagnostics_report(void)
+{
+    const char* log_path = "/tmp/pnb_test_diag_log.txt";
+    const char* inv_path = "/tmp/pnb_test_diag_invariant.json";
+    remove(log_path);
+    remove(inv_path);
+
+    pnb_log_init(log_path);
+    ASSERT_EQ(0, pnb_log_line_count(), "fresh log ring starts empty");
+
+    // Fill past ring capacity (256) and verify oldest lines drop while newest 256 survive in order.
+    for (int i = 1; i <= 270; i++) {
+        pnb_log(LOG_INFO, "event-%03d", i);
+    }
+    ASSERT_EQ(PNB_LOG_RING_CAPACITY, pnb_log_line_count(), "ring caps at 256 lines");
+
+    // INFO alone did not flush yet; WARN flushes automatically.
+    pnb_log(LOG_WARN, "audio-warn-check");
+    FILE* lf = fopen(log_path, "rb");
+    ASSERT_NOT_NULL(lf, "WARN automatically flushed log file to disk");
+    char file_buf[4096];
+    size_t flen = fread(file_buf, 1, sizeof(file_buf) - 1u, lf);
+    fclose(lf);
+    file_buf[flen] = '\0';
+    ASSERT(strstr(file_buf, "event-001") == NULL, "oldest overwritten entry evicted from ring");
+    ASSERT(strstr(file_buf, "event-016") != NULL, "oldest retained entry present");
+
+    // Write a fake invariant dump and build a diagnostics report.
+    FILE* inv = fopen(inv_path, "wb");
+    ASSERT_NOT_NULL(inv, "open temp invariant file");
+    fputs("{\"failure_reason\": \"test-invariant\"}\n", inv);
+    fclose(inv);
+
+    InputRouter router;
+    input_router_init(&router);
+    router.present[INPUT_SRC_KEYBOARD_1] = 1;
+    router.present[INPUT_SRC_GAMEPAD_0] = 1;
+    KeyBindings kb;
+    key_config_set_defaults(&kb);
+
+    const DiagnosticsSnapshot snap = {
+        .version = "1.6rc1",
+        .platform = pnb_platform_name(),
+        .surface = {.width_px = 1920, .height_px = 1080, .px_per_reference = 1.0f},
+        .sound_enabled = 1,
+        .language = LANG_EN,
+        .router = &router,
+        .bindings = &kb,
+        .invariant_path = inv_path,
+    };
+
+    char* report = (char*)malloc(65536u);
+    ASSERT_NOT_NULL(report, "allocate report buffer");
+    size_t rlen = diagnostics_build_report(&snap, report, 65536u);
+    ASSERT(rlen > 0u, "report built");
+    ASSERT(strstr(report, "version: 1.6rc1") != NULL, "report includes version");
+    ASSERT(strstr(report, "surface: 1920x1080 px") != NULL, "report includes surface");
+    ASSERT(strstr(report, "language: en") != NULL, "report includes language");
+    ASSERT(strstr(report, "gamepads=1") != NULL, "report includes active input devices");
+    ASSERT(strstr(report, "audio-warn-check") != NULL, "report includes log ring");
+    ASSERT(strstr(report, "test-invariant") != NULL, "report includes invariant dump when present");
+    // Profile data must never appear in the diagnostics report.
+    ASSERT(strstr(report, "Vankkurit") == NULL, "report omits profile club names");
+    ASSERT(strstr(report, "<season") == NULL, "report omits profile season XML");
+
+    // Without an invariant file, report cleanly notes "none".
+    remove(inv_path);
+    diagnostics_build_report(&snap, report, 65536u);
+    ASSERT(strstr(report, "--- Invariant Dump ---\nnone\n") != NULL, "missing invariant reported cleanly as none");
+
+    free(report);
+    remove(log_path);
+    pnb_log_init(NULL);
     return TEST_PASSED;
 }
 

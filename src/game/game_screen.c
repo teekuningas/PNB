@@ -239,7 +239,6 @@ void update_game_screen(
             hud->pause_focus = 0;
             // A pause stops the crowd's applause, so the round it was clapping ends with it: never clapped unheard.
             view->crowd_mood.applause = (CrowdApplause){0};
-            state_validator_dump(stateInfo, "Manual Pause");
             clear_released_keys(stateInfo->key_states);
             pointer_clear_edges(pointer);
             return;

@@ -218,6 +218,7 @@ int test_input_router_mixed_devices_kb_slot_and_edges(void);
 int test_kit_atlas_parsing_clash_and_uv_islands(void);
 int test_platform_save_path_bounds(void);
 int test_settings_and_profile_migration_idempotent(void);
+int test_log_ring_and_diagnostics_report(void);
 int test_load_obj_formats_and_error_paths(void);
 
 // Normalized 2D pointer, scissor projection, and pure UI layout/scroll/tab widgets (core/pointer.c, ui/ui_layout.c)

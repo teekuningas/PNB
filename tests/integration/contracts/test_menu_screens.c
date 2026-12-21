@@ -29,6 +29,7 @@
 #include "season_ceremony_menu.h"
 #include "season_menu.h"
 #include "season_slots_menu.h"
+#include "state_validator.h"
 #include "season_entry_menu.h"
 #include "season_pick_menu.h"
 #include "season_setup_menu.h"
@@ -693,10 +694,28 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     ctx->state->updated = 1;
     ctx->state->paused = 0;
 
+    // Pausing during play must NEVER overwrite an earlier real invariant dump.
+    const char* sentinel_path = "/tmp/pnb_test_pause_keeps_invariant.json";
+    const char* sentinel_body = "{\"failure_reason\": \"earlier_real_failure\"}\n";
+    FILE* sf = fopen(sentinel_path, "wb");
+    ASSERT_NOT_NULL(sf, "write sentinel invariant file");
+    fputs(sentinel_body, sf);
+    fclose(sf);
+    state_validator_init(sentinel_path);
+
     *ctx->state->key_states = release_key(0, KEY_HOME);
     update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     ASSERT_EQ(1, ctx->state->paused, "Esc pauses the match");
     ASSERT_EQ(0, hud.pause_focus, "the card opens on Resume");
+
+    sf = fopen(sentinel_path, "rb");
+    ASSERT_NOT_NULL(sf, "sentinel invariant file still exists after pause");
+    char check_buf[128] = {0};
+    ASSERT(fgets(check_buf, (int)sizeof(check_buf), sf) != NULL, "read sentinel back");
+    fclose(sf);
+    ASSERT_STR_EQ(sentinel_body, check_buf, "manual pause did not overwrite the earlier invariant dump");
+    state_validator_init(NULL);
+    remove(sentinel_path);
     *ctx->state->key_states = release_key(0, KEY_HOME);
     update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "a second Esc resumes");
@@ -823,9 +842,23 @@ int test_help_reads_on_from_next_and_turns_pages_by_tabs(void)
     ks = release_key(1, KEY_1);
     ASSERT_EQ(SCREEN_BACK, (int)update_help_menu(&help, &ks, NULL, LANG_FI), "pad 2's Back leaves Help");
 
+    // About page offers a quiet "Copy diagnostics" control that requests an export without touching I/O directly.
+    help.page = HELP_PAGE_COUNT - 1;
+    KeyStates empty = {0};
+    PointerState click_diag = make_click(1600.0f, 168.0f, POINTER_KIND_MOUSE);
+    ASSERT_EQ(
+        SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_diag, LANG_EN),
+        "Copy diagnostics stays on the About page"
+    );
+    ASSERT_EQ(1, help_menu_take_diagnostics_request(&help), "Copy diagnostics queues an export request");
+    ASSERT_EQ(0, help_menu_take_diagnostics_request(&help), "taking the request clears it");
+    help_menu_set_diagnostics_result(&help, 1, "pnb-diagnostics.txt");
+    ASSERT_EQ(STR_HELP_DIAGNOSTICS_SAVED_FMT, help.diag_status_id, "diagnostics feedback stored");
+    ASSERT_STR_EQ("pnb-diagnostics.txt", help.diag_status_arg, "exported path stored");
+    ASSERT(help.diag_flash > 0, "feedback flash armed");
+
     // A click on a tab shows its page.
     UiTabStripSpec tabs = {.bounds = {316.0f, 36.0f, 1556.0f, 76.0f}, .count = HELP_PAGE_COUNT, .gap = 10.0f};
-    KeyStates empty = {0};
     PointerState click_tab3 = click_on(ui_tab_strip_item_rect(&tabs, 3), POINTER_KIND_MOUSE);
     ASSERT_EQ(SCREEN_STAY, (int)update_help_menu(&help, &empty, &click_tab3, LANG_FI), "a tab click stays on Help");
     ASSERT_EQ(3, help.page, "and shows that page");
@@ -2195,7 +2228,7 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     }
     clean_font();
     ASSERT(controls_visible, "the Controls overview fits without a scroll stop in either language");
-    ASSERT_EQ(4, help_count, "help");
+    ASSERT_EQ(5, help_count, "help: tabs, Copy diagnostics (About), body, Previous, Next");
 
     // Controls: the tab strip, sixteen pad rows and Pause, and Reset.
     ControlsMenuState controls;
