@@ -13,6 +13,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
+#include <sys/stat.h>
 #define PATH_MAX_LENGTH PATH_MAX
 #define SEPARATOR "\\"
 #elif defined(__EMSCRIPTEN__)
@@ -41,270 +42,121 @@ int platform_random_bytes(unsigned char* bytes, size_t count)
 #endif
 }
 
-int platform_ensure_save_dir(void)
+int platform_get_root_dir(char* result, size_t max_len)
 {
-#ifdef _WIN32
-    char* homedir = getenv("USERPROFILE");
-    if (homedir == NULL) {
-        fprintf(stderr, "Error: Could not get user profile directory\n");
-        return 1;
-    }
-
-    char pnbPath[PATH_MAX_LENGTH];
-    int result =
-        snprintf(pnbPath, sizeof(pnbPath), "%s%sAppData%sLocal%sPNB", homedir, SEPARATOR, SEPARATOR, SEPARATOR);
-    if (result < 0 || result >= (int)sizeof(pnbPath)) {
-        fprintf(stderr, "Error: Path too long for PNB directory\n");
-        return 1;
-    }
-
-    if (!CreateDirectory(pnbPath, NULL)) {
-        DWORD err = GetLastError();
-        if (err != ERROR_ALREADY_EXISTS) {
-            fprintf(stderr, "Failed to create directory %s: %lu\n", pnbPath, err);
-            return 1;
-        }
-    }
-
-    char savesPath[PATH_MAX_LENGTH];
-    result = snprintf(savesPath, sizeof(savesPath), "%s%ssaves", pnbPath, SEPARATOR);
-    if (result < 0 || result >= (int)sizeof(savesPath)) {
-        fprintf(stderr, "Error: Path too long for saves directory\n");
-        return 1;
-    }
-
-    if (!CreateDirectory(savesPath, NULL)) {
-        DWORD err = GetLastError();
-        if (err != ERROR_ALREADY_EXISTS) {
-            fprintf(stderr, "Failed to create saves directory %s: %lu\n", savesPath, err);
-            return 1;
-        }
-    }
-#elif defined(__EMSCRIPTEN__)
-    if (mkdir("/saves", S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
-        if (errno != EEXIST) {
-            fprintf(stderr, "Failed to create /saves directory: %s\n", strerror(errno));
-            return 1;
-        }
-    }
-#else
-    char* homedir = getenv("HOME");
-    if (homedir == NULL) {
-        fprintf(stderr, "Error: Could not get HOME directory\n");
-        return 1;
-    }
-
-    char pnbPath[PATH_MAX_LENGTH];
-    int result = snprintf(pnbPath, sizeof(pnbPath), "%s%s.pnb", homedir, SEPARATOR);
-    if (result < 0 || result >= (int)sizeof(pnbPath)) {
-        fprintf(stderr, "Error: Path too long for .pnb directory\n");
-        return 1;
-    }
-
-    if (mkdir(pnbPath, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
-        if (errno != EEXIST) {
-            fprintf(stderr, "Failed to create directory %s: %s\n", pnbPath, strerror(errno));
-            return 1;
-        }
-    }
-
-    char savesPath[PATH_MAX_LENGTH];
-    result = snprintf(savesPath, sizeof(savesPath), "%s%ssaves", pnbPath, SEPARATOR);
-    if (result < 0 || result >= (int)sizeof(savesPath)) {
-        fprintf(stderr, "Error: Path too long for saves directory\n");
-        return 1;
-    }
-
-    if (mkdir(savesPath, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
-        if (errno != EEXIST) {
-            fprintf(stderr, "Failed to create saves directory %s: %s\n", savesPath, strerror(errno));
-            return 1;
-        }
-    }
-#endif
-
-    return 0;
-}
-
-int platform_get_save_path(char* result, size_t max_len, int slot)
-{
-    if (result == NULL || max_len == 0) {
-        return 1;
-    }
-
-    int snprintf_result;
-#ifdef _WIN32
-    char* homedir = getenv("USERPROFILE");
-    if (homedir == NULL) {
-        fprintf(stderr, "Error: Could not get user profile directory\n");
-        return 1;
-    }
-
-    snprintf_result = snprintf(
-        result, max_len, "%s%sAppData%sLocal%sPNB%ssaves%sseason_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR,
-        SEPARATOR, SEPARATOR, slot
-    );
-#elif defined(__EMSCRIPTEN__)
-    snprintf_result = snprintf(result, max_len, "/saves/season_%d.xml", slot);
-#else
-    char* homedir = getenv("HOME");
-    if (homedir == NULL) {
-        fprintf(stderr, "Error: Could not get HOME directory\n");
-        return 1;
-    }
-
-    snprintf_result =
-        snprintf(result, max_len, "%s%s.pnb%ssaves%sseason_%d.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR, slot);
-#endif
-
-    if (snprintf_result < 0 || (size_t)snprintf_result >= max_len) {
-        fprintf(stderr, "Error: Save file path too long\n");
-        return 1;
-    }
-
-    return 0;
-}
-
-int platform_get_debug_log_path(char* result, size_t max_len)
-{
-    if (result == NULL || max_len == 0) {
-        return 1;
-    }
-
-#ifdef __EMSCRIPTEN__
-    (void)result;
-    (void)max_len;
-    return 1;
-#elif defined(_WIN32)
-    char* homedir = getenv("USERPROFILE");
-    if (homedir == NULL) {
-        return 1;
-    }
-    int n = snprintf(
-        result, max_len, "%s%sAppData%sLocal%sPNB%sdebug.log", homedir, SEPARATOR, SEPARATOR, SEPARATOR, SEPARATOR
-    );
-    if (n < 0 || (size_t)n >= max_len) {
-        return 1;
-    }
-    return 0;
-#else
-    char* homedir = getenv("HOME");
-    if (homedir == NULL) {
-        return 1;
-    }
-    int n = snprintf(result, max_len, "%s%s.pnb%sdebug.log", homedir, SEPARATOR, SEPARATOR);
-    if (n < 0 || (size_t)n >= max_len) {
-        return 1;
-    }
-    return 0;
-#endif
-}
-
-int platform_get_hall_of_fame_path(char* result, size_t max_len)
-{
-    if (result == NULL || max_len == 0) {
-        return 1;
-    }
-
+    if (result == NULL || max_len == 0) return 1;
     int n;
 #ifdef _WIN32
-    char* homedir = getenv("USERPROFILE");
-    if (homedir == NULL) return 1;
-    n = snprintf(
-        result, max_len, "%s%sAppData%sLocal%sPNB%shall_of_fame.xml", homedir, SEPARATOR, SEPARATOR, SEPARATOR,
-        SEPARATOR
-    );
+    const char* homedir = getenv("USERPROFILE");
+    if (homedir == NULL || homedir[0] == '\0') return 1;
+    n = snprintf(result, max_len, "%s%sAppData%sLocal%sPNB", homedir, SEPARATOR, SEPARATOR, SEPARATOR);
 #elif defined(__EMSCRIPTEN__)
-    n = snprintf(result, max_len, "/saves/hall_of_fame.xml");
+    n = snprintf(result, max_len, "/saves");
 #else
-    char* homedir = getenv("HOME");
-    if (homedir == NULL) return 1;
-    n = snprintf(result, max_len, "%s%s.pnb%shall_of_fame.xml", homedir, SEPARATOR, SEPARATOR);
+    const char* homedir = getenv("HOME");
+    if (homedir == NULL || homedir[0] == '\0') return 1;
+    n = snprintf(result, max_len, "%s%s.pnb", homedir, SEPARATOR);
 #endif
-    if (n < 0 || (size_t)n >= max_len) {
-        return 1;
-    }
-    return 0;
+    return (n < 0 || (size_t)n >= max_len) ? 1 : 0;
 }
 
-int platform_get_teams_dir(char* result, size_t max_len)
+static int join_root_subpath(char* result, size_t max_len, const char* subpath)
 {
-    if (result == NULL || max_len == 0) {
-        return 1;
-    }
-
-    int n;
-#ifdef _WIN32
-    char* homedir = getenv("USERPROFILE");
-    if (homedir == NULL) return 1;
-    n = snprintf(
-        result, max_len, "%s%sAppData%sLocal%sPNB%steams", homedir, SEPARATOR, SEPARATOR, SEPARATOR, SEPARATOR
-    );
-#elif defined(__EMSCRIPTEN__)
-    n = snprintf(result, max_len, "/saves/teams");
-#else
-    char* homedir = getenv("HOME");
-    if (homedir == NULL) return 1;
-    n = snprintf(result, max_len, "%s%s.pnb%steams", homedir, SEPARATOR, SEPARATOR);
-#endif
-    if (n < 0 || (size_t)n >= max_len) {
-        return 1;
-    }
-    return 0;
+    if (result == NULL || max_len == 0 || subpath == NULL) return 1;
+    char root[PATH_MAX_LENGTH];
+    if (platform_get_root_dir(root, sizeof(root)) != 0) return 1;
+    int n = snprintf(result, max_len, "%s%s%s", root, SEPARATOR, subpath);
+    return (n < 0 || (size_t)n >= max_len) ? 1 : 0;
 }
 
-int platform_ensure_teams_dir(void)
+static int make_single_dir(const char* path)
 {
-    if (platform_ensure_save_dir() != 0) {
-        return 1;
-    }
-    char teams_dir[PATH_MAX_LENGTH];
-    if (platform_get_teams_dir(teams_dir, sizeof(teams_dir)) != 0) {
-        return 1;
-    }
 #ifdef _WIN32
-    if (!CreateDirectory(teams_dir, NULL)) {
+    if (!CreateDirectoryA(path, NULL)) {
         DWORD err = GetLastError();
-        if (err != ERROR_ALREADY_EXISTS) {
-            fprintf(stderr, "Failed to create teams directory %s: %lu\n", teams_dir, err);
-            return 1;
-        }
+        if (err != ERROR_ALREADY_EXISTS) return 1;
     }
-#else
-    if (mkdir(teams_dir, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
-        if (errno != EEXIST) {
-            fprintf(stderr, "Failed to create teams directory %s: %s\n", teams_dir, strerror(errno));
-            return 1;
-        }
-    }
-#endif
     return 0;
+#else
+    if (mkdir(path, S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == -1) {
+        if (errno != EEXIST) return 1;
+    }
+    return 0;
+#endif
+}
+
+int platform_ensure_dir(const char* dir_path)
+{
+    if (dir_path == NULL || dir_path[0] == '\0') return 1;
+    char buf[PATH_MAX_LENGTH];
+    int n = snprintf(buf, sizeof(buf), "%s", dir_path);
+    if (n <= 0 || (size_t)n >= sizeof(buf)) return 1;
+
+    size_t start = 0;
+#ifdef _WIN32
+    if (buf[0] != '\0' && buf[1] == ':') start = 2;
+#endif
+    if (buf[start] == '/' || buf[start] == '\\') start++;
+
+    for (size_t i = start; buf[i] != '\0'; i++) {
+        if (buf[i] == '/' || buf[i] == '\\') {
+            char saved = buf[i];
+            buf[i] = '\0';
+            if (buf[0] != '\0' && make_single_dir(buf) != 0) return 1;
+            buf[i] = saved;
+        }
+    }
+    return make_single_dir(buf);
+}
+
+int platform_get_profile_clubs_dir(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "profile" SEPARATOR "clubs");
+}
+
+int platform_get_profile_seasons_dir(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "profile" SEPARATOR "seasons");
+}
+
+int platform_get_profile_champions_dir(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "profile" SEPARATOR "champions");
+}
+
+int platform_get_device_dir(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "device");
 }
 
 int platform_get_controls_path(char* result, size_t max_len)
 {
-    if (result == NULL || max_len == 0) {
-        return 1;
-    }
+    return join_root_subpath(result, max_len, "device" SEPARATOR "controls.cfg");
+}
 
-    int n;
-#ifdef _WIN32
-    char* homedir = getenv("USERPROFILE");
-    if (homedir == NULL) return 1;
-    n = snprintf(
-        result, max_len, "%s%sAppData%sLocal%sPNB%scontrols.cfg", homedir, SEPARATOR, SEPARATOR, SEPARATOR, SEPARATOR
-    );
-#elif defined(__EMSCRIPTEN__)
-    n = snprintf(result, max_len, "/saves/controls.cfg");
-#else
-    char* homedir = getenv("HOME");
-    if (homedir == NULL) return 1;
-    n = snprintf(result, max_len, "%s%s.pnb%scontrols.cfg", homedir, SEPARATOR, SEPARATOR);
-#endif
-    if (n < 0 || (size_t)n >= max_len) {
-        return 1;
-    }
-    return 0;
+int platform_get_settings_path(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "device" SEPARATOR "settings.cfg");
+}
+
+int platform_get_diagnostics_dir(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "device" SEPARATOR "diagnostics");
+}
+
+int platform_get_diagnostics_log_path(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "device" SEPARATOR "diagnostics" SEPARATOR "log.txt");
+}
+
+int platform_get_invariant_dump_path(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "device" SEPARATOR "diagnostics" SEPARATOR "invariant.json");
+}
+
+int platform_get_export_dir(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "export");
 }
 
 static int ends_with_xml_ci(const char* name)
@@ -339,7 +191,7 @@ static void sort_name_list(char names[][256], int count)
     }
 }
 
-int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files)
+static int list_xml_files_impl(const char* dir_path, char out_names[][256], int max_files, int skip_teams_xml)
 {
     if (dir_path == NULL || dir_path[0] == '\0' || out_names == NULL || max_files <= 0) {
         return 0;
@@ -356,7 +208,8 @@ int platform_list_xml_files(const char* dir_path, char out_names[][256], int max
     if (h == INVALID_HANDLE_VALUE) return 0;
     do {
         if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0) continue;
-        if (fd.cFileName[0] == '.' || is_teams_xml_name(fd.cFileName) || !ends_with_xml_ci(fd.cFileName)) continue;
+        if (fd.cFileName[0] == '.' || !ends_with_xml_ci(fd.cFileName)) continue;
+        if (skip_teams_xml && is_teams_xml_name(fd.cFileName)) continue;
         if (strlen(fd.cFileName) >= 256u) continue;
         strcpy(out_names[count++], fd.cFileName);
     } while (count < max_files && FindNextFileA(h, &fd));
@@ -366,7 +219,8 @@ int platform_list_xml_files(const char* dir_path, char out_names[][256], int max
     if (dir == NULL) return 0;
     for (struct dirent* ent = readdir(dir); ent != NULL && count < max_files; ent = readdir(dir)) {
         const char* name = ent->d_name;
-        if (name[0] == '.' || is_teams_xml_name(name) || !ends_with_xml_ci(name)) continue;
+        if (name[0] == '.' || !ends_with_xml_ci(name)) continue;
+        if (skip_teams_xml && is_teams_xml_name(name)) continue;
         if (strlen(name) >= 256u) continue;
         strcpy(out_names[count++], name);
     }
@@ -374,6 +228,24 @@ int platform_list_xml_files(const char* dir_path, char out_names[][256], int max
 #endif
     sort_name_list(out_names, count);
     return count;
+}
+
+int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files)
+{
+    return list_xml_files_impl(dir_path, out_names, max_files, 1);
+}
+
+int platform_list_dir_xml_files(const char* dir_path, char out_names[][256], int max_files)
+{
+    return list_xml_files_impl(dir_path, out_names, max_files, 0);
+}
+
+long long platform_file_mtime(const char* path)
+{
+    if (path == NULL || path[0] == '\0') return 0;
+    struct stat st;
+    if (stat(path, &st) != 0) return 0;
+    return (long long)st.st_mtime;
 }
 
 int platform_get_staging_path(char* result, size_t max_len, const char* path)
@@ -422,6 +294,104 @@ FileWriteStatus platform_commit_file(const char* path, const char* source)
 #endif
     remove(source);
     return WRITE_FAILED;
+#endif
+}
+
+int platform_export_file(const char* filename, const char* content, size_t len, char* out_path, size_t out_path_size)
+{
+    if (filename == NULL || filename[0] == '\0' || content == NULL) return -1;
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    int ok = EM_ASM_INT({
+        try {
+            var name = UTF8ToString($0);
+            var bytes = HEAPU8.slice($1, $1 + $2);
+            var blob = new Blob([bytes], {type: "application/octet-stream"});
+            var url = URL.createObjectURL(blob);
+            var a = document.createElement("a");
+            a.href = url;
+            a.download = name;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+            return 0;
+        } catch (e) {
+            console.error("PNB: export failed", e);
+            return -1;
+        }
+    }, filename, content, (int)len);
+/* clang-format on */
+if (ok != 0) return -1;
+if (out_path && out_path_size > 0) snprintf(out_path, out_path_size, "%s", filename);
+return 0;
+#else
+    char dir[PATH_MAX_LENGTH];
+    char path[PATH_MAX_LENGTH];
+    char staged[PATH_MAX_LENGTH];
+    if (platform_get_export_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0) return -1;
+    int n = snprintf(path, sizeof(path), "%s%s%s", dir, SEPARATOR, filename);
+    if (n <= 0 || (size_t)n >= sizeof(path)) return -1;
+    if (platform_get_staging_path(staged, sizeof(staged), path) != 0) return -1;
+
+    FILE* fp = fopen(staged, "wb");
+    if (!fp) return -1;
+    int bad = (len > 0u && fwrite(content, 1, len, fp) != len);
+    if (fclose(fp) != 0 || bad) {
+        remove(staged);
+        return -1;
+    }
+    if (platform_commit_file(path, staged) == WRITE_FAILED) return -1;
+    if (out_path && out_path_size > 0) snprintf(out_path, out_path_size, "%s", path);
+    return 0;
+#endif
+}
+
+int platform_request_import_club(void)
+{
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    EM_ASM({
+        var input = document.createElement("input");
+        input.type = "file";
+        input.accept = ".xml,application/xml,text/xml";
+        input.onchange = function() {
+            var file = input.files && input.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function() {
+                if (typeof reader.result === "string") {
+                    Module._pnb_pending_import = reader.result;
+                }
+            };
+            reader.readAsText(file, "UTF-8");
+        };
+        input.click();
+    });
+    /* clang-format on */
+    return 0;
+#else
+    return 1;
+#endif
+}
+
+int platform_take_imported_club(char* out_buf, size_t max_len)
+{
+    if (out_buf == NULL || max_len == 0) return 0;
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    return EM_ASM_INT({
+        if (!Module._pnb_pending_import) return 0;
+        var text = Module._pnb_pending_import;
+        Module._pnb_pending_import = null;
+        stringToUTF8(text, $0, $1);
+        return 1;
+    }, out_buf, (int)max_len);
+    /* clang-format on */
+#else
+    (void)out_buf;
+    (void)max_len;
+    return 0;
 #endif
 }
 

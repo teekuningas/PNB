@@ -791,6 +791,7 @@ int main(int argc, char* argv[])
                 }, 4000);
                 FS.syncfs(true, function(err) {
                     clearTimeout(fallbackTimer);
+                    if (started) return;
                     if (err) {
                         console.warn("PNB: IndexedDB save sync unavailable, using session memory:", err);
                     } else {

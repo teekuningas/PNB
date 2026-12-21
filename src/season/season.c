@@ -7,12 +7,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "fill_player_data.h"
+#include "platform.h"
 #include "rng.h"
 #include "tiny_xml.h"
 #include "version.h"
 
-enum { SEASON_SAVE_SCHEMA = 4, SEASON_LEGACY_SCHEMA = 3 };
+enum { SEASON_SAVE_SCHEMA = 5, SEASON_SCHEMA_V4 = 4, SEASON_LEGACY_SCHEMA = 3 };
 
 static float season_team_win_probability(const TeamData* team_a, const TeamData* team_b);
 
@@ -182,11 +184,53 @@ static void draw_clubs(int* indices, int count, unsigned int* rng_seed)
     rng_shuffle(rng_seed, indices, count);
 }
 
-static void set_season_id(Season* season, unsigned int id)
+static int is_valid_season_id(const char* id)
 {
-    season->id = id;
+    if (!id || id[0] == '\0') return 0;
+    size_t len = 0;
+    for (const char* p = id; *p != '\0'; p++, len++) {
+        if (len + 1u >= SEASON_ID_MAX) return 0;
+        const char c = *p;
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
+        if (!ok) return 0;
+    }
+    return len > 0u;
+}
+
+static unsigned int hash_season_id(const char* id)
+{
+    unsigned int h = 2166136261u;
+    for (const unsigned char* p = (const unsigned char*)id; p && *p; p++) {
+        h ^= *p;
+        h *= 16777619u;
+    }
+    return h ? h : 1u;
+}
+
+static void generate_season_id(char out[SEASON_ID_MAX], unsigned int fallback_seed)
+{
+    unsigned char entropy[16];
+    if (platform_random_bytes(entropy, sizeof(entropy)) != 0) {
+        unsigned int s = fallback_seed ? fallback_seed : 1u;
+        for (size_t i = 0; i < sizeof(entropy); i++) {
+            entropy[i] = (unsigned char)seeded_rand(&s, 256);
+        }
+    }
+    static const char digits[] = "0123456789abcdef";
+    out[0] = 's';
+    for (size_t i = 0; i < sizeof(entropy); i++) {
+        out[1u + 2u * i] = digits[entropy[i] >> 4];
+        out[2u + 2u * i] = digits[entropy[i] & 15u];
+    }
+    out[1u + 2u * sizeof(entropy)] = '\0';
+}
+
+static void set_season_identity(Season* season, const char* id, unsigned int draw_seed)
+{
+    snprintf(season->id, sizeof(season->id), "%s", id ? id : "");
+    season->draw_seed = draw_seed ? draw_seed : hash_season_id(season->id);
     // A separate draw: neither hosting the opener nor the catalog position should win a tie.
-    unsigned int seed = rng_derive(id);
+    unsigned int seed = rng_derive(season->draw_seed);
     draw_clubs(season->draw_rank, season->num_clubs, &seed);
 }
 
@@ -385,10 +429,76 @@ Season* season_create(
         seed_opening_playoff_round(season, seeds);
     }
 
-    // Who this season is: read off the stream's state without drawing from it, so creating a season stays the same.
-    set_season_id(season, (local_seed ^ 0x9E3779B9u) | 1u);
+    // Draw seed derives from the stream's state without consuming it; the file identity is 128-bit random.
+    const unsigned int draw_seed = (local_seed ^ 0x9E3779B9u) | 1u;
+    char new_id[SEASON_ID_MAX];
+    generate_season_id(new_id, draw_seed);
+    set_season_identity(season, new_id, draw_seed);
+    season->updated_at = (long long)time(NULL);
     if (rng_seed) *rng_seed = local_seed;
     return season;
+}
+
+Season* season_clone_copy(const Season* src)
+{
+    if (!src || !src->clubs || src->num_clubs < 2) return NULL;
+    Season* copy = (Season*)calloc(1, sizeof(Season));
+    if (!copy) return NULL;
+
+    *copy = *src;
+    copy->clubs = (TeamData*)calloc((size_t)src->num_clubs, sizeof(TeamData));
+    copy->regular_matches = NULL;
+    if (!copy->clubs) {
+        season_destroy(copy);
+        return NULL;
+    }
+    for (int i = 0; i < src->num_clubs; i++) {
+        if (team_data_clone(&src->clubs[i], &copy->clubs[i]) != 0) {
+            season_destroy(copy);
+            return NULL;
+        }
+    }
+    const int total_reg = src->num_regular_rounds * src->games_per_round;
+    if (total_reg > 0 && src->regular_matches != NULL) {
+        copy->regular_matches = (SeasonMatch*)calloc((size_t)total_reg, sizeof(SeasonMatch));
+        if (!copy->regular_matches) {
+            season_destroy(copy);
+            return NULL;
+        }
+        memcpy(copy->regular_matches, src->regular_matches, sizeof(SeasonMatch) * (size_t)total_reg);
+    }
+
+    char new_id[SEASON_ID_MAX];
+    generate_season_id(new_id, src->draw_seed ^ 0x5A5A5A5Au);
+    set_season_identity(copy, new_id, src->draw_seed);
+    copy->updated_at = (long long)time(NULL);
+    return copy;
+}
+
+int season_record_path(char* out, size_t max_len, const char* season_id)
+{
+    if (!out || max_len == 0 || !is_valid_season_id(season_id)) return 1;
+    char dir[PATH_MAX];
+    if (platform_get_profile_seasons_dir(dir, sizeof(dir)) != 0) return 1;
+    int n = snprintf(out, max_len, "%s/%s.xml", dir, season_id);
+    return (n <= 0 || (size_t)n >= max_len) ? 1 : 0;
+}
+
+FileWriteStatus season_autosave(Season* season)
+{
+    if (!season || !is_valid_season_id(season->id)) return WRITE_FAILED;
+    long long now = (long long)time(NULL);
+    season->updated_at = (now > season->updated_at) ? now : (season->updated_at + 1);
+
+    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
+    if (platform_get_profile_seasons_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0) return WRITE_FAILED;
+    if (season_record_path(path, sizeof(path), season->id) != 0) return WRITE_FAILED;
+    if (platform_get_staging_path(staged, sizeof(staged), path) != 0) return WRITE_FAILED;
+    if (season_save(season, staged) != 0) {
+        remove(staged);
+        return WRITE_FAILED;
+    }
+    return platform_commit_file(path, staged);
 }
 
 void season_destroy(Season* season)
@@ -1315,14 +1425,16 @@ int season_save(const Season* season, const char* filename)
     if (!fp) return -1;
 
     fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    fprintf(fp, "<season version=\"%d\" game_version=\"%s\" id=\"", SEASON_SAVE_SCHEMA, PNB_VERSION);
+    xml_write_escaped(fp, season->id);
     fprintf(
         fp,
-        "<season version=\"%d\" game_version=\"%s\" id=\"%u\" regular_format=\"%d\" "
+        "\" draw_seed=\"%u\" updated_at=\"%lld\" regular_format=\"%d\" "
         "playoff_teams=\"%d\" "
         "wins_to_advance=\"%d\" innings=\"%d\" num_clubs=\"%d\" user_club=\"%d\" phase=\"%d\" current_round=\"%d\" "
         "num_regular_rounds=\"%d\" games_per_round=\"%d\" playoff_step=\"%d\" gold=\"%d\" silver=\"%d\" "
         "bronze=\"%d\">\n",
-        SEASON_SAVE_SCHEMA, PNB_VERSION, season->id, season->config.regular_format, season->config.playoff_teams,
+        season->draw_seed, season->updated_at, season->config.regular_format, season->config.playoff_teams,
         season->config.wins_to_advance, season->config.innings_per_period, season->num_clubs, season->user_club,
         (int)season->phase, season->current_round, season->num_regular_rounds, season->games_per_round,
         season->playoff_round_step, season->gold_club, season->silver_club, season->bronze_club
@@ -1393,7 +1505,7 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
         return NULL;
     }
     const int version = xml_attr_int(root, "version", 0);
-    if (version != SEASON_SAVE_SCHEMA && version != SEASON_LEGACY_SCHEMA) {
+    if (version != SEASON_SAVE_SCHEMA && version != SEASON_SCHEMA_V4 && version != SEASON_LEGACY_SCHEMA) {
         if (status != NULL && version > 0) *status = SEASON_LOAD_UNSUPPORTED;
         xml_free(root);
         return NULL;
@@ -1454,16 +1566,47 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
     season->games_per_round = games_per_round;
     season->playoff_round_step = playoff_step;
     const char* id_text = xml_attr(root, "id");
-    char* id_end = NULL;
-    errno = 0;
-    const unsigned long id = id_text != NULL ? strtoul(id_text, &id_end, 10) : 0;
-    if (!id || id > UINT_MAX || errno == ERANGE || id_end == NULL || *id_end != '\0' || id_text[0] < '0' ||
-        id_text[0] > '9') {
-        season_destroy(season);
-        xml_free(root);
-        return NULL;
+    if (version == SEASON_SAVE_SCHEMA) {
+        if (!is_valid_season_id(id_text)) {
+            season_destroy(season);
+            xml_free(root);
+            return NULL;
+        }
+        const char* seed_text = xml_attr(root, "draw_seed");
+        unsigned int draw_seed = 0u;
+        if (seed_text != NULL && seed_text[0] != '\0') {
+            char* seed_end = NULL;
+            errno = 0;
+            unsigned long sv = strtoul(seed_text, &seed_end, 10);
+            if (sv == 0 || sv > UINT_MAX || errno == ERANGE || seed_end == NULL || *seed_end != '\0' ||
+                seed_text[0] < '0' || seed_text[0] > '9') {
+                season_destroy(season);
+                xml_free(root);
+                return NULL;
+            }
+            draw_seed = (unsigned int)sv;
+        }
+        set_season_identity(season, id_text, draw_seed);
+        const char* upd_text = xml_attr(root, "updated_at");
+        if (upd_text != NULL && upd_text[0] != '\0') {
+            season->updated_at = strtoll(upd_text, NULL, 10);
+        }
+        if (season->updated_at <= 0) season->updated_at = platform_file_mtime(filename);
+    } else {
+        char* id_end = NULL;
+        errno = 0;
+        const unsigned long id = id_text != NULL ? strtoul(id_text, &id_end, 10) : 0;
+        if (!id || id > UINT_MAX || errno == ERANGE || id_end == NULL || *id_end != '\0' || id_text[0] < '0' ||
+            id_text[0] > '9') {
+            season_destroy(season);
+            xml_free(root);
+            return NULL;
+        }
+        char legacy_id[SEASON_ID_MAX];
+        snprintf(legacy_id, sizeof(legacy_id), "%u", (unsigned int)id);
+        set_season_identity(season, legacy_id, (unsigned int)id);
+        season->updated_at = platform_file_mtime(filename);
     }
-    set_season_id(season, (unsigned int)id);
     season->gold_club = xml_attr_int(root, "gold", -1);
     season->silver_club = xml_attr_int(root, "silver", -1);
     season->bronze_club = xml_attr_int(root, "bronze", -1);

@@ -15,45 +15,41 @@
 // Read up to 256 bytes of system randomness, independent of the game's seeded streams.
 int platform_random_bytes(unsigned char* bytes, size_t count);
 
-// Ensures the application's save directory exists.
-// ~/.pnb/saves/ on Linux
-// %USERPROFILE%/AppData/Local/PNB/saves/ on Windows
-// /saves on WebAssembly (Emscripten IDBFS / MEMFS)
+// Base directory holding profile/, device/, and export/:
+//   ~/.pnb on Linux, %USERPROFILE%\AppData\Local\PNB on Windows, /saves on WebAssembly.
 // Returns 0 on success, 1 on failure.
-int platform_ensure_save_dir(void);
+int platform_get_root_dir(char* result, size_t max_len);
 
-// Constructs the full, platform-specific path for a given save slot.
-// result: A buffer to write the path into.
-// slot: The save slot number (0-4).
-// Returns 0 on success, 1 on failure (e.g., path too long).
-int platform_get_save_path(char* result, size_t max_len, int slot);
+// Recursively ensures `dir_path` exists (equivalent to mkdir -p). Returns 0 on success, 1 on failure.
+int platform_ensure_dir(const char* dir_path);
 
-// Constructs the default user-writable debug log path (~/.pnb/debug.log on Linux,
-// %USERPROFILE%\AppData\Local\PNB\debug.log on Windows). Returns 0 on success, 1 when
-// unavailable (including WebAssembly, which logs to console instead of writing files).
-int platform_get_debug_log_path(char* result, size_t max_len);
-
-// Constructs the path of the Hall of Fame, every finished season's champions: ~/.pnb/hall_of_fame.xml on Linux,
-// %USERPROFILE%/AppData/Local/PNB/hall_of_fame.xml on Windows, /saves/hall_of_fame.xml on WebAssembly.
-// Returns 0 on success, 1 on failure.
-int platform_get_hall_of_fame_path(char* result, size_t max_len);
-
-// Constructs the full, platform-specific path for user custom team XML files.
-// ~/.pnb/teams on Linux, %USERPROFILE%/AppData/Local/PNB/teams on Windows, /saves/teams on WebAssembly.
-// Returns 0 on success, 1 on failure.
-int platform_get_teams_dir(char* result, size_t max_len);
-
-// Ensures the user custom teams directory exists. Returns 0 on success, 1 on failure.
-int platform_ensure_teams_dir(void);
-
-// Constructs the full, platform-specific path for user custom keyboard bindings.
-// ~/.pnb/controls.cfg on Linux, %USERPROFILE%/AppData/Local/PNB/controls.cfg on Windows, /saves/controls.cfg on WASM.
-// Returns 0 on success, 1 on failure.
+// Unified relative paths across every build:
+//   <root>/profile/clubs        one file per club (<club-id>.xml) or removal tombstone
+//   <root>/profile/seasons      one file per Season (<season-id>.xml)
+//   <root>/profile/champions    one file per title (<season-id>.xml)
+//   <root>/device/controls.cfg  keyboard bindings for this device
+//   <root>/device/settings.cfg  language and device preferences
+//   <root>/device/diagnostics   log.txt and invariant.json
+//   <root>/export               exported club and diagnostics files (native)
+int platform_get_profile_clubs_dir(char* result, size_t max_len);
+int platform_get_profile_seasons_dir(char* result, size_t max_len);
+int platform_get_profile_champions_dir(char* result, size_t max_len);
+int platform_get_device_dir(char* result, size_t max_len);
 int platform_get_controls_path(char* result, size_t max_len);
+int platform_get_settings_path(char* result, size_t max_len);
+int platform_get_diagnostics_dir(char* result, size_t max_len);
+int platform_get_diagnostics_log_path(char* result, size_t max_len);
+int platform_get_invariant_dump_path(char* result, size_t max_len);
+int platform_get_export_dir(char* result, size_t max_len);
 
 // Lists sorted ".xml" filenames inside `dir_path` (excluding dotfiles and "teams.xml").
-// Returns the number of filenames written to `out_names` (0 if directory does not exist or is empty).
 int platform_list_xml_files(const char* dir_path, char out_names[][256], int max_files);
+
+// Lists all sorted non-dot ".xml" filenames inside `dir_path`.
+int platform_list_dir_xml_files(const char* dir_path, char out_names[][256], int max_files);
+
+// Returns the file's last-modification time as Unix epoch seconds, or 0 if unavailable.
+long long platform_file_mtime(const char* path);
 
 typedef enum { WRITE_COMPLETE, WRITE_PENDING, WRITE_FAILED } FileWriteStatus;
 
@@ -64,6 +60,17 @@ int platform_get_staging_path(char* result, size_t max_len, const char* path);
 // Pass path itself for an in-place edit, or NULL to delete path on commit.
 FileWriteStatus platform_commit_file(const char* path, const char* source);
 FileWriteStatus platform_file_status(const char* path);
+
+// Export a text/XML file for the player: writes <root>/export/<filename> atomically on native
+// (copying the full path to `out_path`) or triggers a browser download on WebAssembly (copying
+// `filename` to `out_path`). Returns 0 on success, -1 on failure.
+int platform_export_file(const char* filename, const char* content, size_t len, char* out_path, size_t out_path_size);
+
+// WebAssembly: opens a file picker for a club XML file (no-op on native, where Clubs Import reads
+// files placed in <root>/export/). Returns 0 if a picker was opened, 1 if native scan should run.
+int platform_request_import_club(void);
+// Consumes the most recently picked browser club XML text into `out_buf`. Returns 1 if data arrived, 0 otherwise.
+int platform_take_imported_club(char* out_buf, size_t max_len);
 
 // Suspends the current thread for approximately `milliseconds` ms.
 // No-op on WebAssembly (browser main thread must never block).

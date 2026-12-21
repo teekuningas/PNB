@@ -58,6 +58,7 @@ int test_season_semifinal_reseeding_and_medals(void);
 int test_season_playoffs_only_and_best_of_three(void);
 int test_season_user_plays_every_game_of_their_series(void);
 int test_hall_of_fame_records_each_season_once_and_round_trips(void);
+int test_season_v5_random_id_and_clone_copy(void);
 int test_season_matches_score_at_the_games_measured_rates(void);
 int test_season_full_12_club_simulation_and_leaderboards(void);
 int test_season_match_result_all_outcomes(void);
@@ -204,6 +205,7 @@ int test_tiny_xml_parses_elements_attrs_entities_and_comments(void);
 int test_tiny_xml_rejects_malformed_and_corrupt_inputs(void);
 int test_season_save_load_and_catalog_xml_roundtrip(void);
 int test_dynamic_team_catalog_user_overrides_and_fallbacks(void);
+int test_profile_clubs_overrides_tombstones_and_export_roundtrip(void);
 
 // Input edge detection, raw input, input profile, platform paths, kit atlas, and OBJ loader
 int test_input_rapid_release_repress_clears_released(void);
@@ -215,6 +217,7 @@ int test_gamepad_slots_survive_disconnect_and_reconnect(void);
 int test_input_router_mixed_devices_kb_slot_and_edges(void);
 int test_kit_atlas_parsing_clash_and_uv_islands(void);
 int test_platform_save_path_bounds(void);
+int test_settings_and_profile_migration_idempotent(void);
 int test_load_obj_formats_and_error_paths(void);
 
 // Normalized 2D pointer, scissor projection, and pure UI layout/scroll/tab widgets (core/pointer.c, ui/ui_layout.c)

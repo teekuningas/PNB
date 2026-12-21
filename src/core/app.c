@@ -22,11 +22,13 @@
 #include "menu_helpers.h"
 #include "platform.h"
 #include "pointer.h"
+#include "profile_migrate.h"
 #include "rng.h"
 #include "rules_pure/player_utils.h"
 #include "season.h"
 #include "season_ceremony_menu.h"
 #include "season_menu.h"
+#include "settings.h"
 #include "sound.h"
 #include "state_validator.h"
 #include "ui_draw.h"
@@ -87,23 +89,33 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
     app->rng_seed = config->seed;
     soundscape_init(&app->soundscape, rng_split(&app->rng_seed));
 
+    // One-time idempotent migration from legacy storage layouts before reading device/ or profile/.
+    profile_migrate_if_needed("data/teams.xml");
+
     if (!config->debug_state_enabled) {
         state_validator_init(NULL);
     } else if (config->debug_state_path != NULL) {
         state_validator_init(config->debug_state_path);
     } else {
-        char default_debug_path[PATH_MAX];
-        if (platform_ensure_save_dir() == 0 &&
-            platform_get_debug_log_path(default_debug_path, sizeof(default_debug_path)) == 0) {
+        char diag_dir[PATH_MAX], default_debug_path[PATH_MAX];
+        if (platform_get_diagnostics_dir(diag_dir, sizeof(diag_dir)) == 0 && platform_ensure_dir(diag_dir) == 0 &&
+            platform_get_invariant_dump_path(default_debug_path, sizeof(default_debug_path)) == 0) {
             state_validator_init(default_debug_path);
         } else {
-            // Unwritable user dir or WebAssembly: keep invariant checks active with console diagnostics only.
+            // Unwritable user dir: keep invariant checks active with console diagnostics only.
             state_validator_init(NULL);
             state_validator_set_active(1);
         }
     }
     printf("PNB %s\n", PNB_VERSION);
-    app->language = config->has_language ? config->language : LANG_FI;
+    DeviceSettings device_settings = {0};
+    char settings_path[PATH_MAX];
+    if (platform_get_settings_path(settings_path, sizeof(settings_path)) == 0) {
+        settings_load_file(settings_path, &device_settings);
+    }
+    app->language = config->has_language           ? config->language
+                    : device_settings.has_language ? device_settings.language
+                                                   : LANG_FI;
     input_profile_set_defaults(&app->input_profile);
     char user_controls_path[PATH_MAX];
     const char* controls_override =
@@ -133,10 +145,10 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
         return -1;
     }
 
-    char user_teams_dir[PATH_MAX];
-    const char* teams_dir =
-        (platform_get_teams_dir(user_teams_dir, sizeof(user_teams_dir)) == 0) ? user_teams_dir : NULL;
-    if (fill_player_data_with_user_dir(&app->state_info.catalog, "data/teams.xml", teams_dir) != 0) {
+    char profile_clubs_dir[PATH_MAX];
+    const char* clubs_dir =
+        (platform_get_profile_clubs_dir(profile_clubs_dir, sizeof(profile_clubs_dir)) == 0) ? profile_clubs_dir : NULL;
+    if (fill_player_data_from_profile(&app->state_info.catalog, "data/teams.xml", clubs_dir) != 0) {
         printf("Could not init team data. Exiting.\n");
         return -1;
     }
@@ -338,8 +350,6 @@ static const char* app_screen_title(const AppContext* app)
             return "PNB: season-ceremony";
         case SEASON_SCREEN_LOAD:
             return "PNB: season-load";
-        case SEASON_SCREEN_SAVE:
-            return "PNB: season-save";
         case SEASON_SCREEN_CHAMPIONS:
             return "PNB: season-champions";
         }

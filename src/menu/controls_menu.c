@@ -97,11 +97,18 @@ static StringId slot_label_id(KeyBindSlot slot)
 
 static void persist_active_bindings(ControlsMenuState* state, const KeyBindings* bindings)
 {
-    char path[PATH_MAX];
+    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
     state->saved_flash = 90;
     state->write_status = WRITE_FAILED;
-    if (platform_ensure_save_dir() || platform_get_controls_path(path, sizeof(path))) return;
-    if (key_config_save_file(path, bindings) == 0) state->write_status = platform_commit_file(path, path);
+    if (platform_get_device_dir(dir, sizeof(dir)) || platform_ensure_dir(dir) ||
+        platform_get_controls_path(path, sizeof(path)) || platform_get_staging_path(staged, sizeof(staged), path)) {
+        return;
+    }
+    if (key_config_save_file(staged, bindings) != 0) {
+        remove(staged);
+        return;
+    }
+    state->write_status = platform_commit_file(path, staged);
 }
 
 static void controls_focus_items(const ControlsMenuState* state, UiFocusItem items[CONTROLS_FOCUS_COUNT])

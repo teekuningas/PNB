@@ -411,6 +411,11 @@ static int parse_line(const char* line, ConfigSection* section, KeyBindings* bin
 
     char key_norm[64];
     normalize_token(lhs_raw, key_norm, sizeof(key_norm));
+    if (*section == SECTION_NONE && strcmp(key_norm, "VERSION") == 0) {
+        char val_norm[16];
+        normalize_token(rhs_raw, val_norm, sizeof(val_norm));
+        return strcmp(val_norm, "1") == 0 ? 0 : 1;
+    }
     PhysicalKey parsed = key_config_parse_key_name(rhs_raw);
     if (parsed == PHYS_KEY_NONE) return 1;
 
@@ -603,7 +608,8 @@ int key_config_save_file(const char* path, const KeyBindings* bindings)
     FILE* fp = fopen(path, "w");
     if (!fp) return -1;
 
-    fprintf(fp, "# PNB keyboard bindings (saved by Controls menu)\n\n");
+    fprintf(fp, "# PNB keyboard bindings (saved by Controls menu)\n");
+    fprintf(fp, "version = 1\n\n");
     for (int p = 0; p < HUMAN_PAD_COUNT; p++) {
         const PadBindings* b = &bindings->pads[p];
         fprintf(fp, "[player%d]\n", p + 1);

@@ -11,7 +11,9 @@
 #include "platform.h"
 #include "team_data.h"
 #include "tiny_xml.h"
+#include "version.h"
 
+#define CLUB_SAVE_SCHEMA 1
 #define PLAYER_STAT_MIN 1
 #define PLAYER_STAT_MAX 5
 
@@ -265,6 +267,23 @@ static void catalog_upsert(TeamData* catalog, int* count, TeamData* incoming)
 
 static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* count)
 {
+    if (strcmp(root->tag, "club_removed") == 0) {
+        int ver = xml_attr_int(root, "version", CLUB_SAVE_SCHEMA);
+        if (ver != CLUB_SAVE_SCHEMA) return;
+        const char* id = xml_attr(root, "id");
+        if (id != NULL && id[0] != '\0') catalog_remove_id(catalog, count, id);
+        return;
+    }
+    if (strcmp(root->tag, "club") == 0) {
+        int ver = xml_attr_int(root, "version", 0);
+        if (ver != CLUB_SAVE_SCHEMA) return;
+        const XmlNode* team_node = xml_find_child(root, "team");
+        TeamData parsed;
+        if (team_node != NULL && team_data_parse_xml_node(team_node, 1, &parsed) == 0) {
+            catalog_upsert(catalog, count, &parsed);
+        }
+        return;
+    }
     if (strcmp(root->tag, "team") == 0) {
         TeamData parsed;
         if (team_data_parse_xml_node(root, 1, &parsed) == 0) {
@@ -359,6 +378,55 @@ static int load_catalog_imports(TeamCatalog* cat, const char* base_filename, con
     // Fail-safe: if user removals emptied the entire catalog, fall back to shipped defaults.
     if (count < 1) {
         free(catalog);
+        return fill_player_data(cat, base_filename);
+    }
+
+    TeamData* final_teams = (TeamData*)calloc((size_t)count, sizeof(TeamData));
+    if (final_teams == NULL) {
+        free_team_array(catalog, count);
+        return fill_player_data(cat, base_filename);
+    }
+    memcpy(final_teams, catalog, sizeof(TeamData) * (size_t)count);
+    free(catalog);
+    cat->teams = final_teams;
+    cat->count = count;
+    return 0;
+}
+
+int fill_player_data_from_profile(TeamCatalog* cat, const char* base_filename, const char* profile_clubs_dir)
+{
+    if (!cat || !base_filename) return -1;
+    if (fill_player_data(cat, base_filename) != 0) return -1;
+    if (profile_clubs_dir == NULL || profile_clubs_dir[0] == '\0') return 0;
+
+    TeamData* catalog = (TeamData*)calloc(MAX_LOADED_TEAMS, sizeof(TeamData));
+    if (catalog == NULL) return 0;
+
+    int count = cat->count;
+    if (count > MAX_LOADED_TEAMS) count = MAX_LOADED_TEAMS;
+    memcpy(catalog, cat->teams, sizeof(TeamData) * (size_t)count);
+    free(cat->teams);
+    cat->teams = NULL;
+    cat->count = 0;
+
+    char (*files)[256] = (char (*)[256])calloc(MAX_LOADED_TEAMS * 2, sizeof(*files));
+    if (files != NULL) {
+        int file_count = platform_list_dir_xml_files(profile_clubs_dir, files, MAX_LOADED_TEAMS * 2);
+        for (int i = 0; i < file_count; i++) {
+            char file_path[PATH_MAX];
+            int fn = snprintf(file_path, sizeof(file_path), "%s/%s", profile_clubs_dir, files[i]);
+            if (fn <= 0 || (size_t)fn >= sizeof(file_path)) continue;
+            XmlNode* root = xml_parse_file(file_path);
+            if (root != NULL) {
+                apply_merge_document(root, catalog, &count);
+                xml_free(root);
+            }
+        }
+        free(files);
+    }
+
+    if (count < 2) {
+        free_team_array(catalog, count);
         return fill_player_data(cat, base_filename);
     }
 
@@ -608,6 +676,127 @@ int team_catalog_remove_at(TeamCatalog* cat, int index)
     cat->count--;
     memset(&cat->teams[cat->count], 0, sizeof(TeamData));
     return 0;
+}
+
+int team_data_equal(const TeamData* a, const TeamData* b)
+{
+    if (!a || !b) return 0;
+    if (!a->id || !b->id || strcmp(a->id, b->id) != 0) return 0;
+    if (!a->name || !b->name || strcmp(a->name, b->name) != 0) return 0;
+    if (memcmp(&a->kit, &b->kit, sizeof(TeamKit)) != 0) return 0;
+    if (memcmp(&a->alternate_kit, &b->alternate_kit, sizeof(TeamKit)) != 0) return 0;
+    if (a->num_players != b->num_players) return 0;
+    for (int i = 0; i < a->num_players; i++) {
+        const PlayerData* pa = &a->players[i];
+        const PlayerData* pb = &b->players[i];
+        if (!pa->id || !pb->id || strcmp(pa->id, pb->id) != 0) return 0;
+        if (!pa->name || !pb->name || strcmp(pa->name, pb->name) != 0) return 0;
+        if (pa->speed != pb->speed || pa->power != pb->power) return 0;
+    }
+    return 1;
+}
+
+int club_save_file(const TeamData* club, const char* filename)
+{
+    if (!club || !filename || filename[0] == '\0') return -1;
+    FILE* fp = fopen(filename, "w");
+    if (!fp) return -1;
+    fprintf(
+        fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<club version=\"%d\" game_version=\"%s\">\n", CLUB_SAVE_SCHEMA,
+        PNB_VERSION
+    );
+    if (team_data_write_xml(fp, club, 2) != 0) {
+        fclose(fp);
+        return -1;
+    }
+    fprintf(fp, "</club>\n");
+    int had_err = ferror(fp);
+    return (fclose(fp) != 0 || had_err) ? -1 : 0;
+}
+
+int club_save_tombstone(const char* club_id, const char* filename)
+{
+    if (!club_id || club_id[0] == '\0' || !filename || filename[0] == '\0') return -1;
+    FILE* fp = fopen(filename, "w");
+    if (!fp) return -1;
+    fprintf(fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<club_removed version=\"%d\" id=\"", CLUB_SAVE_SCHEMA);
+    xml_write_escaped(fp, club_id);
+    fprintf(fp, "\" />\n");
+    int had_err = ferror(fp);
+    return (fclose(fp) != 0 || had_err) ? -1 : 0;
+}
+
+static int parse_single_club_root(const XmlNode* root, TeamData* out_team)
+{
+    if (!root || !out_team) return -1;
+    if (strcmp(root->tag, "club") == 0) {
+        if (xml_attr_int(root, "version", 0) != CLUB_SAVE_SCHEMA) return -1;
+        const XmlNode* tn = xml_find_child(root, "team");
+        return tn ? team_data_parse_xml_node(tn, 1, out_team) : -1;
+    }
+    if (strcmp(root->tag, "team") == 0) {
+        return team_data_parse_xml_node(root, 1, out_team);
+    }
+    return -1;
+}
+
+int club_parse_xml_string(const char* xml_text, TeamData* out_team)
+{
+    if (!xml_text || !out_team) return -1;
+    XmlNode* root = xml_parse_string(xml_text);
+    if (!root) return -1;
+    int rc = parse_single_club_root(root, out_team);
+    xml_free(root);
+    return rc;
+}
+
+int club_load_file(const char* filename, TeamData* out_team)
+{
+    if (!filename || !out_team) return -1;
+    XmlNode* root = xml_parse_file(filename);
+    if (!root) return -1;
+    int rc = parse_single_club_root(root, out_team);
+    xml_free(root);
+    return rc;
+}
+
+int team_catalog_upsert(TeamCatalog* cat, TeamData* incoming)
+{
+    if (!cat || !incoming || !incoming->id) return -1;
+    int existing = find_team_by_id(cat->teams, cat->count, incoming->id);
+    if (existing >= 0) {
+        team_data_free_single(&cat->teams[existing]);
+        cat->teams[existing] = *incoming;
+        memset(incoming, 0, sizeof(*incoming));
+        return existing;
+    }
+    if (cat->count >= MAX_LOADED_TEAMS) {
+        team_data_free_single(incoming);
+        return -1;
+    }
+    int new_count = cat->count + 1;
+    TeamData* grown = (TeamData*)calloc((size_t)new_count, sizeof(TeamData));
+    if (!grown) {
+        team_data_free_single(incoming);
+        return -1;
+    }
+    if (cat->teams && cat->count > 0) memcpy(grown, cat->teams, sizeof(TeamData) * (size_t)cat->count);
+    grown[cat->count] = *incoming;
+    memset(incoming, 0, sizeof(*incoming));
+    free(cat->teams);
+    cat->teams = grown;
+    cat->count = new_count;
+    return new_count - 1;
+}
+
+int team_catalog_is_stock_id(const char* base_filename, const char* club_id)
+{
+    if (!base_filename || !club_id || club_id[0] == '\0') return 0;
+    TeamCatalog stock = {0};
+    if (fill_player_data(&stock, base_filename) != 0) return 0;
+    int found = find_team_by_id(stock.teams, stock.count, club_id) >= 0;
+    clean_player_data(&stock);
+    return found;
 }
 
 int team_catalog_restore_imports(TeamCatalog* cat, const char* base_filename, const char* user_teams_dir)

@@ -2,21 +2,23 @@
 #define HALL_OF_FAME_H
 
 /*
- * The Hall of Fame: every finished Season's champions, kept on this machine across seasons.
+ * The Hall of Fame: every finished Season's champions, stored as one file per title
+ * (`profile/champions/<season-id>.xml`, schema version 1).
  *
- * Each row is written from the season that crowned them, the moment its champions' ceremony opens. It is keyed by the
- * season's identity, so opening the ceremony again, or finishing the same season again from a save, rewrites that
- * season's row instead of adding one. A club's titles (its stars) are counted by the club's catalog id, so a club
- * renamed in the editor keeps them. Pure apart from its file: load, record, save.
+ * Each record is keyed by its season's identity, so opening the ceremony again or re-finishing
+ * the same season overwrites that title cleanly without creating duplicates. A club's titles
+ * (its stars) are counted by the club's catalog id, so renaming a club keeps its stars.
  */
 
+#include "platform.h"
 #include "season.h"
 
 #define HALL_OF_FAME_MAX 99
 #define HALL_OF_FAME_TEXT 48
 
 typedef struct {
-    unsigned int season_id;
+    char season_id[SEASON_ID_MAX];
+    long long crowned_at; // Unix epoch seconds for chronological ordering across separate title files
     char club_id[HALL_OF_FAME_TEXT]; // the champions' catalog id, which their stars are counted by
     char club_name[HALL_OF_FAME_TEXT];
     char runner_up_name[HALL_OF_FAME_TEXT];
@@ -35,14 +37,22 @@ typedef struct {
     HallOfFameEntry entries[HALL_OF_FAME_MAX];
 } HallOfFame;
 
-// Record a finished season's champions: a new row, or the season's own row rewritten. Returns 1 when the Hall changed,
-// 0 when the season has no champions yet or its row already says the same.
+// Build a title entry from a finished Season. Returns 1 on success, 0 if unfinished.
+int hall_of_fame_entry_from_season(const Season* season, HallOfFameEntry* out);
+
+// Record a finished season's champions into an in-memory Hall. Returns 1 when changed, 0 otherwise.
 int hall_of_fame_record(HallOfFame* hall, const Season* season);
 
 // How many titles the club with catalog id `club_id` has won: its stars.
 int hall_of_fame_titles(const HallOfFame* hall, const char* club_id);
 
-// Read the Hall from `path`. A missing file is an empty Hall; returns -1 only for a file that is not a Hall of Fame.
+// Per-title directory store (`profile/champions/<season-id>.xml`).
+// `hall_of_fame_load_dir` loads every valid `<champion version="1">` file, oldest first.
+// Missing directory yields an empty Hall and returns 0; corrupt/unsupported files return -1.
+int hall_of_fame_load_dir(HallOfFame* hall, const char* dir_path);
+FileWriteStatus hall_of_fame_save_entry_to_dir(const HallOfFameEntry* entry, const char* dir_path);
+
+// Legacy single-file Hall reader/writer (used for migrating legacy hall_of_fame.xml and unit tests).
 int hall_of_fame_load(HallOfFame* hall, const char* path);
 int hall_of_fame_save(const HallOfFame* hall, const char* path);
 

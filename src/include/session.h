@@ -24,6 +24,7 @@ typedef struct _AIControllerState AIControllerState;
 // match or a contest, and between matches.
 typedef struct {
     int active;
+    int recorded; // 1 once the finished match has been recorded and auto-saved into the Season
     int is_playoff; // 0 = regular match, 1 = playoff series game
     int match_index; // flat regular match index or playoff series slot (0..7)
     int club_a; // club index in Season.clubs for the home side

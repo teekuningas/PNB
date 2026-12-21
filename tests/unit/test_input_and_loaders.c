@@ -9,7 +9,14 @@
 #include "key_config.h"
 #include "loadobj.h"
 #include "platform.h"
+#include "profile_migrate.h"
 #include "raw_input.h"
+#include "season.h"
+#include "settings.h"
+#include "hall_of_fame.h"
+#include "fill_player_data.h"
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -82,22 +89,206 @@ int test_input_rapid_release_repress_clears_released(void)
 int test_platform_save_path_bounds(void)
 {
     char buf[PATH_MAX];
-    ASSERT_EQ(1, platform_get_save_path(NULL, sizeof(buf), 0), "NULL buffer rejected");
-    ASSERT_EQ(1, platform_get_save_path(buf, 0, 0), "zero-length buffer rejected");
-    ASSERT_EQ(1, platform_get_save_path(buf, 4, 0), "undersized buffer rejected cleanly");
+    ASSERT_EQ(1, platform_get_root_dir(NULL, sizeof(buf)), "NULL root dir rejected");
+    ASSERT_EQ(1, platform_get_root_dir(buf, 0), "zero-length root dir rejected");
+    ASSERT_EQ(1, platform_get_root_dir(buf, 4), "undersized root dir rejected");
+    ASSERT_EQ(0, platform_get_root_dir(buf, sizeof(buf)), "root dir succeeds");
 
-    ASSERT_EQ(0, platform_get_save_path(buf, sizeof(buf), 2), "normal buffer succeeds");
-    ASSERT(strstr(buf, "season_2.xml") != NULL, "save path names season slot file");
+    ASSERT_EQ(1, platform_get_profile_seasons_dir(NULL, sizeof(buf)), "NULL seasons dir rejected");
+    ASSERT_EQ(1, platform_get_profile_seasons_dir(buf, 4), "undersized seasons dir rejected");
+    ASSERT_EQ(0, platform_get_profile_seasons_dir(buf, sizeof(buf)), "seasons dir succeeds");
+    ASSERT(strstr(buf, "profile/seasons") != NULL, "seasons dir lives under profile/seasons");
+
+    ASSERT_EQ(0, platform_get_profile_clubs_dir(buf, sizeof(buf)), "clubs dir succeeds");
+    ASSERT(strstr(buf, "profile/clubs") != NULL, "clubs dir lives under profile/clubs");
+
+    ASSERT_EQ(0, platform_get_profile_champions_dir(buf, sizeof(buf)), "champions dir succeeds");
+    ASSERT(strstr(buf, "profile/champions") != NULL, "champions dir lives under profile/champions");
 
     ASSERT_EQ(1, platform_get_controls_path(NULL, sizeof(buf)), "NULL controls path buffer rejected");
     ASSERT_EQ(0, platform_get_controls_path(buf, sizeof(buf)), "controls path succeeds");
-    ASSERT(strstr(buf, "controls.cfg") != NULL, "controls path names controls.cfg in user dir");
+    ASSERT(strstr(buf, "device/controls.cfg") != NULL, "controls path lives under device/controls.cfg");
 
-    ASSERT_EQ(1, platform_get_debug_log_path(NULL, sizeof(buf)), "NULL debug log buffer rejected");
-    ASSERT_EQ(1, platform_get_debug_log_path(buf, 0), "zero-length debug log buffer rejected");
-    ASSERT_EQ(1, platform_get_debug_log_path(buf, 4), "undersized debug log buffer rejected");
-    ASSERT_EQ(0, platform_get_debug_log_path(buf, sizeof(buf)), "debug log path succeeds");
-    ASSERT(strstr(buf, "debug.log") != NULL, "debug log path names debug.log in user dir");
+    ASSERT_EQ(0, platform_get_settings_path(buf, sizeof(buf)), "settings path succeeds");
+    ASSERT(strstr(buf, "device/settings.cfg") != NULL, "settings path lives under device/settings.cfg");
+
+    ASSERT_EQ(1, platform_get_invariant_dump_path(NULL, sizeof(buf)), "NULL invariant dump buffer rejected");
+    ASSERT_EQ(1, platform_get_invariant_dump_path(buf, 0), "zero-length invariant dump buffer rejected");
+    ASSERT_EQ(1, platform_get_invariant_dump_path(buf, 4), "undersized invariant dump buffer rejected");
+    ASSERT_EQ(0, platform_get_invariant_dump_path(buf, sizeof(buf)), "invariant dump path succeeds");
+    ASSERT(
+        strstr(buf, "device/diagnostics/invariant.json") != NULL,
+        "invariant path lives under device/diagnostics/invariant.json"
+    );
+
+    ASSERT_EQ(0, platform_get_diagnostics_log_path(buf, sizeof(buf)), "diagnostics log path succeeds");
+    ASSERT(strstr(buf, "device/diagnostics/log.txt") != NULL, "log path lives under device/diagnostics/log.txt");
+
+    ASSERT_EQ(0, platform_get_export_dir(buf, sizeof(buf)), "export dir succeeds");
+    ASSERT(strstr(buf, "export") != NULL, "export dir names export");
+    return TEST_PASSED;
+}
+
+static void remove_tree_file(const char* path)
+{
+    remove(path);
+}
+
+int test_settings_and_profile_migration_idempotent(void)
+{
+    // 1. DeviceSettings load/save roundtrip and future-version refusal
+    const char* cfg_path = "/tmp/pnb_test_device_settings.cfg";
+    remove(cfg_path);
+    DeviceSettings loaded = {.has_language = 1, .language = LANG_EN};
+    ASSERT_EQ(0, settings_load_file(cfg_path, &loaded), "missing settings file succeeds with defaults");
+    ASSERT_EQ(0, loaded.has_language, "missing file leaves has_language = 0");
+
+    DeviceSettings to_save = {.has_language = 1, .language = LANG_EN};
+    ASSERT_EQ(0, settings_save_file(cfg_path, &to_save), "settings_save_file succeeds");
+    memset(&loaded, 0, sizeof(loaded));
+    ASSERT_EQ(0, settings_load_file(cfg_path, &loaded), "settings_load_file reads saved file");
+    ASSERT_EQ(1, loaded.has_language, "language flag roundtrips");
+    ASSERT_EQ(LANG_EN, loaded.language, "English language roundtrips");
+
+    FILE* fp = fopen(cfg_path, "wb");
+    ASSERT_NOT_NULL(fp, "open future-version settings");
+    fputs("version = 99\nlanguage = fi\n", fp);
+    fclose(fp);
+    ASSERT_EQ(-1, settings_load_file(cfg_path, &loaded), "future settings version rejected cleanly");
+    ASSERT_EQ(LANG_EN, loaded.language, "rejected file does not clobber out");
+    remove(cfg_path);
+
+    // 2. One-time idempotent migration from legacy native layout
+    const char* root = "/tmp/pnb_test_migrate_root";
+    // Clean any leftovers from previous runs
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "%s/profile/.migrated", root);
+    remove_tree_file(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/device/controls.cfg", root);
+    remove_tree_file(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/profile/champions/77.xml", root);
+    remove_tree_file(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/profile/seasons/42.xml", root);
+    remove_tree_file(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/profile/clubs/t1.xml", root);
+    remove_tree_file(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/profile/clubs/t2.xml", root);
+    remove_tree_file(cmd);
+    snprintf(cmd, sizeof(cmd), "%s/profile/clubs/custom_mig.xml", root);
+    remove_tree_file(cmd);
+
+    char dir_saves[PATH_MAX], dir_teams[PATH_MAX];
+    snprintf(dir_saves, sizeof(dir_saves), "%s/saves", root);
+    snprintf(dir_teams, sizeof(dir_teams), "%s/teams", root);
+    ASSERT_EQ(0, platform_ensure_dir(dir_saves), "create legacy saves dir");
+    ASSERT_EQ(0, platform_ensure_dir(dir_teams), "create legacy teams dir");
+
+    // 2a. Legacy controls.cfg (unversioned)
+    char legacy_ctrl[PATH_MAX];
+    snprintf(legacy_ctrl, sizeof(legacy_ctrl), "%s/controls.cfg", root);
+    fp = fopen(legacy_ctrl, "wb");
+    ASSERT_NOT_NULL(fp, "open legacy controls");
+    fputs("[player1]\nup = I\n[global]\npause = P\n", fp);
+    fclose(fp);
+
+    // 2b. Legacy hall_of_fame.xml (numeric season_id = 77)
+    char legacy_hof[PATH_MAX];
+    snprintf(legacy_hof, sizeof(legacy_hof), "%s/hall_of_fame.xml", root);
+    fp = fopen(legacy_hof, "wb");
+    ASSERT_NOT_NULL(fp, "open legacy hall");
+    fputs(
+        "<hall_of_fame version=\"1\">\n"
+        "  <champions season=\"77\" club_id=\"t1\" club=\"Vankkurit\" runner_up=\"Kiri\" "
+        "won=\"2\" lost=\"1\" user=\"1\" best=\"Matti\" k=\"1\" l=\"3\" t=\"2\" />\n"
+        "</hall_of_fame>\n",
+        fp
+    );
+    fclose(fp);
+
+    // 2c. Legacy saves/season_0.xml (v4 numeric id = 42)
+    TeamCatalog stock = {0};
+    ASSERT_EQ(0, fill_player_data(&stock, "data/teams.xml"), "load stock teams");
+    SeasonConfig scfg = season_config_for_preset(SEASON_PRESET_PLAYOFFS, 2);
+    unsigned int seed = 99u;
+    Season* leg_s = season_create(&scfg, stock.teams, 2, NULL, 0, 0, &seed);
+    ASSERT_NOT_NULL(leg_s, "create season to write as legacy");
+    snprintf(leg_s->id, sizeof(leg_s->id), "42");
+    char legacy_season[PATH_MAX];
+    snprintf(legacy_season, sizeof(legacy_season), "%s/saves/season_0.xml", root);
+    ASSERT_EQ(0, season_save(leg_s, legacy_season), "write legacy season_0.xml");
+    season_destroy(leg_s);
+
+    // 2d. Legacy teams/.editor.xml: edit t1, remove t2, add custom_mig
+    TeamCatalog edited = {0};
+    ASSERT_EQ(0, fill_player_data(&edited, "data/teams.xml"), "load copy for legacy editor");
+    ASSERT_EQ(0, team_catalog_set_club_name(&edited.teams[0], "Vankkurit Legacy"), "rename t1");
+    ASSERT_EQ(0, team_catalog_remove_at(&edited, 1), "remove t2");
+    int cloned = team_catalog_add_clone(&edited, 0);
+    ASSERT(cloned >= 0, "clone for custom club");
+    free(edited.teams[cloned].id);
+    edited.teams[cloned].id = strdup("custom_mig");
+    ASSERT_EQ(0, team_catalog_set_club_name(&edited.teams[cloned], "Migrated FC"), "name custom club");
+    char legacy_editor[PATH_MAX];
+    ASSERT_EQ(0, team_catalog_editor_path(legacy_editor, sizeof(legacy_editor), dir_teams), "legacy editor path");
+    ASSERT_EQ(0, save_teams_to_xml(edited.teams, edited.count, legacy_editor), "write legacy .editor.xml");
+    clean_player_data(&edited);
+
+    // Run migration!
+    ASSERT_EQ(0, profile_migrate_from_root(root, "data/teams.xml", 0), "migration succeeds");
+
+    // Verify all 4 migrated stores:
+    char dst_ctrl[PATH_MAX];
+    snprintf(dst_ctrl, sizeof(dst_ctrl), "%s/device/controls.cfg", root);
+    KeyBindings kb;
+    key_config_load_file(dst_ctrl, &kb);
+    ASSERT_EQ(PHYS_KEY_I, kb.pads[0].up, "controls migrated to device/controls.cfg");
+    ASSERT_EQ(PHYS_KEY_P, kb.pause, "pause key migrated");
+
+    char dst_champs[PATH_MAX];
+    snprintf(dst_champs, sizeof(dst_champs), "%s/profile/champions", root);
+    HallOfFame migrated_hof;
+    ASSERT_EQ(0, hall_of_fame_load_dir(&migrated_hof, dst_champs), "champions migrated to profile/champions");
+    ASSERT_EQ(1, migrated_hof.count, "one champion migrated");
+    ASSERT_STR_EQ("77", migrated_hof.entries[0].season_id, "champion season_id preserved");
+    ASSERT_STR_EQ("Vankkurit", migrated_hof.entries[0].club_name, "champion club preserved");
+
+    char dst_season[PATH_MAX];
+    snprintf(dst_season, sizeof(dst_season), "%s/profile/seasons/42.xml", root);
+    Season* restored_s = season_load(dst_season, NULL);
+    ASSERT_NOT_NULL(restored_s, "legacy season migrated to profile/seasons/42.xml");
+    ASSERT_STR_EQ("42", restored_s->id, "migrated season keeps id 42");
+    season_destroy(restored_s);
+
+    char dst_clubs[PATH_MAX];
+    snprintf(dst_clubs, sizeof(dst_clubs), "%s/profile/clubs", root);
+    TeamCatalog migrated_clubs = {0};
+    ASSERT_EQ(
+        0, fill_player_data_from_profile(&migrated_clubs, "data/teams.xml", dst_clubs),
+        "migrated profile/clubs loads cleanly"
+    );
+    ASSERT_EQ(stock.count, migrated_clubs.count, "12 - 1 tombstoned + 1 added = 12 clubs");
+    ASSERT_STR_EQ("Vankkurit Legacy", migrated_clubs.teams[0].name, "t1 override preserved");
+    int has_t2 = 0, has_custom = 0;
+    for (int i = 0; i < migrated_clubs.count; i++) {
+        if (strcmp(migrated_clubs.teams[i].id, "t2") == 0) has_t2 = 1;
+        if (strcmp(migrated_clubs.teams[i].id, "custom_mig") == 0) has_custom = 1;
+    }
+    ASSERT_EQ(0, has_t2, "t2 tombstone suppressed stock club");
+    ASSERT_EQ(1, has_custom, "custom_mig club migrated");
+    clean_player_data(&migrated_clubs);
+    clean_player_data(&stock);
+
+    // Verify idempotency: deleting the migrated season and re-running migration does NOT resurrect it
+    remove(dst_season);
+    ASSERT_EQ(0, profile_migrate_from_root(root, "data/teams.xml", 0), "second migration is a no-op");
+    FILE* check_deleted = fopen(dst_season, "rb");
+    ASSERT(check_deleted == NULL, "deleted migrated season is not resurrected on relaunch");
+
+    // Verify legacy files were NEVER deleted
+    FILE* check_legacy = fopen(legacy_ctrl, "rb");
+    ASSERT_NOT_NULL(check_legacy, "legacy controls.cfg untouched");
+    fclose(check_legacy);
+
     return TEST_PASSED;
 }
 

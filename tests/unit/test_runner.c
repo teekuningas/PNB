@@ -130,6 +130,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_season_playoffs_only_and_best_of_three);
     RUN_TEST(test_season_user_plays_every_game_of_their_series);
     RUN_TEST(test_hall_of_fame_records_each_season_once_and_round_trips);
+    RUN_TEST(test_season_v5_random_id_and_clone_copy);
     RUN_TEST(test_season_matches_score_at_the_games_measured_rates);
     RUN_TEST(test_season_full_12_club_simulation_and_leaderboards);
     RUN_TEST(test_season_match_result_all_outcomes);
@@ -264,6 +265,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_tiny_xml_rejects_malformed_and_corrupt_inputs);
     RUN_TEST(test_season_save_load_and_catalog_xml_roundtrip);
     RUN_TEST(test_dynamic_team_catalog_user_overrides_and_fallbacks);
+    RUN_TEST(test_profile_clubs_overrides_tombstones_and_export_roundtrip);
 
     printf("\n--- Input edge detection, raw input, input profile, kit atlas, platform paths, and OBJ loader ---\n");
     RUN_TEST(test_input_rapid_release_repress_clears_released);
@@ -275,6 +277,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_input_router_mixed_devices_kb_slot_and_edges);
     RUN_TEST(test_kit_atlas_parsing_clash_and_uv_islands);
     RUN_TEST(test_platform_save_path_bounds);
+    RUN_TEST(test_settings_and_profile_migration_idempotent);
     RUN_TEST(test_load_obj_formats_and_error_paths);
 
     printf("\n--- Normalized 2D pointer, scissor math, and pure UI layout ---\n");

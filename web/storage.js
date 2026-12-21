@@ -37,8 +37,14 @@ Module.pnbCommitFile = function (path, source, complete, pending, failed) {
         if (!source) {
             store.delete(path);
         } else {
-            const parent = path.slice(0, path.lastIndexOf("/"));
-            if (parent !== "/saves") put(parent, parent);
+            let idx = "/saves".length;
+            while (true) {
+                const slash = path.indexOf("/", idx + 1);
+                if (slash < 0) break;
+                const ancestor = path.slice(0, slash);
+                put(ancestor, ancestor);
+                idx = slash;
+            }
             put(source, path);
         }
     } catch (error) {

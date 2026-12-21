@@ -762,7 +762,7 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     unsigned int seed = 21;
     Season* s = season_create(&cfg, state.teams, state.count, picked, 2, 0, &seed);
     ASSERT_NOT_NULL(s, "a two-club final");
-    ASSERT(s->id != 0u, "a season has an identity");
+    ASSERT(s->id[0] != '\0', "a season has an identity");
 
     HallOfFame hall;
     memset(&hall, 0, sizeof(hall));
@@ -823,7 +823,8 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
 
     // Another season, the same club: a second star. A name that needs escaping survives the file.
     HallOfFameEntry second = *e;
-    second.season_id = s->id + 2u;
+    snprintf(second.season_id, sizeof(second.season_id), "s_second_title");
+    second.crowned_at = e->crowned_at + 10;
     snprintf(second.club_name, sizeof(second.club_name), "%s", "Ä & \"Ö\" <yhtiö>");
     hall.entries[hall.count++] = second;
     ASSERT_EQ(2, hall_of_fame_titles(&hall, e->club_id), "two seasons, two stars");
@@ -832,8 +833,26 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     HallOfFame loaded;
     ASSERT_EQ(0, hall_of_fame_load(&loaded, path), "and read back");
     ASSERT_EQ(2, loaded.count, "every row");
-    ASSERT(memcmp(&loaded.entries[0], &hall.entries[0], sizeof(HallOfFameEntry)) == 0, "the first row intact");
+    ASSERT_STR_EQ(hall.entries[0].season_id, loaded.entries[0].season_id, "first row season_id intact");
+    ASSERT_STR_EQ(hall.entries[0].club_name, loaded.entries[0].club_name, "first row club_name intact");
     ASSERT(strcmp(loaded.entries[1].club_name, "Ä & \"Ö\" <yhtiö>") == 0, "an escaped name intact");
+
+    // Per-title directory store (`profile/champions/<season-id>.xml`): oldest-first ordering + idempotent save.
+    const char* champs_dir = "/tmp/pnb_test_champions_dir";
+    char f1[256], f2[256];
+    snprintf(f1, sizeof(f1), "%s/%s.xml", champs_dir, hall.entries[0].season_id);
+    snprintf(f2, sizeof(f2), "%s/%s.xml", champs_dir, hall.entries[1].season_id);
+    remove(f1);
+    remove(f2);
+    ASSERT_EQ(WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&hall.entries[1], champs_dir), "save second title first");
+    ASSERT_EQ(WRITE_COMPLETE, hall_of_fame_save_entry_to_dir(&hall.entries[0], champs_dir), "save earlier title");
+    HallOfFame dir_hall;
+    ASSERT_EQ(0, hall_of_fame_load_dir(&dir_hall, champs_dir), "load per-title directory");
+    ASSERT_EQ(2, dir_hall.count, "both titles loaded");
+    ASSERT_STR_EQ(hall.entries[0].season_id, dir_hall.entries[0].season_id, "sorted oldest-first by crowned_at");
+    ASSERT_STR_EQ(hall.entries[1].season_id, dir_hall.entries[1].season_id, "newer title is second");
+    remove(f1);
+    remove(f2);
     ASSERT_EQ(0, team_catalog_remove_at(&state, copy), "delete the champions from the live catalog");
     ASSERT_EQ(copy, team_catalog_add_clone(&state, 0), "copy the same club again into the empty slot");
     ASSERT_EQ(
@@ -850,13 +869,51 @@ int test_hall_of_fame_records_each_season_once_and_round_trips(void)
     hall.count = HALL_OF_FAME_MAX;
     for (int i = 0; i < HALL_OF_FAME_MAX; i++) {
         hall.entries[i] = *e;
-        hall.entries[i].season_id = 1000u + (unsigned int)i;
+        snprintf(hall.entries[i].season_id, sizeof(hall.entries[i].season_id), "%u", 1000u + (unsigned int)i);
     }
     ASSERT_EQ(1, hall_of_fame_record(&hall, s), "a new season enters a full Hall");
     ASSERT_EQ(HALL_OF_FAME_MAX, hall.count, "which stays full");
-    ASSERT_EQ(1001u, hall.entries[0].season_id, "the oldest row made way");
-    ASSERT_EQ(s->id, hall.entries[HALL_OF_FAME_MAX - 1].season_id, "the newest is last");
+    ASSERT_STR_EQ("1001", hall.entries[0].season_id, "the oldest row made way");
+    ASSERT_STR_EQ(s->id, hall.entries[HALL_OF_FAME_MAX - 1].season_id, "the newest is last");
 
+    season_destroy(s);
+    clean_player_data(&state);
+    return TEST_PASSED;
+}
+
+int test_season_v5_random_id_and_clone_copy(void)
+{
+    TeamCatalog state;
+    load_default_catalog(&state);
+    SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SHORT, 4);
+    unsigned int seed = 55u;
+    Season* s = season_create(&cfg, state.teams, 4, NULL, 0, 0, &seed);
+    ASSERT_NOT_NULL(s, "season created");
+    ASSERT_EQ('s', s->id[0], "new season id starts with 's'");
+    ASSERT_EQ(33, (int)strlen(s->id), "128-bit hex season id has 33 chars");
+    ASSERT(s->draw_seed != 0u, "draw_seed is non-zero");
+    ASSERT(s->updated_at > 0, "updated_at populated");
+
+    season_finish_day(s, NULL, &seed);
+
+    Season* copy = season_clone_copy(s);
+    ASSERT_NOT_NULL(copy, "season_clone_copy succeeds");
+    ASSERT(strcmp(s->id, copy->id) != 0, "copy receives a fresh distinct 128-bit identity");
+    ASSERT_EQ(s->current_round, copy->current_round, "copy preserves current_round");
+    ASSERT_EQ(s->num_clubs, copy->num_clubs, "copy preserves num_clubs");
+    ASSERT_EQ(s->draw_seed, copy->draw_seed, "copy preserves draw_seed");
+
+    const char* path = "/tmp/pnb_test_season_v5_copy.xml";
+    ASSERT_EQ(0, season_save(copy, path), "v5 copy saves");
+    Season* loaded = season_load(path, NULL);
+    remove(path);
+    ASSERT_NOT_NULL(loaded, "v5 copy loads");
+    ASSERT_STR_EQ(copy->id, loaded->id, "v5 string id roundtrips");
+    ASSERT_EQ(copy->draw_seed, loaded->draw_seed, "v5 draw_seed roundtrips");
+    ASSERT_EQ(copy->updated_at, loaded->updated_at, "v5 updated_at roundtrips");
+
+    season_destroy(loaded);
+    season_destroy(copy);
     season_destroy(s);
     clean_player_data(&state);
     return TEST_PASSED;

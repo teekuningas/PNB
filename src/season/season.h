@@ -7,9 +7,11 @@
 // Snapshots participating clubs inside the Season and its XML save file so editing clubs in the
 // catalog never corrupts an ongoing competition.
 
+#include "platform.h"
 #include "team_data.h"
 #include "tick_outputs.h"
 
+#define SEASON_ID_MAX 40
 #define SEASON_MAX_CLUBS 32
 #define SEASON_NEW_CLUB_LIMIT 12
 #define SEASON_MAX_PLAYERS (PLAYERS_IN_TEAM + JOKER_COUNT)
@@ -148,7 +150,9 @@ typedef struct {
 } SeasonLeaderboardEntry;
 
 typedef struct _Season {
-    unsigned int id; // never 0: who this season is, so finishing it again from a save is still the same season
+    char id[SEASON_ID_MAX]; // 128-bit random id ("s<32 hex>") or migrated legacy numeric string; never empty
+    unsigned int draw_seed; // never 0: tie-break draw seed, independent of file/sync order
+    long long updated_at; // Unix epoch seconds when last created or updated
     SeasonConfig config;
     int num_clubs;
     int user_club; // Index into Season.clubs
@@ -187,6 +191,15 @@ Season* season_create(
 );
 
 void season_destroy(Season* season);
+
+// Deep-copy `src` with a fresh 128-bit season identity ("Keep a copy"). Returns NULL on failure.
+Season* season_clone_copy(const Season* src);
+
+// Constructs `<profile/seasons>/<season_id>.xml`. Returns 0 on success, 1 on failure.
+int season_record_path(char* out, size_t max_len, const char* season_id);
+
+// Updates `season->updated_at` and writes `profile/seasons/<id>.xml` atomically.
+FileWriteStatus season_autosave(Season* season);
 
 int season_is_finished(const Season* season);
 

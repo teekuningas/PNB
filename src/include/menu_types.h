@@ -4,6 +4,7 @@
 #include "crowd.h"
 #include "foundation.h"
 #include "game_setup.h"
+#include "i18n.h"
 #include "input_router.h"
 #include "platform.h"
 #include "hall_of_fame.h"
@@ -186,8 +187,15 @@ typedef struct {
     int confirm_delete;
     int confirm_reset;
     FileWriteStatus write_status;
+    char last_saved_path[PATH_MAX];
+    int pending_club_index;
+    char deleted_club_id[40];
     int resetting;
     int saved_flash;
+    StringId status_id;
+    char status_arg[160];
+    int status_flash;
+    int awaiting_import;
     UiScrollState club_scroll;
 } ClubsMenuState;
 
@@ -217,8 +225,7 @@ typedef enum {
     SEASON_SCREEN_HUB = 3,
     SEASON_SCREEN_CEREMONY = 4,
     SEASON_SCREEN_LOAD = 5,
-    SEASON_SCREEN_SAVE = 6,
-    SEASON_SCREEN_CHAMPIONS = 7,
+    SEASON_SCREEN_CHAMPIONS = 6,
 } SeasonMenuScreen;
 
 typedef enum {
@@ -232,6 +239,9 @@ typedef enum {
 
 typedef struct {
     SeasonLoadStatus status;
+    char season_id[SEASON_ID_MAX];
+    char filename[256];
+    long long updated_at;
     int has_regular_season;
     SeasonPhase phase;
     int current_round;
@@ -264,12 +274,15 @@ typedef struct {
     UiScrollState scroll;
 } SeasonPickState;
 
-// The season under way: standings, schedule, playoffs and stats, Save, and the day's match.
+// The season under way: standings, schedule, playoffs and stats, Keep a copy, and the day's match.
 typedef struct {
-    int focus; // index into the Hub focus table (tabs, Save, body, round/stat toggles, main action)
+    int focus; // index into the Hub focus table (tabs, Keep a copy, body, round/stat toggles, main action)
     SeasonHubTab tab;
     int round_view; // the regular-season round the schedule shows (0..N-1)
     int stats_mode; // 0 = Batters (K+T), 1 = Runners (Tuodut)
+    FileWriteStatus copy_status;
+    char copy_path[PATH_MAX];
+    int copy_flash;
     UiScrollState scroll;
 } SeasonHubState;
 
@@ -281,14 +294,18 @@ typedef struct {
     CrowdMood crowd;
 } SeasonCeremonyState;
 
-// The save slots, for saving the season under way or loading one.
-#define SEASON_SLOT_COUNT 5
+// Saved Seasons in profile/seasons/, sorted most-recent-first, with Load and Delete per entry.
+#define SEASON_LIST_MAX 64
 
 typedef struct {
-    int focus;
+    int focus; // row * 2 (load) or row * 2 + 1 (delete)
+    int count;
+    int confirm_delete; // row index armed for delete, or -1
     FileWriteStatus write_status;
+    char pending_delete_path[PATH_MAX];
     int load_failed;
-    SeasonSaveSlotInfo info[SEASON_SLOT_COUNT];
+    UiScrollState scroll;
+    SeasonSaveSlotInfo info[SEASON_LIST_MAX];
 } SeasonSlotsState;
 
 // The Hall of Fame, as read from this machine when the page opened: every finished season's champions, newest first.

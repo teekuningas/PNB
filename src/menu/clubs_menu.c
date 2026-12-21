@@ -1,17 +1,19 @@
 #include "clubs_menu.h"
 
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include "display.h"
 #include "fill_player_data.h"
 #include "font.h"
+#include "i18n.h"
 #include "kit_atlas.h"
 #include "menu_helpers.h"
 #include "platform.h"
 #include "rng.h"
 #include "ui_draw.h"
-#include <stdio.h>
-#include <time.h>
-#include "i18n.h"
 #include "ui_layout.h"
 
 #define CLUBS_PALETTE_COUNT 18
@@ -34,6 +36,8 @@ enum {
 // copying and deleting it included, lives in its workspace, where the arrows reach it without changing it.
 enum {
     CLUBS_FOCUS_LIST = 0,
+    CLUBS_FOCUS_EXPORT,
+    CLUBS_FOCUS_IMPORT,
     CLUBS_FOCUS_RESET,
     CLUBS_FOCUS_TABS, // the tab strip: one control, whose choice is the tab shown
     CLUBS_FOCUS_NAME,
@@ -71,14 +75,24 @@ static const KitColor CLUBS_PALETTE[CLUBS_PALETTE_COUNT] = {
     {196, 46, 132}, // Magenta Rose
 };
 
+static UiRect clubs_export_rect(void)
+{
+    return (UiRect){1148.0f, 36.0f, 160.0f, 62.0f};
+}
+
+static UiRect clubs_import_rect(void)
+{
+    return (UiRect){1320.0f, 36.0f, 160.0f, 62.0f};
+}
+
 static UiRect clubs_reset_rect(void)
 {
-    return (UiRect){1496.0f, 36.0f, 328.0f, 62.0f};
+    return (UiRect){1492.0f, 36.0f, 344.0f, 62.0f};
 }
 
 static UiRect clubs_retry_rect(void)
 {
-    return (UiRect){1262.0f, 36.0f, 216.0f, 62.0f};
+    return (UiRect){652.0f, 36.0f, 204.0f, 62.0f};
 }
 
 static UiRect clubs_left_panel_rect(void)
@@ -238,33 +252,65 @@ static KitColor kit_part_value(const TeamKit* kit, int part)
     }
 }
 
-static int catalog_path(char* path, size_t size)
+static int club_record_path(char* path, size_t size, const char* club_id)
 {
-    char teams_dir[PATH_MAX];
-    if (platform_get_teams_dir(teams_dir, sizeof(teams_dir))) return 1;
-    return team_catalog_editor_path(path, size, teams_dir);
+    char clubs_dir[PATH_MAX];
+    if (!club_id || club_id[0] == '\0' || platform_get_profile_clubs_dir(clubs_dir, sizeof(clubs_dir)) != 0) return 1;
+    int written = snprintf(path, size, "%s/%s.xml", clubs_dir, club_id);
+    return (written < 0 || (size_t)written >= size) ? 1 : 0;
 }
 
-static void persist_catalog(const TeamCatalog* catalog, ClubsMenuState* state)
+static void persist_club(const TeamData* club, int club_index, ClubsMenuState* state)
 {
-    char path[PATH_MAX], staged[PATH_MAX];
+    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
     state->resetting = 0;
+    state->pending_club_index = club_index;
+    state->deleted_club_id[0] = '\0';
     state->saved_flash = 90;
     state->write_status = WRITE_FAILED;
-    if (platform_ensure_teams_dir() || catalog_path(path, sizeof(path)) ||
-        platform_get_staging_path(staged, sizeof(staged), path))
+    state->last_saved_path[0] = '\0';
+    if (!club || !club->id || platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0 ||
+        club_record_path(path, sizeof(path), club->id) != 0 ||
+        platform_get_staging_path(staged, sizeof(staged), path) != 0) {
         return;
-    if (save_teams_to_xml(catalog->teams, catalog->count, staged) != 0) {
+    }
+    if (club_save_file(club, staged) != 0) {
         remove(staged);
         return;
     }
+    snprintf(state->last_saved_path, sizeof(state->last_saved_path), "%s", path);
     state->write_status = platform_commit_file(path, staged);
+}
+
+static void persist_club_delete(const char* club_id, ClubsMenuState* state)
+{
+    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
+    state->resetting = 0;
+    state->pending_club_index = -1;
+    snprintf(state->deleted_club_id, sizeof(state->deleted_club_id), "%s", club_id ? club_id : "");
+    state->saved_flash = 90;
+    state->write_status = WRITE_FAILED;
+    state->last_saved_path[0] = '\0';
+    if (!club_id || club_id[0] == '\0' || platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0 ||
+        club_record_path(path, sizeof(path), club_id) != 0) {
+        return;
+    }
+    snprintf(state->last_saved_path, sizeof(state->last_saved_path), "%s", path);
+    if (team_catalog_is_stock_id("data/teams.xml", club_id)) {
+        if (platform_ensure_dir(dir) != 0 || platform_get_staging_path(staged, sizeof(staged), path) != 0) return;
+        if (club_save_tombstone(club_id, staged) != 0) {
+            remove(staged);
+            return;
+        }
+        state->write_status = platform_commit_file(path, staged);
+    } else {
+        state->write_status = platform_commit_file(path, NULL);
+    }
 }
 
 static void finish_catalog_reset(ClubsMenuState* state, TeamCatalog* catalog)
 {
-    char dir[PATH_MAX];
-    if (platform_get_teams_dir(dir, sizeof(dir)) || team_catalog_restore_imports(catalog, "data/teams.xml", dir) != 0) {
+    if (fill_player_data(catalog, "data/teams.xml") != 0) {
         state->write_status = WRITE_FAILED;
         return;
     }
@@ -276,11 +322,149 @@ static void finish_catalog_reset(ClubsMenuState* state, TeamCatalog* catalog)
 
 static void reset_catalog(ClubsMenuState* state, TeamCatalog* catalog)
 {
-    char path[PATH_MAX];
+    char dir[PATH_MAX];
     state->resetting = 1;
+    state->pending_club_index = -1;
+    state->deleted_club_id[0] = '\0';
     state->saved_flash = 90;
-    state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_commit_file(path, NULL);
+    state->last_saved_path[0] = '\0';
+    state->write_status = WRITE_COMPLETE;
+    if (platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0) {
+        state->write_status = WRITE_FAILED;
+        return;
+    }
+    char names[MAX_LOADED_TEAMS * 2][256];
+    const int n = platform_list_dir_xml_files(dir, names, MAX_LOADED_TEAMS * 2);
+    for (int i = 0; i < n; i++) {
+        char path[PATH_MAX];
+        int written = snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        if (written < 0 || (size_t)written >= sizeof(path)) continue;
+        FileWriteStatus st = platform_commit_file(path, NULL);
+        if (st == WRITE_FAILED) {
+            state->write_status = WRITE_FAILED;
+        } else if (st == WRITE_PENDING && state->write_status != WRITE_FAILED) {
+            state->write_status = WRITE_PENDING;
+            snprintf(state->last_saved_path, sizeof(state->last_saved_path), "%s", path);
+        }
+    }
     if (state->write_status == WRITE_COMPLETE) finish_catalog_reset(state, catalog);
+}
+
+static void clubs_set_status(ClubsMenuState* state, StringId id, const char* arg)
+{
+    state->status_id = id;
+    if (arg) {
+        size_t len = strlen(arg);
+        if (len >= sizeof(state->status_arg)) len = sizeof(state->status_arg) - 1u;
+        memcpy(state->status_arg, arg, len);
+        state->status_arg[len] = '\0';
+    } else {
+        state->status_arg[0] = '\0';
+    }
+    state->status_flash = 240;
+}
+
+static void export_selected_club(ClubsMenuState* state, const TeamData* club)
+{
+    if (!club || !club->id) return;
+    char dir[PATH_MAX], tmp_path[PATH_MAX];
+    if (platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0) {
+        state->write_status = WRITE_FAILED;
+        return;
+    }
+    int written = snprintf(tmp_path, sizeof(tmp_path), "%s/.export_tmp.xml", dir);
+    if (written < 0 || (size_t)written >= sizeof(tmp_path) || club_save_file(club, tmp_path) != 0) {
+        remove(tmp_path);
+        state->write_status = WRITE_FAILED;
+        return;
+    }
+
+    FILE* fp = fopen(tmp_path, "rb");
+    if (!fp) {
+        remove(tmp_path);
+        state->write_status = WRITE_FAILED;
+        return;
+    }
+    fseek(fp, 0, SEEK_END);
+    long fsize = ftell(fp);
+    fseek(fp, 0, SEEK_SET);
+    char* buf = (fsize > 0 && fsize <= 65536) ? (char*)malloc((size_t)fsize + 1u) : NULL;
+    size_t nread = buf ? fread(buf, 1, (size_t)fsize, fp) : 0u;
+    fclose(fp);
+    remove(tmp_path);
+    if (!buf || nread != (size_t)fsize) {
+        free(buf);
+        state->write_status = WRITE_FAILED;
+        return;
+    }
+    buf[nread] = '\0';
+
+    char filename[64];
+    size_t out_i = 0;
+    for (size_t i = 0; club->id[i] != '\0' && out_i + 5u < sizeof(filename); i++) {
+        unsigned char c = (unsigned char)club->id[i];
+        if (isalnum(c) || c == '_' || c == '-') filename[out_i++] = (char)c;
+    }
+    if (out_i == 0) {
+        snprintf(filename, sizeof(filename), "club.xml");
+    } else {
+        snprintf(filename + out_i, sizeof(filename) - out_i, ".xml");
+    }
+
+    char exported_path[PATH_MAX];
+    int rc = platform_export_file(filename, buf, nread, exported_path, sizeof(exported_path));
+    free(buf);
+    if (rc == 0) {
+        clubs_set_status(state, STR_CLUBS_EXPORTED_FMT, exported_path);
+    } else {
+        state->write_status = WRITE_FAILED;
+    }
+}
+
+static void select_club(ClubsMenuState* state, int club_index);
+
+static int apply_imported_club(ClubsMenuState* state, TeamCatalog* catalog, TeamData* incoming)
+{
+    const int idx = team_catalog_upsert(catalog, incoming);
+    if (idx < 0) {
+        team_data_free_single(incoming);
+        return -1;
+    }
+    persist_club(&catalog->teams[idx], idx, state);
+    select_club(state, idx);
+    UiScrollListSpec updated_spec = clubs_list_spec(catalog->count);
+    ui_scroll_list_ensure_visible(&state->club_scroll, &updated_spec, idx);
+    clubs_set_status(state, STR_CLUBS_IMPORTED_FMT, catalog->teams[idx].name);
+    return idx;
+}
+
+static void import_clubs_action(ClubsMenuState* state, TeamCatalog* catalog)
+{
+    int rc = platform_request_import_club();
+    if (rc == 0) {
+        state->awaiting_import = 1;
+        return;
+    }
+    char export_dir[PATH_MAX];
+    if (platform_get_export_dir(export_dir, sizeof(export_dir)) != 0) {
+        clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
+        return;
+    }
+    char names[MAX_LOADED_TEAMS][256];
+    const int found = platform_list_dir_xml_files(export_dir, names, MAX_LOADED_TEAMS);
+    int imported = 0;
+    for (int i = 0; i < found; i++) {
+        char path[PATH_MAX];
+        int written = snprintf(path, sizeof(path), "%s/%s", export_dir, names[i]);
+        if (written < 0 || (size_t)written >= sizeof(path)) continue;
+        TeamData incoming;
+        if (club_load_file(path, &incoming) == 0 && apply_imported_club(state, catalog, &incoming) >= 0) {
+            imported++;
+        }
+    }
+    if (imported == 0) {
+        clubs_set_status(state, STR_CLUBS_IMPORT_NONE, NULL);
+    }
 }
 
 static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
@@ -304,13 +488,13 @@ static void commit_text_edit(ClubsMenuState* state, TeamCatalog* catalog)
     if (len > 0u) {
         if (state->editing_target == 1) {
             if (team_catalog_set_club_name(club, clean) == 0) {
-                persist_catalog(catalog, state);
+                persist_club(club, state->selected_club, state);
             }
         } else if (state->editing_target == 2 && state->selected_player >= 0 &&
                    state->selected_player < club->num_players) {
             if (team_catalog_set_player_name(&club->players[state->selected_player], clean) == 0) {
                 club->is_custom = 1;
-                persist_catalog(catalog, state);
+                persist_club(club, state->selected_club, state);
             }
         }
     }
@@ -340,6 +524,7 @@ void init_clubs_menu(ClubsMenuState* state, int num_teams)
 {
     if (!state) return;
     memset(state, 0, sizeof(*state));
+    state->pending_club_index = -1;
     state->colors_seed = rng_derive((unsigned int)time(NULL));
     if (num_teams <= 0) state->selected_club = 0;
 }
@@ -379,6 +564,8 @@ static void clubs_focus_items(
     const int pcount = club_player_count(club);
 
     items[CLUBS_FOCUS_LIST] = (UiFocusItem){list_spec->viewport, 1};
+    items[CLUBS_FOCUS_EXPORT] = (UiFocusItem){clubs_export_rect(), 1};
+    items[CLUBS_FOCUS_IMPORT] = (UiFocusItem){clubs_import_rect(), 1};
     items[CLUBS_FOCUS_RESET] = (UiFocusItem){clubs_reset_rect(), 1};
     items[CLUBS_FOCUS_RETRY] = (UiFocusItem){clubs_retry_rect(), state->write_status == WRITE_FAILED};
     items[CLUBS_FOCUS_TABS] = (UiFocusItem){tabs.bounds, 1};
@@ -447,6 +634,10 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
     if (id == CLUBS_FOCUS_LIST) {
         // The club is chosen by moving through the list; confirming it steps into its workspace.
         state->focus = (state->active_tab == 0) ? CLUBS_FOCUS_NAME : roster_focus_id(state->selected_player, 0);
+    } else if (id == CLUBS_FOCUS_EXPORT) {
+        export_selected_club(state, club);
+    } else if (id == CLUBS_FOCUS_IMPORT) {
+        import_clubs_action(state, catalog);
     } else if (id == CLUBS_FOCUS_COPY) {
         if (catalog->count >= MAX_LOADED_TEAMS) return;
         int added = team_catalog_add_clone(catalog, state->selected_club);
@@ -454,7 +645,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
             select_club(state, added);
             UiScrollListSpec updated_spec = clubs_list_spec(catalog->count);
             ui_scroll_list_ensure_visible(&state->club_scroll, &updated_spec, added);
-            persist_catalog(catalog, state);
+            persist_club(&catalog->teams[added], added, state);
             // The copy is the club now chosen; its name is what a player changes first.
             state->focus = CLUBS_FOCUS_NAME;
         } else {
@@ -466,9 +657,11 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
             state->confirm_delete = 1;
             return;
         }
+        char removed_id[40];
+        snprintf(removed_id, sizeof(removed_id), "%s", club->id ? club->id : "");
         if (team_catalog_remove_at(catalog, state->selected_club) == 0) {
             if (state->selected_club >= catalog->count) state->selected_club = catalog->count - 1;
-            persist_catalog(catalog, state);
+            persist_club_delete(removed_id, state);
             // Focus leaves Delete, so a second press can never take the next club with it.
             state->focus = CLUBS_FOCUS_LIST;
         }
@@ -483,8 +676,16 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
     } else if (id == CLUBS_FOCUS_RETRY) {
         if (state->resetting) {
             reset_catalog(state, catalog);
+        } else if (state->deleted_club_id[0] != '\0') {
+            char retry_id[40];
+            snprintf(retry_id, sizeof(retry_id), "%s", state->deleted_club_id);
+            persist_club_delete(retry_id, state);
+            state->focus = CLUBS_FOCUS_RESET;
         } else {
-            persist_catalog(catalog, state);
+            int idx = (state->pending_club_index >= 0 && state->pending_club_index < catalog->count)
+                          ? state->pending_club_index
+                          : state->selected_club;
+            persist_club(&catalog->teams[idx], idx, state);
             state->focus = CLUBS_FOCUS_RESET;
         }
     } else if (id == CLUBS_FOCUS_NAME) {
@@ -494,16 +695,16 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
     } else if (id >= CLUBS_FOCUS_PATTERN && id < CLUBS_FOCUS_PATTERN + 4) {
         kit->pattern = (KitPattern)(id - CLUBS_FOCUS_PATTERN);
         club->is_custom = 1;
-        persist_catalog(catalog, state);
+        persist_club(club, state->selected_club, state);
     } else if (id == CLUBS_FOCUS_PANTS_STRIPE) {
         kit->pants_pinstripe = !kit->pants_pinstripe;
         club->is_custom = 1;
-        persist_catalog(catalog, state);
+        persist_club(club, state->selected_club, state);
     } else if (id == CLUBS_FOCUS_RANDOM_COLORS) {
         const TeamKit* other = state->active_kit == 0 ? &club->alternate_kit : &club->kit;
         randomize_kit_colors(kit, other, &state->colors_seed);
         club->is_custom = 1;
-        persist_catalog(catalog, state);
+        persist_club(club, state->selected_club, state);
     } else if (id >= CLUBS_FOCUS_PART && id < CLUBS_FOCUS_PART + 6) {
         state->kit_part = id - CLUBS_FOCUS_PART;
     } else if (id >= CLUBS_FOCUS_SWATCH && id < CLUBS_FOCUS_SWATCH + CLUBS_PALETTE_COUNT) {
@@ -513,7 +714,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
             kit->collar = color;
         }
         club->is_custom = 1;
-        persist_catalog(catalog, state);
+        persist_club(club, state->selected_club, state);
     } else if (id >= CLUBS_FOCUS_ROSTER && id < CLUBS_FOCUS_RETRY) {
         const int row = (id - CLUBS_FOCUS_ROSTER) / ROSTER_COLS;
         const int col = (id - CLUBS_FOCUS_ROSTER) % ROSTER_COLS;
@@ -541,7 +742,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
             club->players[row].speed = col - ROSTER_COL_SPEED + 1;
             club->is_custom = 1;
         }
-        persist_catalog(catalog, state);
+        persist_club(club, state->selected_club, state);
     }
 }
 
@@ -618,12 +819,27 @@ ScreenResult update_clubs_menu(
 {
     if (!state || !catalog || !keyStates) return SCREEN_BACK;
     if (state->write_status == WRITE_PENDING) {
-        char path[PATH_MAX];
-        state->write_status = catalog_path(path, sizeof(path)) ? WRITE_FAILED : platform_file_status(path);
+        state->write_status =
+            (state->last_saved_path[0] != '\0') ? platform_file_status(state->last_saved_path) : WRITE_FAILED;
         if (state->resetting && state->write_status == WRITE_COMPLETE) finish_catalog_reset(state, catalog);
         return SCREEN_STAY;
     } else if (state->saved_flash > 0) {
         state->saved_flash--;
+    }
+    if (state->status_flash > 0) state->status_flash--;
+
+    if (state->awaiting_import) {
+        char* xml_buf = (char*)malloc(65536u);
+        if (xml_buf && platform_take_imported_club(xml_buf, 65536u)) {
+            state->awaiting_import = 0;
+            TeamData incoming;
+            if (club_parse_xml_string(xml_buf, &incoming) == 0) {
+                apply_imported_club(state, catalog, &incoming);
+            } else {
+                clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
+            }
+        }
+        free(xml_buf);
     }
 
     if (catalog->count <= 0 || !catalog->teams) return SCREEN_BACK;
@@ -1006,11 +1222,20 @@ void draw_clubs_menu(
         i18n_get(lang, STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER
     );
 
+    const UiTextSize header_btn_text = ui_text_unchecked(26.0f);
+    ui_draw_button(
+        clubs_export_rect(), i18n_get(lang, STR_CLUBS_EXPORT), header_btn_text, UI_BTN_SUBTLE,
+        state->focus == CLUBS_FOCUS_EXPORT, state->write_status != WRITE_PENDING, pointer
+    );
+    ui_draw_button(
+        clubs_import_rect(), i18n_get(lang, STR_CLUBS_IMPORT), header_btn_text, UI_BTN_SUBTLE,
+        state->focus == CLUBS_FOCUS_IMPORT, state->write_status != WRITE_PENDING, pointer
+    );
+
     const char* reset_label = i18n_get(lang, state->confirm_reset ? STR_CLUBS_CONFIRM_RESET : STR_CLUBS_RESET_EDITS);
     ui_draw_button(
-        clubs_reset_rect(), reset_label, ui_text_unchecked(26.0f),
-        state->confirm_reset ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_RESET,
-        state->write_status != WRITE_PENDING, pointer
+        clubs_reset_rect(), reset_label, header_btn_text, state->confirm_reset ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
+        state->focus == CLUBS_FOCUS_RESET, state->write_status != WRITE_PENDING, pointer
     );
 
     if (state->write_status == WRITE_FAILED) {
@@ -1019,18 +1244,22 @@ void draw_clubs_menu(
             state->focus == CLUBS_FOCUS_RETRY, 1, pointer
         );
     }
-    if (state->saved_flash > 0 || state->write_status == WRITE_FAILED) {
+    const UiTextSize status_text = ui_text_unchecked(22.0f);
+    if (state->status_flash > 0) {
+        char msg[256];
+        if (state->status_arg[0] != '\0') {
+            snprintf(msg, sizeof(msg), i18n_get(lang, state->status_id), state->status_arg);
+        } else {
+            snprintf(msg, sizeof(msg), "%s", i18n_get(lang, state->status_id));
+        }
+        draw_text_2d_fit(msg, 1244.0f, 102.0f, 1180.0f, status_text, TEXT_ALIGN_CENTER);
+    } else if (state->saved_flash > 0 || state->write_status == WRITE_FAILED) {
         const char* saved = i18n_get(
             lang, state->write_status == WRITE_PENDING  ? STR_SAVING
                   : state->write_status == WRITE_FAILED ? STR_SAVE_FAILED
                                                         : STR_CONTROLS_SAVED
         );
-        float right = state->write_status == WRITE_FAILED ? 1824.0f : 1472.0f;
-        float y = state->write_status == WRITE_FAILED ? 102.0f : 54.0f;
-        draw_text_2d(
-            saved, right - get_text_width_2d(saved, (unsigned int)strlen(saved), ui_text_unchecked(24.0f)), y,
-            ui_text_unchecked(24.0f), TEXT_ALIGN_LEFT
-        );
+        draw_text_2d_fit(saved, 1836.0f - 240.0f, 102.0f, 480.0f, status_text, TEXT_ALIGN_CENTER);
     }
 
     // Left club catalog column

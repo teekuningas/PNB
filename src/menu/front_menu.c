@@ -10,6 +10,7 @@
 #include "key_states.h"
 #include "menu_types.h"
 #include "resource_manager.h"
+#include "settings.h"
 #include "ui_layout.h"
 
 // Where everything on the front menu goes on one frame. The four modes stand in a column and the four utilities two to
@@ -159,11 +160,14 @@ FrontItem front_menu_chosen(const FrontMenuState* state)
     return (FrontItem)state->focus;
 }
 
-// The language changes in place; every other item is the router's to open.
+// The language changes in place and persists to device settings; every other item is the router's to open.
 static ScreenResult front_activate(int item, Language* lang)
 {
     if (item == FRONT_ITEM_LANGUAGE) {
-        if (lang) *lang = i18n_next_language(*lang);
+        if (lang) {
+            *lang = i18n_next_language(*lang);
+            settings_persist_language(*lang);
+        }
         return SCREEN_STAY;
     }
     return SCREEN_DONE;

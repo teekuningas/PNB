@@ -14,6 +14,7 @@
 #include "controls_menu.h"
 #include "help_menu.h"
 #include "menu_helpers.h"
+#include "season_champions_menu.h"
 #include "season_menu.h"
 #include "input.h"
 #include "pointer.h"
@@ -109,7 +110,7 @@ int menu_screen_has_back(const MenuData* menuData)
     case MENU_STAGE_CONTROLS:
         return !controls_menu_is_capturing(&menuData->controls_menu);
     case MENU_STAGE_SEASON:
-        return menuData->season_menu.screen != SEASON_SCREEN_SAVE ||
+        return menuData->season_menu.screen != SEASON_SCREEN_LOAD ||
                menuData->season_menu.slots.write_status != WRITE_PENDING;
     case MENU_STAGE_HELP:
         return 1;
@@ -322,6 +323,24 @@ static void season_fixture_chosen(
     start_flow(menuData, MATCH_FLOW_SEASON_FIXTURE, stateInfo, menuInfo, inputRouter, rng_seed);
 }
 
+// Record and auto-save a completed season fixture once (idempotent across Game Over entry and Continue).
+static void record_season_fixture_if_needed(StateInfo* stateInfo, unsigned int* rng_seed)
+{
+    if (!stateInfo->season_fixture.active || stateInfo->season_fixture.recorded || stateInfo->season == NULL) {
+        return;
+    }
+    const SeasonScheduledSlot slot = season_fixture_slot(&stateInfo->season_fixture);
+    season_record_match(
+        stateInfo->season, &slot, stateInfo->game_conclusion->winner, &stateInfo->game_conclusion->record
+    );
+    season_finish_day(stateInfo->season, &slot, rng_seed);
+    season_autosave(stateInfo->season);
+    if (season_is_finished(stateInfo->season)) {
+        season_champions_enshrine(stateInfo->season);
+    }
+    stateInfo->season_fixture.recorded = 1;
+}
+
 // The match is over: a season fixture's result goes into its season, and the menus return to where the match was
 // set up from.
 static void game_over_continued(
@@ -329,13 +348,7 @@ static void game_over_continued(
 )
 {
     menuInfo->mode = MENU_ENTRY_NORMAL;
-    if (stateInfo->season_fixture.active && stateInfo->season != NULL) {
-        const SeasonScheduledSlot slot = season_fixture_slot(&stateInfo->season_fixture);
-        season_record_match(
-            stateInfo->season, &slot, stateInfo->game_conclusion->winner, &stateInfo->game_conclusion->record
-        );
-        season_finish_day(stateInfo->season, &slot, rng_seed);
-    }
+    record_season_fixture_if_needed(stateInfo, rng_seed);
     reset_menu_for_new_game(menuData, stateInfo);
     if (menuData->stage == MENU_STAGE_SEASON && season_is_finished(stateInfo->season)) {
         open_season_ceremony(&menuData->season_menu, stateInfo->season);
@@ -367,10 +380,12 @@ static void enter_from_game(
         break;
     }
     case MENU_ENTRY_GAME_OVER: {
-        // A final the champions have just won flows on into their ceremony, the trophy already on the field: no card.
+        // Record and auto-save season progress right when the match finishes so closing on the card loses nothing.
         const int winner = stateInfo->game_conclusion->winner;
         const int crowned = stateInfo->season_fixture.active && (winner == 0 || winner == 1) &&
                             stateInfo->season_fixture.crowns_champions[winner];
+        record_season_fixture_if_needed(stateInfo, rng_seed);
+        // A final the champions have just won flows on into their ceremony, the trophy already on the field: no card.
         if (crowned) {
             game_over_continued(menuData, stateInfo, menuInfo, inputRouter, rng_seed);
         } else {

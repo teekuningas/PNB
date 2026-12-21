@@ -551,7 +551,8 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     ASSERT_EQ(3, st->season->stats[slot.club_a][2].lyodyt, "and its lyödyt");
     ASSERT_EQ(2, st->season->stats[slot.club_a][0].tuodut, "and its tuodut");
 
-    // 3. The first game of a best-of-three final crowns nobody, so its result waits on its card like any match's.
+    // 3. The first game of a best-of-three final crowns nobody, so its card is shown while the result is already
+    //    recorded and auto-saved (closing on the card never loses the match, and Continue never double-records it).
     season_destroy(st->season);
     cfg.wins_to_advance = 2;
     st->season = season_create(&cfg, st->catalog.teams, st->catalog.count, picked, 2, 0, &run.seed);
@@ -562,13 +563,26 @@ int test_game_over_resets_menu_mode_for_second_match_and_season(void)
     ASSERT_EQ(0, st->season_fixture.crowns_champions[1], "for either side");
     enter_from_game(&run, MENU_ENTRY_GAME_OVER);
     ASSERT_EQ(MENU_STAGE_GAME_OVER, (int)run.menu.stage, "the first game's card is shown");
-    ASSERT_EQ(0, season_is_finished(st->season), "and nothing is recorded before Continue");
+    ASSERT_EQ(0, season_is_finished(st->season), "the series is not over after one win of two");
+    ASSERT_EQ(
+        1, st->season->series[SEASON_SERIES_FINAL].wins_a + st->season->series[SEASON_SERIES_FINAL].wins_b,
+        "the match is already recorded and auto-saved before Continue"
+    );
+    char saved_path[PATH_MAX];
+    ASSERT_EQ(0, season_record_path(saved_path, sizeof(saved_path), st->season->id), "season auto-save path");
+    Season* autosaved = season_load(saved_path, NULL);
+    ASSERT_NOT_NULL(autosaved, "the auto-saved season exists on disk before Continue");
+    ASSERT_EQ(
+        1, autosaved->series[SEASON_SERIES_FINAL].wins_a + autosaved->series[SEASON_SERIES_FINAL].wins_b,
+        "and already holds the first game"
+    );
+    season_destroy(autosaved);
     tick(&run, release_key(0, KEY_2), NULL);
     ASSERT_EQ(MENU_STAGE_SEASON, (int)run.menu.stage, "Continue returns to the Season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)run.menu.season_menu.screen, "at its Hub");
     ASSERT_EQ(
         1, st->season->series[SEASON_SERIES_FINAL].wins_a + st->season->series[SEASON_SERIES_FINAL].wins_b,
-        "with the first game in the series"
+        "Continue does not double-record the first game"
     );
 
     if (prev_home) setenv("HOME", prev_home, 1);

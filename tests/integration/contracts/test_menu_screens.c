@@ -28,6 +28,7 @@
 #include "season.h"
 #include "season_ceremony_menu.h"
 #include "season_menu.h"
+#include "season_slots_menu.h"
 #include "season_entry_menu.h"
 #include "season_pick_menu.h"
 #include "season_setup_menu.h"
@@ -845,10 +846,16 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     swap_to_real_catalog(ctx->state, &orig_td, &orig_nt);
     const char* prev_home = getenv("HOME");
     mkdir("/tmp/pnb_test_hall_home", 0755);
-    mkdir("/tmp/pnb_test_hall_home/.pnb", 0755);
     setenv("HOME", "/tmp/pnb_test_hall_home", 1);
-    const char* hall_path = "/tmp/pnb_test_hall_home/.pnb/hall_of_fame.xml";
-    remove(hall_path);
+    char champs_dir[PATH_MAX];
+    ASSERT_EQ(0, platform_get_profile_champions_dir(champs_dir, sizeof(champs_dir)), "locate profile champions dir");
+    char old_files[16][256];
+    int old_count = platform_list_dir_xml_files(champs_dir, old_files, 16);
+    for (int i = 0; i < old_count; i++) {
+        char p[PATH_MAX];
+        snprintf(p, sizeof(p), "%s/%s", champs_dir, old_files[i]);
+        remove(p);
+    }
 
     SeasonConfig cfg = {
         .regular_format = SEASON_REGULAR_NONE, .playoff_teams = 2, .wins_to_advance = 1, .innings_per_period = 2
@@ -861,8 +868,9 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     SeasonMenuState sm;
     init_season_menu(&sm, season);
     open_season_ceremony(&sm, season);
-    FILE* none = fopen(hall_path, "r");
-    ASSERT(none == NULL, "a season under way enshrines nobody");
+    HallOfFame before_finish;
+    ASSERT_EQ(0, hall_of_fame_load_dir(&before_finish, champs_dir), "empty champions dir loads cleanly");
+    ASSERT_EQ(0, before_finish.count, "a season under way enshrines nobody");
 
     SeasonScheduledSlot slot;
     ASSERT_EQ(1, season_find_user_match_today(season, &slot), "the user's final");
@@ -909,34 +917,47 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &back, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_ENTRY, (int)sm.screen, "Back returns to the front door");
 
-    // A Hall that cannot be read is left as it is, never written over by the next champions.
-    FILE* broken = fopen(hall_path, "w");
-    ASSERT_NOT_NULL(broken, "the Hall can be replaced with something else");
-    fputs("<not_a_hall_of_fame/>\n", broken);
+    // An unreadable or future-version champion file is left untouched and surfaces load_failed when no valid titles
+    // load.
+    old_count = platform_list_dir_xml_files(champs_dir, old_files, 16);
+    for (int i = 0; i < old_count; i++) {
+        char p[PATH_MAX];
+        snprintf(p, sizeof(p), "%s/%s", champs_dir, old_files[i]);
+        remove(p);
+    }
+    char broken_path[PATH_MAX];
+    snprintf(broken_path, sizeof(broken_path), "%s/broken.xml", champs_dir);
+    FILE* broken = fopen(broken_path, "w");
+    ASSERT_NOT_NULL(broken, "a broken file can be placed in champions/");
+    fputs("<not_a_champion/>\n", broken);
     fclose(broken);
-    season->id ^= 0x10u;
-    open_season_ceremony(&sm, season);
     HallOfFame after;
-    ASSERT_EQ(-1, hall_of_fame_load(&after, hall_path), "the unreadable Hall is still there, untouched");
+    ASSERT_EQ(-1, hall_of_fame_load_dir(&after, champs_dir), "an unreadable title dir fails cleanly");
     init_season_menu(&sm, none_under_way);
     sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
     update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_CHAMPIONS, (int)sm.screen, "an unreadable Hall still opens its page");
     ASSERT_EQ(1, sm.champions.load_failed, "an unreadable Hall displays an error, not the empty state");
-    broken = fopen(hall_path, "w");
-    ASSERT_NOT_NULL(broken, "a Hall from a newer release can be placed here");
-    const char* future = "<hall_of_fame version=\"2\" />\n";
+    broken = fopen(broken_path, "w");
+    ASSERT_NOT_NULL(broken, "a title from a newer release can be placed here");
+    const char* future = "<champion version=\"2\" />\n";
     fputs(future, broken);
     fclose(broken);
+    snprintf(season->id, sizeof(season->id), "s_another_title");
     open_season_ceremony(&sm, season);
-    broken = fopen(hall_path, "r");
-    ASSERT_NOT_NULL(broken, "the newer Hall was not removed");
+    broken = fopen(broken_path, "r");
+    ASSERT_NOT_NULL(broken, "the newer title was not removed");
     char content[64];
     const int preserved = fgets(content, sizeof(content), broken) != NULL && strcmp(future, content) == 0;
     fclose(broken);
-    ASSERT(preserved, "a newer Hall is never overwritten by the ceremony");
+    ASSERT(preserved, "a newer title is never overwritten by the ceremony");
 
-    remove(hall_path);
+    old_count = platform_list_dir_xml_files(champs_dir, old_files, 16);
+    for (int i = 0; i < old_count; i++) {
+        char p[PATH_MAX];
+        snprintf(p, sizeof(p), "%s/%s", champs_dir, old_files[i]);
+        remove(p);
+    }
     init_season_menu(&sm, none_under_way);
     sm.entry.focus = SEASON_ENTRY_CHAMPIONS;
     update_season_menu(&sm, &none_under_way, &ctx->state->catalog, &confirm, NULL, &out, &seed);
@@ -1100,36 +1121,42 @@ int test_season_pages_open_from_their_choices_and_step_back_to_their_parents(voi
     );
     ASSERT(out.control[0] == CONTROL_PLAYER_1 || out.control[1] == CONTROL_PLAYER_1, "the user plays it");
 
-    // Save and Load: a failed load stays; a save returns to the Hub; a load opens the Hub.
-    Season* existing = *season;
-    sm.screen = SEASON_SCREEN_LOAD;
-    sm.slots.focus = 4;
-    sm.slots.info[4].status = SEASON_LOAD_MISSING;
-    update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
-    ASSERT_EQ(SEASON_SCREEN_LOAD, (int)sm.screen, "an empty slot cannot be loaded");
-    ASSERT(*season == existing, "and the season under way is kept");
-    sm.screen = SEASON_SCREEN_SAVE;
-    sm.slots.focus = 0;
-    update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
-    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "a save returns to the Hub");
-    ASSERT_EQ(WRITE_COMPLETE, sm.slots.write_status, "the save was written");
+    // Auto-save already wrote this season on creation; "Keep a copy" clones it under a new identity;
+    // Load lists both and supports loading and 2-press Delete.
+    char seasons_dir[PATH_MAX];
+    ASSERT_EQ(0, platform_get_profile_seasons_dir(seasons_dir, sizeof(seasons_dir)), "locate profile seasons dir");
+    char orig_id[SEASON_ID_MAX];
+    snprintf(orig_id, sizeof(orig_id), "%s", (*season)->id);
+    // Keep a copy from the Hub: focus Save (Keep a copy) and confirm.
+    const PointerState click_copy = {
+        .active = 1, .clicked = 1, .kind = POINTER_KIND_MOUSE, .x = 1240, .y = 915, .start_x = 1240, .start_y = 915
+    };
+    update_season_menu(&sm, season, catalog, &empty, &click_copy, &out, &seed);
+    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Keep a copy stays on the Hub");
+    ASSERT_EQ(WRITE_COMPLETE, sm.hub.copy_status, "the copy was written");
+    ASSERT(sm.hub.copy_flash > 0, "the Hub flashes Saved feedback");
     season_destroy(*season);
     *season = NULL;
     init_season_menu(&sm, *season);
     sm.screen = SEASON_SCREEN_LOAD;
-    sm.slots.focus = 0;
-    sm.slots.info[0].status = SEASON_LOAD_OK;
+    enter_season_slots(&sm.slots);
+    ASSERT(sm.slots.count >= 2, "both the auto-saved season and its copy appear in Load");
+    // Delete the newest entry (2-press confirm), then load the next one.
+    const int before_delete = sm.slots.count;
+    sm.slots.focus = 1; // row 0 Delete button
     update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
-    ASSERT_NOT_NULL(*season, "loading the slot restores the season");
+    ASSERT_EQ(0, sm.slots.confirm_delete, "first press arms Delete");
+    update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
+    ASSERT_EQ(before_delete - 1, sm.slots.count, "second press deletes the saved season");
+    sm.slots.focus = 0; // row 0 Load card
+    update_season_menu(&sm, season, catalog, &confirm, NULL, &out, &seed);
+    ASSERT_NOT_NULL(*season, "loading the entry restores the season");
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "and opens its Hub");
     update_season_menu(&sm, season, catalog, &empty, &settings, &out, &seed);
     ASSERT_EQ(SEASON_HUB_TAB_SETTINGS, sm.hub.tab, "settings remain reachable after load");
     ASSERT_EQ(4, (*season)->config.innings_per_period, "visiting the read-only tab preserves the saved custom innings");
 
-    // Back steps up the pages: Save and the ceremony to the Hub, the Hub to the front door, the front door out.
-    sm.screen = SEASON_SCREEN_SAVE;
-    update_season_menu(&sm, season, catalog, &back, NULL, &out, &seed);
-    ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Back from Save is the Hub");
+    // Back steps up the pages: ceremony to the Hub, the Hub to the front door, the front door out.
     open_season_ceremony(&sm, *season);
     update_season_menu(&sm, season, catalog, &back, NULL, &out, &seed);
     ASSERT_EQ(SEASON_SCREEN_HUB, (int)sm.screen, "Back from the ceremony is the Hub");
@@ -1336,13 +1363,24 @@ int test_clubs_editor_rename_kit_roster_clone_delete_reset(void)
     ASSERT_EQ(0, cm.focus, "returns to the club list");
     ASSERT_EQ(SCREEN_BACK, (int)update_clubs_menu(&cm, catalog, &back, NULL, &raw), "Back from the list leaves");
 
-    // 7. Reset Defaults is two clicks too, and restores the shipped name.
+    // 7. Export writes <root>/export/<id>.xml, Reset restores stock, and Import brings the exported edit back.
+    cm.selected_club = 8;
+    PointerState click_export = make_click(1228.0f, 67.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_export, &raw);
+    ASSERT_EQ(STR_CLUBS_EXPORTED_FMT, cm.status_id, "Export writes the club file and reports its path");
+    ASSERT(cm.status_flash > 0, "Export flashes feedback");
+
     PointerState click_reset = make_click(1660.0f, 67.0f, POINTER_KIND_MOUSE);
     update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
     ASSERT_EQ(1, cm.confirm_reset, "the first click arms Reset");
     update_clubs_menu(&cm, catalog, &empty, &click_reset, &raw);
     ASSERT_EQ(0, cm.confirm_reset, "the second restores");
     ASSERT_STR_EQ("Pataässät", catalog->teams[8].name, "the shipped name is back");
+
+    PointerState click_import = make_click(1400.0f, 67.0f, POINTER_KIND_MOUSE);
+    update_clubs_menu(&cm, catalog, &empty, &click_import, &raw);
+    ASSERT_EQ(STR_CLUBS_IMPORTED_FMT, cm.status_id, "Import loads the exported club back");
+    ASSERT_STR_EQ("Pataässät!", catalog->teams[8].name, "Import restored the edited club name");
 
     restore_synth_catalog(ctx->state, orig_td, orig_nt);
     cleanup_scenario(ctx);
@@ -1487,11 +1525,10 @@ int test_clubs_names_type_by_touch_and_gamepad_on_the_on_screen_keyboard(void)
         ASSERT_EQ(WRITE_COMPLETE, cm.write_status, "a maximum-length name saves successfully");
     }
 
-    char teams_dir[PATH_MAX], edited_path[PATH_MAX];
+    char clubs_dir[PATH_MAX];
     TeamCatalog reloaded = {0};
-    ASSERT_EQ(0, platform_get_teams_dir(teams_dir, sizeof(teams_dir)), "test catalog directory");
-    ASSERT_EQ(0, team_catalog_editor_path(edited_path, sizeof(edited_path), teams_dir), "test catalog path");
-    ASSERT_EQ(0, fill_player_data(&reloaded, edited_path), "the edited catalog reloads");
+    ASSERT_EQ(0, platform_get_profile_clubs_dir(clubs_dir, sizeof(clubs_dir)), "test profile clubs directory");
+    ASSERT_EQ(0, fill_player_data_from_profile(&reloaded, "data/teams.xml", clubs_dir), "the edited profile reloads");
     ASSERT_STR_EQ(max_name, reloaded.teams[3].name, "the full club name survives XML");
     ASSERT_STR_EQ(max_name, reloaded.teams[3].players[0].name, "the full player name survives XML");
     GameSetup setup = new_match_setup(GAME_MODE_NORMAL, CONTROL_PLAYER_1, CONTROL_AI);
@@ -1756,7 +1793,7 @@ static void open_clubs(void* s, ProbeWorld* w)
 {
     ClubsMenuState* c = s;
     init_clubs_menu(c, w->ctx->state->catalog.count);
-    c->focus = 1; // Reset Edits
+    c->focus = 3; // Reset Edits
 }
 static ScreenResult step_clubs(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {
@@ -2026,7 +2063,6 @@ static int season_arrow(void* s, void* ctx, int key, int* view)
         *view = (int)sm->hub.tab;
         return sm->hub.focus;
     case SEASON_SCREEN_LOAD:
-    case SEASON_SCREEN_SAVE:
         return sm->slots.focus;
     case SEASON_SCREEN_CEREMONY:
         return 0;
@@ -2166,12 +2202,12 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     init_controls_menu(&controls);
     ASSERT_EQ(19, reachable_focus_count(&controls, sizeof(controls), controls.focus, NULL, controls_arrow), "controls");
 
-    // Clubs: the list, Reset, the tab strip; the kit tab's 35 controls; the roster's 12 rows of 13 controls, less
-    // the first row's Up and the last row's Down.
+    // Clubs: the list, Export, Import, Reset, the tab strip; the kit tab's 35 controls; the roster's 12 rows of 13
+    // controls, less the first row's Up and the last row's Down.
     ClubsMenuState clubs;
     init_clubs_menu(&clubs, ctx->state->match_roster_count);
     ASSERT_EQ(
-        3 + 35 + 12 * 13 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow),
+        5 + 35 + 12 * 13 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, ctx->state, clubs_arrow),
         "clubs editor"
     );
     // Up/Down on the club list choose the club: past the last club, Down stays on the list.
@@ -2229,9 +2265,15 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
             "season hub: every control on the active tab (including Save) is reachable within that tab"
         );
     }
-    season.screen = SEASON_SCREEN_SAVE;
-    season.slots.focus = 0;
-    ASSERT_EQ(5, reachable_focus_count(&season, sizeof(season), 0, ctx->state, season_arrow), "save: five slots");
+    season_autosave(ctx->state->season);
+    season.screen = SEASON_SCREEN_LOAD;
+    enter_season_slots(&season.slots);
+    ASSERT(season.slots.count >= 1, "load screen has at least one saved season");
+    ASSERT_EQ(
+        season.slots.count * 2,
+        reachable_focus_count(&season, sizeof(season), season.slots.focus, ctx->state, season_arrow),
+        "load: every saved season's Load and Delete controls are reachable"
+    );
     season_destroy(ctx->state->season);
     ctx->state->season = NULL;
 

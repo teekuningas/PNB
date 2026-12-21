@@ -31,9 +31,9 @@ void open_season_ceremony(SeasonMenuState* state, const Season* season)
     enter_season_ceremony(&state->ceremony);
 }
 
-static void open_season_slots(SeasonMenuState* state, SeasonMenuScreen screen)
+static void open_season_slots(SeasonMenuState* state)
 {
-    state->screen = screen;
+    state->screen = SEASON_SCREEN_LOAD;
     enter_season_slots(&state->slots);
 }
 
@@ -54,7 +54,6 @@ ScreenResult season_menu_back(SeasonMenuState* state)
         state->screen = SEASON_SCREEN_SETUP;
         break;
     case SEASON_SCREEN_CEREMONY:
-    case SEASON_SCREEN_SAVE:
         state->screen = SEASON_SCREEN_HUB;
         break;
     }
@@ -82,12 +81,25 @@ play_season_day(SeasonMenuState* state, Season* season, SeasonMatchLaunch* out_l
         return SCREEN_DONE;
     }
     season_finish_day(season, NULL, rng_seed);
+    season_autosave(season);
     if (season_is_finished(season)) {
         open_season_ceremony(state, season);
     } else {
         season_hub_show_day(&state->hub, season);
     }
     return SCREEN_STAY;
+}
+
+static void keep_season_copy(SeasonHubState* hub, const Season* season)
+{
+    hub->copy_status = WRITE_FAILED;
+    hub->copy_path[0] = '\0';
+    hub->copy_flash = 90;
+    Season* copy = season_clone_copy(season);
+    if (!copy) return;
+    hub->copy_status = season_autosave(copy);
+    season_record_path(hub->copy_path, sizeof(hub->copy_path), copy->id);
+    season_destroy(copy);
 }
 
 // What each page's work opens: the page's choice decides the next page.
@@ -104,7 +116,7 @@ static ScreenResult season_page_done(
             state->screen = SEASON_SCREEN_SETUP;
             enter_season_setup(&state->setup, catalog->count);
         } else if (state->entry.focus == SEASON_ENTRY_LOAD) {
-            open_season_slots(state, SEASON_SCREEN_LOAD);
+            open_season_slots(state);
         } else {
             state->screen = SEASON_SCREEN_CHAMPIONS;
             enter_season_champions(&state->champions);
@@ -125,12 +137,11 @@ static ScreenResult season_page_done(
         break;
     case SEASON_SCREEN_HUB:
         if (season_hub_chosen(&state->hub) == SEASON_HUB_SAVE) {
-            open_season_slots(state, SEASON_SCREEN_SAVE);
+            keep_season_copy(&state->hub, *season_ref);
             break;
         }
         return play_season_day(state, *season_ref, out_launch, rng_seed);
     case SEASON_SCREEN_CEREMONY:
-    case SEASON_SCREEN_SAVE:
         state->screen = SEASON_SCREEN_HUB;
         break;
     case SEASON_SCREEN_LOAD:
@@ -159,8 +170,7 @@ static ScreenResult update_season_page(
     case SEASON_SCREEN_CEREMONY:
         return update_season_ceremony(&state->ceremony, *season_ref, keyStates, pointer);
     case SEASON_SCREEN_LOAD:
-    case SEASON_SCREEN_SAVE:
-        return update_season_slots(&state->slots, state->screen == SEASON_SCREEN_SAVE, season_ref, keyStates, pointer);
+        return update_season_slots(&state->slots, season_ref, keyStates, pointer);
     case SEASON_SCREEN_CHAMPIONS:
         return update_season_champions(&state->champions, keyStates, pointer);
     }
@@ -173,9 +183,7 @@ ScreenResult update_season_menu(
 )
 {
     // A page that needs the season under way has nothing to show without one.
-    const int needs_season =
-        (state->screen == SEASON_SCREEN_HUB || state->screen == SEASON_SCREEN_CEREMONY ||
-         state->screen == SEASON_SCREEN_SAVE);
+    const int needs_season = (state->screen == SEASON_SCREEN_HUB || state->screen == SEASON_SCREEN_CEREMONY);
     if (needs_season && *season_ref == NULL) state->screen = SEASON_SCREEN_ENTRY;
 
     const ScreenResult result = update_season_page(state, season_ref, catalog, keyStates, pointer, rng_seed);
@@ -214,8 +222,7 @@ void draw_season_menu(
     case SEASON_SCREEN_CEREMONY:
         break;
     case SEASON_SCREEN_LOAD:
-    case SEASON_SCREEN_SAVE:
-        draw_season_slots(&state->slots, state->screen == SEASON_SCREEN_SAVE, pointer, lang);
+        draw_season_slots(&state->slots, pointer, screen, lang);
         break;
     case SEASON_SCREEN_CHAMPIONS:
         draw_season_champions(&state->champions, pointer, screen, lang);

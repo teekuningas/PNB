@@ -12,7 +12,7 @@
 #include "team_data.h"
 
 typedef enum {
-    SEASON_HUB_SAVE, // Save opens the save slots
+    SEASON_HUB_SAVE, // Keep a copy of the active season under a new identity
     SEASON_HUB_PLAY, // the day's action: play the match, simulate the day, or open the champions' ceremony
 } SeasonHubItem;
 

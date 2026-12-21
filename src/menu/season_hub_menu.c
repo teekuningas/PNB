@@ -56,7 +56,7 @@ static UiRect hub_dock_rect(void)
 static UiRect hub_save_btn_rect(void)
 {
     UiRect d = hub_dock_rect();
-    return (UiRect){d.x + d.w - 684.0f, d.y + 28.0f, 228.0f, 70.0f};
+    return (UiRect){d.x + d.w - 724.0f, d.y + 28.0f, 268.0f, 70.0f};
 }
 
 static UiRect hub_cta_btn_rect(void)
@@ -153,6 +153,7 @@ void enter_season_hub(SeasonHubState* state, const Season* season)
     state->round_view =
         (season->current_round < season->num_regular_rounds) ? season->current_round : (season->num_regular_rounds - 1);
     if (state->round_view < 0) state->round_view = 0;
+    state->copy_status = WRITE_COMPLETE;
     state->focus = HUB_FOCUS_MAIN;
 }
 
@@ -191,6 +192,11 @@ ScreenResult
 update_season_hub(SeasonHubState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer)
 {
     if (!season) return SCREEN_BACK;
+    if (state->copy_status == WRITE_PENDING) {
+        state->copy_status = (state->copy_path[0] != '\0') ? platform_file_status(state->copy_path) : WRITE_FAILED;
+    } else if (state->copy_flash > 0) {
+        state->copy_flash--;
+    }
     const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
     const UiTabStripSpec tabs = hub_tab_spec(has_reg);
     if (state->focus < 0 || state->focus >= HUB_FOCUS_COUNT) state->focus = HUB_FOCUS_MAIN;
@@ -816,10 +822,20 @@ void draw_season_hub(
     // Bottom Action Dock
     UiRect dock = hub_dock_rect();
     ui_draw_panel(dock);
+    const UiRect save_btn = hub_save_btn_rect();
     ui_draw_button(
-        hub_save_btn_rect(), i18n_get(lang, STR_SEASON_SAVE), ui_text_unchecked(30.0f), UI_BTN_SUBTLE,
-        state->focus == HUB_FOCUS_SAVE, 1, pointer
+        save_btn, i18n_get(lang, STR_SEASON_KEEP_COPY), ui_text_unchecked(28.0f), UI_BTN_SUBTLE,
+        state->focus == HUB_FOCUS_SAVE, state->copy_status != WRITE_PENDING, pointer
     );
+    if (state->copy_flash > 0 || state->copy_status == WRITE_FAILED) {
+        StringId msg = state->copy_status == WRITE_PENDING  ? STR_SAVING
+                       : state->copy_status == WRITE_FAILED ? STR_SAVE_FAILED
+                                                            : STR_CONTROLS_SAVED;
+        draw_text_2d_fit(
+            i18n_get(lang, msg), save_btn.x + save_btn.w * 0.5f, dock.y + dock.h + 14.0f, save_btn.w + 80.0f,
+            ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
+        );
+    }
 
     if (season_is_finished(season)) {
         char champ_buf[96];

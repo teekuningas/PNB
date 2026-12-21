@@ -28,9 +28,9 @@ static float champions_content_height(const SeasonChampionsState* state)
 void enter_season_champions(SeasonChampionsState* state)
 {
     memset(state, 0, sizeof(*state));
-    char path[PATH_MAX];
+    char dir[PATH_MAX];
     state->load_failed =
-        platform_get_hall_of_fame_path(path, sizeof(path)) != 0 || hall_of_fame_load(&state->hall, path) != 0;
+        platform_get_profile_champions_dir(dir, sizeof(dir)) != 0 || hall_of_fame_load_dir(&state->hall, dir) != 0;
 }
 
 ScreenResult
@@ -109,11 +109,9 @@ void draw_season_champions(
 
 void season_champions_enshrine(const Season* season)
 {
-    char path[PATH_MAX];
-    if (season == NULL || platform_get_hall_of_fame_path(path, sizeof(path)) != 0) return;
-    HallOfFame hall;
-    if (hall_of_fame_load(&hall, path) != 0) return; // never overwrite a Hall that could not be read
-    if (!hall_of_fame_record(&hall, season)) return;
-    if (platform_ensure_save_dir() != 0) return;
-    if (hall_of_fame_save(&hall, path) == 0) platform_commit_file(path, path);
+    char dir[PATH_MAX];
+    if (season == NULL || platform_get_profile_champions_dir(dir, sizeof(dir)) != 0) return;
+    HallOfFameEntry entry;
+    if (!hall_of_fame_entry_from_season(season, &entry)) return;
+    hall_of_fame_save_entry_to_dir(&entry, dir);
 }

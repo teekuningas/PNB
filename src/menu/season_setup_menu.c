@@ -252,6 +252,7 @@ int launch_new_season(
         season_create(&state->config, catalog_teams, catalog_count, selected, num_selected, user_pos, rng_seed);
     if (!created) return 0;
 
+    season_autosave(created);
     season_destroy((*season_ref));
     (*season_ref) = created;
     return 1;

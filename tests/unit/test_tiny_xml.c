@@ -242,7 +242,7 @@ int test_season_save_load_and_catalog_xml_roundtrip(void)
     fclose(fp);
     ASSERT(season_load(path, &status) == NULL, "corrupt/truncated season XML rejected cleanly");
     ASSERT_EQ(SEASON_LOAD_INVALID, status, "corrupt XML is distinct from an unsupported version");
-    const int unsupported[] = {2, 5};
+    const int unsupported[] = {2, 6};
     for (size_t i = 0; i < sizeof(unsupported) / sizeof(*unsupported); i++) {
         fp = fopen(path, "w");
         ASSERT_NOT_NULL(fp, "temp incompatible file opened");
@@ -473,6 +473,87 @@ int test_dynamic_team_catalog_user_overrides_and_fallbacks(void)
 
     remove(user_teams);
     remove(dropin_bad);
+    rmdir(dir);
+    return TEST_PASSED;
+}
+
+int test_profile_clubs_overrides_tombstones_and_export_roundtrip(void)
+{
+    const char* dir = "/tmp/pnb_test_profile_clubs_dir";
+    char p_t1[256], p_t2[256], p_custom[256], p_bad[256];
+    snprintf(p_t1, sizeof(p_t1), "%s/t1.xml", dir);
+    snprintf(p_t2, sizeof(p_t2), "%s/t2.xml", dir);
+    snprintf(p_custom, sizeof(p_custom), "%s/custom_exp.xml", dir);
+    snprintf(p_bad, sizeof(p_bad), "%s/corrupt.xml", dir);
+    remove(p_t1);
+    remove(p_t2);
+    remove(p_custom);
+    remove(p_bad);
+    rmdir(dir);
+    mkdir(dir, 0755);
+
+    TeamCatalog stock = {0};
+    ASSERT_EQ(0, fill_player_data(&stock, "data/teams.xml"), "load shipped stock catalog");
+    ASSERT_EQ(1, team_catalog_is_stock_id("data/teams.xml", stock.teams[0].id), "t1 is a stock id");
+    ASSERT_EQ(0, team_catalog_is_stock_id("data/teams.xml", "custom_exp"), "custom_exp is not a stock id");
+
+    // 1. Override stock club t1, tombstone t2, add custom_exp, drop corrupt.xml
+    TeamData edited_t1;
+    ASSERT_EQ(0, team_data_clone(&stock.teams[0], &edited_t1), "clone t1");
+    ASSERT_EQ(1, team_data_equal(&stock.teams[0], &edited_t1), "identical clone compares equal");
+    ASSERT_EQ(0, team_catalog_set_club_name(&edited_t1, "Vankkurit Profile"), "rename clone");
+    ASSERT_EQ(0, team_data_equal(&stock.teams[0], &edited_t1), "renamed club no longer equal");
+    ASSERT_EQ(0, club_save_file(&edited_t1, p_t1), "save versioned club override");
+    team_data_free_single(&edited_t1);
+
+    ASSERT_EQ(0, club_save_tombstone(stock.teams[1].id, p_t2), "save tombstone for t2");
+
+    TeamData custom;
+    ASSERT_EQ(0, team_data_clone(&stock.teams[2], &custom), "clone t3 for custom");
+    free(custom.id);
+    custom.id = strdup("custom_exp");
+    ASSERT_EQ(0, team_catalog_set_club_name(&custom, "Exported Stars"), "rename custom");
+    ASSERT_EQ(0, club_save_file(&custom, p_custom), "save custom club");
+
+    // Verify single-club file load + XML string import roundtrip
+    TeamData imported;
+    ASSERT_EQ(0, club_load_file(p_custom, &imported), "club_load_file reads <club version=\"1\">");
+    ASSERT_EQ(1, team_data_equal(&custom, &imported), "exported/imported club matches byte-for-byte");
+    ASSERT_EQ(stock.count, team_catalog_upsert(&stock, &imported), "upsert appends new custom club");
+    ASSERT_EQ(0, club_load_file(p_custom, &imported), "reload for in-place upsert");
+    ASSERT_EQ(0, team_catalog_set_club_name(&imported, "Exported Stars 2"), "update name");
+    ASSERT_EQ(stock.count - 1, team_catalog_upsert(&stock, &imported), "upsert updates existing id in place");
+    ASSERT_STR_EQ("Exported Stars 2", stock.teams[stock.count - 1].name, "in-place upsert applied new name");
+    team_data_free_single(&custom);
+
+    FILE* bad = fopen(p_bad, "wb");
+    ASSERT_NOT_NULL(bad, "open corrupt club file");
+    fputs("<club version=\"99\"><team/></club>", bad);
+    fclose(bad);
+
+    TeamCatalog loaded = {0};
+    ASSERT_EQ(0, fill_player_data_from_profile(&loaded, "data/teams.xml", dir), "profile clubs load cleanly");
+    ASSERT_EQ(12, loaded.count, "12 stock - 1 tombstoned + 1 custom = 12 clubs");
+    ASSERT_STR_EQ("Vankkurit Profile", loaded.teams[0].name, "t1 override applied");
+    int found_t2 = 0, found_custom = 0;
+    for (int i = 0; i < loaded.count; i++) {
+        if (strcmp(loaded.teams[i].id, "t2") == 0) found_t2 = 1;
+        if (strcmp(loaded.teams[i].id, "custom_exp") == 0) found_custom = 1;
+    }
+    ASSERT_EQ(0, found_t2, "t2 removed by tombstone");
+    ASSERT_EQ(1, found_custom, "custom_exp loaded from profile/clubs");
+
+    // Verify club_parse_xml_string rejects malformed / unsupported XML cleanly
+    TeamData bad_out;
+    ASSERT_EQ(-1, club_parse_xml_string("<club version=\"2\"/>", &bad_out), "future club version rejected");
+    ASSERT_EQ(-1, club_parse_xml_string("<not_a_club/>", &bad_out), "wrong root tag rejected");
+
+    clean_player_data(&loaded);
+    clean_player_data(&stock);
+    remove(p_t1);
+    remove(p_t2);
+    remove(p_custom);
+    remove(p_bad);
     rmdir(dir);
     return TEST_PASSED;
 }
