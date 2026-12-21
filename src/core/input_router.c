@@ -103,7 +103,7 @@ void input_router_step(
     int present_count = 0;
     int connected_gp[HUMAN_PAD_COUNT] = {INPUT_SRC_NONE, INPUT_SRC_NONE};
     int gp_found = 0;
-    int gamepads_changed = 0;
+    int sources_changed = 0;
     unsigned char logical_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
     unsigned char previous[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
     unsigned char cancelled[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
@@ -112,7 +112,7 @@ void input_router_step(
         const int is_present = frame->present[s] ? 1 : 0;
         const int gamepad = s >= INPUT_SRC_GAMEPAD_0 && s <= INPUT_SRC_GAMEPAD_3;
         const int pad = is_present ? source_pad(router, (InputSource)s, gp_found) : -1;
-        if (gamepad && router->present[s] != is_present) gamepads_changed = 1;
+        if (router->present[s] != is_present) sources_changed = 1;
         router->present[s] = is_present;
         if (is_present) {
             present_count++;
@@ -142,11 +142,12 @@ void input_router_step(
         }
     }
 
-    // Under a changed mapping or a cancelled hold, compare against the remaining sources.
-    // The disappearing hold is not a release; a real release from another source still counts.
+    // When a source comes or goes (a gamepad unplugged, the touch deck put away) or a hold is cancelled, compare
+    // against the remaining sources. The disappearing hold is not a release; a real release from another source still
+    // counts.
     for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
         for (int k = 0; k < KEY_COUNT; k++) {
-            if (gamepads_changed || cancelled[pad][k]) {
+            if (sources_changed || cancelled[pad][k]) {
                 out_keys->down[pad][k] = previous[pad][k];
             }
         }

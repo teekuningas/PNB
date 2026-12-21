@@ -306,6 +306,30 @@ int test_settings_and_profile_migration_idempotent(void)
     return TEST_PASSED;
 }
 
+int test_a_source_that_goes_away_releases_nothing(void)
+{
+    // A thumb holds the deck's action when a gamepad is picked up: the deck leaves, and its hold with it. The hold was
+    // never let go of, so nothing may act as if it was.
+    static const InputSource LEAVING[] = {INPUT_SRC_TOUCH, INPUT_SRC_GAMEPAD_0, INPUT_SRC_KEYBOARD_1};
+    for (int i = 0; i < 3; i++) {
+        InputRouter router;
+        input_router_init(&router);
+        KeyStates keys;
+        memset(&keys, 0, sizeof(keys));
+        InputSourceFrame frame;
+        memset(&frame, 0, sizeof(frame));
+        frame.present[LEAVING[i]] = 1;
+        frame.down[LEAVING[i]][KEY_2] = 1;
+        input_router_step(&router, &frame, &keys, NULL);
+        ASSERT_EQ(1, keys.pressed[0][KEY_2], "a source that arrives pressing is a press");
+        memset(&frame, 0, sizeof(frame));
+        input_router_step(&router, &frame, &keys, NULL);
+        ASSERT_EQ(0, keys.down[0][KEY_2], "gone, it holds nothing");
+        ASSERT_EQ(0, keys.released[0][KEY_2], "and it released nothing");
+    }
+    return TEST_PASSED;
+}
+
 int test_log_ring_and_diagnostics_report(void)
 {
     const char* log_path = "/tmp/pnb_test_diag_log.txt";
