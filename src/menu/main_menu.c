@@ -398,13 +398,13 @@ int init_main_menu(MenuData* menuData, MenuInfo* menuInfo, ResourceManager* rm)
 }
 
 static ScreenResult update_screen(
-    StateInfo* stateInfo, MenuData* menuData, KeyStates* keyStates, PointerState* pointer, InputRouter* inputRouter,
-    const RawInputState* rawInput, SeasonMatchLaunch* launch, unsigned int* rng_seed
+    StateInfo* stateInfo, MenuData* menuData, KeyStates* keyStates, PointerState* pointer, const UiFrame* ui,
+    InputRouter* inputRouter, const RawInputState* rawInput, SeasonMatchLaunch* launch, unsigned int* rng_seed
 )
 {
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
-        return update_front_menu(&menuData->front_menu, keyStates, pointer);
+        return update_front_menu(&menuData->front_menu, keyStates, pointer, ui);
     case MENU_STAGE_MATCHUP:
         return update_matchup_menu(&menuData->matchup, keyStates, pointer, rng_seed);
     case MENU_STAGE_SIDE_SELECT:
@@ -498,7 +498,7 @@ static void apply_screen_result(
 
 void update_main_menu(
     StateInfo* stateInfo, MenuData* menuData, MenuInfo* menuInfo, KeyStates* keyStates, PointerState* pointer,
-    InputRouter* inputRouter, const RawInputState* rawInput, unsigned int* rng_seed
+    const UiFrame* ui, InputRouter* inputRouter, const RawInputState* rawInput, unsigned int* rng_seed
 )
 {
     if (stateInfo->change_screen == 1) {
@@ -512,7 +512,7 @@ void update_main_menu(
         const ScreenResult result =
             (menu_screen_has_back(menuData) && ui_back_clicked(pointer))
                 ? back_clicked(menuData)
-                : update_screen(stateInfo, menuData, keyStates, pointer, inputRouter, rawInput, &launch, rng_seed);
+                : update_screen(stateInfo, menuData, keyStates, pointer, ui, inputRouter, rawInput, &launch, rng_seed);
         apply_screen_result(result, &launch, stateInfo, menuData, menuInfo, inputRouter, rng_seed);
     }
     sync_menu_music(menuData, stateInfo);
@@ -528,7 +528,7 @@ void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
     const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
     float backdrop_seconds, double alpha, const PointerState* pointer, const InputRouter* inputRouter,
-    ResourceManager* rm, const ScreenGeometry* screen
+    ResourceManager* rm, const UiFrame* ui, const ScreenGeometry* screen
 )
 {
     // The backdrops' clock at the moment drawn, a fraction of a tick past the last one, so they move at frame rate.
@@ -536,7 +536,7 @@ void draw_main_menu(
     const MatchTeams teams = {team_data, num_teams, {menuData->setup.teams[0].club, menuData->setup.teams[1].club}};
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
-        draw_front_menu(&menuData->front_menu, pointer, screen, rm);
+        draw_front_menu(&menuData->front_menu, pointer, ui, screen, rm);
         break;
     case MENU_STAGE_CLUBS:
         draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, screen, rm);

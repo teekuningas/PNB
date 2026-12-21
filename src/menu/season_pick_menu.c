@@ -192,13 +192,15 @@ void draw_season_pick(
     const PointerState* pointer, const ScreenGeometry* screen
 )
 {
-    draw_text_2d(i18n_get(STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, 58.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, ui_text_unchecked(58.0f), TEXT_ALIGN_CENTER
+    );
 
     int need = season_field_size(&setup->config, catalog_count);
     int picked = count_picked_clubs(state, catalog_count);
     char count_buf[64];
     snprintf(count_buf, sizeof(count_buf), i18n_get(STR_SEASON_PICK_COUNT_FMT), picked, need);
-    draw_text_2d(count_buf, VIRTUAL_WIDTH * 0.5f, 102.0f, 28.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(count_buf, VIRTUAL_WIDTH * 0.5f, 102.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER);
 
     ui_draw_panel(pick_panel_rect());
     const int count = (catalog_count > MAX_LOADED_TEAMS) ? MAX_LOADED_TEAMS : catalog_count;
@@ -220,21 +222,25 @@ void draw_season_pick(
         const char* name = catalog[i].name;
         unsigned int len = (unsigned int)strlen(name);
         float f = font_atlas_fit_size(get_font_atlas(), name, len, r.w - 150.0f, 30.0f, 18.0f);
-        print_text_2d_rgba(name, len, r.x + 62.0f, r.y + (r.h - f) * 0.5f, f, tr, tg, tb, 1.0f);
+        print_text_2d_rgba(name, len, r.x + 62.0f, r.y + (r.h - f) * 0.5f, ui_text_unchecked(f), tr, tg, tb, 1.0f);
 
         const char* tag = is_user ? "*" : (is_picked ? "OK" : "");
         if (tag[0] != '\0') {
-            print_text_2d_rgba(tag, (unsigned int)strlen(tag), r.x + r.w - 58.0f, r.y + 22.0f, 26.0f, tr, tg, tb, 0.9f);
+            print_text_2d_rgba(
+                tag, (unsigned int)strlen(tag), r.x + r.w - 58.0f, r.y + 22.0f, ui_text_unchecked(26.0f), tr, tg, tb,
+                0.9f
+            );
         }
     }
     render_clear_scissor_2d();
     ui_draw_scrollbar(vp, content_h, 16.0f, &state->scroll, pointer);
 
     ui_draw_button(
-        pick_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), 30.0f, UI_BTN_SUBTLE, state->focus == count, 1, pointer
+        pick_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), ui_text_unchecked(30.0f), UI_BTN_SUBTLE,
+        state->focus == count, 1, pointer
     );
     ui_draw_button(
-        pick_start_btn_rect(), i18n_get(STR_SEASON_START), 34.0f, UI_BTN_PRIMARY, state->focus == count + 1,
-        picked == need, pointer
+        pick_start_btn_rect(), i18n_get(STR_SEASON_START), ui_text_unchecked(34.0f), UI_BTN_PRIMARY,
+        state->focus == count + 1, picked == need, pointer
     );
 }

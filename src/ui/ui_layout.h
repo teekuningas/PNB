@@ -8,6 +8,7 @@
 #include "input_router.h"
 #include "key_states.h"
 #include "pointer_state.h"
+#include "ui_metrics.h"
 
 typedef struct {
     float x;
@@ -77,6 +78,21 @@ typedef struct {
     int count;
     float gap;
 } UiTabStripSpec;
+
+// Where a screen lays out and how big things must be there: its frame, the screen's 2D frame in virtual units, and the
+// floors for the pointer in use. Derived each tick from the screen and the pointer; update and draw read the same one,
+// so a control is pressed where it is drawn.
+typedef struct {
+    UiRect rect;
+    UiMetrics metrics;
+} UiFrame;
+
+UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer);
+
+// A grid laid row by row from the top of `area`: `columns` equal columns `gap_x` apart, rows `row_h` tall and `gap_y`
+// apart. The cell of item `index`, and the height `count` items take.
+UiRect ui_grid_cell(UiRect area, int columns, float row_h, float gap_x, float gap_y, int index);
+float ui_grid_height(int count, int columns, float row_h, float gap_y);
 
 int ui_rect_contains(UiRect r, float x, float y);
 UiRect ui_back_button_rect(void);

@@ -222,6 +222,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_period_summary_menu_transitions);
     // The menu screens, one at a time (test_menu_screens.c)
     RUN_TEST(test_front_menu_navigation_and_language_toggle);
+    RUN_TEST(test_front_menu_lays_out_for_the_screen);
     RUN_TEST(test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select);
     RUN_TEST(test_side_select_seats_each_device_and_routes_the_match);
     RUN_TEST(test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out);

@@ -485,8 +485,12 @@ void draw_hutunkeitto_menu(
             ui_draw_translucent_panel((UiRect){team1_x - 310.0f, team_y - 16.0f, 620.0f, 74.0f});
             ui_draw_translucent_panel((UiRect){team2_x - 310.0f, team_y - 16.0f, 620.0f, 74.0f});
         }
-        draw_text_2d_fit(team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.30f, team_size, TEXT_ALIGN_CENTER);
-        draw_text_2d_fit(team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.30f, team_size, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(
+            team1_label, team1_x, team_y, VIRTUAL_WIDTH * 0.30f, ui_text_unchecked(team_size), TEXT_ALIGN_CENTER
+        );
+        draw_text_2d_fit(
+            team2_label, team2_x, team_y, VIRTUAL_WIDTH * 0.30f, ui_text_unchecked(team_size), TEXT_ALIGN_CENTER
+        );
     }
 
     if (state->phase == HUTUNKEITTO_GRIP) {
@@ -494,21 +498,31 @@ void draw_hutunkeitto_menu(
             if (has_stadium) {
                 ui_draw_translucent_panel((UiRect){460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
             }
-            ui_draw_button(hutunkeitto_grip_minus_rect(0), "-", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
             ui_draw_button(
-                hutunkeitto_grip_ready_rect(0), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, active_ptr
+                hutunkeitto_grip_minus_rect(0), "-", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
             );
-            ui_draw_button(hutunkeitto_grip_plus_rect(0), "+", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
+            ui_draw_button(
+                hutunkeitto_grip_ready_rect(0), i18n_get(STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 0, 1,
+                active_ptr
+            );
+            ui_draw_button(
+                hutunkeitto_grip_plus_rect(0), "+", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
+            );
         }
         if (human2 && !state->right_ready) {
             if (has_stadium) {
                 ui_draw_translucent_panel((UiRect){1460.0f - 226.0f, 256.0f, 452.0f, 88.0f});
             }
-            ui_draw_button(hutunkeitto_grip_minus_rect(1), "-", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
             ui_draw_button(
-                hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), 36.0f, UI_BTN_PRIMARY, 0, 1, active_ptr
+                hutunkeitto_grip_minus_rect(1), "-", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
             );
-            ui_draw_button(hutunkeitto_grip_plus_rect(1), "+", 44.0f, UI_BTN_NORMAL, 0, 1, active_ptr);
+            ui_draw_button(
+                hutunkeitto_grip_ready_rect(1), i18n_get(STR_UI_READY), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 0, 1,
+                active_ptr
+            );
+            ui_draw_button(
+                hutunkeitto_grip_plus_rect(1), "+", ui_text_unchecked(44.0f), UI_BTN_NORMAL, 0, 1, active_ptr
+            );
         }
     } else if (state->phase == HUTUNKEITTO_CHOICE) {
         const float title_y = VIRTUAL_HEIGHT * 0.16f;
@@ -518,8 +532,8 @@ void draw_hutunkeitto_menu(
             ui_draw_translucent_panel((UiRect){center_x - 560.0f, title_y - 18.0f, 1120.0f, 92.0f});
         }
         draw_text_2d_fit(
-            i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f, title_size,
-            TEXT_ALIGN_CENTER
+            i18n_get(STR_HUTUNKEITTO_WHO_BATS_FIRST), center_x, title_y, VIRTUAL_WIDTH - 120.0f,
+            ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
         );
         if (!state->toss_held) {
             // Before a super inning nobody grips the bat: say whose choice it is and why (§11).
@@ -532,7 +546,8 @@ void draw_hutunkeitto_menu(
                 ui_draw_translucent_panel((UiRect){center_x - 520.0f, VIRTUAL_HEIGHT * 0.48f - 14.0f, 1040.0f, 66.0f});
             }
             draw_text_2d_fit(
-                chooser_line, center_x, VIRTUAL_HEIGHT * 0.48f, VIRTUAL_WIDTH - 120.0f, 32.0f, TEXT_ALIGN_CENTER
+                chooser_line, center_x, VIRTUAL_HEIGHT * 0.48f, VIRTUAL_WIDTH - 120.0f, ui_text_unchecked(32.0f),
+                TEXT_ALIGN_CENTER
             );
         }
 
@@ -541,12 +556,12 @@ void draw_hutunkeitto_menu(
             ui_draw_translucent_panel(hutunkeitto_choice_card_rect(1));
         }
         ui_draw_button(
-            hutunkeitto_choice_card_rect(0), team1_label, 40.0f, (state->focus == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->focus == 0, 1, active_ptr
+            hutunkeitto_choice_card_rect(0), team1_label, ui_text_unchecked(40.0f),
+            (state->focus == 0) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, state->focus == 0, 1, active_ptr
         );
         ui_draw_button(
-            hutunkeitto_choice_card_rect(1), team2_label, 40.0f, (state->focus == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->focus == 1, 1, active_ptr
+            hutunkeitto_choice_card_rect(1), team2_label, ui_text_unchecked(40.0f),
+            (state->focus == 1) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, state->focus == 1, 1, active_ptr
         );
     }
 
@@ -558,15 +573,18 @@ void draw_hutunkeitto_menu(
         );
         const UiRect card = {((float)VIRTUAL_WIDTH - 760.0f) * 0.5f, 180.0f, 760.0f, 354.0f};
         ui_draw_translucent_panel(card);
-        draw_text_2d_fit(i18n_get(STR_PAUSE_TITLE), center_x, card.y + 40.0f, card.w - 80.0f, 66.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(
+            i18n_get(STR_PAUSE_TITLE), center_x, card.y + 40.0f, card.w - 80.0f, ui_text_unchecked(66.0f),
+            TEXT_ALIGN_CENTER
+        );
 
         const char* exit_label = is_season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
         const char* labels[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
         const int pf = (state->pause_focus == 1) ? 1 : 0;
         for (int i = 0; i < 2; i++) {
             ui_draw_button(
-                hutunkeitto_pause_item_rect(i), labels[i], 42.0f, (pf == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, pf == i,
-                1, pointer
+                hutunkeitto_pause_item_rect(i), labels[i], ui_text_unchecked(42.0f),
+                (pf == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL, pf == i, 1, pointer
             );
         }
     }

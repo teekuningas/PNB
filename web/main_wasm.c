@@ -25,6 +25,7 @@
 #include "raw_input.h"
 #include "render.h"
 #include "sound.h"
+#include "ui_draw.h"
 
 typedef enum {
     WASM_PHASE_LOAD_GAME = 0,
@@ -52,6 +53,7 @@ void pnb_wasm_set_virtual_key(int key_code, int level);
 void pnb_wasm_set_input_profile(int available_pads, int device_kind);
 int pnb_wasm_get_ui_context(void);
 int pnb_wasm_get_language(void);
+void pnb_wasm_publish_controls(void);
 void pnb_wasm_pointer_move(float norm_x, float norm_y, int kind);
 void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind);
 void pnb_wasm_pointer_release(float norm_x, float norm_y, int kind);
@@ -423,6 +425,33 @@ EMSCRIPTEN_KEEPALIVE
 int pnb_wasm_get_ui_context(void)
 {
     return (int)app_get_ui_context(&app_context);
+}
+
+// For tools that press a control by its words, as the screen matrix's `tap` does: every control the last picture drew,
+// what it says and where it is as fractions of the canvas, published as window.pnbControls.
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_publish_controls(void)
+{
+    const UiTargetAudit* audit = ui_target_audit();
+    /* clang-format off */
+    EM_ASM({ window.pnbControls = []; });
+    /* clang-format on */
+    for (int i = 0; i < audit->listed; i++) {
+        const UiAuditedControl* control = &audit->controls[i];
+        float x0 = 0.0f;
+        float y0 = 0.0f;
+        float x1 = 0.0f;
+        float y1 = 0.0f;
+        screen_frame_to_point(&app_context.screen, control->rect.x, control->rect.y, &x0, &y0);
+        screen_frame_to_point(
+            &app_context.screen, control->rect.x + control->rect.w, control->rect.y + control->rect.h, &x1, &y1
+        );
+        /* clang-format off */
+        EM_ASM({
+            window.pnbControls.push({label: UTF8ToString($0), x: $1, y: $2, w: $3, h: $4});
+        }, control->label, x0, y0, x1 - x0, y1 - y0);
+        /* clang-format on */
+    }
 }
 
 EMSCRIPTEN_KEEPALIVE

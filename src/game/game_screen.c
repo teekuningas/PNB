@@ -634,25 +634,29 @@ static const char* hud_info_event_text(GameEventType event)
 }
 
 static void draw_hud_text_fit_rgba(
-    const char* text, float x, float y, float max_width, float size, float r, float g, float b, float a
+    const char* text, float x, float y, float max_width, UiTextSize size, float r, float g, float b, float a
 )
 {
     if (!text || text[0] == '\0') return;
     unsigned int len = (unsigned int)strlen(text);
-    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, 16.0f);
-    float draw_y = y + (size - fitted) * 0.5f;
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 16.0f))
+    );
+    float draw_y = y + (size.units - fitted.units) * 0.5f;
     print_text_2d_ellipsized_rgba(text, len, x, draw_y, max_width, fitted, r, g, b, a);
 }
 
 static void draw_hud_text_center_rgba(
-    const char* text, float center_x, float y, float max_width, float size, float r, float g, float b, float a
+    const char* text, float center_x, float y, float max_width, UiTextSize size, float r, float g, float b, float a
 )
 {
     if (!text || text[0] == '\0') return;
     unsigned int len = (unsigned int)strlen(text);
-    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, 16.0f);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 16.0f))
+    );
     float w = get_text_width_2d(text, len, fitted);
-    float draw_y = y + (size - fitted) * 0.5f;
+    float draw_y = y + (size.units - fitted.units) * 0.5f;
     print_text_2d_rgba(text, len, center_x - w * 0.5f, draw_y, fitted, r, g, b, a);
 }
 
@@ -766,8 +770,8 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
     const float outs_area_w = (figures->outs >= 0) ? (compact ? 124.0f : 90.0f) : 12.0f;
     const float hdr_font = compact ? 30.0f : 21.0f;
     draw_hud_text_fit_rgba(
-        header_text, card.x + 14.0f, card.y + (header_h - hdr_font) * 0.5f, card.w - outs_area_w - 22.0f, hdr_font,
-        0.94f, 0.99f, 0.80f, 1.0f
+        header_text, card.x + 14.0f, card.y + (header_h - hdr_font) * 0.5f, card.w - outs_area_w - 22.0f,
+        ui_text_unchecked(hdr_font), 0.94f, 0.99f, 0.80f, 1.0f
     );
 
     if (figures->outs >= 0) {
@@ -825,7 +829,7 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
         TeamControlMode ctrl = sb->teams[t].control;
         if (!team_is_ai(ctrl)) {
             UiRect badge = {name_x, ry + (row_h - badge_h) * 0.5f, badge_w, badge_h};
-            ui_draw_player_badge(badge, ctrl, badge_font);
+            ui_draw_player_badge(badge, ctrl, ui_text_unchecked(badge_font));
             name_x += badge_w + (compact ? 12.0f : 10.0f);
         }
 
@@ -833,7 +837,7 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
         format_team_label(&mt, t, lang, team_label, sizeof(team_label));
         draw_hud_text_fit_rgba(
             team_label, name_x, ry + (row_h - team_font) * 0.5f, (card.x + card.w - score_col_w - 12.0f) - name_x,
-            team_font, 0.05f, 0.08f, 0.03f, is_batting ? 1.0f : 0.78f
+            ui_text_unchecked(team_font), 0.05f, 0.08f, 0.03f, is_batting ? 1.0f : 0.78f
         );
 
         // Subtle score well on the right edge.
@@ -845,7 +849,7 @@ static void draw_hud_scorebug_2d(const SceneView* scene, const HudFigures* figur
         snprintf(runs_buf, sizeof(runs_buf), "%d", figures->runs[t]);
         draw_hud_text_center_rgba(
             runs_buf, card.x + card.w - score_col_w * 0.5f - 2.0f, ry + (row_h - team_font) * 0.5f, score_col_w - 8.0f,
-            team_font, 0.04f, 0.07f, 0.02f, 1.0f
+            ui_text_unchecked(team_font), 0.04f, 0.07f, 0.02f, 1.0f
         );
     }
 
@@ -861,8 +865,8 @@ static void draw_hud_feedback_pill(
     render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, bg_r, bg_g, bg_b, bg_a);
     ui_draw_border_2d(pill, bd_w, bd_r, bd_g, bd_b, bd_a);
     draw_hud_text_center_rgba(
-        text, pill.x + pill.w * 0.5f, pill.y + (pill.h - font_sz) * 0.5f, pill.w - 32.0f, font_sz, fg_r, fg_g, fg_b,
-        1.0f
+        text, pill.x + pill.w * 0.5f, pill.y + (pill.h - font_sz) * 0.5f, pill.w - 32.0f, ui_text_unchecked(font_sz),
+        fg_r, fg_g, fg_b, 1.0f
     );
 }
 
@@ -879,8 +883,8 @@ static void draw_hud_top_banner_2d(
     // Dead-ball return skip button (top-right sky, never overlapping the center callout banner).
     if (scene->match->return_play.kind != RETURN_NONE && !team_is_ai(canvas_skip_control(sb))) {
         ui_draw_button(
-            hud_skip_return_rect(top_y, compact), i18n_get(STR_HUD_SKIP_RETURN), compact ? 30.0f : 24.0f, UI_BTN_NORMAL,
-            0, 1, pointer
+            hud_skip_return_rect(top_y, compact), i18n_get(STR_HUD_SKIP_RETURN),
+            ui_text_unchecked(compact ? 30.0f : 24.0f), UI_BTN_NORMAL, 0, 1, pointer
         );
     }
 
@@ -915,13 +919,13 @@ static void draw_hud_top_banner_2d(
 
         const float title_sz = compact ? 38.0f : 30.0f;
         draw_hud_text_center_rgba(
-            title, card.x + card.w * 0.5f, card.y + (compact ? 18.0f : 12.0f), card.w - 40.0f, title_sz, 0.05f, 0.08f,
-            0.03f, 1.0f
+            title, card.x + card.w * 0.5f, card.y + (compact ? 18.0f : 12.0f), card.w - 40.0f,
+            ui_text_unchecked(title_sz), 0.05f, 0.08f, 0.03f, 1.0f
         );
 
         const float btn_font = compact ? 30.0f : 24.0f;
-        ui_draw_button(btn_primary, pri_lbl, btn_font, UI_BTN_PRIMARY, 0, 1, pointer);
-        ui_draw_button(btn_secondary, sec_lbl, btn_font, UI_BTN_NORMAL, 0, 1, pointer);
+        ui_draw_button(btn_primary, pri_lbl, ui_text_unchecked(btn_font), UI_BTN_PRIMARY, 0, 1, pointer);
+        ui_draw_button(btn_secondary, sec_lbl, ui_text_unchecked(btn_font), UI_BTN_NORMAL, 0, 1, pointer);
     }
 
     // Slot B (Transient Broadcast Callout / Hint — strictly 1 item max, never an unbounded stack):
@@ -1048,7 +1052,7 @@ static void draw_hud_player_meter_card(
     const float badge_h = compact ? 38.0f : 28.0f;
     const float badge_font = compact ? 24.0f : 18.0f;
     UiRect badge = {card.x + pad_x, card.y + (card.h - badge_h) * 0.5f, badge_w, badge_h};
-    ui_draw_player_badge(badge, control, badge_font);
+    ui_draw_player_badge(badge, control, ui_text_unchecked(badge_font));
 
     // Concise contextual gesture label beside the badge (bright when live, calm muted cue when idle).
     const char* role_lbl = NULL;
@@ -1076,8 +1080,8 @@ static void draw_hud_player_meter_card(
     const float lbl_font = compact ? 26.0f : 21.0f;
     if (role_lbl) {
         draw_hud_text_fit_rgba(
-            role_lbl, badge.x + badge.w + 10.0f, card.y + (card.h - lbl_font) * 0.5f, lbl_w - 6.0f, lbl_font, 0.06f,
-            0.10f, 0.04f, role_live ? 0.98f : 0.54f
+            role_lbl, badge.x + badge.w + 10.0f, card.y + (card.h - lbl_font) * 0.5f, lbl_w - 6.0f,
+            ui_text_unchecked(lbl_font), 0.06f, 0.10f, 0.04f, role_live ? 0.98f : 0.54f
         );
     }
 
@@ -1230,16 +1234,20 @@ static void draw_hud_base_diamond(const SceneView* scene, UiRect card, int compa
 
     // Crisp base labels tucked outside each pad so they never collide with runner dots.
     draw_hud_text_center_rgba(
-        base_lbls[3], bx[3] + pad_r + 14.0f, by[3] - lbl_sz * 0.5f, 28.0f, lbl_sz, 0.08f, 0.13f, 0.05f, 0.85f
+        base_lbls[3], bx[3] + pad_r + 14.0f, by[3] - lbl_sz * 0.5f, 28.0f, ui_text_unchecked(lbl_sz), 0.08f, 0.13f,
+        0.05f, 0.85f
     );
     draw_hud_text_center_rgba(
-        base_lbls[0], bx[0] + pad_r + 14.0f, by[0] - lbl_sz * 0.5f, 28.0f, lbl_sz, 0.08f, 0.13f, 0.05f, 0.85f
+        base_lbls[0], bx[0] + pad_r + 14.0f, by[0] - lbl_sz * 0.5f, 28.0f, ui_text_unchecked(lbl_sz), 0.08f, 0.13f,
+        0.05f, 0.85f
     );
     draw_hud_text_center_rgba(
-        base_lbls[1], bx[1] - pad_r - 14.0f, by[1] - lbl_sz * 0.5f, 28.0f, lbl_sz, 0.08f, 0.13f, 0.05f, 0.85f
+        base_lbls[1], bx[1] - pad_r - 14.0f, by[1] - lbl_sz * 0.5f, 28.0f, ui_text_unchecked(lbl_sz), 0.08f, 0.13f,
+        0.05f, 0.85f
     );
     draw_hud_text_center_rgba(
-        base_lbls[2], bx[2] + pad_r + 14.0f, by[2] - lbl_sz * 0.5f, 28.0f, lbl_sz, 0.08f, 0.13f, 0.05f, 0.85f
+        base_lbls[2], bx[2] + pad_r + 14.0f, by[2] - lbl_sz * 0.5f, 28.0f, ui_text_unchecked(lbl_sz), 0.08f, 0.13f,
+        0.05f, 0.85f
     );
 
     if (!live_markers) return;
@@ -1323,8 +1331,8 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
         const float bars_w = compact ? 250.0f : 168.0f;
         const float name_max_w = (divider_x - bars_w - 22.0f) - (card.x + pad_x);
         draw_hud_text_fit_rgba(
-            batter_label, card.x + pad_x, card.y + (card.h - name_font) * 0.5f, name_max_w, name_font, 0.04f, 0.07f,
-            0.02f, 1.0f
+            batter_label, card.x + pad_x, card.y + (card.h - name_font) * 0.5f, name_max_w,
+            ui_text_unchecked(name_font), 0.04f, 0.07f, 0.02f, 1.0f
         );
 
         const float bx = divider_x - bars_w - 14.0f;
@@ -1341,10 +1349,14 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
 
         float row1_y = card.y + (compact ? 14.0f : 12.0f);
         float row2_y = card.y + card.h - (compact ? 32.0f : 26.0f);
-        draw_hud_text_fit_rgba(s_buf, bx, row1_y - 2.0f, lbl_w, stat_font, 0.06f, 0.24f, 0.12f, 0.96f);
+        draw_hud_text_fit_rgba(
+            s_buf, bx, row1_y - 2.0f, lbl_w, ui_text_unchecked(stat_font), 0.06f, 0.24f, 0.12f, 0.96f
+        );
         ui_draw_rating_bar(bx + lbl_w, row1_y + 1.0f, bar_w, bar_h, (float)speed, 5.0f, 0);
 
-        draw_hud_text_fit_rgba(p_buf, bx, row2_y - 2.0f, lbl_w, stat_font, 0.48f, 0.12f, 0.07f, 0.96f);
+        draw_hud_text_fit_rgba(
+            p_buf, bx, row2_y - 2.0f, lbl_w, ui_text_unchecked(stat_font), 0.48f, 0.12f, 0.07f, 0.96f
+        );
         ui_draw_rating_bar(bx + lbl_w, row2_y + 1.0f, bar_w, bar_h, (float)power, 5.0f, 1);
     } else {
         // Between batters or ball in flight: show the batting club + remaining jokers so the card is never empty.
@@ -1365,15 +1377,15 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
         const float joker_w = (jokers > 0) ? (compact ? 128.0f : 96.0f) : 0.0f;
         draw_hud_text_fit_rgba(
             club_label, card.x + pad_x, card.y + (card.h - name_font) * 0.5f,
-            (divider_x - joker_w - 22.0f) - (card.x + pad_x), name_font, 0.08f, 0.14f, 0.05f, 0.78f
+            (divider_x - joker_w - 22.0f) - (card.x + pad_x), ui_text_unchecked(name_font), 0.08f, 0.14f, 0.05f, 0.78f
         );
         if (jokers > 0) {
             char j_buf[24];
             snprintf(j_buf, sizeof(j_buf), "%s ×%d", i18n_get(STR_JOKER_SHORT), jokers);
             const float j_font = compact ? 28.0f : 22.0f;
             draw_hud_text_center_rgba(
-                j_buf, divider_x - joker_w * 0.5f - 8.0f, card.y + (card.h - j_font) * 0.5f, joker_w - 8.0f, j_font,
-                0.11f, 0.36f, 0.16f, 0.88f
+                j_buf, divider_x - joker_w * 0.5f - 8.0f, card.y + (card.h - j_font) * 0.5f, joker_w - 8.0f,
+                ui_text_unchecked(j_font), 0.11f, 0.36f, 0.16f, 0.88f
             );
         }
     }
@@ -1397,8 +1409,12 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
             render_draw_rect_2d(bp.x, bp.y, bp.w, bp.h, 0.98f, 0.78f, 0.22f, alpha_tint);
             ui_draw_border_2d(bp, 1.5f, 0.08f, 0.13f, 0.05f, 0.55f);
         }
-        draw_hud_text_fit_rgba(ball_str, divider_x + 20.0f, cy, 206.0f, font_sz, 0.06f, 0.10f, 0.04f, 0.96f);
-        draw_hud_text_fit_rgba(strike_str, divider_x + 245.0f, cy, 220.0f, font_sz, 0.06f, 0.10f, 0.04f, 0.96f);
+        draw_hud_text_fit_rgba(
+            ball_str, divider_x + 20.0f, cy, 206.0f, ui_text_unchecked(font_sz), 0.06f, 0.10f, 0.04f, 0.96f
+        );
+        draw_hud_text_fit_rgba(
+            strike_str, divider_x + 245.0f, cy, 220.0f, ui_text_unchecked(font_sz), 0.06f, 0.10f, 0.04f, 0.96f
+        );
     } else {
         const float font_sz = 23.0f;
         if (figures->balls > 0) {
@@ -1408,11 +1424,12 @@ static void draw_hud_batter_and_count_card(const SceneView* scene, const HudFigu
             ui_draw_border_2d(bp, 1.5f, 0.08f, 0.13f, 0.05f, 0.62f);
         }
         draw_hud_text_fit_rgba(
-            ball_str, divider_x + 14.0f, card.y + 14.0f, count_col_w - 28.0f, font_sz, 0.06f, 0.10f, 0.04f, 0.96f
+            ball_str, divider_x + 14.0f, card.y + 14.0f, count_col_w - 28.0f, ui_text_unchecked(font_sz), 0.06f, 0.10f,
+            0.04f, 0.96f
         );
         draw_hud_text_fit_rgba(
-            strike_str, divider_x + 14.0f, card.y + card.h - 37.0f, count_col_w - 78.0f, font_sz, 0.06f, 0.10f, 0.04f,
-            0.96f
+            strike_str, divider_x + 14.0f, card.y + card.h - 37.0f, count_col_w - 78.0f, ui_text_unchecked(font_sz),
+            0.06f, 0.10f, 0.04f, 0.96f
         );
 
         // 3 authentic strike diamonds (0..3 strikes per batter).
@@ -1499,12 +1516,14 @@ static void draw_statistics_2d(
     }
 }
 
-static void draw_centered_text_fit(const char* text, float center_x, float y, float max_width, float size)
+static void draw_centered_text_fit(const char* text, float center_x, float y, float max_width, UiTextSize size)
 {
     unsigned int len = (unsigned int)strlen(text);
-    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, 18.0f);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 18.0f))
+    );
     float w = get_text_width_2d(text, len, fitted);
-    float draw_y = y + (size - fitted) * 0.5f;
+    float draw_y = y + (size.units - fitted.units) * 0.5f;
     print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
 }
 
@@ -1531,14 +1550,16 @@ static void draw_pause_overlay_2d(
     render_draw_rect_2d(card_x - 3.0f, card_y - 3.0f, card_w + 6.0f, card_h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
     draw_texture_2d(screen_assets.hud_background, card_x, card_y, card_w, card_h);
 
-    draw_centered_text_fit(i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, 66.0f);
+    draw_centered_text_fit(
+        i18n_get(STR_PAUSE_TITLE), center_x, card_y + 40.0f, card_w - 80.0f, ui_text_unchecked(66.0f)
+    );
 
     const char* exit_label = scene->season_fixture ? i18n_get(STR_SEASON_TITLE) : i18n_get(STR_MAIN_MENU);
     const char* items[2] = {i18n_get(STR_PAUSE_RESUME), exit_label};
     const int ptr = (hud->pause_focus == 1) ? 1 : 0;
     for (int i = 0; i < 2; i++) {
         UiButtonStyle style = (ptr == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
-        ui_draw_button(pause_menu_item_rect(i), items[i], 42.0f, style, ptr == i, 1, pointer);
+        ui_draw_button(pause_menu_item_rect(i), items[i], ui_text_unchecked(42.0f), style, ptr == i, 1, pointer);
     }
 }
 

@@ -112,6 +112,17 @@ int test_screen_point_and_scissor_roundtrip(void)
     ASSERT_EQ(1200, sc_43.width, "4:3 virtual 16:9 band full width");
     ASSERT(sc_43.height >= 674 && sc_43.height <= 676, "4:3 virtual 16:9 band height ~675px");
 
+    // A point of the frame and back: where a tool presses to touch it lands on it, bars or not.
+    const ScreenGeometry* screens[] = {&exact, &wide, &four_three};
+    for (int i = 0; i < 3; i++) {
+        float nx = 0.0f;
+        float ny = 0.0f;
+        screen_frame_to_point(screens[i], 700.5f, 1000.25f, &nx, &ny);
+        ASSERT_EQ(1, screen_point_to_frame(screens[i], nx, ny, &vx, &vy), "a frame point maps inside the picture");
+        ASSERT_NEAR(700.5f, vx, 0.01f, "frame x survives the round trip");
+        ASSERT_NEAR(1000.25f, vy, 0.01f, "frame y survives the round trip");
+    }
+
     // Degenerate zero dimensions fail safely
     const ScreenGeometry zero = screen_geometry((ScreenSurface){0, 0, 1.0f});
     ASSERT_EQ(0, screen_point_to_frame(&zero, 0.5f, 0.5f, &vx, &vy), "zero framebuffer returns 0");
@@ -154,9 +165,11 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
     const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
     const UiMetrics at_desk = ui_metrics(&desktop, UI_POINTER_FINE);
     ASSERT_NEAR(14.0f * UI_FONT_HEIGHT_PER_EM, at_desk.text_floor[UI_TEXT_BODY], 1e-3f, "desktop body floor is 15.5");
-    ASSERT_NEAR(19.0f, ui_text_size(&at_desk, UI_TEXT_CAPTION, 19.0f), 1e-4f, "the smallest desktop caption stays");
-    ASSERT_NEAR(34.0f, ui_text_size(&at_desk, UI_TEXT_BODY, 34.0f), 1e-4f, "desktop body text stays");
-    ASSERT_NEAR(68.0f, ui_text_size(&at_desk, UI_TEXT_TITLE, 68.0f), 1e-4f, "desktop titles stay");
+    ASSERT_NEAR(
+        19.0f, ui_text_size(&at_desk, UI_TEXT_CAPTION, 19.0f).units, 1e-4f, "the smallest desktop caption stays"
+    );
+    ASSERT_NEAR(34.0f, ui_text_size(&at_desk, UI_TEXT_BODY, 34.0f).units, 1e-4f, "desktop body text stays");
+    ASSERT_NEAR(68.0f, ui_text_size(&at_desk, UI_TEXT_TITLE, 68.0f).units, 1e-4f, "desktop titles stay");
     ASSERT_NEAR(44.0f, ui_target_size(&at_desk, 44.0f), 1e-4f, "a mouse keeps a 44-unit button");
 
     // The Pixel 9a held sideways (548 CSS px of picture): a 19-unit caption would be 5.4 reference px; it rises to
@@ -164,14 +177,16 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
     const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f});
     const UiMetrics in_hand = ui_metrics(&phone, UI_POINTER_COARSE);
     ASSERT_NEAR(
-        11.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_CAPTION, 19.0f) * phone.reference_per_unit, 1e-3f,
-        "a phone's caption looks 11 sp"
+        11.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_CAPTION, 19.0f).units * phone.reference_per_unit,
+        1e-3f, "a phone's caption looks 11 sp"
     );
     ASSERT_NEAR(
-        14.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_BODY, 34.0f) * phone.reference_per_unit, 1e-3f,
-        "a phone's body text looks 14 sp"
+        14.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_BODY, 34.0f).units * phone.reference_per_unit,
+        1e-3f, "a phone's body text looks 14 sp"
     );
-    ASSERT_NEAR(120.0f, ui_text_size(&in_hand, UI_TEXT_TITLE, 120.0f), 1e-4f, "a title above its floor keeps its size");
+    ASSERT_NEAR(
+        120.0f, ui_text_size(&in_hand, UI_TEXT_TITLE, 120.0f).units, 1e-4f, "a title above its floor keeps its size"
+    );
     ASSERT_NEAR(
         44.0f, ui_target_size(&in_hand, 44.0f) * phone.reference_per_unit, 1e-3f, "a finger's target is 44 reference px"
     );
@@ -184,7 +199,7 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
     // An empty screen has no size for the eye: designs pass unchanged.
     const ScreenGeometry none = screen_geometry((ScreenSurface){0, 0, 1.0f});
     const UiMetrics nothing = ui_metrics(&none, UI_POINTER_COARSE);
-    ASSERT_NEAR(19.0f, ui_text_size(&nothing, UI_TEXT_CAPTION, 19.0f), 1e-4f, "an empty screen keeps the design");
+    ASSERT_NEAR(19.0f, ui_text_size(&nothing, UI_TEXT_CAPTION, 19.0f).units, 1e-4f, "an empty screen keeps the design");
     return TEST_PASSED;
 }
 

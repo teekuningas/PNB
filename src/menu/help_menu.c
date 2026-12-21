@@ -185,14 +185,14 @@ void draw_help_menu(
     };
     UiTabStripSpec tabs = help_tab_spec();
     const int tab_focused = (state->focus == HELP_FOCUS_TABS);
-    ui_draw_tab_strip(&tabs, tab_labels, state->page, 38.0f, tab_focused, pointer);
+    ui_draw_tab_strip(&tabs, tab_labels, state->page, ui_text_unchecked(38.0f), tab_focused, pointer);
 
     UiRect card = help_card_rect();
     ui_draw_panel(card);
 
     const UiRect vp = help_body_viewport();
     const char* page_title = (state->page >= 0 && state->page < HELP_PAGE_COUNT) ? tab_labels[state->page] : "";
-    draw_text_2d(page_title, vp.x, card.y + 20.0f, 54.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(page_title, vp.x, card.y + 20.0f, ui_text_unchecked(54.0f), TEXT_ALIGN_LEFT);
     render_draw_rect_2d(vp.x, card.y + 84.0f, vp.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f);
 
     float content_h = help_body_content_height(state->page, vp);
@@ -200,7 +200,8 @@ void draw_help_menu(
     render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     float current_y = vp.y - state->scroll.scroll_y;
     draw_text_block_2d(
-        help_page_content(state->page), vp.x, current_y, help_body_width(vp), HELP_BODY_SIZE, HELP_LINE_SPACING
+        help_page_content(state->page), vp.x, current_y, help_body_width(vp), ui_text_unchecked(HELP_BODY_SIZE),
+        HELP_LINE_SPACING
     );
     render_clear_scissor_2d();
 
@@ -208,13 +209,16 @@ void draw_help_menu(
     if (state->focus == HELP_FOCUS_BODY) ui_draw_focus_ring(vp);
 
     ui_draw_button(
-        help_prev_rect(), i18n_get(STR_UI_PREV), 42.0f, UI_BTN_SUBTLE, state->focus == HELP_FOCUS_PREV, state->page > 0,
-        pointer
+        help_prev_rect(), i18n_get(STR_UI_PREV), ui_text_unchecked(42.0f), UI_BTN_SUBTLE,
+        state->focus == HELP_FOCUS_PREV, state->page > 0, pointer
     );
     const char* next_label = (state->page + 1 < HELP_PAGE_COUNT) ? i18n_get(STR_UI_NEXT) : i18n_get(STR_MAIN_MENU);
-    ui_draw_button(help_next_rect(), next_label, 42.0f, UI_BTN_PRIMARY, state->focus == HELP_FOCUS_NEXT, 1, pointer);
+    ui_draw_button(
+        help_next_rect(), next_label, ui_text_unchecked(42.0f), UI_BTN_PRIMARY, state->focus == HELP_FOCUS_NEXT, 1,
+        pointer
+    );
 
     char page_num[32];
     snprintf(page_num, sizeof(page_num), i18n_get(STR_HELP_PAGE_NUM_FMT), state->page + 1, HELP_PAGE_COUNT);
-    draw_text_2d(page_num, VIRTUAL_WIDTH * 0.5f, 925.0f, 38.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(page_num, VIRTUAL_WIDTH * 0.5f, 925.0f, ui_text_unchecked(38.0f), TEXT_ALIGN_CENTER);
 }

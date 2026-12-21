@@ -148,7 +148,7 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
     }
 }
 
-static void draw_text_2d_alpha(const char* text, float x, float y, float size, TextAlign align, float alpha)
+static void draw_text_2d_alpha(const char* text, float x, float y, UiTextSize size, TextAlign align, float alpha)
 {
     if (!text) return;
 
@@ -163,33 +163,36 @@ static void draw_text_2d_alpha(const char* text, float x, float y, float size, T
     print_text_2d_rgba(text, len, final_x, y, size, 0.0f, 0.0f, 0.0f, alpha);
 }
 
-void draw_text_2d(const char* text, float x, float y, float size, TextAlign align)
+void draw_text_2d(const char* text, float x, float y, UiTextSize size, TextAlign align)
 {
     draw_text_2d_alpha(text, x, y, size, align, 1.0f);
 }
 
-static void
-draw_text_2d_fit_alpha(const char* text, float x, float y, float max_width, float size, TextAlign align, float alpha)
+// Text too wide for `max_width` shrinks to fit, down to its floor, or TEXT_FIT_MIN_SIZE for text with no role yet.
+static void draw_text_2d_fit_alpha(
+    const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align, float alpha
+)
 {
     if (!text) return;
 
     unsigned int len = (unsigned int)strlen(text);
-    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_width, size, TEXT_FIT_MIN_SIZE);
-    float final_y = y + (size - fitted) * 0.5f;
-    draw_text_2d_alpha(text, x, final_y, fitted, align, alpha);
+    float fitted =
+        font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, TEXT_FIT_MIN_SIZE));
+    float final_y = y + (size.units - fitted) * 0.5f;
+    draw_text_2d_alpha(text, x, final_y, ui_text_fitted(size, fitted), align, alpha);
 }
 
-void draw_text_2d_fit(const char* text, float x, float y, float max_width, float size, TextAlign align)
+void draw_text_2d_fit(const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align)
 {
     draw_text_2d_fit_alpha(text, x, y, max_width, size, align, 1.0f);
 }
 
-void draw_text_block_2d(const char* text, float x, float y, float width, float size, float line_spacing)
+void draw_text_block_2d(const char* text, float x, float y, float width, UiTextSize size, float line_spacing)
 {
     if (!text) return;
 
     TextLine lines[TEXT_WRAP_MAX_LINES];
-    int count = text_layout_wrap(get_font_atlas(), text, width, size, lines, TEXT_WRAP_MAX_LINES);
+    int count = text_layout_wrap(get_font_atlas(), text, width, size.units, lines, TEXT_WRAP_MAX_LINES);
     for (int i = 0; i < count; i++) {
         if (lines[i].length > 0) {
             print_text_2d(text + lines[i].start, lines[i].length, x, y + (float)i * line_spacing, size);
@@ -209,12 +212,16 @@ void draw_phase_score_lines(
             line, sizeof(line), i18n_get(STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
             phase_runs[kind][0], phase_runs[kind][1]
         );
-        draw_text_2d(line, VIRTUAL_WIDTH / 2.0f, first_y + (float)row * spacing, 40.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(
+            line, VIRTUAL_WIDTH / 2.0f, first_y + (float)row * spacing, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER
+        );
         row++;
     }
 }
 
-void draw_phase_score_row(const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, float size)
+void draw_phase_score_row(
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, UiTextSize size
+)
 {
     const Language lang = i18n_get_language();
     char row[512] = "";

@@ -25,10 +25,10 @@ UiMetrics ui_metrics(const ScreenGeometry* screen, UiPointerPrecision pointer)
     return metrics;
 }
 
-float ui_text_size(const UiMetrics* metrics, UiTextRole role, float design)
+UiTextSize ui_text_size(const UiMetrics* metrics, UiTextRole role, float design)
 {
     const float floor = metrics->text_floor[role];
-    return design < floor ? floor : design;
+    return (UiTextSize){design < floor ? floor : design, floor};
 }
 
 float ui_target_size(const UiMetrics* metrics, float design)

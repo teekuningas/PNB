@@ -121,8 +121,8 @@ ScreenResult update_season_slots(
 void draw_season_slots(const SeasonSlotsState* state, int is_save, const PointerState* pointer)
 {
     draw_text_2d(
-        i18n_get(is_save ? STR_SEASON_SAVE_TITLE : STR_SEASON_LOAD_TITLE), VIRTUAL_WIDTH * 0.5f, 70.0f, 68.0f,
-        TEXT_ALIGN_CENTER
+        i18n_get(is_save ? STR_SEASON_SAVE_TITLE : STR_SEASON_LOAD_TITLE), VIRTUAL_WIDTH * 0.5f, 70.0f,
+        ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
     );
 
     for (int i = 0; i < SEASON_SLOT_COUNT; i++) {
@@ -137,7 +137,10 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
 
         char slot_num[8];
         snprintf(slot_num, sizeof(slot_num), "%d.", i + 1);
-        print_text_2d_rgba(slot_num, (unsigned int)strlen(slot_num), r.x + 28.0f, r.y + 38.0f, 34.0f, tr, tg, tb, 1.0f);
+        print_text_2d_rgba(
+            slot_num, (unsigned int)strlen(slot_num), r.x + 28.0f, r.y + 38.0f, ui_text_unchecked(34.0f), tr, tg, tb,
+            1.0f
+        );
 
         if (info->status != SEASON_LOAD_OK) {
             StringId caption = STR_SEASON_EMPTY_SLOT;
@@ -147,12 +150,15 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
                 caption = is_save ? STR_SEASON_REPLACE_INVALID : STR_SEASON_LOAD_FAILED;
             }
             const char* label = i18n_get(caption);
-            print_text_2d_rgba(label, (unsigned int)strlen(label), r.x + 110.0f, r.y + 38.0f, 32.0f, tr, tg, tb, 0.70f);
+            print_text_2d_rgba(
+                label, (unsigned int)strlen(label), r.x + 110.0f, r.y + 38.0f, ui_text_unchecked(32.0f), tr, tg, tb,
+                0.70f
+            );
         } else {
             ui_draw_kit_swatch((UiRect){r.x + 96.0f, r.y + 28.0f, 36.0f, 56.0f}, &info->user_club_kit);
             print_text_2d_rgba(
-                info->user_club_name, (unsigned int)strlen(info->user_club_name), r.x + 154.0f, r.y + 20.0f, 34.0f, tr,
-                tg, tb, 1.0f
+                info->user_club_name, (unsigned int)strlen(info->user_club_name), r.x + 154.0f, r.y + 20.0f,
+                ui_text_unchecked(34.0f), tr, tg, tb, 1.0f
             );
 
             char detail[128];
@@ -170,7 +176,8 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
                 );
             }
             print_text_2d_rgba(
-                detail, (unsigned int)strlen(detail), r.x + 154.0f, r.y + 62.0f, 25.0f, tr, tg, tb, 0.85f
+                detail, (unsigned int)strlen(detail), r.x + 154.0f, r.y + 62.0f, ui_text_unchecked(25.0f), tr, tg, tb,
+                0.85f
             );
         }
     }
@@ -179,6 +186,6 @@ void draw_season_slots(const SeasonSlotsState* state, int is_save, const Pointer
         StringId message = state->load_failed                     ? STR_SEASON_LOAD_FAILED
                            : state->write_status == WRITE_PENDING ? STR_SAVING
                                                                   : STR_SEASON_SAVE_FAILED;
-        draw_text_2d(i18n_get(message), VIRTUAL_WIDTH * 0.5f, 896.0f, 32.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(message), VIRTUAL_WIDTH * 0.5f, 896.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_CENTER);
     }
 }

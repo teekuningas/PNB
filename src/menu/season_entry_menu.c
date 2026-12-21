@@ -49,7 +49,7 @@ ScreenResult update_season_entry(
 
 void draw_season_entry(const SeasonEntryState* state, const Season* season, const PointerState* pointer)
 {
-    draw_text_2d(i18n_get(STR_SEASON_TITLE), VIRTUAL_WIDTH * 0.5f, 110.0f, 84.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_SEASON_TITLE), VIRTUAL_WIDTH * 0.5f, 110.0f, ui_text_unchecked(84.0f), TEXT_ALIGN_CENTER);
 
     const char* labels[SEASON_ENTRY_COUNT] = {
         i18n_get(STR_SEASON_RESUME),
@@ -60,6 +60,8 @@ void draw_season_entry(const SeasonEntryState* state, const Season* season, cons
     for (int i = 0; i < SEASON_ENTRY_COUNT; i++) {
         if (i == SEASON_ENTRY_CONTINUE && season == NULL) continue;
         UiButtonStyle style = (state->focus == i) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
-        ui_draw_button(entry_item_rect(i, season), labels[i], 40.0f, style, state->focus == i, 1, pointer);
+        ui_draw_button(
+            entry_item_rect(i, season), labels[i], ui_text_unchecked(40.0f), style, state->focus == i, 1, pointer
+        );
     }
 }

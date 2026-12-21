@@ -72,6 +72,22 @@ int screen_point_to_frame(const ScreenGeometry* screen, float norm_x, float norm
     return (u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f) ? 1 : 0;
 }
 
+void screen_frame_to_point(const ScreenGeometry* screen, float x, float y, float* out_norm_x, float* out_norm_y)
+{
+    const ViewportRect vp = screen->viewport;
+    const float span_y = screen->frame_bottom - screen->frame_top;
+    if (screen->surface.width_px <= 0 || screen->surface.height_px <= 0 || span_y <= 0.0f) {
+        *out_norm_x = 0.0f;
+        *out_norm_y = 0.0f;
+        return;
+    }
+    const float vp_top = (float)(screen->surface.height_px - (vp.y + vp.height));
+    const float px = (float)vp.x + x / (float)VIRTUAL_WIDTH * (float)vp.width;
+    const float py_top = vp_top + (y - screen->frame_top) / span_y * (float)vp.height;
+    *out_norm_x = px / (float)screen->surface.width_px;
+    *out_norm_y = py_top / (float)screen->surface.height_px;
+}
+
 ViewportRect screen_frame_to_scissor(const ScreenGeometry* screen, float x, float y, float w, float h)
 {
     const ViewportRect vp = screen->viewport;

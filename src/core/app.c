@@ -29,6 +29,7 @@
 #include "season_menu.h"
 #include "sound.h"
 #include "state_validator.h"
+#include "ui_draw.h"
 #include "version.h"
 
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data);
@@ -419,6 +420,15 @@ int app_shutdown(AppContext* app)
     return retvalue;
 }
 
+// The frame the screens lay out in now: the screen, with the floors of the pointer in use. A finger is assumed while
+// the touch deck is shown, menus included, where the deck hides but the hand is the same.
+static UiFrame app_ui_frame(const AppContext* app)
+{
+    const UiPointerPrecision pointer =
+        input_profile_get_active()->touch_overlay_active ? UI_POINTER_COARSE : UI_POINTER_FINE;
+    return ui_frame(&app->screen, pointer);
+}
+
 // A held touch Action 1 means Swing in play and Skip on a walk; a press cannot change its meaning while held, so when
 // the screen changes between the two under a held finger, the hold is forgotten (no release) until the finger lifts.
 static void forget_touch_primary_on_new_meaning(AppContext* app, InputSourceFrame* frame)
@@ -517,16 +527,18 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
             &app->pointer_state
         );
         break;
-    case SCREEN_MAIN_MENU:
+    case SCREEN_MAIN_MENU: {
         app->menu_backdrop_seconds += 0.02f;
         if (app->menu_info.mode == MENU_ENTRY_GAME_OVER) {
             update_ended_match_scene(&app->match_scene, &app->bodies, app->state_info.game_conclusion);
         }
+        const UiFrame ui = app_ui_frame(app);
         update_main_menu(
-            &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state,
+            &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &ui,
             &app->input_router, &app->raw_input, &app->rng_seed
         );
         break;
+    }
     default:
         return 1;
     }
@@ -589,6 +601,9 @@ static SceneView app_scene_view(const AppContext* app)
 
 static void app_draw(AppContext* app, double alpha)
 {
+    // Each picture's audit, its texts and the controls it offers, describes that picture alone.
+    font_audit_reset();
+    ui_target_audit_reset();
     render_begin_frame(&app->screen);
 
     MatchSceneState* view = &app->match_scene;
@@ -599,7 +614,7 @@ static void app_draw(AppContext* app, double alpha)
         draw_game_screen(&scene, &app->hud, view, &app->stadium, alpha, &app->pointer_state, &app->screen);
         break;
     }
-    case SCREEN_MAIN_MENU:
+    case SCREEN_MAIN_MENU: {
         if (app->menu_data.stage == MENU_STAGE_GAME_OVER || app->menu_data.stage == MENU_STAGE_PERIOD_SUMMARY) {
             SceneView scene = app_scene_view(app);
             scene.settled_dugouts = (app->menu_data.stage == MENU_STAGE_PERIOD_SUMMARY);
@@ -608,13 +623,15 @@ static void app_draw(AppContext* app, double alpha)
             view->presented_camera = camera_director_pose_at(&view->director, &view->camera, scene_alpha);
             draw_match_scene(&scene, view, &app->stadium, scene_alpha, &app->screen);
         }
+        const UiFrame ui = app_ui_frame(app);
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
             app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
             app->state_info.season_fixture.active, &app->stadium, app->menu_backdrop_seconds, alpha,
-            &app->pointer_state, &app->input_router, app->resource_manager, &app->screen
+            &app->pointer_state, &app->input_router, app->resource_manager, &ui, &app->screen
         );
         break;
+    }
     case SCREEN_LOADING:
         break;
     }

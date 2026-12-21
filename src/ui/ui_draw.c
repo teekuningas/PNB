@@ -19,24 +19,67 @@ static void draw_rect_border(UiRect r, float thickness, float cr, float cg, floa
     render_draw_rect_2d(r.x + r.w - thickness, r.y + thickness, thickness, r.h - thickness * 2.0f, cr, cg, cb, ca);
 }
 
+static UiTargetAudit target_audit;
+
+void ui_target_audit_reset(void)
+{
+    target_audit.drawn = 0;
+    target_audit.smallest = 0.0f;
+    target_audit.listed = 0;
+}
+
+const UiTargetAudit* ui_target_audit(void)
+{
+    return &target_audit;
+}
+
+int ui_target_find(const char* label, UiRect* out)
+{
+    for (int i = 0; i < target_audit.listed; i++) {
+        if (strcmp(target_audit.controls[i].label, label) == 0) {
+            *out = target_audit.controls[i].rect;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static void audit_target(UiRect r, const char* label)
+{
+    const float side = r.w < r.h ? r.w : r.h;
+    if (target_audit.drawn == 0 || side < target_audit.smallest) target_audit.smallest = side;
+    target_audit.drawn++;
+    if (target_audit.listed < UI_AUDIT_CONTROLS_MAX) {
+        UiAuditedControl* control = &target_audit.controls[target_audit.listed++];
+        control->rect = r;
+        snprintf(control->label, sizeof(control->label), "%s", label ? label : "");
+    }
+}
+
+// Text too wide for `max_w` shrinks to fit, down to its floor, or 16 units for text with no role yet.
 static void draw_centered_fit_rgba(
-    const char* text, float cx, float cy, float max_w, float size, float r, float g, float b, float a
+    const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
 )
 {
     if (!text || text[0] == '\0') return;
     unsigned int len = (unsigned int)strlen(text);
-    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_w, size, 16.0f);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
+    );
     float w = get_text_width_2d(text, len, fitted);
-    print_text_2d_rgba(text, len, cx - w * 0.5f, cy - fitted * 0.5f, fitted, r, g, b, a);
+    print_text_2d_rgba(text, len, cx - w * 0.5f, cy - fitted.units * 0.5f, fitted, r, g, b, a);
 }
 
-static void
-draw_left_fit_rgba(const char* text, float x, float cy, float max_w, float size, float r, float g, float b, float a)
+static void draw_left_fit_rgba(
+    const char* text, float x, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
+)
 {
     if (!text || text[0] == '\0') return;
     unsigned int len = (unsigned int)strlen(text);
-    float fitted = font_atlas_fit_size(get_font_atlas(), text, len, max_w, size, 16.0f);
-    print_text_2d_rgba(text, len, x, cy - fitted * 0.5f, fitted, r, g, b, a);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
+    );
+    print_text_2d_rgba(text, len, x, cy - fitted.units * 0.5f, fitted, r, g, b, a);
 }
 
 void ui_draw_panel(UiRect r)
@@ -64,6 +107,7 @@ void ui_draw_focus_ring(UiRect r)
 
 int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled)
 {
+    if (!disabled) audit_target(r, NULL);
     if (disabled) {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.08f, 0.12f, 0.05f, 0.05f);
         draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.14f);
@@ -102,9 +146,11 @@ int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, 
 }
 
 void ui_draw_button(
-    UiRect r, const char* label, float font_size, UiButtonStyle style, int focused, int enabled, const PointerState* ptr
+    UiRect r, const char* label, UiTextSize font_size, UiButtonStyle style, int focused, int enabled,
+    const PointerState* ptr
 )
 {
+    if (enabled) audit_target(r, label);
     UiButtonResult st = ui_button_interact(r, ptr, enabled);
     float tr = 0.0f;
     float tg = 0.0f;
@@ -170,7 +216,7 @@ void ui_draw_button(
 
 void ui_draw_back_button(const PointerState* ptr)
 {
-    ui_draw_button(ui_back_button_rect(), i18n_get(STR_UI_BACK), 30.0f, UI_BTN_SUBTLE, 0, 1, ptr);
+    ui_draw_button(ui_back_button_rect(), i18n_get(STR_UI_BACK), ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, 1, ptr);
 }
 
 void ui_draw_kit_swatch(UiRect r, const TeamKit* kit)
@@ -255,7 +301,7 @@ void ui_draw_team_list(
         const float max_width = row.w - bars_w - (text_x - row.x) - 20.0f;
         float fitted = font_atlas_fit_size(get_font_atlas(), name, len, max_width, 36.0f, 18.0f);
         print_text_2d_ellipsized_rgba(
-            name, len, text_x, row.y + (row.h - fitted) * 0.5f, max_width, fitted, tr, tg, tb, 1.0f
+            name, len, text_x, row.y + (row.h - fitted) * 0.5f, max_width, ui_text_unchecked(fitted), tr, tg, tb, 1.0f
         );
 
         float avg_speed = 0.0f;
@@ -267,9 +313,13 @@ void ui_draw_team_list(
 
         char mini[24];
         snprintf(mini, sizeof(mini), "%.1f", avg_speed);
-        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
+        print_text_2d_rgba(
+            mini, (unsigned int)strlen(mini), bx + 26.0f, row.y + 34.0f, ui_text_unchecked(19.0f), tr, tg, tb, 0.85f
+        );
         snprintf(mini, sizeof(mini), "%.1f", avg_power);
-        print_text_2d_rgba(mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, 19.0f, tr, tg, tb, 0.85f);
+        print_text_2d_rgba(
+            mini, (unsigned int)strlen(mini), bx + 126.0f, row.y + 34.0f, ui_text_unchecked(19.0f), tr, tg, tb, 0.85f
+        );
     }
     render_clear_scissor_2d();
 
@@ -310,16 +360,19 @@ void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState
     char shown[ROSTER_NAME_UTF8_BYTES + 1];
     snprintf(shown, sizeof(shown), "%s_", text ? text : "");
     const float cy = line.y + line.h * 0.5f;
-    draw_left_fit_rgba(shown, line.x + 18.0f, cy, line.w - 36.0f, 42.0f, 0.0f, 0.0f, 0.0f, 1.0f);
+    draw_left_fit_rgba(shown, line.x + 18.0f, cy, line.w - 36.0f, ui_text_unchecked(42.0f), 0.0f, 0.0f, 0.0f, 1.0f);
 
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
         const UiButtonStyle style = ui_keyboard_key_is_ok(k) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
-        ui_draw_button(ui_keyboard_key_rect(k), ui_keyboard_key_label(kb, k), 34.0f, style, kb->focus == k, 1, ptr);
+        ui_draw_button(
+            ui_keyboard_key_rect(k), ui_keyboard_key_label(kb, k), ui_text_unchecked(34.0f), style, kb->focus == k, 1,
+            ptr
+        );
     }
 }
 
 void ui_draw_tab_strip(
-    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, int focused,
+    const UiTabStripSpec* spec, const char* const* labels, int active_index, UiTextSize font_size, int focused,
     const PointerState* ptr
 )
 {
@@ -327,6 +380,7 @@ void ui_draw_tab_strip(
 
     for (int i = 0; i < spec->count; i++) {
         UiRect r = ui_tab_strip_item_rect(spec, i);
+        audit_target(r, labels[i]);
         int is_active = (i == active_index);
         UiButtonResult st = ui_button_interact(r, ptr, 1);
 
@@ -383,7 +437,7 @@ void ui_player_identity_rgba(TeamControlMode control, float out_rgba[4])
     }
 }
 
-void ui_draw_player_badge(UiRect r, TeamControlMode control, float font_size)
+void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_size)
 {
     if (control != CONTROL_PLAYER_1 && control != CONTROL_PLAYER_2) return;
     float c[4];

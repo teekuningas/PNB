@@ -242,10 +242,10 @@ static void draw_compact_scout_footer(UiRect r, const TeamData* team)
     snprintf(spd_buf, sizeof(spd_buf), "%s  %.1f", i18n_get(STR_COL_SPEED), avg_speed);
     snprintf(pwr_buf, sizeof(pwr_buf), "%s  %.1f", i18n_get(STR_COL_POWER), avg_power);
 
-    draw_text_2d(spd_buf, r.x + 4.0f, bar_y, 26.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(spd_buf, r.x + 4.0f, bar_y, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
     ui_draw_rating_bar(r.x + 4.0f, bar_y + 34.0f, bar_w, 16.0f, avg_speed, 5.0f, 0);
 
-    draw_text_2d(pwr_buf, col2_x, bar_y, 26.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(pwr_buf, col2_x, bar_y, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
     ui_draw_rating_bar(col2_x, bar_y + 34.0f, bar_w, 16.0f, avg_power, 5.0f, 1);
 
     int fast_idx = 0;
@@ -266,8 +266,8 @@ static void draw_compact_scout_footer(UiRect r, const TeamData* team)
         team->players[strong_idx].power
     );
 
-    draw_text_2d_fit(fast_buf, r.x + 4.0f, r.y + 84.0f, r.w - 8.0f, 25.0f, TEXT_ALIGN_LEFT);
-    draw_text_2d_fit(strong_buf, r.x + 4.0f, r.y + 118.0f, r.w - 8.0f, 25.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d_fit(fast_buf, r.x + 4.0f, r.y + 84.0f, r.w - 8.0f, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d_fit(strong_buf, r.x + 4.0f, r.y + 118.0f, r.w - 8.0f, ui_text_unchecked(25.0f), TEXT_ALIGN_LEFT);
 }
 
 void draw_matchup_menu(
@@ -280,7 +280,7 @@ void draw_matchup_menu(
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;
     StringId title_id = state->contest ? STR_SETUP_CONTEST_TITLE : STR_SETUP_TITLE;
-    draw_text_2d(i18n_get(title_id), center_x, 48.0f, 68.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(title_id), center_x, 48.0f, ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER);
 
     for (int side = 0; side < 2; side++) {
         UiRect panel = matchup_panel_rect(side);
@@ -290,17 +290,17 @@ void draw_matchup_menu(
         const UiScrollState* scroll = &state->scroll[side];
         const char* header = i18n_get((side == 0) ? STR_TEAM_1 : STR_TEAM_2);
 
-        draw_text_2d(header, panel.x + 24.0f, panel.y + 18.0f, 32.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(header, panel.x + 24.0f, panel.y + 18.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_LEFT);
         if (teamData && selected >= 0 && selected < state->num_clubs) {
             const char* name = teamData[selected].name;
             float max_w = panel.w - 318.0f;
             float fitted = font_atlas_fit_size(get_font_atlas(), name, (unsigned int)strlen(name), max_w, 34.0f, 20.0f);
-            float tw = get_text_width_2d(name, (unsigned int)strlen(name), fitted);
+            float tw = get_text_width_2d(name, (unsigned int)strlen(name), ui_text_unchecked(fitted));
             float name_x = panel.x + panel.w - 24.0f - tw;
             ui_draw_kit_swatch((UiRect){name_x - 36.0f, panel.y + 21.0f, 26.0f, 26.0f}, &teamData[selected].kit);
             print_text_2d_rgba(
-                name, (unsigned int)strlen(name), name_x, panel.y + 18.0f + (34.0f - fitted) * 0.5f, fitted, 0.08f,
-                0.24f, 0.06f, 1.0f
+                name, (unsigned int)strlen(name), name_x, panel.y + 18.0f + (34.0f - fitted) * 0.5f,
+                ui_text_unchecked(fitted), 0.08f, 0.24f, 0.06f, 1.0f
             );
         }
 
@@ -316,14 +316,15 @@ void draw_matchup_menu(
     UiRect vs_box = {916.0f, 388.0f, 88.0f, 62.0f};
     render_draw_rect_2d(vs_box.x, vs_box.y, vs_box.w, vs_box.h, 0.08f, 0.22f, 0.06f, 0.96f);
     ui_draw_border_2d(vs_box, 2.0f, 0.05f, 0.12f, 0.03f, 1.0f);
-    float vs_w = get_text_width_2d("VS", 2u, 36.0f);
+    float vs_w = get_text_width_2d("VS", 2u, ui_text_unchecked(36.0f));
     print_text_2d_rgba(
-        "VS", 2u, vs_box.x + (vs_box.w - vs_w) * 0.5f, vs_box.y + 13.0f, 36.0f, 0.96f, 0.99f, 0.88f, 1.0f
+        "VS", 2u, vs_box.x + (vs_box.w - vs_w) * 0.5f, vs_box.y + 13.0f, ui_text_unchecked(36.0f), 0.96f, 0.99f, 0.88f,
+        1.0f
     );
 
     if (state->num_clubs >= 2) {
         ui_draw_button(
-            matchup_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), 26.0f, UI_BTN_SUBTLE,
+            matchup_random_btn_rect(), i18n_get(STR_SETUP_RANDOM), ui_text_unchecked(26.0f), UI_BTN_SUBTLE,
             state->focus == MATCHUP_FOCUS_RANDOM, 1, pointer
         );
     }
@@ -333,7 +334,9 @@ void draw_matchup_menu(
     ui_draw_panel(bar);
 
     StringId rules_lbl = state->contest ? STR_PAIRS_PER_ROUND : STR_INNINGS_PER_PERIOD;
-    draw_text_2d_fit(i18n_get(rules_lbl), bar.x + 28.0f, bar.y + 30.0f, 390.0f, 32.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d_fit(
+        i18n_get(rules_lbl), bar.x + 28.0f, bar.y + 30.0f, 390.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_LEFT
+    );
 
     for (int i = 0; i < rule_option_count(state); i++) {
         const int val = rule_option_value(state, i);
@@ -342,13 +345,13 @@ void draw_matchup_menu(
         snprintf(lbl, sizeof(lbl), "%d", val);
         UiButtonStyle style = active ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
         ui_draw_button(
-            matchup_rule_pill_rect(state->contest, i), lbl, 34.0f, style, state->focus == MATCHUP_FOCUS_RULE + i, 1,
-            pointer
+            matchup_rule_pill_rect(state->contest, i), lbl, ui_text_unchecked(34.0f), style,
+            state->focus == MATCHUP_FOCUS_RULE + i, 1, pointer
         );
     }
 
     ui_draw_button(
-        matchup_next_btn_rect(), i18n_get(STR_SETUP_CHOOSE_SIDES), 34.0f, UI_BTN_PRIMARY,
+        matchup_next_btn_rect(), i18n_get(STR_SETUP_CHOOSE_SIDES), ui_text_unchecked(34.0f), UI_BTN_PRIMARY,
         state->focus == MATCHUP_FOCUS_NEXT, 1, pointer
     );
 }

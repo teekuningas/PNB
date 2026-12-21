@@ -13,7 +13,13 @@ void draw_loading_screen(ResourceManager* rm, const ScreenGeometry* screen)
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;
 
-    draw_text_2d(i18n_get(STR_LOADING_TITLE), center_x, VIRTUAL_HEIGHT * 0.4f, 52.0f, TEXT_ALIGN_CENTER);
-    draw_text_2d(i18n_get(STR_LOADING_SUBTITLE), center_x, VIRTUAL_HEIGHT * 0.55f, 40.0f, TEXT_ALIGN_CENTER);
-    draw_text_2d(i18n_get(STR_LOADING_CREDIT), center_x, VIRTUAL_HEIGHT * 0.7f, 28.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(STR_LOADING_TITLE), center_x, VIRTUAL_HEIGHT * 0.4f, ui_text_unchecked(52.0f), TEXT_ALIGN_CENTER
+    );
+    draw_text_2d(
+        i18n_get(STR_LOADING_SUBTITLE), center_x, VIRTUAL_HEIGHT * 0.55f, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER
+    );
+    draw_text_2d(
+        i18n_get(STR_LOADING_CREDIT), center_x, VIRTUAL_HEIGHT * 0.7f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER
+    );
 }

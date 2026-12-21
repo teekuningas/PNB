@@ -68,7 +68,7 @@ void draw_game_over_menu(
     ui_draw_translucent_panel((UiRect){260.0f, 30.0f, 1400.0f, 268.0f});
 
     game_over_format_headline(conclusion, teamData, num_teams, i18n_get_language(), buffer, sizeof(buffer));
-    draw_text_2d_fit(buffer, center_x, 50.0f, max_line_w, 64.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(buffer, center_x, 50.0f, max_line_w, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER);
 
     const Language lang = i18n_get_language();
     const MatchTeams teams = {teamData, num_teams, {conclusion->team_ids[0], conclusion->team_ids[1]}};
@@ -77,11 +77,13 @@ void draw_game_over_menu(
     format_team_label(&teams, 0, lang, label0, sizeof(label0));
     format_team_label(&teams, 1, lang, label1, sizeof(label1));
     snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), label0, label1);
-    draw_text_2d_fit(buffer, center_x, 140.0f, max_line_w, 40.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(buffer, center_x, 140.0f, max_line_w, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER);
 
     render_draw_rect_2d(420.0f, 204.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
-    draw_phase_score_row(phase_runs, first, last, 226.0f, 36.0f);
+    draw_phase_score_row(phase_runs, first, last, 226.0f, ui_text_unchecked(36.0f));
 
-    ui_draw_button(game_over_continue_rect(), i18n_get(STR_CONTINUE), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+    ui_draw_button(
+        game_over_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1, pointer
+    );
 }

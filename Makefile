@@ -15,7 +15,7 @@ LFLAGS = -lglfw -lGLEW -lGL -lm -lpthread -ldl
 ODIR=obj
 
 # Shared test infrastructure (used by both scenario and contract tests)
-_OBJ_TEST_INFRA = tests/integration/fixtures.o tests/integration/scenario_builder.o tests/integration/test_bodies.o
+_OBJ_TEST_INFRA = tests/integration/fixtures.o tests/integration/scenario_builder.o tests/integration/test_bodies.o tests/integration/test_frames.o
 
 # Scenario test objects (full-game simulations, live in tests/scenario/)
 _OBJ_SCENARIOS = tests/scenario/test_runner_scores_from_third.o \

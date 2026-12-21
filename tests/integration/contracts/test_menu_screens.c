@@ -1,5 +1,6 @@
 #include "all_contracts.h"
 #include "test_bodies.h"
+#include "test_frames.h"
 #include "batting_order_menu.h"
 #include "clubs_menu.h"
 #include "contest_line_up_menu.h"
@@ -11,6 +12,7 @@
 #include "game_screen.h"
 #include "help_menu.h"
 #include "hutunkeitto_menu.h"
+#include "display.h"
 #include "i18n.h"
 #include "input_profile.h"
 #include "input_router.h"
@@ -64,6 +66,107 @@ static GameSetup new_match_setup(GameMode mode, TeamControlMode c1, TeamControlM
 // Front
 // =============================================================================
 
+static int rects_overlap(UiRect a, UiRect b)
+{
+    return a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+}
+
+// On a phone in the hand, sideways or upright and in either language, every front-menu item is a finger's size, holds
+// its words no smaller than their floor, lies inside the frame clear of the others, and takes a tap at its centre. On
+// a 1080p desktop, in either language, the items are where they have always been.
+int test_front_menu_lays_out_for_the_screen(void)
+{
+    init_font(); // the glyph metrics; headless, the texture is a stub
+    static const StringId LABELS[FRONT_ITEM_COUNT] = {
+        STR_MENU_PLAY,     STR_MENU_SEASON, STR_MENU_HOMERUN_CONTEST, STR_MENU_CLUBS,
+        STR_MENU_CONTROLS, STR_MENU_HELP,   STR_MENU_LANGUAGE,        STR_MENU_QUIT,
+    };
+    const UiFrame phones[] = {
+        test_frame(1633, 919, 2.625f, UI_POINTER_COARSE), // the Pixel 9a's menu picture, sideways
+        test_frame(1079, 809, 2.625f, UI_POINTER_COARSE), // and upright
+    };
+    const Language original = i18n_get_language();
+    KeyStates ks;
+    memset(&ks, 0, sizeof(ks));
+    for (int lang = 0; lang < LANG_COUNT; lang++) {
+        i18n_set_language((Language)lang);
+        for (size_t p = 0; p < sizeof(phones) / sizeof(phones[0]); p++) {
+            const UiFrame* ui = &phones[p];
+            for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+                const UiRect r = front_menu_item_rect(ui, (FrontItem)i);
+                const float side = r.w < r.h ? r.w : r.h;
+                ASSERT(side >= ui->metrics.target_floor - 1e-3f, "every item is a finger's size");
+                ASSERT(
+                    r.x >= 0.0f && r.x + r.w <= (float)VIRTUAL_WIDTH && r.y >= ui->rect.y &&
+                        r.y + r.h <= ui->rect.y + ui->rect.h,
+                    "every item lies inside the frame"
+                );
+                const UiTextSize size = i < 4 ? ui_text_size(&ui->metrics, UI_TEXT_BODY, 40.0f)
+                                              : ui_text_size(&ui->metrics, UI_TEXT_LABEL, 30.0f);
+                const char* label = i18n_get(LABELS[i]);
+                ASSERT(
+                    get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(size.least)) + 32.0f <=
+                        r.w + 1e-3f,
+                    "every item holds its words, shrunk no further than their floor"
+                );
+                for (int j = i + 1; j < FRONT_ITEM_COUNT; j++) {
+                    ASSERT(!rects_overlap(r, front_menu_item_rect(ui, (FrontItem)j)), "no item covers another");
+                }
+                FrontMenuState st;
+                init_front_menu_state(&st);
+                const float cx = r.x + r.w * 0.5f;
+                const float cy = r.y + r.h * 0.5f;
+                const PointerState tap = {
+                    .active = 1,
+                    .clicked = 1,
+                    .kind = POINTER_KIND_TOUCH,
+                    .x = cx,
+                    .y = cy,
+                    .start_x = cx,
+                    .start_y = cy,
+                };
+                update_front_menu(&st, &ks, &tap, ui);
+                ASSERT_EQ(i, (int)front_menu_chosen(&st), "a tap at an item's centre chooses it");
+                i18n_set_language((Language)lang); // the language item toggles it
+            }
+        }
+    }
+    i18n_set_language(original);
+
+    // Rows of utilities are full: as many share the first row as divide the four evenly.
+    for (size_t p = 0; p < sizeof(phones) / sizeof(phones[0]); p++) {
+        const float first_row = front_menu_item_rect(&phones[p], FRONT_ITEM_CONTROLS).y;
+        int per_row = 0;
+        for (int i = FRONT_ITEM_CONTROLS; i < FRONT_ITEM_COUNT; i++) {
+            per_row += front_menu_item_rect(&phones[p], (FrontItem)i).y == first_row;
+        }
+        ASSERT(4 % per_row == 0, "utilities fill their rows");
+    }
+
+    // The desktop's places, as drawn since 1.6rc1, in either language.
+    const UiFrame* desk = test_desktop_frame();
+    for (int lang = 0; lang < LANG_COUNT; lang++) {
+        i18n_set_language((Language)lang);
+        const UiRect play = front_menu_item_rect(desk, FRONT_ITEM_PLAY);
+        const UiRect clubs = front_menu_item_rect(desk, FRONT_ITEM_CLUBS);
+        const UiRect help = front_menu_item_rect(desk, FRONT_ITEM_HELP);
+        const UiRect quit = front_menu_item_rect(desk, FRONT_ITEM_QUIT);
+        ASSERT(play.x == 700.0f && play.y == 286.0f && play.w == 520.0f && play.h == 66.0f, "desktop Quick Match");
+        ASSERT(clubs.x == 700.0f && clubs.y == 526.0f && clubs.w == 520.0f && clubs.h == 66.0f, "desktop Clubs");
+        ASSERT(help.x == 968.0f && help.y == 634.0f && help.w == 252.0f && help.h == 60.0f, "desktop Help");
+        ASSERT(quit.x == 968.0f && quit.y == 710.0f && quit.w == 252.0f && quit.h == 60.0f, "desktop Quit");
+    }
+    // A half-size desktop window, where "Language: English" needs a little more than its cell: the menu widens for it,
+    // and the utilities stay two to a row.
+    const UiFrame half = test_frame(960, 540, 1.0f, UI_POINTER_FINE);
+    i18n_set_language(LANG_EN);
+    const UiRect controls = front_menu_item_rect(&half, FRONT_ITEM_CONTROLS);
+    const UiRect help = front_menu_item_rect(&half, FRONT_ITEM_HELP);
+    ASSERT(help.y == controls.y && help.x > controls.x, "a little more room widens the menu, it does not stack it");
+    i18n_set_language(original);
+    return TEST_PASSED;
+}
+
 int test_front_menu_navigation_and_language_toggle(void)
 {
     Language original = i18n_get_language();
@@ -74,59 +177,66 @@ int test_front_menu_navigation_and_language_toggle(void)
     ASSERT_EQ(FRONT_ITEM_PLAY, st.focus, "front menu opens on Quick Match");
 
     KeyStates ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL), "Action 1 chooses Quick Match");
+    ASSERT_EQ(
+        SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "Action 1 chooses Quick Match"
+    );
     ASSERT_EQ(FRONT_ITEM_PLAY, (int)front_menu_chosen(&st), "the choice is the focused item");
 
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_SEASON, st.focus, "DOWN moves to Season");
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_CONTEST, st.focus, "DOWN moves to Home-Run Contest");
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL), "Action 1 chooses the contest");
+    ASSERT_EQ(
+        SCREEN_DONE, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "Action 1 chooses the contest"
+    );
     ASSERT_EQ(FRONT_ITEM_CONTEST, (int)front_menu_chosen(&st), "the contest is chosen");
 
     // The menu is a 4 + 2x2 grid navigated spatially, and focus never wraps: nothing lies above Quick Match.
     st.focus = FRONT_ITEM_PLAY;
     ks = release_key(0, KEY_UP);
-    ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL), "UP stays on the front menu");
+    ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "UP stays on the front menu");
     ASSERT_EQ(FRONT_ITEM_PLAY, st.focus, "UP from the top item stays on Quick Match");
 
     // From Clubs: DOWN reaches Controls, RIGHT crosses to Help, DOWN reaches Quit, LEFT reaches Language.
     st.focus = FRONT_ITEM_CLUBS;
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_CONTROLS, st.focus, "DOWN from Clubs lands on Controls");
     ks = release_key(0, KEY_RIGHT);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_HELP, st.focus, "RIGHT from Controls crosses to Help");
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_QUIT, st.focus, "DOWN from Help lands on Quit");
     ks = release_key(0, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_QUIT, st.focus, "DOWN from the bottom row stays: no wrap to the top");
     ks = release_key(0, KEY_LEFT);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_LANGUAGE, st.focus, "LEFT from Quit moves to Language");
 
     // The language changes in place, both ways.
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL), "Language changes in place");
+    ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()), "Language changes in place");
     ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "Action 1 toggles FI -> EN");
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(LANG_FI, (int)i18n_get_language(), "Action 1 toggles EN -> FI");
 
     // Shared screens answer to every human pad: Keyboard 2 or a second gamepad drives the front menu too.
     st.focus = FRONT_ITEM_PLAY;
     ks = release_key(1, KEY_DOWN);
-    update_front_menu(&st, &ks, NULL);
+    update_front_menu(&st, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(FRONT_ITEM_SEASON, st.focus, "pad 2's DOWN moves the shared front menu");
 
     // Back reaches the router, which has nowhere to go from the front menu.
     ks = release_key(0, KEY_1);
-    ASSERT_EQ(SCREEN_BACK, (int)update_front_menu(&st, &ks, NULL), "Back is reported, the router decides");
+    ASSERT_EQ(
+        SCREEN_BACK, (int)update_front_menu(&st, &ks, NULL, test_desktop_frame()),
+        "Back is reported, the router decides"
+    );
 
     i18n_set_language(original);
     return TEST_PASSED;
@@ -1416,16 +1526,22 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
         FrontMenuState fm;
         init_front_menu_state(&fm);
         PointerState hover_idle = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 0};
-        update_front_menu(&fm, &empty, &hover_idle);
+        update_front_menu(&fm, &empty, &hover_idle, test_desktop_frame());
         ASSERT_EQ(FRONT_ITEM_PLAY, fm.focus, "a stationary mouse does not take focus");
         PointerState hover_move = {.active = 1, .kind = POINTER_KIND_MOUSE, .x = 960.0f, .y = 399.0f, .moved = 1};
-        update_front_menu(&fm, &empty, &hover_move);
+        update_front_menu(&fm, &empty, &hover_move, test_desktop_frame());
         ASSERT_EQ(FRONT_ITEM_SEASON, fm.focus, "a moving mouse takes focus to Season");
         PointerState click_lang = make_click(820.0f, 740.0f, POINTER_KIND_TOUCH);
-        ASSERT_EQ(SCREEN_STAY, (int)update_front_menu(&fm, &empty, &click_lang), "Language changes in place");
+        ASSERT_EQ(
+            SCREEN_STAY, (int)update_front_menu(&fm, &empty, &click_lang, test_desktop_frame()),
+            "Language changes in place"
+        );
         ASSERT_EQ(LANG_EN, (int)i18n_get_language(), "clicking Language toggles the locale");
         PointerState click_play = make_click(960.0f, 319.0f, POINTER_KIND_TOUCH);
-        ASSERT_EQ(SCREEN_DONE, (int)update_front_menu(&fm, &empty, &click_play), "a click on Quick Match chooses it");
+        ASSERT_EQ(
+            SCREEN_DONE, (int)update_front_menu(&fm, &empty, &click_play, test_desktop_frame()),
+            "a click on Quick Match chooses it"
+        );
         ASSERT_EQ(FRONT_ITEM_PLAY, (int)front_menu_chosen(&fm), "Quick Match is chosen");
         i18n_set_language(orig_lang);
     }
@@ -1546,7 +1662,7 @@ static void open_front(void* s, ProbeWorld* w)
 static ScreenResult step_front(void* s, ProbeWorld* w, const KeyStates* k, const PointerState* p)
 {
     (void)w;
-    return update_front_menu(s, k, p);
+    return update_front_menu(s, k, p, test_desktop_frame());
 }
 static UiRect front_opening(const void* s)
 {
@@ -1864,7 +1980,7 @@ static int front_arrow(void* s, void* ctx, int key, int* view)
     *view = 0;
     (void)ctx;
     KeyStates ks = release_key(0, key);
-    update_front_menu(s, &ks, NULL);
+    update_front_menu(s, &ks, NULL, test_desktop_frame());
     return ((FrontMenuState*)s)->focus;
 }
 

@@ -35,6 +35,9 @@ ScreenGeometry screen_geometry(ScreenSurface surface);
 // the bars outside it or on a degenerate screen.
 int screen_point_to_frame(const ScreenGeometry* screen, float norm_x, float norm_y, float* out_x, float* out_y);
 
+// A point of the 2D frame back to normalized surface coordinates: where on the screen a tool must press to touch it.
+void screen_frame_to_point(const ScreenGeometry* screen, float x, float y, float* out_norm_x, float* out_norm_y);
+
 // A rectangle of the 2D frame (top-left origin, Y down) as a framebuffer scissor (bottom-left origin), clipped to the
 // picture.
 ViewportRect screen_frame_to_scissor(const ScreenGeometry* screen, float x, float y, float w, float h);

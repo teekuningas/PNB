@@ -5,6 +5,7 @@
 // All functions are strictly const over state and draw using the exact UiRect geometry shared
 // with ui_layout.h so visuals and pointer hit-testing never drift.
 
+#include "font.h"
 #include "pointer_state.h"
 #include "render.h"
 #include "team_data.h"
@@ -16,6 +17,27 @@ typedef enum {
     UI_BTN_PRIMARY = 1,
     UI_BTN_SUBTLE = 2,
 } UiButtonStyle;
+
+// What could be pressed in the last picture, for tools (the app resets it as each picture begins): every enabled
+// button, tab and list row drawn,
+// where it is and what it says, so a tool can judge a picture's targets and press a control by its words, as a person
+// reading the screen would (the screen matrix's `tap`). Written by those draws; read by nothing in play.
+#define UI_AUDIT_CONTROLS_MAX 96
+#define UI_AUDIT_LABEL_MAX 48
+typedef struct {
+    UiRect rect;
+    char label[UI_AUDIT_LABEL_MAX]; // empty for a list row, whose words are drawn apart from it
+} UiAuditedControl;
+typedef struct {
+    int drawn;
+    float smallest; // the shorter side of the smallest, in virtual units; 0 when nothing was drawn
+    int listed; // the first UI_AUDIT_CONTROLS_MAX drawn
+    UiAuditedControl controls[UI_AUDIT_CONTROLS_MAX];
+} UiTargetAudit;
+void ui_target_audit_reset(void);
+const UiTargetAudit* ui_target_audit(void);
+// The first control drawn that says `label`, exactly; 0 when none.
+int ui_target_find(const char* label, UiRect* out);
 
 // Framed meadow card with subtle drop shadow and ink border.
 void ui_draw_panel(UiRect r);
@@ -31,7 +53,8 @@ int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, 
 
 // Tactile button (Normal, Primary dark-forest CTA, or Subtle pill) with centered auto-fitted text.
 void ui_draw_button(
-    UiRect r, const char* label, float font_size, UiButtonStyle style, int focused, int enabled, const PointerState* ptr
+    UiRect r, const char* label, UiTextSize font_size, UiButtonStyle style, int focused, int enabled,
+    const PointerState* ptr
 );
 
 // Standard top-left "< Takaisin" / "< Back" button at ui_back_button_rect().
@@ -60,7 +83,7 @@ void ui_draw_scrollbar(
 void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr);
 
 void ui_draw_tab_strip(
-    const UiTabStripSpec* spec, const char* const* labels, int active_index, float font_size, int focused,
+    const UiTabStripSpec* spec, const char* const* labels, int active_index, UiTextSize font_size, int focused,
     const PointerState* ptr
 );
 
@@ -68,7 +91,7 @@ void ui_draw_tab_strip(
 void ui_player_identity_rgba(TeamControlMode control, float out_rgba[4]);
 
 // Crisp framed P1/P2 identity badge pill; no-op for CONTROL_AI.
-void ui_draw_player_badge(UiRect r, TeamControlMode control, float font_size);
+void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_size);
 
 // Crisp 2D ink border, line segment, and rotated diamond primitives for broadcast HUD widgets.
 void ui_draw_border_2d(UiRect rect, float thickness, float r, float g, float b, float a);

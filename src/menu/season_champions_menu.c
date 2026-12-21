@@ -52,34 +52,38 @@ static void draw_champions_row(const HallOfFameEntry* e, int season_number, UiRe
     char line[192];
 
     snprintf(line, sizeof(line), i18n_get(STR_HALL_SEASON_FMT), season_number);
-    draw_text_2d(line, row.x + 28.0f, row.y + 20.0f, 28.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(line, row.x + 28.0f, row.y + 20.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     if (e->user_club) {
-        draw_text_2d(i18n_get(STR_HALL_OWN_CLUB), row.x + 28.0f, row.y + 64.0f, 24.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(
+            i18n_get(STR_HALL_OWN_CLUB), row.x + 28.0f, row.y + 64.0f, ui_text_unchecked(24.0f), TEXT_ALIGN_LEFT
+        );
     }
 
     ui_draw_star_2d(row.x + 230.0f, row.y + 42.0f, 17.0f);
-    draw_text_2d_fit(e->club_name, row.x + 264.0f, row.y + 20.0f, 520.0f, 46.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d_fit(e->club_name, row.x + 264.0f, row.y + 20.0f, 520.0f, ui_text_unchecked(46.0f), TEXT_ALIGN_LEFT);
 
     snprintf(line, sizeof(line), i18n_get(STR_HALL_FINAL_FMT), e->final_wins, e->final_losses, e->runner_up_name);
-    draw_text_2d_fit(line, row.x + 820.0f, row.y + 16.0f, 560.0f, 28.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d_fit(line, row.x + 820.0f, row.y + 16.0f, 560.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     if (e->best_player[0] != '\0') {
         snprintf(
             line, sizeof(line), i18n_get(STR_HALL_BEST_FMT), e->best_player, e->best_kunnarit, e->best_lyodyt,
             e->best_tuodut
         );
-        draw_text_2d_fit(line, row.x + 820.0f, row.y + 62.0f, 560.0f, 28.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(line, row.x + 820.0f, row.y + 62.0f, 560.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_LEFT);
     }
 }
 
 void draw_season_champions(const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen)
 {
-    draw_text_2d(i18n_get(STR_SEASON_CHAMPIONS), VIRTUAL_WIDTH * 0.5f, 60.0f, 68.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(STR_SEASON_CHAMPIONS), VIRTUAL_WIDTH * 0.5f, 60.0f, ui_text_unchecked(68.0f), TEXT_ALIGN_CENTER
+    );
 
     const UiRect vp = champions_viewport();
     if (state->load_failed || state->hall.count <= 0) {
         draw_text_block_2d(
             i18n_get(state->load_failed ? STR_HALL_LOAD_FAILED : STR_HALL_EMPTY), vp.x + 200.0f, vp.y + 120.0f,
-            vp.w - 400.0f, 34.0f, 50.0f
+            vp.w - 400.0f, ui_text_unchecked(34.0f), 50.0f
         );
         return;
     }

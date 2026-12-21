@@ -793,14 +793,14 @@ static void draw_kit_picker(const ClubsMenuState* state, const TeamData* club, c
         UiButtonResult st = ui_button_interact(r, pointer, 1);
         ui_draw_row_bg(r, 0, 0, 0, 0, 0);
         ui_draw_row_bg(label, 0, state->active_kit == i, st.hovered, 0, 0);
-        draw_text_2d(i18n_get(labels[i]), r.x + r.w * 0.5f, r.y + 12.0f, 26.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d(i18n_get(labels[i]), r.x + r.w * 0.5f, r.y + 12.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_CENTER);
         draw_kit_figure((UiRect){r.x, r.y + 50.0f, r.w, 194.0f}, kits[i]);
         if (state->focus == CLUBS_FOCUS_KIT + i) ui_draw_focus_ring(r);
     }
     if (kit_colors_clash(kits[0], kits[1])) {
         draw_text_2d_fit(
-            i18n_get(STR_CLUBS_KIT_CLASH), card.x + card.w * 0.5f, card.y + 554.0f, card.w - 32.0f, 22.0f,
-            TEXT_ALIGN_CENTER
+            i18n_get(STR_CLUBS_KIT_CLASH), card.x + card.w * 0.5f, card.y + 554.0f, card.w - 32.0f,
+            ui_text_unchecked(22.0f), TEXT_ALIGN_CENTER
         );
     }
 }
@@ -812,46 +812,50 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
     const TeamKit* kit = state->active_kit == 0 ? &club->kit : &club->alternate_kit;
 
     // Club name label + editable input box + team averages
-    draw_text_2d(i18n_get(STR_CLUBS_NAME_LABEL), w.x + 28.0f, w.y + 24.0f, 26.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_CLUBS_NAME_LABEL), w.x + 28.0f, w.y + 24.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
     UiRect name_box = clubs_name_field_rect();
 
     render_draw_rect_2d(name_box.x, name_box.y, name_box.w, name_box.h, 0.96f, 0.99f, 0.90f, 0.96f);
     ui_draw_border_2d(name_box, 2.0f, 0.08f, 0.12f, 0.06f, 0.65f);
     draw_text_2d_fit(
-        club->name ? club->name : "", name_box.x + 16.0f, name_box.y + 12.0f, name_box.w - 32.0f, 34.0f, TEXT_ALIGN_LEFT
+        club->name ? club->name : "", name_box.x + 16.0f, name_box.y + 12.0f, name_box.w - 32.0f,
+        ui_text_unchecked(34.0f), TEXT_ALIGN_LEFT
     );
     if (state->focus == CLUBS_FOCUS_NAME) {
         ui_draw_focus_ring(name_box);
     }
 
     ui_draw_button(
-        clubs_copy_btn_rect(), i18n_get(STR_CLUBS_COPY), 26.0f, UI_BTN_NORMAL, state->focus == CLUBS_FOCUS_COPY,
-        num_teams < MAX_LOADED_TEAMS, pointer
+        clubs_copy_btn_rect(), i18n_get(STR_CLUBS_COPY), ui_text_unchecked(26.0f), UI_BTN_NORMAL,
+        state->focus == CLUBS_FOCUS_COPY, num_teams < MAX_LOADED_TEAMS, pointer
     );
     const char* del_label = state->confirm_delete ? i18n_get(STR_CLUBS_CONFIRM_DELETE) : i18n_get(STR_CLUBS_DELETE);
     ui_draw_button(
-        clubs_delete_btn_rect(), del_label, 26.0f, state->confirm_delete ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_DELETE, num_teams > 2, pointer
+        clubs_delete_btn_rect(), del_label, ui_text_unchecked(26.0f),
+        state->confirm_delete ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_DELETE, num_teams > 2,
+        pointer
     );
 
     // Pattern pills
-    draw_text_2d(i18n_get(STR_CLUBS_PATTERN_LABEL), w.x + 28.0f, w.y + 148.0f, 26.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(
+        i18n_get(STR_CLUBS_PATTERN_LABEL), w.x + 28.0f, w.y + 148.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT
+    );
     const StringId pat_labels[4] = {
         STR_CLUBS_PAT_SOLID, STR_CLUBS_PAT_PINSTRIPE, STR_CLUBS_PAT_HOOPS, STR_CLUBS_PAT_WIDE
     };
     for (int p = 0; p < 4; p++) {
         UiButtonStyle style = ((int)kit->pattern == p) ? UI_BTN_PRIMARY : UI_BTN_SUBTLE;
         ui_draw_button(
-            clubs_pattern_pill_rect(p), i18n_get(pat_labels[p]), 24.0f, style, state->focus == CLUBS_FOCUS_PATTERN + p,
-            1, pointer
+            clubs_pattern_pill_rect(p), i18n_get(pat_labels[p]), ui_text_unchecked(24.0f), style,
+            state->focus == CLUBS_FOCUS_PATTERN + p, 1, pointer
         );
     }
     ui_draw_button(
-        clubs_pants_stripe_rect(), i18n_get(STR_CLUBS_PANTS_STRIPE), 24.0f,
+        clubs_pants_stripe_rect(), i18n_get(STR_CLUBS_PANTS_STRIPE), ui_text_unchecked(24.0f),
         kit->pants_pinstripe ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_PANTS_STRIPE, 1, pointer
     );
     ui_draw_button(
-        clubs_random_colors_rect(), i18n_get(STR_CLUBS_RANDOM_COLORS), 24.0f, UI_BTN_SUBTLE,
+        clubs_random_colors_rect(), i18n_get(STR_CLUBS_RANDOM_COLORS), ui_text_unchecked(24.0f), UI_BTN_SUBTLE,
         state->focus == CLUBS_FOCUS_RANDOM_COLORS, 1, pointer
     );
 
@@ -864,7 +868,8 @@ draw_clubs_kit_tab(const ClubsMenuState* state, const TeamData* club, int num_te
         UiRect pr = clubs_part_pill_rect(part);
         UiButtonStyle style = (state->kit_part == part) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
         ui_draw_button(
-            pr, i18n_get(part_labels[part]), 24.0f, style, state->focus == CLUBS_FOCUS_PART + part, 1, pointer
+            pr, i18n_get(part_labels[part]), ui_text_unchecked(24.0f), style, state->focus == CLUBS_FOCUS_PART + part,
+            1, pointer
         );
         KitColor c = kit_part_value(kit, part);
         UiRect dot = {pr.x + 10.0f, pr.y + 15.0f, 18.0f, 18.0f};
@@ -903,9 +908,9 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
     UiRect w = clubs_workspace_rect();
 
     // Column headers
-    draw_text_2d(i18n_get(STR_COL_NAME), w.x + 84.0f, w.y + 22.0f, 26.0f, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_SPEED), w.x + 474.0f, w.y + 22.0f, 26.0f, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_POWER), w.x + 750.0f, w.y + 22.0f, 26.0f, TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_NAME), w.x + 84.0f, w.y + 22.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_SPEED), w.x + 474.0f, w.y + 22.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_POWER), w.x + 750.0f, w.y + 22.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
 
     int pcount = club->num_players;
     if (pcount > PLAYERS_IN_TEAM + JOKER_COUNT) pcount = PLAYERS_IN_TEAM + JOKER_COUNT;
@@ -923,7 +928,7 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
         } else {
             snprintf(slot_str, sizeof(slot_str), "%s%d", i18n_get(STR_JOKER_SHORT), i - PLAYERS_IN_TEAM + 1);
         }
-        draw_text_2d(slot_str, row.x + 12.0f, row.y + 11.0f, 26.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(slot_str, row.x + 12.0f, row.y + 11.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
 
         // Editable surname box
         UiRect nb = clubs_roster_name_rect(i);
@@ -931,7 +936,9 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
         render_draw_rect_2d(nb.x, nb.y, nb.w, nb.h, 0.96f, 0.99f, 0.90f, name_col_focus ? 0.96f : 0.72f);
         ui_draw_border_2d(nb, name_col_focus ? 2.5f : 1.5f, 0.08f, 0.16f, 0.05f, name_col_focus ? 0.90f : 0.40f);
         const char* name = club->players[i].name;
-        draw_text_2d_fit(name ? name : "", nb.x + 12.0f, nb.y + 8.0f, nb.w - 24.0f, 26.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d_fit(
+            name ? name : "", nb.x + 12.0f, nb.y + 8.0f, nb.w - 24.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT
+        );
 
         // Speed (emerald) & Power (crimson) interactive 1..5 pips
         for (int is_pwr = 0; is_pwr < 2; is_pwr++) {
@@ -956,23 +963,25 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
 
                 char digit[4];
                 snprintf(digit, sizeof(digit), "%d", v);
-                float dw = get_text_width_2d(digit, 1u, 22.0f);
+                float dw = get_text_width_2d(digit, 1u, ui_text_unchecked(22.0f));
                 float r = filled ? 0.97f : 0.14f;
                 float g = filled ? 0.99f : 0.18f;
                 float b = filled ? 0.90f : 0.10f;
                 print_text_2d_rgba(
-                    digit, 1u, pip.x + (pip.w - dw) * 0.5f, pip.y + (pip.h - 22.0f) * 0.5f, 22.0f, r, g, b, 1.0f
+                    digit, 1u, pip.x + (pip.w - dw) * 0.5f, pip.y + (pip.h - 22.0f) * 0.5f, ui_text_unchecked(22.0f), r,
+                    g, b, 1.0f
                 );
             }
         }
 
         // Up / Down reorder buttons
         ui_draw_button(
-            clubs_roster_move_rect(i, 0), "^", 24.0f, UI_BTN_SUBTLE, row_focus == ROSTER_COL_UP, i > 0, pointer
+            clubs_roster_move_rect(i, 0), "^", ui_text_unchecked(24.0f), UI_BTN_SUBTLE, row_focus == ROSTER_COL_UP,
+            i > 0, pointer
         );
         ui_draw_button(
-            clubs_roster_move_rect(i, 1), "v", 22.0f, UI_BTN_SUBTLE, row_focus == ROSTER_COL_DOWN, i + 1 < pcount,
-            pointer
+            clubs_roster_move_rect(i, 1), "v", ui_text_unchecked(22.0f), UI_BTN_SUBTLE, row_focus == ROSTER_COL_DOWN,
+            i + 1 < pcount, pointer
         );
     }
 }
@@ -985,18 +994,19 @@ void draw_clubs_menu(
     begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
-    draw_text_2d(i18n_get(STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER);
 
     const char* reset_label = i18n_get(state->confirm_reset ? STR_CLUBS_CONFIRM_RESET : STR_CLUBS_RESET_EDITS);
     ui_draw_button(
-        clubs_reset_rect(), reset_label, 26.0f, state->confirm_reset ? UI_BTN_PRIMARY : UI_BTN_SUBTLE,
-        state->focus == CLUBS_FOCUS_RESET, state->write_status != WRITE_PENDING, pointer
+        clubs_reset_rect(), reset_label, ui_text_unchecked(26.0f),
+        state->confirm_reset ? UI_BTN_PRIMARY : UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_RESET,
+        state->write_status != WRITE_PENDING, pointer
     );
 
     if (state->write_status == WRITE_FAILED) {
         ui_draw_button(
-            clubs_retry_rect(), i18n_get(STR_CLUBS_RETRY_SAVE), 24.0f, UI_BTN_SUBTLE, state->focus == CLUBS_FOCUS_RETRY,
-            1, pointer
+            clubs_retry_rect(), i18n_get(STR_CLUBS_RETRY_SAVE), ui_text_unchecked(24.0f), UI_BTN_SUBTLE,
+            state->focus == CLUBS_FOCUS_RETRY, 1, pointer
         );
     }
     if (state->saved_flash > 0 || state->write_status == WRITE_FAILED) {
@@ -1008,7 +1018,8 @@ void draw_clubs_menu(
         float right = state->write_status == WRITE_FAILED ? 1824.0f : 1472.0f;
         float y = state->write_status == WRITE_FAILED ? 102.0f : 54.0f;
         draw_text_2d(
-            saved, right - get_text_width_2d(saved, (unsigned int)strlen(saved), 24.0f), y, 24.0f, TEXT_ALIGN_LEFT
+            saved, right - get_text_width_2d(saved, (unsigned int)strlen(saved), ui_text_unchecked(24.0f)), y,
+            ui_text_unchecked(24.0f), TEXT_ALIGN_LEFT
         );
     }
 
@@ -1025,7 +1036,9 @@ void draw_clubs_menu(
     // Right workspace tabs & active editor panel
     const char* tab_labels[2] = {i18n_get(STR_CLUBS_TAB_KIT), i18n_get(STR_CLUBS_TAB_ROSTER)};
     UiTabStripSpec tabs = clubs_tab_spec();
-    ui_draw_tab_strip(&tabs, tab_labels, state->active_tab, 28.0f, state->focus == CLUBS_FOCUS_TABS, pointer);
+    ui_draw_tab_strip(
+        &tabs, tab_labels, state->active_tab, ui_text_unchecked(28.0f), state->focus == CLUBS_FOCUS_TABS, pointer
+    );
     ui_draw_panel(clubs_workspace_rect());
 
     if (teams && state->selected_club >= 0 && state->selected_club < num_teams) {
@@ -1041,7 +1054,8 @@ void draw_clubs_menu(
         ui_draw_keyboard(&state->keyboard, state->edit_buf, pointer);
     } else if (state->active_tab == 1) {
         draw_text_2d_fit(
-            i18n_get(STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, 22.0f, TEXT_ALIGN_CENTER
+            i18n_get(STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, ui_text_unchecked(22.0f),
+            TEXT_ALIGN_CENTER
         );
     }
 }

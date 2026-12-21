@@ -1,4 +1,5 @@
-# Main menu routes by keyboard alone. Each shot checks the screen; inspect the pictures for focus and layout.
+# Main menu routes by keyboard, and the front menu's choices by tapping what they say, so one tour reaches the same
+# screens however a screen's layout folds. Each shot checks the screen. Run it with tools/visual/matrix.sh.
 shot 01_front front
 key Return
 shot 02_matchup matchup
@@ -15,7 +16,7 @@ key Escape
 shot 07_hutunkeitto_pause toss-pause
 key Down Return
 shot 08_return_to_front front
-key Down Return
+tap Sarja
 shot 09_season_entry season-entry
 key Return
 shot 10_season_setup season-setup
@@ -34,18 +35,18 @@ shot 10f_season_stats season-hub
 key period
 shot 10g_season_settings season-hub
 key Escape Escape
-key Down Return
+tap Kotiutuskilpailu
 shot 11_contest_matchup contest-matchup
 key Escape
-key Down Return
+tap Seurat
 shot 12_clubs clubs
 key Right Right Right
 shot 13_clubs_focus_moved clubs
 key Escape Escape
-key Down Return
+tap Ohjaimet
 shot 14_controls controls
 key Escape
-key Right Return
+tap Ohjeet
 shot 15_help help
 key Up Right
 shot 16_help_tabs help

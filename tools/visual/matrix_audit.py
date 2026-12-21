@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Tabulate a screen matrix's text audit: every shot at every screen, its smallest text in reference pixels.
+"""Tabulate a screen matrix's audit: every shot at every screen, its smallest text and its smallest target.
 
-    python3 tools/visual/matrix_audit.py OUTDIR [--floor 15.5]
+    python3 tools/visual/matrix_audit.py OUTDIR
 
-OUTDIR is what tools/visual/matrix.sh wrote: one folder per screen, each with an audit.tsv of
-(shot, texts drawn, smallest size in virtual units, smallest size in reference pixels). A size is the font's full
-height, about 1.1 em for Liberation Serif, so a 14 px body text in platform terms is 15.5 here. Sizes under the
-floor are marked with '!'. The last line counts the pictures with any text under it.
+OUTDIR is what tools/visual/matrix.sh wrote: one folder per screen, each with an audit.tsv of (shot, texts drawn,
+smallest text in virtual units and in reference pixels, targets drawn, smallest target side in virtual units and in
+reference pixels, and touch or mouse). Nothing on a screen may be smaller than the caption floor, 11 sp: a text size
+is the font's full height, 1.107 em for Liberation Serif, so 12.2 here. A finger's target is 44 reference px, a mouse's
+24. Values under their floor are marked '!', and each table ends with how many pictures fall under it.
 """
 
 import argparse
@@ -14,38 +15,52 @@ import csv
 from pathlib import Path
 
 
+CAPTION_FLOOR = 11.0 * 1.107
+TARGET_FLOOR = {"touch": 44.0, "mouse": 24.0}
+
+
+def table(rows, screens, column, floor_of, title):
+    width = max([len(s) for s in screens] + [8])
+    print(f"{title} (reference px; '!' under its floor)")
+    print("shot".ljust(32) + "".join(s.rjust(width + 2) for s in screens))
+    under = 0
+    total = 0
+    for shot, row in rows.items():
+        cells = []
+        for screen in screens:
+            cell = row.get(screen, {})
+            drawn, value = cell.get(column, (0, 0.0))
+            if drawn == 0:
+                cells.append("-".rjust(width + 2))
+                continue
+            floor = floor_of(cell)
+            total += 1
+            under += value < floor
+            cells.append(f"{value:.1f}{'!' if value < floor else ' '}".rjust(width + 2))
+        print(shot.ljust(32) + "".join(cells))
+    print(f"{under} of {total} pictures under their floor\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("outdir", type=Path)
-    parser.add_argument("--floor", type=float, default=15.5)
     args = parser.parse_args()
 
-    table = {}
+    rows = {}
     screens = []
     for audit in sorted(args.outdir.glob("*/audit.tsv")):
         screen = audit.parent.name
         screens.append(screen)
         with audit.open() as f:
-            for shot, drawn, _units, reference in csv.reader(f, delimiter="\t"):
-                table.setdefault(shot, {})[screen] = (int(drawn), float(reference))
+            for fields in csv.reader(f, delimiter="\t"):
+                shot = fields[0]
+                cell = rows.setdefault(shot, {}).setdefault(screen, {})
+                cell["text"] = (int(fields[1]), float(fields[3]))
+                cell["target"] = (int(fields[4]), float(fields[6]))
+                cell["pointer"] = fields[7]
 
-    width = max(len(s) for s in screens) if screens else 8
-    print("shot".ljust(32) + "".join(s.rjust(width + 2) for s in screens))
-    under = 0
-    total = 0
-    for shot, row in table.items():
-        cells = []
-        for screen in screens:
-            drawn, reference = row.get(screen, (0, 0.0))
-            if drawn == 0:
-                cells.append("-".rjust(width + 2))
-                continue
-            total += 1
-            mark = "!" if reference < args.floor else " "
-            under += reference < args.floor
-            cells.append(f"{reference:.1f}{mark}".rjust(width + 2))
-        print(shot.ljust(32) + "".join(cells))
-    print(f"\n{under} of {total} pictures draw text under {args.floor} reference px")
+    table(rows, screens, "text", lambda cell: CAPTION_FLOOR, "Smallest text")
+    table(rows, screens, "target", lambda cell: TARGET_FLOOR[cell["pointer"]], "Smallest target")
 
 
 if __name__ == "__main__":

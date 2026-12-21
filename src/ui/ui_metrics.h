@@ -6,6 +6,7 @@
 // the finger. Floors, not multipliers: on a 1080p desktop nothing is under its floor, so nothing changes there, and
 // on a phone the small roles rise most, tightening the type scale as mobile design does. Pure and GL-free.
 
+#include "font.h"
 #include "screen.h"
 
 typedef enum {
@@ -34,8 +35,9 @@ typedef struct {
 
 UiMetrics ui_metrics(const ScreenGeometry* screen, UiPointerPrecision pointer);
 
-// The size to draw a text of `role` designed at `design` units: the design, raised to the role's floor if under it.
-float ui_text_size(const UiMetrics* metrics, UiTextRole role, float design);
+// The size to draw a text of `role` designed at `design` units: the design, raised to the role's floor if under it,
+// and allowed to shrink to fit no further than that floor.
+UiTextSize ui_text_size(const UiMetrics* metrics, UiTextRole role, float design);
 
 // The size of a control's shorter side designed at `design` units, raised to the pointer's target floor.
 float ui_target_size(const UiMetrics* metrics, float design);

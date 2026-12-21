@@ -205,18 +205,22 @@ void draw_contest_line_up_menu(
     const float col_choice_x = 1330.0f;
     const float name_max_width = (col_speed_x - 32.0f) - col_name_x;
 
-    draw_text_2d(i18n_get(STR_HOMERUN_CONTEST_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(STR_HOMERUN_CONTEST_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
+    );
     char team_label[96];
     format_team_label(teams, state->team, i18n_get_language(), team_label, sizeof(team_label));
-    draw_text_2d_fit(team_label, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, subtitle_size, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(
+        team_label, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, ui_text_unchecked(subtitle_size), TEXT_ALIGN_CENTER
+    );
     const TeamData* team = &teams->team_data[state->club];
 
     ui_draw_panel(contest_panel_rect());
 
-    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, header_size, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_x, headers_y, header_size, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_POWER), col_power_x, headers_y, header_size, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_ROLE), col_choice_x, headers_y, header_size, TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_ROLE), col_choice_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
 
     int total_players = PLAYERS_IN_TEAM + JOKER_COUNT;
     for (int i = 0; i < total_players; i++) {
@@ -247,26 +251,31 @@ void draw_contest_line_up_menu(
             snprintf(num_str, sizeof(num_str), "%s", i18n_get(STR_JOKER_SHORT));
         }
         print_text_2d_rgba(
-            num_str, (unsigned int)strlen(num_str), col_number_x, row_text_y, text_size, tr, tg, tb, 1.0f
+            num_str, (unsigned int)strlen(num_str), col_number_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
+            1.0f
         );
 
         const char* name = team->players[i].name;
         unsigned int nlen = (unsigned int)strlen(name);
         float fitted = font_atlas_fit_size(get_font_atlas(), name, nlen, name_max_width, text_size, 18.0f);
-        print_text_2d_rgba(name, nlen, col_name_x, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
+        print_text_2d_rgba(
+            name, nlen, col_name_x, row.y + (row.h - fitted) * 0.5f, ui_text_unchecked(fitted), tr, tg, tb, 1.0f
+        );
 
         char stat_str[16];
         int spd = team->players[i].speed;
         int pwr = team->players[i].power;
         snprintf(stat_str, sizeof(stat_str), "%d", spd);
         print_text_2d_rgba(
-            stat_str, (unsigned int)strlen(stat_str), col_speed_x, row_text_y, text_size, tr, tg, tb, 1.0f
+            stat_str, (unsigned int)strlen(stat_str), col_speed_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
+            1.0f
         );
         ui_draw_rating_bar(col_speed_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)spd, 5.0f, 0);
 
         snprintf(stat_str, sizeof(stat_str), "%d", pwr);
         print_text_2d_rgba(
-            stat_str, (unsigned int)strlen(stat_str), col_power_x, row_text_y, text_size, tr, tg, tb, 1.0f
+            stat_str, (unsigned int)strlen(stat_str), col_power_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
+            1.0f
         );
         ui_draw_rating_bar(col_power_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)pwr, 5.0f, 1);
 
@@ -275,19 +284,20 @@ void draw_contest_line_up_menu(
             const char* role_type = (assigned_role == 0) ? i18n_get(STR_ROLE_BATTER) : i18n_get(STR_ROLE_RUNNER);
             snprintf(role_str, sizeof(role_str), "%d. %s", assigned_idx + 1, role_type);
             print_text_2d_rgba(
-                role_str, (unsigned int)strlen(role_str), col_choice_x, row_text_y, text_size, tr, tg, tb, 1.0f
+                role_str, (unsigned int)strlen(role_str), col_choice_x, row_text_y, ui_text_unchecked(text_size), tr,
+                tg, tb, 1.0f
             );
         }
     }
 
     const int can_continue = (free_slot_count(state, state->pairs) == 0);
     ui_draw_button(
-        contest_continue_rect(), i18n_get(STR_CONTINUE), 40.0f, UI_BTN_PRIMARY,
+        contest_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
         state->focus == CONTEST_LINE_UP_FOCUS_CONTINUE, can_continue, pointer
     );
 
     draw_text_2d_fit(
-        i18n_get(STR_CONTEST_LINE_UP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
-        TEXT_ALIGN_CENTER
+        i18n_get(STR_CONTEST_LINE_UP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
+        ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
     );
 }

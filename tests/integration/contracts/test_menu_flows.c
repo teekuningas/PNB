@@ -1,3 +1,4 @@
+#include "test_frames.h"
 #include "all_contracts.h"
 #include "app.h"
 #include "batting_order_menu.h"
@@ -65,7 +66,9 @@ static void tick(MenuRun* run, KeyStates keys, const PointerState* pointer)
     PointerState p;
     memset(&p, 0, sizeof(p));
     if (pointer) p = *pointer;
-    update_main_menu(run->ctx->state, &run->menu, &run->mi, &keys, &p, &run->router, NULL, &run->seed);
+    update_main_menu(
+        run->ctx->state, &run->menu, &run->mi, &keys, &p, test_desktop_frame(), &run->router, NULL, &run->seed
+    );
 }
 
 // The game screen hands the menus a reason, as it does between periods and at the end.
@@ -397,7 +400,7 @@ int test_between_periods_line_ups_open_as_the_last_period_left_them(void)
     run.mi.mode = MENU_ENTRY_INTER_PERIOD;
     st->change_screen = 1;
     KeyStates ks = release_key(0, KEY_2);
-    update_main_menu(st, &run.menu, &run.mi, &ks, NULL, &run.router, NULL, &run.seed);
+    update_main_menu(st, &run.menu, &run.mi, &ks, NULL, test_desktop_frame(), &run.router, NULL, &run.seed);
     ASSERT_EQ(MENU_STAGE_PERIOD_SUMMARY, (int)run.menu.stage, "the summary is shown first");
     ASSERT_EQ(0, ks.released[0][KEY_2], "and the edge that opened it is spent");
 

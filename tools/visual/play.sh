@@ -104,6 +104,7 @@ while IFS= read -r line || [ -n "$line" ]; do
             width="$(sed -n 's/^WIDTH=//p' <<<"$geometry")"; height="$(sed -n 's/^HEIGHT=//p' <<<"$geometry")"
             ffmpeg -nostdin -loglevel error -y -f x11grab -framerate 25 -video_size "${width}x${height}" -i "$DISPLAY+$at_x,$at_y" \
                 -t "$secs" -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" -pix_fmt yuv420p "$OUT/$name.mp4" ;;
+        tap) echo "play.sh: 'tap' presses a control by its words, which only the screen matrix can find (matrix.sh)" >&2; exit 2 ;;
         *) echo "play.sh: unknown command '$cmd'" >&2; exit 2 ;;
     esac
     kill -0 "$GAME" 2>/dev/null || { echo "play.sh: the game exited (see $OUT/game.log)" >&2; exit 1; }

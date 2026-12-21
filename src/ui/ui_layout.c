@@ -1,10 +1,36 @@
 #include "ui_layout.h"
 
 #include <stddef.h>
+#include "display.h"
 
 #define UI_SCROLL_MIN_THUMB_H 44.0f
 #define UI_SCROLL_GUTTER 8.0f
 #define UI_FOCUS_EDGE_SLACK 4.0f // touching or barely overlapping controls still count as neighbours
+
+UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
+{
+    return (UiFrame){
+        {0.0f, screen->frame_top, (float)VIRTUAL_WIDTH, screen->frame_bottom - screen->frame_top},
+        ui_metrics(screen, pointer),
+    };
+}
+
+UiRect ui_grid_cell(UiRect area, int columns, float row_h, float gap_x, float gap_y, int index)
+{
+    if (columns < 1) columns = 1;
+    const int row = index / columns;
+    const int col = index % columns;
+    const float cell_w = (area.w - gap_x * (float)(columns - 1)) / (float)columns;
+    return (UiRect){area.x + (float)col * (cell_w + gap_x), area.y + (float)row * (row_h + gap_y), cell_w, row_h};
+}
+
+float ui_grid_height(int count, int columns, float row_h, float gap_y)
+{
+    if (count < 1) return 0.0f;
+    if (columns < 1) columns = 1;
+    const int rows = (count + columns - 1) / columns;
+    return (float)rows * row_h + (float)(rows - 1) * gap_y;
+}
 
 int ui_rect_contains(UiRect r, float x, float y)
 {

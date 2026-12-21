@@ -1,16 +1,19 @@
 /*
     A host that plays a tour on a frozen clock at any screen size and saves exactly what the screen shows.
 
-        screen_matrix --surface WxH@RATIO --script TOUR --out DIR [GAME_ARGS...]
+        screen_matrix --surface WxH@RATIO [--touch] --script TOUR --out DIR [GAME_ARGS...]
 
     The surface is what a real host would report: a framebuffer of WxH pixels, RATIO of which make one reference pixel
     (2.625 for a Pixel 9a's CSS pixel). The game never asks which device it is on, so any phone, tablet or desktop is
-    one surface away. Time advances exactly one tick a frame and the random stream has a fixed seed, so the same tour
+    one surface away; --touch shows the app a touch deck, as a phone's browser does, so it lays out for a finger. Time
+    advances exactly one tick a frame and the random stream has a fixed seed, so the same tour
     gives the same pictures, pixel for pixel, on any run: two builds can be compared frame by frame.
 
-    TOUR is play.sh's language: `key`, `hold`, `wait` and `shot NAME [SCREEN]`; `type`, `click` and `record` belong
-    to a live window and are refused. Each shot is saved as DIR/NAME.ppm, and DIR/audit.tsv gains a line: the shot,
-    how many texts it drew, and its smallest text in virtual units and in reference pixels. tools/visual/matrix.sh
+    TOUR is play.sh's language: `key`, `hold`, `wait` and `shot NAME [SCREEN]`, and one of its own: `tap LABEL`
+    presses the control that says LABEL with a finger, wherever this screen's layout put it, so one tour visits the
+    same screens at every size. `type`, `click` and `record` belong to a live window and are refused. Each shot is saved as DIR/NAME.ppm, and DIR/audit.tsv gains a line: the shot,
+    how many texts it drew and the smallest, then how many targets (buttons, tabs, list rows) and the smallest side of
+    one, each in virtual units and in reference pixels, and whether the screen was held in the hand. tools/visual/matrix.sh
     runs it.
 */
 
@@ -23,7 +26,10 @@
 
 #include "app.h"
 #include "font.h"
+#include "pointer.h"
+#include "input_profile.h"
 #include "render.h"
+#include "ui_draw.h"
 #include "version.h"
 
 #define MATRIX_TICK_MS 20u
@@ -37,9 +43,11 @@
 
 typedef struct {
     GLFWwindow* window;
+    int touch;
     AppContext app;
     unsigned int now_ms;
     unsigned char keys_down[PHYS_KEY_COUNT];
+    PointerInputBuffer pointer;
 } Matrix;
 
 static Matrix matrix;
@@ -47,16 +55,16 @@ static Matrix matrix;
 static void poll_script(HostInput* input, const HostInputRequest* request, void* user_data)
 {
     (void)request;
-    const Matrix* m = user_data;
+    Matrix* m = user_data;
     input->keyboard_present = 1;
     memcpy(input->keys_down, m->keys_down, sizeof(input->keys_down));
+    input->pointer = pointer_buffer_take(&m->pointer);
 }
 
 // One tick, then the frame drawn at its end.
 static int step(Matrix* m)
 {
     m->now_ms += MATRIX_TICK_MS;
-    font_audit_reset();
     int rendered = 0;
     const int running = app_step_frame(&m->app, m->now_ms, poll_script, m, &rendered);
     glfwPollEvents();
@@ -132,9 +140,30 @@ static int shot(Matrix* m, const char* dir, const char* name, const char* screen
     FILE* audit = fopen(path, "a");
     if (!audit) return -1;
     const TextAudit text = font_audit();
-    fprintf(audit, "%s\t%d\t%.1f\t%.1f\n", name, text.drawn, text.smallest,
-            text.smallest * m->app.screen.reference_per_unit);
+    const UiTargetAudit targets = *ui_target_audit();
+    const float per_unit = m->app.screen.reference_per_unit;
+    fprintf(
+        audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\n", name, text.drawn, text.smallest, text.smallest * per_unit,
+        targets.drawn, targets.smallest, targets.smallest * per_unit, m->touch ? "touch" : "mouse"
+    );
     return fclose(audit) == 0 ? 0 : -1;
+}
+
+// A finger on the control that says `label` in the last frame drawn, held as long as a key, then lifted.
+static int tap(Matrix* m, const char* label)
+{
+    UiRect r;
+    if (!ui_target_find(label, &r)) {
+        fprintf(stderr, "screen_matrix: nothing says '%s' on '%s'\n", label, app_screen_title(&m->app));
+        return -1;
+    }
+    float x = 0.0f;
+    float y = 0.0f;
+    screen_frame_to_point(&m->app.screen, r.x + r.w * 0.5f, r.y + r.h * 0.5f, &x, &y);
+    pointer_buffer_press(&m->pointer, x, y, POINTER_KIND_TOUCH);
+    if (!steps(m, MATRIX_KEY_DOWN_TICKS)) return -1;
+    pointer_buffer_release(&m->pointer, x, y, POINTER_KIND_TOUCH);
+    return steps(m, MATRIX_KEY_UP_TICKS) ? 0 : -1;
 }
 
 static int play_line(Matrix* m, char* line, const char* dir)
@@ -168,6 +197,11 @@ static int play_line(Matrix* m, char* line, const char* dir)
         m->keys_down[key] = 0;
         return ok ? 0 : -1;
     }
+    if (strcmp(cmd, "tap") == 0) {
+        char* label = strtok(NULL, "\r\n");
+        while (label && (*label == ' ' || *label == '\t')) label++;
+        return (label && *label) ? tap(m, label) : -1;
+    }
     if (strcmp(cmd, "wait") == 0) {
         const char* secs = strtok(NULL, " \t\r\n");
         return (secs && steps(m, (int)(atof(secs) * 50.0 + 0.5))) ? 0 : -1;
@@ -193,6 +227,7 @@ int main(int argc, char* argv[])
 {
     ScreenSurface surface = {0};
     const char* script = NULL;
+    int touch = 0;
     const char* out = NULL;
     // The game's own arguments, after ours, with the defaults a reproducible picture needs first.
     char* game_argv[64] = {argv[0], "--windowed", "--no-sound", "--no-debug-state", "--seed", "1"};
@@ -203,6 +238,8 @@ int main(int argc, char* argv[])
                 fprintf(stderr, "screen_matrix: a surface is WxH@RATIO, such as 1439x1079@2.625\n");
                 return 2;
             }
+        } else if (strcmp(argv[i], "--touch") == 0) {
+            touch = 1;
         } else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
             script = argv[++i];
         } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
@@ -248,6 +285,13 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    matrix.touch = touch;
+    if (touch) {
+        // What the browser host reports when its touch deck is shown.
+        InputProfile profile = *input_profile_get_active();
+        profile.touch_overlay_active = true;
+        input_profile_set_active(&profile);
+    }
     int failed = !steps(&matrix, MATRIX_SETTLE_TICKS);
     char line[512];
     while (!failed && fgets(line, sizeof(line), tour)) {

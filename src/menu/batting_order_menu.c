@@ -144,17 +144,21 @@ void draw_batting_order_menu(
     const float col_badge_x = 1485.0f;
     const float name_max_width = (col_speed_x - 36.0f) - col_name_x;
 
-    draw_text_2d(i18n_get(STR_BATTING_ORDER_TITLE), center_x, title_y, title_size, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(STR_BATTING_ORDER_TITLE), center_x, title_y, ui_text_unchecked(title_size), TEXT_ALIGN_CENTER
+    );
 
     char subtitle[128];
     format_team_label(teams, state->team, i18n_get_language(), subtitle, sizeof(subtitle));
-    draw_text_2d_fit(subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, subtitle_size, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(
+        subtitle, center_x, subtitle_y, VIRTUAL_WIDTH - 360.0f, ui_text_unchecked(subtitle_size), TEXT_ALIGN_CENTER
+    );
 
     ui_draw_panel(batting_order_panel_rect());
 
-    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, header_size, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_x, headers_y, header_size, TEXT_ALIGN_LEFT);
-    draw_text_2d(i18n_get(STR_COL_POWER), col_power_x, headers_y, header_size, TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_NAME), col_name_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_SPEED), col_speed_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
+    draw_text_2d(i18n_get(STR_COL_POWER), col_power_x, headers_y, ui_text_unchecked(header_size), TEXT_ALIGN_LEFT);
 
     for (int i = 0; i < PLAYERS_IN_TEAM + JOKER_COUNT; i++) {
         UiRect row = batting_order_row_rect(i);
@@ -176,26 +180,31 @@ void draw_batting_order_menu(
 
         int player_index = state->batting_order[i];
         print_text_2d_rgba(
-            num_str, (unsigned int)strlen(num_str), col_number_x, row_text_y, text_size, tr, tg, tb, 1.0f
+            num_str, (unsigned int)strlen(num_str), col_number_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
+            1.0f
         );
 
         const char* pname = state->players[player_index].name;
         unsigned int plen = (unsigned int)strlen(pname);
         float fitted = font_atlas_fit_size(get_font_atlas(), pname, plen, name_max_width, text_size, 18.0f);
-        print_text_2d_rgba(pname, plen, col_name_x, row.y + (row.h - fitted) * 0.5f, fitted, tr, tg, tb, 1.0f);
+        print_text_2d_rgba(
+            pname, plen, col_name_x, row.y + (row.h - fitted) * 0.5f, ui_text_unchecked(fitted), tr, tg, tb, 1.0f
+        );
 
         char stat_str[16];
         int spd = state->players[player_index].speed;
         int pwr = state->players[player_index].power;
         snprintf(stat_str, sizeof(stat_str), "%d", spd);
         print_text_2d_rgba(
-            stat_str, (unsigned int)strlen(stat_str), col_speed_x, row_text_y, text_size, tr, tg, tb, 1.0f
+            stat_str, (unsigned int)strlen(stat_str), col_speed_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
+            1.0f
         );
         ui_draw_rating_bar(col_speed_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)spd, 5.0f, 0);
 
         snprintf(stat_str, sizeof(stat_str), "%d", pwr);
         print_text_2d_rgba(
-            stat_str, (unsigned int)strlen(stat_str), col_power_x, row_text_y, text_size, tr, tg, tb, 1.0f
+            stat_str, (unsigned int)strlen(stat_str), col_power_x, row_text_y, ui_text_unchecked(text_size), tr, tg, tb,
+            1.0f
         );
         ui_draw_rating_bar(col_power_x + 36.0f, row.y + 12.0f, 146.0f, 17.0f, (float)pwr, 5.0f, 1);
 
@@ -203,17 +212,19 @@ void draw_batting_order_menu(
             const char* badge = i18n_get(STR_UI_SWAPPING);
             unsigned int blen = (unsigned int)strlen(badge);
             float bf = font_atlas_fit_size(get_font_atlas(), badge, blen, 180.0f, 24.0f, 16.0f);
-            print_text_2d_rgba(badge, blen, col_badge_x, row.y + (row.h - bf) * 0.5f, bf, 0.11f, 0.17f, 0.08f, 0.92f);
+            print_text_2d_rgba(
+                badge, blen, col_badge_x, row.y + (row.h - bf) * 0.5f, ui_text_unchecked(bf), 0.11f, 0.17f, 0.08f, 0.92f
+            );
         }
     }
 
     ui_draw_button(
-        batting_order_continue_rect(), i18n_get(STR_CONTINUE), 40.0f, UI_BTN_PRIMARY,
+        batting_order_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(40.0f), UI_BTN_PRIMARY,
         state->focus == BATTING_ORDER_FOCUS_CONTINUE, 1, pointer
     );
 
     draw_text_2d_fit(
-        i18n_get(STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f, 24.0f,
-        TEXT_ALIGN_CENTER
+        i18n_get(STR_UI_TOUCH_SWAP_HINT), center_x, VIRTUAL_HEIGHT * 0.945f, VIRTUAL_WIDTH - 120.0f,
+        ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
     );
 }

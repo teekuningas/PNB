@@ -107,7 +107,7 @@ void draw_period_summary_menu(
     ui_draw_translucent_panel(card);
 
     period_summary_title(state, buffer, sizeof(buffer));
-    draw_text_2d_fit(buffer, center_x, 49.0f, max_line_w, 60.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(buffer, center_x, 49.0f, max_line_w, ui_text_unchecked(60.0f), TEXT_ALIGN_CENTER);
 
     const MatchTeams teams = {team_data, num_teams, {state->team_ids[0], state->team_ids[1]}};
     char label0[96];
@@ -115,13 +115,15 @@ void draw_period_summary_menu(
     format_team_label(&teams, 0, lang, label0, sizeof(label0));
     format_team_label(&teams, 1, lang, label1, sizeof(label1));
     snprintf(buffer, sizeof(buffer), i18n_get(STR_GAME_OVER_MATCHUP_FMT), label0, label1);
-    draw_text_2d_fit(buffer, center_x, 119.0f, max_line_w, 42.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(buffer, center_x, 119.0f, max_line_w, ui_text_unchecked(42.0f), TEXT_ALIGN_CENTER);
 
     render_draw_rect_2d(420.0f, 174.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
     draw_phase_score_lines(state->phase_runs, first, last, 186.0f, 42.0f);
 
     if (action != STR_COUNT) {
-        ui_draw_button(period_summary_action_rect(), i18n_get(action), 42.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+        ui_draw_button(
+            period_summary_action_rect(), i18n_get(action), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1, pointer
+        );
     }
 }

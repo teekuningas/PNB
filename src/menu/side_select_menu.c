@@ -321,17 +321,20 @@ static void draw_side_team_card(
     float hg = light_hdr_text ? 0.99f : 0.14f;
     float hb = light_hdr_text ? 0.95f : 0.05f;
     print_text_2d_rgba(
-        side_label, (unsigned int)strlen(side_label), header.x + 20.0f, header.y + 17.0f, 32.0f, hr, hg, hb, 1.0f
+        side_label, (unsigned int)strlen(side_label), header.x + 20.0f, header.y + 17.0f, ui_text_unchecked(32.0f), hr,
+        hg, hb, 1.0f
     );
 
     if (control != CONTROL_AI) {
-        ui_draw_player_badge((UiRect){header.x + header.w - 78.0f, header.y + 14.0f, 62.0f, 38.0f}, control, 26.0f);
+        ui_draw_player_badge(
+            (UiRect){header.x + header.w - 78.0f, header.y + 14.0f, 62.0f, 38.0f}, control, ui_text_unchecked(26.0f)
+        );
     } else {
         const char* ai_lbl = i18n_get(STR_AI);
-        float aw = get_text_width_2d(ai_lbl, (unsigned int)strlen(ai_lbl), 28.0f);
+        float aw = get_text_width_2d(ai_lbl, (unsigned int)strlen(ai_lbl), ui_text_unchecked(28.0f));
         print_text_2d_rgba(
-            ai_lbl, (unsigned int)strlen(ai_lbl), header.x + header.w - 20.0f - aw, header.y + 19.0f, 28.0f, 0.15f,
-            0.22f, 0.11f, 0.9f
+            ai_lbl, (unsigned int)strlen(ai_lbl), header.x + header.w - 20.0f - aw, header.y + 19.0f,
+            ui_text_unchecked(28.0f), 0.15f, 0.22f, 0.11f, 0.9f
         );
     }
 
@@ -343,12 +346,13 @@ static void draw_side_team_card(
         float fitted = font_atlas_fit_size(
             get_font_atlas(), team->name, (unsigned int)strlen(team->name), max_name_w, 44.0f, 20.0f
         );
-        float tw = get_text_width_2d(team->name, (unsigned int)strlen(team->name), fitted);
+        float tw = get_text_width_2d(team->name, (unsigned int)strlen(team->name), ui_text_unchecked(fitted));
         float total_w = swatch_sz + gap + tw;
         float start_x = card.x + (card.w - total_w) * 0.5f;
         ui_draw_kit_swatch((UiRect){start_x, card.y + 98.0f, swatch_sz, swatch_sz}, kit);
         draw_text_2d(
-            team->name, start_x + swatch_sz + gap, card.y + 94.0f + (44.0f - fitted) * 0.5f, fitted, TEXT_ALIGN_LEFT
+            team->name, start_x + swatch_sz + gap, card.y + 94.0f + (44.0f - fitted) * 0.5f, ui_text_unchecked(fitted),
+            TEXT_ALIGN_LEFT
         );
 
         // Speed & Power bars
@@ -360,11 +364,11 @@ static void draw_side_team_card(
         const float bw = card.w - 64.0f;
         char stat_buf[48];
         snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(STR_COL_SPEED), avg_speed);
-        draw_text_2d(stat_buf, bx, card.y + 178.0f, 26.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(stat_buf, bx, card.y + 178.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
         ui_draw_rating_bar(bx, card.y + 214.0f, bw, 20.0f, avg_speed, 5.0f, 0);
 
         snprintf(stat_buf, sizeof(stat_buf), "%s  %.1f / 5.0", i18n_get(STR_COL_POWER), avg_power);
-        draw_text_2d(stat_buf, bx, card.y + 256.0f, 26.0f, TEXT_ALIGN_LEFT);
+        draw_text_2d(stat_buf, bx, card.y + 256.0f, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
         ui_draw_rating_bar(bx, card.y + 292.0f, bw, 20.0f, avg_power, 5.0f, 1);
 
         // Standouts
@@ -380,12 +384,12 @@ static void draw_side_team_card(
                 line, sizeof(line), i18n_get(STR_UI_SCOUT_FASTEST_FMT), team->players[fast_idx].name,
                 team->players[fast_idx].speed
             );
-            draw_text_2d_fit(line, bx, card.y + 344.0f, bw, 26.0f, TEXT_ALIGN_LEFT);
+            draw_text_2d_fit(line, bx, card.y + 344.0f, bw, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
             snprintf(
                 line, sizeof(line), i18n_get(STR_UI_SCOUT_STRONGEST_FMT), team->players[strong_idx].name,
                 team->players[strong_idx].power
             );
-            draw_text_2d_fit(line, bx, card.y + 382.0f, bw, 26.0f, TEXT_ALIGN_LEFT);
+            draw_text_2d_fit(line, bx, card.y + 382.0f, bw, ui_text_unchecked(26.0f), TEXT_ALIGN_LEFT);
         }
     }
 
@@ -402,7 +406,9 @@ static void draw_side_team_card(
     }
     char ctrl_lbl[96];
     input_source_format_label(claimed_src, bindings, lang, ctrl_lbl, sizeof(ctrl_lbl));
-    draw_text_2d_fit(ctrl_lbl, foot.x + foot.w * 0.5f, foot.y + 18.0f, foot.w - 28.0f, 28.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(
+        ctrl_lbl, foot.x + foot.w * 0.5f, foot.y + 18.0f, foot.w - 28.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER
+    );
 }
 
 void draw_side_select_menu(
@@ -419,7 +425,8 @@ void draw_side_select_menu(
 
     const int fixed = state->fixed_side != SIDE_SELECT_CENTER;
     draw_text_2d(
-        i18n_get(fixed ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE), center_x, 48.0f, 68.0f, TEXT_ALIGN_CENTER
+        i18n_get(fixed ? STR_CHOOSE_CONTROLLER : STR_SIDE_SELECT_TITLE), center_x, 48.0f, ui_text_unchecked(68.0f),
+        TEXT_ALIGN_CENTER
     );
 
     char summary[96];
@@ -431,7 +438,7 @@ void draw_side_select_menu(
             summary, sizeof(summary), i18n_get(STR_SIDE_SELECT_SUMMARY_NORMAL_FMT), setup->half_innings_in_period / 2
         );
     }
-    draw_text_2d_fit(summary, center_x, 128.0f, 900.0f, 32.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(summary, center_x, 128.0f, 900.0f, ui_text_unchecked(32.0f), TEXT_ALIGN_CENTER);
 
     InputSource present[INPUT_SRC_COUNT];
     int present_count = collect_present_sources(inputRouter, present);
@@ -459,10 +466,12 @@ void draw_side_select_menu(
     // Center Controllers Lane
     UiRect lane = side_center_panel_rect();
     ui_draw_panel(lane);
-    draw_text_2d(i18n_get(STR_SIDE_SELECT_CONTROLLERS), center_x, lane.y + 20.0f, 34.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(STR_SIDE_SELECT_CONTROLLERS), center_x, lane.y + 20.0f, ui_text_unchecked(34.0f), TEXT_ALIGN_CENTER
+    );
     draw_text_2d_fit(
         i18n_get(fixed ? STR_CHOOSE_CONTROLLER_HINT : STR_SIDE_SELECT_HINT), center_x, lane.y + 62.0f, lane.w - 40.0f,
-        24.0f, TEXT_ALIGN_CENTER
+        ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER
     );
 
     for (int i = 0; i < present_count; i++) {
@@ -480,8 +489,12 @@ void draw_side_select_menu(
                         (side == SIDE_SELECT_CENTER && (right_src == INPUT_SRC_NONE || right_src == src));
 
         if (!fixed) {
-            ui_draw_button(side_device_left_btn_rect(row), "<", 30.0f, UI_BTN_SUBTLE, 0, can_left, pointer);
-            ui_draw_button(side_device_right_btn_rect(row), ">", 30.0f, UI_BTN_SUBTLE, 0, can_right, pointer);
+            ui_draw_button(
+                side_device_left_btn_rect(row), "<", ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, can_left, pointer
+            );
+            ui_draw_button(
+                side_device_right_btn_rect(row), ">", ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, can_right, pointer
+            );
         } else if (ui_button_interact(row, pointer, 1).hovered) {
             ui_draw_focus_ring(row);
         }
@@ -512,23 +525,26 @@ void draw_side_select_menu(
 
         if (pill_ctrl != CONTROL_AI) {
             ui_draw_player_badge(
-                (UiRect){pill.x + 10.0f, pill.y + (pill.h - 36.0f) * 0.5f, 48.0f, 36.0f}, pill_ctrl, 22.0f
+                (UiRect){pill.x + 10.0f, pill.y + (pill.h - 36.0f) * 0.5f, 48.0f, 36.0f}, pill_ctrl,
+                ui_text_unchecked(22.0f)
             );
             const int light_pill = (pill_ctrl == CONTROL_PLAYER_1);
             print_text_2d_rgba(
-                label, (unsigned int)strlen(label), text_x, ty, fitted, light_pill ? 0.97f : 0.08f,
+                label, (unsigned int)strlen(label), text_x, ty, ui_text_unchecked(fitted), light_pill ? 0.97f : 0.08f,
                 light_pill ? 0.99f : 0.07f, light_pill ? 0.95f : 0.02f, 1.0f
             );
         } else {
-            float tw = get_text_width_2d(label, (unsigned int)strlen(label), fitted);
+            float tw = get_text_width_2d(label, (unsigned int)strlen(label), ui_text_unchecked(fitted));
             print_text_2d_rgba(
-                label, (unsigned int)strlen(label), text_x - tw * 0.5f, ty, fitted, 0.08f, 0.14f, 0.05f, 1.0f
+                label, (unsigned int)strlen(label), text_x - tw * 0.5f, ty, ui_text_unchecked(fitted), 0.08f, 0.14f,
+                0.05f, 1.0f
             );
         }
     }
 
     StringId cta = contest ? STR_SIDE_SELECT_CONTINUE_CONTEST : STR_SIDE_SELECT_CONTINUE_LINEUP;
     ui_draw_button(
-        side_continue_btn_rect(), i18n_get(cta), 36.0f, UI_BTN_PRIMARY, 1, !fixed || present_count > 0, pointer
+        side_continue_btn_rect(), i18n_get(cta), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1,
+        !fixed || present_count > 0, pointer
     );
 }

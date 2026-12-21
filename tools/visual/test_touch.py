@@ -291,6 +291,18 @@ def canvas_point(page, x, y):
     return box["x"] + x * scale, box["y"] + (y + (virtual_height - 1080) / 2) * scale
 
 
+def control_point(page, label):
+    """Where the control that says `label` was last drawn: the centre a finger presses, in page pixels."""
+    found = page.evaluate("""label => {
+        Module._pnb_wasm_publish_controls();
+        return window.pnbControls.find(c => c.label === label) || null;
+    }""", label)
+    assert found, f"nothing on screen says {label!r}"
+    box = page.locator("#canvas").bounding_box()
+    return (box["x"] + (found["x"] + found["w"] / 2) * box["width"],
+            box["y"] + (found["y"] + found["h"] / 2) * box["height"])
+
+
 def help_capture(page, top, bottom):
     page.wait_for_timeout(120)
     x, y = canvas_point(page, 146, top)
@@ -302,7 +314,7 @@ def check_touch_help(page, cdp, screenshots, width, lang):
     def tap(x, y):
         page.touchscreen.tap(*canvas_point(page, x, y))
 
-    tap(1094, 664)  # Front menu: Help.
+    page.touchscreen.tap(*control_point(page, "Help" if lang == "en" else "Ohjeet"))  # The front menu's Help.
     controls = help_capture(page, 142, 208)
     for selector in (".vp-dpad", "[data-vp-action='ACTION']", "[data-vp-action='PAUSE']"):
         assert not page.locator(selector).is_visible(), selector
@@ -430,7 +442,8 @@ def check_mixed_match(browser, url, screenshots, keyboard):
         page.touchscreen.tap(*canvas_point(page, x, y))
         page.wait_for_timeout(200)
 
-    tap(960, 319)
+    page.touchscreen.tap(*control_point(page, "Quick Match"))
+    page.wait_for_timeout(200)
     tap(1624, 856)
     if keyboard:
         page.keyboard.press("ArrowRight", delay=120)  # Keyboard takes Team 2.
@@ -468,7 +481,8 @@ def check_seated_touch(page, url, screenshots):
         page.touchscreen.tap(*canvas_point(page, x, y))
         page.wait_for_timeout(160)
 
-    tap(960, 319)  # Quick Match.
+    page.touchscreen.tap(*control_point(page, "Pikapeli"))  # Quick Match.
+    page.wait_for_timeout(160)
     tap(1624, 856)  # Choose Sides.
     if screenshots:
         page.screenshot(path=screenshots / "seated-touch-choose-sides.png")
@@ -495,6 +509,11 @@ def check_seated_touch(page, url, screenshots):
 
 
 def check_live_handoff(page, cdp, width, height):
+    # A moment after the walk-out the super inning offers the next batter (Pick, Next), and aiming hides until he is
+    # picked. Pick him, so batting holds still for the handoff instead of racing the offer.
+    wait_context(page, 4)
+    page.locator('[data-vp-action="ACTION"]').tap()
+    wait_context(page, 3)
     install_gamepad(page)
     aim = page.locator('[data-vp-action="STRAFE_L"]')
     aim.tap(trial=True)  # Wait for a stable, hittable target before sending raw touch coordinates.

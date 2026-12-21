@@ -17,7 +17,7 @@
 #include "ui_layout.h"
 
 #define CEREMONY_TICK_SECONDS 0.02f
-#define CREDITS_SIZE 34.0f
+#define CREDITS_SIZE ui_text_unchecked(34.0f)
 #define CREDITS_RIBBON_HEIGHT 64.0f
 #define CREDITS_PIXELS_PER_SECOND 200.0f
 
@@ -160,10 +160,12 @@ void draw_season_ceremony(
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;
     const UiRect title_card = {center_x - 520.0f, 30.0f, 1040.0f, 214.0f};
     ui_draw_translucent_panel(title_card);
-    draw_text_2d(i18n_get(STR_SEASON_CEREMONY_TITLE), center_x, 52.0f, 40.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d(i18n_get(STR_SEASON_CEREMONY_TITLE), center_x, 52.0f, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER);
     if (has_champion) {
         const TeamData* champion = &season->clubs[season->gold_club];
-        draw_text_2d_fit(champion->name, center_x, 100.0f, title_card.w - 80.0f, 76.0f, TEXT_ALIGN_CENTER);
+        draw_text_2d_fit(
+            champion->name, center_x, 100.0f, title_card.w - 80.0f, ui_text_unchecked(76.0f), TEXT_ALIGN_CENTER
+        );
     }
 
     // Silver and bronze, quietly, beneath the champions' name: whichever this season awarded.
@@ -181,12 +183,14 @@ void draw_season_ceremony(
             medals, sizeof(medals), "%s  %s", i18n_get(STR_SEASON_SILVER), season->clubs[season->silver_club].name
         );
     }
-    draw_text_2d_fit(medals, center_x, 196.0f, title_card.w - 80.0f, 28.0f, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(medals, center_x, 196.0f, title_card.w - 80.0f, ui_text_unchecked(28.0f), TEXT_ALIGN_CENTER);
 
     // The credits roll beneath the ceremony when the champions are the user's own club.
     if (has_champion && season->gold_club == season->user_club) {
         draw_credits_ribbon(seconds, screen);
     }
 
-    ui_draw_button(ceremony_continue_rect(), i18n_get(STR_CONTINUE), 36.0f, UI_BTN_PRIMARY, 1, 1, pointer);
+    ui_draw_button(
+        ceremony_continue_rect(), i18n_get(STR_CONTINUE), ui_text_unchecked(36.0f), UI_BTN_PRIMARY, 1, 1, pointer
+    );
 }
