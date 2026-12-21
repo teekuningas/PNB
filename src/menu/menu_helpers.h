@@ -19,8 +19,8 @@ void begin_season_fixture(StateInfo* stateInfo, const SeasonScheduledSlot* slot)
 SeasonScheduledSlot season_fixture_slot(const SeasonFixture* fixture);
 const char* season_regular_format_label(SeasonRegularFormat format, Language lang);
 
-// Draws the full-screen 2D background quad for menus (caller must call begin_2d_render first).
-void draw_menu_layout_2d(ResourceManager* rm);
+// The menus' meadow-lime ground, over the whole picture (caller must call begin_2d_render first).
+void draw_menu_layout_2d(ResourceManager* rm, const ScreenGeometry* screen);
 
 // --- 2D Text Rendering Framework ---
 
@@ -30,15 +30,16 @@ void draw_text_2d(const char* text, float x, float y, UiTextSize size, TextAlign
 void draw_text_2d_fit(const char* text, float x, float y, float max_width, UiTextSize size, TextAlign align);
 void draw_text_block_2d(const char* text, float x, float y, float width, UiTextSize size, float line_spacing);
 
-// Draws one centered "phase   a - b" line per match phase, from `first` up to and including `last`.
-// `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
+// Draws one centered "phase   a - b" line per match phase, from `first` up to and including `last`, `line_h` apart from
+// the top of `area`. `phase_runs` is indexed by MatchPhaseKind (the contest row is the total over its rounds).
 void draw_phase_score_lines(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing, Language lang
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, float line_h, UiTextSize size,
+    Language lang
 );
 
 // The same phases as one centered row, "phase  a - b" after "phase  a - b", for a card that must stay low.
 void draw_phase_score_row(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, UiTextSize size, Language lang
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, UiTextSize size, Language lang
 );
 
 #endif /* MENU_HELPERS_H */

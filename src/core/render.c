@@ -412,7 +412,8 @@ typedef struct {
     Mat4 view_3d;
     Mat4 view_proj_3d;
     Mat4 proj_2d;
-    float effective_aspect;
+    ScreenRect projected_frame; // the frame and view the projections below were made for
+    ScreenRect projected_view;
     int proj_2d_dirty;
     Vector3D camera_pos;
     Vector3D cam_right;
@@ -862,23 +863,29 @@ static void set_blend_cached(int enabled)
     }
 }
 
+static int same_rect(ScreenRect a, ScreenRect b)
+{
+    return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h;
+}
+
 static void apply_viewport(const ScreenGeometry* screen)
 {
-    const ViewportRect vp = screen->viewport;
+    const ViewportRect vp = {0, 0, screen->surface.width_px, screen->surface.height_px};
     if (vp.x != rb.viewport.x || vp.y != rb.viewport.y || vp.width != rb.viewport.width ||
         vp.height != rb.viewport.height) {
         glViewport(vp.x, vp.y, vp.width, vp.height);
         rb.viewport = vp;
     }
-    if (screen->aspect != rb.effective_aspect) {
-        float fovy = render_fovy_for_aspect(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, screen->aspect);
-        rb.proj_3d = mat4_perspective(fovy, screen->aspect, 0.2f, 500.0f);
+    if (!same_rect(screen->frame, rb.projected_frame) || !same_rect(screen->view, rb.projected_view)) {
+        const ScreenRect frame = screen->frame;
+        rb.proj_3d = screen_projection(screen, 0.2f, 500.0f);
         rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
         rb.camera_dirty_shadow = 1;
         rb.camera_dirty_crowd = 1;
         rb.camera_dirty_effect = 1;
-        rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, screen->frame_bottom, screen->frame_top, -1.0f, 1.0f);
-        rb.effective_aspect = screen->aspect;
+        rb.proj_2d = mat4_ortho(frame.x, frame.x + frame.w, frame.y + frame.h, frame.y, -1.0f, 1.0f);
+        rb.projected_frame = frame;
+        rb.projected_view = screen->view;
         rb.proj_2d_dirty = 1;
     }
 }
@@ -1344,13 +1351,13 @@ int render_init(void)
         return -1;
     }
 
-    // Initial projection matrices (updated lazily in apply_viewport if framebuffer aspect changes).
-    rb.effective_aspect = PERSPECTIVE_ASPECT_RATIO;
-    rb.proj_2d_dirty = 0;
-    rb.proj_3d = mat4_perspective(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, 0.2f, 500.0f);
+    // The projections follow the first screen a picture begins on (apply_viewport).
+    rb.projected_frame = (ScreenRect){0};
+    rb.projected_view = (ScreenRect){0};
+    rb.proj_3d = mat4_identity();
     rb.view_3d = mat4_identity();
-    rb.view_proj_3d = rb.proj_3d;
-    rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, -1.0f, 1.0f);
+    rb.view_proj_3d = mat4_identity();
+    rb.proj_2d = mat4_identity();
     rb.cam_right = (Vector3D){1.0f, 0.0f, 0.0f};
     rb.cam_up = (Vector3D){0.0f, 1.0f, 0.0f};
     rb.cam_forward = (Vector3D){0.0f, 0.0f, -1.0f};
@@ -1474,8 +1481,7 @@ void render_begin_frame(const ScreenGeometry* screen)
         switch_pass(PASS_NONE);
     }
 
-    // Ensure depth/stencil writes are enabled before clearing, and clear the whole framebuffer so
-    // letterbox/pillarbox bars outside the 16:9 viewport remain solid black after any resize.
+    // Ensure depth/stencil writes are enabled before clearing the whole framebuffer.
     glDepthMask(GL_TRUE);
     rb.depth_write_enabled = 1;
     glViewport(0, 0, screen->surface.width_px, screen->surface.height_px);
@@ -1925,7 +1931,14 @@ void render_draw_sky_dome(float time_seconds)
     float tan_y = (rb.proj_3d.m[5] > 1e-5f) ? (1.0f / rb.proj_3d.m[5]) : 1.0f;
     glUniform3f(rb.usky_cam_right, rb.cam_right.x, rb.cam_right.y, rb.cam_right.z);
     glUniform3f(rb.usky_cam_up, rb.cam_up.x, rb.cam_up.y, rb.cam_up.z);
-    glUniform3f(rb.usky_cam_forward, rb.cam_forward.x, rb.cam_forward.y, rb.cam_forward.z);
+    // The ray through the middle of the picture: the camera's axis, unless the view it is composed for lies to a side.
+    const float aside_x = rb.proj_3d.m[8] * tan_x;
+    const float aside_y = rb.proj_3d.m[9] * tan_y;
+    glUniform3f(
+        rb.usky_cam_forward, rb.cam_forward.x + aside_x * rb.cam_right.x + aside_y * rb.cam_up.x,
+        rb.cam_forward.y + aside_x * rb.cam_right.y + aside_y * rb.cam_up.y,
+        rb.cam_forward.z + aside_x * rb.cam_right.z + aside_y * rb.cam_up.z
+    );
     glUniform2f(rb.usky_tan_half_fov, tan_x, tan_y);
     glUniform3f(rb.usky_sun_dir, rb.light.sun_dir.x, rb.light.sun_dir.y, rb.light.sun_dir.z);
     glUniform3f(rb.usky_zenith, rb.light.sky_zenith.r, rb.light.sky_zenith.g, rb.light.sky_zenith.b);

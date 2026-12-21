@@ -10,9 +10,9 @@
 #   tools/visual/matrix_compare.sh BEFORE AFTER
 #
 # SCREENS overrides the matrix: space-separated NAME=WxH@RATIO, the framebuffer and how many of its pixels make one
-# reference pixel, with :touch for a screen held in the hand. The defaults are the pictures measured on real devices
-# (CSS size times devicePixelRatio): the phone and tablet give the game a different picture in play (beside the touch
-# deck) than in menus.
+# reference pixel, with /L,T,R,B for what the device covers at each edge in reference pixels, and :touch for a screen
+# held in the hand. The defaults are desktops, a wide and a squarer window, and a tablet and a phone (a Pixel 9a's CSS
+# size times its devicePixelRatio, its camera hole at the edge) held both ways. The screens play side by side.
 set -euo pipefail
 if [ "$#" -lt 2 ]; then
     echo "usage: matrix.sh TOUR OUTDIR [-- GAME_ARGS...]" >&2
@@ -29,8 +29,9 @@ case "$OUT/" in "$REPO"/*) echo "matrix.sh: OUTDIR must be outside the repositor
 [ -x "$REPO/obj/screen_matrix" ] || { echo "matrix.sh: build the tool first (make screen_matrix)" >&2; exit 2; }
 
 SCREENS="${SCREENS:-desktop=1920x1080@1 laptop=1366x768@1 hidpi-window=2560x1440@2 \
-tablet-menu=2112x1188@1.65:touch tablet-play=1568x1176@1.65:touch \
-phone-menu=1633x919@2.625:touch phone-play=1439x1079@2.625:touch phone-upright=1079x809@2.625:touch}"
+ultrawide=2560x1080@1 window-4x3=1024x768@1 \
+tablet=2112x1320@1.65:touch tablet-upright=1320x2112@1.65:touch \
+phone=2424x1080@2.625/40,0,0,0:touch phone-upright=1080x2424@2.625/0,40,0,0:touch}"
 
 # The tools come from the repo's pinned nixpkgs, so every machine draws with the same Mesa.
 TOOLS="$(nix build --no-link --print-out-paths --inputs-from "$REPO" \
@@ -49,19 +50,17 @@ trap 'kill "$XVFB" 2>/dev/null || true; wait "$XVFB" 2>/dev/null || true' EXIT
 sleep 1
 
 cd "$REPO"
-for entry in $SCREENS; do
-    name="${entry%%=*}"
-    surface="${entry#*=}"
-    touch=()
+play_screen() {
+    local name="${1%%=*}" surface="${1#*=}" dir touch=()
     case "$surface" in *:touch) surface="${surface%:touch}"; touch=(--touch) ;; esac
     dir="$OUT/$name"
     rm -rf "$dir"
     mkdir -p "$dir/home"
     # A throwaway home per screen, so saves and the Hall of Fame never touch the real profile or each other.
     if ! HOME="$dir/home" XDG_RUNTIME_DIR="$dir/home" ./obj/screen_matrix --surface "$surface" "${touch[@]}" --script "$TOUR" \
-        --out "$dir" "$@" >"$dir/game.log" 2>&1; then
+        --out "$dir" "${@:2}" >"$dir/game.log" 2>&1; then
         echo "matrix.sh: $name failed (see $dir/game.log)" >&2
-        exit 1
+        return 1
     fi
     for ppm in "$dir"/*.ppm; do
         [ -e "$ppm" ] || continue
@@ -69,4 +68,13 @@ for entry in $SCREENS; do
         rm "$ppm"
     done
     echo "matrix.sh: $name ($surface) in $dir"
+}
+
+PLAYING=()
+for entry in $SCREENS; do
+    play_screen "$entry" "$@" &
+    PLAYING+=("$!")
 done
+failed=0
+for pid in "${PLAYING[@]}"; do wait "$pid" || failed=1; done
+exit "$failed"

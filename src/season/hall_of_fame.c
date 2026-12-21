@@ -193,30 +193,24 @@ int hall_of_fame_load_dir(HallOfFame* hall, const char* dir_path)
     return (failed && hall->count == 0) ? -1 : 0;
 }
 
-FileWriteStatus hall_of_fame_save_entry_to_dir(const HallOfFameEntry* entry, const char* dir_path)
+int hall_of_fame_write_entry(const void* entry, const char* filename)
 {
-    if (entry == NULL || entry->season_id[0] == '\0' || dir_path == NULL || dir_path[0] == '\0') return WRITE_FAILED;
-    if (platform_ensure_dir(dir_path) != 0) return WRITE_FAILED;
-
-    char path[PATH_MAX], staged[PATH_MAX];
-    int n = snprintf(path, sizeof(path), "%s/%s.xml", dir_path, entry->season_id);
-    if (n <= 0 || (size_t)n >= sizeof(path)) return WRITE_FAILED;
-    if (platform_get_staging_path(staged, sizeof(staged), path) != 0) return WRITE_FAILED;
-
-    FILE* fp = fopen(staged, "w");
-    if (!fp) return WRITE_FAILED;
+    FILE* fp = fopen(filename, "w");
+    if (!fp) return -1;
     fprintf(
         fp, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<champion version=\"%d\" game_version=\"%s\"",
         HALL_SAVE_SCHEMA, PNB_VERSION
     );
     write_entry_attrs(fp, entry);
     fprintf(fp, " />\n");
-    int bad = ferror(fp);
-    if (fclose(fp) != 0 || bad) {
-        remove(staged);
-        return WRITE_FAILED;
-    }
-    return platform_commit_file(path, staged);
+    const int bad = ferror(fp);
+    return (fclose(fp) != 0 || bad) ? -1 : 0;
+}
+
+FileWriteStatus hall_of_fame_save_entry_to_dir(const HallOfFameEntry* entry, const char* dir_path)
+{
+    if (entry == NULL) return WRITE_FAILED;
+    return platform_write_record(dir_path, entry->season_id, hall_of_fame_write_entry, entry);
 }
 
 int hall_of_fame_load(HallOfFame* hall, const char* path)

@@ -234,6 +234,19 @@ int test_settings_and_profile_migration_idempotent(void)
     ASSERT_EQ(0, save_teams_to_xml(edited.teams, edited.count, legacy_editor), "write legacy .editor.xml");
     clean_player_data(&edited);
 
+    // A place that cannot be written leaves the migration undone, to be tried again: here a file stands where the
+    // seasons' folder belongs.
+    char blocker[PATH_MAX + 16], profile_dir[PATH_MAX];
+    snprintf(profile_dir, sizeof(profile_dir), "%s/profile", root);
+    snprintf(blocker, sizeof(blocker), "%s/seasons", profile_dir);
+    ASSERT_EQ(0, platform_ensure_dir(profile_dir), "create the profile dir");
+    remove(blocker);
+    fp = fopen(blocker, "wb");
+    ASSERT_NOT_NULL(fp, "a file blocks profile/seasons");
+    fclose(fp);
+    ASSERT_EQ(1, profile_migrate_from_root(root, "data/teams.xml", 0), "a failed write leaves the migration undone");
+    remove(blocker);
+
     // Run migration!
     ASSERT_EQ(0, profile_migrate_from_root(root, "data/teams.xml", 0), "migration succeeds");
 
@@ -300,8 +313,16 @@ int test_log_ring_and_diagnostics_report(void)
     remove(log_path);
     remove(inv_path);
 
-    pnb_log_init(log_path);
-    ASSERT_EQ(0, pnb_log_line_count(), "fresh log ring starts empty");
+    // A line logged before the file is known (a bad argument, the migration) is kept and written with the rest.
+    pnb_log(LOG_INFO, "before-the-file");
+    pnb_log_open(log_path);
+    pnb_log_flush();
+    FILE* early = fopen(log_path, "rb");
+    ASSERT_NOT_NULL(early, "the log file opens");
+    char early_buf[65536];
+    early_buf[fread(early_buf, 1, sizeof(early_buf) - 1u, early)] = '\0';
+    fclose(early);
+    ASSERT(strstr(early_buf, "before-the-file") != NULL, "a line logged before the file opened is in it");
 
     // Fill past ring capacity (256) and verify oldest lines drop while newest 256 survive in order.
     for (int i = 1; i <= 270; i++) {
@@ -365,7 +386,7 @@ int test_log_ring_and_diagnostics_report(void)
 
     free(report);
     remove(log_path);
-    pnb_log_init(NULL);
+    pnb_log_open(NULL);
     return TEST_PASSED;
 }
 

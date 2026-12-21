@@ -9,6 +9,7 @@
 #include <string.h>
 #include <time.h>
 #include "fill_player_data.h"
+#include "log.h"
 #include "platform.h"
 #include "rng.h"
 #include "tiny_xml.h"
@@ -182,19 +183,6 @@ static void draw_clubs(int* indices, int count, unsigned int* rng_seed)
     for (int i = 0; i < count; i++)
         indices[i] = i;
     rng_shuffle(rng_seed, indices, count);
-}
-
-static int is_valid_season_id(const char* id)
-{
-    if (!id || id[0] == '\0') return 0;
-    size_t len = 0;
-    for (const char* p = id; *p != '\0'; p++, len++) {
-        if (len + 1u >= SEASON_ID_MAX) return 0;
-        const char c = *p;
-        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_';
-        if (!ok) return 0;
-    }
-    return len > 0u;
 }
 
 static unsigned int hash_season_id(const char* id)
@@ -477,28 +465,35 @@ Season* season_clone_copy(const Season* src)
 
 int season_record_path(char* out, size_t max_len, const char* season_id)
 {
-    if (!out || max_len == 0 || !is_valid_season_id(season_id)) return 1;
     char dir[PATH_MAX];
     if (platform_get_profile_seasons_dir(dir, sizeof(dir)) != 0) return 1;
-    int n = snprintf(out, max_len, "%s/%s.xml", dir, season_id);
-    return (n <= 0 || (size_t)n >= max_len) ? 1 : 0;
+    return platform_record_path(out, max_len, dir, season_id);
+}
+
+int season_write_record(const void* season, const char* filename)
+{
+    return season_save(season, filename);
 }
 
 FileWriteStatus season_autosave(Season* season)
 {
-    if (!season || !is_valid_season_id(season->id)) return WRITE_FAILED;
+    if (!season) return WRITE_FAILED;
     long long now = (long long)time(NULL);
     season->updated_at = (now > season->updated_at) ? now : (season->updated_at + 1);
 
-    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
-    if (platform_get_profile_seasons_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0) return WRITE_FAILED;
-    if (season_record_path(path, sizeof(path), season->id) != 0) return WRITE_FAILED;
-    if (platform_get_staging_path(staged, sizeof(staged), path) != 0) return WRITE_FAILED;
-    if (season_save(season, staged) != 0) {
-        remove(staged);
-        return WRITE_FAILED;
-    }
-    return platform_commit_file(path, staged);
+    char dir[PATH_MAX];
+    season->save_status = (platform_get_profile_seasons_dir(dir, sizeof(dir)) != 0)
+                              ? WRITE_FAILED
+                              : platform_write_record(dir, season->id, season_write_record, season);
+    if (season->save_status == WRITE_FAILED) pnb_log(LOG_WARN, "Season: could not save");
+    return season->save_status;
+}
+
+FileWriteStatus season_save_status(const Season* season)
+{
+    if (season->save_status != WRITE_PENDING) return season->save_status;
+    char path[PATH_MAX];
+    return season_record_path(path, sizeof(path), season->id) == 0 ? platform_file_status(path) : WRITE_FAILED;
 }
 
 void season_destroy(Season* season)
@@ -1567,7 +1562,7 @@ Season* season_load(const char* filename, SeasonLoadStatus* status)
     season->playoff_round_step = playoff_step;
     const char* id_text = xml_attr(root, "id");
     if (version == SEASON_SAVE_SCHEMA) {
-        if (!is_valid_season_id(id_text)) {
+        if (!platform_record_id_is_valid(id_text)) {
             season_destroy(season);
             xml_free(root);
             return NULL;

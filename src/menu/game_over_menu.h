@@ -17,12 +17,12 @@ void game_over_format_headline(
 );
 
 // Any human pad, or the pointer, continues: an AI-vs-AI match a human is watching is never trapped here.
-ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerState* pointer);
+ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui);
 
 // The match's last card. It floats over the ended match itself, which the app draws behind it.
 void draw_game_over_menu(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const ScreenGeometry* screen, Language lang
+    const UiFrame* ui, const ScreenGeometry* screen, Language lang
 );
 
 #endif /* GAME_OVER_MENU_H */

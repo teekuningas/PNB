@@ -11,7 +11,7 @@
 #include "team_data.h"
 #include "tick_outputs.h"
 
-#define SEASON_ID_MAX 40
+#define SEASON_ID_MAX RECORD_ID_MAX
 #define SEASON_MAX_CLUBS 32
 #define SEASON_NEW_CLUB_LIMIT 12
 #define SEASON_MAX_PLAYERS (PLAYERS_IN_TEAM + JOKER_COUNT)
@@ -153,6 +153,7 @@ typedef struct _Season {
     char id[SEASON_ID_MAX]; // 128-bit random id ("s<32 hex>") or migrated legacy numeric string; never empty
     unsigned int draw_seed; // never 0: tie-break draw seed, independent of file/sync order
     long long updated_at; // Unix epoch seconds when last created or updated
+    FileWriteStatus save_status; // how its last save went; never saved itself
     SeasonConfig config;
     int num_clubs;
     int user_club; // Index into Season.clubs
@@ -198,8 +199,12 @@ Season* season_clone_copy(const Season* src);
 // Constructs `<profile/seasons>/<season_id>.xml`. Returns 0 on success, 1 on failure.
 int season_record_path(char* out, size_t max_len, const char* season_id);
 
-// Updates `season->updated_at` and writes `profile/seasons/<id>.xml` atomically.
+// Updates `season->updated_at` and writes `profile/seasons/<id>.xml` atomically. The season remembers how it went, so
+// the Hub can say so whoever saved it.
 FileWriteStatus season_autosave(Season* season);
+FileWriteStatus season_save_status(const Season* season);
+// season_save as the record writer platform.h asks for.
+int season_write_record(const void* season, const char* filename);
 
 int season_is_finished(const Season* season);
 

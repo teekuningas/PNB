@@ -180,7 +180,6 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void);
 int test_mat4_trs_and_multiplication_order(void);
 int test_mat4_projections_and_look_at(void);
 int test_mat4_normal_matrix_handles_non_uniform_scale(void);
-int test_render_hor_plus_fov(void);
 int test_scene_light_sun_dir_and_summer_evening(void);
 int test_scene_light_eval_and_planar_shadow(void);
 
@@ -222,7 +221,9 @@ int test_log_ring_and_diagnostics_report(void);
 int test_load_obj_formats_and_error_paths(void);
 
 // Normalized 2D pointer, scissor projection, and pure UI layout/scroll/tab widgets (core/pointer.c, ui/ui_layout.c)
-int test_screen_geometry_viewport_frame_and_scale(void);
+int test_screen_design_frame_fills_every_surface(void);
+int test_screen_readable_frame_keeps_a_unit_from_looking_small(void);
+int test_screen_projection_is_composed_for_the_view(void);
 int test_screen_point_and_scissor_roundtrip(void);
 int test_pointer_tap_slop_never_under_a_finger(void);
 int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void);
@@ -260,5 +261,13 @@ int test_body_view_a_winner_cheers_whenever_he_stands(void);
 int test_body_view_a_batter_steps_as_he_walks_his_arc(void);
 int test_body_view_an_ended_match_lets_a_fade_finish(void);
 int test_body_view_a_body_carries_what_the_player_holds(void);
+
+// test_touch_deck.c
+int test_deck_offers_what_the_moment_allows(void);
+int test_deck_controls_fit_a_finger_on_every_hand_held_screen(void);
+int test_deck_a_finger_holds_what_it_pressed(void);
+int test_deck_pad_points_at_bases_and_runs_eight_ways(void);
+int test_deck_leaves_other_fingers_to_the_screen(void);
+int test_hud_layout_keeps_every_figure_clear_on_every_screen(void);
 
 #endif /* ALL_UNIT_H */

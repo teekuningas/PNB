@@ -1,8 +1,7 @@
 /*
     Browser WebAssembly (Emscripten) host entry point.
     Owns WebGL 1 context creation, HiDPI canvas resize & focus/visibility callbacks,
-    DOM KeyboardEvent.code -> PhysicalKey mapping, virtual touch-pad logical input bridge
-    (with 1-tick tap latching for 50 Hz edge fidelity), dynamic InputProfile updates,
+    DOM KeyboardEvent.code -> PhysicalKey mapping, the page's fingers and mouse, its safe area and fullscreen,
     WebAudio user-gesture unlock, IndexedDB (IDBFS) save-slot persistence, and the browser
     requestAnimationFrame loop.
     All game/app logic lives in src/core/app.c and all OpenGL/WebGL calls live in src/core/render.c.
@@ -36,28 +35,25 @@ static AppContext app_context;
 static AppConfig app_config;
 static unsigned char wasm_phys_down[PHYS_KEY_COUNT];
 static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
-static unsigned char wasm_virtual_down[KEY_COUNT];
-static unsigned char wasm_virtual_latch[KEY_COUNT];
-static unsigned char wasm_virtual_cancelled[KEY_COUNT];
 static PointerInputBuffer wasm_pointer_buf;
+static PointerContacts wasm_fingers;
+static ScreenInsets wasm_unsafe;
+static HostFullscreen wasm_fullscreen;
 static RawInputState wasm_raw_buf;
 static ScreenSurface last_surface;
-static int last_notified_ui_ctx = -1;
-static int last_notified_lang = -1;
-static int wasm_touch_present;
-static int wasm_touch_overlay_active;
 static int wasm_kb_present;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
 void pnb_wasm_start(void);
-void pnb_wasm_set_virtual_key(int key_code, int level);
-void pnb_wasm_set_input_profile(int available_pads, int device_kind);
 int pnb_wasm_get_ui_context(void);
-int pnb_wasm_get_language(void);
 void pnb_wasm_publish_controls(void);
-void pnb_wasm_pointer_move(float norm_x, float norm_y, int kind);
-void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind);
-void pnb_wasm_pointer_release(float norm_x, float norm_y, int kind);
+void pnb_wasm_set_unsafe(float left, float top, float right, float bottom);
+void pnb_wasm_set_fullscreen(int state);
+int pnb_wasm_on_fullscreen_button(float norm_x, float norm_y);
+void pnb_wasm_finger(int id, int what, float norm_x, float norm_y);
+void pnb_wasm_pointer_move(float norm_x, float norm_y);
+void pnb_wasm_pointer_press(float norm_x, float norm_y);
+void pnb_wasm_pointer_release(float norm_x, float norm_y);
 void pnb_wasm_pointer_cancel(void);
 void pnb_wasm_pointer_leave(void);
 void pnb_wasm_pointer_scroll(float delta_y);
@@ -202,14 +198,6 @@ static EM_BOOL on_key_down(int event_type, const EmscriptenKeyboardEvent* e, voi
     // A repeat cannot turn a press consumed by a modal into a menu button.
     if (e->repeat && !wasm_phys_down[key]) return bound ? EM_TRUE : EM_FALSE;
     if (bound) wasm_kb_present = 1;
-    if (bound && !view.keep_touch_layout) {
-        /* clang-format off */
-        EM_ASM({
-            if (window.pnbOnPhysicalKeyboard) window.pnbOnPhysicalKeyboard();
-        });
-        /* clang-format on */
-    }
-
     if (!e->repeat) {
         raw_input_push_key(&wasm_raw_buf, key);
     } else if (key == PHYS_KEY_BACKSPACE) {
@@ -259,9 +247,7 @@ static void clear_focus_state(void)
 {
     memset(wasm_phys_down, 0, sizeof(wasm_phys_down));
     memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
-    memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
-    memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
-    memset(wasm_virtual_cancelled, 0, sizeof(wasm_virtual_cancelled));
+    wasm_fingers = (PointerContacts){0};
     pointer_buffer_reset(&wasm_pointer_buf);
     raw_input_clear(&wasm_raw_buf);
     app_on_focus_lost(&app_context);
@@ -307,9 +293,10 @@ static void sync_canvas_size(int notify_app)
 
     // A CSS pixel is the browser's reference pixel; the clamp above can make the framebuffer's ratio differ from
     // devicePixelRatio, so the ratio reported is the one the canvas really has.
-    const ScreenSurface surface = {fb_w, fb_h, (float)((double)fb_w / css_w)};
+    const ScreenSurface surface = {fb_w, fb_h, (float)((double)fb_w / css_w), wasm_unsafe};
     if (surface.width_px != last_surface.width_px || surface.height_px != last_surface.height_px ||
-        surface.px_per_reference != last_surface.px_per_reference) {
+        surface.px_per_reference != last_surface.px_per_reference ||
+        memcmp(&surface.unsafe, &last_surface.unsafe, sizeof(surface.unsafe)) != 0) {
         if (surface.width_px != last_surface.width_px || surface.height_px != last_surface.height_px) {
             emscripten_set_canvas_element_size("#canvas", fb_w, fb_h);
         }
@@ -341,8 +328,6 @@ static void unregister_browser_callbacks(void)
     emscripten_set_webglcontextlost_callback("#canvas", NULL, EM_FALSE, NULL);
     memset(wasm_phys_down, 0, sizeof(wasm_phys_down));
     memset(wasm_phys_latch, 0, sizeof(wasm_phys_latch));
-    memset(wasm_virtual_down, 0, sizeof(wasm_virtual_down));
-    memset(wasm_virtual_latch, 0, sizeof(wasm_virtual_latch));
     pointer_buffer_reset(&wasm_pointer_buf);
 }
 
@@ -368,30 +353,25 @@ static EM_BOOL on_webgl_context_lost(int event_type, const void* reserved, void*
     return EM_FALSE;
 }
 
+// What the device covers at each edge, in CSS pixels; the next frame lays out inside it.
 EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_set_virtual_key(int key_code, int level)
+void pnb_wasm_set_unsafe(float left, float top, float right, float bottom)
 {
-    if (key_code < 0 || key_code >= KEY_COUNT) return;
-    if (level > 0) {
-        unlock_web_audio();
-        wasm_virtual_down[key_code] = 1;
-        wasm_virtual_latch[key_code] = 1;
-    } else {
-        wasm_virtual_down[key_code] = 0;
-        if (level < 0) {
-            wasm_virtual_cancelled[key_code] = 1;
-            wasm_virtual_latch[key_code] = 0;
-        }
-    }
+    wasm_unsafe = (ScreenInsets){left, top, right, bottom};
 }
 
 EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_set_input_profile(int available_pads, int device_kind)
+void pnb_wasm_set_fullscreen(int state)
 {
-    // A change of layout does not unplug a controller. On a phone a bound key reveals the keyboard.
-    wasm_touch_overlay_active = (device_kind == INPUT_DEVICE_TOUCH);
-    if (wasm_touch_overlay_active) wasm_touch_present = 1;
-    if (!wasm_touch_present && available_pads >= HUMAN_PAD_COUNT) wasm_kb_present = 1;
+    wasm_fullscreen = state == 2 ? FULLSCREEN_ON : (state == 1 ? FULLSCREEN_OFF : FULLSCREEN_NONE);
+}
+
+// Whether a point of the picture is on the fullscreen button of the last frame, for the page to act inside the gesture.
+EMSCRIPTEN_KEEPALIVE
+int pnb_wasm_on_fullscreen_button(float norm_x, float norm_y)
+{
+    const ScreenRect b = app_host_view(&app_context).fullscreen_button;
+    return b.w > 0.0f && norm_x >= b.x && norm_x <= b.x + b.w && norm_y >= b.y && norm_y <= b.y + b.h;
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -428,38 +408,42 @@ void pnb_wasm_publish_controls(void)
 }
 
 EMSCRIPTEN_KEEPALIVE
-int pnb_wasm_get_language(void)
+void pnb_wasm_finger(int id, int what, float norm_x, float norm_y)
 {
-    return (int)app_host_view(&app_context).language;
-}
-
-static PointerKind sanitize_pointer_kind(int kind)
-{
-    if (kind == (int)POINTER_KIND_TOUCH) return POINTER_KIND_TOUCH;
-    if (kind == (int)POINTER_KIND_MOUSE) return POINTER_KIND_MOUSE;
-    return POINTER_KIND_NONE;
+    enum { PRESS, MOVE, RELEASE, CANCEL };
+    if (what == PRESS) {
+        if (is_dom_overlay_blocking_input()) return;
+        unlock_web_audio();
+        pointer_contact_press(&wasm_fingers, id, norm_x, norm_y);
+    } else if (what == MOVE) {
+        pointer_contact_move(&wasm_fingers, id, norm_x, norm_y);
+    } else if (what == RELEASE) {
+        pointer_contact_release(&wasm_fingers, id, norm_x, norm_y);
+    } else {
+        pointer_contact_cancel(&wasm_fingers, id);
+    }
 }
 
 EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_pointer_move(float norm_x, float norm_y, int kind)
+void pnb_wasm_pointer_move(float norm_x, float norm_y)
 {
     if (is_dom_overlay_blocking_input()) return;
-    pointer_buffer_move(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
+    pointer_buffer_move(&wasm_pointer_buf, norm_x, norm_y, POINTER_KIND_MOUSE);
 }
 
 EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind)
+void pnb_wasm_pointer_press(float norm_x, float norm_y)
 {
     if (is_dom_overlay_blocking_input()) return;
     unlock_web_audio();
-    pointer_buffer_press(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
+    pointer_buffer_press(&wasm_pointer_buf, norm_x, norm_y, POINTER_KIND_MOUSE);
 }
 
 EMSCRIPTEN_KEEPALIVE
-void pnb_wasm_pointer_release(float norm_x, float norm_y, int kind)
+void pnb_wasm_pointer_release(float norm_x, float norm_y)
 {
     if (is_dom_overlay_blocking_input()) return;
-    pointer_buffer_release(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
+    pointer_buffer_release(&wasm_pointer_buf, norm_x, norm_y, POINTER_KIND_MOUSE);
 }
 
 EMSCRIPTEN_KEEPALIVE
@@ -479,21 +463,6 @@ void pnb_wasm_pointer_scroll(float delta_y)
 {
     if (is_dom_overlay_blocking_input()) return;
     pointer_buffer_scroll(&wasm_pointer_buf, delta_y);
-}
-
-static void notify_ui_state_if_changed(const AppHostView* view)
-{
-    const int ctx = (int)view->touch_ui_context;
-    const int lang = (int)view->language;
-    if (ctx != last_notified_ui_ctx || lang != last_notified_lang) {
-        last_notified_ui_ctx = ctx;
-        last_notified_lang = lang;
-        /* clang-format off */
-        EM_ASM({
-            if (window.pnbOnUiState) window.pnbOnUiState($0, $1, $2);
-        }, ctx, lang, view->touch_seated);
-        /* clang-format on */
-    }
 }
 
 static void poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS], unsigned int reserved)
@@ -561,7 +530,7 @@ static void poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS], unsigne
     }
 }
 
-// The page's side of a tick: keys (latched between ticks), the touch deck, gamepads, the pointer and typed text.
+// The page's side of a tick: keys (latched between ticks), the fingers, gamepads, the mouse and typed text.
 static void poll_wasm_input(HostInput* input, const HostInputRequest* request, void* user_data)
 {
     (void)user_data;
@@ -570,14 +539,8 @@ static void poll_wasm_input(HostInput* input, const HostInputRequest* request, v
         input->keys_down[i] = (wasm_phys_down[i] || wasm_phys_latch[i]) ? 1 : 0;
         wasm_phys_latch[i] = 0;
     }
-    input->touch_present = wasm_touch_present;
-    input->touch_overlay_active = wasm_touch_overlay_active;
-    for (int k = 0; k < KEY_COUNT; k++) {
-        input->touch_down[k] = (wasm_virtual_down[k] || wasm_virtual_latch[k]) ? 1 : 0;
-        input->touch_cancelled[k] = wasm_virtual_cancelled[k];
-        wasm_virtual_latch[k] = 0;
-        wasm_virtual_cancelled[k] = 0;
-    }
+    input->fingers = pointer_contacts_take(&wasm_fingers);
+    input->fullscreen = wasm_fullscreen;
     poll_wasm_gamepads(input->gamepads, request->reserved_gamepad_slots);
     input->pointer = pointer_buffer_take(&wasm_pointer_buf);
     input->text = wasm_raw_buf;
@@ -610,8 +573,6 @@ static void wasm_frame(void)
         double elapsed_ms = emscripten_get_now() - t0;
         pnb_log(LOG_INFO, "Loaded game assets in %.0f ms", elapsed_ms);
         wasm_phase = WASM_PHASE_RUNNING;
-        const AppHostView view = app_host_view(&app_context);
-        notify_ui_state_if_changed(&view);
         /* clang-format off */
         EM_ASM({
             if (window.pnbOnReady) window.pnbOnReady();
@@ -636,18 +597,7 @@ static void wasm_frame(void)
         return;
     }
 
-    const AppHostView view = app_host_view(&app_context);
-    if (view.gamepad_active) {
-        unlock_web_audio();
-        if (!view.keep_touch_layout) {
-            /* clang-format off */
-            EM_ASM({
-                if (window.pnbOnExternalController) window.pnbOnExternalController();
-            });
-            /* clang-format on */
-        }
-    }
-    notify_ui_state_if_changed(&view);
+    if (app_host_view(&app_context).gamepad_active) unlock_web_audio();
 }
 
 static void apply_url_language_param(AppConfig* config)
@@ -767,6 +717,9 @@ int main(int argc, char* argv[])
 {
     app_parse_args(argc, argv, &app_config);
     apply_url_language_param(&app_config);
+    app_config.deck_use = (DeckUse)EM_ASM_INT({ return window.pnbDeckUse ? window.pnbDeckUse() : 0; });
+    // A device whose first input is touch has no keyboard until a key is pressed.
+    wasm_kb_present = app_config.deck_use == DECK_WHEN_TOUCHED || app_config.deck_use == DECK_NEVER;
 
     // Mount IndexedDB-backed /saves for persistent Season progress, falling back smoothly to MEMFS
     // if IndexedDB is blocked (e.g. strict private browsing).

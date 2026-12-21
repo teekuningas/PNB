@@ -912,6 +912,20 @@ int test_season_v5_random_id_and_clone_copy(void)
     ASSERT_EQ(copy->draw_seed, loaded->draw_seed, "v5 draw_seed roundtrips");
     ASSERT_EQ(copy->updated_at, loaded->updated_at, "v5 updated_at roundtrips");
 
+    // A save that fails is remembered until one succeeds, so the Hub can say so whoever saved.
+    char home[PATH_MAX];
+    snprintf(home, sizeof(home), "%s", getenv("HOME") ? getenv("HOME") : "");
+    setenv("HOME", "/dev/null", 1);
+    ASSERT_EQ(WRITE_FAILED, (int)season_autosave(copy), "a home that cannot be written fails the save");
+    ASSERT_EQ(WRITE_FAILED, (int)season_save_status(copy), "and the season remembers it");
+    setenv("HOME", "/tmp/pnb_test_season_home", 1);
+    ASSERT_EQ(WRITE_COMPLETE, (int)season_autosave(copy), "the next save succeeds");
+    ASSERT_EQ(WRITE_COMPLETE, (int)season_save_status(copy), "and that is what it remembers");
+    char record[PATH_MAX];
+    ASSERT_EQ(0, season_record_path(record, sizeof(record), copy->id), "its record's path");
+    ASSERT_EQ(0, remove(record), "its record is where its id says");
+    setenv("HOME", home, 1);
+
     season_destroy(loaded);
     season_destroy(copy);
     season_destroy(s);

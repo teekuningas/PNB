@@ -35,6 +35,10 @@ typedef struct {
 
 UiMetrics ui_metrics(const ScreenGeometry* screen, UiPointerPrecision pointer);
 
+// The least a unit may look, in reference pixels, for a screen laid out in the readable frame (screen.h): a 64-unit
+// button is a finger's target, a 20-unit caption is small print under a mouse.
+float ui_least_unit(UiPointerPrecision pointer);
+
 // The size to draw a text of `role` designed at `design` units: the design, raised to the role's floor if under it,
 // and allowed to shrink to fit no further than that floor.
 UiTextSize ui_text_size(const UiMetrics* metrics, UiTextRole role, float design);

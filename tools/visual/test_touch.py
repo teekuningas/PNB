@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Probe the touch shell of the built game: playwright-python tools/visual/test_touch.py.
+"""Probe the touch controls of the built game: playwright-python tools/visual/test_touch.py.
 
-Serves the local WebAssembly build on loopback and uses real Chromium touch events. Checks Help with
-mouse, keyboard, simulated gamepad and touch, including bilingual portrait and landscape reading. Drives
-UI context changes directly for cancellation and long-press cases, then loads a real match for desktop
-pause camera continuity and Skip, the two touch layouts, the live walk-out, rotation and gamepad-to-touch
-pause handoff. Regular Quick Match setups check a held gamepad disconnect, reconnects and touch fielding
-against keyboard or gamepad. Season starts a match on Gamepad 2.
+Serves the local WebAssembly build on loopback and uses real Chromium touch events. The game draws its own touch deck,
+so a control is pressed where the last picture drew it, found by its words (or by its tool name for one that wears a
+sign). The deck's gestures are held by the unit tier; this holds what only a browser can show: fingers reach the game by
+name, long presses and native gestures do not, fullscreen opens inside the tap that asks, the picture fills the page
+held either way, and touch, keyboards and gamepads hand over to each other. Also Help with every device, the walk-out's
+pause and Skip, regular two-player matches against touch, and a Season started on Gamepad 2.
 """
 
 import argparse
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from operator import itemgetter
 from pathlib import Path
 from threading import Thread
 
@@ -24,178 +23,121 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def center(page, selector, finger):
-    box = page.locator(selector).bounding_box()
-    assert box, f"not visible: {selector}"
-    return {"x": box["x"] + box["width"] / 2, "y": box["y"] + box["height"] / 2, "id": finger}
-
-
-def action(page, key, finger):
-    return center(page, f'[data-vp-action="{key}"]', finger)
-
-
 def touch(cdp, kind, *fingers):
     cdp.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": list(fingers)})
 
 
-def expect_edges(page, *expected):
-    actual = page.evaluate("window.keyEdges.splice(0)")
-    assert sorted(actual, key=itemgetter(0)) == sorted(expected, key=itemgetter(0)), (
-        f"expected {expected}, got {actual}"
-    )
-
-
-def check_pad(page, cdp):
-    page.evaluate("""() => {
-        window.keyEdges = [];
-        const write = Module._pnb_wasm_set_virtual_key;
-        Module._pnb_wasm_set_virtual_key = (key, down) => {
-            keyEdges.push([key, down]);
-            write(key, down);
-        };
-        pnbOnUiState(3, 1); // Batting
+def controls(page):
+    """What the last picture offered to press, by what each control says."""
+    return page.evaluate("""() => {
+        Module._pnb_wasm_publish_controls();
+        return Object.fromEntries(window.pnbControls.map(c => [c.label, c]));
     }""")
-    aim = action(page, "STRAFE_L", 1)
-    aim_again = {**aim, "id": 2}
-    primary = action(page, "ACTION", 3)
-    cancel = action(page, "SECOND_ACTION", 4)
-    touch(cdp, "touchStart", aim, aim_again, primary, cancel)
-    expect_edges(page, [3, 1], [5, 1], [4, 1])
-
-    page.evaluate("pnbOnUiState(6, 1)")  # Fielding: aim and Cancel disappear, Pitch stays.
-    expect_edges(page, [3, -1], [4, -1])
-    assert not page.locator('[data-vp-action="STRAFE_L"]').is_visible()
-    assert page.locator('[data-vp-action="ACTION"]').evaluate("el => el.classList.contains('pressed')")
-    page.evaluate("pnbOnUiState(3, 0)")  # Showing a control again cannot re-press it.
-    expect_edges(page)
-    assert "Lyö" in page.locator('[data-vp-action="ACTION"]').inner_text()
-    touch(cdp, "touchEnd")
-    expect_edges(page, [5, 0])
-
-    pause = action(page, "PAUSE", 1)
-    dpad = center(page, ".vp-dpad", 2)
-    dpad["y"] -= page.locator(".vp-dpad").bounding_box()["height"] / 3
-    touch(cdp, "touchStart", pause, dpad)
-    expect_edges(page, [10, 1], [6, 1])
-    page.evaluate("pnbOnUiState(9, 0)")  # Watching still offers Pause, not the direction pad.
-    expect_edges(page, [6, -1])
-    page.evaluate("pnbOnUiState(0, 0)")  # Menu hides Pause too.
-    expect_edges(page, [10, -1])
-    touch(cdp, "touchCancel")
-    expect_edges(page)
-
-    page.evaluate("pnbOnUiState(8, 1)")  # Chasing allows diagonals.
-    dpad = center(page, ".vp-dpad", 1)
-    held_up = {**dpad, "y": dpad["y"] - page.locator(".vp-dpad").bounding_box()["height"] / 3}
-    page.evaluate("""() => {
-        window.heldTouch = null;
-        window.addEventListener('touchstart', e => {
-            window.heldTouch = {trusted: e.isTrusted, canceled: e.defaultPrevented};
-        }, {passive: true, once: true});
-    }""")
-    touch(cdp, "touchStart", held_up)
-    page.wait_for_timeout(1100)
-    assert page.evaluate("window.heldTouch") == {"trusted": True, "canceled": True}
-    expect_edges(page, [6, 1])
-    for selector, canceled in (
-        ("#canvas", True), ("[data-vp-action='ACTION']", True), ("#game-stage a", False),
-        ("#game-stage button[aria-label='Fullscreen']", False), ("#loading-overlay a", False),
-    ):
-        assert page.locator(selector).evaluate("""el =>
-            !el.dispatchEvent(new TouchEvent('touchstart', {bubbles: true, cancelable: true}))
-        """) == canceled, selector
-    # Browser and emulator long presses do not all synthesize this event in automation.
-    for selector, canceled in ((".vp-dpad", True), ("#canvas", True), ("#game-stage a", False)):
-        assert page.locator(selector).evaluate("""el =>
-            !el.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}))
-        """) == canceled, selector
-    touch(cdp, "touchEnd")
-    expect_edges(page, [6, 0])
-
-    touch(cdp, "touchStart", dpad)
-    expect_edges(page)
-    moved = {**dpad, "x": dpad["x"] + 30, "y": dpad["y"] - 30}
-    touch(cdp, "touchMove", moved)
-    expect_edges(page, [6, 1], [9, 1])
-    page.evaluate("window.dispatchEvent(new Event('orientationchange'))")
-    expect_edges(page, [6, -1], [9, -1])
-    touch(cdp, "touchMove", dpad)
-    touch(cdp, "touchMove", moved)
-    touch(cdp, "touchEnd")
-    expect_edges(page)
-
-    page.evaluate("pnbOnUiState(3, 1)")
-    primary = action(page, "ACTION", 1)
-    touch(cdp, "touchStart", primary)
-    expect_edges(page, [5, 1])
-    page.evaluate("pnbOnUiState(12, 1)")  # Return owns a new gesture on the primary button.
-    expect_edges(page, [5, -1])
-    assert "Skip" in page.locator('[data-vp-action="ACTION"]').inner_text()
-    touch(cdp, "touchEnd")
-    expect_edges(page)
-    page.evaluate("pnbOnUiState(3, 1)")
-
-    aim = action(page, "STRAFE_L", 1)
-    touch(cdp, "touchStart", aim)
-    touch(cdp, "touchCancel")
-    expect_edges(page, [3, 1], [3, -1])
-    touch(cdp, "touchStart", aim)
-    page.evaluate("pnbOnExternalController()")
-    expect_edges(page, [3, 1], [3, -1])
-    assert not page.evaluate("__pnbPad.isActive()")
-    touch(cdp, "touchEnd")
-    expect_edges(page)
 
 
-def check_return(page, cdp, url, html, screenshots, width, height):
+def deck_is_out(page):
+    return "deck pause" in controls(page)
+
+
+def wait_for_control(page, label, there=True, timeout=5000):
+    page.wait_for_function("""([label, there]) => {
+        Module._pnb_wasm_publish_controls();
+        return window.pnbControls.some(c => c.label === label) === there;
+    }""", arg=[label, there], timeout=timeout)
+
+
+def finger_on(page, label, finger, dx=0, dy=0):
+    """A finger on the control that says `label`, `dx` and `dy` of its half size from its middle."""
+    found = controls(page).get(label)
+    assert found, f"nothing on screen says {label!r}"
+    size = page.viewport_size
+    return {"x": (found["x"] + found["w"] * (1 + dx) / 2) * size["width"],
+            "y": (found["y"] + found["h"] * (1 + dy) / 2) * size["height"], "id": finger}
+
+
+def press(page, label):
+    wait_for_control(page, label)
+    page.touchscreen.tap(*control_point(page, label))
+
+
+def check_page(page):
+    """The page is the picture, and native gestures stay off it."""
+    size = page.viewport_size
+    box = page.locator("#canvas").bounding_box()
+    assert (box["x"], box["y"], box["width"], box["height"]) == (0, 0, size["width"], size["height"]), box
+    for kind, event in (("TouchEvent", "touchstart"), ("MouseEvent", "contextmenu")):
+        assert page.locator("#canvas").evaluate(f"""el =>
+            !el.dispatchEvent(new {kind}('{event}', {{bubbles: true, cancelable: true}}))
+        """), f"{event} on the picture is the game's"
+        assert not page.locator("#loading-overlay a").evaluate(f"""el =>
+            !el.dispatchEvent(new {kind}('{event}', {{bubbles: true, cancelable: true}}))
+        """), f"{event} on a link is the browser's"
+
+
+def check_fullscreen(page):
+    """The button the game draws opens fullscreen inside the finger's own event, and a finger that slides off does not."""
+    assert not page.evaluate("!!document.fullscreenElement")
+    press(page, "deck fullscreen")
+    page.wait_for_function("!!document.fullscreenElement", timeout=3000)
+    page.wait_for_timeout(300)
+    press(page, "deck fullscreen")
+    page.wait_for_function("!document.fullscreenElement", timeout=3000)
+    page.wait_for_timeout(300)
+
+
+def check_play(page, cdp, url, html, screenshots, width, height):
+    en = width > height
+    words = ({"skip": "Skip", "pick": "Pick", "swing": "Swing", "cancel": "Cancel"} if en else
+             {"skip": "Ohita", "pick": "Valitse", "swing": "Lyö", "cancel": "Peru"})
     page.route(url, lambda route: route.fulfill(content_type="text/html", body=html))
     page.goto(url)
     page.wait_for_function("window.__pnbReady && Module._pnb_wasm_get_ui_context() === 12")
-    primary = page.locator('[data-vp-action="ACTION"]')
-    canvas = page.locator("#canvas")
-    assert not page.locator(".vp-dpad").is_visible()
-    assert ("Ohita" if height > width else "Skip") in primary.inner_text()
-    before = canvas.bounding_box()
-    anchor = primary.bounding_box()
+    wait_for_control(page, words["skip"])
+    assert "deck pad" not in controls(page), "nobody steers on a walk"
+    check_page(page)
     if screenshots:
         page.screenshot(path=screenshots / f"return-{width}x{height}.png")
 
-    if width > height:
-        primary.tap()
-        timeout = 3000
-    else:
-        # A held Skip does not act until released. Let this walk complete on its own.
-        touch(cdp, "touchStart", action(page, "ACTION", 1))
-        page.wait_for_timeout(300)
-        assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12")
-        timeout = 45000
-    page.wait_for_function("Module._pnb_wasm_get_ui_context() === 3", timeout=timeout)
-    if height > width:
-        assert not primary.evaluate("el => el.classList.contains('pressed')")
-        touch(cdp, "touchEnd")
-    assert before == canvas.bounding_box()
-    page.wait_for_function("""anchor => {
-        const r = document.querySelector('[data-vp-action="ACTION"]').getBoundingClientRect();
-        return Object.keys(anchor).every(key => r[key] === anchor[key]);
-    }""", arg=anchor, timeout=1000)
-    assert before["width"] >= min(378, width) and before["height"] >= min(283, height), before
-    for label in page.locator(".vp-face-label").all():
-        if label.is_visible():
-            assert label.evaluate("el => el.scrollWidth <= el.clientWidth"), label.inner_text()
-    for selector in (".vp-aux-btn", ".vp-util-btn"):
-        for control in page.locator(selector).all():
-            if not control.is_visible():
-                continue
-            box = control.bounding_box()
-            assert box["height"] >= 48 and box["width"] >= 48, box
-            assert box["y"] >= 0 and box["y"] + box["height"] <= height, box
-            assert control.evaluate("""el => {
-                const r = el.getBoundingClientRect();
-                return [r.top + 1, r.bottom - 1].every(y =>
-                    el.contains(document.elementFromPoint(r.left + r.width / 2, y)));
-            }"""), f"target not reachable at its edges: {box}"
+    # A held Skip does nothing until it lifts, and a finger the page takes away lifts nothing.
+    skip = finger_on(page, words["skip"], 1)
+    touch(cdp, "touchStart", skip)
+    page.wait_for_timeout(300)
+    touch(cdp, "touchCancel")
+    page.wait_for_timeout(200)
+    assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), "a cancelled finger skips nothing"
+    press(page, words["skip"])
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 12", timeout=3000)
+
+    # A moment later the super inning asks for a batter.
+    wait_context(page, 4)
+    press(page, words["pick"])
+    wait_context(page, 3)
+    wait_for_control(page, words["swing"])
+    offered = controls(page)
+    for label in ("deck pad", words["swing"], words["cancel"], "deck aim left", "deck aim right", "deck pause",
+                  "deck fullscreen"):
+        c = offered[label]
+        assert min(c["w"] * width, c["h"] * height) >= 43.9, f"{label} is smaller than a finger: {c}"
+        assert c["x"] >= 0 and c["y"] >= 0 and c["x"] + c["w"] <= 1 and c["y"] + c["h"] <= 1, f"{label} is off: {c}"
     if screenshots:
         page.screenshot(path=screenshots / f"play-{width}x{height}.png")
+
+    # Two thumbs at once, one of them sliding; the page pauses under neither.
+    touch(cdp, "touchStart", finger_on(page, "deck pad", 1, 0, -0.7), finger_on(page, "deck aim left", 2))
+    page.wait_for_timeout(120)
+    if screenshots:
+        page.screenshot(path=screenshots / f"held-{width}x{height}.png")
+    touch(cdp, "touchMove", finger_on(page, "deck pad", 1, 0.7, 0), finger_on(page, "deck aim left", 2))
+    page.wait_for_timeout(120)
+    touch(cdp, "touchEnd")
+    assert page.evaluate("Module._pnb_wasm_get_ui_context() !== 10")
+
+    press(page, "deck pause")
+    wait_context(page, 10, 3000)
+    assert not deck_is_out(page), "the pause card's own buttons are under the finger"
+    press(page, "Resume" if en else "Jatka")
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 10", timeout=3000)
+    check_fullscreen(page)
 
 
 def check_desktop_return(browser, url, html, screenshots):
@@ -224,21 +166,22 @@ def check_desktop_return(browser, url, html, screenshots):
     page.route(url, lambda route: route.fulfill(content_type="text/html", body=html))
     page.goto(url)
     page.wait_for_function("window.__pnbReady && Module._pnb_wasm_get_ui_context() === 12")
-    assert not page.locator('[data-vp-action="ACTION"]').is_visible()
+    assert not deck_is_out(page), "a desktop shows no deck"
     if screenshots:
         page.screenshot(path=screenshots / "return-desktop.png")
     page.wait_for_function("""cameraFrames.length === 2 && cameraFrames[1][0] &&
         JSON.stringify(cameraFrames[0]) !== JSON.stringify(cameraFrames[1])
     """)
     page.evaluate("""() => {
-        const onState = pnbOnUiState;
-        window.pnbOnUiState = (...args) => {
-            if (args[0] === 10) window.pauseCameras = cameraFrames.slice();
-            onState(...args);
+        // The game's frame runs first; the first look after it pauses still holds the frame before.
+        const look = () => {
+            if (Module._pnb_wasm_get_ui_context() === 10) window.pauseCameras = cameraFrames.slice();
+            else requestAnimationFrame(look);
         };
+        requestAnimationFrame(look);
     }""")
     page.keyboard.press("Escape")
-    wait_context(page, 10, 3000)
+    page.wait_for_function("window.pauseCameras", timeout=3000)
     before_pause, paused = page.evaluate("pauseCameras")
     assert paused == before_pause, f"pause changed camera: {before_pause} -> {paused}"
     page.wait_for_timeout(250)
@@ -249,10 +192,7 @@ def check_desktop_return(browser, url, html, screenshots):
     wait_context(page, 12, 3000)
     page.wait_for_function("pose => JSON.stringify(cameraFrames[1]) !== JSON.stringify(pose)", arg=paused)
 
-    # Center of the wide-layout canvas Skip button, in the 1920x1080 HUD.
-    canvas = page.locator("#canvas").bounding_box()
-    page.mouse.click(canvas["x"] + canvas["width"] * 1758 / 1920,
-                     canvas["y"] + canvas["height"] * 52 / 1080)
+    page.mouse.click(*control_point(page, "Skip"))
     page.wait_for_function("Module._pnb_wasm_get_ui_context() === 3", timeout=3000)
     page.close()
     print("Desktop walk-out pause camera and canvas Skip passed")
@@ -285,10 +225,10 @@ def wait_context(page, expected, timeout=30000):
 
 
 def canvas_point(page, x, y):
+    """A point of the 1920x1080 design, for screens still drawn as it, fitted whole into the picture and centred."""
     box = page.locator("#canvas").bounding_box()
-    scale = box["width"] / 1920
-    virtual_height = box["height"] / scale
-    return box["x"] + x * scale, box["y"] + (y + (virtual_height - 1080) / 2) * scale
+    scale = min(box["width"] / 1920, box["height"] / 1080)
+    return (box["x"] + box["width"] / 2 + (x - 960) * scale, box["y"] + box["height"] / 2 + (y - 540) * scale)
 
 
 def control_point(page, label):
@@ -315,14 +255,13 @@ def check_touch_help(page, cdp, screenshots, width, lang):
         page.touchscreen.tap(*canvas_point(page, x, y))
 
     page.touchscreen.tap(*control_point(page, "Help" if lang == "en" else "Ohjeet"))  # The front menu's Help.
-    controls = help_capture(page, 142, 208)
-    for selector in (".vp-dpad", "[data-vp-action='ACTION']", "[data-vp-action='PAUSE']"):
-        assert not page.locator(selector).is_visible(), selector
+    controls_page = help_capture(page, 142, 208)
+    assert not deck_is_out(page), "a menu has no deck"
     if screenshots:
         page.screenshot(path=screenshots / f"help-{lang}-{width}.png")
     tap(1664, 947)  # Next.
     batting = help_capture(page, 142, 208)
-    assert batting != controls
+    assert batting != controls_page
     body = help_capture(page, 230, 835)
     x, y = canvas_point(page, 760, 760)
     _, up = canvas_point(page, 760, 360)
@@ -335,7 +274,7 @@ def check_touch_help(page, cdp, screenshots, width, lang):
     if screenshots:
         page.screenshot(path=screenshots / f"help-batting-scrolled-{lang}-{width}.png")
     tap(440, 73)  # Controls tab.
-    assert help_capture(page, 142, 208) == controls
+    assert help_capture(page, 142, 208) == controls_page
     tap(700, 73)  # Batting tab.
     assert help_capture(page, 230, 835) == body, "returning to a page resets its reading position"
     tap(148, 67)  # Canvas Back.
@@ -347,20 +286,20 @@ def check_desktop_help(browser, url):
     page = browser.new_page(viewport={"width": 960, "height": 540}, service_workers="block")
     page.goto(url + "?lang=en")
     page.wait_for_function("window.__pnbReady")
-    page.mouse.click(*canvas_point(page, 1094, 664))
-    controls = help_capture(page, 142, 208)
+    page.mouse.click(*control_point(page, "Help"))
+    controls_page = help_capture(page, 142, 208)
     page.keyboard.press("Enter", delay=80)
     batting = help_capture(page, 142, 208)
-    assert batting != controls
+    assert batting != controls_page
     install_gamepad(page)
     page.evaluate("testPadButtons[4].pressed = true")  # Left shoulder: previous tab.
     page.wait_for_timeout(100)
     page.evaluate("testPadButtons[4].pressed = false")
-    assert help_capture(page, 142, 208) == controls
+    assert help_capture(page, 142, 208) == controls_page
     before_hover = help_capture(page, 36, 112)
     page.mouse.move(*canvas_point(page, 700, 73))
     assert help_capture(page, 36, 112) != before_hover, "mouse highlights the inactive Batting tab"
-    assert help_capture(page, 142, 208) == controls, "hover does not turn the page"
+    assert help_capture(page, 142, 208) == controls_page, "hover does not turn the page"
     page.mouse.click(*canvas_point(page, 700, 73))
     assert help_capture(page, 142, 208) == batting
     page.close()
@@ -436,7 +375,7 @@ def check_mixed_match(browser, url, screenshots, keyboard):
     page = browser.new_page(viewport={"width": 844, "height": 390}, has_touch=True,
                             is_mobile=True, service_workers="block")
     page.goto(url + "?lang=en")
-    page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+    page.wait_for_function("window.__pnbReady")
 
     def tap(x, y):
         page.touchscreen.tap(*canvas_point(page, x, y))
@@ -463,10 +402,12 @@ def check_mixed_match(browser, url, screenshots, keyboard):
     wait_context(page, 2)
     tap(1460, 330)  # Team 2 bats; touch fields.
     wait_context(page, 12)
-    page.locator('[data-vp-action="ACTION"]').tap(timeout=3000)
+    press(page, "Skip")
     page.wait_for_function("[6, 7, 8, 11].includes(Module._pnb_wasm_get_ui_context())", timeout=3000)
-    assert page.locator('[data-vp-action="ACTION"]').inner_text() in ("Pitch", "Throw", "Switch", "Drop")
-    assert not page.locator('[data-vp-action="STRAFE_L"]').is_visible()
+    page.wait_for_timeout(100)
+    offered = controls(page)
+    assert "deck pad" in offered and {"Pitch", "Throw", "Switch", "Drop"} & offered.keys(), offered.keys()
+    assert "deck aim left" not in offered, "a fielder does not aim a bat"
     if screenshots:
         page.screenshot(path=screenshots / f"touch-fields-vs-{device}.png")
     page.close()
@@ -475,7 +416,7 @@ def check_mixed_match(browser, url, screenshots, keyboard):
 
 def check_seated_touch(page, url, screenshots):
     page.goto(url + "?lang=fi")
-    page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+    page.wait_for_function("window.__pnbReady")
 
     def tap(x, y):
         page.touchscreen.tap(*canvas_point(page, x, y))
@@ -499,44 +440,39 @@ def check_seated_touch(page, url, screenshots):
     press_gamepad(page, 0)
     page.keyboard.press("Enter", delay=100)
     assert page.evaluate("Module._pnb_wasm_get_ui_context() === 12"), "unseated inputs cannot skip for touch"
-    skip = page.locator('[data-vp-action="ACTION"]')
-    assert skip.is_visible(), "alternate input must not hide a seated team's touch controls"
+    assert deck_is_out(page), "alternate input must not hide a seated team's touch controls"
     if screenshots:
         page.screenshot(path=screenshots / "seated-touch-still-visible.png")
-    skip.tap()
+    press(page, "Ohita")
     page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 12", timeout=3000)
     print("Choose Sides preserves the seated touch deck")
 
 
 def check_live_handoff(page, cdp, width, height):
-    # A moment after the walk-out the super inning offers the next batter (Pick, Next), and aiming hides until he is
-    # picked. Pick him, so batting holds still for the handoff instead of racing the offer.
-    wait_context(page, 4)
-    page.locator('[data-vp-action="ACTION"]').tap()
-    wait_context(page, 3)
+    """At the plate, upright: the phone turns under a held thumb, then a gamepad and a finger take turns."""
     install_gamepad(page)
-    aim = page.locator('[data-vp-action="STRAFE_L"]')
-    aim.tap(trial=True)  # Wait for a stable, hittable target before sending raw touch coordinates.
-    touch(cdp, "touchStart", action(page, "STRAFE_L", 1))
-    page.wait_for_function("el => el.classList.contains('pressed')", arg=aim.element_handle(), timeout=3000)
+    touch(cdp, "touchStart", finger_on(page, "deck aim left", 1))
+    page.wait_for_timeout(100)
     cdp.send("Emulation.setDeviceMetricsOverride", {
         "width": height, "height": width, "deviceScaleFactor": 1, "mobile": True,
         "screenOrientation": {"type": "landscapePrimary", "angle": 90},
     })
     page.wait_for_function("matchMedia('(orientation: landscape)').matches")
-    page.wait_for_function("""!document.querySelector('[data-vp-action="STRAFE_L"]').classList.contains('pressed')""")
+    page.wait_for_timeout(200)
+    canvas = page.locator("#canvas").evaluate("el => [el.width, el.height, innerWidth, innerHeight]")
+    assert canvas[0] == canvas[2] and canvas[1] == canvas[3], f"the picture turns with the page: {canvas}"
     touch(cdp, "touchEnd")
+    assert deck_is_out(page)
 
-    # Feed the actual WASM gamepad polling path, not the shell's handoff callback.
-    page.evaluate("testPadButtons[9].pressed = true")  # Start
-    page.wait_for_function("!__pnbPad.isActive()")
-    page.evaluate("testPadButtons[9].pressed = false")
-    page.wait_for_function("Module._pnb_wasm_get_ui_context() === 10")
-    page.locator(".vp-wake-btn").tap()
-    page.wait_for_function("__pnbPad.isActive()")
-    page.locator('[data-vp-action="PAUSE"]').tap()
-    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 10")
-    print("Live rotation and gamepad-to-touch pause handoff passed")
+    press_gamepad(page, 0, 9)  # Start pauses, and plays on.
+    wait_context(page, 10, 3000)
+    press_gamepad(page, 0, 9)
+    page.wait_for_function("Module._pnb_wasm_get_ui_context() !== 10", timeout=3000)
+    wait_for_control(page, "deck pause", there=False)  # The gamepad plays now.
+    page.mouse.move(5, 5)
+    page.touchscreen.tap(height / 2, width / 2)
+    wait_for_control(page, "deck pause")  # A finger brings the deck back.
+    print("Live rotation and gamepad-to-touch handoff passed")
 
 
 def main():
@@ -579,11 +515,9 @@ def main():
                     cdp = context.new_cdp_session(page)
                     for help_lang in ("fi" if lang == "en" else "en", lang):
                         page.goto(url + f"?lang={help_lang}")
-                        page.wait_for_function("window.__pnbReady && __pnbPad.isActive()")
+                        page.wait_for_function("window.__pnbReady")
                         check_touch_help(page, cdp, screenshots, width, help_lang)
-                    check_pad(page, cdp)
-                    check_return(page, cdp, url + f"?lang={lang}",
-                                 fixture, screenshots, width, height)
+                    check_play(page, cdp, url + f"?lang={lang}", fixture, screenshots, width, height)
                     if height > width:
                         check_live_handoff(page, cdp, width, height)
                         seated_page = context.new_page()

@@ -32,6 +32,9 @@ int club_save_file(const TeamData* club, const char* filename);
 int club_save_tombstone(const char* club_id, const char* filename);
 int club_parse_xml_string(const char* xml_text, TeamData* out_team);
 int club_load_file(const char* filename, TeamData* out_team);
+// The same two as record writers (platform.h): a TeamData, and the id of the club removed.
+int club_write_record(const void* club, const char* filename);
+int club_write_tombstone(const void* club_id, const char* filename);
 
 // Dynamic catalog mutation helpers for the in-game Clubs Editor.
 int team_catalog_add_clone(TeamCatalog* cat, int source_index);

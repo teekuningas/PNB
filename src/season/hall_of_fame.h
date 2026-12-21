@@ -51,6 +51,8 @@ int hall_of_fame_titles(const HallOfFame* hall, const char* club_id);
 // Missing directory yields an empty Hall and returns 0; corrupt/unsupported files return -1.
 int hall_of_fame_load_dir(HallOfFame* hall, const char* dir_path);
 FileWriteStatus hall_of_fame_save_entry_to_dir(const HallOfFameEntry* entry, const char* dir_path);
+// Writes one HallOfFameEntry: the record writer platform.h asks for.
+int hall_of_fame_write_entry(const void* entry, const char* filename);
 
 // Legacy single-file Hall reader/writer (used for migrating legacy hall_of_fame.xml and unit tests).
 int hall_of_fame_load(HallOfFame* hall, const char* path);

@@ -32,12 +32,10 @@ const char* season_regular_format_label(SeasonRegularFormat format, Language lan
     }
 }
 
-void draw_menu_layout_2d(ResourceManager* rm)
+void draw_menu_layout_2d(ResourceManager* rm, const ScreenGeometry* screen)
 {
-    RenderTexture tex = resource_manager_get_texture(rm, "data/textures/empty_background.png");
-    // Extend vertically past [0, VIRTUAL_HEIGHT] so narrower viewports down to MIN_ASPECT_RATIO
-    // fill seamlessly with the native meadow-lime backdrop instead of black letterbox bars.
-    draw_texture_2d(tex, 0.0f, -400.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT + 800.0f);
+    const ScreenRect all = screen->frame;
+    draw_texture_2d(resource_manager_get_texture(rm, "data/textures/empty_background.png"), all.x, all.y, all.w, all.h);
 }
 
 // Apply the batting orders chosen in the menu without touching the scoreboard's
@@ -201,7 +199,8 @@ void draw_text_block_2d(const char* text, float x, float y, float width, UiTextS
 }
 
 void draw_phase_score_lines(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float first_y, float spacing, Language lang
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, float line_h, UiTextSize size,
+    Language lang
 )
 {
     char line[128];
@@ -211,15 +210,13 @@ void draw_phase_score_lines(
             line, sizeof(line), i18n_get(lang, STR_PHASE_SCORE_FMT), match_phase_name((MatchPhaseKind)kind, lang),
             phase_runs[kind][0], phase_runs[kind][1]
         );
-        draw_text_2d(
-            line, VIRTUAL_WIDTH / 2.0f, first_y + (float)row * spacing, ui_text_unchecked(40.0f), TEXT_ALIGN_CENTER
-        );
+        draw_text_2d_fit(line, area.x + 0.5f * area.w, area.y + (float)row * line_h, area.w, size, TEXT_ALIGN_CENTER);
         row++;
     }
 }
 
 void draw_phase_score_row(
-    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, float y, UiTextSize size, Language lang
+    const int phase_runs[4][2], MatchPhaseKind first, MatchPhaseKind last, UiRect area, UiTextSize size, Language lang
 )
 {
     char row[512] = "";
@@ -232,5 +229,5 @@ void draw_phase_score_row(
         const size_t used = strlen(row);
         snprintf(row + used, sizeof(row) - used, "%s%s", (used > 0) ? "        " : "", phase);
     }
-    draw_text_2d_fit(row, VIRTUAL_WIDTH / 2.0f, y, VIRTUAL_WIDTH - 360.0f, size, TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(row, area.x + 0.5f * area.w, area.y, area.w, size, TEXT_ALIGN_CENTER);
 }

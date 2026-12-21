@@ -25,7 +25,7 @@ from threading import Thread
 
 from playwright.sync_api import sync_playwright
 
-from test_touch import QuietHandler, canvas_point, install_gamepad, press_gamepad, touch
+from test_touch import QuietHandler, canvas_point, control_point, install_gamepad, press_gamepad, touch
 
 
 SEASONS_DIR = "/saves/profile/seasons"
@@ -238,8 +238,6 @@ def check_saves(context, url, screenshots):
 
 def check_club_kits(context, url, screenshots):
     page = open_game(context, url)
-    page.wait_for_function("__pnbPad.isActive()")
-
     def stock_kits():
         xml = read_file(page, "/data/teams.xml")
         club = ET.fromstring(xml).find("team[@id='t1']")
@@ -253,15 +251,13 @@ def check_club_kits(context, url, screenshots):
         page.wait_for_timeout(160)
 
     home, away = stock_kits()
-    keys(page, "ArrowDown", "ArrowDown", "ArrowDown", "Enter")  # Clubs with the physical keyboard.
-    assert not page.evaluate("__pnbPad.isActive()")
+    # Clubs with the physical keyboard: on a phone held sideways the four modes stand two by two.
+    keys(page, "ArrowRight", "ArrowDown", "Enter")
     cdp = context.new_cdp_session(page)
     x, y = canvas_point(page, 1600, 690)
     touch(cdp, "touchStart", {"x": x, "y": y, "id": 1})
     page.wait_for_timeout(160)
-    assert not page.evaluate("__pnbPad.isActive()"), "waking the toolbar must not move the pressed canvas"
     touch(cdp, "touchEnd")
-    page.wait_for_function("__pnbPad.isActive()")
     page.wait_for_timeout(160)
     tap(1185, 808)  # Forest Green jersey swatch.
     saved_club_team(page, "t1")
@@ -308,7 +304,8 @@ def check_desktop_clubs(context, url, screenshots):
     def club(club_id="t1"):
         return saved_club_team(page, club_id)
 
-    click(960, 559)  # Clubs.
+    page.mouse.click(*control_point(page, "Clubs"), delay=80)
+    page.wait_for_timeout(160)
     click(950, 290)  # Club name.
     if screenshots:
         page.screenshot(path=screenshots / "club-mouse-keyboard.png")
@@ -380,13 +377,15 @@ def check_desktop_clubs(context, url, screenshots):
     assert read_file(page, season_path) == season
 
     # Copy creates a new per-club file; deleting and copying again assigns a fresh club ID.
-    click(960, 559)  # Clubs.
+    page.mouse.click(*control_point(page, "Clubs"), delay=80)
+    page.wait_for_timeout(160)
     click(1380, 295)  # Copy Vankkurit.
     old_copy_path = wait_new_write(page, CLUBS_DIR + "/", set())
     old_copy = ET.fromstring(read_file(page, old_copy_path)).find("team")
     assert old_copy.findtext("team_name") == "Vankkurit II"
     reload_game(page)
-    click(960, 559)
+    page.mouse.click(*control_point(page, "Clubs"), delay=80)
+    page.wait_for_timeout(160)
     click(300, 922)  # The copy at the end of the catalog.
     click(1660, 295)
     click(1660, 295)  # Confirm deletion.

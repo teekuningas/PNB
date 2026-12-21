@@ -1,7 +1,6 @@
 #include "period_summary_menu.h"
 #include "game_record.h"
 #include <stdio.h>
-#include "display.h"
 #include "match_labels.h"
 #include "menu_helpers.h"
 #include "referee.h"
@@ -10,9 +9,9 @@
 #include "render.h"
 #include "ui_layout.h"
 
-UiRect period_summary_action_rect(void)
+UiRect period_summary_action_rect(const UiFrame* ui)
 {
-    return (UiRect){((float)VIRTUAL_WIDTH - 440.0f) * 0.5f, 790.0f, 440.0f, 72.0f};
+    return ui_result_action_rect(ui, 790.0f / 1080.0f);
 }
 
 void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const GameRulesState* rules)
@@ -57,9 +56,9 @@ bool period_summary_during_break(PeriodSummaryState* state, const GameRulesState
 }
 
 // One control, Continue. Back reaches the router, which has nowhere to go: the period cannot be unplayed.
-ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer)
+ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui)
 {
-    const UiFocusItem items[1] = {{period_summary_action_rect(), 1}};
+    const UiFocusItem items[1] = {{period_summary_action_rect(ui), 1}};
     int focus = 0;
     const UiNav nav = ui_nav_from_any(keyStates);
     if (nav.back) return SCREEN_BACK;
@@ -92,21 +91,23 @@ static void period_summary_title(const PeriodSummaryState* state, Language lang,
 
 void draw_period_summary_menu(
     const PeriodSummaryState* state, const TeamData* team_data, int num_teams, StringId action,
-    const PointerState* pointer, Language lang
+    const PointerState* pointer, const UiFrame* ui, Language lang
 )
 {
     const MatchPhaseKind last = match_phase_of(state->last_period, 0, 0).kind;
     char buffer[160];
-    const float center_x = VIRTUAL_WIDTH / 2.0f;
-    const float max_line_w = VIRTUAL_WIDTH - 240.0f;
-
     const MatchPhaseKind first = state->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
     const float rows = (float)(last - first + 1);
-    const UiRect card = {260.0f, 32.0f, 1400.0f, 174.0f + rows * 42.0f};
+    const UiMetrics* m = &ui->metrics;
+    const UiRect card = ui_result_card_rect(ui, 32.0f, 174.0f + rows * 42.0f);
+    const float center_x = card.x + 0.5f * card.w;
+    const float max_line_w = card.w - 48.0f;
     ui_draw_translucent_panel(card);
 
     period_summary_title(state, lang, buffer, sizeof(buffer));
-    draw_text_2d_fit(buffer, center_x, 49.0f, max_line_w, ui_text_unchecked(60.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(
+        buffer, center_x, card.y + 17.0f, max_line_w, ui_text_size(m, UI_TEXT_TITLE, 60.0f), TEXT_ALIGN_CENTER
+    );
 
     const MatchTeams teams = {team_data, num_teams, {state->team_ids[0], state->team_ids[1]}};
     char label0[96];
@@ -114,16 +115,19 @@ void draw_period_summary_menu(
     format_team_label(&teams, 0, lang, label0, sizeof(label0));
     format_team_label(&teams, 1, lang, label1, sizeof(label1));
     snprintf(buffer, sizeof(buffer), i18n_get(lang, STR_GAME_OVER_MATCHUP_FMT), label0, label1);
-    draw_text_2d_fit(buffer, center_x, 119.0f, max_line_w, ui_text_unchecked(42.0f), TEXT_ALIGN_CENTER);
+    draw_text_2d_fit(
+        buffer, center_x, card.y + 87.0f, max_line_w, ui_text_size(m, UI_TEXT_HEADING, 42.0f), TEXT_ALIGN_CENTER
+    );
 
-    render_draw_rect_2d(420.0f, 174.0f, 1080.0f, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
+    render_draw_rect_2d(center_x - 0.386f * card.w, card.y + 142.0f, 0.772f * card.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.22f);
 
-    draw_phase_score_lines(state->phase_runs, first, last, 186.0f, 42.0f, lang);
+    const UiRect lines = {card.x + 24.0f, card.y + 154.0f, max_line_w, rows * 42.0f};
+    draw_phase_score_lines(state->phase_runs, first, last, lines, 42.0f, ui_text_size(m, UI_TEXT_BODY, 40.0f), lang);
 
     if (action != STR_COUNT) {
         ui_draw_button(
-            period_summary_action_rect(), i18n_get(lang, action), ui_text_unchecked(42.0f), UI_BTN_PRIMARY, 1, 1,
-            pointer
+            period_summary_action_rect(ui), i18n_get(lang, action), ui_text_size(m, UI_TEXT_BODY, 42.0f),
+            UI_BTN_PRIMARY, 1, 1, pointer
         );
     }
 }

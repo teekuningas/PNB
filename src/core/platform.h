@@ -61,6 +61,23 @@ int platform_get_staging_path(char* result, size_t max_len, const char* path);
 FileWriteStatus platform_commit_file(const char* path, const char* source);
 FileWriteStatus platform_file_status(const char* path);
 
+// A record is a file named by its identity: <dir>/<id>.xml. An identity can come from someone else's file, so one that
+// could name anything but a plain file in `dir` is refused here, where names are made.
+#define RECORD_ID_MAX 40
+int platform_record_id_is_valid(const char* id);
+int platform_record_path(char* out, size_t max_len, const char* dir, const char* id); // 0 on success
+
+// Writes `record` to the file it is given; 0 on success.
+typedef int (*RecordWriter)(const void* record, const char* filename);
+// Write a record beside its place, creating `dir` if needed: `out_path` is where it belongs, `out_staged` where it now
+// is. 0 on success; on failure nothing is left behind.
+int platform_stage_record(
+    char out_path[PATH_MAX], char out_staged[PATH_MAX], const char* dir, const char* id, RecordWriter write,
+    const void* record
+);
+// Stage a record and commit it.
+FileWriteStatus platform_write_record(const char* dir, const char* id, RecordWriter write, const void* record);
+
 // Export a text/XML file for the player: writes <root>/export/<filename> atomically on native
 // (copying the full path to `out_path`) or triggers a browser download on WebAssembly (copying
 // `filename` to `out_path`). Returns 0 on success, -1 on failure.

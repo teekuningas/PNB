@@ -103,7 +103,7 @@ ratchet "other -Wall/-Wextra warnings" "$other_warnings" 0
 #     files named below — the controllers, the client and the assembly points — so a new
 #     file is held to the engine's standard unless it is deliberately named here.
 # ---------------------------------------------------------------------------
-NOT_ENGINE="src/game/action_invocations.c src/game/game_frame.c src/game/game_screen.c src/game/game_setup.c src/game/ball.c src/game/camera_view.c src/game/camera_reels.c src/game/camera_director.c src/game/player_view.c src/game/soundscape.c src/game/ball_view.c src/game/body_view.c"
+NOT_ENGINE="src/game/action_invocations.c src/game/game_frame.c src/game/game_screen.c src/game/hud.c src/game/hud_layout.c src/game/game_setup.c src/game/ball.c src/game/camera_view.c src/game/camera_reels.c src/game/camera_director.c src/game/player_view.c src/game/soundscape.c src/game/ball_view.c src/game/body_view.c"
 FORBIDDEN_TO_ENGINE='/(client_input|ai_memory|session|menu_types|render|scene_light|display|key_states|pointer_state|ui_layout|ui_draw|camera_view|camera_reels|camera_director|player_view|ball_view|body_view|body|body_pose|body_load|sound|soundscape|stadium|stadium_layout|stadium_mesh|stadium_textures)\.h$'
 engine_files=$(find src/game src/physics -name '*.c' -not -path 'src/game/ai/*' -not -path 'src/game/ai_pure/*' | sort)
 engine_leaks=0
@@ -183,7 +183,7 @@ unchecked_text=$(
     grep -rn 'ui_text_unchecked(' src --include='*.c' --include='*.h' |
         grep -v 'static inline UiTextSize ui_text_unchecked(' | grep -o 'ui_text_unchecked(' | wc -l
 )
-ratchet "text sizes with no role yet" "$unchecked_text" 285
+ratchet "text sizes with no role yet" "$unchecked_text" 251
 
 # ---------------------------------------------------------------------------
 # The refactor's own frontier, and it is now AT ZERO. ActionFlags was the pre-intent

@@ -265,6 +265,21 @@ static void catalog_upsert(TeamData* catalog, int* count, TeamData* incoming)
     }
 }
 
+// One club from a file of its own, ours or a friend's. The club is kept under its id from here on, so an id that could
+// not name its file is refused with the rest of the file.
+static int parse_single_club_root(const XmlNode* root, TeamData* out_team)
+{
+    if (!root || !out_team) return -1;
+    const XmlNode* team = NULL;
+    if (strcmp(root->tag, "club") == 0) {
+        if (xml_attr_int(root, "version", 0) == CLUB_SAVE_SCHEMA) team = xml_find_child(root, "team");
+    } else if (strcmp(root->tag, "team") == 0) {
+        team = root;
+    }
+    if (team == NULL || !platform_record_id_is_valid(xml_attr(team, "id"))) return -1;
+    return team_data_parse_xml_node(team, 1, out_team);
+}
+
 static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* count)
 {
     if (strcmp(root->tag, "club_removed") == 0) {
@@ -274,21 +289,9 @@ static void apply_merge_document(const XmlNode* root, TeamData* catalog, int* co
         if (id != NULL && id[0] != '\0') catalog_remove_id(catalog, count, id);
         return;
     }
-    if (strcmp(root->tag, "club") == 0) {
-        int ver = xml_attr_int(root, "version", 0);
-        if (ver != CLUB_SAVE_SCHEMA) return;
-        const XmlNode* team_node = xml_find_child(root, "team");
+    if (strcmp(root->tag, "club") == 0 || strcmp(root->tag, "team") == 0) {
         TeamData parsed;
-        if (team_node != NULL && team_data_parse_xml_node(team_node, 1, &parsed) == 0) {
-            catalog_upsert(catalog, count, &parsed);
-        }
-        return;
-    }
-    if (strcmp(root->tag, "team") == 0) {
-        TeamData parsed;
-        if (team_data_parse_xml_node(root, 1, &parsed) == 0) {
-            catalog_upsert(catalog, count, &parsed);
-        }
+        if (parse_single_club_root(root, &parsed) == 0) catalog_upsert(catalog, count, &parsed);
         return;
     }
     if (strcmp(root->tag, "teams") != 0) {
@@ -726,18 +729,14 @@ int club_save_tombstone(const char* club_id, const char* filename)
     return (fclose(fp) != 0 || had_err) ? -1 : 0;
 }
 
-static int parse_single_club_root(const XmlNode* root, TeamData* out_team)
+int club_write_record(const void* club, const char* filename)
 {
-    if (!root || !out_team) return -1;
-    if (strcmp(root->tag, "club") == 0) {
-        if (xml_attr_int(root, "version", 0) != CLUB_SAVE_SCHEMA) return -1;
-        const XmlNode* tn = xml_find_child(root, "team");
-        return tn ? team_data_parse_xml_node(tn, 1, out_team) : -1;
-    }
-    if (strcmp(root->tag, "team") == 0) {
-        return team_data_parse_xml_node(root, 1, out_team);
-    }
-    return -1;
+    return club_save_file(club, filename);
+}
+
+int club_write_tombstone(const void* club_id, const char* filename)
+{
+    return club_save_tombstone(club_id, filename);
 }
 
 int club_parse_xml_string(const char* xml_text, TeamData* out_team)

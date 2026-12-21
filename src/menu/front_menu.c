@@ -1,6 +1,5 @@
 #include "front_menu.h"
 #include <string.h>
-#include "display.h"
 #include "font.h"
 #include "menu_helpers.h"
 #include "ui_draw.h"
@@ -14,17 +13,17 @@
 #include "ui_layout.h"
 
 // Where everything on the front menu goes on one frame. The four modes stand in a column and the four utilities two to
-// a row beneath, at the desktop's sizes raised to the frame's floors. Raised buttons that make the stack too tall for
-// the frame fold it into two columns, so a phone keeps its buttons large rather than its stack tall; utilities fill
-// their rows, four to a row when their words fit, and every mode is wide enough for the longest mode's words; words
-// may shrink to fit, as far as their floor, and words that need more room widen the menu before anything stacks. The
-// batter and the catcher flank the menu and step outward when it widens, past the screen's edge if they must, never
-// under it.
+// a row beneath. A stack too tall for the frame folds into two columns, so a phone held sideways keeps its buttons
+// large rather than its stack tall; utilities fill their rows, four to a row when their words fit, and every mode is
+// wide enough for the longest mode's words; words that need more room widen the menu before anything stacks. The batter
+// and the catcher flank the menu, stepping outward when it widens, past the screen's edge if they must, never under it;
+// where there is no room beside it but there is beneath it, they stand there.
 typedef struct {
     UiRect items[FRONT_ITEM_COUNT];
     UiRect divider;
     UiRect batter;
     UiRect catcher;
+    float title_y;
     float version_y;
     UiTextSize mode_text;
     UiTextSize utility_text;
@@ -34,7 +33,12 @@ typedef struct {
 
 #define FRONT_MODE_COUNT 4
 #define FRONT_UTILITY_COUNT (FRONT_ITEM_COUNT - FRONT_MODE_COUNT)
-#define FRONT_STACK_TOP 286.0f
+// The title and the figures stand a tenth of the way down; the title is a tenth of the frame tall, and the stack begins
+// this share of the title beneath it.
+#define FRONT_TOP_AT 0.1f
+#define FRONT_TITLE_SIZE 110.0f
+#define FRONT_TITLE_LEAST 56.0f
+#define FRONT_BENEATH_TITLE (68.0f / 110.0f)
 #define FRONT_MODE_WIDTH 520.0f
 #define FRONT_MODE_GAP 14.0f
 #define FRONT_UTILITY_GAP 16.0f
@@ -44,10 +48,16 @@ typedef struct {
 // The version line stands this far down the frame, and the stack ends this far above it.
 #define FRONT_VERSION_AT 0.93f
 #define FRONT_STACK_ABOVE_VERSION 24.0f
-// The figures keep this far from the menu.
+// The menu keeps this far from the frame's sides, and the figures this far from the menu.
+#define FRONT_SIDE_MARGIN 24.0f
 #define FRONT_FIGURE_CLEARANCE 48.0f
-// The menu may widen for its words up to the frame less this on each side.
-#define FRONT_SIDE_MARGIN 120.0f
+// Figures as tall as this share of the frame, or of its width where that is less, the batter half as wide and the
+// catcher four fifths; beside a menu that leaves them less than this, they move beneath it if there is this much room
+// there.
+#define FRONT_FIGURE_AT 0.8f
+#define FRONT_FIGURE_OF_WIDTH 0.45f
+#define FRONT_BESIDE_LEAST 300.0f
+#define FRONT_BENEATH_LEAST 240.0f
 
 static const char* front_label(Language lang, FrontItem item)
 {
@@ -70,30 +80,68 @@ static float widest_label(const FontAtlas* atlas, Language lang, int first, int 
     return widest;
 }
 
+static float held_between(float v, float least, float most)
+{
+    return v < least ? least : (v > most ? most : v);
+}
+
+static void place_figures(FrontLayout* layout, UiRect safe, UiRect menu)
+{
+    const float cx = safe.x + 0.5f * safe.w;
+    const float beside = 0.5f * (safe.w - menu.w) - FRONT_FIGURE_CLEARANCE;
+    const float beneath_top = menu.y + menu.h + FRONT_STACK_ABOVE_VERSION;
+    const float beneath = layout->version_y - beneath_top;
+    if (beside < FRONT_BESIDE_LEAST && beneath >= FRONT_BENEATH_LEAST) {
+        // Side by side, as tall as the room is or as their widths together allow.
+        const float h = held_between(safe.w * 0.95f / 1.3f, 0.0f, beneath);
+        const float x = cx - 0.65f * h;
+        const float y = beneath_top + 0.5f * (beneath - h);
+        layout->batter = (UiRect){x, y, 0.5f * h, h};
+        layout->catcher = (UiRect){x + 0.5f * h, y, 0.8f * h, h};
+        return;
+    }
+    const float h = held_between(safe.h * FRONT_FIGURE_AT, 0.0f, safe.w * FRONT_FIGURE_OF_WIDTH);
+    const float y = safe.y + safe.h * FRONT_TOP_AT;
+    const float scale = h / 864.0f; // of the 1080p design, where the batter stands 768 left of the middle
+    layout->batter = (UiRect){cx - 768.0f * scale, y, 0.5f * h, h};
+    layout->catcher = (UiRect){cx + 364.8f * scale, y, 0.8f * h, h};
+    const float batter_limit = menu.x - FRONT_FIGURE_CLEARANCE;
+    if (layout->batter.x + layout->batter.w > batter_limit) layout->batter.x = batter_limit - layout->batter.w;
+    const float catcher_limit = menu.x + menu.w + FRONT_FIGURE_CLEARANCE;
+    if (layout->catcher.x < catcher_limit) layout->catcher.x = catcher_limit;
+}
+
 static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Language lang)
 {
     const UiMetrics* m = &ui->metrics;
+    const UiRect safe = ui->safe;
     FrontLayout layout;
     layout.mode_text = ui_text_size(m, UI_TEXT_BODY, 40.0f);
     layout.utility_text = ui_text_size(m, UI_TEXT_LABEL, 30.0f);
-    layout.title_text = ui_text_size(m, UI_TEXT_TITLE, 110.0f);
+    layout.title_text = ui_text_size(
+        m, UI_TEXT_TITLE, held_between(safe.h * FRONT_TITLE_SIZE / 1080.0f, FRONT_TITLE_LEAST, FRONT_TITLE_SIZE)
+    );
     layout.version_text = ui_text_size(m, UI_TEXT_CAPTION, 28.0f);
-    layout.version_y = ui->rect.y + ui->rect.h * FRONT_VERSION_AT;
+    layout.title_y = safe.y + safe.h * FRONT_TOP_AT;
+    layout.version_y = safe.y + safe.h * FRONT_VERSION_AT;
 
     const float mode_h = ui_target_size(m, 66.0f);
     const float utility_h = ui_target_size(m, 60.0f);
     const float mode_needs = widest_label(atlas, lang, 0, FRONT_MODE_COUNT, layout.mode_text) + UI_BUTTON_TEXT_INSET;
     const float utility_needs =
         widest_label(atlas, lang, FRONT_MODE_COUNT, FRONT_UTILITY_COUNT, layout.utility_text) + UI_BUTTON_TEXT_INSET;
-    const float mode_w = mode_needs > FRONT_MODE_WIDTH ? mode_needs : FRONT_MODE_WIDTH;
+    const float widest = safe.w - 2.0f * FRONT_SIDE_MARGIN;
+    const float mode_w = held_between(FRONT_MODE_WIDTH, mode_needs, widest);
+    const float stack_top = layout.title_y + layout.title_text.units * (1.0f + FRONT_BENEATH_TITLE);
     const float stack_bottom = layout.version_y - FRONT_STACK_ABOVE_VERSION;
 
     // Words that need room widen the menu before anything stacks; modes and utilities share one width.
-    const float widest = (float)VIRTUAL_WIDTH - 2.0f * FRONT_SIDE_MARGIN;
+    const int most_columns = 2.0f * mode_needs + FRONT_MODE_GAP <= widest ? 2 : 1;
     int columns = 1;
     int utility_columns = 2;
     float width = mode_w;
-    for (columns = 1; columns <= 2; columns++) {
+    float bottom = stack_top;
+    for (columns = 1; columns <= most_columns; columns++) {
         const float modes_w = (float)columns * mode_w + (float)(columns - 1) * FRONT_MODE_GAP;
         // Rows of utilities are full: as many columns as divide them evenly and still hold their words.
         utility_columns = 2 * columns;
@@ -104,16 +152,15 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Langu
         }
         const float utilities_w =
             (float)utility_columns * utility_needs + FRONT_UTILITY_GAP * (float)(utility_columns - 1);
-        width = utilities_w > modes_w ? utilities_w : modes_w;
-        const float bottom = FRONT_STACK_TOP + ui_grid_height(FRONT_MODE_COUNT, columns, mode_h, FRONT_MODE_GAP) +
-                             FRONT_MODE_GAP + FRONT_SECTION_GAP +
-                             ui_grid_height(FRONT_UTILITY_COUNT, utility_columns, utility_h, FRONT_UTILITY_GAP);
-        if (bottom <= stack_bottom || columns == 2) break;
+        width = held_between(utilities_w > modes_w ? utilities_w : modes_w, 0.0f, widest);
+        bottom = stack_top + ui_grid_height(FRONT_MODE_COUNT, columns, mode_h, FRONT_MODE_GAP) + FRONT_MODE_GAP +
+                 FRONT_SECTION_GAP + ui_grid_height(FRONT_UTILITY_COUNT, utility_columns, utility_h, FRONT_UTILITY_GAP);
+        if (bottom <= stack_bottom || columns == most_columns) break;
     }
 
-    const float x = ((float)VIRTUAL_WIDTH - width) * 0.5f;
-    const UiRect modes = {x, FRONT_STACK_TOP, width, 0.0f};
-    const float utilities_top = FRONT_STACK_TOP + ui_grid_height(FRONT_MODE_COUNT, columns, mode_h, FRONT_MODE_GAP) +
+    const float x = safe.x + (safe.w - width) * 0.5f;
+    const UiRect modes = {x, stack_top, width, 0.0f};
+    const float utilities_top = stack_top + ui_grid_height(FRONT_MODE_COUNT, columns, mode_h, FRONT_MODE_GAP) +
                                 FRONT_MODE_GAP + FRONT_SECTION_GAP;
     const UiRect utilities = {x, utilities_top, width, 0.0f};
     for (int i = 0; i < FRONT_MODE_COUNT; i++) {
@@ -124,17 +171,7 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Langu
             ui_grid_cell(utilities, utility_columns, utility_h, FRONT_UTILITY_GAP, FRONT_UTILITY_GAP, i);
     }
     layout.divider = (UiRect){x, utilities_top - FRONT_DIVIDER_ABOVE_UTILITIES, width, 2.0f};
-
-    // The figures as drawn on a desktop, each moved outward only as far as the menu needs.
-    const float figure_h = VIRTUAL_HEIGHT * 0.8f;
-    const float figure_y = VIRTUAL_HEIGHT - figure_h - (VIRTUAL_HEIGHT * 0.10f);
-    layout.batter = (UiRect){VIRTUAL_WIDTH * 0.1f, figure_y, figure_h * 0.5f, figure_h};
-    const float catcher_w = figure_h * 0.8f;
-    layout.catcher = (UiRect){VIRTUAL_WIDTH * 1.05f - catcher_w, figure_y, catcher_w, figure_h};
-    const float batter_limit = x - FRONT_FIGURE_CLEARANCE;
-    if (layout.batter.x + layout.batter.w > batter_limit) layout.batter.x = batter_limit - layout.batter.w;
-    const float catcher_limit = x + width + FRONT_FIGURE_CLEARANCE;
-    if (layout.catcher.x < catcher_limit) layout.catcher.x = catcher_limit;
+    place_figures(&layout, safe, (UiRect){x, stack_top, width, bottom - stack_top});
     return layout;
 }
 
@@ -196,10 +233,9 @@ void draw_front_menu(
 )
 {
     const FrontLayout layout = front_layout(ui, get_font_atlas(), lang);
-    const float title_y = VIRTUAL_HEIGHT * 0.1f;
 
     begin_2d_render(screen);
-    draw_menu_layout_2d(rm);
+    draw_menu_layout_2d(rm, screen);
 
     const UiRect batter = layout.batter;
     const UiRect catcher = layout.catcher;
@@ -210,8 +246,10 @@ void draw_front_menu(
         resource_manager_get_texture(rm, "data/textures/catcher.png"), catcher.x, catcher.y, catcher.w, catcher.h
     );
 
-    const float center_x = VIRTUAL_WIDTH / 2.0f;
-    draw_text_2d(i18n_get(lang, STR_GAME_TITLE), center_x, title_y, layout.title_text, TEXT_ALIGN_CENTER);
+    draw_text_2d(
+        i18n_get(lang, STR_GAME_TITLE), ui->safe.x + 0.5f * ui->safe.w, layout.title_y, layout.title_text,
+        TEXT_ALIGN_CENTER
+    );
 
     // Subtle divider between primary game modes and utility actions.
     const UiRect divider = layout.divider;
@@ -228,5 +266,7 @@ void draw_front_menu(
 
     const char* version_label = "v" PNB_VERSION;
     float ver_w = get_text_width_2d(version_label, (unsigned int)strlen(version_label), layout.version_text);
-    draw_text_2d(version_label, VIRTUAL_WIDTH - 40.0f - ver_w, layout.version_y, layout.version_text, TEXT_ALIGN_LEFT);
+    draw_text_2d(
+        version_label, ui->safe.x + ui->safe.w - 40.0f - ver_w, layout.version_y, layout.version_text, TEXT_ALIGN_LEFT
+    );
 }

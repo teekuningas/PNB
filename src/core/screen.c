@@ -3,117 +3,136 @@
 #include <math.h>
 #include "display.h"
 
-static float clamp_aspect(int width_px, int height_px)
+#define DEGREES (3.14159265358979323846f / 180.0f)
+
+static int is_empty(const ScreenGeometry* screen)
 {
-    if (width_px <= 0 || height_px <= 0) return PERSPECTIVE_ASPECT_RATIO;
-    const float aspect = (float)width_px / (float)height_px;
-    if (aspect < MIN_ASPECT_RATIO) return MIN_ASPECT_RATIO;
-    if (aspect > PERSPECTIVE_ASPECT_RATIO) return PERSPECTIVE_ASPECT_RATIO;
-    return aspect;
+    return screen->surface.width_px <= 0 || screen->surface.height_px <= 0;
 }
 
-// The largest rectangle of `aspect` centred in the framebuffer.
-static ViewportRect centred_viewport(int width_px, int height_px, float aspect)
+// The surface with its missing facts filled in: a pixel ratio, and insets that leave some of the picture.
+static ScreenSurface sane_surface(ScreenSurface surface)
 {
-    if (width_px <= 0 || height_px <= 0) return (ViewportRect){0, 0, 0, 0};
+    if (!(surface.px_per_reference > 0.0f)) surface.px_per_reference = 1.0f;
+    const float w = (float)surface.width_px / surface.px_per_reference;
+    const float h = (float)surface.height_px / surface.px_per_reference;
+    const ScreenInsets in = surface.unsafe;
+    const int sane = in.left >= 0.0f && in.top >= 0.0f && in.right >= 0.0f && in.bottom >= 0.0f &&
+                     in.left + in.right < 0.5f * w && in.top + in.bottom < 0.5f * h;
+    if (!sane) surface.unsafe = (ScreenInsets){0};
+    return surface;
+}
 
-    ViewportRect vp;
-    if ((float)width_px / (float)height_px > aspect) {
-        vp.height = height_px;
-        vp.width = (int)floorf((float)height_px * aspect + 0.5f);
-        if (vp.width > width_px) vp.width = width_px;
-        if (vp.width < 1) vp.width = 1;
-        vp.x = (width_px - vp.width) / 2;
-        vp.y = 0;
-    } else {
-        vp.width = width_px;
-        vp.height = (int)floorf((float)width_px / aspect + 0.5f);
-        if (vp.height > height_px) vp.height = height_px;
-        if (vp.height < 1) vp.height = 1;
-        vp.x = 0;
-        vp.y = (height_px - vp.height) / 2;
-    }
-    return vp;
+// The picture in units of `per_unit` reference pixels, its top-left corner at (x, y).
+// In doubles, so a 16:9 picture of any size is exactly 1920 by 1080 units.
+static ScreenGeometry in_units(const ScreenGeometry* screen, double per_unit, double x, double y)
+{
+    ScreenGeometry out = *screen;
+    const double px_per_unit = (double)screen->surface.px_per_reference * per_unit;
+    const double w = screen->surface.width_px / px_per_unit;
+    const double h = screen->surface.height_px / px_per_unit;
+    const ScreenInsets in = screen->surface.unsafe;
+    out.reference_per_unit = (float)per_unit;
+    out.frame = (ScreenRect){(float)x, (float)y, (float)w, (float)h};
+    out.safe = (ScreenRect){
+        (float)(x + in.left / per_unit),
+        (float)(y + in.top / per_unit),
+        (float)(w - (in.left + in.right) / per_unit),
+        (float)(h - (in.top + in.bottom) / per_unit),
+    };
+    out.view = out.frame;
+    return out;
 }
 
 ScreenGeometry screen_geometry(ScreenSurface surface)
 {
-    if (!(surface.px_per_reference > 0.0f)) surface.px_per_reference = 1.0f;
+    ScreenGeometry screen = {.surface = sane_surface(surface), .aspect = PERSPECTIVE_ASPECT_RATIO};
+    if (is_empty(&screen)) {
+        screen.frame = (ScreenRect){0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT};
+        screen.safe = screen.frame;
+        screen.view = screen.frame;
+        return screen;
+    }
+    screen.aspect = (float)surface.width_px / (float)surface.height_px;
 
-    ScreenGeometry screen = {0};
-    screen.surface = surface;
-    screen.aspect = clamp_aspect(surface.width_px, surface.height_px);
-    screen.viewport = centred_viewport(surface.width_px, surface.height_px, screen.aspect);
+    const ScreenInsets in = screen.surface.unsafe;
+    const double px_per_reference = screen.surface.px_per_reference;
+    const double safe_w = surface.width_px / px_per_reference - in.left - in.right;
+    const double safe_h = surface.height_px / px_per_reference - in.top - in.bottom;
+    const double per_unit = fmin(safe_w / VIRTUAL_WIDTH, safe_h / VIRTUAL_HEIGHT);
+    // The design's own corner is (0, 0), so the picture starts as far before it as the design stands into the picture.
+    const double x = in.left / per_unit + 0.5 * (safe_w / per_unit - VIRTUAL_WIDTH);
+    const double y = in.top / per_unit + 0.5 * (safe_h / per_unit - VIRTUAL_HEIGHT);
+    return in_units(&screen, per_unit, -x, -y);
+}
 
-    const float visible_height = (float)VIRTUAL_WIDTH / screen.aspect;
-    const float pad =
-        (visible_height > (float)VIRTUAL_HEIGHT + 1e-3f) ? (visible_height - (float)VIRTUAL_HEIGHT) * 0.5f : 0.0f;
-    screen.frame_top = -pad;
-    screen.frame_bottom = (float)VIRTUAL_HEIGHT + pad;
-    screen.reference_per_unit = (float)screen.viewport.width / surface.px_per_reference / (float)VIRTUAL_WIDTH;
-    return screen;
+ScreenGeometry screen_readable(const ScreenGeometry* screen, float least_per_unit)
+{
+    if (is_empty(screen) || screen->reference_per_unit >= least_per_unit) return *screen;
+    return in_units(screen, least_per_unit, 0.0, 0.0);
+}
+
+float screen_mark_scale(const ScreenGeometry* screen)
+{
+    const float tall = screen->view.h * screen->reference_per_unit;
+    if (!(tall > 0.0f) || tall >= (float)VIRTUAL_HEIGHT) return 1.0f;
+    return 0.5f + 0.5f * (float)VIRTUAL_HEIGHT / tall;
+}
+
+Mat4 screen_projection(const ScreenGeometry* screen, float z_near, float z_far)
+{
+    const ScreenRect frame = screen->frame;
+    const ScreenRect view = screen->view;
+    if (!(view.w > 0.0f) || !(view.h > 0.0f)) return mat4_identity();
+
+    const float tall = tanf(0.5f * PERSPECTIVE_FOV_Y_DEGREES * DEGREES);
+    const float widest = tanf(0.5f * PERSPECTIVE_WIDEST_FOV_Y_DEGREES * DEGREES);
+    const float narrower = PERSPECTIVE_ASPECT_RATIO * view.h / view.w;
+    float half_h = narrower > 1.0f ? tall * narrower : tall;
+    if (half_h > widest) half_h = widest;
+
+    // The angles are the view's; the picture around it continues the same plane.
+    const float half_h_all = half_h * (frame.h / view.h);
+    // Where the view's centre is in the picture, from -1 to 1 with up positive: the camera's axis goes there.
+    const float centre_x = 2.0f * (view.x + 0.5f * view.w - frame.x) / frame.w - 1.0f;
+    const float centre_y = 1.0f - 2.0f * (view.y + 0.5f * view.h - frame.y) / frame.h;
+    return mat4_frustum(half_h_all, screen->aspect, centre_x, centre_y, z_near, z_far);
 }
 
 int screen_point_to_frame(const ScreenGeometry* screen, float norm_x, float norm_y, float* out_x, float* out_y)
 {
     *out_x = 0.0f;
     *out_y = 0.0f;
-    const ViewportRect vp = screen->viewport;
-    if (vp.width <= 0 || vp.height <= 0) return 0;
-
-    const float px = norm_x * (float)screen->surface.width_px;
-    const float py_top = norm_y * (float)screen->surface.height_px;
-    const float vp_top = (float)(screen->surface.height_px - (vp.y + vp.height));
-    const float u = (px - (float)vp.x) / (float)vp.width;
-    const float v = (py_top - vp_top) / (float)vp.height;
-
-    *out_x = u * (float)VIRTUAL_WIDTH;
-    *out_y = screen->frame_top + v * (screen->frame_bottom - screen->frame_top);
-    return (u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f) ? 1 : 0;
+    if (is_empty(screen)) return 0;
+    *out_x = screen->frame.x + norm_x * screen->frame.w;
+    *out_y = screen->frame.y + norm_y * screen->frame.h;
+    return (norm_x >= 0.0f && norm_x <= 1.0f && norm_y >= 0.0f && norm_y <= 1.0f) ? 1 : 0;
 }
 
 void screen_frame_to_point(const ScreenGeometry* screen, float x, float y, float* out_norm_x, float* out_norm_y)
 {
-    const ViewportRect vp = screen->viewport;
-    const float span_y = screen->frame_bottom - screen->frame_top;
-    if (screen->surface.width_px <= 0 || screen->surface.height_px <= 0 || span_y <= 0.0f) {
-        *out_norm_x = 0.0f;
-        *out_norm_y = 0.0f;
-        return;
-    }
-    const float vp_top = (float)(screen->surface.height_px - (vp.y + vp.height));
-    const float px = (float)vp.x + x / (float)VIRTUAL_WIDTH * (float)vp.width;
-    const float py_top = vp_top + (y - screen->frame_top) / span_y * (float)vp.height;
-    *out_norm_x = px / (float)screen->surface.width_px;
-    *out_norm_y = py_top / (float)screen->surface.height_px;
+    *out_norm_x = is_empty(screen) ? 0.0f : (x - screen->frame.x) / screen->frame.w;
+    *out_norm_y = is_empty(screen) ? 0.0f : (y - screen->frame.y) / screen->frame.h;
+}
+
+static int px_at(float norm, int size_px)
+{
+    const int px = (int)floorf(norm * (float)size_px + 0.5f);
+    return px < 0 ? 0 : (px > size_px ? size_px : px);
 }
 
 ViewportRect screen_frame_to_scissor(const ScreenGeometry* screen, float x, float y, float w, float h)
 {
-    const ViewportRect vp = screen->viewport;
-    const float span_y = screen->frame_bottom - screen->frame_top;
-    if (vp.width <= 0 || vp.height <= 0 || w <= 0.0f || h <= 0.0f || span_y <= 0.0f) {
-        return (ViewportRect){0, 0, 0, 0};
-    }
+    if (is_empty(screen) || w <= 0.0f || h <= 0.0f) return (ViewportRect){0, 0, 0, 0};
+    float left, top, right, bottom;
+    screen_frame_to_point(screen, x, y, &left, &top);
+    screen_frame_to_point(screen, x + w, y + h, &right, &bottom);
 
     const int height_px = screen->surface.height_px;
-    const float vp_top = (float)(height_px - (vp.y + vp.height));
-    const float px0 = (float)vp.x + (x / (float)VIRTUAL_WIDTH) * (float)vp.width;
-    const float px1 = (float)vp.x + ((x + w) / (float)VIRTUAL_WIDTH) * (float)vp.width;
-    const float py0_top = vp_top + ((y - screen->frame_top) / span_y) * (float)vp.height;
-    const float py1_top = vp_top + ((y + h - screen->frame_top) / span_y) * (float)vp.height;
-
-    int ix0 = (int)floorf(px0 + 0.5f);
-    int ix1 = (int)floorf(px1 + 0.5f);
-    int iy0 = height_px - (int)floorf(py1_top + 0.5f);
-    int iy1 = height_px - (int)floorf(py0_top + 0.5f);
-
-    const int vp_x1 = vp.x + vp.width;
-    const int vp_y1 = vp.y + vp.height;
-    if (ix0 < vp.x) ix0 = vp.x;
-    if (ix1 > vp_x1) ix1 = vp_x1;
-    if (iy0 < vp.y) iy0 = vp.y;
-    if (iy1 > vp_y1) iy1 = vp_y1;
-    if (ix1 <= ix0 || iy1 <= iy0) return (ViewportRect){0, 0, 0, 0};
-    return (ViewportRect){ix0, iy0, ix1 - ix0, iy1 - iy0};
+    const int x0 = px_at(left, screen->surface.width_px);
+    const int x1 = px_at(right, screen->surface.width_px);
+    const int y0 = px_at(1.0f - bottom, height_px);
+    const int y1 = px_at(1.0f - top, height_px);
+    if (x1 <= x0 || y1 <= y0) return (ViewportRect){0, 0, 0, 0};
+    return (ViewportRect){x0, y0, x1 - x0, y1 - y0};
 }

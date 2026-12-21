@@ -1,20 +1,20 @@
 /*
     A host that plays a tour on a frozen clock at any screen size and saves exactly what the screen shows.
 
-        screen_matrix --surface WxH@RATIO [--touch] --script TOUR --out DIR [GAME_ARGS...]
+        screen_matrix --surface WxH@RATIO[/L,T,R,B] [--touch] --script TOUR --out DIR [GAME_ARGS...]
 
     The surface is what a real host would report: a framebuffer of WxH pixels, RATIO of which make one reference pixel
-    (2.625 for a Pixel 9a's CSS pixel). The game never asks which device it is on, so any phone, tablet or desktop is
-    one surface away; --touch shows the app a touch deck, as a phone's browser does, so it lays out for a finger. Time
-    advances exactly one tick a frame and the random stream has a fixed seed, so the same tour
-    gives the same pictures, pixel for pixel, on any run: two builds can be compared frame by frame.
+    (2.625 for a Pixel 9a's CSS pixel), and what the device covers at the left, top, right and bottom, in those. The game
+    never asks which device it is on, so any phone, tablet or desktop is one surface away; --touch keeps the touch deck
+    out, as a hand on a phone would. Time advances exactly one tick a frame and the random stream has a fixed seed, so
+    the same tour gives the same pictures, pixel for pixel, on any run: two builds can be compared frame by frame.
 
     TOUR is play.sh's language: `key`, `hold`, `wait` and `shot NAME [SCREEN]`, and one of its own: `tap LABEL`
     presses the control that says LABEL with a finger, wherever this screen's layout put it, so one tour visits the
-    same screens at every size. `type`, `click` and `record` belong to a live window and are refused. Each shot is saved as DIR/NAME.ppm, and DIR/audit.tsv gains a line: the shot,
-    how many texts it drew and the smallest, then how many targets (buttons, tabs, list rows) and the smallest side of
-    one, each in virtual units and in reference pixels, and whether the screen was held in the hand. tools/visual/matrix.sh
-    runs it.
+    same screens at every size. `type`, `click` and `record` belong to a live window and are refused. Each shot is saved
+    as DIR/NAME.ppm, and DIR/audit.tsv gains a line: the shot, how many texts it drew and the smallest, then how many
+    targets (buttons, tabs, list rows) and the smallest side of one, each in units and in reference pixels, and whether
+    the screen was held in the hand. tools/visual/matrix.sh runs it.
 */
 
 #include <stdio.h>
@@ -43,11 +43,11 @@
 typedef struct {
     GLFWwindow* window;
     int touch;
-    ScreenGeometry screen;
+    ScreenSurface surface;
     AppContext app;
     unsigned int now_ms;
     unsigned char keys_down[PHYS_KEY_COUNT];
-    PointerInputBuffer pointer;
+    PointerContacts fingers;
 } Matrix;
 
 static Matrix matrix;
@@ -57,9 +57,9 @@ static void poll_script(HostInput* input, const HostInputRequest* request, void*
     (void)request;
     Matrix* m = user_data;
     input->keyboard_present = 1;
-    input->touch_overlay_active = m->touch;
+    input->fullscreen = m->touch ? FULLSCREEN_ON : FULLSCREEN_NONE;
     memcpy(input->keys_down, m->keys_down, sizeof(input->keys_down));
-    input->pointer = pointer_buffer_take(&m->pointer);
+    input->fingers = pointer_contacts_take(&m->fingers);
 }
 
 // One tick, then the frame drawn at its end.
@@ -97,10 +97,10 @@ static PhysicalKey key_named(const char* name)
 
 static int save_ppm(const Matrix* m, const char* dir, const char* name)
 {
-    const ScreenGeometry* screen = &m->screen;
-    const size_t size = (size_t)screen->surface.width_px * (size_t)screen->surface.height_px * 3u;
+    const ScreenGeometry screen = screen_geometry(m->surface);
+    const size_t size = (size_t)m->surface.width_px * (size_t)m->surface.height_px * 3u;
     unsigned char* rgb = malloc(size);
-    if (!rgb || render_read_rgb(screen, rgb) != 0) {
+    if (!rgb || render_read_rgb(&screen, rgb) != 0) {
         free(rgb);
         return -1;
     }
@@ -109,7 +109,7 @@ static int save_ppm(const Matrix* m, const char* dir, const char* name)
     FILE* f = fopen(path, "wb");
     int failed = f == NULL;
     if (f) {
-        fprintf(f, "P6\n%d %d\n255\n", screen->surface.width_px, screen->surface.height_px);
+        fprintf(f, "P6\n%d %d\n255\n", m->surface.width_px, m->surface.height_px);
         failed = fwrite(rgb, 1, size, f) != size;
         failed |= fclose(f) != 0;
     }
@@ -144,7 +144,7 @@ static int shot(Matrix* m, const char* dir, const char* name, const char* screen
     if (!audit) return -1;
     const TextAudit text = font_audit();
     const UiTargetAudit targets = *ui_target_audit();
-    const float per_unit = m->screen.reference_per_unit;
+    const float per_unit = app_host_view(&m->app).reference_per_unit;
     fprintf(
         audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\n", name, text.drawn, text.smallest, text.smallest * per_unit,
         targets.drawn, targets.smallest, targets.smallest * per_unit, m->touch ? "touch" : "mouse"
@@ -163,9 +163,9 @@ static int tap(Matrix* m, const char* label)
     float x = 0.0f;
     float y = 0.0f;
     app_frame_to_point(&m->app, r.x + r.w * 0.5f, r.y + r.h * 0.5f, &x, &y);
-    pointer_buffer_press(&m->pointer, x, y, POINTER_KIND_TOUCH);
+    pointer_contact_press(&m->fingers, 1, x, y);
     if (!steps(m, MATRIX_KEY_DOWN_TICKS)) return -1;
-    pointer_buffer_release(&m->pointer, x, y, POINTER_KIND_TOUCH);
+    pointer_contact_release(&m->fingers, 1, x, y);
     return steps(m, MATRIX_KEY_UP_TICKS) ? 0 : -1;
 }
 
@@ -220,7 +220,10 @@ static int play_line(Matrix* m, char* line, const char* dir)
 
 static int parse_surface(const char* text, ScreenSurface* out)
 {
-    return sscanf(text, "%dx%d@%f", &out->width_px, &out->height_px, &out->px_per_reference) == 3 &&
+    ScreenInsets* in = &out->unsafe;
+    const int read = sscanf(text, "%dx%d@%f/%f,%f,%f,%f", &out->width_px, &out->height_px, &out->px_per_reference,
+                            &in->left, &in->top, &in->right, &in->bottom);
+    return (read == 3 || read == 7) &&
                    out->width_px > 0 && out->height_px > 0 && out->px_per_reference > 0.0f
                ? 0
                : -1;
@@ -238,7 +241,7 @@ int main(int argc, char* argv[])
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--surface") == 0 && i + 1 < argc) {
             if (parse_surface(argv[++i], &surface) != 0) {
-                fprintf(stderr, "screen_matrix: a surface is WxH@RATIO, such as 1439x1079@2.625\n");
+                fprintf(stderr, "screen_matrix: a surface is WxH@RATIO[/L,T,R,B], such as 2424x1080@2.625/40,0,0,0\n");
                 return 2;
             }
         } else if (strcmp(argv[i], "--touch") == 0) {
@@ -263,6 +266,7 @@ int main(int argc, char* argv[])
 
     AppConfig config;
     app_parse_args(game_argc, game_argv, &config);
+    config.deck_use = touch ? DECK_ALWAYS : DECK_NEVER;
 
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_STENCIL_BITS, 8);
@@ -288,7 +292,7 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    matrix.screen = screen_geometry(surface);
+    matrix.surface = surface;
     matrix.touch = touch;
     int failed = !steps(&matrix, MATRIX_SETTLE_TICKS);
     char line[512];

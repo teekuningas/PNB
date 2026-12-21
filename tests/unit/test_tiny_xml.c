@@ -548,6 +548,24 @@ int test_profile_clubs_overrides_tombstones_and_export_roundtrip(void)
     ASSERT_EQ(-1, club_parse_xml_string("<club version=\"2\"/>", &bad_out), "future club version rejected");
     ASSERT_EQ(-1, club_parse_xml_string("<not_a_club/>", &bad_out), "wrong root tag rejected");
 
+    // A club is kept in a file named by its id, so a file that would name anything else is refused, whole.
+    static const char* const UNFIT[] = {"../../escape", "a/b", "a\\b", "C:x",
+                                        ".hidden",      "",    "a*b",  "0123456789012345678901234567890123456789"};
+    char named[PATH_MAX];
+    for (size_t i = 0; i < sizeof(UNFIT) / sizeof(UNFIT[0]); i++) {
+        ASSERT_EQ(1, platform_record_path(named, sizeof(named), "/tmp", UNFIT[i]), "an unfit id names no file");
+    }
+    ASSERT_EQ(0, platform_record_path(named, sizeof(named), "/tmp", "Äijät 2-b_c"), "a plain name does");
+    TeamCatalog crafted = {0};
+    ASSERT_EQ(0, fill_player_data(&crafted, "data/teams.xml"), "stock clubs to craft from");
+    free(crafted.teams[0].id);
+    crafted.teams[0].id = strdup("../../escape");
+    const char* crafted_path = "/tmp/pnb_test_crafted_club.xml";
+    ASSERT_EQ(0, club_save_file(&crafted.teams[0], crafted_path), "write the crafted club");
+    ASSERT_EQ(-1, club_load_file(crafted_path, &bad_out), "a club that names a file elsewhere is refused");
+    remove(crafted_path);
+    clean_player_data(&crafted);
+
     clean_player_data(&loaded);
     clean_player_data(&stock);
     remove(p_t1);

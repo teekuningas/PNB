@@ -114,6 +114,52 @@ PointerInputBuffer pointer_buffer_take(PointerInputBuffer* buf)
     return events;
 }
 
+static PointerContact* contact_named(PointerContacts* fingers, int id)
+{
+    for (int i = 0; i < POINTER_CONTACTS_MAX; i++) {
+        if (fingers->contact[i].id == id) return &fingers->contact[i];
+    }
+    return NULL;
+}
+
+void pointer_contact_press(PointerContacts* fingers, int id, float norm_x, float norm_y)
+{
+    if (id == 0 || contact_named(fingers, id) != NULL) return;
+    PointerContact* free_place = contact_named(fingers, 0);
+    if (free_place == NULL) return;
+    *free_place = (PointerContact){.id = id};
+    pointer_buffer_press(&free_place->events, norm_x, norm_y, POINTER_KIND_TOUCH);
+}
+
+void pointer_contact_move(PointerContacts* fingers, int id, float norm_x, float norm_y)
+{
+    PointerContact* finger = id != 0 ? contact_named(fingers, id) : NULL;
+    if (finger != NULL) pointer_buffer_move(&finger->events, norm_x, norm_y, POINTER_KIND_TOUCH);
+}
+
+void pointer_contact_release(PointerContacts* fingers, int id, float norm_x, float norm_y)
+{
+    PointerContact* finger = id != 0 ? contact_named(fingers, id) : NULL;
+    if (finger != NULL) pointer_buffer_release(&finger->events, norm_x, norm_y, POINTER_KIND_TOUCH);
+}
+
+void pointer_contact_cancel(PointerContacts* fingers, int id)
+{
+    PointerContact* finger = id != 0 ? contact_named(fingers, id) : NULL;
+    if (finger != NULL) pointer_buffer_cancel(&finger->events);
+}
+
+PointerContacts pointer_contacts_take(PointerContacts* fingers)
+{
+    PointerContacts taken = *fingers;
+    for (int i = 0; i < POINTER_CONTACTS_MAX; i++) {
+        PointerContact* finger = &fingers->contact[i];
+        taken.contact[i].events = pointer_buffer_take(&finger->events);
+        if (!taken.contact[i].events.is_down) *finger = (PointerContact){0};
+    }
+    return taken;
+}
+
 void pointer_update(PointerState* state, PointerInputBuffer* buf, const ScreenGeometry* screen)
 {
     if (!state || !buf) return;

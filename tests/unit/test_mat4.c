@@ -63,7 +63,7 @@ int test_mat4_projections_and_look_at(void)
     ASSERT_NEAR(-10.0f, origin_v.z, 1e-5f, "look_at origin z");
 
     // Perspective: z = -z_near maps to NDC z = -1, z = -z_far maps to NDC z = +1
-    Mat4 persp = mat4_perspective(45.0f, 16.0f / 9.0f, 0.1f, 250.0f);
+    Mat4 persp = mat4_frustum(tanf(22.5f * 3.14159265358979323846f / 180.0f), 16.0f / 9.0f, 0.0f, 0.0f, 0.1f, 250.0f);
     float z_near = -0.1f;
     float clip_near_z = persp.m[10] * z_near + persp.m[14];
     float clip_near_w = persp.m[11] * z_near;
@@ -99,25 +99,6 @@ int test_mat4_normal_matrix_handles_non_uniform_scale(void)
     ASSERT_NEAR(1.0f, deg.m[0], 1e-5f, "singular fallback m00");
     ASSERT_NEAR(1.0f, deg.m[4], 1e-5f, "singular fallback m11");
     ASSERT_NEAR(1.0f, deg.m[8], 1e-5f, "singular fallback m22");
-
-    return TEST_PASSED;
-}
-
-int test_render_hor_plus_fov(void)
-{
-    const float min_a = 4.0f / 3.0f;
-    const float max_a = 16.0f / 9.0f;
-
-    // Hor+ vertical FOV: exact 45 deg at 16:9, wider vertical FOV at 4:3 with identical horizontal FOV
-    float fovy_wide = render_fovy_for_aspect(45.0f, max_a, max_a);
-    ASSERT_NEAR(45.0f, fovy_wide, 1e-4f, "16:9 keeps exact 45 deg vertical FOV");
-
-    float fovy_43 = render_fovy_for_aspect(45.0f, max_a, min_a);
-    ASSERT(fovy_43 > 55.0f && fovy_43 < 60.0f, "4:3 expands vertical FOV smoothly (~57.8 deg)");
-    float deg_to_rad = 3.14159265358979323846f / 180.0f;
-    float tan_hx_169 = tanf(45.0f * 0.5f * deg_to_rad) * max_a;
-    float tan_hx_43 = tanf(fovy_43 * 0.5f * deg_to_rad) * min_a;
-    ASSERT_NEAR(tan_hx_169, tan_hx_43, 1e-4f, "horizontal FOV stays identical between 16:9 and 4:3");
 
     return TEST_PASSED;
 }

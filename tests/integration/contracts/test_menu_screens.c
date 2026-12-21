@@ -84,8 +84,8 @@ int test_front_menu_lays_out_for_the_screen(void)
         STR_MENU_CONTROLS, STR_MENU_HELP,   STR_MENU_LANGUAGE,        STR_MENU_QUIT,
     };
     const UiFrame phones[] = {
-        test_frame(1633, 919, 2.625f, UI_POINTER_COARSE), // the Pixel 9a's menu picture, sideways
-        test_frame(1079, 809, 2.625f, UI_POINTER_COARSE), // and upright
+        test_frame(2424, 1080, 2.625f, UI_POINTER_COARSE), // a Pixel 9a held sideways
+        test_frame(1080, 2424, 2.625f, UI_POINTER_COARSE), // and upright
     };
     KeyStates ks;
     memset(&ks, 0, sizeof(ks));
@@ -98,7 +98,7 @@ int test_front_menu_lays_out_for_the_screen(void)
                 const float side = r.w < r.h ? r.w : r.h;
                 ASSERT(side >= ui->metrics.target_floor - 1e-3f, "every item is a finger's size");
                 ASSERT(
-                    r.x >= 0.0f && r.x + r.w <= (float)VIRTUAL_WIDTH && r.y >= ui->rect.y &&
+                    r.x >= ui->rect.x && r.x + r.w <= ui->rect.x + ui->rect.w && r.y >= ui->rect.y &&
                         r.y + r.h <= ui->rect.y + ui->rect.h,
                     "every item lies inside the frame"
                 );
@@ -664,24 +664,35 @@ int test_pause_overlay_navigation_and_safe_escape(void)
 {
     int focus = 0;
     KeyStates ks = release_key(0, KEY_DOWN);
-    ASSERT_EQ(PAUSE_ACTION_NONE, (int)update_pause_menu(&focus, &ks, NULL), "DOWN stays on the pause card");
+    ASSERT_EQ(
+        PAUSE_ACTION_NONE, (int)update_pause_menu(&focus, &ks, NULL, test_desktop_frame()),
+        "DOWN stays on the pause card"
+    );
     ASSERT_EQ(1, focus, "DOWN moves from Resume to Main menu");
-    update_pause_menu(&focus, &ks, NULL);
+    update_pause_menu(&focus, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(1, focus, "DOWN again stays: no wrap");
 
     // Esc and Action 2 always resume, even with Main menu focused.
     ks = release_key(0, KEY_HOME);
-    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &ks, NULL), "Esc resumes");
+    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &ks, NULL, test_desktop_frame()), "Esc resumes");
     ks = release_key(1, KEY_1);
-    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &ks, NULL), "pad 2's Action 2 resumes");
+    ASSERT_EQ(
+        PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &ks, NULL, test_desktop_frame()), "pad 2's Action 2 resumes"
+    );
 
     ks = release_key(1, KEY_UP);
-    update_pause_menu(&focus, &ks, NULL);
+    update_pause_menu(&focus, &ks, NULL, test_desktop_frame());
     ASSERT_EQ(0, focus, "UP returns to Resume");
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &ks, NULL), "Action 1 on Resume resumes");
+    ASSERT_EQ(
+        PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &ks, NULL, test_desktop_frame()),
+        "Action 1 on Resume resumes"
+    );
     focus = 1;
-    ASSERT_EQ(PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&focus, &ks, NULL), "Action 1 on Main menu leaves");
+    ASSERT_EQ(
+        PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&focus, &ks, NULL, test_desktop_frame()),
+        "Action 1 on Main menu leaves"
+    );
 
     // The game screen opens the card on Resume, and a second Esc never leaves the match.
     ScenarioContext* ctx = create_scenario();
@@ -704,7 +715,7 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     state_validator_init(sentinel_path);
 
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     ASSERT_EQ(1, ctx->state->paused, "Esc pauses the match");
     ASSERT_EQ(0, hud.pause_focus, "the card opens on Resume");
 
@@ -717,16 +728,16 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     state_validator_init(NULL);
     remove(sentinel_path);
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "a second Esc resumes");
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "and never leaves the match");
 
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     *ctx->state->key_states = release_key(0, KEY_DOWN);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     *ctx->state->key_states = release_key(0, KEY_2);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "leaving clears the pause");
     ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "Main menu leaves the match");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "for the front menu");
@@ -773,11 +784,16 @@ int test_game_over_headline_normal_and_mirror(void)
 
     // Either pad continues; Back has nowhere to go but is reported for the router to decide.
     KeyStates ks = release_key(1, KEY_2);
-    ASSERT_EQ(SCREEN_DONE, (int)update_game_over_menu(&ks, NULL), "pad 2 continues from game over");
+    ASSERT_EQ(
+        SCREEN_DONE, (int)update_game_over_menu(&ks, NULL, test_desktop_frame()), "pad 2 continues from game over"
+    );
     ks = release_key(0, KEY_1);
-    ASSERT_EQ(SCREEN_BACK, (int)update_game_over_menu(&ks, NULL), "Back is reported");
+    ASSERT_EQ(SCREEN_BACK, (int)update_game_over_menu(&ks, NULL, test_desktop_frame()), "Back is reported");
     ks = release_key(0, KEY_2);
-    ASSERT_EQ(SCREEN_DONE, (int)update_period_summary_menu(&ks, NULL), "the period summary continues too");
+    ASSERT_EQ(
+        SCREEN_DONE, (int)update_period_summary_menu(&ks, NULL, test_desktop_frame()),
+        "the period summary continues too"
+    );
     return TEST_PASSED;
 }
 
@@ -1683,9 +1699,15 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
     {
         int focus = 0;
         PointerState click_exit = make_click(960.0f, 444.0f, POINTER_KIND_MOUSE);
-        ASSERT_EQ(PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&focus, &empty, &click_exit), "Main menu leaves");
+        ASSERT_EQ(
+            PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&focus, &empty, &click_exit, test_desktop_frame()),
+            "Main menu leaves"
+        );
         PointerState click_resume = make_click(960.0f, 360.0f, POINTER_KIND_TOUCH);
-        ASSERT_EQ(PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &empty, &click_resume), "Resume resumes");
+        ASSERT_EQ(
+            PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &empty, &click_resume, test_desktop_frame()),
+            "Resume resumes"
+        );
     }
 
     cleanup_scenario(ctx);
@@ -1848,7 +1870,7 @@ static ScreenResult step_period_summary(void* s, ProbeWorld* w, const KeyStates*
 {
     (void)s;
     (void)w;
-    return update_period_summary_menu(k, p);
+    return update_period_summary_menu(k, p, test_desktop_frame());
 }
 static UiRect summary_opening(const void* s)
 {
@@ -2164,7 +2186,7 @@ static int pause_arrow(void* s, void* ctx, int key, int* view)
     *view = 0;
     (void)ctx;
     KeyStates ks = release_key(0, key);
-    update_pause_menu(s, &ks, NULL);
+    update_pause_menu(s, &ks, NULL, test_desktop_frame());
     return *(int*)s;
 }
 

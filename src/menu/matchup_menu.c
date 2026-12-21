@@ -276,7 +276,7 @@ void draw_matchup_menu(
 )
 {
     begin_2d_render(screen);
-    draw_menu_layout_2d(rm);
+    draw_menu_layout_2d(rm, screen);
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;
     StringId title_id = state->contest ? STR_SETUP_CONTEST_TITLE : STR_SETUP_TITLE;

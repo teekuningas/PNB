@@ -297,6 +297,47 @@ FileWriteStatus platform_commit_file(const char* path, const char* source)
 #endif
 }
 
+int platform_record_id_is_valid(const char* id)
+{
+    if (id == NULL || id[0] == '\0' || id[0] == '.' || strlen(id) >= RECORD_ID_MAX) return 0;
+    for (const unsigned char* c = (const unsigned char*)id; *c != '\0'; c++) {
+        // Separators, drives, wildcards and what else Windows forbids in a name; the rule is one on every build, so a
+        // record that loads on one loads on all.
+        if (*c < 0x20 || strchr("/\\:*?\"<>|", *c) != NULL) return 0;
+    }
+    return 1;
+}
+
+int platform_record_path(char* out, size_t max_len, const char* dir, const char* id)
+{
+    if (out == NULL || dir == NULL || dir[0] == '\0' || !platform_record_id_is_valid(id)) return 1;
+    const int n = snprintf(out, max_len, "%s/%s.xml", dir, id);
+    return (n < 0 || (size_t)n >= max_len) ? 1 : 0;
+}
+
+int platform_stage_record(
+    char out_path[PATH_MAX], char out_staged[PATH_MAX], const char* dir, const char* id, RecordWriter write,
+    const void* record
+)
+{
+    if (platform_record_path(out_path, PATH_MAX, dir, id) != 0 || platform_ensure_dir(dir) != 0 ||
+        platform_get_staging_path(out_staged, PATH_MAX, out_path) != 0) {
+        return 1;
+    }
+    if (write(record, out_staged) != 0) {
+        remove(out_staged);
+        return 1;
+    }
+    return 0;
+}
+
+FileWriteStatus platform_write_record(const char* dir, const char* id, RecordWriter write, const void* record)
+{
+    char path[PATH_MAX], staged[PATH_MAX];
+    if (platform_stage_record(path, staged, dir, id, write, record) != 0) return WRITE_FAILED;
+    return platform_commit_file(path, staged);
+}
+
 int platform_export_file(const char* filename, const char* content, size_t len, char* out_path, size_t out_path_size)
 {
     if (filename == NULL || filename[0] == '\0' || content == NULL) return -1;

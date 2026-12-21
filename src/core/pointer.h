@@ -20,6 +20,14 @@ void pointer_buffer_scroll(PointerInputBuffer* buf, float delta_y_virtual_px);
 // The events since the last tick, as a value; the host's accumulator keeps its position and hold and drops its latches.
 PointerInputBuffer pointer_buffer_take(PointerInputBuffer* buf);
 
+// The same events for fingers, by name. A finger past the last free place is not heard.
+void pointer_contact_press(PointerContacts* fingers, int id, float norm_x, float norm_y);
+void pointer_contact_move(PointerContacts* fingers, int id, float norm_x, float norm_y);
+void pointer_contact_release(PointerContacts* fingers, int id, float norm_x, float norm_y);
+void pointer_contact_cancel(PointerContacts* fingers, int id);
+// The fingers since the last tick, as a value; those that lifted or were cancelled then free their places.
+PointerContacts pointer_contacts_take(PointerContacts* fingers);
+
 // Advance `state` for one 50 Hz tick from host-accumulated `buf`, mapping normalized [0..1]
 // surface coordinates into the screen's 2D frame and draining one-tick latches in `buf`.
 void pointer_update(PointerState* state, PointerInputBuffer* buf, const ScreenGeometry* screen);

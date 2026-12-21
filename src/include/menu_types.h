@@ -193,7 +193,7 @@ typedef struct {
     FileWriteStatus write_status;
     char last_saved_path[PATH_MAX];
     int pending_club_index;
-    char deleted_club_id[40];
+    char deleted_club_id[RECORD_ID_MAX];
     int resetting;
     int saved_flash;
     StringId status_id;

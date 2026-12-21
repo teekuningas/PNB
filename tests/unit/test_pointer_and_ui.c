@@ -20,55 +20,114 @@
         }                                                                                                              \
     } while (0)
 
-int test_screen_geometry_viewport_frame_and_scale(void)
+int test_screen_design_frame_fills_every_surface(void)
 {
-    // 16:9 fills the framebuffer; a 1080p desktop at scale 1 is the reference: one unit, one reference pixel.
-    const ScreenGeometry exact = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
-    ASSERT_NEAR(PERSPECTIVE_ASPECT_RATIO, exact.aspect, 1e-5f, "16:9 stays 16:9");
-    ASSERT_EQ(0, exact.viewport.x, "16:9 x");
-    ASSERT_EQ(0, exact.viewport.y, "16:9 y");
-    ASSERT_EQ(1920, exact.viewport.width, "16:9 width");
-    ASSERT_EQ(1080, exact.viewport.height, "16:9 height");
-    ASSERT_NEAR(0.0f, exact.frame_top, 1e-3f, "16:9 frame top is 0");
-    ASSERT_NEAR(1080.0f, exact.frame_bottom, 1e-3f, "16:9 frame bottom is 1080");
-    ASSERT_NEAR(1.0f, exact.reference_per_unit, 1e-5f, "a 1080p desktop draws a unit as one reference pixel");
+    // 16:9 is the design itself, whatever its size or pixel ratio; at 1080p a unit is a reference pixel.
+    const ScreenSurface wide_screens[] = {
+        {1920, 1080, 1.0f, {0}}, {1280, 720, 1.0f, {0}}, {2560, 1440, 2.0f, {0}}, {3840, 2160, 2.0f, {0}}
+    };
+    for (int i = 0; i < 4; i++) {
+        const ScreenGeometry s = screen_geometry(wide_screens[i]);
+        ASSERT(s.frame.x == 0.0f && s.frame.y == 0.0f, "16:9 starts at the design's corner, exactly");
+        ASSERT(s.frame.w == 1920.0f && s.frame.h == 1080.0f, "and is the design's size, exactly");
+    }
+    ASSERT_NEAR(1.0f, screen_geometry(wide_screens[0]).reference_per_unit, 1e-6f, "1080p: one unit, one reference px");
+    ASSERT_NEAR(1.0f, screen_geometry(wide_screens[3]).reference_per_unit, 1e-6f, "4K at 200% looks like 1080p");
 
-    // Ultrawide pillarboxes to 16:9, centred.
-    const ScreenGeometry wide = screen_geometry((ScreenSurface){2560, 1080, 1.0f});
-    ASSERT_NEAR(PERSPECTIVE_ASPECT_RATIO, wide.aspect, 1e-5f, "ultrawide clamps to 16:9");
-    ASSERT_EQ(320, wide.viewport.x, "ultrawide pillarbox x");
-    ASSERT_EQ(1920, wide.viewport.width, "ultrawide width");
+    // A wider or a taller picture shows more round the design, which stays whole and centred.
+    const ScreenGeometry ultrawide = screen_geometry((ScreenSurface){2560, 1080, 1.0f, {0}});
+    ASSERT_NEAR(-320.0f, ultrawide.frame.x, 1e-3f, "ultrawide: 320 units before the design");
+    ASSERT_NEAR(2560.0f, ultrawide.frame.w, 1e-3f, "and as many after it");
+    ASSERT_NEAR(1080.0f, ultrawide.frame.h, 1e-3f, "at the design's height");
+    const ScreenGeometry four_three = screen_geometry((ScreenSurface){1600, 1200, 1.0f, {0}});
+    ASSERT_NEAR(-180.0f, four_three.frame.y, 1e-3f, "4:3: 180 units above the design");
+    ASSERT_NEAR(1440.0f, four_three.frame.h, 1e-3f, "1440 tall at 1920 wide");
 
-    // Between the limits the picture keeps its own aspect; the 2D frame grows in height, never stretches.
-    const ScreenGeometry native = screen_geometry((ScreenSurface){1500, 1000, 1.0f});
-    ASSERT_NEAR(1.5f, native.aspect, 1e-5f, "3:2 fills natively");
-    const ScreenGeometry four_three = screen_geometry((ScreenSurface){1600, 1200, 1.0f});
-    ASSERT_NEAR(MIN_ASPECT_RATIO, four_three.aspect, 1e-5f, "4:3 stays 4:3");
-    ASSERT_NEAR(-180.0f, four_three.frame_top, 1e-2f, "4:3 frame top is -180");
-    ASSERT_NEAR(1260.0f, four_three.frame_bottom, 1e-2f, "4:3 frame bottom is 1260: 1440 tall at 1920 wide");
+    // What the device covers is outside the design, never outside the picture.
+    const ScreenGeometry notched = screen_geometry((ScreenSurface){2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}});
+    ASSERT_NEAR(2424.0f / 1080.0f, notched.frame.w / notched.frame.h, 1e-4f, "the picture is the whole surface");
+    ASSERT(notched.safe.x <= 0.0f, "the design starts inside the safe area");
+    ASSERT_NEAR(
+        40.0f, (notched.safe.x - notched.frame.x) * notched.reference_per_unit, 1e-2f, "40 reference px are covered"
+    );
+    ASSERT_NEAR(
+        960.0f, notched.safe.x + 0.5f * notched.safe.w, 1e-2f,
+        "the design is centred in what is left, not in the picture"
+    );
 
-    // Narrower than 4:3 letterboxes, centred.
-    const ScreenGeometry tall = screen_geometry((ScreenSurface){800, 1200, 1.0f});
-    ASSERT_NEAR(MIN_ASPECT_RATIO, tall.aspect, 1e-5f, "tall portrait clamps to 4:3");
-    ASSERT_EQ(0, tall.viewport.x, "portrait letterbox x");
-    ASSERT_EQ(300, tall.viewport.y, "portrait letterbox y");
-    ASSERT_EQ(800, tall.viewport.width, "portrait width");
-    ASSERT_EQ(600, tall.viewport.height, "portrait height");
-
-    // A minimised window is an empty 16:9 picture; a missing pixel ratio counts as one.
-    const ScreenGeometry zero = screen_geometry((ScreenSurface){0, 0, 0.0f});
-    ASSERT_NEAR(PERSPECTIVE_ASPECT_RATIO, zero.aspect, 1e-5f, "zero dims fall back to 16:9");
-    ASSERT_EQ(0, zero.viewport.width, "zero fb width");
-    ASSERT_EQ(0, zero.viewport.height, "zero fb height");
+    // Facts a host cannot mean: no size, no ratio, insets that leave nothing.
+    const ScreenGeometry zero = screen_geometry((ScreenSurface){0, 0, 0.0f, {0}});
+    ASSERT_NEAR(PERSPECTIVE_ASPECT_RATIO, zero.aspect, 1e-5f, "a minimised window is a 16:9 picture");
     ASSERT_NEAR(1.0f, zero.surface.px_per_reference, 1e-5f, "a missing pixel ratio counts as 1");
+    const ScreenGeometry absurd = screen_geometry((ScreenSurface){800, 600, 1.0f, {900.0f, 0.0f, 0.0f, 0.0f}});
+    ASSERT_NEAR(absurd.frame.w, absurd.safe.w, 1e-3f, "insets that leave nothing are not believed");
+    return TEST_PASSED;
+}
 
-    // How big a unit looks follows the picture in reference pixels, not in framebuffer pixels: a 4K monitor at 200%
-    // looks like 1080p; the Pixel 9a held sideways, its 548 CSS px picture at 2.625, about 0.29.
-    const ScreenGeometry hidpi = screen_geometry((ScreenSurface){3840, 2160, 2.0f});
-    ASSERT_NEAR(1.0f, hidpi.reference_per_unit, 1e-5f, "4K at 200% looks like 1080p");
-    const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f});
-    ASSERT_NEAR(1439.0f / 2.625f / 1920.0f, phone.reference_per_unit, 1e-4f, "the phone's unit is ~0.29 reference px");
-    ASSERT(phone.reference_per_unit > 0.28f && phone.reference_per_unit < 0.29f, "the phone's unit is ~0.285");
+int test_screen_readable_frame_keeps_a_unit_from_looking_small(void)
+{
+    // Where the design is readable already, the readable frame is the design frame.
+    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
+    const ScreenGeometry same = screen_readable(&desktop, 0.6875f);
+    ASSERT_NEAR(1920.0f, same.frame.w, 1e-3f, "a desktop keeps its 1920 units");
+    ASSERT_NEAR(1.0f, same.reference_per_unit, 1e-6f, "at their size");
+
+    // A phone: the unit keeps the least size and there are fewer of them, counted from the picture's corner.
+    const ScreenGeometry phone = screen_geometry((ScreenSurface){2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}});
+    ASSERT(phone.reference_per_unit < 0.4f, "the design fitted to a phone is unreadable");
+    const ScreenGeometry in_hand = screen_readable(&phone, 0.6875f);
+    ASSERT_NEAR(0.6875f, in_hand.reference_per_unit, 1e-6f, "a unit holds the least size");
+    ASSERT_NEAR(2424.0f / 2.625f / 0.6875f, in_hand.frame.w, 0.01f, "so the picture is about 1343 units wide");
+    ASSERT_NEAR(1080.0f / 2.625f / 0.6875f, in_hand.frame.h, 0.01f, "and 598 tall");
+    ASSERT(in_hand.frame.x == 0.0f && in_hand.frame.y == 0.0f, "from its corner");
+    ASSERT_NEAR(40.0f / 0.6875f, in_hand.safe.x, 1e-3f, "clear of the camera hole");
+    ASSERT_NEAR(in_hand.frame.w, in_hand.safe.x + in_hand.safe.w, 1e-3f, "to the far edge");
+    return TEST_PASSED;
+}
+
+// Where a point of the 3D view (x right, y up, at depth 1 ahead) lands in the picture, from -1 to 1.
+static void project(const ScreenGeometry* screen, float x, float y, float* out_x, float* out_y)
+{
+    const Vector3D p = mat4_transform_point(screen_projection(screen, 0.2f, 500.0f), (Vector3D){x, y, -1.0f});
+    *out_x = p.x;
+    *out_y = p.y;
+}
+
+int test_screen_projection_is_composed_for_the_view(void)
+{
+    float x = 0.0f;
+    float y = 0.0f;
+    const float tall = tanf(0.5f * PERSPECTIVE_FOV_Y_DEGREES * 3.14159265358979323846f / 180.0f);
+    const float broad = tall * PERSPECTIVE_ASPECT_RATIO;
+
+    // 16:9 and wider keep the height; a narrower picture keeps the breadth.
+    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
+    project(&desktop, broad, tall, &x, &y);
+    ASSERT_NEAR(1.0f, x, 1e-4f, "16:9: the breadth reaches the edge");
+    ASSERT_NEAR(1.0f, y, 1e-4f, "and the height the top");
+    const ScreenGeometry ultrawide = screen_geometry((ScreenSurface){2560, 1080, 1.0f, {0}});
+    project(&ultrawide, broad, tall, &x, &y);
+    ASSERT(x < 0.8f, "ultrawide shows more at the sides");
+    ASSERT_NEAR(1.0f, y, 1e-4f, "at the same height");
+    const ScreenGeometry four_three = screen_geometry((ScreenSurface){1600, 1200, 1.0f, {0}});
+    project(&four_three, broad, tall, &x, &y);
+    ASSERT_NEAR(1.0f, x, 1e-4f, "4:3 keeps the breadth");
+    ASSERT_NEAR(0.75f, y, 1e-4f, "and shows more above and below");
+
+    // Upright, the angle stops opening before the field bends: the breadth gives way instead.
+    const ScreenGeometry upright = screen_geometry((ScreenSurface){1080, 2424, 2.625f, {0}});
+    project(&upright, 0.0f, tanf(0.5f * PERSPECTIVE_WIDEST_FOV_Y_DEGREES * 3.14159265f / 180.0f), &x, &y);
+    ASSERT_NEAR(1.0f, y, 1e-4f, "the widest angle fills an upright phone");
+
+    // A view that leaves the picture's lower third to something else: the camera looks at the view's middle, the view
+    // keeps its own angles, and what lies below continues the same plane.
+    ScreenGeometry covered = desktop;
+    covered.view.h = 720.0f;
+    project(&covered, 0.0f, 0.0f, &x, &y);
+    ASSERT_NEAR(0.0f, x, 1e-5f, "the axis stays in the middle across");
+    ASSERT_NEAR(1.0f - 720.0f / 1080.0f, y, 1e-5f, "and rises to the view's middle");
+    project(&covered, 0.0f, tall, &x, &y);
+    ASSERT_NEAR(1.0f, y, 1e-4f, "the view's top is the picture's top");
     return TEST_PASSED;
 }
 
@@ -77,10 +136,11 @@ int test_screen_point_and_scissor_roundtrip(void)
     float vx = 0.0f;
     float vy = 0.0f;
 
-    const ScreenGeometry exact = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
-    ASSERT_EQ(1, screen_point_to_frame(&exact, 0.5f, 0.5f, &vx, &vy), "16:9 center is inside active viewport");
+    const ScreenGeometry exact = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
+    ASSERT_EQ(1, screen_point_to_frame(&exact, 0.5f, 0.5f, &vx, &vy), "the middle is inside the picture");
     ASSERT_NEAR(960.0f, vx, 0.5f, "16:9 center x");
     ASSERT_NEAR(540.0f, vy, 0.5f, "16:9 center y");
+    ASSERT_EQ(0, screen_point_to_frame(&exact, 1.1f, 0.5f, &vx, &vy), "past the edge is outside it");
 
     ViewportRect sc = screen_frame_to_scissor(&exact, 100.0f, 200.0f, 500.0f, 300.0f);
     ASSERT_EQ(100, sc.x, "16:9 scissor x");
@@ -88,43 +148,31 @@ int test_screen_point_and_scissor_roundtrip(void)
     ASSERT_EQ(500, sc.width, "16:9 scissor width");
     ASSERT_EQ(300, sc.height, "16:9 scissor height");
 
-    // Ultrawide 2560x1080 (pillarboxed: viewport x in [320, 2240])
-    const ScreenGeometry wide = screen_geometry((ScreenSurface){2560, 1080, 1.0f});
-    ASSERT_EQ(0, screen_point_to_frame(&wide, 0.05f, 0.5f, &vx, &vy), "ultrawide left pillarbox bar reports outside");
-    ASSERT_EQ(1, screen_point_to_frame(&wide, 0.5f, 0.25f, &vx, &vy), "ultrawide active viewport reports inside");
-    ASSERT_NEAR(960.0f, vx, 0.5f, "ultrawide center x maps to 960");
-    ASSERT_NEAR(270.0f, vy, 0.5f, "ultrawide 0.25 y maps to 270");
+    // The design on an ultrawide starts 320 pixels in; its scissor is that part of the picture.
+    const ScreenGeometry wide = screen_geometry((ScreenSurface){2560, 1080, 1.0f, {0}});
+    ASSERT_EQ(1, screen_point_to_frame(&wide, 0.05f, 0.5f, &vx, &vy), "the room beside the design is picture too");
+    ASSERT(vx < 0.0f, "before the design's corner");
+    sc = screen_frame_to_scissor(&wide, 0.0f, 0.0f, 1920.0f, 1080.0f);
+    ASSERT_EQ(320, sc.x, "the design starts at 320");
+    ASSERT_EQ(1920, sc.width, "and is 1920 wide");
+    sc = screen_frame_to_scissor(&exact, -50.0f, -50.0f, 100.0f, 100.0f);
+    ASSERT_EQ(50, sc.width, "a scissor is clipped to the picture");
 
-    ViewportRect sc_wide = screen_frame_to_scissor(&wide, 0.0f, 0.0f, 1920.0f, 1080.0f);
-    ASSERT_EQ(320, sc_wide.x, "ultrawide full virtual rect starts at pillarbox x=320");
-    ASSERT_EQ(0, sc_wide.y, "ultrawide scissor y=0");
-    ASSERT_EQ(1920, sc_wide.width, "ultrawide scissor width=1920");
-    ASSERT_EQ(1080, sc_wide.height, "ultrawide scissor height=1080");
-
-    // 4:3 (1200x900) -> 2D vertical bounds are [-180, 1260] (height 1440)
-    const ScreenGeometry four_three = screen_geometry((ScreenSurface){1200, 900, 1.0f});
-    ASSERT_EQ(1, screen_point_to_frame(&four_three, 0.5f, 0.0f, &vx, &vy), "4:3 top edge is inside viewport");
-    ASSERT_NEAR(960.0f, vx, 0.5f, "4:3 center x");
-    ASSERT_NEAR(-180.0f, vy, 0.5f, "4:3 top edge maps to -180");
-
-    ViewportRect sc_43 = screen_frame_to_scissor(&four_three, 0.0f, 0.0f, 1920.0f, 1080.0f);
-    ASSERT_EQ(0, sc_43.x, "4:3 virtual 16:9 band x=0");
-    ASSERT_EQ(1200, sc_43.width, "4:3 virtual 16:9 band full width");
-    ASSERT(sc_43.height >= 674 && sc_43.height <= 676, "4:3 virtual 16:9 band height ~675px");
-
-    // A point of the frame and back: where a tool presses to touch it lands on it, bars or not.
-    const ScreenGeometry* screens[] = {&exact, &wide, &four_three};
-    for (int i = 0; i < 3; i++) {
+    // A point of the frame and back: where a tool presses to touch it lands on it, in either frame.
+    const ScreenGeometry upright = screen_geometry((ScreenSurface){1080, 2424, 2.625f, {0.0f, 40.0f, 0.0f, 0.0f}});
+    const ScreenGeometry readable = screen_readable(&upright, 0.6875f);
+    const ScreenGeometry* screens[] = {&exact, &wide, &upright, &readable};
+    for (int i = 0; i < 4; i++) {
         float nx = 0.0f;
         float ny = 0.0f;
-        screen_frame_to_point(screens[i], 700.5f, 1000.25f, &nx, &ny);
+        screen_frame_to_point(screens[i], 500.5f, 1000.25f, &nx, &ny);
         ASSERT_EQ(1, screen_point_to_frame(screens[i], nx, ny, &vx, &vy), "a frame point maps inside the picture");
-        ASSERT_NEAR(700.5f, vx, 0.01f, "frame x survives the round trip");
+        ASSERT_NEAR(500.5f, vx, 0.01f, "frame x survives the round trip");
         ASSERT_NEAR(1000.25f, vy, 0.01f, "frame y survives the round trip");
     }
 
     // Degenerate zero dimensions fail safely
-    const ScreenGeometry zero = screen_geometry((ScreenSurface){0, 0, 1.0f});
+    const ScreenGeometry zero = screen_geometry((ScreenSurface){0, 0, 1.0f, {0}});
     ASSERT_EQ(0, screen_point_to_frame(&zero, 0.5f, 0.5f, &vx, &vy), "zero framebuffer returns 0");
     ViewportRect sc_zero = screen_frame_to_scissor(&exact, 10.0f, 10.0f, 0.0f, 50.0f);
     ASSERT_EQ(0, sc_zero.width, "degenerate scissor width is 0");
@@ -136,9 +184,9 @@ int test_screen_point_and_scissor_roundtrip(void)
 int test_pointer_tap_slop_never_under_a_finger(void)
 {
     // The desktop keeps its slop in units; a phone, where 18 units are 5 CSS px, gets Android's 8 dp.
-    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
+    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
     ASSERT_NEAR(POINTER_TAP_SLOP_PX, pointer_tap_slop(&desktop), 1e-4f, "a 1080p desktop keeps its slop");
-    const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f});
+    const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f, {0}});
     ASSERT_NEAR(
         POINTER_TAP_SLOP_REFERENCE_PX, pointer_tap_slop(&phone) * phone.reference_per_unit, 1e-3f,
         "a phone's slop is 8 reference px"
@@ -162,7 +210,7 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
 {
     // A 1080p desktop: its floors (caption 12.2 to title 26.6 units) sit under the sizes each role is drawn at today,
     // so floors change nothing there. A 14 sp body is 15.5 units of full height.
-    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
+    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
     const UiMetrics at_desk = ui_metrics(&desktop, UI_POINTER_FINE);
     ASSERT_NEAR(14.0f * UI_FONT_HEIGHT_PER_EM, at_desk.text_floor[UI_TEXT_BODY], 1e-3f, "desktop body floor is 15.5");
     ASSERT_NEAR(
@@ -174,7 +222,7 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
 
     // The Pixel 9a held sideways (548 CSS px of picture): a 19-unit caption would be 5.4 reference px; it rises to
     // 11 sp, and body text to 14 sp, while a title already larger than its floor keeps its design.
-    const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f});
+    const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f, {0}});
     const UiMetrics in_hand = ui_metrics(&phone, UI_POINTER_COARSE);
     ASSERT_NEAR(
         11.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_CAPTION, 19.0f).units * phone.reference_per_unit,
@@ -197,7 +245,7 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
     );
 
     // An empty screen has no size for the eye: designs pass unchanged.
-    const ScreenGeometry none = screen_geometry((ScreenSurface){0, 0, 1.0f});
+    const ScreenGeometry none = screen_geometry((ScreenSurface){0, 0, 1.0f, {0}});
     const UiMetrics nothing = ui_metrics(&none, UI_POINTER_COARSE);
     ASSERT_NEAR(19.0f, ui_text_size(&nothing, UI_TEXT_CAPTION, 19.0f).units, 1e-4f, "an empty screen keeps the design");
     return TEST_PASSED;
@@ -205,7 +253,7 @@ int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
 
 int test_pointer_latching_drag_slop_and_focus_reset(void)
 {
-    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
+    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
     PointerState st;
     PointerInputBuffer buf;
     pointer_reset(&st);
@@ -615,18 +663,23 @@ int test_ui_screen_verbs_choose_step_lists_and_name_the_typist(void)
     gap.y = gap.start_y = 230.0f;
     ASSERT_EQ(0, ui_scroll_list_update(&list_scroll, &spec, &gap).took_click, "a click below the list is not its");
 
-    // 6. The back button, at its one place.
+    // 6. The back button, at its one place: the corner of where the screen lays out.
+    const ScreenGeometry back_screen = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
+    const UiFrame back_ui = ui_design_frame(&back_screen, UI_POINTER_FINE);
     ASSERT_EQ(
         1,
-        ui_back_clicked(&(PointerState){.active = 1,
-                                        .kind = POINTER_KIND_TOUCH,
-                                        .x = 100.0f,
-                                        .y = 60.0f,
-                                        .start_x = 100.0f,
-                                        .start_y = 60.0f,
-                                        .clicked = 1}),
+        ui_back_clicked(
+            &(PointerState){.active = 1,
+                            .kind = POINTER_KIND_TOUCH,
+                            .x = 100.0f,
+                            .y = 60.0f,
+                            .start_x = 100.0f,
+                            .start_y = 60.0f,
+                            .clicked = 1},
+            &back_ui
+        ),
         "a click on the back button"
     );
-    ASSERT_EQ(0, ui_back_clicked(&click), "a click elsewhere");
+    ASSERT_EQ(0, ui_back_clicked(&click, &back_ui), "a click elsewhere");
     return TEST_PASSED;
 }

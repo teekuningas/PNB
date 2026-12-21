@@ -204,7 +204,7 @@ void draw_season_menu(
     }
 
     begin_2d_render(screen);
-    draw_menu_layout_2d(rm);
+    draw_menu_layout_2d(rm, screen);
 
     switch (state->screen) {
     case SEASON_SCREEN_ENTRY:

@@ -213,7 +213,7 @@ void draw_help_menu(
 )
 {
     begin_2d_render(screen);
-    draw_menu_layout_2d(rm);
+    draw_menu_layout_2d(rm, screen);
 
     const char* tab_labels[HELP_PAGE_COUNT] = {
         i18n_get(lang, STR_HELP_CONTROLS_TITLE), i18n_get(lang, STR_HELP_BATTING_TITLE),

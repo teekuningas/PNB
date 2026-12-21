@@ -4,7 +4,6 @@
 #include <stdio.h>
 #include <string.h>
 #include "season.h"
-#include "display.h"
 #include "foundation.h"
 #include "font.h"
 #include "i18n.h"
@@ -44,7 +43,7 @@ int ui_target_find(const char* label, UiRect* out)
     return 0;
 }
 
-static void audit_target(UiRect r, const char* label)
+void ui_audit_control(UiRect r, const char* label)
 {
     const float side = r.w < r.h ? r.w : r.h;
     if (target_audit.drawn == 0 || side < target_audit.smallest) target_audit.smallest = side;
@@ -57,7 +56,7 @@ static void audit_target(UiRect r, const char* label)
 }
 
 // Text too wide for `max_w` shrinks to fit, down to its floor, or 16 units for text with no role yet.
-static void draw_centered_fit_rgba(
+void ui_draw_words_fitted(
     const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
 )
 {
@@ -96,6 +95,12 @@ void ui_draw_translucent_panel(UiRect r)
     draw_rect_border(r, 2.5f, 0.08f, 0.12f, 0.05f, 0.78f);
 }
 
+void ui_draw_veil(const ScreenGeometry* screen, float alpha)
+{
+    const UiRect all = screen->frame;
+    render_draw_rect_2d(all.x, all.y, all.w, all.h, 0.0f, 0.0f, 0.0f, alpha);
+}
+
 void ui_draw_focus_ring(UiRect r)
 {
     // Deep forest ink outside, a sunlit line inside: legible on cream panels and on any kit colour.
@@ -107,7 +112,7 @@ void ui_draw_focus_ring(UiRect r)
 
 int ui_draw_row_bg(UiRect r, int focused, int marked, int hovered, int pressed, int disabled)
 {
-    if (!disabled) audit_target(r, NULL);
+    if (!disabled) ui_audit_control(r, NULL);
     if (disabled) {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.08f, 0.12f, 0.05f, 0.05f);
         draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.14f);
@@ -150,7 +155,7 @@ void ui_draw_button(
     const PointerState* ptr
 )
 {
-    if (enabled) audit_target(r, label);
+    if (enabled) ui_audit_control(r, label);
     UiButtonResult st = ui_button_interact(r, ptr, enabled);
     float tr = 0.0f;
     float tg = 0.0f;
@@ -209,17 +214,17 @@ void ui_draw_button(
         }
     }
 
-    draw_centered_fit_rgba(
+    ui_draw_words_fitted(
         label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - UI_BUTTON_TEXT_INSET, font_size, tr, tg, tb, ta
     );
     // Focus wears one mark on every control, whatever its style, so the arrows' position is never a guess.
     if (focused && enabled) ui_draw_focus_ring(r);
 }
 
-void ui_draw_back_button(const PointerState* ptr, Language lang)
+void ui_draw_back_button(const PointerState* ptr, const UiFrame* ui, Language lang)
 {
     ui_draw_button(
-        ui_back_button_rect(), i18n_get(lang, STR_UI_BACK), ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, 1, ptr
+        ui_back_button_rect(ui), i18n_get(lang, STR_UI_BACK), ui_text_unchecked(30.0f), UI_BTN_SUBTLE, 0, 1, ptr
     );
 }
 
@@ -349,10 +354,12 @@ void ui_draw_scrollbar(
     render_draw_rect_2d(thumb.x + 2.0f, thumb.y + 2.0f, thumb.w - 4.0f, thumb.h - 4.0f, 0.10f, 0.15f, 0.07f, alpha);
 }
 
-void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr, Language lang)
+void ui_draw_keyboard(
+    const UiKeyboard* kb, const char* text, const PointerState* ptr, const ScreenGeometry* screen, Language lang
+)
 {
     if (kb == NULL) return;
-    render_draw_rect_2d(0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, 0.0f, 0.0f, 0.0f, 0.35f);
+    ui_draw_veil(screen, 0.35f);
     // Opaque meadow under the card: the keys must read cleanly over whatever screen they cover.
     const UiRect panel = ui_keyboard_rect();
     render_draw_rect_2d(panel.x, panel.y, panel.w, panel.h, 0.72f, 0.93f, 0.32f, 1.0f);
@@ -384,7 +391,7 @@ void ui_draw_tab_strip(
 
     for (int i = 0; i < spec->count; i++) {
         UiRect r = ui_tab_strip_item_rect(spec, i);
-        audit_target(r, labels[i]);
+        ui_audit_control(r, labels[i]);
         int is_active = (i == active_index);
         UiButtonResult st = ui_button_interact(r, ptr, 1);
 
@@ -392,26 +399,26 @@ void ui_draw_tab_strip(
             render_draw_rect_2d(r.x + 3.0f, r.y + 3.0f, r.w, r.h, 0.04f, 0.07f, 0.02f, 0.22f);
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.17f, 0.08f, 0.95f);
             draw_rect_border(r, 2.5f, 0.05f, 0.08f, 0.03f, 0.98f);
-            draw_centered_fit_rgba(
+            ui_draw_words_fitted(
                 labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.80f, 1.0f
             );
             if (focused) ui_draw_focus_ring(r);
         } else if (st.pressed) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.16f, 0.24f, 0.12f, 0.88f);
             draw_rect_border(r, 2.0f, 0.06f, 0.09f, 0.04f, 0.92f);
-            draw_centered_fit_rgba(
+            ui_draw_words_fitted(
                 labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.94f, 0.99f, 0.84f, 1.0f
             );
         } else if (st.hovered) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 1.0f, 0.98f, 0.78f, 0.88f);
             draw_rect_border(r, 2.0f, 0.08f, 0.12f, 0.05f, 0.75f);
-            draw_centered_fit_rgba(
+            ui_draw_words_fitted(
                 labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.0f, 0.0f, 0.0f, 1.0f
             );
         } else {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.95f, 0.99f, 0.86f, 0.52f);
             draw_rect_border(r, 1.5f, 0.08f, 0.12f, 0.05f, 0.42f);
-            draw_centered_fit_rgba(
+            ui_draw_words_fitted(
                 labels[i], r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 18.0f, font_size, 0.0f, 0.0f, 0.0f, 0.90f
             );
         }
@@ -451,11 +458,9 @@ void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_siz
 
     const char* label = i18n_get(lang, (control == CONTROL_PLAYER_1) ? STR_HUD_P1_SHORT : STR_HUD_P2_SHORT);
     if (control == CONTROL_PLAYER_1) {
-        draw_centered_fit_rgba(
-            label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 1.0f, 1.0f, 1.0f, 1.0f
-        );
+        ui_draw_words_fitted(label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 1.0f, 1.0f, 1.0f, 1.0f);
     } else {
-        draw_centered_fit_rgba(
+        ui_draw_words_fitted(
             label, r.x + r.w * 0.5f, r.y + r.h * 0.5f, r.w - 6.0f, font_size, 0.07f, 0.10f, 0.04f, 1.0f
         );
     }
@@ -475,6 +480,24 @@ void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, fl
     float nx = (-dy / len) * (thickness * 0.5f);
     float ny = (dx / len) * (thickness * 0.5f);
     render_draw_quad_2d(x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, r, g, b, a);
+}
+
+void ui_draw_ring_2d(float cx, float cy, float inner, float outer, float r, float g, float b, float a)
+{
+    enum { STEPS = 36 };
+    float c0 = 1.0f;
+    float s0 = 0.0f;
+    for (int i = 1; i <= STEPS; i++) {
+        const float angle = 2.0f * (float)PI * (float)i / (float)STEPS;
+        const float c1 = cosf(angle);
+        const float s1 = sinf(angle);
+        render_draw_quad_2d(
+            cx + inner * c0, cy + inner * s0, cx + inner * c1, cy + inner * s1, cx + outer * c1, cy + outer * s1,
+            cx + outer * c0, cy + outer * s0, r, g, b, a
+        );
+        c0 = c1;
+        s0 = s1;
+    }
 }
 
 void ui_draw_diamond_2d(float cx, float cy, float radius, float r, float g, float b, float a)

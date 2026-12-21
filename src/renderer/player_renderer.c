@@ -433,7 +433,7 @@ static void draw_referee(const ReturnPlayState* rp, Vector3D watches, double alp
 
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts
+    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts, float halo_size
 )
 {
     if (player_assets.bodies == NULL) return;
@@ -504,7 +504,8 @@ void draw_player_renderer(
         float depth_t = (-z - 15.0f) / 65.0f;
         if (depth_t < 0.0f) depth_t = 0.0f;
         if (depth_t > 1.0f) depth_t = 1.0f;
-        float s = 1.0f + depth_t * 0.65f;
+        const float off_plate = z < 0.0f ? (z > -20.0f ? z / -20.0f : 1.0f) : 0.0f; // it grows only as he leaves home
+        float s = (1.0f + depth_t * 0.65f) * (1.0f + (halo_size - 1.0f) * off_plate);
         float ring_alpha = 0.80f + depth_t * 0.14f;
         Mat4 scale_m = mat4_scale(s, 1.0f, s);
         Mat4 wash_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.026f, z), scale_m);

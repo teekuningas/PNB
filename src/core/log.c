@@ -36,12 +36,8 @@ static const char* level_tag(LogLevel level)
     }
 }
 
-void pnb_log_init(const char* log_file_path)
+void pnb_log_open(const char* log_file_path)
 {
-    memset(g_ring, 0, sizeof(g_ring));
-    g_head = 0;
-    g_count = 0;
-    g_seq = 0;
     if (log_file_path && log_file_path[0] != '\0') {
         snprintf(g_log_path, sizeof(g_log_path), "%s", log_file_path);
     } else {

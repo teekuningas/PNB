@@ -9,10 +9,15 @@
 
 UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
 {
-    return (UiFrame){
-        {0.0f, screen->frame_top, (float)VIRTUAL_WIDTH, screen->frame_bottom - screen->frame_top},
-        ui_metrics(screen, pointer),
-    };
+    return (UiFrame){screen->frame, screen->safe, ui_metrics(screen, pointer)};
+}
+
+UiFrame ui_design_frame(const ScreenGeometry* screen, UiPointerPrecision pointer)
+{
+    UiFrame ui = ui_frame(screen, pointer);
+    ui.safe = (UiRect){0.0f, 0.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT};
+    ui.metrics = (UiMetrics){{0}, 0.0f}; // every size is the design's own
+    return ui;
 }
 
 UiRect ui_grid_cell(UiRect area, int columns, float row_h, float gap_x, float gap_y, int index)
@@ -38,14 +43,26 @@ int ui_rect_contains(UiRect r, float x, float y)
     return (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) ? 1 : 0;
 }
 
-UiRect ui_back_button_rect(void)
+UiRect ui_back_button_rect(const UiFrame* ui)
 {
-    return (UiRect){48.0f, 36.0f, 240.0f, 62.0f};
+    return (UiRect){ui->safe.x + 48.0f, ui->safe.y + 36.0f, 240.0f, ui_target_size(&ui->metrics, 62.0f)};
 }
 
-int ui_back_clicked(const PointerState* ptr)
+UiRect ui_result_card_rect(const UiFrame* ui, float top, float h)
 {
-    return ui_button_interact(ui_back_button_rect(), ptr, 1).clicked;
+    const float room = ui->safe.w - 48.0f;
+    const float w = room < 1400.0f ? room : 1400.0f;
+    return (UiRect){ui->safe.x + 0.5f * (ui->safe.w - w), ui->safe.y + top, w, h};
+}
+
+UiRect ui_result_action_rect(const UiFrame* ui, float down)
+{
+    return (UiRect){ui->safe.x + 0.5f * (ui->safe.w - 440.0f), ui->safe.y + down * ui->safe.h, 440.0f, 72.0f};
+}
+
+int ui_back_clicked(const PointerState* ptr, const UiFrame* ui)
+{
+    return ui_button_interact(ui_back_button_rect(ui), ptr, 1).clicked;
 }
 
 UiButtonResult ui_button_interact(UiRect rect, const PointerState* ptr, int enabled)

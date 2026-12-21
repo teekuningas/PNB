@@ -115,10 +115,11 @@ static void draw_credits_ribbon(float seconds, const ScreenGeometry* screen, Lan
 {
     const char* credits = i18n_get(lang, STR_SEASON_CREDITS);
     const float width = get_text_width_2d(credits, (unsigned int)strlen(credits), CREDITS_SIZE);
-    const float pass = (float)VIRTUAL_WIDTH + width;
-    const float x = (float)VIRTUAL_WIDTH - fmodf(seconds * CREDITS_PIXELS_PER_SECOND, pass);
-    const float y = screen->frame_bottom - CREDITS_RIBBON_HEIGHT;
-    ui_draw_translucent_panel((UiRect){0.0f, y, (float)VIRTUAL_WIDTH, CREDITS_RIBBON_HEIGHT});
+    const UiRect all = screen->frame;
+    const float pass = all.w + width;
+    const float x = all.x + all.w - fmodf(seconds * CREDITS_PIXELS_PER_SECOND, pass);
+    const float y = screen->safe.y + screen->safe.h - CREDITS_RIBBON_HEIGHT;
+    ui_draw_translucent_panel((UiRect){all.x, y, all.w, all.y + all.h - y});
     draw_text_2d(credits, x, y + 12.0f, CREDITS_SIZE, TEXT_ALIGN_LEFT);
 }
 
@@ -154,7 +155,7 @@ void draw_season_ceremony(
 
     begin_2d_render(screen);
     if (!has_stadium) {
-        draw_menu_layout_2d(rm);
+        draw_menu_layout_2d(rm, screen);
     }
 
     const float center_x = (float)VIRTUAL_WIDTH * 0.5f;

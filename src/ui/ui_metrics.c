@@ -25,6 +25,12 @@ UiMetrics ui_metrics(const ScreenGeometry* screen, UiPointerPrecision pointer)
     return metrics;
 }
 
+float ui_least_unit(UiPointerPrecision pointer)
+{
+    return pointer == UI_POINTER_COARSE ? UI_TARGET_FLOOR_COARSE / 64.0f
+                                        : TEXT_FLOOR_EM[UI_TEXT_CAPTION] * UI_FONT_HEIGHT_PER_EM / 20.0f;
+}
+
 UiTextSize ui_text_size(const UiMetrics* metrics, UiTextRole role, float design)
 {
     const float floor = metrics->text_floor[role];

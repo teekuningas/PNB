@@ -2,7 +2,8 @@
 
 UiFrame test_frame(int width_px, int height_px, float px_per_reference, UiPointerPrecision pointer)
 {
-    const ScreenGeometry screen = screen_geometry((ScreenSurface){width_px, height_px, px_per_reference});
+    const ScreenGeometry design = screen_geometry((ScreenSurface){width_px, height_px, px_per_reference, {0}});
+    const ScreenGeometry screen = screen_readable(&design, ui_least_unit(pointer));
     return ui_frame(&screen, pointer);
 }
 

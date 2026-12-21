@@ -9,7 +9,7 @@
 void draw_loading_screen(ResourceManager* rm, const ScreenGeometry* screen, Language lang)
 {
     begin_2d_render(screen);
-    draw_menu_layout_2d(rm);
+    draw_menu_layout_2d(rm, screen);
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;
 

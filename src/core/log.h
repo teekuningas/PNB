@@ -34,8 +34,9 @@ typedef struct {
     const char* invariant_path; // optional path to device/diagnostics/invariant.json
 } DiagnosticsSnapshot;
 
-// Reset the log ring and bind an optional persistence path (NULL disables file writes, e.g. in tests).
-void pnb_log_init(const char* log_file_path);
+// Name the file the log is kept in (NULL for none, as in tests). Lines logged before it was known stay, and are written
+// with the first flush.
+void pnb_log_open(const char* log_file_path);
 
 // Record a log line at `level`, echo it to stdout/stderr, and flush on WARN/ERROR.
 #if defined(__GNUC__) || defined(__clang__)

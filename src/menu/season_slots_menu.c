@@ -1,6 +1,7 @@
 #include "season_slots_menu.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "display.h"
 #include "font.h"
@@ -62,6 +63,35 @@ static int first_enabled_focus(const SeasonSlotsState* state)
     return (state->count > 0) ? 1 : 0;
 }
 
+// The names of the season files saved last, at most SEASON_LIST_MAX; the directory's own order says nothing.
+static int newest_season_files(const char* dir, char out[SEASON_LIST_MAX][256])
+{
+    enum { FILES_MAX = 1024 };
+    char (*names)[256] = calloc(FILES_MAX, sizeof(*names));
+    if (names == NULL) return 0;
+    long long saved_at[SEASON_LIST_MAX];
+    int count = 0;
+    const int found = platform_list_dir_xml_files(dir, names, FILES_MAX);
+    for (int i = 0; i < found; i++) {
+        char path[PATH_MAX];
+        const int written = snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        if (written < 0 || (size_t)written >= sizeof(path)) continue;
+        const long long at = platform_file_mtime(path);
+        int place = count;
+        while (place > 0 && saved_at[place - 1] < at)
+            place--;
+        if (place == SEASON_LIST_MAX) continue;
+        const int moved = (count < SEASON_LIST_MAX ? count : SEASON_LIST_MAX - 1) - place;
+        memmove(&saved_at[place + 1], &saved_at[place], (size_t)moved * sizeof(saved_at[0]));
+        memmove(out[place + 1], out[place], (size_t)moved * sizeof(out[0]));
+        saved_at[place] = at;
+        memcpy(out[place], names[i], sizeof(out[0]));
+        if (count < SEASON_LIST_MAX) count++;
+    }
+    free(names);
+    return count;
+}
+
 static void scan_saved_seasons(SeasonSlotsState* state)
 {
     state->count = 0;
@@ -71,7 +101,7 @@ static void scan_saved_seasons(SeasonSlotsState* state)
     if (platform_get_profile_seasons_dir(dir, sizeof(dir)) != 0) return;
 
     char names[SEASON_LIST_MAX][256];
-    const int found = platform_list_dir_xml_files(dir, names, SEASON_LIST_MAX);
+    const int found = newest_season_files(dir, names);
     for (int i = 0; i < found && state->count < SEASON_LIST_MAX; i++) {
         char path[PATH_MAX];
         int written = snprintf(path, sizeof(path), "%s/%s", dir, names[i]);

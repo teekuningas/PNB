@@ -28,13 +28,19 @@
 #include "soundscape.h"
 #include "stadium.h"
 #include "tick_outputs.h"
+#include "touch_deck.h"
 
 #define APP_MAX_FRAME_TIME_MS 250u
+
+// When the touch deck shows: once a finger touches the screen, until a key or a gamepad is used; from the start on a
+// device whose first input is touch; or as a person or a tool insists.
+typedef enum { DECK_WHEN_TOUCHED, DECK_FROM_THE_START, DECK_ALWAYS, DECK_NEVER } DeckUse;
 
 typedef struct {
     unsigned int seed; // the app's random stream: the host's choice, so a tool can replay a session exactly
     int fullscreen;
     int sound_enabled;
+    DeckUse deck_use;
     int debug_state_enabled;
     const char* debug_state_path;
     int has_language;
@@ -67,9 +73,11 @@ typedef struct {
     ScreenGeometry screen; // derived from the host's surface whenever it changes
     ResourceManager* resource_manager;
 
-    // A held touch Action 1 whose meaning changed under it (Swing and Skip share the key) is forgotten until it lifts.
-    int touch_primary_meant_skip;
-    int touch_primary_forgotten;
+    // The touch deck: when it shows, whether a finger was the last thing used, and what the fingers hold.
+    DeckUse deck_use;
+    int touch_in_use;
+    HostFullscreen fullscreen;
+    TouchDeck deck;
     int gamepad_active; // a gamepad gave input past its deadzone in the last tick
 
     unsigned int rng_seed;
@@ -82,35 +90,16 @@ typedef struct {
 // A host's side of one tick: fill `input` with what its devices say. The app does the rest.
 typedef void (*AppInputPollFn)(HostInput* input, const HostInputRequest* request, void* user_data);
 
-// Read-only presentation context derived from AppContext for host shells (e.g. mobile touch overlay)
-// so button labels and cardinal/diagonal D-pad snapping adapt to the active screen and phase.
-typedef enum {
-    APP_UI_CTX_MENU = 0,
-    APP_UI_CTX_HUTUNKEITTO_GRIP = 1,
-    APP_UI_CTX_HUTUNKEITTO_CHOICE = 2,
-    APP_UI_CTX_BATTING = 3,
-    APP_UI_CTX_BATTING_SELECT = 4,
-    APP_UI_CTX_BATTING_WALK = 5,
-    APP_UI_CTX_FIELDING_PITCH = 6,
-    APP_UI_CTX_FIELDING_THROW = 7,
-    APP_UI_CTX_FIELDING_CHASE = 8,
-    APP_UI_CTX_WATCHING = 9,
-    APP_UI_CTX_PAUSED = 10,
-    APP_UI_CTX_FIELDING_DROP = 11,
-    APP_UI_CTX_RETURN = 12,
-} AppUiContext;
-
-// Read-only view the app projects for its host (window title, touch deck, keyboard shortcut filtering).
+// Read-only view the app projects for its host (window title, keyboard shortcut filtering, the fullscreen button).
 // Hosts read this instead of reaching inside AppContext.
 typedef struct {
     AppUiContext ui_context;
-    AppUiContext touch_ui_context;
     Language language;
-    int touch_seated;
-    int keep_touch_layout;
     int capturing_raw_input;
     int gamepad_active;
     const char* screen_title;
+    float reference_per_unit; // how big a unit of the picture looks, for tools that measure it
+    ScreenRect fullscreen_button; // in fractions of the surface; empty when none is drawn
 } AppHostView;
 
 void app_parse_args(int argc, char* argv[], AppConfig* config);

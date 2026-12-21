@@ -253,59 +253,36 @@ static KitColor kit_part_value(const TeamKit* kit, int part)
     }
 }
 
-static int club_record_path(char* path, size_t size, const char* club_id)
+// Where a club's record belongs, noted so the screen can follow its save. 0 on success.
+static int note_club_path(const char* club_id, char dir[PATH_MAX], ClubsMenuState* state)
 {
-    char clubs_dir[PATH_MAX];
-    if (!club_id || club_id[0] == '\0' || platform_get_profile_clubs_dir(clubs_dir, sizeof(clubs_dir)) != 0) return 1;
-    int written = snprintf(path, size, "%s/%s.xml", clubs_dir, club_id);
-    return (written < 0 || (size_t)written >= size) ? 1 : 0;
+    state->resetting = 0;
+    state->saved_flash = 90;
+    state->write_status = WRITE_FAILED;
+    state->last_saved_path[0] = '\0';
+    if (platform_get_profile_clubs_dir(dir, PATH_MAX) != 0) return 1;
+    return platform_record_path(state->last_saved_path, sizeof(state->last_saved_path), dir, club_id);
 }
 
 static void persist_club(const TeamData* club, int club_index, ClubsMenuState* state)
 {
-    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
-    state->resetting = 0;
+    char dir[PATH_MAX];
     state->pending_club_index = club_index;
     state->deleted_club_id[0] = '\0';
-    state->saved_flash = 90;
-    state->write_status = WRITE_FAILED;
-    state->last_saved_path[0] = '\0';
-    if (!club || !club->id || platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0 ||
-        club_record_path(path, sizeof(path), club->id) != 0 ||
-        platform_get_staging_path(staged, sizeof(staged), path) != 0) {
-        return;
-    }
-    if (club_save_file(club, staged) != 0) {
-        remove(staged);
-        return;
-    }
-    snprintf(state->last_saved_path, sizeof(state->last_saved_path), "%s", path);
-    state->write_status = platform_commit_file(path, staged);
+    if (note_club_path(club ? club->id : NULL, dir, state) != 0) return;
+    state->write_status = platform_write_record(dir, club->id, club_write_record, club);
 }
 
 static void persist_club_delete(const char* club_id, ClubsMenuState* state)
 {
-    char dir[PATH_MAX], path[PATH_MAX], staged[PATH_MAX];
-    state->resetting = 0;
+    char dir[PATH_MAX];
     state->pending_club_index = -1;
     snprintf(state->deleted_club_id, sizeof(state->deleted_club_id), "%s", club_id ? club_id : "");
-    state->saved_flash = 90;
-    state->write_status = WRITE_FAILED;
-    state->last_saved_path[0] = '\0';
-    if (!club_id || club_id[0] == '\0' || platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0 ||
-        club_record_path(path, sizeof(path), club_id) != 0) {
-        return;
-    }
-    snprintf(state->last_saved_path, sizeof(state->last_saved_path), "%s", path);
+    if (note_club_path(club_id, dir, state) != 0) return;
     if (team_catalog_is_stock_id("data/teams.xml", club_id)) {
-        if (platform_ensure_dir(dir) != 0 || platform_get_staging_path(staged, sizeof(staged), path) != 0) return;
-        if (club_save_tombstone(club_id, staged) != 0) {
-            remove(staged);
-            return;
-        }
-        state->write_status = platform_commit_file(path, staged);
+        state->write_status = platform_write_record(dir, club_id, club_write_tombstone, club_id);
     } else {
-        state->write_status = platform_commit_file(path, NULL);
+        state->write_status = platform_commit_file(state->last_saved_path, NULL);
     }
 }
 
@@ -658,7 +635,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
             state->confirm_delete = 1;
             return;
         }
-        char removed_id[40];
+        char removed_id[RECORD_ID_MAX];
         snprintf(removed_id, sizeof(removed_id), "%s", club->id ? club->id : "");
         if (team_catalog_remove_at(catalog, state->selected_club) == 0) {
             if (state->selected_club >= catalog->count) state->selected_club = catalog->count - 1;
@@ -678,7 +655,7 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id)
         if (state->resetting) {
             reset_catalog(state, catalog);
         } else if (state->deleted_club_id[0] != '\0') {
-            char retry_id[40];
+            char retry_id[RECORD_ID_MAX];
             snprintf(retry_id, sizeof(retry_id), "%s", state->deleted_club_id);
             persist_club_delete(retry_id, state);
             state->focus = CLUBS_FOCUS_RESET;
@@ -830,17 +807,16 @@ ScreenResult update_clubs_menu(
     if (state->status_flash > 0) state->status_flash--;
 
     if (state->awaiting_import) {
-        char* xml_buf = (char*)malloc(65536u);
-        if (xml_buf && platform_take_imported_club(xml_buf, 65536u)) {
+        static char picked[65536]; // a club file is a few kilobytes; one cut short here does not parse
+        TeamData incoming;
+        if (platform_take_imported_club(picked, sizeof(picked))) {
             state->awaiting_import = 0;
-            TeamData incoming;
-            if (club_parse_xml_string(xml_buf, &incoming) == 0) {
+            if (club_parse_xml_string(picked, &incoming) == 0) {
                 apply_imported_club(state, catalog, &incoming);
             } else {
                 clubs_set_status(state, STR_CLUBS_IMPORT_FAILED, NULL);
             }
         }
-        free(xml_buf);
     }
 
     if (catalog->count <= 0 || !catalog->teams) return SCREEN_BACK;
@@ -1217,7 +1193,7 @@ void draw_clubs_menu(
 )
 {
     begin_2d_render(screen);
-    draw_menu_layout_2d(rm);
+    draw_menu_layout_2d(rm, screen);
 
     draw_text_2d(
         i18n_get(lang, STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, ui_text_unchecked(64.0f), TEXT_ALIGN_CENTER
@@ -1291,7 +1267,7 @@ void draw_clubs_menu(
     }
 
     if (state->editing_target != 0) {
-        ui_draw_keyboard(&state->keyboard, state->edit_buf, pointer, lang);
+        ui_draw_keyboard(&state->keyboard, state->edit_buf, pointer, screen, lang);
     } else if (state->active_tab == 1) {
         draw_text_2d_fit(
             i18n_get(lang, STR_ROSTER_NAMES_NOTE), VIRTUAL_WIDTH * 0.5f, 1004.0f, 1500.0f, ui_text_unchecked(22.0f),

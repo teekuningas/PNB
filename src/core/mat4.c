@@ -116,18 +116,17 @@ Mat4 mat4_rotate_z(float degrees)
     return out;
 }
 
-Mat4 mat4_perspective(float fovy_degrees, float aspect, float z_near, float z_far)
+Mat4 mat4_frustum(float half_height, float aspect, float centre_x, float centre_y, float z_near, float z_far)
 {
+    if (aspect <= 0.0f || z_near <= 0.0f || z_far <= z_near || half_height <= 0.0f) return mat4_identity();
+    const float f = 1.0f / half_height;
+    const float inv_depth = 1.0f / (z_near - z_far);
+
     Mat4 out = {{0}};
-    if (aspect <= 0.0f || z_near <= 0.0f || z_far <= z_near || fovy_degrees <= 0.0f || fovy_degrees >= 180.0f) {
-        return mat4_identity();
-    }
-
-    float f = 1.0f / tanf(fovy_degrees * 0.5f * MAT4_DEG_TO_RAD);
-    float inv_depth = 1.0f / (z_near - z_far);
-
     out.m[0] = f / aspect;
     out.m[5] = f;
+    out.m[8] = -centre_x;
+    out.m[9] = -centre_y;
     out.m[10] = (z_far + z_near) * inv_depth;
     out.m[11] = -1.0f;
     out.m[14] = (2.0f * z_far * z_near) * inv_depth;
@@ -233,16 +232,4 @@ Vector3D mat3_transform_vec(Mat3 m, Vector3D v)
         m.m[1] * v.x + m.m[4] * v.y + m.m[7] * v.z,
         m.m[2] * v.x + m.m[5] * v.y + m.m[8] * v.z,
     };
-}
-
-float render_fovy_for_aspect(float base_fovy_deg, float base_aspect, float actual_aspect)
-{
-    if (base_fovy_deg <= 0.0f || base_fovy_deg >= 180.0f || base_aspect <= 0.0f || actual_aspect <= 0.0f) {
-        return base_fovy_deg;
-    }
-    if (fabsf(actual_aspect - base_aspect) <= 1e-6f) {
-        return base_fovy_deg;
-    }
-    float tan_half = tanf(base_fovy_deg * 0.5f * MAT4_DEG_TO_RAD) * (base_aspect / actual_aspect);
-    return 2.0f * atanf(tan_half) / MAT4_DEG_TO_RAD;
 }

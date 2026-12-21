@@ -1,13 +1,14 @@
 #ifndef DISPLAY_H
 #define DISPLAY_H
 
-// The screen's own constants: the virtual resolution everything is laid out in, the perspective, the light.
+// The screen's own constants: the size a screen is designed at, the perspective, the light.
 // Client-side only — nothing in the engine may need them, and nothing headless reads them.
 
 #define PERSPECTIVE_ASPECT_RATIO (16.0f / 9.0f)
-// The vertical field of view at PERSPECTIVE_ASPECT_RATIO; a narrower screen widens it to keep the same breadth.
+// The vertical field of view at PERSPECTIVE_ASPECT_RATIO and wider; a narrower view opens it to keep the same breadth,
+// up to the widest that does not bend the field.
 #define PERSPECTIVE_FOV_Y_DEGREES 45.0f
-#define MIN_ASPECT_RATIO (4.0f / 3.0f)
+#define PERSPECTIVE_WIDEST_FOV_Y_DEGREES 72.0f
 #define VIRTUAL_WIDTH 1920
 #define VIRTUAL_HEIGHT 1080
 

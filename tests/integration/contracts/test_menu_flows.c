@@ -666,7 +666,7 @@ int test_back_button_is_shown_exactly_where_back_leads_and_leaves_the_screen(voi
     const char* prev_home = getenv("HOME");
     mkdir("/tmp/pnb_test_back_button_home", 0755);
     setenv("HOME", "/tmp/pnb_test_back_button_home", 1);
-    const PointerState back = click_on(ui_back_button_rect(), POINTER_KIND_MOUSE);
+    const PointerState back = click_on(ui_back_button_rect(test_desktop_frame()), POINTER_KIND_MOUSE);
     MenuRun run;
     open_menu_run(&run);
 
@@ -810,44 +810,24 @@ int test_app_get_ui_context_covers_all_phases(void)
     app.state_info.paused = 1;
     ASSERT_EQ(1, app_pad_prefers_cardinal(&app, 0), "paused game snaps all pads 4-way");
 
-    // AppHostView: read-only host projection (touch-adapted ui_context, seating, language, title, capture, bindings).
+    // AppHostView: read-only host projection (context, language, title, capture, bindings).
     app.state_info.paused = 0;
     app.language = LANG_EN;
     app.gamepad_active = 1;
     key_config_set_defaults(&app.key_bindings);
-    app.screen = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
-
-    // Touch is seated in match: touch_ui_context matches raw ui_context, keep_touch_layout is set.
+    app.screen = screen_geometry((ScreenSurface){1920, 1080, 1.0f, {0}});
     AppHostView view = app_host_view(&app);
-    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, (int)view.ui_context, "host view exposes raw ui_context");
-    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, (int)view.touch_ui_context, "seated touch keeps match ui_context");
-    ASSERT_EQ(1, view.touch_seated, "host view sees touch seated");
-    ASSERT_EQ(1, view.keep_touch_layout, "host view keeps touch layout when seated");
+    ASSERT_EQ(APP_UI_CTX_FIELDING_DROP, (int)view.ui_context, "host view exposes the context");
     ASSERT_EQ((int)LANG_EN, (int)view.language, "host view projects app language");
     ASSERT_EQ(1, view.gamepad_active, "host view projects gamepad activity");
     ASSERT_STR_EQ("PNB: match", view.screen_title, "host view projects match screen title");
     ASSERT_EQ(0, view.capturing_raw_input, "match does not capture raw input");
-
-    // Touch unseated during routed match: raw ui_context follows batting human, touch_ui_context becomes WATCHING.
-    input_router_set_match_routing(&app.input_router, INPUT_SRC_KEYBOARD_1, INPUT_SRC_GAMEPAD_0);
-    view = app_host_view(&app);
-    ASSERT_EQ(
-        APP_UI_CTX_BATTING_WALK, (int)view.ui_context, "raw ui_context follows batting human when touch unseated"
-    );
-    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)view.touch_ui_context, "unseated touch overlay gets WATCHING in a match");
-    ASSERT_EQ(0, view.touch_seated, "touch is not seated");
-    ASSERT_EQ(0, view.keep_touch_layout, "unseated match allows hiding touch deck on keyboard");
-
-    // Side Select keeps touch layout even before seating; Clubs text edit captures raw input.
     app.state_info.screen = SCREEN_MAIN_MENU;
     app.menu_data.stage = MENU_STAGE_SIDE_SELECT;
-    view = app_host_view(&app);
-    ASSERT_EQ(1, view.keep_touch_layout, "Side Select keeps touch layout");
-    ASSERT_STR_EQ("PNB: side-select", view.screen_title, "host view projects Side Select title");
+    ASSERT_STR_EQ("PNB: side-select", app_host_view(&app).screen_title, "host view projects Side Select title");
     app.menu_data.stage = MENU_STAGE_CLUBS;
     app.menu_data.clubs_menu.editing_target = 1;
-    view = app_host_view(&app);
-    ASSERT_EQ(1, view.capturing_raw_input, "club rename captures raw input");
+    ASSERT_EQ(1, app_host_view(&app).capturing_raw_input, "club rename captures raw input");
     ASSERT_EQ(1, app_is_bound_game_key(&app, PHYS_KEY_ENTER), "bound game key check reads app bindings");
     ASSERT_EQ(0, app_is_bound_game_key(&app, PHYS_KEY_F12), "unbound key returns 0");
     float nx = -1.0f;

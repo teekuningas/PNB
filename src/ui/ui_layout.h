@@ -10,12 +10,7 @@
 #include "pointer_state.h"
 #include "ui_metrics.h"
 
-typedef struct {
-    float x;
-    float y;
-    float w;
-    float h;
-} UiRect;
+typedef ScreenRect UiRect;
 
 // One tick of menu commands. Every keyboard, gamepad and touch pad speaks the same roles, so a menu
 // reads these instead of keys: directions move focus, Action 1 chooses, Action 2 steps back (the shared
@@ -86,11 +81,14 @@ typedef struct {
 // floors for the pointer in use. Derived each tick from the screen and the pointer; update and draw read the same one,
 // so a control is pressed where it is drawn.
 typedef struct {
-    UiRect rect;
+    UiRect rect; // the whole picture
+    UiRect safe; // the part of it nothing of the device covers
     UiMetrics metrics;
 } UiFrame;
 
 UiFrame ui_frame(const ScreenGeometry* screen, UiPointerPrecision pointer);
+// The same for a screen still laid out as the 1920x1080 design: that is all the room it knows.
+UiFrame ui_design_frame(const ScreenGeometry* screen, UiPointerPrecision pointer);
 
 // A grid laid row by row from the top of `area`: `columns` equal columns `gap_x` apart, rows `row_h` tall and `gap_y`
 // apart. The cell of item `index`, and the height `count` items take.
@@ -98,7 +96,11 @@ UiRect ui_grid_cell(UiRect area, int columns, float row_h, float gap_x, float ga
 float ui_grid_height(int count, int columns, float row_h, float gap_y);
 
 int ui_rect_contains(UiRect r, float x, float y);
-UiRect ui_back_button_rect(void);
+// The back button's one place: the corner of where the screen lays out.
+UiRect ui_back_button_rect(const UiFrame* ui);
+// A result's card over the field, `top` from the top and `h` tall, and its one button, `down` the picture (0 to 1).
+UiRect ui_result_card_rect(const UiFrame* ui, float top, float h);
+UiRect ui_result_action_rect(const UiFrame* ui, float down);
 
 UiButtonResult ui_button_interact(UiRect rect, const PointerState* ptr, int enabled);
 
@@ -159,6 +161,6 @@ int ui_tabs_step(int* selected, int count, UiDir dir);
 int ui_scroll_pane_step(UiScrollState* state, float viewport_height, float content_height, UiDir dir, float step);
 
 // Whether the top-left back button was clicked this tick. The router draws the button and acts on it.
-int ui_back_clicked(const PointerState* ptr);
+int ui_back_clicked(const PointerState* ptr, const UiFrame* ui);
 
 #endif /* UI_LAYOUT_H */

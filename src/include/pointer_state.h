@@ -51,4 +51,17 @@ typedef struct {
     PointerKind kind;
 } PointerInputBuffer;
 
+// Several fingers at once: each is a pointer with a name of its own, from its landing to its lifting. A host adds to
+// them between ticks; the tick that hears a finger lift is the last to hear of it.
+#define POINTER_CONTACTS_MAX 8
+
+typedef struct {
+    int id; // the host's name for the finger, never 0; 0 when this place is free
+    PointerInputBuffer events;
+} PointerContact;
+
+typedef struct {
+    PointerContact contact[POINTER_CONTACTS_MAX];
+} PointerContacts;
+
 #endif /* POINTER_STATE_H */

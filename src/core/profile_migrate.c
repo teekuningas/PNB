@@ -5,6 +5,7 @@
 #include "fill_player_data.h"
 #include "hall_of_fame.h"
 #include "key_config.h"
+#include "log.h"
 #include "platform.h"
 #include "season.h"
 
@@ -48,92 +49,98 @@ static int has_any_legacy_data(const char* root_dir, int is_wasm)
     return 0;
 }
 
-static void commit_migrated_file(const char* dst, const char* staged)
+// Every step below answers one question: is it done? A step is done when nothing is left to write, whether it wrote it
+// now, found it written, or found nothing it could read. Only a failed write leaves it undone, to be tried again.
+
+static int commit_migrated_file(const char* dst, const char* staged)
 {
 #ifdef __EMSCRIPTEN__
-    // Make newly migrated files immediately visible in MEMFS for app_init_core on the first boot,
-    // while still committing them asynchronously to IDBFS.
-    if (rename(staged, dst) == 0) {
-        platform_commit_file(dst, dst);
-    } else {
+    // The game reads its profile right after this, so the file takes its place in memory now; the browser's own store
+    // follows when it can.
+    if (rename(staged, dst) != 0) {
         remove(staged);
+        return 0;
     }
+    return platform_commit_file(dst, dst) != WRITE_FAILED;
 #else
-    platform_commit_file(dst, staged);
+    return platform_commit_file(dst, staged) != WRITE_FAILED;
 #endif
 }
 
-static void migrate_controls(const char* root_dir)
+// A record already in the new layout is the player's own by now, and stays.
+static int migrate_record(const char* dir, const char* id, RecordWriter write, const void* record)
+{
+    char dst[PATH_MAX], staged[PATH_MAX];
+    if (platform_record_path(dst, sizeof(dst), dir, id) != 0) {
+        pnb_log(LOG_WARN, "Migration: a record whose id cannot name a file stays in the old layout");
+        return 1;
+    }
+    if (path_exists(dst)) return 1;
+    if (platform_stage_record(dst, staged, dir, id, write, record) != 0) return 0;
+    return commit_migrated_file(dst, staged);
+}
+
+static int migrate_controls(const char* root_dir)
 {
     char src[PATH_MAX], device_dir[PATH_MAX], dst[PATH_MAX], staged[PATH_MAX];
-    if (join_path(src, sizeof(src), root_dir, "controls.cfg") || !path_exists(src)) return;
+    if (join_path(src, sizeof(src), root_dir, "controls.cfg") || !path_exists(src)) return 1;
     if (join_path(device_dir, sizeof(device_dir), root_dir, "device") ||
-        join_path(dst, sizeof(dst), device_dir, "controls.cfg") || path_exists(dst)) {
-        return;
+        join_path(dst, sizeof(dst), device_dir, "controls.cfg")) {
+        return 0;
     }
-    if (platform_ensure_dir(device_dir) != 0 || platform_get_staging_path(staged, sizeof(staged), dst) != 0) return;
+    if (path_exists(dst)) return 1;
+    if (platform_ensure_dir(device_dir) != 0 || platform_get_staging_path(staged, sizeof(staged), dst) != 0) return 0;
     KeyBindings kb;
     key_config_load_file(src, &kb);
-    if (key_config_save_file(staged, &kb) == 0) {
-        commit_migrated_file(dst, staged);
-    } else {
+    if (key_config_save_file(staged, &kb) != 0) {
         remove(staged);
+        return 0;
     }
+    return commit_migrated_file(dst, staged);
 }
 
-static void migrate_champions(const char* root_dir)
+static int migrate_champions(const char* root_dir)
 {
     char src[PATH_MAX], champs_dir[PATH_MAX];
-    if (join_path(src, sizeof(src), root_dir, "hall_of_fame.xml") || !path_exists(src)) return;
-    if (join_path(champs_dir, sizeof(champs_dir), root_dir, "profile/champions")) return;
+    if (join_path(src, sizeof(src), root_dir, "hall_of_fame.xml") || !path_exists(src)) return 1;
+    if (join_path(champs_dir, sizeof(champs_dir), root_dir, "profile/champions")) return 0;
 
     HallOfFame hall;
-    if (hall_of_fame_load(&hall, src) != 0 || hall.count <= 0) return;
-    if (platform_ensure_dir(champs_dir) != 0) return;
-
+    if (hall_of_fame_load(&hall, src) != 0) {
+        pnb_log(LOG_WARN, "Migration: the old Hall of Fame cannot be read");
+        return 1;
+    }
+    int done = 1;
     for (int i = 0; i < hall.count; i++) {
         HallOfFameEntry entry = hall.entries[i];
-        if (entry.season_id[0] == '\0') continue;
-        char dst[PATH_MAX];
-        int written = snprintf(dst, sizeof(dst), "%s/%s.xml", champs_dir, entry.season_id);
-        if (written < 0 || (size_t)written >= sizeof(dst) || path_exists(dst)) continue;
         if (entry.crowned_at <= 0) entry.crowned_at = (long long)(i + 1);
-        hall_of_fame_save_entry_to_dir(&entry, champs_dir);
+        done &= migrate_record(champs_dir, entry.season_id, hall_of_fame_write_entry, &entry);
     }
+    return done;
 }
 
-static void migrate_seasons(const char* root_dir, int is_wasm)
+static int migrate_seasons(const char* root_dir, int is_wasm)
 {
     char seasons_dir[PATH_MAX];
-    if (join_path(seasons_dir, sizeof(seasons_dir), root_dir, "profile/seasons")) return;
+    if (join_path(seasons_dir, sizeof(seasons_dir), root_dir, "profile/seasons")) return 0;
 
+    int done = 1;
     for (int slot = 0; slot < LEGACY_SEASON_SLOTS; slot++) {
         char src[PATH_MAX];
         int written = is_wasm ? snprintf(src, sizeof(src), "%s/season_%d.xml", root_dir, slot)
                               : snprintf(src, sizeof(src), "%s/saves/season_%d.xml", root_dir, slot);
         if (written < 0 || (size_t)written >= sizeof(src) || !path_exists(src)) continue;
 
-        SeasonLoadStatus status = SEASON_LOAD_INVALID;
-        Season* s = season_load(src, &status);
-        if (!s) continue;
-
-        char dst[PATH_MAX], staged[PATH_MAX];
-        written = snprintf(dst, sizeof(dst), "%s/%s.xml", seasons_dir, s->id);
-        if (written > 0 && (size_t)written < sizeof(dst) && !path_exists(dst)) {
-            if (s->updated_at <= 0) {
-                long long mt = platform_file_mtime(src);
-                s->updated_at = mt > 0 ? mt : (long long)(slot + 1);
-            }
-            if (platform_ensure_dir(seasons_dir) == 0 && platform_get_staging_path(staged, sizeof(staged), dst) == 0) {
-                if (season_save(s, staged) == 0) {
-                    commit_migrated_file(dst, staged);
-                } else {
-                    remove(staged);
-                }
-            }
+        Season* s = season_load(src, NULL);
+        if (!s) {
+            pnb_log(LOG_WARN, "Migration: the Season in old slot %d cannot be read", slot + 1);
+            continue;
         }
+        if (s->updated_at <= 0) s->updated_at = (long long)(slot + 1);
+        done &= migrate_record(seasons_dir, s->id, season_write_record, s);
         season_destroy(s);
     }
+    return done;
 }
 
 static int find_club_by_id(const TeamCatalog* cat, const char* id)
@@ -145,60 +152,33 @@ static int find_club_by_id(const TeamCatalog* cat, const char* id)
     return -1;
 }
 
-static void migrate_clubs(const char* root_dir, const char* base_teams_xml)
+static int migrate_clubs(const char* root_dir, const char* base_teams_xml)
 {
-    if (!base_teams_xml || base_teams_xml[0] == '\0') return;
+    if (!base_teams_xml || base_teams_xml[0] == '\0') return 1;
     char legacy_dir[PATH_MAX], clubs_dir[PATH_MAX];
-    if (join_path(legacy_dir, sizeof(legacy_dir), root_dir, "teams") || !has_legacy_teams(legacy_dir)) return;
-    if (join_path(clubs_dir, sizeof(clubs_dir), root_dir, "profile/clubs")) return;
-
-    char existing[1][256];
-    if (platform_list_dir_xml_files(clubs_dir, existing, 1) > 0) return;
+    if (join_path(legacy_dir, sizeof(legacy_dir), root_dir, "teams") || !has_legacy_teams(legacy_dir)) return 1;
+    if (join_path(clubs_dir, sizeof(clubs_dir), root_dir, "profile/clubs")) return 0;
 
     TeamCatalog stock = {0};
     TeamCatalog legacy = {0};
-    if (fill_player_data(&stock, base_teams_xml) != 0) return;
-    if (fill_player_data_with_user_dir(&legacy, base_teams_xml, legacy_dir) != 0) {
-        clean_player_data(&stock);
-        return;
-    }
-
-    if (platform_ensure_dir(clubs_dir) == 0) {
+    int done = fill_player_data(&stock, base_teams_xml) == 0 &&
+               fill_player_data_with_user_dir(&legacy, base_teams_xml, legacy_dir) == 0;
+    if (done) {
+        // What the player changed or added, then a note for each stock club they removed.
         for (int i = 0; i < legacy.count; i++) {
             const TeamData* club = &legacy.teams[i];
-            if (!club->id || club->id[0] == '\0') continue;
-            const int stock_idx = find_club_by_id(&stock, club->id);
-            if (stock_idx >= 0 && team_data_equal(club, &stock.teams[stock_idx])) continue;
-
-            char dst[PATH_MAX], staged[PATH_MAX];
-            int written = snprintf(dst, sizeof(dst), "%s/%s.xml", clubs_dir, club->id);
-            if (written < 0 || (size_t)written >= sizeof(dst) || path_exists(dst)) continue;
-            if (platform_get_staging_path(staged, sizeof(staged), dst) != 0) continue;
-            if (club_save_file(club, staged) == 0) {
-                commit_migrated_file(dst, staged);
-            } else {
-                remove(staged);
-            }
+            const int in_stock = find_club_by_id(&stock, club->id);
+            if (in_stock >= 0 && team_data_equal(club, &stock.teams[in_stock])) continue;
+            done &= migrate_record(clubs_dir, club->id, club_write_record, club);
         }
         for (int i = 0; i < stock.count; i++) {
-            const TeamData* base = &stock.teams[i];
-            if (!base->id || base->id[0] == '\0') continue;
-            if (find_club_by_id(&legacy, base->id) >= 0) continue;
-
-            char dst[PATH_MAX], staged[PATH_MAX];
-            int written = snprintf(dst, sizeof(dst), "%s/%s.xml", clubs_dir, base->id);
-            if (written < 0 || (size_t)written >= sizeof(dst) || path_exists(dst)) continue;
-            if (platform_get_staging_path(staged, sizeof(staged), dst) != 0) continue;
-            if (club_save_tombstone(base->id, staged) == 0) {
-                commit_migrated_file(dst, staged);
-            } else {
-                remove(staged);
-            }
+            const char* id = stock.teams[i].id;
+            if (find_club_by_id(&legacy, id) < 0) done &= migrate_record(clubs_dir, id, club_write_tombstone, id);
         }
     }
-
     clean_player_data(&legacy);
     clean_player_data(&stock);
+    return done;
 }
 
 int profile_migrate_from_root(const char* root_dir, const char* base_teams_xml, int is_wasm)
@@ -213,10 +193,14 @@ int profile_migrate_from_root(const char* root_dir, const char* base_teams_xml, 
     if (path_exists(marker)) return 0;
     if (!has_any_legacy_data(root_dir, is_wasm)) return 0;
 
-    migrate_controls(root_dir);
-    migrate_champions(root_dir);
-    migrate_seasons(root_dir, is_wasm);
-    migrate_clubs(root_dir, base_teams_xml);
+    int done = migrate_controls(root_dir);
+    done &= migrate_champions(root_dir);
+    done &= migrate_seasons(root_dir, is_wasm);
+    done &= migrate_clubs(root_dir, base_teams_xml);
+    if (!done) {
+        pnb_log(LOG_WARN, "Migration: some of the old profile could not be written; it is tried again next time");
+        return 1;
+    }
 
     if (platform_ensure_dir(profile_dir) == 0) {
         FILE* fp = fopen(marker, "wb");

@@ -827,10 +827,12 @@ void draw_season_hub(
         save_btn, i18n_get(lang, STR_SEASON_KEEP_COPY), ui_text_unchecked(28.0f), UI_BTN_SUBTLE,
         state->focus == HUB_FOCUS_SAVE, state->copy_status != WRITE_PENDING, pointer
     );
-    if (state->copy_flash > 0 || state->copy_status == WRITE_FAILED) {
-        StringId msg = state->copy_status == WRITE_PENDING  ? STR_SAVING
-                       : state->copy_status == WRITE_FAILED ? STR_SAVE_FAILED
-                                                            : STR_CONTROLS_SAVED;
+    // A failure is said until a save succeeds, whichever save it was: the season's own, or a copy the player asked for.
+    const int save_failed = state->copy_status == WRITE_FAILED || season_save_status(season) == WRITE_FAILED;
+    if (state->copy_flash > 0 || save_failed) {
+        StringId msg = save_failed                           ? STR_SAVE_FAILED
+                       : state->copy_status == WRITE_PENDING ? STR_SAVING
+                                                             : STR_CONTROLS_SAVED;
         draw_text_2d_fit(
             i18n_get(lang, msg), save_btn.x + save_btn.w * 0.5f, dock.y + dock.h + 14.0f, save_btn.w + 80.0f,
             ui_text_unchecked(24.0f), TEXT_ALIGN_CENTER

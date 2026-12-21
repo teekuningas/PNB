@@ -240,7 +240,6 @@ int main(int argc, char* argv[])
     RUN_TEST(test_mat4_trs_and_multiplication_order);
     RUN_TEST(test_mat4_projections_and_look_at);
     RUN_TEST(test_mat4_normal_matrix_handles_non_uniform_scale);
-    RUN_TEST(test_render_hor_plus_fov);
     RUN_TEST(test_scene_light_sun_dir_and_summer_evening);
     RUN_TEST(test_scene_light_eval_and_planar_shadow);
 
@@ -282,7 +281,15 @@ int main(int argc, char* argv[])
     RUN_TEST(test_load_obj_formats_and_error_paths);
 
     printf("\n--- Normalized 2D pointer, scissor math, and pure UI layout ---\n");
-    RUN_TEST(test_screen_geometry_viewport_frame_and_scale);
+    RUN_TEST(test_deck_offers_what_the_moment_allows);
+    RUN_TEST(test_deck_controls_fit_a_finger_on_every_hand_held_screen);
+    RUN_TEST(test_deck_a_finger_holds_what_it_pressed);
+    RUN_TEST(test_deck_pad_points_at_bases_and_runs_eight_ways);
+    RUN_TEST(test_deck_leaves_other_fingers_to_the_screen);
+    RUN_TEST(test_hud_layout_keeps_every_figure_clear_on_every_screen);
+    RUN_TEST(test_screen_design_frame_fills_every_surface);
+    RUN_TEST(test_screen_readable_frame_keeps_a_unit_from_looking_small);
+    RUN_TEST(test_screen_projection_is_composed_for_the_view);
     RUN_TEST(test_screen_point_and_scissor_roundtrip);
     RUN_TEST(test_pointer_tap_slop_never_under_a_finger);
     RUN_TEST(test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone);

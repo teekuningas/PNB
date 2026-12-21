@@ -33,10 +33,10 @@ void player_renderer_draw_celebrating(
 );
 
 // Draw every player: posed between the last two ticks, in the team's kit, with its shadow and a controlled fielder's
-// halo.
+// halo, `halo_size` times its size on a 1080p desktop.
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts
+    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts, float halo_size
 );
 
 void clean_player_renderer(void);

@@ -13,9 +13,7 @@ const PRECACHE_URLS = [
     "./play/index.html",
     "./play/build-__PNB_BUILD_ID__/index.js",
     "./play/build-__PNB_BUILD_ID__/index.wasm",
-    "./play/build-__PNB_BUILD_ID__/index.data",
-    "./play/build-__PNB_BUILD_ID__/virtual-pad.css",
-    "./play/build-__PNB_BUILD_ID__/virtual-pad.js"
+    "./play/build-__PNB_BUILD_ID__/index.data"
 ];
 
 self.addEventListener("install", function (event) {

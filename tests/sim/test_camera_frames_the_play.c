@@ -76,7 +76,7 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
     int velocity_known = 0;
     for (int frame = 0; frame < CAMERA_SIM_FRAMES && g->state->screen == SCREEN_GAME; frame++) {
-        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL, NULL);
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
         if (g->state->match->return_play.kind == RETURN_NONE && view.director.glide_ticks < 0) {
             ASSERT(view.director.reel == NULL, "the camera follows the ball on every frame of live play");
         }

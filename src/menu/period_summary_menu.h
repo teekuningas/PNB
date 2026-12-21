@@ -13,12 +13,12 @@ void enter_period_summary(PeriodSummaryState* state, MatchFlow flow, const GameR
 bool period_summary_during_break(PeriodSummaryState* state, const GameRulesState* rules);
 
 // Any human pad, or the pointer, continues to the line-ups.
-ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer);
-UiRect period_summary_action_rect(void);
+ScreenResult update_period_summary_menu(const KeyStates* keyStates, const PointerState* pointer, const UiFrame* ui);
+UiRect period_summary_action_rect(const UiFrame* ui);
 
 void draw_period_summary_menu(
     const PeriodSummaryState* state, const TeamData* team_data, int num_teams, StringId action,
-    const PointerState* pointer, Language lang
+    const PointerState* pointer, const UiFrame* ui, Language lang
 );
 
 #endif /* PERIOD_SUMMARY_MENU_H */

@@ -454,7 +454,7 @@ void draw_hutunkeitto_menu(
         draw_hutunkeitto_toss_3d(state, teams, 1, screen, rm);
     } else {
         begin_2d_render(screen);
-        draw_menu_layout_2d(rm);
+        draw_menu_layout_2d(rm, screen);
         if (state->toss_held) {
             draw_hutunkeitto_toss_3d(state, teams, 0, screen, rm);
         }
@@ -567,9 +567,7 @@ void draw_hutunkeitto_menu(
     if (state->paused) {
         render_blur_screen(screen, 1.35f);
         begin_2d_render(screen);
-        render_draw_rect_2d(
-            0.0f, -400.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT + 800.0f, 0.0f, 0.0f, 0.0f, 0.45f
-        );
+        ui_draw_veil(screen, 0.45f);
         const UiRect card = {((float)VIRTUAL_WIDTH - 760.0f) * 0.5f, 180.0f, 760.0f, 354.0f};
         ui_draw_translucent_panel(card);
         draw_text_2d_fit(

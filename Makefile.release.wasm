@@ -36,7 +36,6 @@ EM_LDFLAGS = -O2 \
 	--shell-file web/shell.html
 
 LANDING_FILES = web/index.html web/landing.css web/favicon.svg web/manifest.json web/robots.txt web/screenshot.png
-PLAY_ASSETS = web/virtual-pad.css web/virtual-pad.js
 BUNDLE_FILES = $(addprefix $(BUNDLEDIR)/,index.html index.js index.wasm index.data)
 
 .PHONY: all verify clean serve
@@ -62,13 +61,13 @@ $(DISTDIR)/%: web/%
 	cp $< $@
 
 # An older service worker must never answer a new page's asset requests with its cached bundle.
-$(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js &: $(BUNDLE_FILES) $(PLAY_ASSETS) $(LANDING_FILES) web/sw.js Makefile.release.wasm
+$(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js &: $(BUNDLE_FILES) $(LANDING_FILES) web/sw.js Makefile.release.wasm
 	@set -eu; \
-	build_id=$$(sha256sum $(BUNDLE_FILES) $(PLAY_ASSETS) $(LANDING_FILES) web/sw.js | sha256sum | cut -c1-12); \
+	build_id=$$(sha256sum $(BUNDLE_FILES) $(LANDING_FILES) web/sw.js | sha256sum | cut -c1-12); \
 	bundle="build-$$build_id"; \
 	if [ -d "$(PLAYDIR)" ]; then find "$(PLAYDIR)" -mindepth 1 -maxdepth 1 -type d -name 'build-*' ! -name "$$bundle" -exec rm -rf {} +; fi; \
 	mkdir -p "$(PLAYDIR)/$$bundle"; \
-	cp $(filter-out $(BUNDLEDIR)/index.html,$(BUNDLE_FILES)) $(PLAY_ASSETS) "$(PLAYDIR)/$$bundle/"; \
+	cp $(filter-out $(BUNDLEDIR)/index.html,$(BUNDLE_FILES)) "$(PLAYDIR)/$$bundle/"; \
 	sed -e "s|__PNB_PLAY_BUNDLE__|$$bundle|g" -e "s|src=\"index.js\"|src=\"$$bundle/index.js\"|" $(BUNDLEDIR)/index.html > "$(PLAYDIR)/index.html"; \
 	grep -Fq "src=\"$$bundle/index.js\"" "$(PLAYDIR)/index.html"; \
 	sed "s/__PNB_BUILD_ID__/$$build_id/g" web/sw.js > "$(DISTDIR)/sw.js"; \
@@ -80,7 +79,7 @@ verify: all
 	printf '%s\n' "$$build_id" | grep -Eq '^[0-9a-f]{12}$$'; \
 	bundle="$(PLAYDIR)/build-$$build_id"; \
 	for f in $(addprefix $(DISTDIR)/,$(notdir $(LANDING_FILES))) "$(DISTDIR)/sw.js" "$(PLAYDIR)/index.html" \
-		"$$bundle/index.js" "$$bundle/index.wasm" "$$bundle/index.data" "$$bundle/virtual-pad.css" "$$bundle/virtual-pad.js"; do \
+		"$$bundle/index.js" "$$bundle/index.wasm" "$$bundle/index.data"; do \
 		test -s "$$f" || { echo "Missing WebAssembly output: $$f" >&2; exit 1; }; \
 	done
 

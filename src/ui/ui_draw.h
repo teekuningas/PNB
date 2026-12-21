@@ -39,11 +39,17 @@ const UiTargetAudit* ui_target_audit(void);
 // The first control drawn that says `label`, exactly; 0 when none.
 int ui_target_find(const char* label, UiRect* out);
 
+// A control drawn elsewhere than here, for the same audit.
+void ui_audit_control(UiRect r, const char* label);
+
 // Framed meadow card with subtle drop shadow and ink border.
 void ui_draw_panel(UiRect r);
 
 // Frosted sage-parchment card for ceremonial overlays floating over the sunlit 3D stadium.
 void ui_draw_translucent_panel(UiRect r);
+
+// A calm dark veil over the whole picture, behind a card that stands before it.
+void ui_draw_veil(const ScreenGeometry* screen, float alpha);
 
 // Sunlit keyboard/gamepad focus ring around a composite control (a list's chosen row, a scroll pane).
 void ui_draw_focus_ring(UiRect r);
@@ -58,7 +64,7 @@ void ui_draw_button(
 );
 
 // Standard top-left "< Takaisin" / "< Back" button at ui_back_button_rect().
-void ui_draw_back_button(const PointerState* ptr, Language lang);
+void ui_draw_back_button(const PointerState* ptr, const UiFrame* ui, Language lang);
 
 // Crisp ink-framed club kit color swatch (jersey primary + stripe/sleeve accent).
 void ui_draw_kit_swatch(UiRect r, const TeamKit* kit);
@@ -80,7 +86,9 @@ void ui_draw_scrollbar(
 // Horizontal tab strip with active dark-forest tab and hoverable meadow tabs; `focused` rings the active
 // tab in sunlight when keyboard/gamepad focus rests on the strip.
 // The on-screen keyboard over a dimmed screen, with `text` (the name being typed) on its top line.
-void ui_draw_keyboard(const UiKeyboard* kb, const char* text, const PointerState* ptr, Language lang);
+void ui_draw_keyboard(
+    const UiKeyboard* kb, const char* text, const PointerState* ptr, const ScreenGeometry* screen, Language lang
+);
 
 void ui_draw_tab_strip(
     const UiTabStripSpec* spec, const char* const* labels, int active_index, UiTextSize font_size, int focused,
@@ -96,6 +104,12 @@ void ui_draw_player_badge(UiRect r, TeamControlMode control, UiTextSize font_siz
 // Crisp 2D ink border, line segment, and rotated diamond primitives for broadcast HUD widgets.
 void ui_draw_border_2d(UiRect rect, float thickness, float r, float g, float b, float a);
 void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, float r, float g, float b, float a);
+// The area between two circles; a disc when `inner` is 0.
+void ui_draw_ring_2d(float cx, float cy, float inner, float outer, float r, float g, float b, float a);
+// Words centred on (cx, cy), shrunk to fit `max_w` as far as their floor.
+void ui_draw_words_fitted(
+    const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
+);
 void ui_draw_diamond_2d(float cx, float cy, float radius, float r, float g, float b, float a);
 // A five-pointed champion's star, point up, centred on (cx, cy): gold, ink-edged.
 void ui_draw_star_2d(float cx, float cy, float radius);

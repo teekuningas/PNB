@@ -10,22 +10,48 @@
     <title>PNB – Pelaa selaimessa</title>
     <link rel="icon" type="image/svg+xml" href="../favicon.svg">
     <link rel="manifest" href="../manifest.json">
-    <link rel="stylesheet" href="./__PNB_PLAY_BUNDLE__/virtual-pad.css">
     <style>
         :root {
-            --vp-accent: #b7ed52;
-            --vp-accent-ink: #11170c;
-            --vp-deck-bg: #131810;
-            --vp-surface: #1f261b;
-            --vp-surface-hi: #2b3526;
-            --vp-border: rgba(183, 237, 82, 0.30);
-            --vp-ink: #eef4e7;
-            --vp-muted: #9eb092;
-            --vp-font: Georgia, "Liberation Serif", serif;
-            --vp-canvas-aspect: 16 / 9;
-            --vp-aspect-num: 1.777778;
-            --vp-touch-aspect: 4 / 3;
-            --vp-touch-aspect-num: 1.333333;
+            /* What the device covers at each edge: a camera hole, a system bar. Read by the script below. */
+            --unsafe-left: env(safe-area-inset-left, 0px);
+            --unsafe-top: env(safe-area-inset-top, 0px);
+            --unsafe-right: env(safe-area-inset-right, 0px);
+            --unsafe-bottom: env(safe-area-inset-bottom, 0px);
+        }
+        *, *::before, *::after {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: #131810;
+            color: #eef4e7;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            overscroll-behavior: none;
+            touch-action: none;
+        }
+        /* The game draws everything a player sees or presses, over the whole page. */
+        #game-stage {
+            position: fixed;
+            inset: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-touch-callout: none;
+        }
+        #canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            outline: none;
+            touch-action: none;
+        }
+        #unsafe-probe {
+            position: fixed;
+            visibility: hidden;
+            padding: var(--unsafe-top) var(--unsafe-right) var(--unsafe-bottom) var(--unsafe-left);
         }
         .overlay {
             position: fixed;
@@ -119,11 +145,10 @@
     </style>
 </head>
 <body>
-    <main class="vp-stage" id="game-stage">
-        <div class="vp-canvas-wrap">
-            <canvas id="canvas" tabindex="0"></canvas>
-        </div>
+    <main id="game-stage">
+        <canvas id="canvas" tabindex="0"></canvas>
     </main>
+    <div id="unsafe-probe" aria-hidden="true"></div>
 
     <div id="loading-overlay" class="overlay">
         <h1>P N B</h1>
@@ -154,7 +179,6 @@
         <a class="source-link" href="https://github.com/teekuningas/PNB" target="_blank" rel="noopener">Lähdekoodi / Source code (GPL-3.0)</a>
     </div>
 
-    <script src="./__PNB_PLAY_BUNDLE__/virtual-pad.js"></script>
     <script>
         (function () {
             var canvas = document.getElementById("canvas");
@@ -166,271 +190,125 @@
             var progressFill = document.getElementById("progress-fill");
             var errorText = document.getElementById("error-text");
 
-            stage.addEventListener("contextmenu", function (e) {
-                if (!e.target.closest("a")) e.preventDefault();
-            });
-            // Cancel native long-press handling only where PNB owns the entire pointer gesture.
-            stage.addEventListener("touchstart", function (e) {
-                if (e.target.closest("#canvas, .vp-dpad, [data-vp-action]")) e.preventDefault();
-            }, { passive: false });
-
-            // Mirrors src/include/key_states.h
-            var KEY_MAP = {
-                STRAFE_R: 2,      // KEY_PLUS
-                STRAFE_L: 3,      // KEY_MINUS
-                SECOND_ACTION: 4, // KEY_1
-                ACTION: 5,        // KEY_2
-                UP: 6,
-                DOWN: 7,
-                LEFT: 8,
-                RIGHT: 9,
-                PAUSE: 10         // KEY_HOME
-            };
-
-            // Mirrors AppUiContext in src/core/app.h
-            var CTX = {
-                MENU: 0,
-                HUTUNKEITTO_GRIP: 1,
-                HUTUNKEITTO_CHOICE: 2,
-                BATTING: 3,
-                BATTING_SELECT: 4,
-                BATTING_WALK: 5,
-                FIELDING_PITCH: 6,
-                FIELDING_THROW: 7,
-                FIELDING_CHASE: 8,
-                WATCHING: 9,
-                PAUSED: 10,
-                FIELDING_DROP: 11,
-                RETURN: 12
-            };
+            // The whole gesture on the picture is the game's: no long-press menu, no native handling under it.
+            stage.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+            stage.addEventListener("touchstart", function (e) { e.preventDefault(); }, { passive: false });
 
             var wasmReady = false;
-            var currentCtx = CTX.MENU;
-            var currentLang = 0; // 0 = FI, 1 = EN
+            var root = document.documentElement;
 
-            function syncInputProfileToWasm(isTouch) {
-                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_set_input_profile) return;
-                if (isTouch) {
-                    window.Module._pnb_wasm_set_input_profile(1, 1); // 1 pad, INPUT_DEVICE_TOUCH
-                } else {
-                    window.Module._pnb_wasm_set_input_profile(2, 0); // 2 pads, INPUT_DEVICE_KEYBOARD
+            // Whether this device's first input is touch: the game then starts with its touch controls out.
+            // ?touch=1 keeps them out whatever else is used, ?touch=0 never brings them.
+            function deckUse() {
+                var forced = null;
+                try { forced = new URLSearchParams(window.location.search).get("touch"); } catch (e) {}
+                if (forced === "1" || forced === "true") return 2; // DECK_ALWAYS
+                if (forced === "0" || forced === "false") return 3; // DECK_NEVER
+                var ua = (navigator.userAgent || "").toLowerCase();
+                var inHand = /android|iphone|ipad|ipod|windows phone|webos|blackberry|opera mini/.test(ua);
+                if (!inHand && window.matchMedia) {
+                    inHand = window.matchMedia("(pointer: coarse)").matches &&
+                        !window.matchMedia("(any-pointer: fine)").matches;
                 }
+                return inHand ? 1 : 0; // DECK_FROM_THE_START, DECK_WHEN_TOUCHED
+            }
+            window.pnbDeckUse = deckUse;
+
+            // What the screen cannot use at each edge. Rounded corners are not reported, and only show in fullscreen.
+            function tellUnsafe() {
+                if (!wasmReady) return;
+                var css = getComputedStyle(document.getElementById("unsafe-probe"));
+                var corner = document.fullscreenElement && deckUse() === 1 ? 10 : 0;
+                window.Module._pnb_wasm_set_unsafe(
+                    Math.max(corner, parseFloat(css.paddingLeft) || 0), Math.max(corner, parseFloat(css.paddingTop) || 0),
+                    Math.max(corner, parseFloat(css.paddingRight) || 0), Math.max(corner, parseFloat(css.paddingBottom) || 0)
+                );
             }
 
-            function applyUiState(ctx, lang) {
-                var returnChanged = (ctx === CTX.RETURN) !== (currentCtx === CTX.RETURN);
-                currentCtx = ctx;
-                currentLang = lang;
-                var en = (lang === 1);
-                var baseSubs = en
-                    ? { up: "3", down: "H", left: "1", right: "2" }
-                    : { up: "3", down: "K", left: "1", right: "2" };
-                var emptySubs = { up: "", down: "", left: "", right: "" };
-                var noDim = { up: false, down: false, left: false, right: false };
+            function tellFullscreen() {
+                if (!wasmReady) return;
+                window.Module._pnb_wasm_set_fullscreen(!root.requestFullscreen ? 0 : document.fullscreenElement ? 2 : 1);
+                tellUnsafe();
+            }
+            document.addEventListener("fullscreenchange", tellFullscreen);
+            window.addEventListener("resize", tellUnsafe);
 
-                var view = {
-                    hidePad: false,
-                    showPause: false,
-                    pauseLabel: en ? "❚❚ Pause" : "❚❚ Tauko",
-                    wakeLabel: en ? "Controls" : "Ohjain",
-                    cardinalOnly: true,
-                    leftHidden: false,
-                    resetPrimary: returnChanged,
-                    watching: false,
-                    dpadSubs: emptySubs,
-                    dpadDimmed: noDim,
-                    primaryLabel: en ? "Select" : "Valitse",
-                    primaryHidden: false,
-                    secondaryLabel: en ? "Back" : "Paluu",
-                    secondaryHidden: false,
-                    secondaryDimmed: false,
-                    showAux: false,
-                    auxLabel: en ? "Aim" : "Suuntaus"
-                };
-
-                switch (ctx) {
-                case CTX.MENU:
-                    view.hidePad = true;
-                    break;
-                case CTX.HUTUNKEITTO_GRIP:
-                    view.hidePad = true;
-                    view.dpadDimmed = { up: false, down: false, left: true, right: true };
-                    view.primaryLabel = en ? "Ready" : "Valmis";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.HUTUNKEITTO_CHOICE:
-                    view.hidePad = true;
-                    view.dpadDimmed = { up: true, down: true, left: false, right: false };
-                    view.primaryLabel = en ? "Confirm" : "Vahvista";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.BATTING:
-                    view.showPause = true;
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Swing" : "Lyö";
-                    view.secondaryLabel = en ? "Cancel" : "Peru";
-                    view.showAux = true;
-                    break;
-                case CTX.BATTING_SELECT:
-                    view.showPause = true;
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Pick" : "Valitse";
-                    view.secondaryLabel = en ? "Next" : "Vaihda";
-                    view.showAux = false;
-                    break;
-                case CTX.BATTING_WALK:
-                    view.showPause = true;
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Take" : "Ota";
-                    view.secondaryLabel = en ? "No" : "Ei";
-                    view.showAux = false;
-                    break;
-                case CTX.FIELDING_PITCH:
-                    view.showPause = true;
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Pitch" : "Syötä";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.FIELDING_THROW:
-                    view.showPause = true;
-                    view.cardinalOnly = false; // snaps to strict 4-way whenever A is held for throw
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Throw" : "Heitä";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.FIELDING_DROP:
-                    view.showPause = true;
-                    view.cardinalOnly = false;
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Drop" : "Pudota";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.FIELDING_CHASE:
-                    view.showPause = true;
-                    view.cardinalOnly = false; // 8-way fielding movement
-                    view.dpadSubs = baseSubs;
-                    view.primaryLabel = en ? "Switch" : "Vaihda";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.RETURN:
-                    view.showPause = true;
-                    view.leftHidden = true;
-                    view.primaryLabel = en ? "Skip" : "Ohita";
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.WATCHING:
-                    view.hidePad = true;
-                    view.showPause = true;
-                    view.watching = true;
-                    view.secondaryHidden = true;
-                    break;
-                case CTX.PAUSED:
-                    view.hidePad = true;
-                    view.showPause = true;
-                    view.primaryLabel = en ? "Select" : "Valitse";
-                    view.secondaryLabel = en ? "Resume" : "Jatka";
-                    break;
-                }
-
-                pad.updateView(view);
+            // A browser gives the whole screen only inside the gesture that asks for it, so the page asks, here, when a
+            // press and its release both fall on the button the game draws. A refusal changes nothing.
+            function toggleFullscreen() {
+                var request = null;
+                try {
+                    request = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+                } catch (e) {}
+                if (request && typeof request.catch === "function") request.catch(function () {});
             }
 
-            var pad = window.VirtualPad.create({
-                stage: stage,
-                leftMode: "dpad",
-                cardinalWhileActionHeld: true,
-                auxButtons: [
-                    { action: "STRAFE_L", badge: "‹", ariaLabel: "Aim left" },
-                    { action: "STRAFE_R", badge: "›", ariaLabel: "Aim right" }
-                ],
-                primaryButton: { action: "ACTION", label: "Valitse" },
-                secondaryButton: { action: "SECOND_ACTION", label: "Paluu" },
-                pauseAction: { action: "PAUSE", label: "❚❚ Tauko" },
-                backHref: "../",
-                deferFullscreenNudge: true,
-                wakeLabel: "Ohjain",
-                onAction: function (action, down, cancelled) {
-                    if (!wasmReady || !window.Module || !window.Module._pnb_wasm_set_virtual_key) return;
-                    var code = KEY_MAP[action];
-                    if (typeof code === "number") {
-                        window.Module._pnb_wasm_set_virtual_key(code, down ? 1 : cancelled ? -1 : 0);
-                    }
-                },
-                onModeChange: function (isTouch) {
-                    syncInputProfileToWasm(isTouch);
-                },
-                onResizeHint: function () {
-                    window.dispatchEvent(new Event("resize"));
-                }
-            });
-
-            applyUiState(CTX.MENU, 0);
-
-            // Normalized 2D pointer bridge (mouse + touch + wheel) directly on #canvas
-            var activeCanvasPointerId = null;
-
-            function pointerKindForEvent(e) {
-                return (e.pointerType === "touch") ? 2 : 1; // 2=TOUCH, 1=MOUSE
-            }
-
-            function canvasNormCoords(e) {
+            // Every finger and the mouse, as fractions of the picture. A finger keeps its name from landing to lifting.
+            var held = new Set(); // pointers down on the picture
+            var pressedFullscreen = new Set();
+            function at(e) {
                 var rect = canvas.getBoundingClientRect();
-                if (!rect || rect.width <= 0 || rect.height <= 0) {
-                    return { x: 0, y: 0 };
-                }
-                return {
-                    x: (e.clientX - rect.left) / rect.width,
-                    y: (e.clientY - rect.top) / rect.height
-                };
+                return rect.width > 0 && rect.height > 0
+                    ? { x: (e.clientX - rect.left) / rect.width, y: (e.clientY - rect.top) / rect.height }
+                    : { x: 0, y: 0 };
             }
+            function finger(e, what) {
+                var p = at(e);
+                window.Module._pnb_wasm_finger(e.pointerId + 1, what, p.x, p.y);
+            }
+            var PRESS = 0, MOVE = 1, RELEASE = 2, CANCEL = 3;
 
             canvas.addEventListener("pointerdown", function (e) {
-                if (e.pointerType === "mouse" && e.button !== 0) return;
-                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_press) return;
-                if (activeCanvasPointerId !== null && activeCanvasPointerId !== e.pointerId) return;
-                activeCanvasPointerId = e.pointerId;
-                if (canvas.setPointerCapture) {
-                    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                canvas.focus({ preventScroll: true });
+                if (!wasmReady || (e.pointerType !== "touch" && e.button !== 0)) return;
+                e.preventDefault();
+                held.add(e.pointerId);
+                try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+                var p = at(e);
+                if (window.Module._pnb_wasm_on_fullscreen_button(p.x, p.y)) pressedFullscreen.add(e.pointerId);
+                if (e.pointerType === "touch") {
+                    finger(e, PRESS);
+                } else {
+                    window.Module._pnb_wasm_pointer_press(p.x, p.y);
                 }
-                var pt = canvasNormCoords(e);
-                window.Module._pnb_wasm_pointer_press(pt.x, pt.y, pointerKindForEvent(e));
             });
-
             canvas.addEventListener("pointermove", function (e) {
-                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_move) return;
-                if (activeCanvasPointerId !== null && activeCanvasPointerId !== e.pointerId) return;
-                if (e.pointerType === "touch" && activeCanvasPointerId !== e.pointerId) return;
-                var pt = canvasNormCoords(e);
-                window.Module._pnb_wasm_pointer_move(pt.x, pt.y, pointerKindForEvent(e));
+                if (!wasmReady) return;
+                if (e.pointerType === "touch") {
+                    finger(e, MOVE);
+                } else {
+                    var p = at(e);
+                    window.Module._pnb_wasm_pointer_move(p.x, p.y);
+                }
             });
-
             canvas.addEventListener("pointerup", function (e) {
-                if (activeCanvasPointerId !== e.pointerId) return;
-                activeCanvasPointerId = null;
-                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_release) return;
-                var pt = canvasNormCoords(e);
-                window.Module._pnb_wasm_pointer_release(pt.x, pt.y, pointerKindForEvent(e));
+                if (!wasmReady || !held.delete(e.pointerId)) return;
+                var p = at(e);
+                if (pressedFullscreen.delete(e.pointerId) &&
+                    window.Module._pnb_wasm_on_fullscreen_button(p.x, p.y)) toggleFullscreen();
+                if (e.pointerType === "touch") {
+                    finger(e, RELEASE);
+                } else {
+                    window.Module._pnb_wasm_pointer_release(p.x, p.y);
+                }
             });
-
-            function cancelCanvasPointer(e) {
-                if (activeCanvasPointerId !== e.pointerId) return;
-                activeCanvasPointerId = null;
-                if (wasmReady && window.Module && window.Module._pnb_wasm_pointer_cancel) {
+            function cancelled(e) {
+                pressedFullscreen.delete(e.pointerId);
+                // Losing the capture follows every release too; only a pointer still held is cancelled by it.
+                if (!wasmReady || !held.delete(e.pointerId)) return;
+                if (e.pointerType === "touch") {
+                    finger(e, CANCEL);
+                } else {
                     window.Module._pnb_wasm_pointer_cancel();
                 }
             }
-            canvas.addEventListener("pointercancel", cancelCanvasPointer);
-            canvas.addEventListener("lostpointercapture", cancelCanvasPointer);
-
+            canvas.addEventListener("pointercancel", cancelled);
+            canvas.addEventListener("lostpointercapture", cancelled);
             canvas.addEventListener("pointerleave", function (e) {
-                if (e.pointerType !== "mouse" || activeCanvasPointerId !== null) return;
-                if (wasmReady && window.Module && window.Module._pnb_wasm_pointer_leave) {
-                    window.Module._pnb_wasm_pointer_leave();
-                }
+                if (wasmReady && e.pointerType !== "touch" && !held.has(e.pointerId)) window.Module._pnb_wasm_pointer_leave();
             });
-
             canvas.addEventListener("wheel", function (e) {
-                if (!wasmReady || !window.Module || !window.Module._pnb_wasm_pointer_scroll) return;
+                if (!wasmReady) return;
                 e.preventDefault();
                 var delta = e.deltaY;
                 if (e.deltaMode === 1) delta *= 32;
@@ -453,45 +331,24 @@
             window.pnbOnReady = function () {
                 wasmReady = true;
                 loadingOverlay.classList.add("hidden");
-                pad.armFullscreenNudge();
-                syncInputProfileToWasm(pad.isActive());
-                if (window.Module._pnb_wasm_get_ui_context && window.Module._pnb_wasm_get_language) {
-                    applyUiState(window.Module._pnb_wasm_get_ui_context(), window.Module._pnb_wasm_get_language());
-                }
+                tellFullscreen();
                 canvas.focus();
                 window.__pnbReady = true;
             };
 
-            window.pnbOnUiState = function (ctx, lang, touchSeated) {
-                if (touchSeated) pad.setActive(true);
-                applyUiState(ctx, lang);
-            };
-
-            window.pnbOnPhysicalKeyboard = function () {
-                pad.onPhysicalKeyboard();
-            };
-
-            window.pnbOnExternalController = function () {
-                pad.onPhysicalKeyboard();
-            };
-
             window.pnbOnQuit = function () {
-                pad.releaseAll();
                 canvas.blur();
                 quitOverlay.classList.remove("hidden");
                 document.getElementById("reload-btn").focus();
             };
 
             window.pnbOnError = function (msg) {
-                pad.releaseAll();
                 canvas.blur();
                 loadingOverlay.classList.add("hidden");
                 errorText.textContent = msg;
                 errorOverlay.classList.remove("hidden");
                 document.getElementById("error-reload-btn").focus();
             };
-
-            window.__pnbPad = pad;
 
             window.Module = {
                 locateFile: function (name) { return "./__PNB_PLAY_BUNDLE__/" + name; },

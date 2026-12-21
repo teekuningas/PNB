@@ -432,9 +432,9 @@ static ScreenResult update_screen(
     case MENU_STAGE_HUTUNKEITTO:
         return update_hutunkeitto_menu(&menuData->hutunkeitto, keyStates, pointer, &menuData->setup, rng_seed);
     case MENU_STAGE_PERIOD_SUMMARY:
-        return update_period_summary_menu(keyStates, pointer);
+        return update_period_summary_menu(keyStates, pointer, ui);
     case MENU_STAGE_GAME_OVER:
-        return update_game_over_menu(keyStates, pointer);
+        return update_game_over_menu(keyStates, pointer, ui);
     case MENU_STAGE_SEASON:
         return update_season_menu(
             &menuData->season_menu, &stateInfo->season, &stateInfo->catalog, keyStates, pointer, launch, rng_seed
@@ -526,7 +526,7 @@ void update_main_menu(
     } else {
         SeasonMatchLaunch launch;
         memset(&launch, 0, sizeof(launch));
-        const ScreenResult result = (menu_screen_has_back(menuData) && ui_back_clicked(pointer))
+        const ScreenResult result = (menu_screen_has_back(menuData) && ui_back_clicked(pointer, ui))
                                         ? back_clicked(menuData)
                                         : update_screen(
                                               stateInfo, menuData, keyStates, pointer, ui, inputRouter, rawInput,
@@ -588,10 +588,10 @@ void draw_main_menu(
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
         begin_2d_render(screen);
-        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, STR_CONTINUE, pointer, lang);
+        draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, STR_CONTINUE, pointer, ui, lang);
         break;
     case MENU_STAGE_GAME_OVER:
-        draw_game_over_menu(conclusion, team_data, num_teams, pointer, screen, lang);
+        draw_game_over_menu(conclusion, team_data, num_teams, pointer, ui, screen, lang);
         break;
     case MENU_STAGE_SEASON:
         draw_season_menu(
@@ -601,7 +601,7 @@ void draw_main_menu(
     }
     // One back button, drawn by the router exactly when the screen has somewhere to go back to.
     if (menu_screen_has_back(menuData)) {
-        ui_draw_back_button(pointer, lang);
+        ui_draw_back_button(pointer, ui, lang);
     }
 }
 
