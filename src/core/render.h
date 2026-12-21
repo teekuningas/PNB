@@ -79,6 +79,9 @@ void render_shutdown(void);
 // Frame boundaries and depth clear.
 void render_begin_frame(const ScreenGeometry* screen);
 void render_end_frame(void);
+// The whole framebuffer as last drawn, as tightly packed RGB rows from the top: 3 bytes a pixel, for a tool that saves
+// what the screen shows. Returns 0 on success.
+int render_read_rgb(const ScreenGeometry* screen, unsigned char* rgb);
 void render_clear_depth(void);
 // Softly blur the active viewport in-place (half-res 2-pass Gaussian; macro DoF for hutunkeitto and Pause).
 void render_blur_screen(const ScreenGeometry* screen, float radius);

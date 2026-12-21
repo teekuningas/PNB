@@ -334,70 +334,17 @@ static void poll_glfw_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS], unsigne
     }
 }
 
-static void poll_glfw_input(
-    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, RawInputState* raw_input,
-    void* user_data
-)
+// This window's side of a tick: every physical key, the gamepads, the pointer's events and typed text.
+static void poll_glfw_input(HostInput* input, const HostInputRequest* request, void* user_data)
 {
     GLFWwindow* window = user_data;
-    const KeyBindings* bindings = key_config_get_active();
-    unsigned char phys_down[PHYS_KEY_COUNT] = {0};
-
-    if (!app_is_capturing_raw_input(&app_context)) {
-        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-            const PadBindings* b = &bindings->pads[pad];
-            sample_glfw_key(window, b->up, phys_down);
-            sample_glfw_key(window, b->down, phys_down);
-            sample_glfw_key(window, b->left, phys_down);
-            sample_glfw_key(window, b->right, phys_down);
-            sample_glfw_key(window, b->action, phys_down);
-            sample_glfw_key(window, b->second_action, phys_down);
-            sample_glfw_key(window, b->strafe_left, phys_down);
-            sample_glfw_key(window, b->strafe_right, phys_down);
-        }
-        sample_glfw_key(window, bindings->pause, phys_down);
+    input->keyboard_present = 1;
+    for (int key = PHYS_KEY_NONE + 1; key < PHYS_KEY_COUNT; key++) {
+        sample_glfw_key(window, (PhysicalKey)key, input->keys_down);
     }
-
-    unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
-    input_sample_keyboard(phys_down, bindings, kb_down);
-
-    InputSourceFrame frame = {0};
-    frame.present[INPUT_SRC_KEYBOARD_1] = 1;
-    frame.present[INPUT_SRC_KEYBOARD_2] = 1;
-    for (int k = 0; k < KEY_COUNT; k++) {
-        frame.down[INPUT_SRC_KEYBOARD_1][k] = kb_down[0][k];
-        frame.down[INPUT_SRC_KEYBOARD_2][k] = kb_down[1][k];
-    }
-    frame.pause_down = kb_down[0][KEY_HOME];
-
-    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS] = {0};
-    poll_glfw_gamepads(gp_slots, input_router_reserved_gamepad_slots(input_router));
-    int pad_cardinal[HUMAN_PAD_COUNT];
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
-    }
-    int ordinal = 0;
-    for (int i = 0; i < GAMEPAD_MAX_SLOTS; i++) {
-        if (!gp_slots[i].connected) continue;
-        InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + i);
-        frame.present[src] = 1;
-        int cardinal =
-            input_router_gamepad_cardinal(input_router, input_router->routing_active ? i : ordinal, pad_cardinal);
-        ordinal++;
-        gamepad_sample_single(&gp_slots[i], cardinal, frame.down[src]);
-        if (frame.down[src][KEY_HOME]) {
-            frame.pause_down = 1;
-        }
-    }
-
-    InputProfile profile = *input_profile_get_active();
-    input_router_step(input_router, &frame, key_states, &profile);
-    input_profile_set_active(&profile);
-
-    pointer_update(pointer_state, &glfw_pointer_buf, &app_context.screen);
-    if (raw_input != NULL) {
-        *raw_input = glfw_raw_buf;
-    }
+    poll_glfw_gamepads(input->gamepads, request->reserved_gamepad_slots);
+    input->pointer = pointer_buffer_take(&glfw_pointer_buf);
+    input->text = glfw_raw_buf;
     raw_input_clear(&glfw_raw_buf);
 }
 
@@ -469,59 +416,6 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, ScreenSu
     return 0;
 }
 
-static const char* visual_screen_title(const AppContext* app)
-{
-    if (app->state_info.screen == SCREEN_GAME) return app->state_info.paused ? "PNB: pause" : "PNB: match";
-    if (app->state_info.screen != SCREEN_MAIN_MENU) return PNB_WINDOW_TITLE;
-
-    const MenuData* menu = &app->menu_data;
-    switch (menu->stage) {
-    case MENU_STAGE_FRONT:
-        return "PNB: front";
-    case MENU_STAGE_MATCHUP:
-        return menu->matchup.contest ? "PNB: contest-matchup" : "PNB: matchup";
-    case MENU_STAGE_SIDE_SELECT:
-        return "PNB: side-select";
-    case MENU_STAGE_BATTING_ORDER:
-        return "PNB: batting-order";
-    case MENU_STAGE_CONTEST_LINE_UP:
-        return "PNB: contest-line-up";
-    case MENU_STAGE_HUTUNKEITTO:
-        return menu->hutunkeitto.paused ? "PNB: toss-pause" : "PNB: toss";
-    case MENU_STAGE_PERIOD_SUMMARY:
-        return "PNB: period-summary";
-    case MENU_STAGE_GAME_OVER:
-        return "PNB: game-over";
-    case MENU_STAGE_SEASON:
-        switch (menu->season_menu.screen) {
-        case SEASON_SCREEN_ENTRY:
-            return "PNB: season-entry";
-        case SEASON_SCREEN_SETUP:
-            return "PNB: season-setup";
-        case SEASON_SCREEN_PICK_CLUBS:
-            return "PNB: season-pick-clubs";
-        case SEASON_SCREEN_HUB:
-            return "PNB: season-hub";
-        case SEASON_SCREEN_CEREMONY:
-            return "PNB: season-ceremony";
-        case SEASON_SCREEN_LOAD:
-            return "PNB: season-load";
-        case SEASON_SCREEN_SAVE:
-            return "PNB: season-save";
-        case SEASON_SCREEN_CHAMPIONS:
-            return "PNB: season-champions";
-        }
-        break;
-    case MENU_STAGE_CLUBS:
-        return "PNB: clubs";
-    case MENU_STAGE_CONTROLS:
-        return "PNB: controls";
-    case MENU_STAGE_HELP:
-        return "PNB: help";
-    }
-    return PNB_WINDOW_TITLE;
-}
-
 int main(int argc, char* argv[])
 {
     AppConfig config;
@@ -576,7 +470,7 @@ int main(int argc, char* argv[])
         if (rendered) {
             glfwSwapBuffers(window);
             if (trace_screens) {
-                const char* title = visual_screen_title(&app_context);
+                const char* title = app_screen_title(&app_context);
                 if (title != last_title) {
                     glfwSetWindowTitle(window, title);
                     last_title = title;

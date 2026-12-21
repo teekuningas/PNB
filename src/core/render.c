@@ -1499,6 +1499,27 @@ void render_end_frame(void)
     }
 }
 
+int render_read_rgb(const ScreenGeometry* screen, unsigned char* rgb)
+{
+    if (!rb.initialized) return -1;
+    const int width = screen->surface.width_px;
+    const int height = screen->surface.height_px;
+    const size_t row = (size_t)width * 3u;
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, rgb);
+    // OpenGL counts rows from the bottom.
+    for (int y = 0; y < height / 2; y++) {
+        unsigned char* top = rgb + (size_t)y * row;
+        unsigned char* bottom = rgb + (size_t)(height - 1 - y) * row;
+        for (size_t i = 0; i < row; i++) {
+            const unsigned char swap = top[i];
+            top[i] = bottom[i];
+            bottom[i] = swap;
+        }
+    }
+    return glGetError() == GL_NO_ERROR ? 0 : -1;
+}
+
 void render_clear_depth(void)
 {
     if (!rb.initialized) return;

@@ -114,17 +114,23 @@ _OBJ_SCRIPTED = tests/sim/sim_harness.o \
                 tests/scripted/test_scripted_late_game.o
 
 OBJ_MAIN     = $(patsubst %,$(ODIR)/main/%,core/main.o $(_OBJ_COMMON))
+# A host for tools: plays a tour on a frozen clock at any screen size (tools/visual/matrix.sh).
+OBJ_MATRIX   = $(patsubst %,$(ODIR)/main/%,$(_OBJ_COMMON)) $(ODIR)/main/tools/visual/screen_matrix.o
 OBJ_SCENARIO = $(patsubst %,$(ODIR)/int/%,$(_OBJ_COMMON) $(_OBJ_TEST_INFRA) $(_OBJ_SCENARIOS))
 OBJ_CONTRACT = $(patsubst %,$(ODIR)/int/%,$(_OBJ_COMMON) $(_OBJ_TEST_INFRA) $(_OBJ_CONTRACTS))
 OBJ_SIM      = $(patsubst %,$(ODIR)/int/%,$(_OBJ_COMMON) $(_OBJ_TEST_INFRA) $(_OBJ_SIMS))
 OBJ_SCRIPTED = $(patsubst %,$(ODIR)/int/%,$(_OBJ_COMMON) $(_OBJ_TEST_INFRA) $(_OBJ_SCRIPTED))
 
 # Unit test objects (No OpenGL; pure leaf modules only — no referee/state_validator baggage)
-_TEST_OBJ = core/fixtures.o core/rng.o core/vector_math.o core/mat4.o core/screen.o core/scene_light.o core/field_layout.o core/text_layout.o core/i18n.o core/match_labels.o core/key_config.o core/input_profile.o core/gamepad.o core/input_router.o core/input.o core/pointer.o core/raw_input.o core/platform.o core/loadobj.o core/tiny_xml.o core/kit_atlas.o core/fill_player_data.o stadium/stadium_layout.o stadium/crowd.o stadium/stadium_textures.o stadium/stadium_mesh.o game/camera_view.o game/camera_reels.o game/ball_view.o bodies/body_load.o bodies/body_pose.o game/body_view.o ui/ui_layout.o ui/ui_keyboard.o season/season.o season/hall_of_fame.o physics/ball_physics.o physics/collision.o game/actions_pure/batting_physics.o game/actions_pure/pitching_physics.o game/actions_pure/throwing_physics.o game/actions_pure/swing_geometry.o game/ai_pure/batting_ai_strategy.o game/ai_pure/catching_ai_strategy.o game/ai_pure/pitching_ai_strategy.o game/rules_pure/rules_outs.o game/rules_pure/rules_runs.o game/rules_pure/rules_strikes.o game/rules_pure/base_logic.o game/rules_pure/base_control.o game/rules_pure/player_utils.o game/rules_pure/scoring_helpers.o game/game_record.o game/rules_pure/rules_side_change.o game/rules_pure/rules_batting_order.o game/rules_pure/rules_resolution.o game/rules_pure/rules_pitch_rights.o game/rules_pure/rules_situation.o game/rules_pure/match_phase.o tests/unit/test_season_logic.o tests/unit/test_match_phase_and_labels.o tests/unit/test_batting_physics.o tests/unit/test_swing_geometry.o tests/unit/test_pitching_physics.o tests/unit/test_throwing_physics.o tests/unit/test_ball_physics.o tests/unit/test_field_layout.o tests/unit/test_vector_math.o tests/unit/test_mat4.o tests/unit/test_scene_light.o tests/unit/test_stadium.o tests/unit/test_camera_reels.o tests/unit/test_crowd.o tests/unit/test_ball_view.o tests/unit/test_body_pose.o tests/unit/test_body_view.o tests/unit/test_batting_ai_strategy.o tests/unit/test_catching_ai_strategy.o tests/unit/test_pitching_ai_strategy.o tests/unit/test_rules_outs.o tests/unit/test_rules_runs.o tests/unit/test_rules_strikes.o tests/unit/test_rules_side_change.o tests/unit/test_rules_batting_order.o tests/unit/test_rules_resolution.o tests/unit/test_rules_pitch_rights.o tests/unit/test_rules_situation.o tests/unit/test_base_logic.o tests/unit/test_collision.o tests/unit/test_base_control.o tests/unit/test_player_utils.o tests/unit/test_scoring_helpers.o tests/unit/test_game_record.o tests/unit/test_rng.o tests/unit/test_text_and_i18n.o tests/unit/test_key_config.o tests/unit/test_tiny_xml.o tests/unit/test_input_and_loaders.o tests/unit/test_pointer_and_ui.o
+_TEST_OBJ = core/fixtures.o core/rng.o core/vector_math.o core/mat4.o core/screen.o core/scene_light.o core/field_layout.o core/text_layout.o core/i18n.o core/match_labels.o core/key_config.o core/input_profile.o core/gamepad.o core/input_router.o core/input.o core/pointer.o core/raw_input.o core/platform.o core/loadobj.o core/tiny_xml.o core/kit_atlas.o core/fill_player_data.o stadium/stadium_layout.o stadium/crowd.o stadium/stadium_textures.o stadium/stadium_mesh.o game/camera_view.o game/camera_reels.o game/ball_view.o bodies/body_load.o bodies/body_pose.o game/body_view.o ui/ui_layout.o ui/ui_metrics.o ui/ui_keyboard.o season/season.o season/hall_of_fame.o physics/ball_physics.o physics/collision.o game/actions_pure/batting_physics.o game/actions_pure/pitching_physics.o game/actions_pure/throwing_physics.o game/actions_pure/swing_geometry.o game/ai_pure/batting_ai_strategy.o game/ai_pure/catching_ai_strategy.o game/ai_pure/pitching_ai_strategy.o game/rules_pure/rules_outs.o game/rules_pure/rules_runs.o game/rules_pure/rules_strikes.o game/rules_pure/base_logic.o game/rules_pure/base_control.o game/rules_pure/player_utils.o game/rules_pure/scoring_helpers.o game/game_record.o game/rules_pure/rules_side_change.o game/rules_pure/rules_batting_order.o game/rules_pure/rules_resolution.o game/rules_pure/rules_pitch_rights.o game/rules_pure/rules_situation.o game/rules_pure/match_phase.o tests/unit/test_season_logic.o tests/unit/test_match_phase_and_labels.o tests/unit/test_batting_physics.o tests/unit/test_swing_geometry.o tests/unit/test_pitching_physics.o tests/unit/test_throwing_physics.o tests/unit/test_ball_physics.o tests/unit/test_field_layout.o tests/unit/test_vector_math.o tests/unit/test_mat4.o tests/unit/test_scene_light.o tests/unit/test_stadium.o tests/unit/test_camera_reels.o tests/unit/test_crowd.o tests/unit/test_ball_view.o tests/unit/test_body_pose.o tests/unit/test_body_view.o tests/unit/test_batting_ai_strategy.o tests/unit/test_catching_ai_strategy.o tests/unit/test_pitching_ai_strategy.o tests/unit/test_rules_outs.o tests/unit/test_rules_runs.o tests/unit/test_rules_strikes.o tests/unit/test_rules_side_change.o tests/unit/test_rules_batting_order.o tests/unit/test_rules_resolution.o tests/unit/test_rules_pitch_rights.o tests/unit/test_rules_situation.o tests/unit/test_base_logic.o tests/unit/test_collision.o tests/unit/test_base_control.o tests/unit/test_player_utils.o tests/unit/test_scoring_helpers.o tests/unit/test_game_record.o tests/unit/test_rng.o tests/unit/test_text_and_i18n.o tests/unit/test_key_config.o tests/unit/test_tiny_xml.o tests/unit/test_input_and_loaders.o tests/unit/test_pointer_and_ui.o
 TEST_OBJ = $(patsubst %,$(ODIR)/unit/%,$(_TEST_OBJ))
 
 # Generic rules for each build type
 $(ODIR)/main/%.o: src/%.c
+	@mkdir -p $(@D)
+	$(CC) -c -o $@ $< $(CFLAGS) $(SRC_WARNFLAGS) $(DEPFLAGS)
+
+$(ODIR)/main/tools/visual/%.o: tools/visual/%.c
 	@mkdir -p $(@D)
 	$(CC) -c -o $@ $< $(CFLAGS) $(SRC_WARNFLAGS) $(DEPFLAGS)
 
@@ -160,7 +166,7 @@ $(ODIR)/unit/tests/unit/%.o: tests/unit/%.c
 # object lists above (.o -> .d); '-include' (leading dash) ignores the ones that
 # don't exist yet on a clean build. After this, touching a .h rebuilds exactly the
 # .o files that #include it — no more stale-object ABI mismatches.
-DEPS = $(OBJ_MAIN:.o=.d) $(OBJ_SCENARIO:.o=.d) $(OBJ_CONTRACT:.o=.d) $(OBJ_SIM:.o=.d) $(OBJ_SCRIPTED:.o=.d) $(TEST_OBJ:.o=.d)
+DEPS = $(OBJ_MAIN:.o=.d) $(OBJ_MATRIX:.o=.d) $(OBJ_SCENARIO:.o=.d) $(OBJ_CONTRACT:.o=.d) $(OBJ_SIM:.o=.d) $(OBJ_SCRIPTED:.o=.d) $(TEST_OBJ:.o=.d)
 -include $(DEPS)
 
 .PHONY: main
@@ -182,6 +188,7 @@ check:
 	@$(MAKE) --no-print-directory guardrails
 	@$(MAKE) --no-print-directory dead_exports
 	@$(MAKE) --no-print-directory golden_tool_test
+	@$(MAKE) --no-print-directory screen_matrix
 	@$(MAKE) --no-print-directory naming_tool_test
 	@$(MAKE) --no-print-directory sounds_tool_test
 	@$(MAKE) --no-print-directory bodies_tool_test
@@ -195,6 +202,12 @@ check:
 golden_harness: $(OBJ_SCRIPTED)
 	@mkdir -p $(ODIR)
 	@$(CC) tools/golden/golden.c $(OBJ_SCRIPTED) -o $(ODIR)/golden_harness $(CFLAGS) $(LFLAGS)
+
+# The screen matrix is a tool too (tools/visual/matrix.sh runs it), compiled here for the same reason: it is a host,
+# and a change to the host contract should fail now.
+.PHONY: screen_matrix
+screen_matrix: $(OBJ_MATRIX)
+	@$(CC) $^ -o $(ODIR)/screen_matrix $(CFLAGS) $(LFLAGS)
 
 .PHONY: golden_tool_test
 golden_tool_test: golden_harness
@@ -234,7 +247,7 @@ guardrails:
 # obj/; the cost of that is a build, which is why this row rides with `make check`
 # instead of with the quicker compile-only sweep.
 .PHONY: dead_exports
-dead_exports: $(OBJ_MAIN) $(OBJ_SCENARIO) $(OBJ_CONTRACT) $(OBJ_SIM) $(OBJ_SCRIPTED) $(TEST_OBJ)
+dead_exports: $(OBJ_MAIN) $(ODIR)/main/tools/visual/screen_matrix.o $(OBJ_SCENARIO) $(OBJ_CONTRACT) $(OBJ_SIM) $(OBJ_SCRIPTED) $(TEST_OBJ)
 	@./tools/dead_exports.sh $^
 
 .PHONY: test

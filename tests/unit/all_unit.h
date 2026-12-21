@@ -221,6 +221,7 @@ int test_load_obj_formats_and_error_paths(void);
 int test_screen_geometry_viewport_frame_and_scale(void);
 int test_screen_point_and_scissor_roundtrip(void);
 int test_pointer_tap_slop_never_under_a_finger(void);
+int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void);
 int test_pointer_latching_drag_slop_and_focus_reset(void);
 int test_ui_button_scroll_list_and_tab_strip(void);
 int test_ui_nav_and_spatial_focus(void);

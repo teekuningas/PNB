@@ -103,6 +103,17 @@ void pointer_buffer_scroll(PointerInputBuffer* buf, float delta_y_virtual_px)
     buf->scroll_y_accum += delta_y_virtual_px;
 }
 
+PointerInputBuffer pointer_buffer_take(PointerInputBuffer* buf)
+{
+    const PointerInputBuffer events = *buf;
+    buf->latched_press = 0;
+    buf->latched_release = 0;
+    buf->cancelled = 0;
+    buf->left = 0;
+    buf->scroll_y_accum = 0.0f;
+    return events;
+}
+
 void pointer_update(PointerState* state, PointerInputBuffer* buf, const ScreenGeometry* screen)
 {
     if (!state || !buf) return;

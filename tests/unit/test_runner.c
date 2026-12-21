@@ -281,6 +281,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_screen_geometry_viewport_frame_and_scale);
     RUN_TEST(test_screen_point_and_scissor_roundtrip);
     RUN_TEST(test_pointer_tap_slop_never_under_a_finger);
+    RUN_TEST(test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone);
     RUN_TEST(test_pointer_latching_drag_slop_and_focus_reset);
     RUN_TEST(test_ui_button_scroll_list_and_tab_strip);
     RUN_TEST(test_ui_nav_and_spatial_focus);

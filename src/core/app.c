@@ -38,6 +38,7 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app);
 void app_parse_args(int argc, char* argv[], AppConfig* config)
 {
     memset(config, 0, sizeof(*config));
+    config->seed = (unsigned int)time(NULL);
     config->fullscreen = 1;
     config->sound_enabled = 1;
     // Invariant checking is ON by default on every platform (microseconds per tick, one 5 KB
@@ -52,6 +53,8 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--windowed") == 0) {
             config->fullscreen = 0;
+        } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+            config->seed = (unsigned int)strtoul(argv[++i], NULL, 10);
         } else if (strcmp(argv[i], "--no-sound") == 0) {
             config->sound_enabled = 0;
         } else if (strcmp(argv[i], "--no-debug-state") == 0) {
@@ -79,7 +82,7 @@ int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surfac
 
     // App-level RNG stream: menus, hutunkeitto, and season simulation draw from it directly, and
     // starting a match splits independent children off it for the engine and AI controller.
-    app->rng_seed = (unsigned int)time(NULL);
+    app->rng_seed = config->seed;
     soundscape_init(&app->soundscape, rng_split(&app->rng_seed));
 
     if (!config->debug_state_enabled) {
@@ -293,6 +296,59 @@ int app_is_capturing_raw_input(const AppContext* app)
     return 0;
 }
 
+const char* app_screen_title(const AppContext* app)
+{
+    if (app->state_info.screen == SCREEN_GAME) return app->state_info.paused ? "PNB: pause" : "PNB: match";
+    if (app->state_info.screen != SCREEN_MAIN_MENU) return PNB_WINDOW_TITLE;
+
+    const MenuData* menu = &app->menu_data;
+    switch (menu->stage) {
+    case MENU_STAGE_FRONT:
+        return "PNB: front";
+    case MENU_STAGE_MATCHUP:
+        return menu->matchup.contest ? "PNB: contest-matchup" : "PNB: matchup";
+    case MENU_STAGE_SIDE_SELECT:
+        return "PNB: side-select";
+    case MENU_STAGE_BATTING_ORDER:
+        return "PNB: batting-order";
+    case MENU_STAGE_CONTEST_LINE_UP:
+        return "PNB: contest-line-up";
+    case MENU_STAGE_HUTUNKEITTO:
+        return menu->hutunkeitto.paused ? "PNB: toss-pause" : "PNB: toss";
+    case MENU_STAGE_PERIOD_SUMMARY:
+        return "PNB: period-summary";
+    case MENU_STAGE_GAME_OVER:
+        return "PNB: game-over";
+    case MENU_STAGE_SEASON:
+        switch (menu->season_menu.screen) {
+        case SEASON_SCREEN_ENTRY:
+            return "PNB: season-entry";
+        case SEASON_SCREEN_SETUP:
+            return "PNB: season-setup";
+        case SEASON_SCREEN_PICK_CLUBS:
+            return "PNB: season-pick-clubs";
+        case SEASON_SCREEN_HUB:
+            return "PNB: season-hub";
+        case SEASON_SCREEN_CEREMONY:
+            return "PNB: season-ceremony";
+        case SEASON_SCREEN_LOAD:
+            return "PNB: season-load";
+        case SEASON_SCREEN_SAVE:
+            return "PNB: season-save";
+        case SEASON_SCREEN_CHAMPIONS:
+            return "PNB: season-champions";
+        }
+        break;
+    case MENU_STAGE_CLUBS:
+        return "PNB: clubs";
+    case MENU_STAGE_CONTROLS:
+        return "PNB: controls";
+    case MENU_STAGE_HELP:
+        return "PNB: help";
+    }
+    return PNB_WINDOW_TITLE;
+}
+
 int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)
 {
     if (out_rendered != NULL) {
@@ -363,11 +419,85 @@ int app_shutdown(AppContext* app)
     return retvalue;
 }
 
+// A held touch Action 1 means Swing in play and Skip on a walk; a press cannot change its meaning while held, so when
+// the screen changes between the two under a held finger, the hold is forgotten (no release) until the finger lifts.
+static void forget_touch_primary_on_new_meaning(AppContext* app, InputSourceFrame* frame)
+{
+    const int means_skip = app_get_ui_context(app) == APP_UI_CTX_RETURN;
+    if (means_skip != app->touch_primary_meant_skip && app->input_router.down[INPUT_SRC_TOUCH][KEY_2]) {
+        app->touch_primary_forgotten = 1;
+        frame->cancelled[INPUT_SRC_TOUCH][KEY_2] = 1;
+    }
+    app->touch_primary_meant_skip = means_skip;
+    if (!frame->down[INPUT_SRC_TOUCH][KEY_2]) app->touch_primary_forgotten = 0;
+    if (app->touch_primary_forgotten) frame->down[INPUT_SRC_TOUCH][KEY_2] = 0;
+}
+
+// The one place device facts become commands: keyboards through the bindings, the touch deck, gamepads snapped to
+// the directions the screen wants, the seats, the pointer in the screen's frame, and typed text.
+static void app_route_input(AppContext* app, HostInput* input)
+{
+    // A key typed into a name is text, never a command.
+    if (app_is_capturing_raw_input(app)) memset(input->keys_down, 0, sizeof(input->keys_down));
+    unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
+    input_sample_keyboard(input->keys_down, key_config_get_active(), kb_down);
+
+    InputSourceFrame frame;
+    memset(&frame, 0, sizeof(frame));
+    if (input->keyboard_present) {
+        frame.present[INPUT_SRC_KEYBOARD_1] = 1;
+        frame.present[INPUT_SRC_KEYBOARD_2] = 1;
+        memcpy(frame.down[INPUT_SRC_KEYBOARD_1], kb_down[0], KEY_COUNT);
+        memcpy(frame.down[INPUT_SRC_KEYBOARD_2], kb_down[1], KEY_COUNT);
+        frame.pause_down = kb_down[0][KEY_HOME];
+    }
+    if (input->touch_present) {
+        frame.present[INPUT_SRC_TOUCH] = 1;
+        memcpy(frame.down[INPUT_SRC_TOUCH], input->touch_down, KEY_COUNT);
+        memcpy(frame.cancelled[INPUT_SRC_TOUCH], input->touch_cancelled, KEY_COUNT);
+        if (input->touch_down[KEY_HOME]) frame.pause_down = 1;
+        forget_touch_primary_on_new_meaning(app, &frame);
+    }
+
+    int pad_cardinal[HUMAN_PAD_COUNT];
+    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
+        pad_cardinal[pad] = app_pad_prefers_cardinal(app, pad);
+    }
+    app->gamepad_active = 0;
+    int ordinal = 0;
+    for (int i = 0; i < GAMEPAD_MAX_SLOTS; i++) {
+        if (!input->gamepads[i].connected) continue;
+        const InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + i);
+        frame.present[src] = 1;
+        const int cardinal = input_router_gamepad_cardinal(
+            &app->input_router, app->input_router.routing_active ? i : ordinal, pad_cardinal
+        );
+        ordinal++;
+        if (gamepad_sample_single(&input->gamepads[i], cardinal, frame.down[src])) app->gamepad_active = 1;
+        if (frame.down[src][KEY_HOME]) frame.pause_down = 1;
+    }
+
+    // A finger on the screen makes touch the most recent device, as a key or a button does for its own.
+    if (input->pointer.latched_press && input->pointer.kind == POINTER_KIND_TOUCH) {
+        app->input_router.last_active_source = INPUT_SRC_TOUCH;
+    }
+    InputProfile profile = *input_profile_get_active();
+    input_router_step(&app->input_router, &frame, &app->key_states, &profile);
+    input_profile_set_active(&profile);
+
+    pointer_update(&app->pointer_state, &input->pointer, &app->screen);
+    app->raw_input = input->text;
+}
+
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
     raw_input_clear(&app->raw_input);
     if (poll_input != NULL) {
-        poll_input(&app->key_states, &app->pointer_state, &app->input_router, &app->raw_input, user_data);
+        HostInput input;
+        memset(&input, 0, sizeof(input));
+        const HostInputRequest request = {input_router_reserved_gamepad_slots(&app->input_router)};
+        poll_input(&input, &request, user_data);
+        app_route_input(app, &input);
     }
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 

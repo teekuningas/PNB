@@ -30,12 +30,29 @@ int init_font(void)
     return (font_texture != RENDER_INVALID_TEXTURE) ? 0 : -1;
 }
 
+static TextAudit text_audit;
+
+void font_audit_reset(void)
+{
+    text_audit = (TextAudit){0, 0.0f};
+}
+
+TextAudit font_audit(void)
+{
+    return text_audit;
+}
+
 void print_text_2d_rgba(
     const char* str, unsigned int len, float x, float y, float size, float r, float g, float b, float a
 )
 {
     if (!str || len == 0 || !font_atlas.loaded || font_texture == RENDER_INVALID_TEXTURE) {
         return;
+    }
+
+    if (a > 0.0f) {
+        if (text_audit.drawn == 0 || size < text_audit.smallest) text_audit.smallest = size;
+        text_audit.drawn++;
     }
 
     FontQuad quads[FONT_QUAD_BATCH_SIZE];

@@ -11,6 +11,7 @@
 #include "field.h"
 #include "fixtures.h"
 #include "game_screen.h"
+#include "host_input.h"
 #include "input_router.h"
 #include "key_states.h"
 #include "menu_types.h"
@@ -28,6 +29,7 @@
 #define APP_MAX_FRAME_TIME_MS 250u
 
 typedef struct {
+    unsigned int seed; // the app's random stream: the host's choice, so a tool can replay a session exactly
     int fullscreen;
     int sound_enabled;
     int debug_state_enabled;
@@ -57,6 +59,11 @@ typedef struct {
     ScreenGeometry screen; // derived from the host's surface whenever it changes
     ResourceManager* resource_manager;
 
+    // A held touch Action 1 whose meaning changed under it (Swing and Skip share the key) is forgotten until it lifts.
+    int touch_primary_meant_skip;
+    int touch_primary_forgotten;
+    int gamepad_active; // a gamepad gave input past its deadzone in the last tick
+
     unsigned int rng_seed;
     unsigned int current_time_ms;
     unsigned int accumulator_ms;
@@ -64,10 +71,8 @@ typedef struct {
     float menu_backdrop_seconds;
 } AppContext;
 
-typedef void (*AppInputPollFn)(
-    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, RawInputState* raw_input,
-    void* user_data
-);
+// A host's side of one tick: fill `input` with what its devices say. The app does the rest.
+typedef void (*AppInputPollFn)(HostInput* input, const HostInputRequest* request, void* user_data);
 
 // Read-only presentation context derived from AppContext for host shells (e.g. mobile touch overlay)
 // so button labels and cardinal/diagonal D-pad snapping adapt to the active screen and phase.
@@ -98,6 +103,8 @@ void app_on_focus_lost(AppContext* app);
 AppUiContext app_get_ui_context(const AppContext* app);
 int app_pad_prefers_cardinal(const AppContext* app, int pad_index);
 int app_is_capturing_raw_input(const AppContext* app);
+// The screen shown, as tools name it ("PNB: front", "PNB: match"); the window title under PNB_VISUAL_TRACE.
+const char* app_screen_title(const AppContext* app);
 
 // Advance simulation at fixed 50 Hz (clamping frame-time spikes) and render once.
 // Sets *out_rendered = 1 if a frame was drawn. Returns 1 to continue running, 0 to quit.

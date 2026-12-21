@@ -5,6 +5,7 @@
 #include "pointer.h"
 #include "ui_keyboard.h"
 #include "ui_layout.h"
+#include "ui_metrics.h"
 
 #include <math.h>
 #include <string.h>
@@ -143,6 +144,47 @@ int test_pointer_tap_slop_never_under_a_finger(void)
     pointer_buffer_release(&buf, 0.5f + wobble, 0.5f, POINTER_KIND_TOUCH);
     pointer_update(&st, &buf, &phone);
     ASSERT_EQ(1, st.clicked, "a finger's 6 px wobble on a phone is a tap");
+    return TEST_PASSED;
+}
+
+int test_ui_metrics_floors_leave_the_desktop_and_lift_the_phone(void)
+{
+    // A 1080p desktop: its floors (caption 12.2 to title 26.6 units) sit under the sizes each role is drawn at today,
+    // so floors change nothing there. A 14 sp body is 15.5 units of full height.
+    const ScreenGeometry desktop = screen_geometry((ScreenSurface){1920, 1080, 1.0f});
+    const UiMetrics at_desk = ui_metrics(&desktop, UI_POINTER_FINE);
+    ASSERT_NEAR(14.0f * UI_FONT_HEIGHT_PER_EM, at_desk.text_floor[UI_TEXT_BODY], 1e-3f, "desktop body floor is 15.5");
+    ASSERT_NEAR(19.0f, ui_text_size(&at_desk, UI_TEXT_CAPTION, 19.0f), 1e-4f, "the smallest desktop caption stays");
+    ASSERT_NEAR(34.0f, ui_text_size(&at_desk, UI_TEXT_BODY, 34.0f), 1e-4f, "desktop body text stays");
+    ASSERT_NEAR(68.0f, ui_text_size(&at_desk, UI_TEXT_TITLE, 68.0f), 1e-4f, "desktop titles stay");
+    ASSERT_NEAR(44.0f, ui_target_size(&at_desk, 44.0f), 1e-4f, "a mouse keeps a 44-unit button");
+
+    // The Pixel 9a held sideways (548 CSS px of picture): a 19-unit caption would be 5.4 reference px; it rises to
+    // 11 sp, and body text to 14 sp, while a title already larger than its floor keeps its design.
+    const ScreenGeometry phone = screen_geometry((ScreenSurface){1439, 1079, 2.625f});
+    const UiMetrics in_hand = ui_metrics(&phone, UI_POINTER_COARSE);
+    ASSERT_NEAR(
+        11.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_CAPTION, 19.0f) * phone.reference_per_unit, 1e-3f,
+        "a phone's caption looks 11 sp"
+    );
+    ASSERT_NEAR(
+        14.0f * UI_FONT_HEIGHT_PER_EM, ui_text_size(&in_hand, UI_TEXT_BODY, 34.0f) * phone.reference_per_unit, 1e-3f,
+        "a phone's body text looks 14 sp"
+    );
+    ASSERT_NEAR(120.0f, ui_text_size(&in_hand, UI_TEXT_TITLE, 120.0f), 1e-4f, "a title above its floor keeps its size");
+    ASSERT_NEAR(
+        44.0f, ui_target_size(&in_hand, 44.0f) * phone.reference_per_unit, 1e-3f, "a finger's target is 44 reference px"
+    );
+    const UiMetrics with_mouse = ui_metrics(&phone, UI_POINTER_FINE);
+    ASSERT(
+        ui_target_size(&with_mouse, 44.0f) < ui_target_size(&in_hand, 44.0f),
+        "a mouse on the same screen needs less than a finger"
+    );
+
+    // An empty screen has no size for the eye: designs pass unchanged.
+    const ScreenGeometry none = screen_geometry((ScreenSurface){0, 0, 1.0f});
+    const UiMetrics nothing = ui_metrics(&none, UI_POINTER_COARSE);
+    ASSERT_NEAR(19.0f, ui_text_size(&nothing, UI_TEXT_CAPTION, 19.0f), 1e-4f, "an empty screen keeps the design");
     return TEST_PASSED;
 }
 

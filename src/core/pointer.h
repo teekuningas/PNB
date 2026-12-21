@@ -17,6 +17,8 @@ void pointer_buffer_press(PointerInputBuffer* buf, float norm_x, float norm_y, P
 void pointer_buffer_release(PointerInputBuffer* buf, float norm_x, float norm_y, PointerKind kind);
 void pointer_buffer_cancel(PointerInputBuffer* buf);
 void pointer_buffer_scroll(PointerInputBuffer* buf, float delta_y_virtual_px);
+// The events since the last tick, as a value; the host's accumulator keeps its position and hold and drops its latches.
+PointerInputBuffer pointer_buffer_take(PointerInputBuffer* buf);
 
 // Advance `state` for one 50 Hz tick from host-accumulated `buf`, mapping normalized [0..1]
 // surface coordinates into the screen's 2D frame and draining one-tick latches in `buf`.

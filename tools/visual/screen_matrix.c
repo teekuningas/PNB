@@ -1,0 +1,263 @@
+/*
+    A host that plays a tour on a frozen clock at any screen size and saves exactly what the screen shows.
+
+        screen_matrix --surface WxH@RATIO --script TOUR --out DIR [GAME_ARGS...]
+
+    The surface is what a real host would report: a framebuffer of WxH pixels, RATIO of which make one reference pixel
+    (2.625 for a Pixel 9a's CSS pixel). The game never asks which device it is on, so any phone, tablet or desktop is
+    one surface away. Time advances exactly one tick a frame and the random stream has a fixed seed, so the same tour
+    gives the same pictures, pixel for pixel, on any run: two builds can be compared frame by frame.
+
+    TOUR is play.sh's language: `key`, `hold`, `wait` and `shot NAME [SCREEN]`; `type`, `click` and `record` belong
+    to a live window and are refused. Each shot is saved as DIR/NAME.ppm, and DIR/audit.tsv gains a line: the shot,
+    how many texts it drew, and its smallest text in virtual units and in reference pixels. tools/visual/matrix.sh
+    runs it.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include <GL/glew.h>
+#include <GLFW/glfw3.h>
+
+#include "app.h"
+#include "font.h"
+#include "render.h"
+#include "version.h"
+
+#define MATRIX_TICK_MS 20u
+// play.sh holds a key for 80 ms and rests 120 ms after it; a screen that waits for its name gets five seconds.
+#define MATRIX_KEY_DOWN_TICKS 4
+#define MATRIX_KEY_UP_TICKS 6
+#define MATRIX_SCREEN_WAIT_TICKS 250
+// play.sh lets the game settle for two seconds before its tour begins; so does the matrix, or the first shot would come
+// before the first frame.
+#define MATRIX_SETTLE_TICKS 100
+
+typedef struct {
+    GLFWwindow* window;
+    AppContext app;
+    unsigned int now_ms;
+    unsigned char keys_down[PHYS_KEY_COUNT];
+} Matrix;
+
+static Matrix matrix;
+
+static void poll_script(HostInput* input, const HostInputRequest* request, void* user_data)
+{
+    (void)request;
+    const Matrix* m = user_data;
+    input->keyboard_present = 1;
+    memcpy(input->keys_down, m->keys_down, sizeof(input->keys_down));
+}
+
+// One tick, then the frame drawn at its end.
+static int step(Matrix* m)
+{
+    m->now_ms += MATRIX_TICK_MS;
+    font_audit_reset();
+    int rendered = 0;
+    const int running = app_step_frame(&m->app, m->now_ms, poll_script, m, &rendered);
+    glfwPollEvents();
+    return running;
+}
+
+static int steps(Matrix* m, int ticks)
+{
+    for (int i = 0; i < ticks; i++) {
+        if (!step(m)) return 0;
+    }
+    return 1;
+}
+
+static PhysicalKey key_named(const char* name)
+{
+    static const struct {
+        const char* name;
+        PhysicalKey key;
+    } KEYS[] = {
+        {"Return", PHYS_KEY_ENTER}, {"Escape", PHYS_KEY_ESCAPE}, {"Up", PHYS_KEY_UP},          {"Down", PHYS_KEY_DOWN},
+        {"Left", PHYS_KEY_LEFT},    {"Right", PHYS_KEY_RIGHT},   {"period", PHYS_KEY_PERIOD},
+    };
+    for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
+        if (strcmp(KEYS[i].name, name) == 0) return KEYS[i].key;
+    }
+    return PHYS_KEY_NONE;
+}
+
+static int save_ppm(const Matrix* m, const char* dir, const char* name)
+{
+    const ScreenGeometry* screen = &m->app.screen;
+    const size_t size = (size_t)screen->surface.width_px * (size_t)screen->surface.height_px * 3u;
+    unsigned char* rgb = malloc(size);
+    if (!rgb || render_read_rgb(screen, rgb) != 0) {
+        free(rgb);
+        return -1;
+    }
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/%s.ppm", dir, name);
+    FILE* f = fopen(path, "wb");
+    int failed = f == NULL;
+    if (f) {
+        fprintf(f, "P6\n%d %d\n255\n", screen->surface.width_px, screen->surface.height_px);
+        failed = fwrite(rgb, 1, size, f) != size;
+        failed |= fclose(f) != 0;
+    }
+    free(rgb);
+    return failed ? -1 : 0;
+}
+
+// A shot that names its screen waits for it, as play.sh does, and fails when it never comes.
+static int shot(Matrix* m, const char* dir, const char* name, const char* screen)
+{
+    if (screen[0] != '\0') {
+        char want[128];
+        snprintf(want, sizeof(want), "PNB: %s", screen);
+        int ticks = 0;
+        while (strcmp(app_screen_title(&m->app), want) != 0) {
+            if (ticks++ >= MATRIX_SCREEN_WAIT_TICKS || !step(m)) {
+                fprintf(stderr, "screen_matrix: expected '%s', found '%s'\n", want, app_screen_title(&m->app));
+                return -1;
+            }
+        }
+    }
+    if (save_ppm(m, dir, name) != 0) {
+        fprintf(stderr, "screen_matrix: could not save %s/%s.ppm\n", dir, name);
+        return -1;
+    }
+    // The picture's smallest text, in virtual units and in reference pixels: how big it looks.
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/audit.tsv", dir);
+    FILE* audit = fopen(path, "a");
+    if (!audit) return -1;
+    const TextAudit text = font_audit();
+    fprintf(audit, "%s\t%d\t%.1f\t%.1f\n", name, text.drawn, text.smallest,
+            text.smallest * m->app.screen.reference_per_unit);
+    return fclose(audit) == 0 ? 0 : -1;
+}
+
+static int play_line(Matrix* m, char* line, const char* dir)
+{
+    char* hash = strchr(line, '#');
+    if (hash) *hash = '\0';
+    char* cmd = strtok(line, " \t\r\n");
+    if (!cmd) return 0;
+
+    if (strcmp(cmd, "key") == 0) {
+        for (char* name = strtok(NULL, " \t\r\n"); name; name = strtok(NULL, " \t\r\n")) {
+            const PhysicalKey key = key_named(name);
+            if (key == PHYS_KEY_NONE) {
+                fprintf(stderr, "screen_matrix: unknown key '%s'\n", name);
+                return -1;
+            }
+            m->keys_down[key] = 1;
+            if (!steps(m, MATRIX_KEY_DOWN_TICKS)) return -1;
+            m->keys_down[key] = 0;
+            if (!steps(m, MATRIX_KEY_UP_TICKS)) return -1;
+        }
+        return 0;
+    }
+    if (strcmp(cmd, "hold") == 0) {
+        const char* name = strtok(NULL, " \t\r\n");
+        const char* secs = strtok(NULL, " \t\r\n");
+        const PhysicalKey key = name ? key_named(name) : PHYS_KEY_NONE;
+        if (key == PHYS_KEY_NONE || !secs) return -1;
+        m->keys_down[key] = 1;
+        const int ok = steps(m, (int)(atof(secs) * 50.0 + 0.5));
+        m->keys_down[key] = 0;
+        return ok ? 0 : -1;
+    }
+    if (strcmp(cmd, "wait") == 0) {
+        const char* secs = strtok(NULL, " \t\r\n");
+        return (secs && steps(m, (int)(atof(secs) * 50.0 + 0.5))) ? 0 : -1;
+    }
+    if (strcmp(cmd, "shot") == 0) {
+        const char* name = strtok(NULL, " \t\r\n");
+        const char* screen = strtok(NULL, " \t\r\n");
+        return name ? shot(m, dir, name, screen ? screen : "") : -1;
+    }
+    fprintf(stderr, "screen_matrix: '%s' needs a live window; use play.sh\n", cmd);
+    return -1;
+}
+
+static int parse_surface(const char* text, ScreenSurface* out)
+{
+    return sscanf(text, "%dx%d@%f", &out->width_px, &out->height_px, &out->px_per_reference) == 3 &&
+                   out->width_px > 0 && out->height_px > 0 && out->px_per_reference > 0.0f
+               ? 0
+               : -1;
+}
+
+int main(int argc, char* argv[])
+{
+    ScreenSurface surface = {0};
+    const char* script = NULL;
+    const char* out = NULL;
+    // The game's own arguments, after ours, with the defaults a reproducible picture needs first.
+    char* game_argv[64] = {argv[0], "--windowed", "--no-sound", "--no-debug-state", "--seed", "1"};
+    int game_argc = 6;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--surface") == 0 && i + 1 < argc) {
+            if (parse_surface(argv[++i], &surface) != 0) {
+                fprintf(stderr, "screen_matrix: a surface is WxH@RATIO, such as 1439x1079@2.625\n");
+                return 2;
+            }
+        } else if (strcmp(argv[i], "--script") == 0 && i + 1 < argc) {
+            script = argv[++i];
+        } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
+            out = argv[++i];
+        } else if (game_argc < (int)(sizeof(game_argv) / sizeof(game_argv[0]))) {
+            game_argv[game_argc++] = argv[i];
+        }
+    }
+    if (surface.width_px == 0 || !script || !out) {
+        fprintf(stderr, "usage: screen_matrix --surface WxH@RATIO --script TOUR --out DIR [GAME_ARGS...]\n");
+        return 2;
+    }
+    FILE* tour = fopen(script, "r");
+    if (!tour) {
+        fprintf(stderr, "screen_matrix: cannot read %s\n", script);
+        return 2;
+    }
+
+    AppConfig config;
+    app_parse_args(game_argc, game_argv, &config);
+
+    if (!glfwInit()) return 1;
+    glfwWindowHint(GLFW_STENCIL_BITS, 8);
+    glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
+    matrix.window = glfwCreateWindow(surface.width_px, surface.height_px, PNB_WINDOW_TITLE, NULL, NULL);
+    if (!matrix.window) {
+        glfwTerminate();
+        return 1;
+    }
+    glfwMakeContextCurrent(matrix.window);
+    int fb_w = 0;
+    int fb_h = 0;
+    glfwGetFramebufferSize(matrix.window, &fb_w, &fb_h);
+    if (fb_w != surface.width_px || fb_h != surface.height_px) {
+        fprintf(stderr, "screen_matrix: asked for %dx%d, got %dx%d; is the display large enough?\n",
+                surface.width_px, surface.height_px, fb_w, fb_h);
+        glfwTerminate();
+        return 1;
+    }
+    if (render_init() != 0 || app_init_core(&matrix.app, &config, surface) != 0 ||
+        app_init_game(&matrix.app, &config) != 0) {
+        glfwTerminate();
+        return 1;
+    }
+
+    int failed = !steps(&matrix, MATRIX_SETTLE_TICKS);
+    char line[512];
+    while (!failed && fgets(line, sizeof(line), tour)) {
+        failed = play_line(&matrix, line, out) != 0;
+    }
+    fclose(tour);
+
+    app_shutdown(&matrix.app);
+    render_shutdown();
+    glfwDestroyWindow(matrix.window);
+    glfwTerminate();
+    return failed ? 1 : 0;
+}

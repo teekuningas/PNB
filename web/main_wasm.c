@@ -38,7 +38,6 @@ static unsigned char wasm_phys_latch[PHYS_KEY_COUNT];
 static unsigned char wasm_virtual_down[KEY_COUNT];
 static unsigned char wasm_virtual_latch[KEY_COUNT];
 static unsigned char wasm_virtual_cancelled[KEY_COUNT];
-static int wasm_discard_primary_release;
 static PointerInputBuffer wasm_pointer_buf;
 static RawInputState wasm_raw_buf;
 static ScreenSurface last_surface;
@@ -451,7 +450,6 @@ void pnb_wasm_pointer_press(float norm_x, float norm_y, int kind)
 {
     if (is_dom_overlay_blocking_input()) return;
     unlock_web_audio();
-    if (kind == POINTER_KIND_TOUCH) app_context.input_router.last_active_source = INPUT_SRC_TOUCH;
     pointer_buffer_press(&wasm_pointer_buf, norm_x, norm_y, sanitize_pointer_kind(kind));
 }
 
@@ -490,12 +488,6 @@ static void notify_ui_state_if_changed(void)
     }
     int lang = (int)i18n_get_language();
     if (ctx != last_notified_ui_ctx || lang != last_notified_lang) {
-        if ((ctx == APP_UI_CTX_RETURN) != (last_notified_ui_ctx == APP_UI_CTX_RETURN)) {
-            // Swing and Skip use the same key, but a gesture cannot change its meaning mid-hold.
-            wasm_discard_primary_release = app_context.input_router.down[INPUT_SRC_TOUCH][KEY_2];
-            wasm_virtual_down[KEY_2] = 0;
-            wasm_virtual_latch[KEY_2] = 0;
-        }
         last_notified_ui_ctx = ctx;
         last_notified_lang = lang;
         /* clang-format off */
@@ -571,92 +563,25 @@ static void poll_wasm_gamepads(GamepadSnapshot slots[GAMEPAD_MAX_SLOTS], unsigne
     }
 }
 
-static void poll_wasm_input(
-    KeyStates* key_states, PointerState* pointer_state, InputRouter* input_router, RawInputState* raw_input,
-    void* user_data
-)
+// The page's side of a tick: keys (latched between ticks), the touch deck, gamepads, the pointer and typed text.
+static void poll_wasm_input(HostInput* input, const HostInputRequest* request, void* user_data)
 {
     (void)user_data;
-    unsigned char effective_phys[PHYS_KEY_COUNT];
+    input->keyboard_present = wasm_kb_present;
     for (int i = 0; i < PHYS_KEY_COUNT; i++) {
-        effective_phys[i] = (wasm_phys_down[i] || wasm_phys_latch[i]) ? 1 : 0;
+        input->keys_down[i] = (wasm_phys_down[i] || wasm_phys_latch[i]) ? 1 : 0;
         wasm_phys_latch[i] = 0;
     }
-    unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
-    input_sample_keyboard(effective_phys, key_config_get_active(), kb_down);
-
-    InputSourceFrame frame = {0};
-    if (wasm_kb_present) {
-        frame.present[INPUT_SRC_KEYBOARD_1] = 1;
-        frame.present[INPUT_SRC_KEYBOARD_2] = 1;
-        for (int k = 0; k < KEY_COUNT; k++) {
-            frame.down[INPUT_SRC_KEYBOARD_1][k] = kb_down[0][k];
-            frame.down[INPUT_SRC_KEYBOARD_2][k] = kb_down[1][k];
-        }
-        if (kb_down[0][KEY_HOME]) frame.pause_down = 1;
+    input->touch_present = wasm_touch_present;
+    for (int k = 0; k < KEY_COUNT; k++) {
+        input->touch_down[k] = (wasm_virtual_down[k] || wasm_virtual_latch[k]) ? 1 : 0;
+        input->touch_cancelled[k] = wasm_virtual_cancelled[k];
+        wasm_virtual_latch[k] = 0;
+        wasm_virtual_cancelled[k] = 0;
     }
-
-    if (wasm_touch_present) {
-        frame.present[INPUT_SRC_TOUCH] = 1;
-        for (int k = 0; k < KEY_COUNT; k++) {
-            frame.cancelled[INPUT_SRC_TOUCH][k] = wasm_virtual_cancelled[k];
-            wasm_virtual_cancelled[k] = 0;
-            if (wasm_virtual_down[k] || wasm_virtual_latch[k]) {
-                frame.down[INPUT_SRC_TOUCH][k] = 1;
-                wasm_virtual_latch[k] = 0;
-                if (k == KEY_HOME) frame.pause_down = 1;
-            }
-        }
-    }
-
-    GamepadSnapshot gp_slots[GAMEPAD_MAX_SLOTS] = {0};
-    poll_wasm_gamepads(gp_slots, input_router_reserved_gamepad_slots(input_router));
-    int pad_cardinal[HUMAN_PAD_COUNT];
-    for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-        pad_cardinal[pad] = app_pad_prefers_cardinal(&app_context, pad);
-    }
-    int any_gp_active = 0;
-    int ordinal = 0;
-    for (int i = 0; i < GAMEPAD_MAX_SLOTS; i++) {
-        if (!gp_slots[i].connected) continue;
-        InputSource src = (InputSource)(INPUT_SRC_GAMEPAD_0 + i);
-        frame.present[src] = 1;
-        int cardinal =
-            input_router_gamepad_cardinal(input_router, input_router->routing_active ? i : ordinal, pad_cardinal);
-        ordinal++;
-        if (gamepad_sample_single(&gp_slots[i], cardinal, frame.down[src])) {
-            any_gp_active = 1;
-        }
-        if (frame.down[src][KEY_HOME]) {
-            frame.pause_down = 1;
-        }
-    }
-
-    InputProfile profile = *input_profile_get_active();
-    input_router_step(input_router, &frame, key_states, &profile);
-    if (wasm_discard_primary_release) {
-        for (int pad = 0; pad < HUMAN_PAD_COUNT; pad++) {
-            const int routes_touch =
-                input_router->routing_active ? input_router->pad_source[pad] == INPUT_SRC_TOUCH : pad == 0;
-            if (routes_touch) key_states->released[pad][KEY_2] = 0;
-        }
-        wasm_discard_primary_release = 0;
-    }
-    input_profile_set_active(&profile);
-
-    if (any_gp_active) unlock_web_audio();
-    if (any_gp_active && !keep_touch_layout()) {
-        /* clang-format off */
-        EM_ASM({
-            if (window.pnbOnExternalController) window.pnbOnExternalController();
-        });
-        /* clang-format on */
-    }
-
-    pointer_update(pointer_state, &wasm_pointer_buf, &app_context.screen);
-    if (raw_input != NULL) {
-        *raw_input = wasm_raw_buf;
-    }
+    poll_wasm_gamepads(input->gamepads, request->reserved_gamepad_slots);
+    input->pointer = pointer_buffer_take(&wasm_pointer_buf);
+    input->text = wasm_raw_buf;
     raw_input_clear(&wasm_raw_buf);
 }
 
@@ -711,6 +636,16 @@ static void wasm_frame(void)
         return;
     }
 
+    if (app_context.gamepad_active) {
+        unlock_web_audio();
+        if (!keep_touch_layout()) {
+            /* clang-format off */
+            EM_ASM({
+                if (window.pnbOnExternalController) window.pnbOnExternalController();
+            });
+            /* clang-format on */
+        }
+    }
     notify_ui_state_if_changed();
 }
 
