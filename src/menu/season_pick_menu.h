@@ -21,7 +21,7 @@ ScreenResult update_season_pick(
 );
 void draw_season_pick(
     const SeasonPickState* state, const SeasonSetupState* setup, const TeamData* catalog, int catalog_count,
-    const PointerState* pointer, const RenderState* rs
+    const PointerState* pointer, const ScreenGeometry* screen
 );
 
 #endif /* SEASON_PICK_MENU_H */

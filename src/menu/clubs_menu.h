@@ -20,7 +20,7 @@ ScreenResult update_clubs_menu(
 
 void draw_clubs_menu(
     const ClubsMenuState* state, const TeamData* teams, int num_teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const ScreenGeometry* screen, ResourceManager* rm
 );
 
 #endif /* CLUBS_MENU_H */

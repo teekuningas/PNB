@@ -27,7 +27,7 @@ FrontItem front_menu_chosen(const FrontMenuState* state);
 
 // Orthographic front menu rendering (background, figures, interactive buttons, text)
 void draw_front_menu(
-    const FrontMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const FrontMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
 );
 
 #endif /* FRONT_MENU_H */

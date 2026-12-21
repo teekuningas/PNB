@@ -75,7 +75,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
     BallView bare_marks = {0};
     long marked_frames = 0;
     for (int frame = 0; frame < SCREEN_TEST_FRAMES; frame++) {
-        update_game_screen(screened->state, &hud, &view, test_bodies(), &screened->menu, NULL);
+        update_game_screen(screened->state, &hud, &view, test_bodies(), &screened->menu, NULL, NULL);
         update_game_frame(bare->state, &bare->menu);
         facts[frame] = bare->state->tick_facts;
         // The ball's marks are the bare game's ball and facts, and nothing else the screen holds.

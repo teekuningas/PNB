@@ -121,11 +121,11 @@ update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, 
 }
 
 void draw_batting_order_menu(
-    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const RenderState* rs,
+    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
     ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;

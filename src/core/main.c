@@ -109,10 +109,30 @@ static void sample_glfw_key(GLFWwindow* window, PhysicalKey key, unsigned char p
     }
 }
 
+// The window's surface: its framebuffer, and GLFW's content scale as pixels per reference pixel. The content scale is
+// the platform's own size for the eye (Windows' display scale, Xft.dpi on X11, the output scale under Wayland or
+// macOS), so it holds whether window coordinates are framebuffer pixels or logical ones.
+static ScreenSurface glfw_surface(GLFWwindow* window)
+{
+    ScreenSurface surface = {0};
+    glfwGetFramebufferSize(window, &surface.width_px, &surface.height_px);
+    float scale_y = 0.0f;
+    glfwGetWindowContentScale(window, &surface.px_per_reference, &scale_y);
+    return surface;
+}
+
 static void on_framebuffer_size(GLFWwindow* window, int width, int height)
 {
-    (void)window;
-    app_on_resize(&app_context, width, height);
+    (void)width;
+    (void)height;
+    app_on_resize(&app_context, glfw_surface(window));
+}
+
+static void on_content_scale(GLFWwindow* window, float scale_x, float scale_y)
+{
+    (void)scale_x;
+    (void)scale_y;
+    app_on_resize(&app_context, glfw_surface(window));
 }
 
 static PhysicalKey glfw_to_physical_key(int key)
@@ -374,10 +394,7 @@ static void poll_glfw_input(
     input_router_step(input_router, &frame, key_states, &profile);
     input_profile_set_active(&profile);
 
-    pointer_update(
-        pointer_state, &glfw_pointer_buf, app_context.render_state.framebuffer_width,
-        app_context.render_state.framebuffer_height
-    );
+    pointer_update(pointer_state, &glfw_pointer_buf, &app_context.screen);
     if (raw_input != NULL) {
         *raw_input = glfw_raw_buf;
     }
@@ -407,7 +424,7 @@ static GLFWwindow* create_glfw_window(int fullscreen, int samples, int* out_refr
     return window;
 }
 
-static int init_desktop_window(GLFWwindow** out_window, int fullscreen, int* out_fb_w, int* out_fb_h, int* out_hz)
+static int init_desktop_window(GLFWwindow** out_window, int fullscreen, ScreenSurface* out_surface, int* out_hz)
 {
     if (!glfwInit()) {
         fprintf(stderr, "Failed to initialize GLFW\n");
@@ -428,8 +445,9 @@ static int init_desktop_window(GLFWwindow** out_window, int fullscreen, int* out
     glfwMakeContextCurrent(window);
     glfwSwapInterval(1);
 
-    glfwGetFramebufferSize(window, out_fb_w, out_fb_h);
+    *out_surface = glfw_surface(window);
     glfwSetFramebufferSizeCallback(window, on_framebuffer_size);
+    glfwSetWindowContentScaleCallback(window, on_content_scale);
     glfwSetWindowFocusCallback(window, on_window_focus);
     glfwSetCursorPosCallback(window, on_cursor_pos);
     glfwSetCursorEnterCallback(window, on_cursor_enter);
@@ -510,14 +528,13 @@ int main(int argc, char* argv[])
     app_parse_args(argc, argv, &config);
 
     GLFWwindow* window = NULL;
-    int fb_width = 0;
-    int fb_height = 0;
+    ScreenSurface surface = {0};
     int refresh_rate = 60;
-    if (init_desktop_window(&window, config.fullscreen, &fb_width, &fb_height, &refresh_rate) != 0) {
+    if (init_desktop_window(&window, config.fullscreen, &surface, &refresh_rate) != 0) {
         return -1;
     }
 
-    if (app_init_core(&app_context, &config, fb_width, fb_height) != 0) {
+    if (app_init_core(&app_context, &config, surface) != 0) {
         app_shutdown(&app_context);
         render_shutdown();
         glfwDestroyWindow(window);

@@ -181,11 +181,11 @@ update_contest_line_up_menu(ContestLineUpState* state, const KeyStates* keyState
 }
 
 void draw_contest_line_up_menu(
-    const ContestLineUpState* state, const MatchTeams* teams, const PointerState* pointer, const RenderState* rs,
+    const ContestLineUpState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
     ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;

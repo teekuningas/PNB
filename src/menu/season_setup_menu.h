@@ -24,7 +24,7 @@ int launch_new_season(
 );
 void draw_season_setup(
     const SeasonSetupState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
-    const RenderState* rs
+    const ScreenGeometry* screen
 );
 
 #endif /* SEASON_SETUP_MENU_H */

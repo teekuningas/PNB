@@ -11,9 +11,9 @@ void render_shutdown(void)
 {
 }
 
-void render_begin_frame(const RenderState* rs)
+void render_begin_frame(const ScreenGeometry* screen)
 {
-    (void)rs;
+    (void)screen;
 }
 
 void render_end_frame(void)
@@ -24,9 +24,9 @@ void render_clear_depth(void)
 {
 }
 
-void render_blur_screen(const RenderState* rs, float radius)
+void render_blur_screen(const ScreenGeometry* screen, float radius)
 {
-    (void)rs;
+    (void)screen;
     (void)radius;
 }
 
@@ -101,9 +101,9 @@ void render_destroy_crowd_mesh(RenderCrowdMesh mesh)
     (void)mesh;
 }
 
-void begin_3d_render(const RenderState* rs)
+void begin_3d_render(const ScreenGeometry* screen)
 {
-    (void)rs;
+    (void)screen;
 }
 
 void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up)
@@ -158,14 +158,14 @@ void render_draw_effects(const RenderEffectVertex* verts, int vertex_count)
     (void)vertex_count;
 }
 
-void begin_2d_render(const RenderState* rs)
+void begin_2d_render(const ScreenGeometry* screen)
 {
-    (void)rs;
+    (void)screen;
 }
 
-void render_set_scissor_2d(const RenderState* rs, float x, float y, float width, float height)
+void render_set_scissor_2d(const ScreenGeometry* screen, float x, float y, float width, float height)
 {
-    (void)rs;
+    (void)screen;
     (void)x;
     (void)y;
     (void)width;
@@ -861,28 +861,23 @@ static void set_blend_cached(int enabled)
     }
 }
 
-static void apply_viewport(const RenderState* rs)
+static void apply_viewport(const ScreenGeometry* screen)
 {
-    float aspect =
-        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
-    ViewportRect vp = render_compute_viewport(rs->framebuffer_width, rs->framebuffer_height, aspect);
+    const ViewportRect vp = screen->viewport;
     if (vp.x != rb.viewport.x || vp.y != rb.viewport.y || vp.width != rb.viewport.width ||
         vp.height != rb.viewport.height) {
         glViewport(vp.x, vp.y, vp.width, vp.height);
         rb.viewport = vp;
     }
-    if (aspect != rb.effective_aspect) {
-        float fovy = render_fovy_for_aspect(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, aspect);
-        float top = 0.0f;
-        float bottom = (float)VIRTUAL_HEIGHT;
-        render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top, &bottom);
-        rb.proj_3d = mat4_perspective(fovy, aspect, 0.2f, 500.0f);
+    if (screen->aspect != rb.effective_aspect) {
+        float fovy = render_fovy_for_aspect(PERSPECTIVE_FOV_Y_DEGREES, PERSPECTIVE_ASPECT_RATIO, screen->aspect);
+        rb.proj_3d = mat4_perspective(fovy, screen->aspect, 0.2f, 500.0f);
         rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
         rb.camera_dirty_shadow = 1;
         rb.camera_dirty_crowd = 1;
         rb.camera_dirty_effect = 1;
-        rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, bottom, top, -1.0f, 1.0f);
-        rb.effective_aspect = aspect;
+        rb.proj_2d = mat4_ortho(0.0f, (float)VIRTUAL_WIDTH, screen->frame_bottom, screen->frame_top, -1.0f, 1.0f);
+        rb.effective_aspect = screen->aspect;
         rb.proj_2d_dirty = 1;
     }
 }
@@ -1466,7 +1461,7 @@ void render_shutdown(void)
     memset(&rb, 0, sizeof(rb));
 }
 
-void render_begin_frame(const RenderState* rs)
+void render_begin_frame(const ScreenGeometry* screen)
 {
     if (!rb.initialized) return;
     flush_2d_batch();
@@ -1482,8 +1477,8 @@ void render_begin_frame(const RenderState* rs)
     // letterbox/pillarbox bars outside the 16:9 viewport remain solid black after any resize.
     glDepthMask(GL_TRUE);
     rb.depth_write_enabled = 1;
-    glViewport(0, 0, rs->framebuffer_width, rs->framebuffer_height);
-    rb.viewport = (ViewportRect){0, 0, rs->framebuffer_width, rs->framebuffer_height};
+    glViewport(0, 0, screen->surface.width_px, screen->surface.height_px);
+    rb.viewport = (ViewportRect){0, 0, screen->surface.width_px, screen->surface.height_px};
     if (rb.has_stencil) {
         glStencilMask(0xFF);
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
@@ -1491,7 +1486,7 @@ void render_begin_frame(const RenderState* rs)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     }
 
-    apply_viewport(rs);
+    apply_viewport(screen);
 }
 
 void render_end_frame(void)
@@ -1566,15 +1561,15 @@ static int ensure_blur_targets(int w, int h)
     return 1;
 }
 
-void render_blur_screen(const RenderState* rs, float radius)
+void render_blur_screen(const ScreenGeometry* screen, float radius)
 {
-    if (!rb.initialized || rs == NULL || radius <= 0.0f) return;
+    if (!rb.initialized || screen == NULL || radius <= 0.0f) return;
     flush_2d_batch();
     if (rb.scissor_enabled) {
         glDisable(GL_SCISSOR_TEST);
         rb.scissor_enabled = 0;
     }
-    apply_viewport(rs);
+    apply_viewport(screen);
     const ViewportRect vp = rb.viewport;
     if (!ensure_blur_targets(vp.width, vp.height)) return;
 
@@ -1843,7 +1838,7 @@ void render_destroy_crowd_mesh(RenderCrowdMesh mesh)
     }
 }
 
-void begin_3d_render(const RenderState* rs)
+void begin_3d_render(const ScreenGeometry* screen)
 {
     if (!rb.initialized) return;
     flush_2d_batch();
@@ -1851,7 +1846,7 @@ void begin_3d_render(const RenderState* rs)
         glDisable(GL_SCISSOR_TEST);
         rb.scissor_enabled = 0;
     }
-    apply_viewport(rs);
+    apply_viewport(screen);
     switch_pass(PASS_3D);
     set_blend_cached(0);
 }
@@ -2145,10 +2140,10 @@ void render_draw_effects(const RenderEffectVertex* verts, int vertex_count)
     glDrawArrays(GL_TRIANGLES, 0, vertex_count);
 }
 
-void begin_2d_render(const RenderState* rs)
+void begin_2d_render(const ScreenGeometry* screen)
 {
     if (!rb.initialized) return;
-    apply_viewport(rs);
+    apply_viewport(screen);
     switch_pass(PASS_2D);
     if (rb.proj_2d_dirty) {
         flush_2d_batch();
@@ -2157,14 +2152,11 @@ void begin_2d_render(const RenderState* rs)
     }
 }
 
-void render_set_scissor_2d(const RenderState* rs, float x, float y, float width, float height)
+void render_set_scissor_2d(const ScreenGeometry* screen, float x, float y, float width, float height)
 {
-    if (!rb.initialized || rs == NULL) return;
+    if (!rb.initialized || screen == NULL) return;
     flush_2d_batch();
-    ViewportRect sc = render_virtual_to_scissor(
-        x, y, width, height, rs->framebuffer_width, rs->framebuffer_height, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT,
-        MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO
-    );
+    ViewportRect sc = screen_frame_to_scissor(screen, x, y, width, height);
     if (!rb.scissor_enabled) {
         glEnable(GL_SCISSOR_TEST);
         rb.scissor_enabled = 1;

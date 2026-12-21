@@ -186,16 +186,16 @@ ScreenResult update_season_menu(
 
 void draw_season_menu(
     const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
-    double alpha, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    double alpha, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
 )
 {
     // The champions' ceremony stands out on the field; every other page of the season sits on the menu ground.
     if (state->screen == SEASON_SCREEN_CEREMONY && season != NULL) {
-        draw_season_ceremony(&state->ceremony, season, stadium, alpha, pointer, rs, rm);
+        draw_season_ceremony(&state->ceremony, season, stadium, alpha, pointer, screen, rm);
         return;
     }
 
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     switch (state->screen) {
@@ -203,13 +203,13 @@ void draw_season_menu(
         draw_season_entry(&state->entry, season, pointer);
         break;
     case SEASON_SCREEN_SETUP:
-        draw_season_setup(&state->setup, catalog, catalog_count, pointer, rs);
+        draw_season_setup(&state->setup, catalog, catalog_count, pointer, screen);
         break;
     case SEASON_SCREEN_PICK_CLUBS:
-        draw_season_pick(&state->pick, &state->setup, catalog, catalog_count, pointer, rs);
+        draw_season_pick(&state->pick, &state->setup, catalog, catalog_count, pointer, screen);
         break;
     case SEASON_SCREEN_HUB:
-        if (season) draw_season_hub(&state->hub, season, pointer, rs);
+        if (season) draw_season_hub(&state->hub, season, pointer, screen);
         break;
     case SEASON_SCREEN_CEREMONY:
         break;
@@ -218,7 +218,7 @@ void draw_season_menu(
         draw_season_slots(&state->slots, state->screen == SEASON_SCREEN_SAVE, pointer);
         break;
     case SEASON_SCREEN_CHAMPIONS:
-        draw_season_champions(&state->champions, pointer, rs);
+        draw_season_champions(&state->champions, pointer, screen);
         break;
     }
 }

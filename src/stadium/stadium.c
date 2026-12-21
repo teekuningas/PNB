@@ -224,12 +224,12 @@ StadiumScoreboardData stadium_scoreboard_for_matchup(
     return out;
 }
 
-int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const RenderState* rs)
+int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const ScreenGeometry* screen)
 {
-    if (stadium == NULL || !stadium->initialized || params == NULL || rs == NULL) return 0;
+    if (stadium == NULL || !stadium->initialized || params == NULL || screen == NULL) return 0;
 
     render_clear_depth();
-    begin_3d_render(rs);
+    begin_3d_render(screen);
     render_set_3d_camera(params->eye, params->target, (Vector3D){0.0f, 1.0f, 0.0f});
     const SceneLight light = scene_light_summer_evening();
     render_set_scene_light(&light);

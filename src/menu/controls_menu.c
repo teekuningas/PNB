@@ -383,11 +383,11 @@ static void draw_touch_tab(void)
 }
 
 void draw_controls_menu(
-    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer, const RenderState* rs,
-    ResourceManager* rm
+    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer,
+    const ScreenGeometry* screen, ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const char* tab_labels[CONTROLS_TAB_COUNT] = {

@@ -5,6 +5,6 @@
 #include "render.h"
 
 // Draw the initial loading screen before main menu startup.
-void draw_loading_screen(ResourceManager* rm, const RenderState* rs);
+void draw_loading_screen(ResourceManager* rm, const ScreenGeometry* screen);
 
 #endif // LOADING_SCREEN_MENU_H

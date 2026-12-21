@@ -71,7 +71,7 @@ static void draw_champions_row(const HallOfFameEntry* e, int season_number, UiRe
     }
 }
 
-void draw_season_champions(const SeasonChampionsState* state, const PointerState* pointer, const RenderState* rs)
+void draw_season_champions(const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen)
 {
     draw_text_2d(i18n_get(STR_SEASON_CHAMPIONS), VIRTUAL_WIDTH * 0.5f, 60.0f, 68.0f, TEXT_ALIGN_CENTER);
 
@@ -86,7 +86,7 @@ void draw_season_champions(const SeasonChampionsState* state, const PointerState
 
     const float content_h = champions_content_height(state);
     const float scrollbar = (ui_scroll_max_offset(content_h, vp.h) > 0.0f) ? 30.0f : 0.0f;
-    render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     for (int shown = 0; shown < state->hall.count; shown++) {
         // Newest first: the last row recorded leads the page.
         const int index = state->hall.count - 1 - shown;

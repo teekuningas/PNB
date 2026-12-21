@@ -67,7 +67,7 @@ int stadium_init(Stadium* stadium, const FieldPositions* field, ResourceManager*
 void stadium_draw(Stadium* stadium, const StadiumDrawParams* params);
 // Draw sky dome + sunlit stadium as a standalone 3D backdrop for ceremonial menus; leaves 3D mode active.
 // Returns 1 if drawn, 0 if the stadium is NULL or not yet initialized.
-int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const RenderState* rs);
+int stadium_draw_backdrop(Stadium* stadium, const StadiumBackdropParams* params, const ScreenGeometry* screen);
 // How long the championship trophy takes to appear: from that many seconds on it simply stands there.
 #define STADIUM_TROPHY_ARRIVAL_SECONDS 2.4f
 

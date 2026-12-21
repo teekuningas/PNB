@@ -6,9 +6,9 @@
 #include "loading_screen_menu.h"
 
 // Render loading screen using 2D pipeline
-void draw_loading_screen(ResourceManager* rm, const RenderState* rs)
+void draw_loading_screen(ResourceManager* rm, const ScreenGeometry* screen)
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;

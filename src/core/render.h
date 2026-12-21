@@ -10,6 +10,7 @@
 #include "loadobj.h"
 #include "mat4.h"
 #include "scene_light.h"
+#include "screen.h"
 #include "text_layout.h"
 
 typedef uint32_t RenderTexture;
@@ -19,11 +20,6 @@ typedef uint32_t RenderCrowdMesh;
 #define RENDER_INVALID_TEXTURE 0u
 #define RENDER_INVALID_MESH 0u
 #define RENDER_INVALID_CROWD_MESH 0u
-
-typedef struct {
-    int framebuffer_width;
-    int framebuffer_height;
-} RenderState;
 
 typedef enum {
     RENDER_TEX_FORMAT_RGB8 = 0,
@@ -81,11 +77,11 @@ int render_init(void);
 void render_shutdown(void);
 
 // Frame boundaries and depth clear.
-void render_begin_frame(const RenderState* rs);
+void render_begin_frame(const ScreenGeometry* screen);
 void render_end_frame(void);
 void render_clear_depth(void);
 // Softly blur the active viewport in-place (half-res 2-pass Gaussian; macro DoF for hutunkeitto and Pause).
-void render_blur_screen(const RenderState* rs, float radius);
+void render_blur_screen(const ScreenGeometry* screen, float radius);
 
 // GPU resource creation and destruction.
 RenderTexture render_create_texture(
@@ -112,7 +108,7 @@ RenderCrowdMesh render_create_crowd_mesh(const RenderCrowdVertex* verts, int ver
 void render_destroy_crowd_mesh(RenderCrowdMesh mesh);
 
 // 3D pass.
-void begin_3d_render(const RenderState* rs);
+void begin_3d_render(const ScreenGeometry* screen);
 void render_set_3d_camera(Vector3D eye, Vector3D target, Vector3D up);
 void render_set_scene_light(const SceneLight* light);
 void render_draw_sky_dome(float time_seconds);
@@ -124,8 +120,8 @@ void render_draw_crowd(RenderCrowdMesh mesh, const RenderCrowdParams* params);
 void render_draw_effects(const RenderEffectVertex* verts, int vertex_count);
 
 // 2D pass (virtual 1920x1080 coordinates, top-left origin, Y down).
-void begin_2d_render(const RenderState* rs);
-void render_set_scissor_2d(const RenderState* rs, float x, float y, float width, float height);
+void begin_2d_render(const ScreenGeometry* screen);
+void render_set_scissor_2d(const ScreenGeometry* screen, float x, float y, float width, float height);
 void render_clear_scissor_2d(void);
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height);
 void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a);

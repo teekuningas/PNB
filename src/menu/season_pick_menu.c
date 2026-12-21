@@ -189,7 +189,7 @@ ScreenResult update_season_pick(
 
 void draw_season_pick(
     const SeasonPickState* state, const SeasonSetupState* setup, const TeamData* catalog, int catalog_count,
-    const PointerState* pointer, const RenderState* rs
+    const PointerState* pointer, const ScreenGeometry* screen
 )
 {
     draw_text_2d(i18n_get(STR_SEASON_PICK_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 26.0f, 58.0f, TEXT_ALIGN_CENTER);
@@ -204,7 +204,7 @@ void draw_season_pick(
     const int count = (catalog_count > MAX_LOADED_TEAMS) ? MAX_LOADED_TEAMS : catalog_count;
     const UiRect vp = pick_grid_viewport();
     const float content_h = pick_grid_content_height(count);
-    render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     for (int i = 0; i < count; i++) {
         UiRect r = pick_club_card_rect(i, state->scroll.scroll_y);
         if (r.y + r.h < vp.y || r.y > vp.y + vp.h) continue;

@@ -23,7 +23,7 @@ void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
     const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
     float backdrop_seconds, double alpha, const PointerState* pointer, const InputRouter* inputRouter,
-    ResourceManager* rm, const RenderState* rs
+    ResourceManager* rm, const ScreenGeometry* screen
 );
 // Whether a menu screen wants lobby menu music (0 on calm on-field ceremonial stages).
 int menu_stage_wants_music(const MenuData* menuData);

@@ -5,6 +5,7 @@
 // Mirrors src/core/input.h for mouse and touch: zero GLFW/browser/OpenGL dependencies.
 
 #include "pointer_state.h"
+#include "screen.h"
 
 void pointer_reset(PointerState* state);
 void pointer_clear_edges(PointerState* state);
@@ -18,7 +19,11 @@ void pointer_buffer_cancel(PointerInputBuffer* buf);
 void pointer_buffer_scroll(PointerInputBuffer* buf, float delta_y_virtual_px);
 
 // Advance `state` for one 50 Hz tick from host-accumulated `buf`, mapping normalized [0..1]
-// surface coordinates into virtual 1920x1080 space and draining one-tick latches in `buf`.
-void pointer_update(PointerState* state, PointerInputBuffer* buf, int fb_width, int fb_height);
+// surface coordinates into the screen's 2D frame and draining one-tick latches in `buf`.
+void pointer_update(PointerState* state, PointerInputBuffer* buf, const ScreenGeometry* screen);
+
+// How far a press may wander, in virtual units, and still be a tap on this screen: POINTER_TAP_SLOP_PX, and never
+// less than POINTER_TAP_SLOP_REFERENCE_PX for the eye and the finger.
+float pointer_tap_slop(const ScreenGeometry* screen);
 
 #endif /* POINTER_H */

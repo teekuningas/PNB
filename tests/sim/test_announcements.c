@@ -128,7 +128,7 @@ int test_announcements_do_not_depend_on_the_screen(void)
 static int an_announcement_is_on_the_line(HudState* hud, MatchSceneState* view, SimGame* g)
 {
     for (long i = 0; i < PERIOD_MAX_FRAMES; i++) {
-        update_game_screen(g->state, hud, view, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, hud, view, test_bodies(), &g->menu, NULL, NULL);
         if (hud->info_event_timer == 0) return 1;
     }
     return 0;
@@ -151,7 +151,7 @@ int test_the_info_line_holds_its_message_while_paused(void)
     const PlayerView paused_players = view.players;
     const unsigned int paused_sky = view.sky_ticks;
     for (int i = 0; i < 500; i++) {
-        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
     }
     ASSERT_EQ((int)shown, (int)hud.info_event, "the paused screen still shows the message");
     ASSERT_EQ(0, hud.info_event_timer, "and its clock has not moved: 500 screen frames, no game time");
@@ -167,7 +167,7 @@ int test_the_info_line_holds_its_message_while_paused(void)
     g->state->paused = 0;
     int cleared = 0;
     for (int i = 0; i < 500 && !cleared; i++) {
-        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
         cleared = (hud.info_event_timer == -1);
     }
     ASSERT(cleared, "once play resumes the message runs out as usual");
@@ -189,13 +189,13 @@ int test_a_pause_ends_the_round_the_stands_clap(void)
     player_view_init(&view.players, g->state->match);
     int clapping = 0;
     for (int i = 0; i < 20000 && !clapping; i++) {
-        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+        update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
         clapping = view.crowd_mood.applause.kind != APPLAUSE_NONE && view.crowd_mood.applause.ticks > 5;
     }
     ASSERT(clapping, "the stands never clapped a round");
 
     g->state->key_states->released[0][KEY_HOME] = 1;
-    update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+    update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
     ASSERT_EQ(1, g->state->paused, "the pause key pauses the match");
     ASSERT_EQ(
         APPLAUSE_NONE, view.crowd_mood.applause.kind, "and the round the stands were clapping ends with its sound"
@@ -221,7 +221,7 @@ int test_a_won_match_is_celebrated_to_its_last_tick(void)
         player_view_init(&view.players, g->state->match);
         int clock = 0;
         for (long i = 0; i < PERIOD_MAX_FRAMES && g->state->screen == SCREEN_GAME; i++) {
-            update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL);
+            update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
             if (clock > 0) ASSERT_EQ(clock + 1, view.celebration_ticks, "a celebration's clock never falls back");
             clock = view.celebration_ticks;
         }

@@ -239,8 +239,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_mat4_trs_and_multiplication_order);
     RUN_TEST(test_mat4_projections_and_look_at);
     RUN_TEST(test_mat4_normal_matrix_handles_non_uniform_scale);
-    RUN_TEST(test_render_compute_viewport_aspect_ratios);
-    RUN_TEST(test_render_adaptive_aspect_and_hor_plus_fov);
+    RUN_TEST(test_render_hor_plus_fov);
     RUN_TEST(test_scene_light_sun_dir_and_summer_evening);
     RUN_TEST(test_scene_light_eval_and_planar_shadow);
 
@@ -279,7 +278,9 @@ int main(int argc, char* argv[])
     RUN_TEST(test_load_obj_formats_and_error_paths);
 
     printf("\n--- Normalized 2D pointer, scissor math, and pure UI layout ---\n");
-    RUN_TEST(test_render_surface_to_virtual_and_scissor_roundtrip);
+    RUN_TEST(test_screen_geometry_viewport_frame_and_scale);
+    RUN_TEST(test_screen_point_and_scissor_roundtrip);
+    RUN_TEST(test_pointer_tap_slop_never_under_a_finger);
     RUN_TEST(test_pointer_latching_drag_slop_and_focus_reset);
     RUN_TEST(test_ui_button_scroll_list_and_tab_strip);
     RUN_TEST(test_ui_nav_and_spatial_focus);

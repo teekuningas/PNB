@@ -172,9 +172,11 @@ ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, 
     return SCREEN_STAY;
 }
 
-void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm)
+void draw_help_menu(
+    const HelpMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
+)
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const char* tab_labels[HELP_PAGE_COUNT] = {
@@ -195,7 +197,7 @@ void draw_help_menu(const HelpMenuState* state, const PointerState* pointer, con
 
     float content_h = help_body_content_height(state->page, vp);
 
-    render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     float current_y = vp.y - state->scroll.scroll_y;
     draw_text_block_2d(
         help_page_content(state->page), vp.x, current_y, help_body_width(vp), HELP_BODY_SIZE, HELP_LINE_SPACING

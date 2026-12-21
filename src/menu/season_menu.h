@@ -35,7 +35,7 @@ ScreenResult season_menu_back(SeasonMenuState* state);
 
 void draw_season_menu(
     const SeasonMenuState* state, const Season* season, const TeamData* catalog, int catalog_count, Stadium* stadium,
-    double alpha, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    double alpha, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
 );
 
 #endif /* SEASON_MENU_H */

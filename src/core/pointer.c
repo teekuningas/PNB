@@ -2,8 +2,6 @@
 
 #include <math.h>
 #include <string.h>
-#include "display.h"
-#include "mat4.h"
 
 static float distance_2d(float x0, float y0, float x1, float y1)
 {
@@ -12,12 +10,11 @@ static float distance_2d(float x0, float y0, float x1, float y1)
     return sqrtf(dx * dx + dy * dy);
 }
 
-static int map_norm_to_virtual(float norm_x, float norm_y, int fb_width, int fb_height, float* out_x, float* out_y)
+float pointer_tap_slop(const ScreenGeometry* screen)
 {
-    return render_surface_to_virtual_2d(
-        norm_x, norm_y, fb_width, fb_height, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, MIN_ASPECT_RATIO,
-        PERSPECTIVE_ASPECT_RATIO, out_x, out_y
-    );
+    if (!(screen->reference_per_unit > 0.0f)) return POINTER_TAP_SLOP_PX;
+    const float floor_units = POINTER_TAP_SLOP_REFERENCE_PX / screen->reference_per_unit;
+    return floor_units > POINTER_TAP_SLOP_PX ? floor_units : POINTER_TAP_SLOP_PX;
 }
 
 void pointer_reset(PointerState* state)
@@ -106,9 +103,10 @@ void pointer_buffer_scroll(PointerInputBuffer* buf, float delta_y_virtual_px)
     buf->scroll_y_accum += delta_y_virtual_px;
 }
 
-void pointer_update(PointerState* state, PointerInputBuffer* buf, int fb_width, int fb_height)
+void pointer_update(PointerState* state, PointerInputBuffer* buf, const ScreenGeometry* screen)
 {
     if (!state || !buf) return;
+    const float slop = pointer_tap_slop(screen);
 
     const float prev_x = state->x;
     const float prev_y = state->y;
@@ -142,7 +140,7 @@ void pointer_update(PointerState* state, PointerInputBuffer* buf, int fb_width, 
     float vy = state->y;
     int inside = 0;
     if (buf->has_position) {
-        inside = map_norm_to_virtual(buf->norm_x, buf->norm_y, fb_width, fb_height, &vx, &vy);
+        inside = screen_point_to_frame(screen, buf->norm_x, buf->norm_y, &vx, &vy);
         state->kind = buf->kind;
         state->x = vx;
         state->y = vy;
@@ -163,8 +161,8 @@ void pointer_update(PointerState* state, PointerInputBuffer* buf, int fb_width, 
         float sy = vy;
         float rx = vx;
         float ry = vy;
-        map_norm_to_virtual(buf->press_norm_x, buf->press_norm_y, fb_width, fb_height, &sx, &sy);
-        map_norm_to_virtual(buf->release_norm_x, buf->release_norm_y, fb_width, fb_height, &rx, &ry);
+        screen_point_to_frame(screen, buf->press_norm_x, buf->press_norm_y, &sx, &sy);
+        screen_point_to_frame(screen, buf->release_norm_x, buf->release_norm_y, &rx, &ry);
         state->start_x = sx;
         state->start_y = sy;
         state->x = rx;
@@ -174,12 +172,12 @@ void pointer_update(PointerState* state, PointerInputBuffer* buf, int fb_width, 
         state->released = 1;
         state->down = 0;
         state->dragging = 0;
-        state->clicked = (distance_2d(sx, sy, rx, ry) <= POINTER_TAP_SLOP_PX) ? 1 : 0;
+        state->clicked = (distance_2d(sx, sy, rx, ry) <= slop) ? 1 : 0;
     } else if (buf->latched_press || (buf->is_down && !was_down)) {
         float sx = vx;
         float sy = vy;
         if (buf->latched_press) {
-            map_norm_to_virtual(buf->press_norm_x, buf->press_norm_y, fb_width, fb_height, &sx, &sy);
+            screen_point_to_frame(screen, buf->press_norm_x, buf->press_norm_y, &sx, &sy);
         }
         state->start_x = sx;
         state->start_y = sy;
@@ -187,28 +185,25 @@ void pointer_update(PointerState* state, PointerInputBuffer* buf, int fb_width, 
         state->down = 1;
         state->delta_x = state->x - sx;
         state->delta_y = state->y - sy;
-        state->dragging = (distance_2d(sx, sy, state->x, state->y) > POINTER_TAP_SLOP_PX) ? 1 : 0;
+        state->dragging = (distance_2d(sx, sy, state->x, state->y) > slop) ? 1 : 0;
     } else if (buf->is_down && was_down) {
         state->down = 1;
         state->delta_x = state->x - prev_x;
         state->delta_y = state->y - prev_y;
         state->dragging =
-            (was_dragging || distance_2d(state->start_x, state->start_y, state->x, state->y) > POINTER_TAP_SLOP_PX) ? 1
-                                                                                                                    : 0;
+            (was_dragging || distance_2d(state->start_x, state->start_y, state->x, state->y) > slop) ? 1 : 0;
     } else if (buf->latched_release || (!buf->is_down && was_down)) {
         if (buf->latched_release) {
             float rx = vx;
             float ry = vy;
-            map_norm_to_virtual(buf->release_norm_x, buf->release_norm_y, fb_width, fb_height, &rx, &ry);
+            screen_point_to_frame(screen, buf->release_norm_x, buf->release_norm_y, &rx, &ry);
             state->x = rx;
             state->y = ry;
         }
         state->down = 0;
         state->released = 1;
         state->clicked =
-            (!was_dragging && distance_2d(state->start_x, state->start_y, state->x, state->y) <= POINTER_TAP_SLOP_PX)
-                ? 1
-                : 0;
+            (!was_dragging && distance_2d(state->start_x, state->start_y, state->x, state->y) <= slop) ? 1 : 0;
         state->dragging = 0;
     } else {
         state->down = 0;

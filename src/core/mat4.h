@@ -41,38 +41,8 @@ Mat3 mat4_normal_matrix(Mat4 model);
 Vector3D mat4_transform_point(Mat4 m, Vector3D p);
 Vector3D mat3_transform_vec(Mat3 m, Vector3D v);
 
-// Centered aspect-ratio-preserving viewport inside a physical framebuffer (letterbox/pillarbox).
-ViewportRect render_compute_viewport(int fb_width, int fb_height, float target_aspect);
-
-// Clamp a physical framebuffer's aspect ratio to [min_aspect, max_aspect] so wider displays
-// pillarbox cleanly at max_aspect while narrower/4:3 displays and mobile viewports fill the
-// frame down to min_aspect without cropping horizontal field coverage.
-float render_clamp_aspect(int fb_width, int fb_height, float min_aspect, float max_aspect);
-
 // Compute the vertical FOV (degrees) at actual_aspect that preserves the exact horizontal FOV
 // of (base_fovy_deg, base_aspect). Equal to base_fovy_deg when actual_aspect == base_aspect.
 float render_fovy_for_aspect(float base_fovy_deg, float base_aspect, float actual_aspect);
-
-// Square-pixel 2D orthographic vertical bounds [out_top, out_bottom] for a viewport of aspect
-// ratio `aspect` whose horizontal span is [0, virtual_width]. Centers [0, virtual_height] when
-// `aspect` is narrower than virtual_width / virtual_height, so 2D art and fonts never stretch.
-void render_compute_2d_bounds(
-    float virtual_width, float virtual_height, float aspect, float* out_top, float* out_bottom
-);
-
-// Map normalized top-left-origin surface coordinates ([0..1], [0..1]) into the 2D virtual coordinate
-// space (X in [0..virtual_width], Y in [top..bottom]). Returns 1 when inside the active viewport,
-// 0 when outside (in letterbox/pillarbox bars) or when dimensions are degenerate.
-int render_surface_to_virtual_2d(
-    float norm_x, float norm_y, int fb_width, int fb_height, float virtual_width, float virtual_height,
-    float min_aspect, float max_aspect, float* out_x, float* out_y
-);
-
-// Convert a 2D virtual-space rectangle (top-left origin, Y down) into bottom-left-origin OpenGL
-// framebuffer scissor coordinates, clamped to the active viewport.
-ViewportRect render_virtual_to_scissor(
-    float x, float y, float w, float h, int fb_width, int fb_height, float virtual_width, float virtual_height,
-    float min_aspect, float max_aspect
-);
 
 #endif /* MAT4_H */

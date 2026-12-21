@@ -22,7 +22,7 @@ ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerStat
 // The match's last card. It floats over the ended match itself, which the app draws behind it.
 void draw_game_over_menu(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const RenderState* rs
+    const ScreenGeometry* screen
 );
 
 #endif /* GAME_OVER_MENU_H */

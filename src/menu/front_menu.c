@@ -77,14 +77,14 @@ ScreenResult update_front_menu(FrontMenuState* state, const KeyStates* keyStates
 }
 
 void draw_front_menu(
-    const FrontMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const FrontMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
 )
 {
     const float title_y = VIRTUAL_HEIGHT * 0.1f;
     const float title_fontsize = 110.0f;
     const float hint_fontsize = 28.0f;
 
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     // Batter (left) and Catcher (right) artwork

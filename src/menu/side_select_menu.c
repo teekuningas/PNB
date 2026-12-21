@@ -407,10 +407,10 @@ static void draw_side_team_card(
 
 void draw_side_select_menu(
     const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
-    const InputRouter* inputRouter, const RenderState* rs, ResourceManager* rm
+    const InputRouter* inputRouter, const ScreenGeometry* screen, ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;

@@ -45,8 +45,6 @@ typedef struct _HudState {
     int hint_timer; // frames hint has been shown; -1 when empty
     RuleId last_hint_rule; // most recent rule shown, used with hint_cooldown to prevent spam
     int hint_cooldown; // ticks remaining before last_hint_rule may re-trigger
-    float viewport_top_y; // cached 2D ortho bounds for matching pointer hitboxes on HUD offers
-    float viewport_bottom_y;
     int pause_focus; // 0 = Resume, 1 = Main menu
 } HudState;
 
@@ -104,18 +102,19 @@ int init_game_screen(
     StateInfo* stateInfo, HudState* hud, MatchSceneState* view, Stadium* stadium, const BodyData* bodies,
     ResourceManager* rm
 );
+// `screen` places the HUD's offers for `pointer`; both may be NULL when nothing points.
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, MatchSceneState* view, const BodyData* bodies, MenuInfo* menuInfo,
-    PointerState* pointer
+    const ScreenGeometry* screen, PointerState* pointer
 );
 void draw_game_screen(
     const SceneView* scene, const HudState* hud, const MatchSceneState* view, Stadium* stadium, double alpha,
-    const PointerState* pointer, const RenderState* rs
+    const PointerState* pointer, const ScreenGeometry* screen
 );
 // The match's 3D scene alone, at sub-tick `alpha`: the sky, the stadium and its crowd, and every body where the World
 // holds it. The game screen draws its HUD over it; once the match has ended, its last card floats over it.
 void draw_match_scene(
-    const SceneView* scene, const MatchSceneState* view, Stadium* stadium, double alpha, const RenderState* rs
+    const SceneView* scene, const MatchSceneState* view, Stadium* stadium, double alpha, const ScreenGeometry* screen
 );
 // One tick of the ended match's scene, behind its last card: the engine no longer ticks and nobody walks, but the
 // winners and their supporters keep cheering, the celebration's camera keeps telling it, and the clouds drift on.
@@ -133,7 +132,6 @@ void hud_ingest_refusals(
 // Pure lookup mapping a gate refusal RuleId to its localized hint string, or STR_COUNT if silent.
 StringId hud_hint_string_for_rule(RuleId rule);
 // Sync 2D virtual viewport bounds into HudState so interactive HUD offer buttons match draw geometry.
-void hud_set_viewport(HudState* hud, const RenderState* rs);
 int clean_game_screen(Stadium* stadium);
 
 #endif /* GAME_SCREEN_H */

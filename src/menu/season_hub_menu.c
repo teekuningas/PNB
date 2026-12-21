@@ -234,7 +234,7 @@ update_season_hub(SeasonHubState* state, const Season* season, const KeyStates* 
 }
 
 static void draw_hub_standings(
-    const SeasonHubState* state, const Season* season, const RenderState* rs, const PointerState* pointer
+    const SeasonHubState* state, const Season* season, const ScreenGeometry* screen, const PointerState* pointer
 )
 {
     UiRect c = hub_card_rect();
@@ -271,7 +271,7 @@ static void draw_hub_standings(
     UiRect vp = {c.x + 20.0f, c.y + 78.0f, c.w - 40.0f, c.h - 96.0f};
     float content_h = (float)season->num_clubs * 48.0f + 16.0f;
 
-    render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     for (int i = 0; i < season->num_clubs; i++) {
         const SeasonStandingRow* r = &rows[i];
         float ry = vp.y + (float)i * 48.0f - state->scroll.scroll_y;
@@ -612,8 +612,9 @@ static void draw_hub_playoffs(const Season* season)
     }
 }
 
-static void
-draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderState* rs, const PointerState* pointer)
+static void draw_hub_stats(
+    const SeasonHubState* state, const Season* season, const ScreenGeometry* screen, const PointerState* pointer
+)
 {
     UiRect c = hub_card_rect();
     ui_draw_button(
@@ -649,7 +650,7 @@ draw_hub_stats(const SeasonHubState* state, const Season* season, const RenderSt
     UiRect vp = {c.x + 20.0f, c.y + 138.0f, c.w - 40.0f, c.h - 156.0f};
     float content_h = (float)count * 46.0f + 16.0f;
 
-    render_set_scissor_2d(rs, vp.x, vp.y, vp.w, vp.h);
+    render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     for (int i = 0; i < count; i++) {
         const SeasonLeaderboardEntry* e = &entries[i];
         float ry = vp.y + (float)i * 46.0f - state->scroll.scroll_y;
@@ -726,7 +727,7 @@ static void draw_hub_settings(const Season* season)
 }
 
 void draw_season_hub(
-    const SeasonHubState* state, const Season* season, const PointerState* pointer, const RenderState* rs
+    const SeasonHubState* state, const Season* season, const PointerState* pointer, const ScreenGeometry* screen
 )
 {
     const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
@@ -746,7 +747,7 @@ void draw_season_hub(
     ui_draw_panel(hub_card_rect());
     switch (state->tab) {
     case SEASON_HUB_TAB_STANDINGS:
-        draw_hub_standings(state, season, rs, pointer);
+        draw_hub_standings(state, season, screen, pointer);
         break;
     case SEASON_HUB_TAB_SCHEDULE:
         draw_hub_schedule(state, season, pointer);
@@ -759,7 +760,7 @@ void draw_season_hub(
         break;
     case SEASON_HUB_TAB_STATS:
     default:
-        draw_hub_stats(state, season, rs, pointer);
+        draw_hub_stats(state, season, screen, pointer);
         break;
     }
     if (state->focus == HUB_FOCUS_BODY) {

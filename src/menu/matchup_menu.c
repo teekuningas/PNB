@@ -271,11 +271,11 @@ static void draw_compact_scout_footer(UiRect r, const TeamData* team)
 }
 
 void draw_matchup_menu(
-    const MatchupState* state, const TeamData* teamData, const PointerState* pointer, const RenderState* rs,
+    const MatchupState* state, const TeamData* teamData, const PointerState* pointer, const ScreenGeometry* screen,
     ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     const float center_x = VIRTUAL_WIDTH * 0.5f;
@@ -305,7 +305,7 @@ void draw_matchup_menu(
         }
 
         UiScrollListSpec spec = matchup_list_spec(side, state->num_clubs);
-        ui_draw_team_list(&spec, scroll, teamData, selected, pointer, rs);
+        ui_draw_team_list(&spec, scroll, teamData, selected, pointer, screen);
         if (state->focus == MATCHUP_FOCUS_LIST + side) ui_draw_focus_ring(spec.viewport);
         if (teamData && selected >= 0 && selected < state->num_clubs) {
             draw_compact_scout_footer(matchup_scout_rect(side), &teamData[selected]);

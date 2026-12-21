@@ -103,51 +103,10 @@ int test_mat4_normal_matrix_handles_non_uniform_scale(void)
     return TEST_PASSED;
 }
 
-int test_render_compute_viewport_aspect_ratios(void)
-{
-    const float aspect = 16.0f / 9.0f;
-
-    // Exact 16:9 fills full framebuffer with zero bars
-    ViewportRect exact = render_compute_viewport(1920, 1080, aspect);
-    ASSERT_EQ(0, exact.x, "16:9 x");
-    ASSERT_EQ(0, exact.y, "16:9 y");
-    ASSERT_EQ(1920, exact.width, "16:9 width");
-    ASSERT_EQ(1080, exact.height, "16:9 height");
-
-    // Ultrawide 2560x1080 -> pillarboxed to 1920x1080 centered at x=320
-    ViewportRect wide = render_compute_viewport(2560, 1080, aspect);
-    ASSERT_EQ(320, wide.x, "ultrawide pillarbox x");
-    ASSERT_EQ(0, wide.y, "ultrawide pillarbox y");
-    ASSERT_EQ(1920, wide.width, "ultrawide width");
-    ASSERT_EQ(1080, wide.height, "ultrawide height");
-
-    // 4:3 1600x1200 -> letterboxed to 1600x900 centered at y=150
-    ViewportRect tall = render_compute_viewport(1600, 1200, aspect);
-    ASSERT_EQ(0, tall.x, "4:3 letterbox x");
-    ASSERT_EQ(150, tall.y, "4:3 letterbox y");
-    ASSERT_EQ(1600, tall.width, "4:3 width");
-    ASSERT_EQ(900, tall.height, "4:3 height");
-
-    // Degenerate zero dimensions (e.g. minimized window) return empty rect safely
-    ViewportRect zero = render_compute_viewport(0, 0, aspect);
-    ASSERT_EQ(0, zero.width, "zero fb width");
-    ASSERT_EQ(0, zero.height, "zero fb height");
-
-    return TEST_PASSED;
-}
-
-int test_render_adaptive_aspect_and_hor_plus_fov(void)
+int test_render_hor_plus_fov(void)
 {
     const float min_a = 4.0f / 3.0f;
     const float max_a = 16.0f / 9.0f;
-
-    // Clamping preserves [4:3, 16:9] and handles ultrawide, portrait, and degenerate zero sizes
-    ASSERT_NEAR(max_a, render_clamp_aspect(1920, 1080, min_a, max_a), 1e-5f, "16:9 stays 16:9");
-    ASSERT_NEAR(max_a, render_clamp_aspect(2560, 1080, min_a, max_a), 1e-5f, "ultrawide clamps to 16:9");
-    ASSERT_NEAR(min_a, render_clamp_aspect(1600, 1200, min_a, max_a), 1e-5f, "4:3 stays 4:3");
-    ASSERT_NEAR(min_a, render_clamp_aspect(800, 1200, min_a, max_a), 1e-5f, "tall portrait clamps to 4:3");
-    ASSERT_NEAR(1.5f, render_clamp_aspect(1500, 1000, min_a, max_a), 1e-5f, "3:2 fills natively");
-    ASSERT_NEAR(max_a, render_clamp_aspect(0, 0, min_a, max_a), 1e-5f, "zero dims fall back to max_aspect");
 
     // Hor+ vertical FOV: exact 45 deg at 16:9, wider vertical FOV at 4:3 with identical horizontal FOV
     float fovy_wide = render_fovy_for_aspect(45.0f, max_a, max_a);
@@ -159,18 +118,6 @@ int test_render_adaptive_aspect_and_hor_plus_fov(void)
     float tan_hx_169 = tanf(45.0f * 0.5f * deg_to_rad) * max_a;
     float tan_hx_43 = tanf(fovy_43 * 0.5f * deg_to_rad) * min_a;
     ASSERT_NEAR(tan_hx_169, tan_hx_43, 1e-4f, "horizontal FOV stays identical between 16:9 and 4:3");
-
-    // Square-pixel 2D vertical bounds: [0, 1080] at 16:9, [-180, 1260] (height 1440) at 4:3
-    float top = 0.0f;
-    float bottom = 0.0f;
-    render_compute_2d_bounds(1920.0f, 1080.0f, max_a, &top, &bottom);
-    ASSERT_NEAR(0.0f, top, 1e-3f, "16:9 2D top is 0");
-    ASSERT_NEAR(1080.0f, bottom, 1e-3f, "16:9 2D bottom is 1080");
-
-    render_compute_2d_bounds(1920.0f, 1080.0f, min_a, &top, &bottom);
-    ASSERT_NEAR(-180.0f, top, 1e-2f, "4:3 2D top is -180");
-    ASSERT_NEAR(1260.0f, bottom, 1e-2f, "4:3 2D bottom is 1260");
-    ASSERT_NEAR(1440.0f, bottom - top, 1e-2f, "4:3 2D total height is 1440 (square pixels at 1920 wide)");
 
     return TEST_PASSED;
 }

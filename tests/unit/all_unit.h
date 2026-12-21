@@ -179,8 +179,7 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void);
 int test_mat4_trs_and_multiplication_order(void);
 int test_mat4_projections_and_look_at(void);
 int test_mat4_normal_matrix_handles_non_uniform_scale(void);
-int test_render_compute_viewport_aspect_ratios(void);
-int test_render_adaptive_aspect_and_hor_plus_fov(void);
+int test_render_hor_plus_fov(void);
 int test_scene_light_sun_dir_and_summer_evening(void);
 int test_scene_light_eval_and_planar_shadow(void);
 
@@ -219,7 +218,9 @@ int test_platform_save_path_bounds(void);
 int test_load_obj_formats_and_error_paths(void);
 
 // Normalized 2D pointer, scissor projection, and pure UI layout/scroll/tab widgets (core/pointer.c, ui/ui_layout.c)
-int test_render_surface_to_virtual_and_scissor_roundtrip(void);
+int test_screen_geometry_viewport_frame_and_scale(void);
+int test_screen_point_and_scissor_roundtrip(void);
+int test_pointer_tap_slop_never_under_a_finger(void);
 int test_pointer_latching_drag_slop_and_focus_reset(void);
 int test_ui_button_scroll_list_and_tab_strip(void);
 int test_ui_nav_and_spatial_focus(void);

@@ -5,7 +5,8 @@
 // expressed in virtual 1920x1080 coordinates (top-left origin, Y down). Strictly client/UI-only:
 // never included by the simulation engine and never part of World snapshots.
 
-#define POINTER_TAP_SLOP_PX 18.0f
+#define POINTER_TAP_SLOP_PX 18.0f // virtual units
+#define POINTER_TAP_SLOP_REFERENCE_PX 8.0f // Android's touch slop, 8 dp
 
 typedef enum {
     POINTER_KIND_NONE = 0,

@@ -311,7 +311,8 @@ static ScreenResult advance_hutunkeitto(
 // When `upright` is non-zero, the rig stands vertically at home plate inside the already-active
 // 3D stadium pass alongside both captains and the referee; otherwise it renders the classic top-down view.
 static void draw_hutunkeitto_toss_3d(
-    const HutunkeittoState* state, const MatchTeams* teams, int upright, const RenderState* rs, ResourceManager* rm
+    const HutunkeittoState* state, const MatchTeams* teams, int upright, const ScreenGeometry* screen,
+    ResourceManager* rm
 )
 {
     const int team1_idx = teams->team_ids[0];
@@ -342,9 +343,9 @@ static void draw_hutunkeitto_toss_3d(
 
         // Soft macro depth-of-field blur over the sunlit stadium and standing figures so the foreground
         // upright bat and hands read naturally in crisp close-up focus.
-        render_blur_screen(rs, 1.20f);
+        render_blur_screen(screen, 1.20f);
         render_clear_depth();
-        begin_3d_render(rs);
+        begin_3d_render(screen);
 
         // Rotate the classic top-down rig +90 deg around X so the bat stands vertically (+Y up)
         // cleanly below the scoreboard against the sunlit field.
@@ -354,7 +355,7 @@ static void draw_hutunkeitto_toss_3d(
     } else {
         if (!state->toss_held) return;
         render_clear_depth();
-        begin_3d_render(rs);
+        begin_3d_render(screen);
         render_set_3d_camera((Vector3D){0.0f, 2.3f, 0.0f}, (Vector3D){0.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, -1.0f});
         const SceneLight light = scene_light_summer_evening();
         render_set_scene_light(&light);
@@ -432,7 +433,7 @@ static void draw_hutunkeitto_toss_3d(
 void draw_hutunkeitto_menu(
     const HutunkeittoState* state, const MatchTeams* teams, TeamControlMode team1_control,
     TeamControlMode team2_control, int is_season_fixture, Stadium* stadium, float backdrop_seconds,
-    const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
 )
 {
     CrowdMood mood = state->crowd;
@@ -447,20 +448,20 @@ void draw_hutunkeitto_menu(
         ),
         .mood = mood,
     };
-    const int has_stadium = stadium_draw_backdrop(stadium, &backdrop, rs);
+    const int has_stadium = stadium_draw_backdrop(stadium, &backdrop, screen);
 
     if (has_stadium) {
-        draw_hutunkeitto_toss_3d(state, teams, 1, rs, rm);
+        draw_hutunkeitto_toss_3d(state, teams, 1, screen, rm);
     } else {
-        begin_2d_render(rs);
+        begin_2d_render(screen);
         draw_menu_layout_2d(rm);
         if (state->toss_held) {
-            draw_hutunkeitto_toss_3d(state, teams, 0, rs, rm);
+            draw_hutunkeitto_toss_3d(state, teams, 0, screen, rm);
         }
     }
 
     // 2D UI
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     const PointerState* active_ptr = state->paused ? NULL : pointer;
 
     const float center_x = VIRTUAL_WIDTH / 2.0f;
@@ -550,8 +551,8 @@ void draw_hutunkeitto_menu(
     }
 
     if (state->paused) {
-        render_blur_screen(rs, 1.35f);
-        begin_2d_render(rs);
+        render_blur_screen(screen, 1.35f);
+        begin_2d_render(screen);
         render_draw_rect_2d(
             0.0f, -400.0f, (float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT + 800.0f, 0.0f, 0.0f, 0.0f, 0.45f
         );

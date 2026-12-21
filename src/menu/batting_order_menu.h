@@ -22,7 +22,7 @@ void finish_batting_order(const BattingOrderState* state, GameSetup* setup);
 ScreenResult
 update_batting_order_menu(BattingOrderState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_batting_order_menu(
-    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const RenderState* rs,
+    const BattingOrderState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
     ResourceManager* rm
 );
 

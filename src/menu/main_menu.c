@@ -528,7 +528,7 @@ void draw_main_menu(
     const MenuData* menuData, const TeamCatalog* catalog, const TeamData* team_data, int num_teams,
     const Season* season, const GameConclusion* conclusion, int season_fixture_active, Stadium* stadium,
     float backdrop_seconds, double alpha, const PointerState* pointer, const InputRouter* inputRouter,
-    ResourceManager* rm, const RenderState* rs
+    ResourceManager* rm, const ScreenGeometry* screen
 )
 {
     // The backdrops' clock at the moment drawn, a fraction of a tick past the last one, so they move at frame rate.
@@ -536,45 +536,45 @@ void draw_main_menu(
     const MatchTeams teams = {team_data, num_teams, {menuData->setup.teams[0].club, menuData->setup.teams[1].club}};
     switch (menuData->stage) {
     case MENU_STAGE_FRONT:
-        draw_front_menu(&menuData->front_menu, pointer, rs, rm);
+        draw_front_menu(&menuData->front_menu, pointer, screen, rm);
         break;
     case MENU_STAGE_CLUBS:
-        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, rs, rm);
+        draw_clubs_menu(&menuData->clubs_menu, catalog->teams, catalog->count, pointer, screen, rm);
         break;
     case MENU_STAGE_CONTROLS:
-        draw_controls_menu(&menuData->controls_menu, inputRouter, pointer, rs, rm);
+        draw_controls_menu(&menuData->controls_menu, inputRouter, pointer, screen, rm);
         break;
     case MENU_STAGE_HELP:
-        draw_help_menu(&menuData->help_menu, pointer, rs, rm);
+        draw_help_menu(&menuData->help_menu, pointer, screen, rm);
         break;
     case MENU_STAGE_MATCHUP:
-        draw_matchup_menu(&menuData->matchup, team_data, pointer, rs, rm);
+        draw_matchup_menu(&menuData->matchup, team_data, pointer, screen, rm);
         break;
     case MENU_STAGE_SIDE_SELECT:
-        draw_side_select_menu(&menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, rs, rm);
+        draw_side_select_menu(&menuData->side_select, &menuData->setup, &teams, pointer, inputRouter, screen, rm);
         break;
     case MENU_STAGE_BATTING_ORDER:
-        draw_batting_order_menu(&menuData->batting_order, &teams, pointer, rs, rm);
+        draw_batting_order_menu(&menuData->batting_order, &teams, pointer, screen, rm);
         break;
     case MENU_STAGE_CONTEST_LINE_UP:
-        draw_contest_line_up_menu(&menuData->contest_line_up, &teams, pointer, rs, rm);
+        draw_contest_line_up_menu(&menuData->contest_line_up, &teams, pointer, screen, rm);
         break;
     case MENU_STAGE_HUTUNKEITTO:
         draw_hutunkeitto_menu(
             &menuData->hutunkeitto, &teams, menuData->setup.teams[0].control, menuData->setup.teams[1].control,
-            season_fixture_active, stadium, backdrop_seconds, pointer, rs, rm
+            season_fixture_active, stadium, backdrop_seconds, pointer, screen, rm
         );
         break;
     case MENU_STAGE_PERIOD_SUMMARY:
-        begin_2d_render(rs);
+        begin_2d_render(screen);
         draw_period_summary_menu(&menuData->period_summary, team_data, num_teams, STR_CONTINUE, pointer);
         break;
     case MENU_STAGE_GAME_OVER:
-        draw_game_over_menu(conclusion, team_data, num_teams, pointer, rs);
+        draw_game_over_menu(conclusion, team_data, num_teams, pointer, screen);
         break;
     case MENU_STAGE_SEASON:
         draw_season_menu(
-            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, rs, rm
+            &menuData->season_menu, season, catalog->teams, catalog->count, stadium, alpha, pointer, screen, rm
         );
         break;
     }

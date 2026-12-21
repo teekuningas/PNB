@@ -13,7 +13,7 @@ void init_help_menu(HelpMenuState* state);
 // Reading: Next (where focus opens) reads on, the tabs and the strafe pair turn pages, and the page scrolls.
 ScreenResult update_help_menu(HelpMenuState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_help_menu(
-    const HelpMenuState* state, const PointerState* pointer, const RenderState* rs, ResourceManager* rm
+    const HelpMenuState* state, const PointerState* pointer, const ScreenGeometry* screen, ResourceManager* rm
 );
 
 #endif /* HELP_MENU_H */

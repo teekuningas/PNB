@@ -25,7 +25,7 @@ void season_hub_show_day(SeasonHubState* state, const Season* season);
 // Quarterfinals, Semifinals, or Final (with Bronze when that series exists).
 const char* season_playoff_step_name(int step, int has_bronze);
 void draw_season_hub(
-    const SeasonHubState* state, const Season* season, const PointerState* pointer, const RenderState* rs
+    const SeasonHubState* state, const Season* season, const PointerState* pointer, const ScreenGeometry* screen
 );
 
 #endif /* SEASON_HUB_MENU_H */

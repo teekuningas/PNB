@@ -21,7 +21,7 @@ ScreenResult update_matchup_menu(
     MatchupState* state, const KeyStates* keyStates, const PointerState* pointer, unsigned int* rng_seed
 );
 void draw_matchup_menu(
-    const MatchupState* state, const TeamData* teamData, const PointerState* pointer, const RenderState* rs,
+    const MatchupState* state, const TeamData* teamData, const PointerState* pointer, const ScreenGeometry* screen,
     ResourceManager* rm
 );
 

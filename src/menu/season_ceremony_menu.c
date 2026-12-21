@@ -111,26 +111,20 @@ static void draw_ceremony_3d(const Season* season, const SeasonMatch* game, Stad
 
 // The credits roll right to left along the very bottom of the screen, from the ceremony's clock at the moment drawn,
 // so they move as smoothly as the screen can show; each pass begins once the last has left.
-static void draw_credits_ribbon(float seconds, const RenderState* rs)
+static void draw_credits_ribbon(float seconds, const ScreenGeometry* screen)
 {
-    const float aspect =
-        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
-    float top_y = 0.0f;
-    float bottom_y = (float)VIRTUAL_HEIGHT;
-    render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top_y, &bottom_y);
-
     const char* credits = i18n_get(STR_SEASON_CREDITS);
     const float width = get_text_width_2d(credits, (unsigned int)strlen(credits), CREDITS_SIZE);
     const float pass = (float)VIRTUAL_WIDTH + width;
     const float x = (float)VIRTUAL_WIDTH - fmodf(seconds * CREDITS_PIXELS_PER_SECOND, pass);
-    const float y = bottom_y - CREDITS_RIBBON_HEIGHT;
+    const float y = screen->frame_bottom - CREDITS_RIBBON_HEIGHT;
     ui_draw_translucent_panel((UiRect){0.0f, y, (float)VIRTUAL_WIDTH, CREDITS_RIBBON_HEIGHT});
     draw_text_2d(credits, x, y + 12.0f, CREDITS_SIZE, TEXT_ALIGN_LEFT);
 }
 
 void draw_season_ceremony(
     const SeasonCeremonyState* state, const Season* season, Stadium* stadium, double alpha, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const ScreenGeometry* screen, ResourceManager* rm
 )
 {
     const int has_champion = (season->gold_club >= 0 && season->gold_club < season->num_clubs);
@@ -153,12 +147,12 @@ void draw_season_ceremony(
     const CameraPose view = camera_reel_pose(&CAMERA_REEL_CEREMONY, seconds);
     backdrop.eye = view.eye;
     backdrop.target = view.target;
-    const int has_stadium = has_champion && game != NULL && stadium_draw_backdrop(stadium, &backdrop, rs);
+    const int has_stadium = has_champion && game != NULL && stadium_draw_backdrop(stadium, &backdrop, screen);
     if (has_stadium) {
         draw_ceremony_3d(season, game, stadium, state->celebration_start_tick + state->ticks);
     }
 
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     if (!has_stadium) {
         draw_menu_layout_2d(rm);
     }
@@ -191,7 +185,7 @@ void draw_season_ceremony(
 
     // The credits roll beneath the ceremony when the champions are the user's own club.
     if (has_champion && season->gold_club == season->user_club) {
-        draw_credits_ribbon(seconds, rs);
+        draw_credits_ribbon(seconds, screen);
     }
 
     ui_draw_button(ceremony_continue_rect(), i18n_get(STR_CONTINUE), 36.0f, UI_BTN_PRIMARY, 1, 1, pointer);

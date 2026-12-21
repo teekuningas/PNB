@@ -47,7 +47,7 @@ ScreenResult update_game_over_menu(const KeyStates* keyStates, const PointerStat
 
 void draw_game_over_menu(
     const GameConclusion* conclusion, const TeamData* teamData, int num_teams, const PointerState* pointer,
-    const RenderState* rs
+    const ScreenGeometry* screen
 )
 {
     int phase_runs[4][2];
@@ -58,7 +58,7 @@ void draw_game_over_menu(
         conclusion->standalone_contest ? MATCH_PHASE_HOMERUN_CONTEST : MATCH_PHASE_FIRST_PERIOD;
     const MatchPhaseKind last = match_phase_last_played(conclusion->final_period, conclusion->standalone_contest);
 
-    begin_2d_render(rs);
+    begin_2d_render(screen);
 
     char buffer[160];
     const float center_x = VIRTUAL_WIDTH / 2.0f;

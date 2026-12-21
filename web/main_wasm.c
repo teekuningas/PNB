@@ -41,8 +41,7 @@ static unsigned char wasm_virtual_cancelled[KEY_COUNT];
 static int wasm_discard_primary_release;
 static PointerInputBuffer wasm_pointer_buf;
 static RawInputState wasm_raw_buf;
-static int last_fb_width = 0;
-static int last_fb_height = 0;
+static ScreenSurface last_surface;
 static int last_notified_ui_ctx = -1;
 static int last_notified_lang = -1;
 static int wasm_touch_present;
@@ -326,12 +325,17 @@ static void sync_canvas_size(int notify_app)
     if (fb_w < 1) fb_w = 1;
     if (fb_h < 1) fb_h = 1;
 
-    if (fb_w != last_fb_width || fb_h != last_fb_height) {
-        emscripten_set_canvas_element_size("#canvas", fb_w, fb_h);
-        last_fb_width = fb_w;
-        last_fb_height = fb_h;
+    // A CSS pixel is the browser's reference pixel; the clamp above can make the framebuffer's ratio differ from
+    // devicePixelRatio, so the ratio reported is the one the canvas really has.
+    const ScreenSurface surface = {fb_w, fb_h, (float)((double)fb_w / css_w)};
+    if (surface.width_px != last_surface.width_px || surface.height_px != last_surface.height_px ||
+        surface.px_per_reference != last_surface.px_per_reference) {
+        if (surface.width_px != last_surface.width_px || surface.height_px != last_surface.height_px) {
+            emscripten_set_canvas_element_size("#canvas", fb_w, fb_h);
+        }
+        last_surface = surface;
         if (notify_app) {
-            app_on_resize(&app_context, fb_w, fb_h);
+            app_on_resize(&app_context, surface);
         }
     }
 }
@@ -649,7 +653,7 @@ static void poll_wasm_input(
         /* clang-format on */
     }
 
-    pointer_update(pointer_state, &wasm_pointer_buf, last_fb_width, last_fb_height);
+    pointer_update(pointer_state, &wasm_pointer_buf, &app_context.screen);
     if (raw_input != NULL) {
         *raw_input = wasm_raw_buf;
     }
@@ -784,7 +788,7 @@ void pnb_wasm_start(void)
         return;
     }
 
-    if (app_init_core(&app_context, &app_config, last_fb_width, last_fb_height) != 0) {
+    if (app_init_core(&app_context, &app_config, last_surface) != 0) {
         fprintf(stderr, "PNB: failed to initialize app core\n");
         app_shutdown(&app_context);
         render_shutdown();

@@ -979,10 +979,10 @@ static void draw_clubs_roster_tab(const ClubsMenuState* state, const TeamData* c
 
 void draw_clubs_menu(
     const ClubsMenuState* state, const TeamData* teams, int num_teams, const PointerState* pointer,
-    const RenderState* rs, ResourceManager* rm
+    const ScreenGeometry* screen, ResourceManager* rm
 )
 {
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     draw_menu_layout_2d(rm);
 
     draw_text_2d(i18n_get(STR_CLUBS_TITLE), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
@@ -1016,7 +1016,7 @@ void draw_clubs_menu(
     ui_draw_panel(clubs_left_panel_rect());
     if (teams && num_teams > 0) {
         UiScrollListSpec list_spec = clubs_list_spec(num_teams);
-        ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, pointer, rs);
+        ui_draw_team_list(&list_spec, &state->club_scroll, teams, state->selected_club, pointer, screen);
         if (state->focus == CLUBS_FOCUS_LIST) {
             ui_draw_focus_ring(list_spec.viewport);
         }

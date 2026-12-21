@@ -54,7 +54,7 @@ typedef struct {
     InputRouter input_router;
     RawInputState raw_input;
     FieldPositions field_positions;
-    RenderState render_state;
+    ScreenGeometry screen; // derived from the host's surface whenever it changes
     ResourceManager* resource_manager;
 
     unsigned int rng_seed;
@@ -88,11 +88,12 @@ typedef enum {
 } AppUiContext;
 
 void app_parse_args(int argc, char* argv[], AppConfig* config);
-int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb_height);
+int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surface);
 void app_draw_loading(AppContext* app);
 int app_init_game(AppContext* app, const AppConfig* config);
 
-void app_on_resize(AppContext* app, int fb_width, int fb_height);
+// The host's screen changed: its size, or how many of its pixels make a reference pixel.
+void app_on_resize(AppContext* app, ScreenSurface surface);
 void app_on_focus_lost(AppContext* app);
 AppUiContext app_get_ui_context(const AppContext* app);
 int app_pad_prefers_cardinal(const AppContext* app, int pad_index);

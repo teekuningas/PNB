@@ -56,10 +56,11 @@ typedef struct {
 static GameScreenAssets screen_assets;
 
 static void draw_statistics_2d(
-    const SceneView* scene, const HudState* hud, double alpha, const PointerState* pointer, const RenderState* rs
+    const SceneView* scene, const HudState* hud, double alpha, const PointerState* pointer, const ScreenGeometry* screen
 );
-static void
-draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const PointerState* pointer, const RenderState* rs);
+static void draw_pause_overlay_2d(
+    const SceneView* scene, const HudState* hud, const PointerState* pointer, const ScreenGeometry* screen
+);
 static void init_hud(HudState* hud);
 static void hud_cancel_pitch_hint(HudState* hud);
 static void hud_sample_meters(HudState* hud, const ClientInputState* input);
@@ -124,18 +125,6 @@ PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const Poin
     return PAUSE_ACTION_NONE;
 }
 
-void hud_set_viewport(HudState* hud, const RenderState* rs)
-{
-    if (!hud || !rs) return;
-    float aspect =
-        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
-    float top_y = 0.0f;
-    float bottom_y = (float)VIRTUAL_HEIGHT;
-    render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top_y, &bottom_y);
-    hud->viewport_top_y = top_y;
-    hud->viewport_bottom_y = bottom_y;
-}
-
 static TeamControlMode canvas_skip_control(const Scoreboard* scoreboard)
 {
     const InputProfile* profile = input_profile_get_active();
@@ -154,17 +143,15 @@ static bool period_break_in_view(const MatchSession* match, const MatchSceneStat
     return match->return_play.kind == RETURN_BREAK_EXIT && view->director.reel == &CAMERA_REEL_INTO_THE_DUGOUTS;
 }
 
-static void
-handle_hud_offer_pointer(StateInfo* stateInfo, const HudState* hud, const MatchSceneState* view, PointerState* pointer)
+static void handle_hud_offer_pointer(
+    StateInfo* stateInfo, const HudState* hud, const MatchSceneState* view, const ScreenGeometry* screen,
+    PointerState* pointer
+)
 {
-    if (!stateInfo || !hud || !pointer || !pointer->clicked) return;
+    if (!stateInfo || !hud || !screen || !pointer || !pointer->clicked) return;
 
-    float top_y = hud->viewport_top_y;
-    float bottom_y = hud->viewport_bottom_y;
-    if (bottom_y <= top_y) {
-        top_y = 0.0f;
-        bottom_y = (float)VIRTUAL_HEIGHT;
-    }
+    const float top_y = screen->frame_top;
+    const float bottom_y = screen->frame_bottom;
     int compact = ((bottom_y - top_y) >= HUD_COMPACT_HEIGHT_THRESHOLD) ? 1 : 0;
 
     const Scoreboard* sb = &stateInfo->rules->scoreboard;
@@ -235,7 +222,7 @@ static int trophy_may_appear(const StateInfo* stateInfo)
 
 void update_game_screen(
     StateInfo* stateInfo, HudState* hud, MatchSceneState* view, const BodyData* bodies, MenuInfo* menuInfo,
-    PointerState* pointer
+    const ScreenGeometry* screen, PointerState* pointer
 )
 {
     // if we just changed here, load basic settings.
@@ -257,7 +244,7 @@ void update_game_screen(
             pointer_clear_edges(pointer);
             return;
         }
-        handle_hud_offer_pointer(stateInfo, hud, view, pointer);
+        handle_hud_offer_pointer(stateInfo, hud, view, screen, pointer);
     } else {
         PauseAction action = update_pause_menu(&hud->pause_focus, stateInfo->key_states, pointer);
         if (action == PAUSE_ACTION_RESUME) {
@@ -456,10 +443,10 @@ void hud_ingest_refusals(
 }
 
 void draw_match_scene(
-    const SceneView* scene, const MatchSceneState* view, Stadium* stadium, double alpha, const RenderState* rs
+    const SceneView* scene, const MatchSceneState* view, Stadium* stadium, double alpha, const ScreenGeometry* screen
 )
 {
-    begin_3d_render(rs);
+    begin_3d_render(screen);
     const CameraPose pose = view->presented_camera;
     const SceneLight light = scene_light_summer_evening();
     const float sky_time = (float)((double)view->sky_ticks + alpha) * ((float)UPDATE_INTERVAL / 1000.0f);
@@ -513,15 +500,15 @@ void draw_match_scene(
 
 void draw_game_screen(
     const SceneView* scene, const HudState* hud, const MatchSceneState* view, Stadium* stadium, double alpha,
-    const PointerState* pointer, const RenderState* rs
+    const PointerState* pointer, const ScreenGeometry* screen
 )
 {
     // While paused, freeze interpolation at the latest simulated tick so the field stays rock-solid
     // behind the dimmed pause overlay.
     const double effective_alpha = scene->paused ? 1.0 : alpha;
-    draw_match_scene(scene, view, stadium, effective_alpha, rs);
+    draw_match_scene(scene, view, stadium, effective_alpha, screen);
 
-    begin_2d_render(rs);
+    begin_2d_render(screen);
     PeriodSummaryState summary;
     if (period_break_in_view(scene->match, view) && period_summary_during_break(&summary, scene->rules)) {
         const bool can_skip = !scene->paused && !team_is_ai(canvas_skip_control(&scene->rules->scoreboard));
@@ -529,12 +516,12 @@ void draw_game_screen(
             &summary, scene->teams, scene->num_teams, can_skip ? STR_HUD_SKIP_RETURN : STR_COUNT, pointer
         );
     } else {
-        draw_statistics_2d(scene, hud, effective_alpha, scene->paused ? NULL : pointer, rs);
+        draw_statistics_2d(scene, hud, effective_alpha, scene->paused ? NULL : pointer, screen);
     }
     if (scene->paused) {
-        render_blur_screen(rs, 1.35f);
-        begin_2d_render(rs);
-        draw_pause_overlay_2d(scene, hud, pointer, rs);
+        render_blur_screen(screen, 1.35f);
+        begin_2d_render(screen);
+        draw_pause_overlay_2d(scene, hud, pointer, screen);
     }
 }
 
@@ -1499,14 +1486,11 @@ static void draw_statistics_compact_2d(
 }
 
 static void draw_statistics_2d(
-    const SceneView* scene, const HudState* hud, double alpha, const PointerState* pointer, const RenderState* rs
+    const SceneView* scene, const HudState* hud, double alpha, const PointerState* pointer, const ScreenGeometry* screen
 )
 {
-    float aspect =
-        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
-    float top_y = 0.0f;
-    float bottom_y = (float)VIRTUAL_HEIGHT;
-    render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top_y, &bottom_y);
+    const float top_y = screen->frame_top;
+    const float bottom_y = screen->frame_bottom;
 
     if ((bottom_y - top_y) >= HUD_COMPACT_HEIGHT_THRESHOLD) {
         draw_statistics_compact_2d(scene, hud, alpha, top_y, bottom_y, pointer);
@@ -1524,15 +1508,13 @@ static void draw_centered_text_fit(const char* text, float center_x, float y, fl
     print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
 }
 
-static void
-draw_pause_overlay_2d(const SceneView* scene, const HudState* hud, const PointerState* pointer, const RenderState* rs)
+static void draw_pause_overlay_2d(
+    const SceneView* scene, const HudState* hud, const PointerState* pointer, const ScreenGeometry* screen
+)
 {
 
-    float aspect =
-        render_clamp_aspect(rs->framebuffer_width, rs->framebuffer_height, MIN_ASPECT_RATIO, PERSPECTIVE_ASPECT_RATIO);
-    float top_y = 0.0f;
-    float bottom_y = (float)VIRTUAL_HEIGHT;
-    render_compute_2d_bounds((float)VIRTUAL_WIDTH, (float)VIRTUAL_HEIGHT, aspect, &top_y, &bottom_y);
+    const float top_y = screen->frame_top;
+    const float bottom_y = screen->frame_bottom;
 
     // Calm full-viewport dim over the frozen field and HUD.
     render_draw_rect_2d(0.0f, top_y, (float)VIRTUAL_WIDTH, bottom_y - top_y, 0.0f, 0.0f, 0.0f, 0.50f);
@@ -1572,8 +1554,6 @@ static void init_hud(HudState* hud)
     hud->hint_timer = -1;
     hud->last_hint_rule = RULE_NONE;
     hud->hint_cooldown = 0;
-    hud->viewport_top_y = 0.0f;
-    hud->viewport_bottom_y = (float)VIRTUAL_HEIGHT;
     hud->pause_focus = 0;
 }
 

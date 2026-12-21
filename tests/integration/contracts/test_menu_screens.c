@@ -588,20 +588,20 @@ int test_pause_overlay_navigation_and_safe_escape(void)
     ctx->state->paused = 0;
 
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     ASSERT_EQ(1, ctx->state->paused, "Esc pauses the match");
     ASSERT_EQ(0, hud.pause_focus, "the card opens on Resume");
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "a second Esc resumes");
     ASSERT_EQ(SCREEN_GAME, (int)ctx->state->screen, "and never leaves the match");
 
     *ctx->state->key_states = release_key(0, KEY_HOME);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     *ctx->state->key_states = release_key(0, KEY_DOWN);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     *ctx->state->key_states = release_key(0, KEY_2);
-    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL);
+    update_game_screen(ctx->state, &hud, &view, test_bodies(), &menu_info, NULL, NULL);
     ASSERT_EQ(0, ctx->state->paused, "leaving clears the pause");
     ASSERT_EQ(SCREEN_MAIN_MENU, (int)ctx->state->screen, "Main menu leaves the match");
     ASSERT_EQ(MENU_ENTRY_NORMAL, (int)menu_info.mode, "for the front menu");

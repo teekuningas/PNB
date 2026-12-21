@@ -46,7 +46,7 @@ void ui_draw_rating_bar(float x, float y, float w, float h, float value, float m
 // Scrollable, scissor-clipped club list with inline Speed/Power bars and scrollbar.
 void ui_draw_team_list(
     const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
-    const PointerState* ptr, const RenderState* rs
+    const PointerState* ptr, const ScreenGeometry* screen
 );
 
 // Vertical scrollbar matching ui_scroll_thumb_rect() exactly; no-op when content fits viewport.

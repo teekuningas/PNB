@@ -220,7 +220,7 @@ void ui_draw_rating_bar(float x, float y, float w, float h, float value, float m
 
 void ui_draw_team_list(
     const UiScrollListSpec* spec, const UiScrollState* scroll, const TeamData* teams, int selected,
-    const PointerState* ptr, const RenderState* rs
+    const PointerState* ptr, const ScreenGeometry* screen
 )
 {
     if (!spec || !teams || spec->item_count <= 0) return;
@@ -232,7 +232,7 @@ void ui_draw_team_list(
     const PointerState* list_ptr =
         (ptr && ptr->active && ui_rect_contains(spec->viewport, ptr->x, ptr->y)) ? ptr : NULL;
 
-    render_set_scissor_2d(rs, spec->viewport.x, spec->viewport.y, spec->viewport.w, spec->viewport.h);
+    render_set_scissor_2d(screen, spec->viewport.x, spec->viewport.y, spec->viewport.w, spec->viewport.h);
     for (int i = 0; i < spec->item_count; i++) {
         UiRect row = ui_scroll_list_row_rect(spec, scroll, i);
         if (row.y + row.h < spec->viewport.y || row.y > spec->viewport.y + spec->viewport.h) {

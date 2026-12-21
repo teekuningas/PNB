@@ -14,7 +14,9 @@ void enter_season_champions(SeasonChampionsState* state);
 // Up and Down scroll a list too long for the page; Back leaves it.
 ScreenResult
 update_season_champions(SeasonChampionsState* state, const KeyStates* keyStates, const PointerState* pointer);
-void draw_season_champions(const SeasonChampionsState* state, const PointerState* pointer, const RenderState* rs);
+void draw_season_champions(
+    const SeasonChampionsState* state, const PointerState* pointer, const ScreenGeometry* screen
+);
 
 // Enshrine a finished season's champions in this machine's Hall of Fame, once: a season already there keeps its
 // one row. Called as their ceremony opens.

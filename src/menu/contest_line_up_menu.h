@@ -22,7 +22,7 @@ void finish_contest_line_up(const ContestLineUpState* state, GameSetup* setup);
 ScreenResult
 update_contest_line_up_menu(ContestLineUpState* state, const KeyStates* keyStates, const PointerState* pointer);
 void draw_contest_line_up_menu(
-    const ContestLineUpState* state, const MatchTeams* teams, const PointerState* pointer, const RenderState* rs,
+    const ContestLineUpState* state, const MatchTeams* teams, const PointerState* pointer, const ScreenGeometry* screen,
     ResourceManager* rm
 );
 

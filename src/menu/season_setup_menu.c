@@ -259,7 +259,7 @@ int launch_new_season(
 
 void draw_season_setup(
     const SeasonSetupState* state, const TeamData* catalog, int catalog_count, const PointerState* pointer,
-    const RenderState* rs
+    const ScreenGeometry* screen
 )
 {
     draw_text_2d(i18n_get(STR_SEASON_NEW), VIRTUAL_WIDTH * 0.5f, 38.0f, 64.0f, TEXT_ALIGN_CENTER);
@@ -271,7 +271,7 @@ void draw_season_setup(
         draw_text_2d(i18n_get(STR_COL_SPEED), lp.x + lp.w - 184.0f, lp.y + 24.0f, 24.0f, TEXT_ALIGN_CENTER);
         draw_text_2d(i18n_get(STR_COL_POWER), lp.x + lp.w - 84.0f, lp.y + 24.0f, 24.0f, TEXT_ALIGN_CENTER);
         UiScrollListSpec spec = setup_club_list_spec(catalog_count);
-        ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, pointer, rs);
+        ui_draw_team_list(&spec, &state->club_scroll, catalog, state->user_club, pointer, screen);
         if (state->focus == SETUP_FOCUS_CLUB_LIST) {
             ui_draw_focus_ring(spec.viewport);
         }

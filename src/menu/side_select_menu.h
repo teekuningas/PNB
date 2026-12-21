@@ -19,7 +19,7 @@ void finish_side_select(const SideSelectState* state, InputRouter* router, GameS
 ScreenResult update_side_select_menu(SideSelectState* state, const PointerState* pointer, const InputRouter* router);
 void draw_side_select_menu(
     const SideSelectState* state, const GameSetup* setup, const MatchTeams* teams, const PointerState* pointer,
-    const InputRouter* inputRouter, const RenderState* rs, ResourceManager* rm
+    const InputRouter* inputRouter, const ScreenGeometry* screen, ResourceManager* rm
 );
 
 #endif /* SIDE_SELECT_MENU_H */

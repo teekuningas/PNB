@@ -72,11 +72,10 @@ void app_parse_args(int argc, char* argv[], AppConfig* config)
     }
 }
 
-int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb_height)
+int app_init_core(AppContext* app, const AppConfig* config, ScreenSurface surface)
 {
     memset(app, 0, sizeof(*app));
-    app->render_state.framebuffer_width = fb_width;
-    app->render_state.framebuffer_height = fb_height;
+    app->screen = screen_geometry(surface);
 
     // App-level RNG stream: menus, hutunkeitto, and season simulation draw from it directly, and
     // starting a match splits independent children off it for the engine and AI controller.
@@ -161,8 +160,8 @@ int app_init_core(AppContext* app, const AppConfig* config, int fb_width, int fb
 
 void app_draw_loading(AppContext* app)
 {
-    render_begin_frame(&app->render_state);
-    draw_loading_screen(app->resource_manager, &app->render_state);
+    render_begin_frame(&app->screen);
+    draw_loading_screen(app->resource_manager, &app->screen);
     render_end_frame();
 }
 
@@ -191,11 +190,10 @@ int app_init_game(AppContext* app, const AppConfig* config)
     return 0;
 }
 
-void app_on_resize(AppContext* app, int fb_width, int fb_height)
+void app_on_resize(AppContext* app, ScreenSurface surface)
 {
-    if (fb_width > 0 && fb_height > 0) {
-        app->render_state.framebuffer_width = fb_width;
-        app->render_state.framebuffer_height = fb_height;
+    if (surface.width_px > 0 && surface.height_px > 0) {
+        app->screen = screen_geometry(surface);
     }
 }
 
@@ -384,9 +382,9 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
 
     switch (app->state_info.screen) {
     case SCREEN_GAME:
-        hud_set_viewport(&app->hud, &app->render_state);
         update_game_screen(
-            &app->state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->pointer_state
+            &app->state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen,
+            &app->pointer_state
         );
         break;
     case SCREEN_MAIN_MENU:
@@ -461,14 +459,14 @@ static SceneView app_scene_view(const AppContext* app)
 
 static void app_draw(AppContext* app, double alpha)
 {
-    render_begin_frame(&app->render_state);
+    render_begin_frame(&app->screen);
 
     MatchSceneState* view = &app->match_scene;
     switch (app->state_info.screen) {
     case SCREEN_GAME: {
         const SceneView scene = app_scene_view(app);
         if (!scene.paused) view->presented_camera = camera_director_pose_at(&view->director, &view->camera, alpha);
-        draw_game_screen(&scene, &app->hud, view, &app->stadium, alpha, &app->pointer_state, &app->render_state);
+        draw_game_screen(&scene, &app->hud, view, &app->stadium, alpha, &app->pointer_state, &app->screen);
         break;
     }
     case SCREEN_MAIN_MENU:
@@ -478,13 +476,13 @@ static void app_draw(AppContext* app, double alpha)
             scene.ended = scene.settled_dugouts ? NULL : app->state_info.game_conclusion;
             const double scene_alpha = scene.settled_dugouts ? 1.0 : alpha;
             view->presented_camera = camera_director_pose_at(&view->director, &view->camera, scene_alpha);
-            draw_match_scene(&scene, view, &app->stadium, scene_alpha, &app->render_state);
+            draw_match_scene(&scene, view, &app->stadium, scene_alpha, &app->screen);
         }
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,
             app->state_info.match_roster_count, app->state_info.season, app->state_info.game_conclusion,
             app->state_info.season_fixture.active, &app->stadium, app->menu_backdrop_seconds, alpha,
-            &app->pointer_state, &app->input_router, app->resource_manager, &app->render_state
+            &app->pointer_state, &app->input_router, app->resource_manager, &app->screen
         );
         break;
     case SCREEN_LOADING:
@@ -529,9 +527,13 @@ static void play_out_the_last_three_outs(AppContext* app)
     StateInfo* state_info = &app->state_info;
     state_info->screen = SCREEN_GAME;
     state_info->change_screen = 1;
-    update_game_screen(state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->pointer_state);
+    update_game_screen(
+        state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen, &app->pointer_state
+    );
     intent_push(&state_info->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-    update_game_screen(state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->pointer_state);
+    update_game_screen(
+        state_info, &app->hud, &app->match_scene, &app->bodies, &app->menu_info, &app->screen, &app->pointer_state
+    );
     state_info->rules->half_inning.outs = 3;
 }
 

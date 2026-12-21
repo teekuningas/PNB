@@ -18,8 +18,8 @@ ScreenResult update_controls_menu(
 );
 
 void draw_controls_menu(
-    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer, const RenderState* rs,
-    ResourceManager* rm
+    const ControlsMenuState* state, const InputRouter* router, const PointerState* pointer,
+    const ScreenGeometry* screen, ResourceManager* rm
 );
 
 #endif /* CONTROLS_MENU_H */
