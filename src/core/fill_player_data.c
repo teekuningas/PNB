@@ -10,6 +10,7 @@
 #include "kit_atlas.h"
 #include "platform.h"
 #include "team_data.h"
+#include "text_layout.h"
 #include "tiny_xml.h"
 #include "version.h"
 
@@ -32,6 +33,14 @@ static char* dup_string(const char* src)
     if (copy == NULL) return NULL;
     memcpy(copy, src, len + 1);
     return copy;
+}
+
+static char* dup_roster_name(const char* src)
+{
+    if (src == NULL) return NULL;
+    char clamped[ROSTER_NAME_UTF8_BYTES];
+    utf8_copy_prefix(clamped, sizeof(clamped), src, ROSTER_NAME_MAX_CHARS);
+    return dup_string(clamped);
 }
 
 static int parse_stat_value(const char* raw, int* out_val)
@@ -115,7 +124,7 @@ int team_data_parse_xml_node(const XmlNode* team_node, int is_custom, TeamData* 
         return -1;
     }
     out_team->id = dup_string(team_id);
-    out_team->name = dup_string(team_name);
+    out_team->name = dup_roster_name(team_name);
     out_team->is_custom = is_custom;
     out_team->players = (PlayerData*)calloc((size_t)num_players, sizeof(PlayerData));
     if (out_team->id == NULL || out_team->name == NULL || out_team->players == NULL) {
@@ -141,7 +150,7 @@ int team_data_parse_xml_node(const XmlNode* team_node, int is_custom, TeamData* 
         }
 
         out_team->players[player_index].id = dup_string(player_id);
-        out_team->players[player_index].name = dup_string(player_name);
+        out_team->players[player_index].name = dup_roster_name(player_name);
         if (out_team->players[player_index].id == NULL || out_team->players[player_index].name == NULL) {
             team_data_free_single(out_team);
             return -1;
@@ -614,8 +623,10 @@ int team_catalog_add_clone(TeamCatalog* cat, int source_index)
         return -1;
     }
 
-    char new_name[64];
-    snprintf(new_name, sizeof(new_name), "%s II", cloned.name ? cloned.name : "Club");
+    char base[ROSTER_NAME_UTF8_BYTES];
+    utf8_copy_prefix(base, sizeof(base), cloned.name ? cloned.name : "Club", ROSTER_NAME_MAX_CHARS - 3);
+    char new_name[ROSTER_NAME_UTF8_BYTES + 4];
+    snprintf(new_name, sizeof(new_name), "%s II", base);
     char* id_copy = dup_string(new_id);
     char* name_copy = dup_string(new_name);
     if (!id_copy || !name_copy) {

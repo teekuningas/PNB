@@ -581,6 +581,38 @@ int test_profile_clubs_overrides_tombstones_and_export_roundtrip(void)
     remove(crafted_path);
     clean_player_data(&crafted);
 
+    // Imported XML club & player names clamp cleanly to ROSTER_NAME_MAX_CHARS (18) at UTF-8 codepoint boundaries,
+    // and cloning an 18-char club clamps the base before appending " II".
+    TeamData overlong = {0};
+    ASSERT_EQ(0, team_data_clone(&stock.teams[0], &overlong), "clone club for overlong XML round-trip");
+    ASSERT_EQ(
+        0, team_catalog_set_club_name(&overlong, "Kankaanpään Maila Seura"), "set 23-char UTF-8 club name before export"
+    );
+    ASSERT_EQ(
+        0, team_catalog_set_player_name(&overlong.players[0], "ÄäkkösetÖökkösetPitkäNimi"),
+        "set 25-char UTF-8 player name before export"
+    );
+    const char* long_path = "/tmp/pnb_test_overlong_club.xml";
+    ASSERT_EQ(0, club_save_file(&overlong, long_path), "save overlong XML");
+    TeamData clamped = {0};
+    ASSERT_EQ(0, club_load_file(long_path, &clamped), "re-import overlong XML");
+    ASSERT_STR_EQ("Kankaanpään Maila ", clamped.name, "imported club name clamps cleanly at 18 UTF-8 codepoints");
+    ASSERT_STR_EQ(
+        "ÄäkkösetÖökkösetPi", clamped.players[0].name, "imported player name clamps cleanly at 18 UTF-8 codepoints"
+    );
+    TeamCatalog clone_cat = {0};
+    ASSERT_EQ(0, fill_player_data(&clone_cat, "data/teams.xml"), "stock catalog for clone cap test");
+    ASSERT_EQ(0, team_catalog_set_club_name(&clone_cat.teams[0], "ÄäkkösetÖökköset18"), "set 18-char UTF-8 club name");
+    const int cloned_idx = team_catalog_add_clone(&clone_cat, 0);
+    ASSERT(cloned_idx >= 0, "clone 18-char club succeeds");
+    ASSERT_STR_EQ(
+        "ÄäkkösetÖökköse II", clone_cat.teams[cloned_idx].name, "cloned club stays within 18 UTF-8 codepoints"
+    );
+    remove(long_path);
+    team_data_free_single(&overlong);
+    team_data_free_single(&clamped);
+    clean_player_data(&clone_cat);
+
     clean_player_data(&loaded);
     clean_player_data(&stock);
     remove(p_t1);

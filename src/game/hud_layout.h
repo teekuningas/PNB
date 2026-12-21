@@ -1,10 +1,12 @@
 #ifndef HUD_LAYOUT_H
 #define HUD_LAYOUT_H
 
-// Where the match's figures stand on the picture: a pure function of the frame and of what else is there. The score
-// stands in the top left corner, the referee's word and the choices to its right, and the dock along the bottom: who is
-// at bat, the meters, the bases. What has no room beside its neighbour goes beneath it. Whose turn it is to be small is
-// never asked of the device, only of the units there are.
+// Where the match's figures stand on the picture: a pure function of the frame and of what else is there. A compact
+// evening-glass scorebug sits top-left (two rows normally, wrapping cleanly to three when long team names need the
+// breadth). Directly beneath it lives the shared batter / decision slot (evening glass at the plate, sunlit gold when a
+// choice is open). Referee words sit high in the sky beside the scorebug whenever room allows, and otherwise stack
+// directly beneath the scorebug — taking the batter slot whenever no batter or choice card is shown. Timing ribbons
+// float along the bottom edge, and the base diamond sits in its own corner, never hidden under a thumb.
 
 #include "touch_deck.h"
 #include "ui_layout.h"
@@ -17,20 +19,23 @@ typedef struct {
     int fullscreen_on; // host is currently in fullscreen
     int fullscreen_held; // mouse/touch currently pressing the fullscreen toggle
     float nudge; // how brightly the deck's fullscreen button asks to be pressed (touch_deck.h)
+    // Measured width in reference units needed by the wider of the two team cells in the scorebug (kit, badge, name,
+    // runs). Zero uses the default two-row width; a larger value widens the bug or wraps it cleanly to three rows.
+    float score_team_need;
 } HudSpace;
 
 typedef struct {
     UiRect score;
-    UiRect batter; // who is at bat and the count
-    UiRect banner; // an open choice: its words over its two buttons
-    UiRect banner_line; // the same question alone, when the deck carries its answers
-    UiRect word; // the room for the referee's word or a hint, centred in it
-    UiRect word_beside; // the same while a choice is open
-    UiRect skip; // the picture's own Skip on a walk
-    UiRect dock; // the strip along the bottom; no height when the thumbs stand there
-    UiRect meters; // empty on a walk in the hand: nothing is timed
-    UiRect bases; // the base map: a card in the dock, or the deck's pad; empty where neither has a use for it
-    int bases_on_pad;
+    int score_stacked; // 0 = two rows (teams side-by-side + meta), 1 = three rows (team 1, team 2, meta)
+    UiRect batter; // quiet at-the-plate batter strip directly beneath the scorebug (mutually exclusive with choice)
+    UiRect banner; // an open choice with its two clickable buttons (desktop/keyboard/mouse)
+    UiRect banner_line; // the same choice without buttons when the touch deck carries them
+    UiRect word; // referee word or hint when no batter/choice card occupies the slot beneath the scorebug
+    UiRect word_below_batter; // referee word or hint while the quiet batter strip is visible
+    UiRect word_beside; // referee word or hint while an open choice is visible
+    UiRect skip; // desktop/mouse Skip button on a walk
+    UiRect meters; // bottom timing ribbon(s); empty on a walk in the hand
+    UiRect bases; // independent base diamond card; empty on a walk in the hand
 } HudLayout;
 
 HudLayout hud_layout(const HudSpace* space);

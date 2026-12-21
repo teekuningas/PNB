@@ -1,34 +1,39 @@
 #include "hud_layout.h"
 
-#define EDGE 24.0f // from the picture's side to a card
-#define DOCK_EDGE 20.0f
-#define TOP 18.0f
-#define BETWEEN 32.0f // between the score and what stands beside it
-#define STACK 12.0f // between a card and the one beneath it
+#define EDGE 20.0f // from the safe area's side to a card
+#define TOP 16.0f
+#define BETWEEN 20.0f // between the scorebug and a referee word beside it
+#define STACK 6.0f // vertical rhythm between stacked cards on the left
 
-#define SCORE_W 464.0f
-#define SCORE_H 118.0f
-#define BATTER_W 610.0f
-#define CARD_H 88.0f
-#define STACKED_CARD_H 72.0f // under the score, where it stands before the field
-#define STACKED_GAP 6.0f
-#define BASES_W 212.0f
-#define BASES_H 100.0f
-#define BANNER_W 880.0f
-#define BANNER_H 108.0f
-#define BANNER_LINE_H 60.0f
-#define BANNER_LEAST 560.0f // narrower than this, a banner's words and buttons need the whole breadth
-#define WORD_H 108.0f
-#define WORD_BESIDE_LEAST 300.0f
-#define WORD_BENEATH_H 60.0f
-#define SKIP_W 276.0f
-#define DOCK_H 112.0f
-#define METERS_LEAST 340.0f // a meter shorter than this is too coarse to time
-#define METERS_ALONE_W 640.0f
+#define SCORE_BASE_W 476.0f
+#define SCORE_MAX_WIDE_W 580.0f
+#define SCORE_MAX_STACKED_W 520.0f
+#define SCORE_H_TWO_ROW 76.0f
+#define SCORE_H_THREE_ROW 108.0f
+
+#define BATTER_H 36.0f
+#define CHOICE_H 108.0f
+#define CHOICE_LINE_H 54.0f
+
+#define WORD_BESIDE_LEAST 320.0f // minimum clear sky beside the scorebug before referee words stack beneath it
+#define WORD_SKY_W 560.0f
+#define WORD_SKY_H 64.0f
+#define WORD_STACK_H 56.0f
+
+#define BASES_W 152.0f
+#define BASES_H 96.0f
+#define METERS_H 80.0f
+#define METERS_MAX_W 600.0f
+#define SKIP_W 236.0f
 
 static float least(float a, float b)
 {
     return a < b ? a : b;
+}
+
+static float most(float a, float b)
+{
+    return a > b ? a : b;
 }
 
 static float right_of(UiRect r)
@@ -39,6 +44,14 @@ static float right_of(UiRect r)
 static float below(UiRect r)
 {
     return r.y + r.h;
+}
+
+static float clear_of_bases(float x, float y, float h, float fallback_w, UiRect bases)
+{
+    if (bases.w <= 0.0f || bases.h <= 0.0f) return fallback_w;
+    if (y + h <= bases.y || y >= below(bases)) return fallback_w;
+    const float room = bases.x - 12.0f - x;
+    return room > 0.0f ? least(fallback_w, room) : fallback_w;
 }
 
 int hud_deck_carries_skip(const HudSpace* space)
@@ -57,110 +70,145 @@ HudLayout hud_layout(const HudSpace* space)
 {
     const UiFrame* ui = &space->frame;
     const DeckLayout* deck = space->deck != NULL ? &space->deck->layout : NULL;
-    const UiRect all = ui->rect;
+    const DeckOffer* offer = space->deck != NULL ? &space->deck->offer : NULL;
     const UiRect safe = ui->safe;
     HudLayout at = {0};
 
-    // The dock along the bottom, across the picture; or the meters alone, between the thumbs or above them.
-    const float dock_x = safe.x + DOCK_EDGE;
-    const float dock_w = safe.w - 2.0f * DOCK_EDGE;
-    const float gap = 18.0f;
-    const int dock_holds_all = deck == NULL && dock_w >= BATTER_W + METERS_LEAST + BASES_W + 2.0f * gap;
-    if (deck == NULL) {
-        const float y = below(safe) - DOCK_H;
-        at.dock = (UiRect){all.x, y, all.w, below(all) - y};
-        at.bases = (UiRect){dock_x + dock_w - BASES_W, y + 0.5f * (DOCK_H - BASES_H), BASES_W, BASES_H};
-        const float meters_x = dock_holds_all ? dock_x + BATTER_W + gap : dock_x;
-        at.meters = (UiRect){meters_x, y + 0.5f * (DOCK_H - CARD_H), at.bases.x - gap - meters_x, CARD_H};
-        at.batter = (UiRect){dock_x, at.meters.y, BATTER_W, CARD_H};
-    } else {
-        const int between = touch_deck_leaves_middle(deck);
-        const float x = between ? right_of(deck->left) + deck->gap : safe.x + EDGE;
-        const float end = between ? deck->right.x - deck->gap : right_of(safe) - EDGE;
-        const float w = least(end - x, METERS_ALONE_W);
-        const float top = least(deck->left.y, deck->right.y);
-        const float bottom = (between ? below(safe) : top) - deck->gap;
-        at.meters = (UiRect){x + 0.5f * (end - x - w), bottom - CARD_H, w, CARD_H};
-        // The pad is the base map: its directions are the bases. Who only watches gets the map as a card in its corner.
-        const DeckOffer* offer = &space->deck->offer;
-        const UiRect corner = deck->control[DECK_PAD];
-        at.bases_on_pad = offer->shown[DECK_PAD];
-        if (at.bases_on_pad) {
-            at.bases = corner;
-        } else if (offer->shown[DECK_PAUSE] && !offer->shown[DECK_SKIP]) {
-            at.bases = (UiRect){corner.x, below(corner) - BASES_H, BASES_W, BASES_H};
-        }
-        if (offer->shown[DECK_SKIP]) at.meters = (UiRect){0};
-    }
-
-    // The top row: the score, and beside it as much as fits before the corner buttons.
+    const float left_x = safe.x + EDGE;
     const float top_y = safe.y + TOP;
-    float row_end = right_of(safe) - EDGE;
+    float corner_x = right_of(safe) - EDGE;
+    float corner_bottom = top_y;
     if (deck != NULL) {
-        row_end = deck->corner.x - deck->gap;
+        corner_x = deck->corner.x - deck->gap;
+        corner_bottom = below(deck->corner);
     } else if (space->fullscreen_available) {
-        const DeckLayout corner = touch_deck_layout(ui, 1);
-        row_end = corner.control[DECK_FULLSCREEN].x - corner.gap;
+        const DeckLayout fs = touch_deck_layout(ui, 1);
+        corner_x = fs.control[DECK_FULLSCREEN].x - fs.gap;
+        corner_bottom = below(fs.control[DECK_FULLSCREEN]);
     }
-    at.score = (UiRect){safe.x + EDGE, top_y, least(SCORE_W, row_end - safe.x - EDGE), SCORE_H};
-    float next_y = below(at.score) + STACK;
-    if (!dock_holds_all) {
-        const float w = least(BATTER_W, safe.w - 2.0f * EDGE);
-        at.batter = (UiRect){safe.x + EDGE, below(at.score) + STACKED_GAP, w, STACKED_CARD_H};
-        next_y = below(at.batter) + STACK;
+    const float top_avail = corner_x - left_x;
+
+    // 1. Independent compact Base Diamond: top-right beneath the corner buttons on touch, bottom-right on desktop.
+    const int skip_walk = offer != NULL && offer->shown[DECK_SKIP];
+    if (!skip_walk) {
+        if (deck != NULL) {
+            at.bases = (UiRect){right_of(safe) - EDGE - BASES_W, corner_bottom + 10.0f, BASES_W, BASES_H};
+        } else {
+            at.bases = (UiRect){right_of(safe) - EDGE - BASES_W, below(safe) - EDGE - BASES_H, BASES_W, BASES_H};
+        }
     }
 
-    // The choice and the referee's word: centred in the picture where the score lets them, else in what is beside it,
-    // else beneath everything on the left.
-    const float beside_x = right_of(at.score) + BETWEEN;
-    const float beside_w = row_end - beside_x;
-    if (beside_w >= BANNER_LEAST) {
-        const float w = least(BANNER_W, beside_w);
-        float x = safe.x + 0.5f * (safe.w - w);
-        if (x < beside_x) x = beside_x;
-        if (x + w > row_end) x = row_end - w;
-        // The batter's card may reach past the score, beneath this row; the row keeps to its own height.
-        at.banner = (UiRect){x, top_y, w, BANNER_H};
+    // 2. Universal Evening-Glass Scorebug: two rows by default, widening up to SCORE_MAX_WIDE_W when sky permits, and
+    // wrapping cleanly to three rows (Team 1 / Team 2 / Meta) whenever long team names will not fit side-by-side.
+    float score_w = least(SCORE_BASE_W, top_avail);
+    float score_h = SCORE_H_TWO_ROW;
+    int stacked = 0;
+    if (space->score_team_need > 0.0f) {
+        // Gentle 0.90 tolerance reflects smooth font fitting (20u -> 18u) before wrapping.
+        const float need_side = 2.0f * space->score_team_need * 0.90f;
+        const float wide_cap =
+            (top_avail >= SCORE_MAX_WIDE_W + BETWEEN + WORD_BESIDE_LEAST) ? SCORE_MAX_WIDE_W : SCORE_BASE_W;
+        const float max_side_w = least(wide_cap, top_avail);
+        if (need_side <= max_side_w) {
+            score_w = most(score_w, least(2.0f * space->score_team_need, max_side_w));
+        } else {
+            stacked = 1;
+            score_h = SCORE_H_THREE_ROW;
+            const float stack_cap = least(SCORE_MAX_STACKED_W, top_avail);
+            score_w = least(most(SCORE_BASE_W, space->score_team_need + 12.0f), stack_cap);
+        }
+    }
+    score_w = clear_of_bases(left_x, top_y, score_h, score_w, at.bases);
+    at.score = (UiRect){left_x, top_y, score_w, score_h};
+    at.score_stacked = stacked;
+
+    // 3. Shared Batter / Decision slot directly beneath the scorebug, matching its exact width (clamped only if the
+    // base diamond reaches into that band).
+    const float slot_y = below(at.score) + STACK;
+    const float batter_w = clear_of_bases(left_x, slot_y, BATTER_H, at.score.w, at.bases);
+    const float choice_line_w = clear_of_bases(left_x, slot_y, CHOICE_LINE_H, at.score.w, at.bases);
+    const float choice_w = clear_of_bases(left_x, slot_y, CHOICE_H, at.score.w, at.bases);
+    at.batter = (UiRect){left_x, slot_y, batter_w, BATTER_H};
+    at.banner_line = (UiRect){left_x, slot_y, choice_line_w, CHOICE_LINE_H};
+    at.banner = (UiRect){left_x, slot_y, choice_w, CHOICE_H};
+
+    // 4. Referee word & hints: high in the sky beside the scorebug when room allows; otherwise stacked beneath the
+    // scorebug (taking the batter slot directly when no batter/choice card is shown).
+    const float sky_left = right_of(at.score) + BETWEEN;
+    const float sky_avail = corner_x - sky_left;
+    if (sky_avail >= WORD_BESIDE_LEAST) {
+        const float ww = least(WORD_SKY_W, sky_avail);
+        float wx = safe.x + 0.5f * (safe.w - ww);
+        if (wx < sky_left) wx = sky_left;
+        if (wx + ww > corner_x) wx = corner_x - ww;
+        at.word = (UiRect){wx, top_y, ww, WORD_SKY_H};
+        at.word_below_batter = at.word;
+        at.word_beside = at.word;
     } else {
-        // On a low picture the thumbs reach up here; between them it is clear.
-        const int between = deck != NULL && touch_deck_leaves_middle(deck);
-        const float x = between ? right_of(deck->left) + deck->gap : safe.x + EDGE;
+        const float w_slot = clear_of_bases(left_x, slot_y, WORD_STACK_H, at.score.w, at.bases);
+        at.word = (UiRect){left_x, slot_y, w_slot, WORD_STACK_H};
+
+        const float below_bat_y = below(at.batter) + STACK;
+        const float w_bat = clear_of_bases(left_x, below_bat_y, WORD_STACK_H, at.score.w, at.bases);
+        at.word_below_batter = (UiRect){left_x, below_bat_y, w_bat, WORD_STACK_H};
+
+        const UiRect choice = hud_deck_carries_choice(space) ? at.banner_line : at.banner;
+        const float below_ch_y = below(choice) + STACK;
+        const float w_ch = clear_of_bases(left_x, below_ch_y, WORD_STACK_H, at.score.w, at.bases);
+        at.word_beside = (UiRect){left_x, below_ch_y, w_ch, WORD_STACK_H};
+    }
+
+    // 5. Bottom timing meters zone (1 ribbon for 1 human, 2 stacked ribbons for 2 humans; empty on a walk in the hand).
+    if (deck != NULL) {
+        const int between = touch_deck_leaves_middle(deck);
+        const float x = between ? right_of(deck->left) + deck->gap : left_x;
         const float end = between ? deck->right.x - deck->gap : right_of(safe) - EDGE;
-        at.banner = (UiRect){x, next_y, end - x, BANNER_H};
-    }
-    at.banner_line = at.banner;
-    at.banner_line.h = BANNER_LINE_H;
-    at.word = (UiRect){at.banner.x, at.banner.y, at.banner.w, WORD_H};
-
-    const UiRect choice = hud_deck_carries_choice(space) ? at.banner_line : at.banner;
-    const float after_x = right_of(choice) + 28.0f;
-    if (row_end - after_x >= WORD_BESIDE_LEAST && choice.y == top_y) {
-        at.word_beside = (UiRect){after_x, top_y, row_end - after_x, WORD_H};
+        const float w = least(end - x, METERS_MAX_W);
+        const float top = least(deck->left.y, deck->right.y);
+        const float bottom = between ? below(safe) - 14.0f : top - 12.0f;
+        if (!skip_walk) {
+            at.meters = (UiRect){x + 0.5f * (end - x - w), bottom - METERS_H, w, METERS_H};
+        }
     } else {
-        at.word_beside = (UiRect){choice.x, below(choice) + STACK, choice.w, WORD_BENEATH_H};
+        const float left = left_x;
+        const float right = at.bases.w > 0.0f ? at.bases.x - EDGE : right_of(safe) - EDGE;
+        const float w = least(right - left, METERS_MAX_W);
+        float mx = safe.x + 0.5f * (safe.w - w);
+        if (mx + w > right) mx = right - w;
+        if (mx < left) mx = left;
+        at.meters = (UiRect){mx, below(safe) - EDGE - METERS_H, w, METERS_H};
     }
 
-    const float skip_h = ui_target_size(&ui->metrics, 56.0f);
-    at.skip = (UiRect){row_end - SKIP_W, safe.y + 24.0f, SKIP_W, skip_h};
-    // A word stands in the middle of its room, up to 560 wide; a Skip that would touch it goes beneath it.
-    if (at.skip.x < at.word.x + 0.5f * (at.word.w + 560.0f)) at.skip.y = top_y + WORD_H + STACK;
+    // 6. Desktop/mouse Skip button on a walk: top-right beside the scorebug if it fits, else cleanly beneath it.
+    const float skip_h = ui_target_size(&ui->metrics, 50.0f);
+    const float skip_w = least(SKIP_W, safe.w - 2.0f * EDGE);
+    if (corner_x - skip_w >= right_of(at.score) + 12.0f) {
+        at.skip = (UiRect){corner_x - skip_w, top_y, skip_w, skip_h};
+        if (at.word.y == top_y && at.skip.x < right_of(at.word) + 12.0f) {
+            at.skip.y = below(at.word) + 10.0f;
+        }
+    } else {
+        float sy = below(at.score) + 10.0f;
+        if (at.word.y >= below(at.score) && sy < below(at.word) + 8.0f) sy = below(at.word) + 8.0f;
+        at.skip = (UiRect){right_of(safe) - EDGE - skip_w, sy, skip_w, skip_h};
+    }
     return at;
 }
 
 UiRect hud_choice_button(const HudSpace* space, const HudLayout* layout, int index)
 {
     const UiRect card = layout->banner;
-    const float pad = 22.0f;
-    const float gap = 18.0f;
-    const float h = ui_target_size(&space->frame.metrics, 44.0f);
+    const float pad = 16.0f;
+    const float gap = 14.0f;
+    const float h = ui_target_size(&space->frame.metrics, 42.0f);
     const float w = 0.5f * (card.w - 2.0f * pad - gap);
-    return (UiRect){card.x + pad + (float)index * (w + gap), below(card) - h - 12.0f, w, h};
+    return (UiRect){card.x + pad + (float)index * (w + gap), below(card) - h - 10.0f, w, h};
 }
 
 UiRect hud_pause_card(const UiFrame* ui)
 {
     // A card rests a third of the way down the room it has, not in its middle.
-    const float w = least(760.0f, ui->safe.w - 2.0f * EDGE);
+    const float w = least(760.0f, ui->safe.w - 2.0f * 24.0f);
     const float h = 354.0f;
     return (UiRect){ui->safe.x + 0.5f * (ui->safe.w - w), ui->safe.y + (ui->safe.h - h) * 180.0f / 726.0f, w, h};
 }

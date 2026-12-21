@@ -467,6 +467,13 @@ static float app_nudge(const AppContext* app)
 
 static HudSpace app_hud_space(const AppContext* app, const AppLayout* layout)
 {
+    float team_need = 0.0f;
+    if (app->state_info.screen == SCREEN_GAME && app->state_info.rules != NULL) {
+        team_need = hud_measure_score_team_need(
+            &app->state_info.rules->scoreboard, app->state_info.match_rosters, app->state_info.match_roster_count,
+            app->language, &layout->ui.metrics
+        );
+    }
     return (HudSpace){
         .frame = layout->ui,
         .deck = layout->deck_shown ? &layout->deck : NULL,
@@ -474,6 +481,7 @@ static HudSpace app_hud_space(const AppContext* app, const AppLayout* layout)
         .fullscreen_on = app->fullscreen == FULLSCREEN_ON,
         .fullscreen_held = app->fullscreen_held,
         .nudge = app_nudge(app),
+        .score_team_need = team_need,
     };
 }
 

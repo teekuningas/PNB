@@ -91,6 +91,11 @@ void hud_sample_meters(HudState* hud, const ClientInputState* input);
 
 // The human whose Action 1 skips a walk: the first there is, or CONTROL_AI.
 TeamControlMode hud_skip_control(const Scoreboard* scoreboard);
+// Width in reference units needed by the wider of the two team cells in the scorebug so hud_layout() can widen or
+// wrap to three rows before any team name is truncated.
+float hud_measure_score_team_need(
+    const Scoreboard* scoreboard, const TeamData* teams, int num_teams, Language lang, const UiMetrics* metrics
+);
 
 void draw_hud(
     const SceneView* scene, const HudState* hud, double alpha, const HudSpace* space, const PointerState* pointer

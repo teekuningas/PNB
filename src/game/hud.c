@@ -278,29 +278,15 @@ static void draw_hud_text_center_rgba(
     print_text_2d_rgba(text, len, center_x - w * 0.5f, draw_y, fitted, r, g, b, a);
 }
 
-static void format_hud_phase(
-    const HudFigures* figures, Language lang, char* caption, size_t caption_size, char* detail, size_t detail_size
-)
+static void draw_centered_text_fit(const char* text, float center_x, float y, float max_width, UiTextSize size)
 {
-    const MatchPhase phase = figures->phase;
-    caption[0] = '\0';
-    detail[0] = '\0';
-    switch (phase.kind) {
-    case MATCH_PHASE_FIRST_PERIOD:
-    case MATCH_PHASE_SECOND_PERIOD:
-    case MATCH_PHASE_SUPER_INNING:
-        snprintf(caption, caption_size, "%s", match_phase_name(phase.kind, lang));
-        snprintf(detail, detail_size, i18n_get(lang, STR_HUD_INNING_FMT), phase.inning);
-        break;
-    case MATCH_PHASE_HOMERUN_CONTEST:
-        if (phase.contest_round > 1) {
-            snprintf(caption, caption_size, i18n_get(lang, STR_PHASE_CONTEST_ROUND_FMT), phase.contest_round);
-        } else {
-            snprintf(caption, caption_size, "%s", match_phase_name(phase.kind, lang));
-        }
-        snprintf(detail, detail_size, i18n_get(lang, STR_HUD_PAIR_FMT), figures->pair_number, figures->pair_count);
-        break;
-    }
+    unsigned int len = (unsigned int)strlen(text);
+    const UiTextSize fitted = ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 18.0f))
+    );
+    float w = get_text_width_2d(text, len, fitted);
+    float draw_y = y + (size.units - fitted.units) * 0.5f;
+    print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
 }
 
 static void format_hud_batter_labels(
@@ -329,218 +315,395 @@ static void format_hud_batter_labels(
     if (out_power) *out_power = scene->match->players[pid].attributes.power;
 }
 
-static void draw_score(const SceneView* scene, const HudFigures* figures, UiRect card, const UiMetrics* m)
+float hud_measure_score_team_need(
+    const Scoreboard* scoreboard, const TeamData* teams, int num_teams, Language lang, const UiMetrics* metrics
+)
+{
+    if (!scoreboard || !metrics) return 0.0f;
+    MatchTeams mt = {
+        .team_data = teams,
+        .num_teams = (num_teams > 0) ? num_teams : 16,
+        .team_ids = {scoreboard->teams[0].value - 1, scoreboard->teams[1].value - 1},
+    };
+    const int has_kits = (teams != NULL && num_teams > 0);
+    const UiTextSize name_sz = ui_text_size(metrics, UI_TEXT_LABEL, 20.0f);
+    const FontAtlas* atlas = get_font_atlas();
+
+    float widest = 0.0f;
+    for (int t = 0; t < 2; t++) {
+        char label[64];
+        format_team_label(&mt, t, lang, label, sizeof(label));
+        const unsigned int len = (unsigned int)strlen(label);
+        const float name_w =
+            (atlas != NULL) ? get_text_width_2d(label, len, name_sz) : ((float)len * 0.62f * name_sz.units);
+        const float kit_w = has_kits ? 16.0f : 0.0f;
+        const float badge_w = team_is_ai(scoreboard->teams[t].control) ? 0.0f : 33.0f;
+        const float cell_w = 10.0f + kit_w + badge_w + name_w + 8.0f + 34.0f + 4.0f;
+        if (cell_w > widest) widest = cell_w;
+    }
+    return widest;
+}
+
+static int hud_ball_in_field(const SceneView* scene)
+{
+    if (scene->match->return_play.kind != RETURN_NONE) return 0;
+    if (scene->match->offers.batter_seat == 1 || scene->match->offers.free_walk == 1) return 0;
+    if (scene->match->catching_action.kind == CATCHING_ACTION_THROWING) return 1;
+    return !ball_is_home(scene->match, scene->field);
+}
+
+static void draw_diamond_pips(
+    float first_cx, float cy, float step, float r, int filled, float fill_r, float fill_g, float fill_b, float bg_r,
+    float bg_g, float bg_b, float ring_r, float ring_g, float ring_b
+)
+{
+    for (int i = 0; i < 3; i++) {
+        const float cx = first_cx + (float)i * step;
+        if (i < filled) {
+            ui_draw_diamond_2d(cx, cy, r + 1.5f, 0.98f, 0.96f, 0.84f, 0.94f);
+            ui_draw_diamond_2d(cx, cy, r, fill_r, fill_g, fill_b, 0.98f);
+        } else {
+            ui_draw_diamond_2d(cx, cy, r, ring_r, ring_g, ring_b, 0.68f);
+            ui_draw_diamond_2d(cx, cy, r - 2.0f, bg_r, bg_g, bg_b, 0.92f);
+        }
+    }
+}
+
+static void draw_round_pips(
+    float first_cx, float cy, float step, float r, int filled, float fill_r, float fill_g, float fill_b, float ring_r,
+    float ring_g, float ring_b
+)
+{
+    for (int i = 0; i < 3; i++) {
+        const float cx = first_cx + (float)i * step;
+        if (i < filled) {
+            ui_draw_ring_2d(cx, cy, 0.0f, r + 1.3f, 0.98f, 0.96f, 0.84f, 0.94f);
+            ui_draw_ring_2d(cx, cy, 0.0f, r, fill_r, fill_g, fill_b, 0.98f);
+        } else {
+            ui_draw_ring_2d(cx, cy, r - 1.8f, r, ring_r, ring_g, ring_b, 0.72f);
+        }
+    }
+}
+
+static void draw_score_team_cell(
+    UiRect cell, const MatchTeams* mt, const Scoreboard* sb, const TeamKit* kits, int has_kits, int team_idx,
+    int is_batting, int runs_value, Language lang, const UiMetrics* m
+)
+{
+    if (is_batting) {
+        // Consistent batting-side marker in both 2-row and 3-row modes: crisp left lime bar + soft lime wash.
+        render_draw_rect_2d(cell.x + 2.0f, cell.y + 3.0f, 3.0f, cell.h - 6.0f, 0.72f, 0.93f, 0.32f, 0.96f);
+        render_draw_rect_2d(cell.x + 5.0f, cell.y + 2.0f, cell.w - 7.0f, cell.h - 4.0f, 0.72f, 0.93f, 0.32f, 0.11f);
+    }
+
+    char label[64];
+    char runs[16];
+    format_team_label(mt, team_idx, lang, label, sizeof(label));
+    snprintf(runs, sizeof(runs), "%d", runs_value);
+
+    const UiTextSize name_sz = ui_text_size(m, UI_TEXT_LABEL, 20.0f);
+    const float run_w = 34.0f;
+    float nx = cell.x + 11.0f;
+    if (has_kits) {
+        ui_draw_kit_swatch((UiRect){nx, cell.y + 0.5f * (cell.h - 20.0f), 11.0f, 20.0f}, &kits[team_idx]);
+        nx += 16.0f;
+    }
+    const TeamControlMode ctrl = sb->teams[team_idx].control;
+    if (!team_is_ai(ctrl)) {
+        ui_draw_player_badge(
+            (UiRect){nx, cell.y + 0.5f * (cell.h - 19.0f), 28.0f, 19.0f}, ctrl, ui_text_size(m, UI_TEXT_CAPTION, 14.0f),
+            lang
+        );
+        nx += 33.0f;
+    }
+    draw_hud_text_fit_rgba(
+        label, nx, cell.y + 0.5f * (cell.h - name_sz.units), (cell.x + cell.w - run_w - 6.0f) - nx, name_sz, 0.95f,
+        0.98f, 0.88f, is_batting ? 1.0f : 0.74f
+    );
+    draw_hud_text_center_rgba(
+        runs, cell.x + cell.w - 0.5f * run_w - 2.0f, cell.y + 0.5f * (cell.h - name_sz.units), run_w, name_sz, 0.96f,
+        0.99f, 0.86f, 1.0f
+    );
+}
+
+static void
+draw_scorebug(const SceneView* scene, const HudFigures* figures, UiRect card, int stacked, const UiMetrics* m)
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int bat_idx = get_batting_team_index(sb);
     const Language lang = scene->language;
-
-    const float header_h = 36.0f;
-    const float row_h = (card.h - header_h) * 0.5f;
-
-    // Soft broadcast drop shadow + nostalgic sunlit meadow-parchment body + crisp forest-ink border.
-    render_draw_rect_2d(card.x + 5.0f, card.y + 5.0f, card.w, card.h, 0.04f, 0.07f, 0.02f, 0.24f);
-    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.91f, 0.97f, 0.78f, 0.94f);
-
-    // Deep forest-ink header bar with Phase/Inning and 3 tactile Out diamonds.
-    render_draw_rect_2d(card.x, card.y, card.w, header_h, 0.11f, 0.17f, 0.08f, 0.97f);
-
-    char phase_caption[64];
-    char phase_detail[64];
-    char header_text[140];
-    format_hud_phase(figures, lang, phase_caption, sizeof(phase_caption), phase_detail, sizeof(phase_detail));
-    snprintf(header_text, sizeof(header_text), "%s  ·  %s", phase_caption, phase_detail);
-
-    const float outs_area_w = (figures->outs >= 0) ? 90.0f : 12.0f;
-    const float hdr_font = 21.0f;
-    draw_hud_text_fit_rgba(
-        header_text, card.x + 14.0f, card.y + (header_h - hdr_font) * 0.5f, card.w - outs_area_w - 22.0f,
-        ui_text_size(m, UI_TEXT_CAPTION, hdr_font), 0.94f, 0.99f, 0.80f, 1.0f
-    );
-
-    if (figures->outs >= 0) {
-        const float pip_r = 8.5f;
-        const float pip_step = 24.0f;
-        const float pip_cy = card.y + header_h * 0.5f;
-        const float first_cx = card.x + card.w - 68.0f;
-        for (int o = 0; o < 3; o++) {
-            float cx = first_cx + (float)o * pip_step;
-            if (o < figures->outs) {
-                ui_draw_diamond_2d(cx, pip_cy, pip_r + 2.0f, 0.98f, 0.96f, 0.84f, 0.96f);
-                ui_draw_diamond_2d(cx, pip_cy, pip_r, 0.86f, 0.24f, 0.14f, 0.98f);
-            } else {
-                ui_draw_diamond_2d(cx, pip_cy, pip_r, 0.56f, 0.68f, 0.46f, 0.72f);
-                ui_draw_diamond_2d(cx, pip_cy, pip_r - 2.2f, 0.11f, 0.17f, 0.08f, 0.96f);
-            }
-        }
-    }
-
-    // Two team rows: club names (mirror-safe), P1/P2 color identity badges, active-batting highlight, bold runs.
     MatchTeams mt = {
         .team_data = scene->teams,
         .num_teams = (scene->num_teams > 0) ? scene->num_teams : 16,
         .team_ids = {sb->teams[0].value - 1, sb->teams[1].value - 1},
     };
-    const float team_font = 27.0f;
-    const float score_col_w = 68.0f;
-    const float badge_w = 40.0f;
-    const float badge_h = 25.0f;
-    const float badge_font = 18.0f;
+    TeamKit kits[2];
+    const int has_kits = (scene->teams != NULL && scene->num_teams > 0);
+    if (has_kits) kit_resolve_matchup(scene->teams, scene->num_teams, mt.team_ids[0], mt.team_ids[1], kits);
 
-    TeamKit active_kits[2];
-    int has_kits = (scene->teams != NULL && scene->num_teams > 0);
-    if (has_kits) {
-        kit_resolve_matchup(scene->teams, scene->num_teams, mt.team_ids[0], mt.team_ids[1], active_kits);
+    // Unified evening-forest glass base (outer rim drawn last so interior washes never bleed over it).
+    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.07f, 0.10f, 0.05f, 0.76f);
+
+    const float meta_h = 34.0f;
+    const float teams_h = card.h - meta_h;
+    if (stacked) {
+        const float row_h = teams_h * 0.5f;
+        for (int t = 0; t < 2; t++) {
+            const UiRect row = {card.x, card.y + (float)t * row_h, card.w, row_h};
+            if (t == 1) {
+                render_draw_rect_2d(card.x + 8.0f, row.y, card.w - 16.0f, 1.0f, 0.94f, 0.98f, 0.84f, 0.18f);
+            }
+            draw_score_team_cell(row, &mt, sb, kits, has_kits, t, t == bat_idx, figures->runs[t], lang, m);
+        }
+    } else {
+        const float half_w = card.w * 0.5f;
+        for (int t = 0; t < 2; t++) {
+            const UiRect cell = {card.x + (float)t * half_w, card.y, half_w, teams_h};
+            draw_score_team_cell(cell, &mt, sb, kits, has_kits, t, t == bat_idx, figures->runs[t], lang, m);
+        }
+        render_draw_rect_2d(card.x + half_w, card.y + 7.0f, 1.0f, teams_h - 14.0f, 0.94f, 0.98f, 0.84f, 0.22f);
     }
 
-    for (int t = 0; t < 2; t++) {
-        float ry = card.y + header_h + (float)t * row_h;
-        int is_batting = (t == bat_idx);
-        if (is_batting) {
-            render_draw_rect_2d(card.x + 2.0f, ry, card.w - 4.0f, row_h, 1.0f, 0.98f, 0.74f, 0.96f);
-        }
-        if (t == 1) {
-            render_draw_rect_2d(card.x + 8.0f, ry, card.w - 16.0f, 1.5f, 0.08f, 0.13f, 0.05f, 0.22f);
-        }
+    // Bottom meta strip: subtle dark glass shelf + uniform inner hairline; Phase · P ○○○ · L ◇◇◇ · V 0.
+    const UiRect meta = {card.x, card.y + teams_h, card.w, meta_h};
+    render_draw_rect_2d(meta.x + 1.5f, meta.y, meta.w - 3.0f, meta.h - 1.5f, 0.02f, 0.04f, 0.01f, 0.22f);
+    render_draw_rect_2d(meta.x + 8.0f, meta.y, meta.w - 16.0f, 1.0f, 0.94f, 0.98f, 0.84f, 0.20f);
 
-        float name_x = card.x + 14.0f;
-        if (has_kits) {
-            const float sw_w = 14.0f;
-            const float sw_h = 24.0f;
-            ui_draw_kit_swatch((UiRect){name_x, ry + (row_h - sw_h) * 0.5f, sw_w, sw_h}, &active_kits[t]);
-            name_x += sw_w + 8.0f;
+    char phase_short[24];
+    if (figures->phase.kind == MATCH_PHASE_HOMERUN_CONTEST) {
+        snprintf(phase_short, sizeof(phase_short), "%d/%d", figures->pair_number, figures->pair_count);
+    } else if (figures->phase.kind == MATCH_PHASE_SUPER_INNING) {
+        snprintf(phase_short, sizeof(phase_short), "S%d", figures->phase.inning);
+    } else {
+        const int per = (figures->phase.kind == MATCH_PHASE_SECOND_PERIOD) ? 2 : 1;
+        if (lang == LANG_EN) {
+            snprintf(phase_short, sizeof(phase_short), "P%d·I%d", per, figures->phase.inning);
+        } else {
+            snprintf(phase_short, sizeof(phase_short), "%dJ·V%d", per, figures->phase.inning);
         }
-        TeamControlMode ctrl = sb->teams[t].control;
-        if (!team_is_ai(ctrl)) {
-            UiRect badge = {name_x, ry + (row_h - badge_h) * 0.5f, badge_w, badge_h};
-            ui_draw_player_badge(badge, ctrl, ui_text_size(m, UI_TEXT_LABEL, badge_font), lang);
-            name_x += badge_w + 10.0f;
-        }
+    }
 
-        char team_label[64];
-        format_team_label(&mt, t, lang, team_label, sizeof(team_label));
-        draw_hud_text_fit_rgba(
-            team_label, name_x, ry + (row_h - team_font) * 0.5f, (card.x + card.w - score_col_w - 12.0f) - name_x,
-            ui_text_size(m, UI_TEXT_LABEL, team_font), 0.05f, 0.08f, 0.03f, is_batting ? 1.0f : 0.78f
-        );
+    const UiTextSize meta_sz = ui_text_size(m, UI_TEXT_CAPTION, 16.0f);
+    const float my = meta.y + 0.5f * meta.h;
+    float mx = meta.x + 12.0f;
+    const float pw =
+        (figures->phase.kind == MATCH_PHASE_FIRST_PERIOD || figures->phase.kind == MATCH_PHASE_SECOND_PERIOD) ? 62.0f
+                                                                                                              : 40.0f;
+    draw_hud_text_fit_rgba(phase_short, mx, my - 0.5f * meta_sz.units, pw, meta_sz, 0.94f, 0.99f, 0.80f, 0.96f);
+    mx += pw + 8.0f;
 
-        // Subtle score well on the right edge.
-        render_draw_rect_2d(
-            card.x + card.w - score_col_w, ry + 3.0f, score_col_w - 4.0f, row_h - 6.0f, 0.08f, 0.13f, 0.05f,
-            is_batting ? 0.14f : 0.06f
-        );
-        char runs_buf[16];
-        snprintf(runs_buf, sizeof(runs_buf), "%d", figures->runs[t]);
+    if (figures->outs >= 0) {
+        const char* o_tag = (lang == LANG_EN) ? "O" : "P";
+        draw_hud_text_fit_rgba(o_tag, mx, my - 0.5f * meta_sz.units, 18.0f, meta_sz, 0.94f, 0.72f, 0.64f, 0.92f);
+        draw_round_pips(mx + 22.0f, my, 15.5f, 5.2f, figures->outs, 0.90f, 0.26f, 0.16f, 0.80f, 0.58f, 0.52f);
+        mx += 78.0f;
+    }
+
+    const char* s_tag = (lang == LANG_EN) ? "S" : "L";
+    draw_hud_text_fit_rgba(s_tag, mx, my - 0.5f * meta_sz.units, 18.0f, meta_sz, 0.96f, 0.92f, 0.62f, 0.92f);
+    draw_diamond_pips(
+        mx + 22.0f, my, 15.5f, 5.2f, figures->strikes, 0.96f, 0.76f, 0.18f, 0.06f, 0.09f, 0.04f, 0.72f, 0.82f, 0.52f
+    );
+
+    char bb[16];
+    snprintf(bb, sizeof(bb), "%c %d", (lang == LANG_EN) ? 'B' : 'V', figures->balls);
+    const UiRect bp = {meta.x + meta.w - 54.0f, my - 11.0f, 44.0f, 22.0f};
+    if (figures->balls > 0) {
+        render_draw_rect_2d(bp.x, bp.y, bp.w, bp.h, 0.98f, 0.78f, 0.22f, 0.94f);
         draw_hud_text_center_rgba(
-            runs_buf, card.x + card.w - score_col_w * 0.5f - 2.0f, ry + (row_h - team_font) * 0.5f, score_col_w - 8.0f,
-            ui_text_size(m, UI_TEXT_LABEL, team_font), 0.04f, 0.07f, 0.02f, 1.0f
+            bb, bp.x + 0.5f * bp.w, my - 0.5f * meta_sz.units, bp.w - 4.0f, meta_sz, 0.06f, 0.10f, 0.04f, 1.0f
+        );
+    } else {
+        draw_hud_text_center_rgba(
+            bb, bp.x + 0.5f * bp.w, my - 0.5f * meta_sz.units, bp.w - 4.0f, meta_sz, 0.94f, 0.98f, 0.86f, 0.66f
         );
     }
 
-    ui_draw_border_2d(card, 2.5f, 0.08f, 0.13f, 0.05f, 0.92f);
+    ui_draw_border_2d(card, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
 }
 
-static void draw_hud_feedback_pill(
-    UiRect pill, const char* text, UiTextSize size, float bg_r, float bg_g, float bg_b, float bg_a, float bd_r,
-    float bd_g, float bd_b, float bd_a, float fg_r, float fg_g, float fg_b, float bd_w
-)
+static void
+draw_glass_button(UiRect r, const char* label, int primary, int on_gold, const UiMetrics* m, const PointerState* ptr)
 {
-    render_draw_rect_2d(pill.x + 4.0f, pill.y + 4.0f, pill.w, pill.h, 0.03f, 0.05f, 0.02f, 0.24f);
-    render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, bg_r, bg_g, bg_b, bg_a);
-    ui_draw_border_2d(pill, bd_w, bd_r, bd_g, bd_b, bd_a);
+    ui_audit_control(r, label);
+    const UiButtonResult st = ui_button_interact(r, ptr, 1);
+    const float lift = st.pressed ? -0.06f : (st.hovered ? 0.08f : 0.0f);
+    if (on_gold) {
+        if (primary) {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f + lift, 0.17f + lift, 0.08f + lift, 0.92f);
+            ui_draw_border_2d(r, 1.5f, 0.06f, 0.10f, 0.04f, 0.88f);
+        } else {
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.98f, 0.96f, 0.82f, st.hovered ? 0.84f : 0.68f);
+            ui_draw_border_2d(r, 1.5f, 0.08f, 0.13f, 0.05f, 0.68f);
+        }
+    } else {
+        render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.07f + lift, 0.10f + lift, 0.05f + lift, 0.76f);
+        ui_draw_border_2d(r, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
+    }
+    const UiTextSize sz = ui_text_size(m, UI_TEXT_LABEL, 21.0f);
+    const int dark_ink = on_gold && !primary;
     draw_hud_text_center_rgba(
-        text, pill.x + pill.w * 0.5f, pill.y + (pill.h - size.units) * 0.5f, pill.w - 32.0f, size, fg_r, fg_g, fg_b,
-        1.0f
+        label, r.x + 0.5f * r.w, r.y + 0.5f * (r.h - sz.units), r.w - 16.0f, sz, dark_ink ? 0.05f : 0.96f,
+        dark_ink ? 0.08f : 0.99f, dark_ink ? 0.03f : 0.88f, 1.0f
     );
 }
 
-// The referee's word, a hint or a cue: a pill in the middle of `room`, `w` wide and `h` tall if there is room for it.
-static UiRect word_pill(UiRect room, float w, float h, float down)
-{
-    if (w > room.w) w = room.w;
-    if (h > room.h) h = room.h;
-    return (UiRect){room.x + 0.5f * (room.w - w), room.y + down, w, h};
-}
-
-// An open choice, always shown at once, so a word like "VÄÄRÄ" or "PALO" never hides what a player must answer. The
-// first is Action 1's and the other Action 2's, as on every menu: the card names no key. With a deck shown its
-// buttons say the same two words, and the card is their question alone.
-static void draw_choice(
-    const SceneView* scene, const HudFigures* figures, const HudSpace* space, const HudLayout* at,
+// Unified Decision Card (Choose Batter & Free Walk): warm translucent sunlit-gold glass directly beneath the scorebug
+// on both desktop and mobile. On touch, the deck carries the answers; on desktop, the two glass buttons sit inside it.
+static void draw_decision_card(
+    const SceneView* scene, const HudFigures* figures, const HudSpace* space, const HudLayout* at, const UiMetrics* m,
     const PointerState* pointer
 )
 {
     const Language lang = scene->language;
-    const UiMetrics* m = &space->frame.metrics;
+    const int is_en = (lang == LANG_EN);
     const int on_deck = hud_deck_carries_choice(space);
     const UiRect card = on_deck ? at->banner_line : at->banner;
-    render_draw_rect_2d(card.x + 5.0f, card.y + 5.0f, card.w, card.h, 0.04f, 0.07f, 0.02f, 0.24f);
-    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.93f, 0.98f, 0.80f, 0.95f);
-    ui_draw_border_2d(card, 2.5f, 0.08f, 0.13f, 0.05f, 0.92f);
 
-    char title[96];
+    render_draw_rect_2d(card.x, card.y, card.w, card.h, 1.0f, 0.91f, 0.48f, 0.84f);
+    ui_draw_border_2d(card, 2.0f, 0.10f, 0.16f, 0.06f, 0.82f);
+
+    const float top_h = 52.0f;
+    const float cy = card.y + 0.5f * top_h;
     StringId words[2] = {STR_HUD_OFFER_SELECT, STR_HUD_OFFER_NEXT};
     if (scene->match->offers.free_walk == 1) {
-        snprintf(title, sizeof(title), "%s", i18n_get(lang, STR_HUD_FREE_WALK_PROMPT));
         words[0] = STR_HUD_OFFER_TAKE;
         words[1] = STR_HUD_OFFER_DECLINE;
-    } else {
-        int spd = 0, pow = 0;
-        format_hud_batter_labels(scene, figures, title, sizeof(title), &spd, &pow);
-    }
-    const UiTextSize title_text = ui_text_size(m, UI_TEXT_HEADING, 30.0f);
-    const float title_y = on_deck ? card.y + 0.5f * (card.h - title_text.units) : card.y + 12.0f;
-    draw_hud_text_center_rgba(
-        title, card.x + card.w * 0.5f, title_y, card.w - 40.0f, title_text, 0.05f, 0.08f, 0.03f, 1.0f
-    );
-    for (int i = 0; i < 2 && !on_deck; i++) {
-        ui_draw_button(
-            hud_choice_button(space, at, i), i18n_get(lang, words[i]), ui_text_size(m, UI_TEXT_BODY, 24.0f),
-            i == 0 ? UI_BTN_PRIMARY : UI_BTN_NORMAL, 0, 1, pointer
+        const UiTextSize ttl = ui_text_size(m, UI_TEXT_HEADING, 24.0f);
+        draw_hud_text_center_rgba(
+            i18n_get(lang, STR_HUD_FREE_WALK_PROMPT), card.x + 0.5f * card.w, cy - 0.5f * ttl.units, card.w - 24.0f,
+            ttl, 0.05f, 0.08f, 0.03f, 1.0f
         );
+    } else {
+        char name[64];
+        char sb[8];
+        char pb[8];
+        int speed = 0;
+        int power = 0;
+        format_hud_batter_labels(scene, figures, name, sizeof(name), &speed, &power);
+        snprintf(sb, sizeof(sb), "%c%d", is_en ? 'S' : 'N', speed);
+        snprintf(pb, sizeof(pb), "%c%d", is_en ? 'P' : 'V', power);
+
+        const UiTextSize nm = ui_text_size(m, UI_TEXT_LABEL, 22.0f);
+        const UiTextSize st = ui_text_size(m, UI_TEXT_CAPTION, 16.0f);
+        const float bars_total = (card.w >= 410.0f) ? 216.0f : 112.0f;
+        draw_hud_text_fit_rgba(
+            name, card.x + 12.0f, cy - 0.5f * nm.units, card.w - bars_total - 24.0f, nm, 0.05f, 0.08f, 0.03f, 1.0f
+        );
+        if (card.w >= 410.0f) {
+            const float bx = card.x + card.w - bars_total - 8.0f;
+            draw_hud_text_fit_rgba(sb, bx, cy - 0.5f * st.units, 36.0f, st, 0.06f, 0.26f, 0.12f, 0.98f);
+            ui_draw_rating_bar(bx + 38.0f, cy - 5.0f, 60.0f, 10.0f, (float)speed, 5.0f, 0);
+            const float px = bx + 110.0f;
+            draw_hud_text_fit_rgba(pb, px, cy - 0.5f * st.units, 36.0f, st, 0.48f, 0.12f, 0.07f, 0.98f);
+            ui_draw_rating_bar(px + 38.0f, cy - 5.0f, 60.0f, 10.0f, (float)power, 5.0f, 1);
+        } else {
+            render_draw_rect_2d(card.x + card.w - 98.0f, cy - 11.0f, 40.0f, 22.0f, 0.12f, 0.44f, 0.20f, 0.90f);
+            draw_hud_text_center_rgba(
+                sb, card.x + card.w - 78.0f, cy - 0.5f * st.units, 36.0f, st, 0.95f, 0.99f, 0.90f, 1.0f
+            );
+            render_draw_rect_2d(card.x + card.w - 50.0f, cy - 11.0f, 40.0f, 22.0f, 0.68f, 0.20f, 0.12f, 0.90f);
+            draw_hud_text_center_rgba(
+                pb, card.x + card.w - 30.0f, cy - 0.5f * st.units, 36.0f, st, 0.98f, 0.95f, 0.90f, 1.0f
+            );
+        }
+    }
+
+    if (!on_deck) {
+        for (int i = 0; i < 2; i++) {
+            draw_glass_button(hud_choice_button(space, at, i), i18n_get(lang, words[i]), i == 0, 1, m, pointer);
+        }
     }
 }
 
-// One word at a time, never a stack: the half second in which a catch may be dropped, then what the referee called,
-// then why something was refused. Beside an open choice, or under it, so neither hides the other.
-static void
-draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int choice_open, const UiMetrics* m)
+// Quiet evening-glass batter strip at the plate: exact same width as the scorebug; steady between pitches and stepping
+// away cleanly once the ball is hit into the field or teams walk out.
+static void draw_batter_strip(const SceneView* scene, const HudFigures* figures, UiRect card, const UiMetrics* m)
+{
+    char name[64];
+    char sb[8];
+    char pb[8];
+    int speed = 0;
+    int power = 0;
+    format_hud_batter_labels(scene, figures, name, sizeof(name), &speed, &power);
+    const int is_en = (scene->language == LANG_EN);
+    snprintf(sb, sizeof(sb), "%c%d", is_en ? 'S' : 'N', speed);
+    snprintf(pb, sizeof(pb), "%c%d", is_en ? 'P' : 'V', power);
+
+    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.07f, 0.10f, 0.05f, 0.74f);
+    ui_draw_border_2d(card, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
+    const UiTextSize nm = ui_text_size(m, UI_TEXT_CAPTION, 19.0f);
+    const UiTextSize st = ui_text_size(m, UI_TEXT_CAPTION, 16.0f);
+    draw_hud_text_fit_rgba(
+        name, card.x + 12.0f, card.y + 0.5f * (card.h - nm.units), card.w - 120.0f, nm, 0.94f, 0.98f, 0.88f, 0.96f
+    );
+    const float cy = card.y + 0.5f * card.h;
+    render_draw_rect_2d(card.x + card.w - 98.0f, cy - 11.0f, 40.0f, 22.0f, 0.12f, 0.44f, 0.20f, 0.88f);
+    draw_hud_text_center_rgba(sb, card.x + card.w - 78.0f, cy - 0.5f * st.units, 36.0f, st, 0.95f, 0.99f, 0.90f, 1.0f);
+    render_draw_rect_2d(card.x + card.w - 50.0f, cy - 11.0f, 40.0f, 22.0f, 0.68f, 0.20f, 0.12f, 0.88f);
+    draw_hud_text_center_rgba(pb, card.x + card.w - 30.0f, cy - 0.5f * st.units, 36.0f, st, 0.98f, 0.95f, 0.90f, 1.0f);
+}
+
+static UiRect word_pill(UiRect room, float w, float h)
+{
+    if (w > room.w) w = room.w;
+    if (h > room.h) h = room.h;
+    return (UiRect){room.x + 0.5f * (room.w - w), room.y + 0.5f * (room.h - h), w, h};
+}
+
+// One word at a time, in matching translucent evening glass: drop-catch cue, then referee call, then refusal/pitch
+// rights hint. Sits in the sky beside the scorebug when room allows, or stacks beneath it (taking the batter slot
+// whenever no batter or choice card is shown).
+static void draw_word(
+    const SceneView* scene, const HudState* hud, const HudLayout* at, int choice_open, int batter_shown,
+    const UiMetrics* m
+)
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int catch_idx = (get_batting_team_index(sb) + 1) % 2;
     const Language lang = scene->language;
-    const UiRect room = choice_open ? at->word_beside : at->word;
+    const UiRect room = choice_open ? at->word_beside : (batter_shown ? at->word_below_batter : at->word);
+    const int stacked = (room.y > at->score.y);
 
     if (!team_is_ai(sb->teams[catch_idx].control) && scene->match->ball.holder != -1 &&
         scene->rules->referee.wounding_evaluation_active == 1) {
-        const UiRect pill = choice_open ? room : word_pill(room, 560.0f, 56.0f, 6.0f);
-        draw_hud_feedback_pill(
-            pill, i18n_get(lang, STR_HINT_DROP_KOPPI), ui_text_size(m, UI_TEXT_HEADING, 28.0f), 1.0f, 0.91f, 0.42f,
-            0.96f, 0.08f, 0.13f, 0.05f, 0.94f, 0.05f, 0.08f, 0.03f, 2.5f
+        const UiRect pill = stacked ? room : word_pill(room, 460.0f, 54.0f);
+        render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.10f, 0.13f, 0.05f, 0.80f);
+        render_draw_rect_2d(pill.x, pill.y, pill.w, 3.0f, 0.98f, 0.84f, 0.34f, 0.96f);
+        ui_draw_border_2d(pill, 1.8f, 0.98f, 0.84f, 0.34f, 0.78f);
+        const UiTextSize sz = ui_text_size(m, UI_TEXT_HEADING, 26.0f);
+        draw_hud_text_center_rgba(
+            i18n_get(lang, STR_HINT_DROP_KOPPI), pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units),
+            pill.w - 28.0f, sz, 0.99f, 0.94f, 0.68f, 1.0f
         );
         return;
     }
 
-    if (hud->info_event_timer != -1 && hud->info_event != EVENT_NONE) {
-        float br = 0.72f, bg = 0.93f, bb = 0.32f; // default meadow-lime accent
-        if (hud->info_event == EVENT_RUN_SCORED || hud->info_event == EVENT_TWO_RUNS_SCORED ||
-            hud->info_event == EVENT_DECISIVE_RUN || hud->info_event == EVENT_MATCH_ENDING) {
-            br = 0.96f;
-            bg = 0.74f;
-            bb = 0.16f;
-        } else if (hud->info_event == EVENT_OUT || hud->info_event == EVENT_WOUNDED ||
-                   hud->info_event == EVENT_OUT_OF_BOUNDS) {
-            br = 0.84f;
-            bg = 0.25f;
-            bb = 0.15f;
+    if (hud->info_event != EVENT_NONE && hud->info_event_timer != -1) {
+        const char* text = hud_info_event_text(hud->info_event, lang);
+        if (text[0] != '\0') {
+            const UiRect pill = stacked ? room : word_pill(room, 440.0f, 56.0f);
+            float br = 0.72f, bg = 0.93f, bb = 0.32f;
+            if (hud->info_event == EVENT_OUT || hud->info_event == EVENT_OUT_OF_BOUNDS ||
+                hud->info_event == EVENT_WOUNDED) {
+                br = 0.94f;
+                bg = 0.44f;
+                bb = 0.32f;
+            } else if (hud->info_event == EVENT_RUN_SCORED || hud->info_event == EVENT_TWO_RUNS_SCORED ||
+                       hud->info_event == EVENT_DECISIVE_RUN || hud->info_event == EVENT_MATCH_ENDING) {
+                br = 0.98f;
+                bg = 0.84f;
+                bb = 0.32f;
+            }
+            render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.07f, 0.10f, 0.05f, 0.76f);
+            ui_draw_border_2d(pill, 1.8f, br, bg, bb, 0.74f);
+            const UiTextSize sz = ui_text_size(m, UI_TEXT_TITLE, 30.0f);
+            draw_hud_text_center_rgba(
+                text, pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units), pill.w - 28.0f, sz, 0.96f, 0.99f,
+                0.86f, 1.0f
+            );
+            return;
         }
-        const UiRect pill = choice_open ? room : word_pill(room, 560.0f, 68.0f, 4.0f);
-        draw_hud_feedback_pill(
-            pill, hud_info_event_text(hud->info_event, lang),
-            ui_text_size(m, UI_TEXT_HEADING, choice_open ? 34.0f : 38.0f), 0.11f, 0.17f, 0.08f, 0.95f, br, bg, bb,
-            0.96f, 0.97f, 0.99f, 0.84f, 3.0f
-        );
-        return;
     }
 
     StringId hint = STR_COUNT;
@@ -549,14 +712,16 @@ draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int 
     } else if (should_show_pitch_rights_cue(scene)) {
         hint = STR_HINT_PITCH_RIGHTS;
     }
-    if (hint == STR_COUNT) return;
-    const int tall = room.h > 76.0f;
-    const UiRect pill =
-        choice_open ? word_pill(room, room.w, 76.0f, tall ? 16.0f : 0.0f) : word_pill(room, 680.0f, 54.0f, 6.0f);
-    draw_hud_feedback_pill(
-        pill, i18n_get(lang, hint), ui_text_size(m, UI_TEXT_BODY, choice_open ? 24.0f : 26.0f), 0.96f, 0.99f, 0.84f,
-        0.94f, 0.08f, 0.13f, 0.05f, 0.88f, 0.06f, 0.10f, 0.04f, 2.5f
-    );
+    if (hint != STR_COUNT) {
+        const UiRect pill = stacked ? room : word_pill(room, 520.0f, 52.0f);
+        render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.07f, 0.10f, 0.05f, 0.76f);
+        ui_draw_border_2d(pill, 1.6f, 0.72f, 0.93f, 0.32f, 0.62f);
+        const UiTextSize sz = ui_text_size(m, UI_TEXT_HEADING, 22.0f);
+        draw_hud_text_center_rgba(
+            i18n_get(lang, hint), pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units), pill.w - 24.0f, sz,
+            0.95f, 0.98f, 0.86f, 1.0f
+        );
+    }
 }
 
 // High-contrast player-colored meter needle so P1 (Cobalt Blue) and P2 (Amber-Gold) markers stay
@@ -583,22 +748,20 @@ static void draw_meter_needle_colored(
     render_draw_rect_2d(x, y, w, h, c[0], c[1], c[2], 1.0f);
 }
 
-static void draw_hud_player_meter_card(
+static void draw_meter_ribbon(
     const SceneView* scene, const HudState* hud, double alpha, UiRect card, TeamControlMode control, int is_batting,
     const UiMetrics* m
 )
 {
-    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.94f, 0.98f, 0.84f, 0.78f);
-    ui_draw_border_2d(card, 2.0f, 0.08f, 0.13f, 0.05f, 0.72f);
+    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.07f, 0.10f, 0.05f, 0.74f);
+    ui_draw_border_2d(card, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
 
-    const float pad_x = 12.0f;
-    const float badge_w = 42.0f;
-    const float badge_h = 28.0f;
-    const float badge_font = 18.0f;
-    UiRect badge = {card.x + pad_x, card.y + (card.h - badge_h) * 0.5f, badge_w, badge_h};
-    ui_draw_player_badge(badge, control, ui_text_size(m, UI_TEXT_LABEL, badge_font), scene->language);
+    const float pad_x = 10.0f;
+    const float badge_w = 34.0f;
+    const float badge_h = 22.0f;
+    const UiRect badge = {card.x + pad_x, card.y + 0.5f * (card.h - badge_h), badge_w, badge_h};
+    ui_draw_player_badge(badge, control, ui_text_size(m, UI_TEXT_CAPTION, 15.0f), scene->language);
 
-    // Concise contextual gesture label beside the badge (bright when live, calm muted cue when idle).
     const char* role_lbl = NULL;
     int role_live = 0;
     if (is_batting) {
@@ -620,143 +783,114 @@ static void draw_hud_player_meter_card(
         }
     }
 
-    const float lbl_w = 82.0f;
-    const float lbl_font = 21.0f;
+    const float lbl_w = 68.0f;
+    const UiTextSize lbl_sz = ui_text_size(m, UI_TEXT_CAPTION, 18.0f);
     if (role_lbl) {
         draw_hud_text_fit_rgba(
-            role_lbl, badge.x + badge.w + 10.0f, card.y + (card.h - lbl_font) * 0.5f, lbl_w - 6.0f,
-            ui_text_size(m, UI_TEXT_LABEL, lbl_font), 0.06f, 0.10f, 0.04f, role_live ? 0.98f : 0.54f
+            role_lbl, badge.x + badge.w + 8.0f, card.y + 0.5f * (card.h - lbl_sz.units), lbl_w - 4.0f, lbl_sz, 0.94f,
+            0.98f, 0.86f, role_live ? 0.98f : 0.62f
         );
     }
 
-    const float meter_x = badge.x + badge.w + lbl_w + 8.0f;
-    const float meter_w = (card.x + card.w - pad_x) - meter_x;
-    const float meter_h = 36.0f;
-    const float meter_y = card.y + (card.h - meter_h) * 0.5f;
+    const float meter_x = badge.x + badge.w + lbl_w + 10.0f;
+    const float meter_w = card.x + card.w - pad_x - meter_x;
+    if (meter_w < 60.0f) return;
+    const float meter_h = card.h - 14.0f;
+    const float meter_y = card.y + 0.5f * (card.h - meter_h);
     const float marker_w = 8.0f;
-    const float border = 3.0f;
-    const float overhang = 7.0f;
-    const float frame = 2.5f;
-
+    const float frame = 2.0f;
     render_draw_rect_2d(
-        meter_x - frame, meter_y - frame, meter_w + frame * 2.0f, meter_h + frame * 2.0f, 0.08f, 0.11f, 0.05f, 0.92f
+        meter_x - frame, meter_y - frame, meter_w + 2.0f * frame, meter_h + 2.0f * frame, 0.06f, 0.09f, 0.04f, 0.92f
     );
     draw_texture_2d(hud_assets.meter, meter_x, meter_y, meter_w, meter_h);
 
-    float marker_travel = meter_w - marker_w;
+    const float travel = meter_w - marker_w;
     if (is_batting) {
         SwingMeterView swing = swing_widget_view(&scene->input->swing_widget);
         if (swing.power_committed) {
-            float pin_x = meter_x + swing.power * marker_travel;
-            draw_meter_needle_colored(control, pin_x, meter_y, marker_w, meter_h, border, overhang, 0);
+            draw_meter_needle_colored(
+                control, meter_x + swing.power * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 0
+            );
         }
         if (hud->curr_swing_meter >= 0.0f) {
-            float prev = (hud->prev_swing_meter < 0.0f) ? hud->curr_swing_meter : hud->prev_swing_meter;
-            float pos = (float)(alpha * hud->curr_swing_meter + (1.0 - alpha) * prev);
-            draw_meter_needle_colored(
-                control, meter_x + pos * marker_travel, meter_y, marker_w, meter_h, border, overhang, 1
-            );
+            const float prev = (hud->prev_swing_meter < 0.0f) ? hud->curr_swing_meter : hud->prev_swing_meter;
+            const float pos = (float)(alpha * hud->curr_swing_meter + (1.0 - alpha) * prev);
+            draw_meter_needle_colored(control, meter_x + pos * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 1);
         }
     } else {
         if (scene->input->pitch_widget.meter.mode == WIDGET_DESCENT) {
-            float pin_x = meter_x + scene->input->pitch_widget.power * marker_travel;
-            draw_meter_needle_colored(control, pin_x, meter_y, marker_w, meter_h, border, overhang, 0);
+            draw_meter_needle_colored(
+                control, meter_x + scene->input->pitch_widget.power * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 0
+            );
         }
         const int catching_live = (scene->input->pitch_widget.meter.mode != WIDGET_IDLE) ||
                                   (scene->input->throw_widget.meter.mode != WIDGET_IDLE) ||
                                   scene->input->throw_widget.power_committed;
         if (catching_live) {
-            float pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
-            int is_live =
+            const float pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
+            const int live =
                 (scene->input->pitch_widget.meter.mode != WIDGET_IDLE ||
                  scene->input->throw_widget.meter.mode != WIDGET_IDLE);
-            draw_meter_needle_colored(
-                control, meter_x + pos * marker_travel, meter_y, marker_w, meter_h, border, overhang, is_live
-            );
+            draw_meter_needle_colored(control, meter_x + pos * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, live);
         }
     }
 }
 
-static void
-draw_hud_meters_zone(const SceneView* scene, const HudState* hud, double alpha, UiRect zone, const UiMetrics* m)
+static void draw_meters(const SceneView* scene, const HudState* hud, double alpha, UiRect zone, const UiMetrics* m)
 {
+    if (scene->match->offers.batter_seat == 1 || scene->match->return_play.kind != RETURN_NONE) return;
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int bat_idx = get_batting_team_index(sb);
     const int catch_idx = (bat_idx + 1) % 2;
-    const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
-    const TeamControlMode catch_ctrl = sb->teams[catch_idx].control;
-
-    const int p1_bat = (bat_ctrl == CONTROL_PLAYER_1);
-    const int p1_catch = (catch_ctrl == CONTROL_PLAYER_1);
-    const int p2_bat = (bat_ctrl == CONTROL_PLAYER_2);
-    const int p2_catch = (catch_ctrl == CONTROL_PLAYER_2);
+    const int p1_bat = (sb->teams[bat_idx].control == CONTROL_PLAYER_1);
+    const int p1_catch = (sb->teams[catch_idx].control == CONTROL_PLAYER_1);
+    const int p2_bat = (sb->teams[bat_idx].control == CONTROL_PLAYER_2);
+    const int p2_catch = (sb->teams[catch_idx].control == CONTROL_PLAYER_2);
     const int has_p1 = p1_bat || p1_catch;
     const int has_p2 = p2_bat || p2_catch;
+    if (!has_p1 && !has_p2) return;
 
-    // 0 humans (AI-vs-AI spectating): draw no timing meter at all.
-    if (!has_p1 && !has_p2) {
-        return;
-    }
-
-    // 1 human: single generous centered meter.
     if (has_p1 != has_p2) {
-        TeamControlMode ctrl = has_p1 ? CONTROL_PLAYER_1 : CONTROL_PLAYER_2;
-        int is_batting = has_p1 ? p1_bat : p2_bat;
-        float w = (zone.w > 640.0f) ? 640.0f : zone.w;
-        UiRect card = {zone.x + (zone.w - w) * 0.5f, zone.y, w, zone.h};
-        draw_hud_player_meter_card(scene, hud, alpha, card, ctrl, is_batting, m);
+        const float h = 38.0f;
+        const UiRect card = {zone.x, zone.y + zone.h - h, zone.w, h};
+        draw_meter_ribbon(
+            scene, hud, alpha, card, has_p1 ? CONTROL_PLAYER_1 : CONTROL_PLAYER_2, has_p1 ? p1_bat : p2_bat, m
+        );
         return;
     }
 
-    // 2 humans: two dedicated meters side-by-side (P1 left, P2 right) — never overlapping.
-    const float gap = 16.0f;
-    const float half_w = (zone.w - gap) * 0.5f;
-    UiRect left_card = {zone.x, zone.y, half_w, zone.h};
-    UiRect right_card = {zone.x + half_w + gap, zone.y, half_w, zone.h};
-    draw_hud_player_meter_card(scene, hud, alpha, left_card, CONTROL_PLAYER_1, p1_bat, m);
-    draw_hud_player_meter_card(scene, hud, alpha, right_card, CONTROL_PLAYER_2, p2_bat, m);
+    // Two humans: stack two full-width horizontal ribbons vertically so both always have wide timing travel.
+    const float gap = 6.0f;
+    const float h = (zone.h - gap) * 0.5f;
+    const UiRect top = {zone.x, zone.y, zone.w, h};
+    const UiRect bot = {zone.x, zone.y + h + gap, zone.w, h};
+    draw_meter_ribbon(scene, hud, alpha, top, CONTROL_PLAYER_1, p1_bat, m);
+    draw_meter_ribbon(scene, hud, alpha, bot, CONTROL_PLAYER_2, p2_bat, m);
 }
 
 static float clamp01(float v)
 {
-    if (v < 0.0f) return 0.0f;
-    if (v > 1.0f) return 1.0f;
-    return v;
+    return (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
-// How the base map is drawn: on a card of light paper, or on the deck's dark pad.
-typedef struct {
-    float node_x; // the side bases stand this far in from the area's sides
-    float node_y; // home and third this far in from its bottom and top
-    float lean; // first a little nearer home and second a little further, by this share of the height
-    float size; // of the nodes and lines, 1 on the card
-    int tucked; // the side bases' labels stand over first and under second, clear of the rim
-    float ink[3]; // the path, the labels
-} BaseMapStyle;
-
-static void draw_base_card(UiRect card)
+static void draw_base_card(const SceneView* scene, UiRect area, const UiMetrics* m)
 {
-    render_draw_rect_2d(card.x + 4.0f, card.y + 4.0f, card.w, card.h, 0.04f, 0.07f, 0.02f, 0.22f);
-    render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.92f, 0.98f, 0.80f, 0.94f);
-    ui_draw_border_2d(card, 2.5f, 0.08f, 0.13f, 0.05f, 0.90f);
-}
+    render_draw_rect_2d(area.x, area.y, area.w, area.h, 0.07f, 0.10f, 0.05f, 0.74f);
+    ui_draw_border_2d(area, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
 
-// The bases as directions (home down, first left, second right, third up), the path between them, and the runners on
-// it. A direction chosen on any device means the base drawn there.
-static void draw_base_map(const SceneView* scene, UiRect area, const BaseMapStyle* style, const UiMetrics* m)
-{
     const float cx = area.x + area.w * 0.5f;
     const float cy = area.y + area.h * 0.5f;
-    const float* ink = style->ink;
+    const float node_x = 36.0f;
+    const float node_y = 18.0f;
+    const float size = 0.86f;
+    const float ink[3] = {0.93f, 0.97f, 0.86f};
 
     // Base node coordinates indexed by BaseID (0=Home/Down, 1=First/Left, 2=Second/Right, 3=Third/Up).
-    const float bx[4] = {cx, area.x + style->node_x, area.x + area.w - style->node_x, cx};
-    const float by[4] = {
-        area.y + area.h - style->node_y, cy + area.h * style->lean, cy - area.h * style->lean, area.y + style->node_y
-    };
+    const float bx[4] = {cx, area.x + node_x, area.x + area.w - node_x, cx};
+    const float by[4] = {area.y + area.h - node_y, cy + area.h * 0.05f, cy - area.h * 0.05f, area.y + node_y};
 
     // Authentic pesäpallo running path: K -> 1 -> 2 -> 3 -> K.
-    const float line_w = 3.4f * style->size;
+    const float line_w = 3.4f * size;
     ui_draw_line_2d(bx[0], by[0], bx[1], by[1], line_w, ink[0], ink[1], ink[2], 0.68f);
     ui_draw_line_2d(bx[1], by[1], bx[2], by[2], line_w, ink[0], ink[1], ink[2], 0.68f);
     ui_draw_line_2d(bx[2], by[2], bx[3], by[3], line_w, ink[0], ink[1], ink[2], 0.68f);
@@ -767,14 +901,13 @@ static void draw_base_map(const SceneView* scene, UiRect area, const BaseMapStyl
     const TeamControlMode bat_ctrl = sb->teams[bat_idx].control;
     const bool live_markers = scene->match->return_play.kind != RETURN_SIDE_CHANGE;
 
-    const float pad_r = 10.5f * style->size;
-    const UiTextSize lbl_text = ui_text_size(m, UI_TEXT_LABEL, 18.0f * style->size);
+    const float pad_r = 10.5f * size;
+    const UiTextSize lbl_text = ui_text_size(m, UI_TEXT_LABEL, 18.0f * size);
     const float lbl_sz = lbl_text.units;
-    const float lbl_off = pad_r + 14.0f * style->size;
-    const float lbl_w = 28.0f * style->size;
+    const float lbl_off = pad_r + 14.0f * size;
+    const float lbl_w = 28.0f * size;
     const char* base_lbls[4] = {i18n_get(scene->language, STR_HUD_HOME_SHORT), "1", "2", "3"};
 
-    // Draw base pads + amber-gold armed/leading rings.
     for (int b = 0; b < 4; b++) {
         int runner = live_markers ? get_base_controller(scene->match, &scene->rules->referee, (BaseID)b) : -1;
         int armed_or_leading = 0;
@@ -786,33 +919,26 @@ static void draw_base_map(const SceneView* scene, UiRect area, const BaseMapStyl
             }
         }
         if (armed_or_leading) {
-            ui_draw_diamond_2d(bx[b], by[b], pad_r + 7.0f * style->size, 0.96f, 0.68f, 0.08f, 0.92f);
-            ui_draw_diamond_2d(bx[b], by[b], pad_r + 4.0f * style->size, 1.0f, 0.96f, 0.72f, 0.96f);
+            ui_draw_diamond_2d(bx[b], by[b], pad_r + 7.0f * size, 0.96f, 0.68f, 0.08f, 0.92f);
+            ui_draw_diamond_2d(bx[b], by[b], pad_r + 4.0f * size, 1.0f, 0.96f, 0.72f, 0.96f);
         }
         ui_draw_diamond_2d(bx[b], by[b], pad_r + 2.0f, 0.08f, 0.13f, 0.05f, 0.92f);
         ui_draw_diamond_2d(bx[b], by[b], pad_r, 0.96f, 0.99f, 0.88f, 0.98f);
     }
 
-    // Base labels outside each node, so they never collide with the runners' dots.
-    const float label_x[4] = {
-        bx[0] + lbl_off, bx[1] - (style->tucked ? 0.0f : lbl_off), bx[2] + (style->tucked ? 0.0f : lbl_off),
-        bx[3] + lbl_off
-    };
-    const float label_y[4] = {
-        by[0], by[1] - (style->tucked ? lbl_off : 0.0f), by[2] + (style->tucked ? lbl_off : 0.0f), by[3]
-    };
+    const float label_x[4] = {bx[0] + lbl_off, bx[1] - lbl_off, bx[2] + lbl_off, bx[3] + lbl_off};
+    const float label_y[4] = {by[0], by[1], by[2], by[3]};
     for (int b = 0; b < 4; b++) {
         draw_hud_text_center_rgba(
-            base_lbls[b], label_x[b], label_y[b] - lbl_sz * 0.5f, lbl_w, lbl_text, ink[0], ink[1], ink[2], 0.85f
+            base_lbls[b], label_x[b], label_y[b] - lbl_sz * 0.5f, lbl_w, lbl_text, ink[0], ink[1], ink[2], 0.88f
         );
     }
 
     if (!live_markers) return;
 
-    // Draw live runners in batting team's player-identity color (or forest ink when AI is batting).
     float runner_col[4];
     ui_player_identity_rgba(bat_ctrl, runner_col);
-    const float dot_r = 7.8f * style->size;
+    const float dot_r = 7.8f * size;
 
     const int bat_begin = team_player_begin(scene->match->batting_team);
     const int bat_end = team_player_end(scene->match->batting_team);
@@ -868,148 +994,18 @@ static void draw_base_map(const SceneView* scene, UiRect area, const BaseMapStyl
     }
 }
 
-static void draw_hud_batter_and_count_card(
-    const SceneView* scene, const HudFigures* figures, UiRect card, int asks, const UiMetrics* m
-)
+static void draw_pad_direction_hints(const SceneView* scene, UiRect pad, const UiMetrics* m)
 {
-    if (asks) {
-        render_draw_rect_2d(card.x, card.y, card.w, card.h, 1.0f, 0.93f, 0.52f, 0.96f);
-    } else {
-        render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.94f, 0.98f, 0.84f, 0.82f);
+    const float cx = pad.x + 0.5f * pad.w;
+    const float cy = pad.y + 0.5f * pad.h;
+    const float off = 0.27f * pad.w;
+    const UiTextSize sz = ui_text_size(m, UI_TEXT_CAPTION, 17.0f);
+    const char* lbl[4] = {i18n_get(scene->language, STR_HUD_HOME_SHORT), "1", "2", "3"};
+    const float lx[4] = {cx, cx - off, cx + off, cx};
+    const float ly[4] = {cy + off, cy, cy, cy - off};
+    for (int i = 0; i < 4; i++) {
+        draw_hud_text_center_rgba(lbl[i], lx[i], ly[i] - 0.5f * sz.units, 26.0f, sz, 0.94f, 0.97f, 0.86f, 0.44f);
     }
-    ui_draw_border_2d(card, 2.0f, 0.08f, 0.13f, 0.05f, 0.72f);
-
-    const float pad_x = 14.0f;
-    const float count_col_w = 228.0f;
-    const float divider_x = card.x + card.w - count_col_w;
-
-    // Left section: active batter name + emerald Speed & clay-red Power mini bars.
-    if (figures->batter_index >= 0) {
-        char batter_label[64];
-        int speed = 0;
-        int power = 0;
-        format_hud_batter_labels(scene, figures, batter_label, sizeof(batter_label), &speed, &power);
-
-        const float name_font = 28.0f;
-        // The name comes first: on a narrow card the bars give it their room, down to half their length.
-        const float name_room = 178.0f;
-        const float bars_room = (divider_x - 22.0f) - (card.x + pad_x) - name_room;
-        const float bars_w = bars_room > 168.0f ? 168.0f : (bars_room < 92.0f ? 92.0f : bars_room);
-        const float name_max_w = (divider_x - bars_w - 22.0f) - (card.x + pad_x);
-        draw_hud_text_fit_rgba(
-            batter_label, card.x + pad_x, card.y + (card.h - name_font) * 0.5f, name_max_w,
-            ui_text_size(m, UI_TEXT_BODY, name_font), 0.04f, 0.07f, 0.02f, 1.0f
-        );
-
-        const float bx = divider_x - bars_w - 14.0f;
-        const float bar_h = 12.0f;
-        const float stat_font = 17.0f;
-        const float lbl_w = 34.0f;
-        const float bar_w = bars_w - lbl_w - 6.0f;
-
-        char s_buf[16];
-        char p_buf[16];
-        const int is_en = (scene->language == LANG_EN);
-        snprintf(s_buf, sizeof(s_buf), "%c%d", is_en ? 'S' : 'N', speed);
-        snprintf(p_buf, sizeof(p_buf), "%c%d", is_en ? 'P' : 'V', power);
-
-        float row1_y = card.y + 12.0f;
-        float row2_y = card.y + card.h - 26.0f;
-        draw_hud_text_fit_rgba(
-            s_buf, bx, row1_y - 2.0f, lbl_w, ui_text_size(m, UI_TEXT_CAPTION, stat_font), 0.06f, 0.24f, 0.12f, 0.96f
-        );
-        ui_draw_rating_bar(bx + lbl_w, row1_y + 1.0f, bar_w, bar_h, (float)speed, 5.0f, 0);
-
-        draw_hud_text_fit_rgba(
-            p_buf, bx, row2_y - 2.0f, lbl_w, ui_text_size(m, UI_TEXT_CAPTION, stat_font), 0.48f, 0.12f, 0.07f, 0.96f
-        );
-        ui_draw_rating_bar(bx + lbl_w, row2_y + 1.0f, bar_w, bar_h, (float)power, 5.0f, 1);
-    } else {
-        // Between batters or ball in flight: show the batting club + remaining jokers so the card is never empty.
-        const Scoreboard* sb = &scene->rules->scoreboard;
-        const int bat_idx = get_batting_team_index(sb);
-        const Language lang = scene->language;
-        MatchTeams mt = {
-            .team_data = scene->teams,
-            .num_teams = (scene->num_teams > 0) ? scene->num_teams : 16,
-            .team_ids = {sb->teams[0].value - 1, sb->teams[1].value - 1},
-        };
-        char club_label[64];
-        format_team_label(&mt, bat_idx, lang, club_label, sizeof(club_label));
-
-        const float name_font = 26.0f;
-        const int jokers =
-            (figures->phase.kind == MATCH_PHASE_HOMERUN_CONTEST) ? 0 : scene->rules->half_inning.jokers_left;
-        const float joker_w = (jokers > 0) ? 96.0f : 0.0f;
-        draw_hud_text_fit_rgba(
-            club_label, card.x + pad_x, card.y + (card.h - name_font) * 0.5f,
-            (divider_x - joker_w - 22.0f) - (card.x + pad_x), ui_text_size(m, UI_TEXT_BODY, name_font), 0.08f, 0.14f,
-            0.05f, 0.78f
-        );
-        if (jokers > 0) {
-            char j_buf[24];
-            snprintf(j_buf, sizeof(j_buf), "%s ×%d", i18n_get(lang, STR_JOKER_SHORT), jokers);
-            const float j_font = 22.0f;
-            draw_hud_text_center_rgba(
-                j_buf, divider_x - joker_w * 0.5f - 8.0f, card.y + (card.h - j_font) * 0.5f, joker_w - 8.0f,
-                ui_text_size(m, UI_TEXT_LABEL, j_font), 0.11f, 0.36f, 0.16f, 0.88f
-            );
-        }
-    }
-
-    // Subtle divider between batter and Balls/Strikes count.
-    render_draw_rect_2d(divider_x, card.y + 10.0f, 2.0f, card.h - 20.0f, 0.08f, 0.13f, 0.05f, 0.22f);
-
-    // Right section: Wrong pitches (Väärät — unbounded in pesäpallo, highlighted in warm amber at 1+/2+)
-    // and Strikes (Lyönnit — strictly 0..3, with 3 authentic crimson strike diamonds).
-    char ball_str[32];
-    char strike_str[32];
-    snprintf(ball_str, sizeof(ball_str), i18n_get(scene->language, STR_HUD_BALLS_FMT), figures->balls);
-    snprintf(strike_str, sizeof(strike_str), i18n_get(scene->language, STR_HUD_STRIKES_FMT), figures->strikes);
-
-    const float font_sz = 23.0f;
-    const float edge = card.h < 80.0f ? 10.0f : 14.0f; // the two lines keep apart on a lower card
-    if (figures->balls > 0) {
-        UiRect bp = {divider_x + 8.0f, card.y + edge - 6.0f, count_col_w - 16.0f, 34.0f};
-        float alpha_tint = (figures->balls >= 2) ? 0.88f : 0.48f;
-        render_draw_rect_2d(bp.x, bp.y, bp.w, bp.h, 0.98f, 0.78f, 0.22f, alpha_tint);
-        ui_draw_border_2d(bp, 1.5f, 0.08f, 0.13f, 0.05f, 0.62f);
-    }
-    draw_hud_text_fit_rgba(
-        ball_str, divider_x + 14.0f, card.y + edge, count_col_w - 28.0f, ui_text_size(m, UI_TEXT_LABEL, font_sz), 0.06f,
-        0.10f, 0.04f, 0.96f
-    );
-    draw_hud_text_fit_rgba(
-        strike_str, divider_x + 14.0f, card.y + card.h - edge - 23.0f, count_col_w - 78.0f,
-        ui_text_size(m, UI_TEXT_LABEL, font_sz), 0.06f, 0.10f, 0.04f, 0.96f
-    );
-
-    // 3 authentic strike diamonds (0..3 strikes per batter).
-    const float pip_r = 6.2f;
-    const float pip_step = 16.5f;
-    const float pip_right = card.x + card.w - 18.0f;
-    for (int s = 0; s < 3; s++) {
-        float cx = pip_right - (float)(2 - s) * pip_step;
-        float cy = card.y + card.h - edge - 12.0f;
-        if (s < figures->strikes) {
-            ui_draw_diamond_2d(cx, cy, pip_r + 1.2f, 0.06f, 0.10f, 0.04f, 0.90f);
-            ui_draw_diamond_2d(cx, cy, pip_r, 0.82f, 0.24f, 0.14f, 0.98f);
-        } else {
-            ui_draw_diamond_2d(cx, cy, pip_r, 0.08f, 0.13f, 0.05f, 0.42f);
-            ui_draw_diamond_2d(cx, cy, pip_r - 1.8f, 0.94f, 0.98f, 0.84f, 0.96f);
-        }
-    }
-}
-
-static void draw_centered_text_fit(const char* text, float center_x, float y, float max_width, UiTextSize size)
-{
-    unsigned int len = (unsigned int)strlen(text);
-    const UiTextSize fitted = ui_text_fitted(
-        size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 18.0f))
-    );
-    float w = get_text_width_2d(text, len, fitted);
-    float draw_y = y + (size.units - fitted.units) * 0.5f;
-    print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
 }
 
 void hud_init(HudState* hud)
@@ -1046,42 +1042,34 @@ void draw_hud(
     const SceneView* scene, const HudState* hud, double alpha, const HudSpace* space, const PointerState* pointer
 )
 {
-    static const BaseMapStyle ON_CARD = {38.0f, 18.0f, 0.06f, 1.0f, 0, {0.08f, 0.13f, 0.05f}};
     const HudFigures figures = hud_figures(scene);
     const HudLayout at = hud_layout(space);
     const UiMetrics* m = &space->frame.metrics;
     const Scoreboard* sb = &scene->rules->scoreboard;
 
-    draw_score(scene, &figures, at.score, m);
+    draw_scorebug(scene, &figures, at.score, at.score_stacked, m);
 
     const int walk = scene->match->return_play.kind != RETURN_NONE;
     if (walk && !hud_deck_carries_skip(space) && !team_is_ai(hud_skip_control(sb))) {
-        ui_draw_button(
-            at.skip, i18n_get(scene->language, STR_HUD_SKIP_RETURN), ui_text_size(m, UI_TEXT_BODY, 24.0f),
-            UI_BTN_NORMAL, 0, 1, pointer
-        );
+        draw_glass_button(at.skip, i18n_get(scene->language, STR_HUD_SKIP_RETURN), 0, 0, m, pointer);
     }
+
     const int choice_open = !team_is_ai(sb->teams[get_batting_team_index(sb)].control) &&
                             (scene->match->offers.free_walk == 1 || scene->match->offers.batter_seat == 1);
-    // Choosing a batter, the batter's card is the question already: with the answers on the deck, it only lights up.
-    const int card_asks = choice_open && hud_deck_carries_choice(space) && scene->match->offers.free_walk != 1;
-    if (choice_open && !card_asks) draw_choice(scene, &figures, space, &at, pointer);
-    draw_word(scene, hud, &at, choice_open && !card_asks, m);
+    const int batter_shown = !choice_open && !walk && !hud_ball_in_field(scene) && figures.batter_index >= 0;
 
-    if (at.dock.h > 0.0f) {
-        draw_texture_2d(hud_assets.ground, at.dock.x, at.dock.y, at.dock.w, at.dock.h);
-        render_draw_rect_2d(at.dock.x, at.dock.y, at.dock.w, 3.0f, 0.08f, 0.13f, 0.05f, 0.88f);
+    if (choice_open) {
+        draw_decision_card(scene, &figures, space, &at, m, pointer);
+    } else if (batter_shown) {
+        draw_batter_strip(scene, &figures, at.batter, m);
     }
-    draw_hud_batter_and_count_card(scene, &figures, at.batter, card_asks, m);
-    if (at.meters.h > 0.0f) draw_hud_meters_zone(scene, hud, alpha, at.meters, m);
-    if (at.bases_on_pad) {
-        // Inside the pad's rim, light on dark.
-        const float inset = 0.19f * at.bases.w;
-        const BaseMapStyle on_pad = {inset, inset, 0.0f, 1.35f, 1, {0.93f, 0.96f, 0.86f}};
-        draw_base_map(scene, at.bases, &on_pad, m);
-    } else if (at.bases.h > 0.0f) {
-        draw_base_card(at.bases);
-        draw_base_map(scene, at.bases, &ON_CARD, m);
+
+    draw_word(scene, hud, &at, choice_open, batter_shown, m);
+
+    if (at.meters.h > 0.0f) draw_meters(scene, hud, alpha, at.meters, m);
+    if (at.bases.h > 0.0f && !walk) draw_base_card(scene, at.bases, m);
+    if (space->deck != NULL && space->deck->offer.shown[DECK_PAD]) {
+        draw_pad_direction_hints(scene, space->deck->layout.control[DECK_PAD], m);
     }
 }
 

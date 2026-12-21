@@ -357,16 +357,20 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
     st->match->free_walk.runner = 1;
     st->match->free_walk.from = BASE_FIRST;
 
-    // Wide 16:9 viewport: top banner is {520, 18, 880, 108}; primary button is left half at y=[70..114].
+    // Click the primary Free Walk button inside the unified decision card beneath the scorebug.
     const HudSpace space = {.frame = *test_desktop_frame()};
+    const HudLayout at = hud_layout(&space);
+    const UiRect accept_btn = hud_choice_button(&space, &at, 0);
+    const float click_x = accept_btn.x + 0.5f * accept_btn.w;
+    const float click_y = accept_btn.y + 0.5f * accept_btn.h;
     PointerState ptr = {
         .active = 1,
         .clicked = 1,
         .kind = POINTER_KIND_MOUSE,
-        .x = 740.0f,
-        .y = 92.0f,
-        .start_x = 740.0f,
-        .start_y = 92.0f,
+        .x = click_x,
+        .y = click_y,
+        .start_x = click_x,
+        .start_y = click_y,
     };
     update_game_screen(st, &hud, &view, test_bodies(), &menu, &space, &ptr);
     ASSERT_EQ(0, st->match->offers.free_walk, "clicking primary HUD Free Walk button accepts and closes the offer");
