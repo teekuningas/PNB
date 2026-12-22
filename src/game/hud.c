@@ -467,7 +467,7 @@ draw_scorebug(const SceneView* scene, const HudFigures* figures, UiRect card, in
         if (lang == LANG_EN) {
             snprintf(phase_short, sizeof(phase_short), "P%d·I%d", per, figures->phase.inning);
         } else {
-            snprintf(phase_short, sizeof(phase_short), "%dJ·V%d", per, figures->phase.inning);
+            snprintf(phase_short, sizeof(phase_short), "J%d·V%d", per, figures->phase.inning);
         }
     }
 
@@ -475,7 +475,7 @@ draw_scorebug(const SceneView* scene, const HudFigures* figures, UiRect card, in
     const float my = meta.y + 0.5f * meta.h;
     float mx = meta.x + 12.0f;
     const float pw =
-        (figures->phase.kind == MATCH_PHASE_FIRST_PERIOD || figures->phase.kind == MATCH_PHASE_SECOND_PERIOD) ? 62.0f
+        (figures->phase.kind == MATCH_PHASE_FIRST_PERIOD || figures->phase.kind == MATCH_PHASE_SECOND_PERIOD) ? 76.0f
                                                                                                               : 40.0f;
     draw_hud_text_fit_rgba(phase_short, mx, my - 0.5f * meta_sz.units, pw, meta_sz, 0.94f, 0.99f, 0.80f, 0.96f);
     mx += pw + 8.0f;
@@ -520,16 +520,20 @@ draw_glass_button(UiRect r, const char* label, int primary, int on_gold, const U
         if (primary) {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f + lift, 0.17f + lift, 0.08f + lift, 0.92f);
             ui_draw_border_2d(r, 1.5f, 0.06f, 0.10f, 0.04f, 0.88f);
+        } else if (st.pressed) {
+            // Same forest-dark press inversion as UI_BTN_SUBTLE across menus.
+            render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.11f, 0.16f, 0.08f, 0.92f);
+            ui_draw_border_2d(r, 1.5f, 0.06f, 0.09f, 0.04f, 0.96f);
         } else {
             render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.98f, 0.96f, 0.82f, st.hovered ? 0.84f : 0.68f);
-            ui_draw_border_2d(r, 1.5f, 0.08f, 0.13f, 0.05f, 0.68f);
+            ui_draw_border_2d(r, 1.5f, 0.08f, 0.13f, 0.05f, st.hovered ? 0.82f : 0.68f);
         }
     } else {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, 0.07f + lift, 0.10f + lift, 0.05f + lift, 0.76f);
         ui_draw_border_2d(r, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
     }
     const UiTextSize sz = ui_text_size(m, UI_TEXT_LABEL, 21.0f);
-    const int dark_ink = on_gold && !primary;
+    const int dark_ink = on_gold && !primary && !st.pressed;
     draw_hud_text_center_rgba(
         label, r.x + 0.5f * r.w, r.y + 0.5f * (r.h - sz.units), r.w - 16.0f, sz, dark_ink ? 0.05f : 0.96f,
         dark_ink ? 0.08f : 0.99f, dark_ink ? 0.03f : 0.88f, 1.0f

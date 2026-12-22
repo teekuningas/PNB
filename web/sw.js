@@ -19,7 +19,10 @@ const PRECACHE_URLS = [
 self.addEventListener("install", function (event) {
     event.waitUntil(
         caches.open(CACHE_NAME).then(function (cache) {
-            return cache.addAll(PRECACHE_URLS);
+            // Bypass the browser's HTTP cache so a new worker never precaches a stale play/index.html.
+            return cache.addAll(PRECACHE_URLS.map(function (u) {
+                return new Request(u, { cache: "no-cache" });
+            }));
         }).then(function () {
             return self.skipWaiting();
         })
@@ -55,7 +58,9 @@ self.addEventListener("fetch", function (event) {
 
     if (isNav) {
         event.respondWith(
-            fetch(req).then(function (resp) {
+            // Always revalidate HTML against the server so returning browsers never pair stale HTML with a new bundle.
+            // Pass req.url (not the navigate Request itself) so browsers never reject init overrides on mode:"navigate".
+            fetch(req.url, { cache: "no-cache" }).then(function (resp) {
                 if (resp && resp.ok) {
                     var copy = resp.clone();
                     caches.open(CACHE_NAME).then(function (cache) {
