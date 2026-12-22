@@ -493,14 +493,10 @@ void update_batting(
                             // bat hits — event for referee to promote
                             match->events.ball_hit_by_bat = 1;
 
-                            // move the batter if wanted
-
-                            if (match->runner_commitments.armed[0] == 1) {
-                                int base_index = get_base_controller(match, referee, BASE_HOME);
-                                match->runner_commitments.armed[0] = 0;
-                                if (base_index != -1) {
-                                    run_to_next_base(match, fieldPositions, base_index, BASE_HOME);
-                                }
+                            // the batter told to go sets off on the hit, and so does every base runner told in
+                            // the flight: the ones told before the pitch left with it
+                            for (BaseID base = BASE_HOME; base < BASE_COUNT; base++) {
+                                send_armed_runner(match, referee, fieldPositions, base);
                             }
                         }
                     }

@@ -86,8 +86,7 @@ int test_the_screen_writes_nothing_into_the_world(void)
         marked_frames += view.ball_view.trail[0].weight > 0.0f;
         // Every body's moments are the bare game's World and the players' clips and clocks, and nothing else.
         body_view_after_tick(
-            &bare_bodies, test_bodies(), &view.players, bare->state->match, facts[frame].world_reset,
-            view.celebration_ticks
+            &bare_bodies, test_bodies(), &view.players, bare->state->match, facts[frame].world_reset, view.celebration
         );
         ASSERT(
             memcmp(&view.body_view, &bare_bodies, sizeof(BodyView)) == 0,

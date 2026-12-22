@@ -165,8 +165,9 @@ static void take_free_walk_decision(
 // sending the next batter into a caught-fly out. With the intent explicit, that is unrepresentable.
 //
 //   RUN_FORWARD (single press — "arm / lead")
-//     - settled on base / at bat  -> arm to advance on the next pitch (release_pitch commits a base
-//                                    runner, the hit commits the batter), and lead off 1st/2nd. If
+//     - settled on base / at bat  -> arm to advance at the next cue: a base runner on the pitch's
+//                                    release, or on the hit when it is already in the air; the
+//                                    batter on the hit. And lead off 1st/2nd. If
 //                                    still settling onto the base (mid-move), wait this frame. NEVER
 //                                    starts a settled runner moving now — that is RUN_COMMIT's job.
 //     - leading / already running -> keep going to the next base.

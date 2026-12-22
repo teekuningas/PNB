@@ -11,6 +11,7 @@
 #include <math.h>
 #include "field.h"
 #include "world.h"
+#include "rules_pure/base_control.h"
 #include "vector_math.h"
 
 static void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
@@ -143,6 +144,15 @@ void run_to_previous_base(MatchSession* match, const FieldPositions* field_posit
 
         run_to_target(match->players, index, &target);
     }
+}
+
+void send_armed_runner(
+    MatchSession* match, const RefereeState* referee, const FieldPositions* field_positions, BaseID base
+)
+{
+    if (!match->runner_commitments.armed[base]) return;
+    match->runner_commitments.armed[base] = 0;
+    run_to_next_base(match, field_positions, get_base_controller(match, referee, base), base);
 }
 
 void lead_from_base(PlayerInfo* playerInfo, const FieldPositions* field_positions, int index)

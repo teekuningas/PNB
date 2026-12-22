@@ -123,6 +123,21 @@ void consolidation_update(
 // INTERNAL: PHYSICAL ENFORCEMENT (formerly reconcileLegalAndPhysicalState)
 // ===============================================================================================
 
+// The pitch came down unhit. The release sent every base runner told to go before it, so whoever still has an order
+// was given it in the flight, to go on the hit: there was none, and he stays, back on his base if he had led off.
+static void
+lapse_orders_given_in_flight(MatchSession* match, const FieldPositions* field_positions, const RefereeState* referee)
+{
+    for (BaseID base = BASE_FIRST; base < BASE_COUNT; base++) {
+        if (!match->runner_commitments.armed[base]) continue;
+        match->runner_commitments.armed[base] = 0;
+        const int runner = get_base_controller(match, referee, base);
+        if (runner != -1 && match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
+            run_to_previous_base(match, field_positions, runner, base);
+        }
+    }
+}
+
 static int enforce_legal_state(
     MatchSession* match, const FieldPositions* field_positions, const RefereeState* referee,
     const BetweenPitchState* bps, const Scoreboard* scoreboard
@@ -203,6 +218,7 @@ static int enforce_legal_state(
     int ball_pitch_resolved = 0;
     if (bps->pitch_result != PITCH_RESULT_NONE && match->ball.pitch_in_flight) {
         match->ball.pitch_in_flight = 0;
+        lapse_orders_given_in_flight(match, field_positions, referee);
         // A BALL asks §26 / §8's free-walk question afresh in update_game_flow on this same tick.
         if (bps->pitch_result == PITCH_RESULT_BALL) {
             ball_pitch_resolved = 1;
@@ -409,7 +425,7 @@ static int check_end_of_inning(
         }
         output->period_break_skipped =
             match->return_play.kind == RETURN_BREAK_EXIT && match->return_play.skip_requested;
-        match->return_play = (ReturnPlayState){0};
+        return_play_arrive(match, field_positions);
         output->period_transition = transition;
         output->request_screen_change = 1;
         output->target_screen = SCREEN_MAIN_MENU;

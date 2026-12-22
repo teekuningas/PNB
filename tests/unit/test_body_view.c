@@ -59,7 +59,7 @@ static void start(BodyView* view, PlayerView* players, const MatchSession* match
 static void tick_to(BodyView* view, PlayerView* players, const MatchSession* match, PlayerAnimation next)
 {
     players->players[0] = next;
-    body_view_after_tick(view, bodies(), players, match, false, 0);
+    body_view_after_tick(view, bodies(), players, match, false, (Celebration){0});
 }
 
 int test_body_view_between_two_ticks_a_body_is_between_its_two_moments(void)
@@ -194,7 +194,7 @@ int test_body_view_a_reset_cuts(void)
     PlayerView players;
     start(&view, &players, &match, walking(20));
     players.players[0] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .ticks_per_frame = 1};
-    body_view_after_tick(&view, data, &players, &match, true, 0);
+    body_view_after_tick(&view, data, &players, &match, true, (Celebration){0});
     ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "a reset begins no fade");
     BodyPose drawn, standing;
     body_motion_pose_at(&view.players[0], data, 0.0, &drawn);
@@ -252,22 +252,19 @@ int test_body_view_a_winner_cheers_whenever_he_stands(void)
     ASSERT_NOT_NULL(data, "data/bodies loads");
     static MatchSession match;
     memset(&match, 0, sizeof(match));
-    match.return_play.kind = RETURN_MATCH_END;
-    for (int i = 0; i < 4; i++)
-        match.return_play.arrival_pose[i] = RETURN_ARRIVAL_VOITTORINKI;
     BodyView view;
     PlayerView players;
     const PlayerAnimation standing = {.model = PLAYER_ANIM_STAND_BARE, .ticks_per_frame = 1};
     start(&view, &players, &match, standing);
     players.players[1] = standing;
-    players.players[2] = standing;
+    const int loser = team_player_begin(1);
+    players.players[loser] = standing;
     players.players[3] = walking(4);
-    match.return_play.arrival_pose[2] = RETURN_ARRIVAL_DEFAULT; // a loser, standing at his dugout
 
-    body_view_after_tick(&view, data, &players, &match, false, 0);
+    body_view_after_tick(&view, data, &players, &match, false, (Celebration){0});
     ASSERT(view.players[0].now.clip != BODY_CLIP_CHEER, "nobody cheers while no win is celebrated");
 
-    body_view_after_tick(&view, data, &players, &match, false, 40);
+    body_view_after_tick(&view, data, &players, &match, false, (Celebration){.team = 0, .ticks = 40});
     const BodyMoment cheer = body_celebration_moment(data, 40, 0);
     ASSERT(
         view.players[0].now.clip == BODY_CLIP_CHEER && view.players[0].now.frame == cheer.frame,
@@ -275,25 +272,27 @@ int test_body_view_a_winner_cheers_whenever_he_stands(void)
     );
     ASSERT(view.players[0].fade_ticks == 0, "fading into it from where he stood");
     ASSERT(view.players[1].now.frame != view.players[0].now.frame, "two winners hop at moments of their own");
-    ASSERT(view.players[2].now.clip != BODY_CLIP_CHEER, "a loser does not cheer");
+    ASSERT(view.players[loser].now.clip != BODY_CLIP_CHEER, "a loser does not cheer");
     ASSERT(view.players[3].now.clip == BODY_CLIP_WALK_GLOVE, "a winner walking to his ring walks");
 
     // The beat over, he walks to his ring, and standing there he cheers again.
     players.players[0] = walking(0);
-    body_view_after_tick(&view, data, &players, &match, false, 41);
+    body_view_after_tick(&view, data, &players, &match, false, (Celebration){.team = 0, .ticks = 41});
     ASSERT(view.players[0].now.clip == BODY_CLIP_WALK_GLOVE, "he walks to his ring with his hands down");
     players.players[0] = standing;
-    body_view_after_tick(&view, data, &players, &match, false, 42);
+    body_view_after_tick(&view, data, &players, &match, false, (Celebration){.team = 0, .ticks = 42});
     ASSERT(view.players[0].now.clip == BODY_CLIP_CHEER, "and in his ring he cheers again");
 
-    // On the match's last tick the engine clears the return, ring and all: a winner already celebrating goes on.
-    match.return_play = (ReturnPlayState){0};
-    body_view_after_tick(&view, data, &players, &match, false, 43);
+    // The match's last tick may skip him to his ring in the middle of a stride: standing there, he cheers.
+    ASSERT(view.players[3].now.clip == BODY_CLIP_WALK_GLOVE, "setup: one winner is still on his way");
+    players.players[3] = standing;
+    body_view_after_tick(&view, data, &players, &match, false, (Celebration){.team = 0, .ticks = 43});
     ASSERT(
         view.players[0].now.clip == BODY_CLIP_CHEER &&
             view.players[0].now.frame == body_celebration_moment(data, 43, 0).frame,
         "a winner who has begun to celebrate goes on while the win is celebrated"
     );
+    ASSERT(view.players[3].now.clip == BODY_CLIP_CHEER, "and the one just put in his ring joins him");
     // The match ends and the engine stops: the winners celebrate on, with the crowd.
     for (int t = 44; t < 44 + 30; t++) {
         body_view_hold(&view, data, t);
@@ -311,7 +310,7 @@ static void walk_the_arc_to(BodyView* view, PlayerView* players, MatchSession* m
     match->at_bat.arc_angle = arc_angle;
     match->players[0].body.previous_location = match->players[0].body.location;
     match->players[0].body.location.x += 0.07f;
-    body_view_after_tick(view, bodies(), players, match, false, 0);
+    body_view_after_tick(view, bodies(), players, match, false, (Celebration){0});
 }
 
 int test_body_view_a_batter_steps_as_he_walks_his_arc(void)
@@ -351,7 +350,7 @@ int test_body_view_a_batter_steps_as_he_walks_his_arc(void)
 
     // Standing still on his aim, he stands ready.
     match.players[0].body.previous_location = match.players[0].body.location;
-    body_view_after_tick(&view, data, &players, &match, false, 0);
+    body_view_after_tick(&view, data, &players, &match, false, (Celebration){0});
     ASSERT(view.players[0].now.clip == BODY_CLIP_READY, "a batter standing on his aim stands ready");
     return TEST_PASSED;
 }

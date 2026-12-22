@@ -197,11 +197,21 @@ int test_camera_director_side_change_and_match_end_choreography(void)
     //    walk to the ring skipped before its reel opened cuts straight to it.
     const int ticks = dir.ticks;
     for (int t = 0; t < 10; t++)
-        camera_director_after_match(&dir);
+        camera_director_after_phase(&dir, &match);
     ASSERT(dir.reel == &CAMERA_REEL_VOITTORINKI && dir.ticks == ticks + 10, "after the match the ring runs on");
     CameraDirector skipped_dir;
     camera_director_init(&skipped_dir);
-    camera_director_after_match(&skipped_dir);
+    camera_director_after_phase(&skipped_dir, &match);
     ASSERT(skipped_dir.reel == &CAMERA_REEL_VOITTORINKI && skipped_dir.ticks == 0, "a skipped walk cuts to the ring");
+
+    // 5. A break is told the same way: its reel goes on behind the period card, or is cut to there.
+    match.return_play = (ReturnPlayState){.kind = RETURN_BREAK_EXIT};
+    camera_director_init(&skipped_dir);
+    for (int t = 0; t < 3; t++)
+        camera_director_after_phase(&skipped_dir, &match);
+    ASSERT(
+        skipped_dir.reel == &CAMERA_REEL_INTO_THE_DUGOUTS && skipped_dir.ticks == 2,
+        "and behind a break's card the walk into the dugouts"
+    );
     return TEST_PASSED;
 }

@@ -38,7 +38,7 @@ typedef struct {
     BodyView body_view;
     CrowdMood crowd_mood;
     unsigned int sky_ticks; // client-only simulated ticks for slow cloud drift (freezes on pause)
-    int celebration_ticks; // ticks the match's winners have celebrated, counting this one; 0 before the match is won
+    Celebration celebration; // the match's win, from the tick that decided it until the match screen closes
     int trophy_ticks; // ticks since the champions' trophy appeared on home plate as a final was won; -1 before
 } MatchSceneState;
 
@@ -61,9 +61,10 @@ void draw_game_screen(
 void draw_match_scene(
     const SceneView* scene, const MatchSceneState* view, Stadium* stadium, double alpha, const ScreenGeometry* screen
 );
-// One tick of the ended match's scene, behind its last card: the engine no longer ticks and nobody walks, but the
-// winners and their supporters keep cheering, the celebration's camera keeps telling it, and the clouds drift on.
-void update_ended_match_scene(MatchSceneState* view, const BodyData* bodies, const GameConclusion* conclusion);
+// One tick of the scene behind a phase's card, a break's or the match's last: the engine no longer ticks and everyone
+// stands where the closing walk led him, but the camera keeps telling it, the clouds drift on, and once the match is
+// won its winners and their supporters keep cheering.
+void update_closed_phase_scene(MatchSceneState* view, const BodyData* bodies, const MatchSession* match);
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse, const UiFrame* ui);
 

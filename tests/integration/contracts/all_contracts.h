@@ -58,6 +58,7 @@ int test_return_targets_are_mutually_disjoint(void);
 int test_every_player_owns_one_dugout_spot_inside_his_shelter(void);
 int test_entrance_walked_and_skipped_reach_identical_world(void);
 int test_match_end_gathers_the_winners_in_their_voittorinki(void);
+int test_phase_end_walked_and_skipped_reach_identical_world(void);
 int test_bench_jokers_rest_on_bench_and_walk_to_kaari_wings_on_side_change(void);
 int test_side_change_bench_exchange_converges_equipment_and_pose_with_zero_pop(void);
 int test_foul_return_watches_lake_ball_then_glides_camera_home(void);
@@ -112,6 +113,7 @@ int test_a_base_run_needs_a_runner(void);
 int test_a_base_run_for_no_base_is_malformed(void);
 int test_batter_cannot_commit_before_first_pitch_but_may_arm(void);
 int test_batter_commit_on_pitch_release_tick_is_refused_at_frame_top(void);
+int test_an_order_given_in_the_flight_lapses_with_the_pitch(void);
 int test_batter_leave_home_lifecycle_through_referee(void);
 
 // Throw contracts (a declared target and power → the engine windup clock)
@@ -237,6 +239,9 @@ int test_app_the_enter_that_names_a_club_closes_its_keyboard(void);
 int test_controls_lays_out_for_every_screen(void);
 int test_clubs_and_keyboard_lay_out_for_every_screen(void);
 int test_cards_over_the_field_leave_the_way_on_its_corner(void);
+int test_a_result_card_reads_every_phase_whole(void);
+int test_every_referee_word_is_read_whole(void);
+int test_the_hud_names_the_batter_until_he_is_a_runner(void);
 int test_matchup_lists_choose_their_clubs_and_walk_on_to_side_select(void);
 int test_side_select_seats_each_device_and_routes_the_match(void);
 int test_side_select_on_a_phone_and_with_a_gamepad_plugged_in_and_out(void);

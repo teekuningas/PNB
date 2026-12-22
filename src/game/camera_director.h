@@ -16,7 +16,7 @@
 
 typedef struct _CameraDirector {
     const CameraReel* reel; // NULL: the camera that follows the ball
-    int ticks; // the reel's clock: the World's while its return lasts, its own once the match has ended
+    int ticks; // the reel's clock: the World's while its return lasts, its own once the phase has ended
     int glide_ticks; // ticks into the glide from the reel down into the ball's camera; -1 while not gliding
 } CameraDirector;
 
@@ -30,10 +30,10 @@ void camera_director_enter_match(CameraDirector* director, const MatchSession* m
 // the teams arrive, or the ball.
 void camera_director_after_tick(CameraDirector* director, const MatchSession* match, const TickFacts* facts);
 
-// A tick after the match has ended and the engine no longer ticks: the winners' ring goes on behind the last card,
-// cut to at once if its walk was skipped before the reel opened.
-void camera_director_after_match(CameraDirector* director);
-void camera_director_hold_dugouts(CameraDirector* director);
+// A tick from a phase's last one on, behind its card, the engine no longer ticking: the reel of the walk that closed
+// it, the dugouts at a break or the winners' ring, goes on by its own clock, cut to at once if the walk was skipped
+// before the reel opened.
+void camera_director_after_phase(CameraDirector* director, const MatchSession* match);
 
 // Where the screen looks from, a fraction `alpha` of a tick past the last one.
 CameraPose camera_director_pose_at(const CameraDirector* director, const CameraView* play_view, double alpha);

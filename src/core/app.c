@@ -421,6 +421,21 @@ static DeckOffer app_deck_offer(const AppContext* app)
     return offer;
 }
 
+// A phase's card floats over the match it closed: the period card and the match's last.
+static int menu_stage_shows_match(MenuStage stage)
+{
+    return stage == MENU_STAGE_PERIOD_SUMMARY || stage == MENU_STAGE_GAME_OVER;
+}
+
+// The match's picture is one from the hutunkeitto, whose camera hands over to the walk-out's without a cut, to the card
+// its last walk leads to. So it is composed in one view all the way, above the room the thumbs have in play.
+static int app_pictures_match(const AppContext* app)
+{
+    if (app->state_info.screen == SCREEN_GAME) return 1;
+    return app->state_info.screen == SCREEN_MAIN_MENU &&
+           (app->menu_data.stage == MENU_STAGE_HUTUNKEITTO || menu_stage_shows_match(app->menu_data.stage));
+}
+
 static AppLayout app_layout(const AppContext* app)
 {
     const UiPointerPrecision precision = app->touch_in_use ? UI_POINTER_COARSE : UI_POINTER_FINE;
@@ -447,12 +462,8 @@ static AppLayout app_layout(const AppContext* app)
     layout.deck.held = app->deck;
     // In a match the deck keeps its room while it offers nothing, so a pause moves no figure behind its card.
     layout.deck_shown = app->state_info.screen == SCREEN_GAME || !touch_deck_is_empty(&layout.deck.offer);
-    if (app->state_info.screen == SCREEN_GAME) {
-        layout.ui.corner = layout.deck.layout.corner;
-        layout.screen.view = touch_deck_view(&layout.ui, &layout.deck.layout);
-    } else if (layout.deck_shown) {
-        layout.ui.corner = layout.deck.layout.corner;
-    }
+    if (layout.deck_shown) layout.ui.corner = layout.deck.layout.corner;
+    if (app_pictures_match(app)) layout.screen.view = touch_deck_view(&layout.ui, &layout.deck.layout);
     return layout;
 }
 
@@ -783,13 +794,14 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
         break;
     case SCREEN_MAIN_MENU: {
         app->menu_backdrop_seconds += 0.02f;
-        if (app->menu_info.mode == MENU_ENTRY_GAME_OVER) {
-            update_ended_match_scene(&app->match_scene, &app->bodies, app->state_info.game_conclusion);
-        }
         update_main_menu(
             &app->state_info, &app->menu_data, &app->menu_info, &app->key_states, &app->pointer_state, &layout.ui,
             &app->input_router, &app->raw_input, &app->key_bindings, &app->language, &app->rng_seed
         );
+        // After the menu's own tick, so the scene goes on from the match's last tick without missing one.
+        if (menu_stage_shows_match(app->menu_data.stage)) {
+            update_closed_phase_scene(&app->match_scene, &app->bodies, &app->match);
+        }
         if (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_CONTROLS &&
             controls_menu_take_diagnostics_request(&app->menu_data.controls_menu)) {
             app_export_diagnostics(app);
@@ -814,12 +826,12 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
          app->menu_data.season_menu.screen == SEASON_SCREEN_CEREMONY);
     if (in_ceremony && was_on_final_card) {
         SeasonCeremonyState* ceremony = &app->menu_data.season_menu.ceremony;
-        ceremony->celebration_start_tick = app->match_scene.celebration_ticks;
+        ceremony->celebration_start_tick = app->match_scene.celebration.ticks;
         ceremony->crowd = app->match_scene.crowd_mood;
     }
     // A won match is celebrated from its deciding tick, in the ring and on through its last card, until the menus move
     // on: the menus' own record that they were entered at a match's end.
-    const bool match_won = (in_match && app->match_scene.celebration_ticks > 0) ||
+    const bool match_won = (in_match && app->match_scene.celebration.ticks > 0) ||
                            (!in_match && app->menu_info.mode == MENU_ENTRY_GAME_OVER);
     const bool on_hutunkeitto = (!in_match && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const SoundscapeInput sound_in = {
@@ -876,13 +888,11 @@ static void app_draw(AppContext* app, double alpha)
         break;
     }
     case SCREEN_MAIN_MENU: {
-        if (app->menu_data.stage == MENU_STAGE_GAME_OVER || app->menu_data.stage == MENU_STAGE_PERIOD_SUMMARY) {
+        if (menu_stage_shows_match(app->menu_data.stage)) {
             SceneView scene = app_scene_view(app);
-            scene.settled_dugouts = (app->menu_data.stage == MENU_STAGE_PERIOD_SUMMARY);
-            scene.ended = scene.settled_dugouts ? NULL : app->state_info.game_conclusion;
-            const double scene_alpha = scene.settled_dugouts ? 1.0 : alpha;
-            view->presented_camera = camera_director_pose_at(&view->director, &view->camera, scene_alpha);
-            draw_match_scene(&scene, view, &app->stadium, scene_alpha, &layout.screen);
+            if (app->menu_data.stage == MENU_STAGE_GAME_OVER) scene.ended = app->state_info.game_conclusion;
+            view->presented_camera = camera_director_pose_at(&view->director, &view->camera, alpha);
+            draw_match_scene(&scene, view, &app->stadium, alpha, &layout.screen);
         }
         draw_main_menu(
             &app->menu_data, &app->state_info.catalog, app->state_info.match_rosters,

@@ -383,7 +383,7 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
                 if (n == 1) ASSERT_EQ(1, at.score_stacked, "worst-case long names wrap to 3 rows");
 
                 // Normal play: scorebug, batter strip, timing ribbon(s), base diamond, and word below/beside batter.
-                const UiRect play_cards[] = {at.score, at.batter, at.meters, at.bases, at.word_below_batter};
+                const UiRect play_cards[] = {at.score, at.batter, at.meters, at.bases, at.word};
                 for (int a = 0; a < 5; a++) {
                     if (play_cards[a].h <= 0.0f) continue;
                     ASSERT(inside(play_cards[a], space.frame.safe), "every play card is inside safe");
@@ -424,9 +424,15 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
                     }
                 }
 
-                // When stacked below the scorebug (narrow/portrait), word takes the batter slot when batter is hidden.
+                // One place for every word of a moment, on a walk too, where the diamond is away.
+                HudSpace in_play = space;
+                DeckPicture playing = deck;
+                if (in_hand) {
+                    playing.offer = touch_deck_offer(APP_UI_CTX_BATTING, 1);
+                    in_play.deck = &playing;
+                }
                 if (at.word.y > at.score.y) {
-                    ASSERT_FLOAT_EQ(at.batter.y, at.word.y, 1e-3f, "stacked word takes the batter slot");
+                    ASSERT_FLOAT_EQ(hud_layout(&in_play).word.y, at.word.y, 1e-3f, "a word stands where words stand");
                 }
                 ASSERT(inside(at.word, space.frame.safe) && !overlap(at.word, at.score), "word is clear of score");
                 if (at.bases.h > 0.0f) ASSERT(!overlap(at.word, at.bases), "word is clear of bases");

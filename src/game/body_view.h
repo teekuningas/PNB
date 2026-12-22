@@ -38,6 +38,14 @@ typedef struct {
 // The moment an animation is in: its clip, and its frame from PlayerView's clock or, for a windup, the World's; bare.
 BodyMoment body_moment_of(const PlayerAnimation* animation, const MatchSession* match);
 
+// A won match being celebrated: who won it, and the one clock everyone keeps, counting from 1 on the deciding tick; 0
+// before the match is won. Once begun it outlives the match, so neither the World nor the walk to the ring is asked
+// again.
+typedef struct {
+    int team; // meaningful once ticks > 0
+    int ticks;
+} Celebration;
+
 // A celebrating body's moment: the cheer, on the celebration's clock (the one the crowd claps on, counting from 1),
 // each body `who` joining it at a moment of its own so a ring of winners never hops as one. The winners in their ring
 // and the champions round the trophy celebrate by it alike.
@@ -47,10 +55,10 @@ void body_view_init(BodyView* view, const PlayerView* players, const MatchSessio
 
 // After a tick: every body's new moment, a fade begun wherever the clip changed or jumped, from the body exactly as it
 // was drawn (mid-fade too, where no moment of any clip is that body), and a cut on a reset. A winner celebrates
-// whenever he stands, on `celebration_ticks`, 0 while no win is celebrated.
+// whenever he stands while the win is celebrated.
 void body_view_after_tick(
     BodyView* view, const BodyData* bodies, const PlayerView* players, const MatchSession* match, bool world_reset,
-    int celebration_ticks
+    Celebration celebration
 );
 
 // A tick in which nothing moves (the match has ended and the engine no longer ticks): every body stays where it was,

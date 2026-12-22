@@ -222,8 +222,8 @@ int test_a_won_match_is_celebrated_to_its_last_tick(void)
         int clock = 0;
         for (long i = 0; i < PERIOD_MAX_FRAMES && g->state->screen == SCREEN_GAME; i++) {
             update_game_screen(g->state, &hud, &view, test_bodies(), &g->menu, NULL, NULL);
-            if (clock > 0) ASSERT_EQ(clock + 1, view.celebration_ticks, "a celebration's clock never falls back");
-            clock = view.celebration_ticks;
+            if (clock > 0) ASSERT_EQ(clock + 1, view.celebration.ticks, "a celebration's clock never falls back");
+            clock = view.celebration.ticks;
         }
         if (g->state->screen == SCREEN_GAME || g->menu.mode != MENU_ENTRY_GAME_OVER) {
             sim_destroy(g); // tied: the contest comes next, and another seed is played
@@ -237,8 +237,8 @@ int test_a_won_match_is_celebrated_to_its_last_tick(void)
         const BodyMotion first = view.body_view.players[0];
         const unsigned int sky = view.sky_ticks;
         for (int t = 0; t < 30; t++)
-            update_ended_match_scene(&view, test_bodies(), g->state->game_conclusion);
-        ASSERT_EQ(clock + 30, view.celebration_ticks, "and the clock runs on behind the last card");
+            update_closed_phase_scene(&view, test_bodies(), g->state->match);
+        ASSERT_EQ(clock + 30, view.celebration.ticks, "and the clock runs on behind the last card");
         ASSERT_EQ(sky + 30, view.sky_ticks, "the sky keeps moving without the HUD");
         int still_cheering = 0;
         for (int p = 0; p < TOTAL_PLAYERS; p++)

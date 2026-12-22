@@ -81,20 +81,14 @@ void camera_director_after_tick(CameraDirector* director, const MatchSession* ma
     frame_the_world(director, match);
 }
 
-void camera_director_after_match(CameraDirector* director)
+void camera_director_after_phase(CameraDirector* director, const MatchSession* match)
 {
-    if (director->reel != &CAMERA_REEL_VOITTORINKI) {
-        *director = (CameraDirector){.reel = &CAMERA_REEL_VOITTORINKI, .ticks = 0, .glide_ticks = -1};
+    const CameraReel* reel = reel_of_return(&match->return_play);
+    if (director->reel != reel) {
+        *director = (CameraDirector){.reel = reel, .ticks = 0, .glide_ticks = -1};
         return;
     }
     director->ticks++;
-}
-
-void camera_director_hold_dugouts(CameraDirector* director)
-{
-    if (director->reel != &CAMERA_REEL_INTO_THE_DUGOUTS) {
-        *director = (CameraDirector){.reel = &CAMERA_REEL_INTO_THE_DUGOUTS, .ticks = 0, .glide_ticks = -1};
-    }
 }
 
 static Vector3D between(Vector3D a, Vector3D b, float w)

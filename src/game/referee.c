@@ -1804,8 +1804,7 @@ void update_referee(
     } else if (endState == END_INNING_STATE_DETECTED) {
         refereeState->end_of_inning_timer++;
         const int has_return =
-            (game->return_play.kind == RETURN_SIDE_CHANGE || game->return_play.kind == RETURN_BREAK_EXIT ||
-             game->return_play.kind == RETURN_MATCH_END);
+            (game->return_play.kind == RETURN_SIDE_CHANGE || return_closes_phase(game->return_play.kind));
         const int ready_to_reset = has_return ? game->return_play.finished : (refereeState->end_of_inning_timer > 200);
         if (ready_to_reset) {
             refereeState->end_of_inning_state = END_INNING_STATE_RESETTING;

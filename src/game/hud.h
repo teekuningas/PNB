@@ -54,7 +54,6 @@ typedef struct _SceneView {
     int paused;
     int season_fixture; // 1 when the match is a Season fixture: the pause card's way out leads to the Season
     const GameConclusion* ended; // how the match ended, once it has; NULL while it is played
-    bool settled_dugouts; // the period card after the return ends or is skipped
 } SceneView;
 
 // The numbers the HUD strip shows this frame. Derived from the World, the rules and the human's batter
@@ -84,6 +83,11 @@ void hud_after_tick(HudState* hud, GameEventType* announcement);
 void hud_ingest_refusals(
     HudState* hud, const TickRefusals* refusals, RuleId pitch_denied_rule, const Scoreboard* scoreboard
 );
+// The referee's word for an event, "" where he calls none; the size it is drawn at, shrunk to its floor where it must
+// be; and the breadth it has in the room hud_layout gives it.
+const char* hud_info_event_text(GameEventType event, Language lang);
+UiTextSize hud_word_size(const UiMetrics* metrics);
+float hud_word_room(UiRect room);
 // Pure lookup mapping a gate refusal RuleId to its localized hint string, or STR_COUNT if silent.
 StringId hud_hint_string_for_rule(RuleId rule);
 void hud_cancel_pitch_hint(HudState* hud);

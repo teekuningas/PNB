@@ -1,3 +1,5 @@
+#include "hud.h"
+#include "result_card.h"
 #include "all_contracts.h"
 #include "batting_order_menu.h"
 #include "clubs_menu.h"
@@ -938,5 +940,81 @@ int test_cards_over_the_field_leave_the_way_on_its_corner(void)
             ASSERT(on_a_menu.x == way_on.x && on_a_menu.y == way_on.y, msg);
         }
     }
+    return TEST_PASSED;
+}
+
+// However many phases a match took and whatever the runs, the card reads each of them whole and leaves the way on
+// clear.
+int test_a_result_card_reads_every_phase_whole(void)
+{
+    init_font();
+    char msg[160];
+    ResultPhases phases = {.phase_runs = {{18, 17}, {12, 14}, {10, 10}, {23, 21}}, .first = MATCH_PHASE_FIRST_PERIOD};
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        const UiFrame ui = frame_of(&WINDOWS[w]);
+        for (int lang = 0; lang < LANG_COUNT; lang++) {
+            for (int last = MATCH_PHASE_FIRST_PERIOD; last <= MATCH_PHASE_HOMERUN_CONTEST; last++) {
+                phases.last = (MatchPhaseKind)last;
+                const ResultCardLayout at = result_card_layout(&ui, &phases, (Language)lang);
+                snprintf(msg, sizeof(msg), "a card of %d phases on %s", last + 1, WINDOWS[w].name);
+                ASSERT(!overlap(at.card, ui.corner) && !overlap(at.card, ui_way_on_rect(&ui)), msg);
+                for (int i = 0; i <= last; i++) {
+                    char line[128];
+                    snprintf(
+                        line, sizeof(line), i18n_get((Language)lang, STR_PHASE_SCORE_FMT),
+                        match_phase_name((MatchPhaseKind)i, (Language)lang), phases.phase_runs[i][0],
+                        phases.phase_runs[i][1]
+                    );
+                    const UiTextSize body = ui_text(&ui.metrics, UI_TEXT_BODY);
+                    const float need = get_text_width_2d(
+                        line, (unsigned int)strlen(line), ui_text_fitted(body, ui_text_least(body, 16.0f))
+                    );
+                    ASSERT(need <= at.phase[i].w, msg);
+                    ASSERT(at.phase[i].y + at.phase[i].h <= at.card.y + at.card.h, msg);
+                }
+            }
+        }
+    }
+    clean_font();
+    return TEST_PASSED;
+}
+
+// Every word the referee may call, in both languages, is read whole on every window: in play, with a choice open, and
+// on a walk.
+int test_every_referee_word_is_read_whole(void)
+{
+    init_font();
+    char msg[200];
+    static const AppUiContext MOMENTS[] = {
+        APP_UI_CTX_BATTING, APP_UI_CTX_BATTING_SELECT, APP_UI_CTX_RETURN, APP_UI_CTX_WATCHING
+    };
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        for (int c = 0; c < 8; c++) {
+            DeckPicture deck = {0};
+            HudSpace space = {
+                .frame = frame_of(&WINDOWS[w]),
+                .fullscreen_available = 1,
+                .score_team_need = c < 4 ? 0.0f : 420.0f, // the longest team names, and the tallest scorebug
+            };
+            space.frame.corner = (UiRect){0};
+            if (WINDOWS[w].pointer == UI_POINTER_COARSE) {
+                deck.offer = touch_deck_offer(MOMENTS[c % 4], 1);
+                deck.layout = touch_deck_layout(&space.frame, 1);
+                space.deck = &deck;
+            }
+            const HudLayout at = hud_layout(&space);
+            const UiTextSize title = hud_word_size(&space.frame.metrics);
+            const UiTextSize least = ui_text_fitted(title, ui_text_least(title, 16.0f));
+            for (int lang = 0; lang < LANG_COUNT; lang++) {
+                for (int e = EVENT_NONE + 1; e <= EVENT_MATCH_ENDING; e++) {
+                    const char* word = hud_info_event_text((GameEventType)e, (Language)lang);
+                    const float need = get_text_width_2d(word, (unsigned int)strlen(word), least);
+                    snprintf(msg, sizeof(msg), "%s on %s (moment %d) needs %.0f", word, WINDOWS[w].name, c, need);
+                    ASSERT(need <= hud_word_room(at.word) && need <= hud_word_room(at.word_beside), msg);
+                }
+            }
+        }
+    }
+    clean_font();
     return TEST_PASSED;
 }

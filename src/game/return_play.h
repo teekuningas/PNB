@@ -25,4 +25,9 @@ void return_play_begin_entrance(
 // Advance an active dead-ball return by one 50 Hz tick (hold beat, loose-ball rollout, body walk/jog).
 void return_play_step(MatchSession* match, const FieldPositions* field_positions);
 
+// The end of a walk that closes a phase, into the dugouts or the winners' ring: whoever is still on his way walks the
+// rest of it at once, and a loose ball comes to rest. No reset recipe follows this walk to put anyone in his place, so
+// skipping it is walking it. The World then rests as the walk led it, with the walk's own clocks put away.
+void return_play_arrive(MatchSession* match, const FieldPositions* field_positions);
+
 #endif /* RETURN_PLAY_H */

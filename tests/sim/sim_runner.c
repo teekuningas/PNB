@@ -23,6 +23,7 @@ int main(void)
 
     printf("\n--- 2. Period Transitions & Whole-Match Progression ---\n");
     RUN_TEST(test_a_period_end_opens_the_menu_its_transition_calls_for);
+    RUN_TEST(test_a_closing_walk_skipped_is_the_walk_walked);
     RUN_TEST(test_whole_match_crosses_all_period_boundaries);
     RUN_TEST(test_the_seasons_other_matches_score_as_the_game_plays);
 

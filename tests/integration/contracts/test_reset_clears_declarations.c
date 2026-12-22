@@ -378,3 +378,29 @@ int test_hud_refusal_hints_and_offer_pointer_buttons(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// The HUD keeps the turn's batter from his taking the plate until he is a runner for good (§18): through a swing, a run
+// he may still be called back from, and the ball's flight wherever it goes. Then he is a runner, and the strip is
+// empty.
+int test_the_hud_names_the_batter_until_he_is_a_runner(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    setup_batter_at_home(ctx, 0);
+    initialize_referee_from_physical_state(ctx);
+    const SceneView scene = {
+        .match = m, .rules = st->rules, .field = st->field_positions, .input = st->client_input, .language = LANG_FI
+    };
+    ASSERT_EQ(0, hud_figures(&scene).batter_index, "at the plate he is the batter");
+    m->ball.holder = -1;
+    m->ball.location = (Vector3D){10.0f, 5.0f, -50.0f};
+    ASSERT_EQ(0, hud_figures(&scene).batter_index, "wherever the ball is");
+    trigger_player_run_to_next_base(ctx, 0, BASE_HOME);
+    ASSERT_EQ(PLAYER_STATE_RUNNING, (int)m->players[0].batting.presence.state, "setup: he sets off");
+    ASSERT_EQ(0, hud_figures(&scene).batter_index, "off home but holding it still, he may be called back");
+    st->rules->referee.batting_players[0].current_safety_base = BASE_NONE;
+    ASSERT_EQ(-1, hud_figures(&scene).batter_index, "a runner for good is no batter");
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

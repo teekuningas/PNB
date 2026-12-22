@@ -16,6 +16,15 @@ typedef struct {
     MatchPhaseKind last;
 } ResultPhases;
 
+typedef struct {
+    UiRect card;
+    UiRect headline;
+    UiRect matchup;
+    UiRect phase[4]; // from the first phase shown on: side by side, or one under another
+} ResultCardLayout;
+
+ResultCardLayout result_card_layout(const UiFrame* ui, const ResultPhases* phases, Language lang);
+
 void draw_result_card(
     const UiFrame* ui, const char* headline, const MatchTeams* teams, const ResultPhases* phases, Language lang
 );

@@ -1,7 +1,9 @@
 #include "test_helpers.h"
 #include "actions/batting_system.h"
 #include "client_input.h"
+#include "actions_pure/swing_geometry.h"
 #include "fixtures.h"
+#include "intent_channel.h"
 #include "scripted_harness.h"
 #include <stdio.h>
 #include "key_states.h"
@@ -212,5 +214,63 @@ int test_scripted_slow_second_tap_disarms_settled_runner(void)
     scripted_destroy(g2);
 
     ASSERT(!failed2, reason);
+    return TEST_PASSED;
+}
+
+// 5. A base runner told once while the pitch is in the air goes on the hit. With no hit his order lapses, on both sides
+//    of the seam: he stands through the next pitch, and the next tap is a fresh order, not the taking back of an old
+//    one.
+int test_scripted_tap_during_the_pitch_waits_for_the_hit(void)
+{
+    char reason[SIM_FAIL_REASON_LEN];
+    for (int swings = 0; swings < 2; swings++) {
+        GameSetup setup;
+        fixture_create_homerun_contest(&setup, 0, 1, CONTROL_PLAYER_1, CONTROL_AI);
+        ScriptedGame* g = scripted_create_from_setup(&setup, 0xB00B5E04u);
+        ASSERT_NOT_NULL(g, "scripted_create_from_setup returned NULL");
+        MatchSession* m = scripted_match(g);
+        StateInfo* st = scripted_state(g);
+        const PlayerInfo* runner = &m->players[st->rules->scoreboard.teams[0].batter_runner_indices[1][0]];
+        const ClientInputState* mine = st->client_input;
+
+        for (int i = 0; i < 4000 && !m->ball.pitch_in_flight; i++)
+            scripted_tick(g);
+        ASSERT_EQ(1, m->ball.pitch_in_flight, "the AI pitches");
+        scripted_run(g, 10);
+        scripted_tap(g, HUMAN_PAD, KEY_UP);
+        ASSERT_EQ(1, m->runner_commitments.armed[BASE_THIRD], "a tap during the pitch is an order");
+        ASSERT_EQ((int)PLAYER_STATE_ON_BASE, (int)runner->batting.presence.state, "and he waits for his cue");
+        if (swings) {
+            intent_push(
+                &st->channels.batting, (IntentMessage){.kind = INTENT_SWING_POWER, .as.swing_power = {.power = 0.8f}}
+            );
+            intent_push(
+                &st->channels.batting,
+                (IntentMessage){.kind = INTENT_SWING_VERTICAL, .as.swing_vertical = {.vertical = SWING_VERTICAL_FOCAL}}
+            );
+        }
+        for (int i = 0; i < 600 && m->ball.pitch_in_flight; i++) {
+            ASSERT_EQ(0, runner->path.going_forward, "he stands while the ball is in the air");
+            scripted_tick(g);
+        }
+        ASSERT_EQ(swings, st->tick_facts.bat_met_ball, "setup: the flight ends on the bat, or unhit");
+        ASSERT_EQ(swings, runner->path.going_forward, "he goes on the hit, and only on a hit");
+        ASSERT_EQ(0, m->runner_commitments.armed[BASE_THIRD], "either way the order is spent");
+        if (!swings) {
+            scripted_tick(g);
+            ASSERT_EQ(-1, mine->run_armed_player[BASE_THIRD], "and the hand that gave it knows");
+            for (int i = 0; i < 4000 && !m->ball.pitch_in_flight; i++)
+                scripted_tick(g);
+            ASSERT_EQ(1, m->ball.pitch_in_flight, "the next pitch comes");
+            scripted_run(g, 5);
+            ASSERT_EQ((int)PLAYER_STATE_ON_BASE, (int)runner->batting.presence.state, "and does not send him");
+            scripted_tap(g, HUMAN_PAD, KEY_UP);
+            ASSERT_EQ(1, m->runner_commitments.armed[BASE_THIRD], "a new tap is a new order");
+        }
+        const int failed = scripted_failed(g);
+        snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
+        scripted_destroy(g);
+        ASSERT(!failed, reason);
+    }
     return TEST_PASSED;
 }

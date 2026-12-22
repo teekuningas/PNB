@@ -342,11 +342,13 @@ typedef struct _AtBat {
 // keeps the hit's hand-over.
 typedef enum { CHASE_REPLAN_NONE = 0, CHASE_REPLAN, CHASE_REPLAN_AND_HAND_OVER } ChaseReplan;
 
-// The runners told to go on the next pitch, per base. A RUN_FORWARD on a settled runner arms him, and the
-// engine fires the order: a base runner sets off when the next pitch leaves the hand, the batter when the
-// bat meets the ball. Held until it fires or a RUN_BACK disarms it — so it outlives a valesyöttö and a
-// missed swing, which is what "on the next pitch" means — and taken off the base the moment its runner
-// leaves it by any run. Keyed by base and not by player because the order is "whoever is on this base",
+// The runners told to go, per base. A RUN_FORWARD on a settled runner arms him, and the engine fires the order
+// at the next moment he can go on: a base runner told before the pitch sets off as it leaves the hand, one told
+// while it is in the air sets off when the bat meets it, and the batter always waits for the bat. The release
+// fires every base runner's order, so one still standing during a flight was given in it, and nothing needs to
+// say so. An order outlives a valesyöttö, and the batter's a missed swing too; a base runner's given in the
+// flight lapses when the pitch comes down unhit. A RUN_BACK disarms it, and it is taken off the base the moment
+// its runner leaves it by any run. Keyed by base and not by player because the order is "whoever is on this base",
 // as the controller who gave it saw it.
 typedef struct _RunnerCommitments {
     int armed[BASE_COUNT];
@@ -364,6 +366,13 @@ typedef enum {
     RETURN_ENTRANCE = 5, // both teams walk out of their dugouts onto a fresh half-inning
     RETURN_MATCH_END = 6 // the match is won: the winners gather in their voittorinki, the others go to their dugout
 } ReturnKind;
+
+// Whether this walk is a phase's last: a period or a contest round breaks, or the match is over. No reset follows it.
+// Its end is where the World rests, the walk still named and everyone arrived, until the next phase sets out its own.
+static inline int return_closes_phase(ReturnKind kind)
+{
+    return kind == RETURN_BREAK_EXIT || kind == RETURN_MATCH_END;
+}
 
 typedef enum {
     RETURN_BENCH_NONE = 0, // direct route (no dugout equipment exchange)
@@ -493,7 +502,7 @@ static inline int player_wears_glove(const MatchSession* m, int id)
     if (m->return_play.kind == RETURN_ENTRANCE && m->return_play.bench_stage[id] == RETURN_BENCH_PENDING) {
         return 0;
     }
-    if (m->return_play.kind == RETURN_BREAK_EXIT && m->return_play.bench_stage[id] == RETURN_BENCH_DONE) {
+    if (return_closes_phase(m->return_play.kind) && m->return_play.bench_stage[id] == RETURN_BENCH_DONE) {
         return 0;
     }
     return base;
@@ -508,7 +517,7 @@ static inline int player_holds_bat(const MatchSession* m, int id)
     if (rp->kind == RETURN_ENTRANCE && rp->entrance == ENTRANCE_TOSS && !rp->arrived[id]) return 0;
     if (rp->arrived[id]) {
         if (rp->arrival_pose[id] == RETURN_ARRIVAL_BATTER_READY) return 1;
-        if (rp->kind == RETURN_BREAK_EXIT) return 0;
+        if (return_closes_phase(rp->kind)) return 0;
     }
     return m->players[id].batting.presence.state == PLAYER_STATE_AT_BAT;
 }

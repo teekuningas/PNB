@@ -1,5 +1,6 @@
 // The human controller: key states and client-local widgets in, value messages on the team's channel out.
 
+#include <string.h>
 #include "field.h"
 #include "key_states.h"
 #include "rules_state.h"
@@ -73,6 +74,19 @@ static void checkBattingTeamRun(
     const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int key,
     TeamControlMode control, BaseID base, const RefereeState* referee, IntentChannel* channel
 );
+
+// Skip is a whole tap of Action 1 made during the walk. A press that began in the play before it, a throw or a swing
+// still held as the last out is called, ends without skipping anything.
+static void check_skip(ClientInputState* input, const KeyStates* keys, TeamControlMode control, IntentChannel* channel)
+{
+    if (team_is_ai(control)) return;
+    int* pressed = &input->skip_pressed[control];
+    if (keys->pressed[control][KEY_2]) *pressed = 1;
+    if (keys->released[control][KEY_2] && *pressed) {
+        intent_push(channel, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    }
+    if (!keys->down[control][KEY_2]) *pressed = 0;
+}
 
 int fielding_primary_pitches(const MatchSession* match, const RefereeState* referee)
 {
@@ -155,12 +169,16 @@ void action_invocations(
     const int play_resetting = (referee->foul_state != FOUL_STATE_NONE) ||
                                (referee->end_of_inning_state != END_INNING_STATE_NONE) ||
                                (referee->next_pair_state != HR_PAIR_STATE_NONE);
+    const int flight_ended = clientInput->pitch_was_in_flight && !match->ball.pitch_in_flight;
+    clientInput->pitch_was_in_flight = match->ball.pitch_in_flight;
     for (int b = 0; b < BASE_COUNT; b++) {
         if (clientInput->run_press_window[b] > 0) clientInput->run_press_window[b]--;
         if (clientInput->run_armed_player[b] != -1) {
             int ctrl = get_base_controller(match, referee, (BaseID)b);
             PlayerUnitState st = (ctrl != -1) ? match->players[ctrl].batting.presence.state : PLAYER_STATE_OUT;
-            if (play_resetting || ctrl != clientInput->run_armed_player[b] ||
+            // A pitch that ends has settled every base runner's order; the batter's waits for the hit.
+            const int order_settled = b != BASE_HOME && flight_ended;
+            if (play_resetting || order_settled || ctrl != clientInput->run_armed_player[b] ||
                 (st != PLAYER_STATE_ON_BASE && st != PLAYER_STATE_AT_BAT)) {
                 clientInput->run_armed_player[b] = -1;
             }
@@ -229,14 +247,11 @@ void action_invocations(
         clientInput->batter_widget.selected = 0;
         clientInput->batter_widget.highlight = 0;
 
-        if (!team_is_ai(battingControl) && key_states->released[battingControl][KEY_2]) {
-            intent_push(&channels->batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-        }
-        if (!team_is_ai(catchingControl) && key_states->released[catchingControl][KEY_2]) {
-            intent_push(&channels->catching, (IntentMessage){.kind = INTENT_SKIP_RETURN});
-        }
+        check_skip(clientInput, key_states, battingControl, &channels->batting);
+        check_skip(clientInput, key_states, catchingControl, &channels->catching);
         return;
     }
+    memset(clientInput->skip_pressed, 0, sizeof(clientInput->skip_pressed));
 
     check_fielding_primary(
         match, referee, halfInningState, clientInput, key_states, catchingControl, primary_pitches, &channels->catching
@@ -670,6 +685,8 @@ void init_client_input(ClientInputState* clientInput)
         clientInput->run_press_window[i] = 0;
         clientInput->run_armed_player[i] = -1;
     }
+    clientInput->pitch_was_in_flight = 0;
+    memset(clientInput->skip_pressed, 0, sizeof(clientInput->skip_pressed));
     clientInput->pitch_widget.meter.counter = 0;
     clientInput->pitch_widget.meter.counter_max = 0;
     clientInput->pitch_widget.meter.dir = 0;

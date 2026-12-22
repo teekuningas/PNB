@@ -403,14 +403,26 @@ int test_human_action1_skips_active_return(void)
 
     ASSERT_EQ(RETURN_FOUL, (int)m->return_play.kind, "setup: foul return active");
 
-    // Release Action 1 (KEY_2) on P1 -> action_invocations emits INTENT_SKIP_RETURN -> return finishes.
-    ctx->state->key_states->released[CONTROL_PLAYER_1][KEY_2] = 1;
+    // The end of a press that began before the walk skips nothing: it belongs to the play that ended.
+    KeyStates* keys = ctx->state->key_states;
+    keys->released[CONTROL_PLAYER_1][KEY_2] = 1;
+    action_invocations(
+        m, &ctx->state->field_positions->arena, ctx->state->client_input, keys, &r->scoreboard, &r->referee,
+        &r->half_inning, &ctx->state->channels
+    );
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(RETURN_FOUL, (int)m->return_play.kind, "a press from before the walk does not skip it");
+
+    // A whole tap of Action 1 (KEY_2) on P1 -> action_invocations emits INTENT_SKIP_RETURN -> return finishes.
+    keys->pressed[CONTROL_PLAYER_1][KEY_2] = 1;
+    keys->released[CONTROL_PLAYER_1][KEY_2] = 1;
     action_invocations(
         m, &ctx->state->field_positions->arena, ctx->state->client_input, ctx->state->key_states, &r->scoreboard,
         &r->referee, &r->half_inning, &ctx->state->channels
     );
     simulate_frames(ctx, 1);
-    ctx->state->key_states->released[CONTROL_PLAYER_1][KEY_2] = 0;
+    keys->pressed[CONTROL_PLAYER_1][KEY_2] = 0;
+    keys->released[CONTROL_PLAYER_1][KEY_2] = 0;
 
     ASSERT_EQ(FOUL_STATE_NONE, (int)r->referee.foul_state, "Action 1 skipped the foul return");
     ASSERT_EQ(RETURN_NONE, (int)m->return_play.kind, "return_play cleared after human skip");
@@ -1225,5 +1237,99 @@ int test_match_end_gathers_the_winners_in_their_voittorinki(void)
     ASSERT_EQ(0, ctx->state->game_conclusion->winner, "and Team 0 won it");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// The last out of a phase, a period's or a match Team 0 has won, called with everyone where the play left him: a runner
+// between bases, a fielder far out, and the ball loose or in his hand.
+static ScenarioContext* phase_ended_mid_play(ReturnKind closing, int ball_in_hand)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    r->scoreboard.half_innings_in_period = 4;
+    r->scoreboard.period = closing == RETURN_MATCH_END;
+    r->scoreboard.inning = closing == RETURN_MATCH_END ? 7 : 3;
+    if (closing == RETURN_MATCH_END) test_record_completed_score(&r->record, 0, 2, 1);
+    scenario_set_phase_score(ctx, 3, 1);
+    reset_for_new_half_inning(m, ctx->state->field_positions, ctx->state->match_rosters, r);
+    initialize_referee_from_physical_state(ctx);
+    ctx->state->change_screen = 0;
+
+    const int fielder = team_player_begin(1 - m->batting_team) + 5;
+    m->players[fielder].body.location = (Vector3D){-26.0f, BALL_HEIGHT_WITH_PLAYER, -58.0f};
+    m->players[team_player_begin(m->batting_team)].body.location = (Vector3D){4.0f, BALL_HEIGHT_WITH_PLAYER, -34.0f};
+    m->ball.velocity = (Vector3D){0.0f, 0.0f, 0.0f};
+    if (ball_in_hand) {
+        m->ball.holder = fielder;
+        m->ball.moving = 0;
+    } else {
+        m->ball.location = (Vector3D){5.0f, 6.0f, -30.0f};
+        m->ball.velocity = (Vector3D){0.1f, 0.1f, -0.3f};
+        m->ball.moving = 1;
+        m->ball.on_ground = 0;
+        m->ball.catch_delay_ticks = 60;
+    }
+    r->half_inning.outs = 3;
+    simulate_frames(ctx, 1);
+    return ctx;
+}
+
+/**
+ * CONTRACT: A phase's last walk skipped is that walk walked, at a break as at the match's end: whenever the skip comes,
+ * both reach the byte-identical World, with every body and the ball at rest where the walk led, so nothing drawn
+ * between two ticks can move once the engine has stopped, and nobody in his dugout carries a glove or a bat.
+ */
+int test_phase_end_walked_and_skipped_reach_identical_world(void)
+{
+    for (int run = 0; run < 4; run++) {
+        const ReturnKind closing = run < 2 ? RETURN_BREAK_EXIT : RETURN_MATCH_END;
+        ScenarioContext* walked = phase_ended_mid_play(closing, run % 2);
+        MatchSession* m = walked->state->match;
+        ASSERT_EQ(closing, (int)m->return_play.kind, "setup: the walk that closes the phase is under way");
+
+        static const int SKIP_AFTER[] = {0, 10, 200, 500};
+        ScenarioContext* skipped[4];
+        int forked = 0;
+        for (int tick = 0; walked->state->change_screen == 0 && tick < 4000; tick++) {
+            if (forked < 4 && tick == SKIP_AFTER[forked]) {
+                skipped[forked] = create_scenario();
+                clone_world(walked, skipped[forked]);
+                skipped[forked]->state->change_screen = 0;
+                forked++;
+            }
+            simulate_frames(walked, 1);
+        }
+        ASSERT_EQ(4, forked, "every skip is asked for while the walk is under way");
+        ASSERT_EQ(1, walked->state->change_screen, "the walked end hands over to its card");
+        ASSERT_EQ(closing, (int)m->return_play.kind, "and the World rests as that walk left it");
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            ASSERT(!player_holds_bat(m, i), "the bat is put away");
+            const Vector3D spot = reset_dugout_spot(walked->state->field_positions, i);
+            const Vector3D at = m->players[i].body.location;
+            if (at.x == spot.x && at.z == spot.z) ASSERT(!player_wears_glove(m, i), "and in the dugouts the gloves");
+        }
+
+        for (int k = 0; k < forked; k++) {
+            StateInfo* st = skipped[k]->state;
+            intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+            simulate_frames(skipped[k], 1);
+            ASSERT_EQ(1, st->change_screen, "a skip ends the phase at once");
+            ASSERT_EQ(1, st->match->return_play.finished, "with no walk left under way");
+            for (int i = 0; i < TOTAL_PLAYERS; i++) {
+                const PlayerBody* body = &st->match->players[i].body;
+                ASSERT(
+                    memcmp(&body->location, &body->previous_location, sizeof(Vector3D)) == 0, "nobody is left mid-step"
+                );
+            }
+            ASSERT(
+                memcmp(&st->match->ball.location, &st->match->ball.previous_location, sizeof(Vector3D)) == 0,
+                "nor the ball in mid-flight"
+            );
+            ASSERT(worlds_byte_identical(walked, skipped[k]), "walked and skipped ends reach byte-identical World");
+            cleanup_scenario(skipped[k]);
+        }
+        cleanup_scenario(walked);
+    }
     return TEST_PASSED;
 }

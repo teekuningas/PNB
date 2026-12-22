@@ -110,19 +110,35 @@ static void handle_hud_pointer(StateInfo* stateInfo, const HudSpace* space, Poin
         if (ui_button_interact(hud_choice_button(space, &at, 1), pointer, 1).clicked) key = KEY_1;
     }
     if (key < 0 || team_is_ai(control)) return;
+    // A click on the picture's button is a whole tap of its key.
+    stateInfo->key_states->pressed[control][key] = 1;
     stateInfo->key_states->released[control][key] = 1;
     pointer_clear_edges(pointer);
 }
 
-// The crowd's lean while a match's winners celebrate: +1 for the home side, -1 for the away side, 0 when no match is
-// being won. The referee's own prediction names the winner from the moment the match is decided.
-static float celebrated_winner_bias(const MatchSession* match, const GameRulesState* rules, GameEventType announced)
+// One tick of the celebration. It begins on the tick the match is decided, when the referee's own prediction names the
+// winner, and once begun it only goes on.
+static void
+celebrate_win(Celebration* celebration, const MatchSession* match, const GameRulesState* rules, GameEventType announced)
 {
-    if (match->return_play.kind != RETURN_MATCH_END && announced != EVENT_MATCH_ENDING) return 0.0f;
-    int winner = -1;
-    if (referee_predict_period_transition(&rules->scoreboard, &rules->record, &winner) != PERIOD_TRANSITION_GAME_OVER)
-        return 0.0f;
-    return (winner == 0) ? 1.0f : (winner == 1) ? -1.0f : 0.0f;
+    if (celebration->ticks == 0) {
+        if (match->return_play.kind != RETURN_MATCH_END && announced != EVENT_MATCH_ENDING) return;
+        int winner = -1;
+        if (referee_predict_period_transition(&rules->scoreboard, &rules->record, &winner) !=
+                PERIOD_TRANSITION_GAME_OVER ||
+            winner < 0) {
+            return;
+        }
+        celebration->team = winner;
+    }
+    celebration->ticks++;
+}
+
+// The crowd's lean while a win is celebrated: +1 for the home side, -1 for the away side, 0 before one is.
+static float celebrated_winner_bias(Celebration celebration)
+{
+    if (celebration.ticks == 0) return 0.0f;
+    return (celebration.team == 0) ? 1.0f : -1.0f;
 }
 
 // The radius round home plate the trophy needs clear of every body before it appears there.
@@ -201,22 +217,19 @@ void update_game_screen(
     if (update_game_frame(stateInfo, menuInfo)) {
         const GameEventType announced = stateInfo->announcement;
         const int bat_team = get_batting_team_index(&stateInfo->rules->scoreboard);
-        const float winner_bias = celebrated_winner_bias(stateInfo->match, stateInfo->rules, announced);
-        // A win, once celebrated, is celebrated until the match screen closes: the engine clears the winners' ring on
-        // the match's last tick, and the celebration outlives the match.
-        if (winner_bias != 0.0f || view->celebration_ticks > 0) view->celebration_ticks++;
+        celebrate_win(&view->celebration, stateInfo->match, stateInfo->rules, announced);
         const CrowdMoodInput mood_in = {
             .facts = &stateInfo->tick_facts,
             .announcement = announced,
             .batting_team_slot = bat_team,
             .pitch_hush = is_pitch_hush_active(stateInfo->match) ? 1 : 0,
-            .winner_bias = winner_bias,
-            .celebration_ticks = view->celebration_ticks,
+            .winner_bias = celebrated_winner_bias(view->celebration),
+            .celebration_ticks = view->celebration.ticks,
         };
         crowd_mood_after_tick(&view->crowd_mood, &mood_in);
         camera_view_after_tick(&view->camera, camera_subject(stateInfo->match), &stateInfo->tick_facts);
-        if (stateInfo->screen == SCREEN_MAIN_MENU && menuInfo->mode != MENU_ENTRY_GAME_OVER) {
-            camera_director_hold_dugouts(&view->director);
+        if (stateInfo->screen != SCREEN_GAME) {
+            camera_director_after_phase(&view->director, stateInfo->match);
         } else {
             camera_director_after_tick(&view->director, stateInfo->match, &stateInfo->tick_facts);
         }
@@ -224,7 +237,7 @@ void update_game_screen(
         player_view_after_tick(&view->players, &stateInfo->tick_facts);
         body_view_after_tick(
             &view->body_view, bodies, &view->players, stateInfo->match, stateInfo->tick_facts.world_reset,
-            view->celebration_ticks
+            view->celebration
         );
         if (view->trophy_ticks >= 0) {
             view->trophy_ticks++;
@@ -245,20 +258,17 @@ void update_game_screen(
     }
 }
 
-void update_ended_match_scene(MatchSceneState* view, const BodyData* bodies, const GameConclusion* conclusion)
+void update_closed_phase_scene(MatchSceneState* view, const BodyData* bodies, const MatchSession* match)
 {
-    const int winner = (conclusion != NULL) ? conclusion->winner : -1;
-    view->celebration_ticks++;
+    if (view->celebration.ticks > 0) view->celebration.ticks++;
     const CrowdMoodInput mood_in = {
-        .winner_bias = (winner == 0)   ? 1.0f
-                       : (winner == 1) ? -1.0f
-                                       : 0.0f,
-        .celebration_ticks = view->celebration_ticks,
+        .winner_bias = celebrated_winner_bias(view->celebration),
+        .celebration_ticks = view->celebration.ticks,
     };
     crowd_mood_after_tick(&view->crowd_mood, &mood_in);
-    camera_director_after_match(&view->director);
+    camera_director_after_phase(&view->director, match);
     ball_view_after_tick(&view->ball_view, NULL, NULL);
-    body_view_hold(&view->body_view, bodies, view->celebration_ticks);
+    body_view_hold(&view->body_view, bodies, view->celebration.ticks);
     view->sky_ticks++;
 }
 
@@ -274,7 +284,7 @@ void draw_match_scene(
     render_set_scene_light(&light);
     render_draw_sky_dome(sky_time);
 
-    // The board shows the phase being played; once the match has ended, the phase it ended in, still lit.
+    // The board shows the phase being played; behind a phase's card, the phase that ended, still lit.
     const Scoreboard* scoreboard = &scene->rules->scoreboard;
     int board_runs[2] = {
         game_record_current_runs(&scene->rules->record, scoreboard, 0),
@@ -285,7 +295,7 @@ void draw_match_scene(
             match_phase_last_played(scene->ended->final_period, scene->ended->standalone_contest);
         board_runs[0] = game_record_completed_runs(&scene->ended->record, last, 0);
         board_runs[1] = game_record_completed_runs(&scene->ended->record, last, 1);
-    } else if (scene->settled_dugouts && scene->rules->record.phase_count > 0) {
+    } else if (return_closes_phase(scene->match->return_play.kind) && scene->rules->record.phase_count > 0) {
         const RecordPhase* last = &scene->rules->record.phases[scene->rules->record.phase_count - 1];
         for (int side = 0; side < 2; side++) {
             board_runs[side] = game_record_phase_runs(last, side);
@@ -308,7 +318,7 @@ void draw_match_scene(
     // the ball, so he turns smoothly without state of his own, even while the director frames something else.
     draw_game_frame(
         scene->match, scoreboard, scene->teams, scene->num_teams, &view->body_view,
-        camera_view_pose_at(&view->camera, alpha).target, alpha, scene->settled_dugouts, screen_mark_scale(screen)
+        camera_view_pose_at(&view->camera, alpha).target, alpha, screen_mark_scale(screen)
     );
 
     // The ball's marks last, over everything they lie on or fly past.
@@ -374,7 +384,7 @@ static void init_match_scene(MatchSceneState* view, const MatchSession* match)
     crowd_mood_init(&view->crowd_mood);
     camera_director_init(&view->director);
     view->ball_view = (BallView){0};
-    view->celebration_ticks = 0;
+    view->celebration = (Celebration){0};
     view->trophy_ticks = -1;
     camera_view_snap(&view->camera, camera_subject(match));
     view->presented_camera = camera_director_pose_at(&view->director, &view->camera, 0.0);

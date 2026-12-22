@@ -163,6 +163,7 @@ int test_period_summary_menu_transitions(void)
     st->rules->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
     return_play_begin_if_needed(st->match, st->field_positions, st->rules);
     ASSERT_EQ(RETURN_BREAK_EXIT, st->match->return_play.kind, "the live period break has begun");
+    st->key_states->pressed[CONTROL_PLAYER_1][KEY_2] = 1; // a whole tap, made in the walk
     st->key_states->released[CONTROL_PLAYER_1][KEY_2] = 1;
     menuInfo = (MenuInfo){0};
     update_game_frame(st, &menuInfo);

@@ -1,6 +1,7 @@
 #include "return_play.h"
 
 #include <math.h>
+#include <string.h>
 #include <stddef.h>
 #include "ball_flight.h"
 #include "collision.h"
@@ -782,4 +783,35 @@ void return_play_step(MatchSession* match, const FieldPositions* field_positions
         rp->phase_ticks >= rp->deadline_ticks) {
         rp->finished = 1;
     }
+}
+
+void return_play_arrive(MatchSession* match, const FieldPositions* field_positions)
+{
+    ReturnPlayState* rp = &match->return_play;
+    match->at_bat.cycle = BATTING_CYCLE_CLOSED;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        for (int t = 0; !rp->arrived[i] && t < rp->deadline_ticks; t++) {
+            step_body_during_return(match, field_positions, i);
+        }
+        match->players[i].body.previous_location = match->players[i].body.location;
+    }
+    BallInfo* ball = &match->ball;
+    for (int t = 0; ball->holder == -1 && ball->moving && t < rp->deadline_ticks; t++) {
+        update_ball_status(match, &field_positions->arena);
+    }
+    match->chase_replan = CHASE_REPLAN_NONE;
+
+    // At rest, whether it lies on the ground or in a hand, with nothing left of how it was carried or flew there.
+    ball->velocity = (Vector3D){0.0f, 0.0f, 0.0f};
+    ball->previous_location = ball->location;
+    ball->moving = 0;
+    ball->needs_move_update = 0;
+    ball->sync_previous_location = 0;
+    ball->catch_delay_ticks = 0;
+
+    ReturnPlayState rest = {.kind = rp->kind, .walking = 1, .dead_ball_settled = 1, .finished = 1};
+    memcpy(rest.arrived, rp->arrived, sizeof(rest.arrived));
+    memcpy(rest.arrival_pose, rp->arrival_pose, sizeof(rest.arrival_pose));
+    memcpy(rest.bench_stage, rp->bench_stage, sizeof(rest.bench_stage));
+    *rp = rest;
 }

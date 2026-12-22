@@ -15,8 +15,8 @@ typedef enum { FREE_WALK_IDLE = 0, FREE_WALK_ACCEPT = 1, FREE_WALK_REJECT = 2 } 
 // it said "the ball is live", was the base-run slice's offense regression: a pre-pitch ARM got
 // mis-actualized as a RUN now):
 //   RUN_FORWARD — "arm / lead": the single-press intent. A settled runner arms to advance on the
-//                 next pitch (and leads off 1st/2nd). It NEVER starts a settled runner moving this
-//                 frame. This is the deferred command.
+//                 next pitch, or on the hit if the pitch is already in the air (and leads off 1st/2nd). It NEVER starts
+//                 a settled runner moving this frame. This is the deferred command.
 //   RUN_COMMIT  — "run now": the double-press intent. Start for the next base immediately (a steal,
 //                 or chaining a hit once the ball is live). This is the immediate command.
 //   RUN_BACK    — disarm a pending lead, or run back to the previous base.

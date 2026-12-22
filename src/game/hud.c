@@ -200,15 +200,17 @@ HudFigures hud_figures(const SceneView* scene)
     }
 
     // Who the panel is about: the candidate the human is looking at while a decision is open, and
-    // otherwise the player actually at the plate.
+    // otherwise the turn's batter: whoever is at the plate, or has left it but holds home still and may be called back.
+    // Once he is a runner for good (§18) nobody does, until the next is seated.
     if (scene->match->offers.batter_seat == 1) {
         int candidates[BATTER_CANDIDATE_MAX];
         int count = list_batter_candidates(scene->match, scoreboard, half_inning, candidates);
         int cursor = scene->input->batter_widget.highlight;
         if (count > 0) f.batter_index = candidates[(cursor >= 0 && cursor < count) ? cursor : 0];
     } else {
-        int active = get_active_batter_index(scene->match);
-        f.batter_index = (active >= 0) ? player_slot(active) : -1;
+        int batter = get_active_batter_index(scene->match);
+        if (batter < 0) batter = get_base_controller(scene->match, &scene->rules->referee, BASE_HOME);
+        f.batter_index = (batter >= 0) ? player_slot(batter) : -1;
     }
     if (f.batter_index >= 0) {
         const int pid = team_player_id(batting_team_index, f.batter_index);
@@ -218,7 +220,7 @@ HudFigures hud_figures(const SceneView* scene)
     return f;
 }
 
-static const char* hud_info_event_text(GameEventType event, Language lang)
+const char* hud_info_event_text(GameEventType event, Language lang)
 {
     switch (event) {
     case EVENT_OUT:
@@ -330,14 +332,6 @@ float hud_measure_score_team_need(
         if (cell_w > widest) widest = cell_w;
     }
     return widest;
-}
-
-static int hud_ball_in_field(const SceneView* scene)
-{
-    if (scene->match->return_play.kind != RETURN_NONE) return 0;
-    if (scene->match->offers.batter_seat == 1 || scene->match->offers.free_walk == 1) return 0;
-    if (scene->match->catching_action.kind == CATCHING_ACTION_THROWING) return 1;
-    return !ball_is_home(scene->match, scene->field);
 }
 
 static void draw_diamond_pips(
@@ -608,8 +602,8 @@ static void draw_decision_card(
     }
 }
 
-// Quiet evening-glass batter strip at the plate: exact same width as the scorebug; steady between pitches and stepping
-// away cleanly once the ball is hit into the field or teams walk out.
+// Quiet evening-glass batter strip: exact same width as the scorebug, steady from the batter's taking the plate until
+// he is a runner for good, through every pitch, hit and throw between.
 static void draw_batter_strip(const SceneView* scene, const HudFigures* figures, UiRect card, const UiMetrics* m)
 {
     char name[64];
@@ -636,6 +630,16 @@ static void draw_batter_strip(const SceneView* scene, const HudFigures* figures,
     draw_hud_text_center_rgba(pb, card.x + card.w - 30.0f, cy - 0.5f * st.units, 36.0f, st, 0.98f, 0.95f, 0.90f, 1.0f);
 }
 
+UiTextSize hud_word_size(const UiMetrics* metrics)
+{
+    return ui_text_size(metrics, UI_TEXT_TITLE, 30.0f);
+}
+
+float hud_word_room(UiRect pill)
+{
+    return (pill.w < HUD_WORD_W ? pill.w : HUD_WORD_W) - 28.0f;
+}
+
 static UiRect word_pill(UiRect room, float w, float h)
 {
     if (w > room.w) w = room.w;
@@ -644,17 +648,14 @@ static UiRect word_pill(UiRect room, float w, float h)
 }
 
 // One word at a time, in matching translucent evening glass: drop-catch cue, then referee call, then refusal/pitch
-// rights hint. Sits in the sky beside the scorebug when room allows, or stacks beneath it (taking the batter slot
-// whenever no batter or choice card is shown).
-static void draw_word(
-    const SceneView* scene, const HudState* hud, const HudLayout* at, int choice_open, int batter_shown,
-    const UiMetrics* m
-)
+// rights hint. Sits in the sky beside the scorebug when room allows, or in its band beneath the cards there.
+static void
+draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int choice_open, const UiMetrics* m)
 {
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int catch_idx = (get_batting_team_index(sb) + 1) % 2;
     const Language lang = scene->language;
-    const UiRect room = choice_open ? at->word_beside : (batter_shown ? at->word_below_batter : at->word);
+    const UiRect room = choice_open ? at->word_beside : at->word;
     const int stacked = (room.y > at->score.y);
 
     if (!team_is_ai(sb->teams[catch_idx].control) && scene->match->ball.holder != -1 &&
@@ -674,7 +675,7 @@ static void draw_word(
     if (hud->info_event != EVENT_NONE && hud->info_event_timer != -1) {
         const char* text = hud_info_event_text(hud->info_event, lang);
         if (text[0] != '\0') {
-            const UiRect pill = stacked ? room : word_pill(room, 440.0f, 56.0f);
+            const UiRect pill = stacked ? room : word_pill(room, HUD_WORD_W, 56.0f);
             float br = 0.72f, bg = 0.93f, bb = 0.32f;
             if (hud->info_event == EVENT_OUT || hud->info_event == EVENT_OUT_OF_BOUNDS ||
                 hud->info_event == EVENT_WOUNDED) {
@@ -689,10 +690,10 @@ static void draw_word(
             }
             render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.07f, 0.10f, 0.05f, 0.76f);
             ui_draw_border_2d(pill, 1.8f, br, bg, bb, 0.74f);
-            const UiTextSize sz = ui_text_size(m, UI_TEXT_TITLE, 30.0f);
+            const UiTextSize sz = hud_word_size(m);
             draw_hud_text_center_rgba(
-                text, pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units), pill.w - 28.0f, sz, 0.96f, 0.99f,
-                0.86f, 1.0f
+                text, pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units), hud_word_room(pill), sz, 0.96f,
+                0.99f, 0.86f, 1.0f
             );
             return;
         }
@@ -705,7 +706,7 @@ static void draw_word(
         hint = STR_HINT_PITCH_RIGHTS;
     }
     if (hint != STR_COUNT) {
-        const UiRect pill = stacked ? room : word_pill(room, 520.0f, 52.0f);
+        const UiRect pill = stacked ? room : word_pill(room, HUD_WORD_W, 52.0f);
         render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.07f, 0.10f, 0.05f, 0.76f);
         ui_draw_border_2d(pill, 1.6f, 0.72f, 0.93f, 0.32f, 0.62f);
         const UiTextSize sz = ui_text_size(m, UI_TEXT_HEADING, 22.0f);
@@ -1048,7 +1049,7 @@ void draw_hud(
 
     const int choice_open = !team_is_ai(sb->teams[get_batting_team_index(sb)].control) &&
                             (scene->match->offers.free_walk == 1 || scene->match->offers.batter_seat == 1);
-    const int batter_shown = !choice_open && !walk && !hud_ball_in_field(scene) && figures.batter_index >= 0;
+    const int batter_shown = !choice_open && !walk && figures.batter_index >= 0;
 
     if (choice_open) {
         draw_decision_card(scene, &figures, space, &at, m, pointer);
@@ -1056,7 +1057,7 @@ void draw_hud(
         draw_batter_strip(scene, &figures, at.batter, m);
     }
 
-    draw_word(scene, hud, &at, choice_open, batter_shown, m);
+    draw_word(scene, hud, &at, choice_open, m);
 
     if (at.meters.h > 0.0f) draw_meters(scene, hud, alpha, at.meters, m);
     if (at.bases.h > 0.0f && !walk) draw_base_card(scene, at.bases, m);

@@ -7,6 +7,7 @@
 
 #include "foundation.h"
 #include "intents.h"
+#include "key_states.h"
 
 // Client-local input layer. Input *interpretation* memory — tap
 // windows, hold-charge, meter widgets — belongs to the input SOURCE (a client), NOT to the shared
@@ -156,9 +157,15 @@ typedef struct _ClientInputState {
 
     // Client-local memory of which settled runner this human armed on each base (-1 if none).
     // Lets a slow second tap on 3rd base or home emit RUN_BACK to disarm without reading back
-    // the engine's RunnerCommitments; self-retires whenever the physical runner leaves the base
-    // or a play reset clears commitments.
+    // the engine's RunnerCommitments; self-retires whenever the physical runner leaves the base,
+    // a play reset clears commitments, or a pitch's flight ends (a base runner has gone by then, or
+    // his order has lapsed).
     int run_armed_player[BASE_COUNT];
+    int pitch_was_in_flight; // on the last tick, to see a flight end
+
+    // Whether each pad's Action 1 went down during the walk under way: only a tap made in the walk skips it, never
+    // the end of a press that belonged to the play before.
+    int skip_pressed[HUMAN_PAD_COUNT];
 
     // The pitch gesture the human runs across the dance (power ping-pong → aim descent). Human path only.
     PitchWidget pitch_widget;

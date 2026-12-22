@@ -393,3 +393,37 @@ int test_wound_pending_retreating_batter_is_redirected_forward(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// A runner told in the flight leads off first or second as at any order. When the pitch comes down unhit the order
+// lapses, and he goes back to his base rather than stand off it with nothing to wait for.
+int test_an_order_given_in_the_flight_lapses_with_the_pitch(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    setup_batter_at_home(ctx, 0);
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    give_ball_to_pitcher(ctx);
+    initialize_referee_from_physical_state(ctx);
+    snapshot_pitch_start_state(ctx);
+    perform_pitch(ctx, 0.0f);
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(1, m->ball.pitch_in_flight, "setup: the pitch is in the air");
+
+    run_command(ctx, BASE_FIRST, RUN_FORWARD);
+    simulate_frames(ctx, 1);
+    const PlayerInfo* runner = &m->players[1];
+    ASSERT_EQ(1, m->runner_commitments.armed[BASE_FIRST], "the order stands");
+    ASSERT_EQ(PLAYER_STATE_LEADING, (int)runner->batting.presence.state, "and he leads off");
+
+    for (int i = 0; i < 600 && m->ball.pitch_in_flight; i++)
+        simulate_frames(ctx, 1);
+    ASSERT_EQ(0, m->ball.pitch_in_flight, "the pitch comes down unhit");
+    ASSERT_EQ(0, m->runner_commitments.armed[BASE_FIRST], "the order lapses with it");
+    for (int i = 0; i < 300 && runner->batting.presence.state != PLAYER_STATE_ON_BASE; i++)
+        simulate_frames(ctx, 1);
+    ASSERT_EQ(PLAYER_STATE_ON_BASE, (int)runner->batting.presence.state, "and he is back on his base");
+    ASSERT_EQ(BASE_FIRST, (int)runner->batting.presence.base_id, "the one he came from");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

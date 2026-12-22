@@ -129,14 +129,10 @@ static bool stands(PlayerAnimationModel model)
 }
 
 // A winner celebrates whenever he stands while the win is celebrated: where the win finds him, through the beat before
-// the teams walk, and in his ring once he has walked there. The World knows the winners by where their walk leads; it
-// clears that on the match's last tick, but a celebration under way outlives the match.
-static bool
-celebrates(const PlayerView* players, const MatchSession* match, int id, BodyClipId was, int celebration_ticks)
+// the teams walk, and in his ring once he is there, walked or skipped to.
+static bool celebrates(const PlayerView* players, int id, Celebration celebration)
 {
-    const bool a_winner = match->return_play.kind == RETURN_MATCH_END &&
-                          match->return_play.arrival_pose[id] == RETURN_ARRIVAL_VOITTORINKI;
-    return celebration_ticks > 0 && stands(players->players[id].model) && (a_winner || was == BODY_CLIP_CHEER);
+    return celebration.ticks > 0 && player_team(id) == celebration.team && stands(players->players[id].model);
 }
 
 // The batter steps as he walks his arc round the pitching plate: a step's phase is where he stands on it, one step to
@@ -161,13 +157,12 @@ static BodyMoment sidestep_moment(const MatchSession* match)
 // A player's moment: his clip's, the celebration's, or the batter's sidestep, in what he carries. The pallopoika
 // carries nothing but the ball he tosses.
 static BodyMoment player_moment(
-    const BodyData* bodies, const PlayerView* players, const MatchSession* match, int id, BodyClipId was,
-    int celebration_ticks
+    const BodyData* bodies, const PlayerView* players, const MatchSession* match, int id, Celebration celebration
 )
 {
     BodyMoment moment =
-        celebrates(players, match, id, was, celebration_ticks)
-            ? body_celebration_moment(bodies, celebration_ticks, id)
+        celebrates(players, id, celebration)
+            ? body_celebration_moment(bodies, celebration.ticks, id)
             : (sidesteps(players, match, id) ? sidestep_moment(match) : body_moment_of(&players->players[id], match));
     moment.dress = body_dress_of(match, id);
     return moment;
@@ -233,20 +228,17 @@ void body_view_init(BodyView* view, const PlayerView* players, const MatchSessio
 {
     // No win is celebrated as a view begins, so the bodies' clips are not needed.
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        view->players[i] = still_at(player_moment(NULL, players, match, i, BODY_CLIP_STAND_BARE, 0));
+        view->players[i] = still_at(player_moment(NULL, players, match, i, (Celebration){0}));
     view->pallopoika = still_at(body_moment_of(&players->pallopoika, match));
 }
 
 void body_view_after_tick(
     BodyView* view, const BodyData* bodies, const PlayerView* players, const MatchSession* match, bool world_reset,
-    int celebration_ticks
+    Celebration celebration
 )
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        step(
-            &view->players[i], bodies,
-            player_moment(bodies, players, match, i, view->players[i].now.clip, celebration_ticks), world_reset
-        );
+        step(&view->players[i], bodies, player_moment(bodies, players, match, i, celebration), world_reset);
     step(&view->pallopoika, bodies, body_moment_of(&players->pallopoika, match), world_reset);
 }
 

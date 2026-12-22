@@ -433,7 +433,7 @@ static void draw_referee(const ReturnPlayState* rp, Vector3D watches, double alp
 
 void draw_player_renderer(
     const MatchSession* match, const Scoreboard* scoreboard, const TeamData* teams, int num_teams,
-    const BodyView* bodies, Vector3D referee_watches, double alpha, bool settled_dugouts, float halo_size
+    const BodyView* bodies, Vector3D referee_watches, double alpha, float halo_size
 )
 {
     if (player_assets.bodies == NULL) return;
@@ -448,12 +448,6 @@ void draw_player_renderer(
     for (int i = 0; i < player_count; i++) {
         textures[i] =
             select_player_texture(scoreboard, teams, num_teams, i, player_info[i].batting.joker != JOKER_REGULAR);
-        if (settled_dugouts) {
-            models[i] = dugout_model(player_team(i), player_slot(i));
-            dresses[i] = BODY_DRESS_BARE;
-            draw_body(&player_assets.standing_bare, dresses[i], textures[i], models[i], RENDER_SHADING_LIT);
-            continue;
-        }
         float x =
             (float)(alpha * player_info[i].body.location.x + (1.0 - alpha) * player_info[i].body.previous_location.x);
         float y = (float)player_info[i].body.location.y;
@@ -484,8 +478,7 @@ void draw_player_renderer(
 
     // Pass 2: planar shadows of the very bodies just drawn, projected along the active SceneLight sun.
     for (int i = 0; i < player_count; i++) {
-        const DrawnBody* body = settled_dugouts ? &player_assets.standing_bare : &player_assets.players[i];
-        draw_body(body, dresses[i], RENDER_INVALID_TEXTURE, models[i], RENDER_SHADING_SHADOW);
+        draw_body(&player_assets.players[i], dresses[i], RENDER_INVALID_TEXTURE, models[i], RENDER_SHADING_SHADOW);
     }
     draw_body(&player_assets.pallopoika, pp_dress, RENDER_INVALID_TEXTURE, pp_model, RENDER_SHADING_SHADOW);
 

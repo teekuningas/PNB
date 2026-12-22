@@ -99,7 +99,6 @@ static void release_pitch(MatchSession* match, const RefereeState* referee, cons
     const PitchWindup* pitch = &match->catching_action.as.pitch;
     Vector3D v = pitch_velocity_from_aim(pitch->power, pitch->direction);
     Vector3D target;
-    int i;
 
     launch_pitched_ball(&(match->ball), v, pitcher);
 
@@ -111,15 +110,9 @@ static void release_pitch(MatchSession* match, const RefereeState* referee, cons
     match->events.pitch_released = 1;
     record_player_activity(&match->players[pitcher].events, PLAYER_ACTIVITY_PITCH_RELEASED, true);
 
-    // commit any base runners that armed to break on the pitch
-    for (i = 1; i < BASE_COUNT; i++) {
-        if (match->runner_commitments.armed[i] == 1) {
-            int index = get_base_controller(match, referee, (BaseID)i);
-            match->runner_commitments.armed[i] = 0;
-            if (index != -1) {
-                run_to_next_base(match, fieldPositions, index, (BaseID)i);
-            }
-        }
+    // the base runners told to go on this pitch break with it
+    for (BaseID base = BASE_FIRST; base < BASE_COUNT; base++) {
+        send_armed_runner(match, referee, fieldPositions, base);
     }
 
     match->catching_action = (CatchingAction){0};
