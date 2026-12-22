@@ -36,6 +36,7 @@
 #include "side_select_menu.h"
 #include "test_helpers.h"
 #include "ui_keyboard.h"
+#include "version.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,6 +164,57 @@ int test_front_menu_lays_out_for_the_screen(void)
     const UiRect controls = front_menu_item_rect(&half, LANG_EN, FRONT_ITEM_CONTROLS);
     const UiRect help = front_menu_item_rect(&half, LANG_EN, FRONT_ITEM_HELP);
     ASSERT(help.y == controls.y && help.x > controls.x, "a little more room widens the menu, it does not stack it");
+
+    // A Pixel 9a held sideways in a browser's bars, from roomy down to its lowest (250 CSS px): every item stays inside
+    // the safe area. Lower still, where the risen stack cannot fit, the version line still stands whole inside the safe
+    // area and clear of every item.
+    const char* version_label = "v" PNB_VERSION;
+    ResourceManager* rm = resource_manager_init();
+    ASSERT_NOT_NULL(rm, "a resource manager for the headless draw");
+    for (int css_h = 200; css_h <= 340; css_h += 10) {
+        for (int ratio = 0; ratio < 2; ratio++) {
+            const float px_per_css = ratio ? 3.0f : 2.625f;
+            const ScreenSurface surface = {2424, (int)((float)css_h * px_per_css + 0.5f), px_per_css, {40.0f, 0, 0, 0}};
+            const ScreenGeometry design = screen_geometry(surface);
+            const ScreenGeometry readable = screen_readable(&design, ui_least_unit(UI_POINTER_COARSE));
+            const UiFrame low = ui_frame(&readable, UI_POINTER_COARSE);
+            const UiRect safe = low.safe;
+            for (int i = 0; i < FRONT_ITEM_COUNT && css_h >= 250; i++) {
+                const UiRect r = front_menu_item_rect(&low, LANG_FI, (FrontItem)i);
+                ASSERT(
+                    r.x >= safe.x && r.y >= safe.y && r.x + r.w <= safe.x + safe.w + 0.01f &&
+                        r.y + r.h <= safe.y + safe.h + 0.01f,
+                    "every item lies inside the safe area of a low phone"
+                );
+            }
+            FrontMenuState st;
+            init_front_menu_state(&st);
+            font_audit_reset();
+            draw_front_menu(&st, NULL, &low, &readable, LANG_FI, rm);
+            const TextAudit* drawn = font_audit();
+            int found = 0;
+            for (int k = 0; k < drawn->listed; k++) {
+                if (strcmp(drawn->boxes[k].words, version_label) != 0) continue;
+                found = 1;
+                const TextAuditBox* b = &drawn->boxes[k];
+                const UiRect v = {b->x0, b->y0, b->x1 - b->x0, b->y1 - b->y0};
+                ASSERT(
+                    v.x >= safe.x - 0.5f && v.y >= safe.y - 0.5f && v.x + v.w <= safe.x + safe.w + 0.5f &&
+                        v.y + v.h <= safe.y + safe.h + 0.5f,
+                    "the version line stays inside the safe area of a low phone"
+                );
+                for (int i = 0; i < FRONT_ITEM_COUNT; i++) {
+                    ASSERT(
+                        !rects_overlap(v, front_menu_item_rect(&low, LANG_FI, (FrontItem)i)),
+                        "the version line stands clear of every item on a low phone"
+                    );
+                }
+            }
+            ASSERT(found, "the front menu draws its version line");
+        }
+    }
+    resource_manager_shutdown(rm);
+    clean_font();
     return TEST_PASSED;
 }
 

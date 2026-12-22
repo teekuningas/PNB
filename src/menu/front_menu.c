@@ -18,12 +18,15 @@
 // large rather than its stack tall; utilities fill their rows, four to a row when their words fit, and every mode is
 // wide enough for the longest mode's words; words that need more room widen the menu before anything stacks. The batter
 // and the catcher flank the menu, stepping outward when it widens, past the screen's edge if they must, never under it;
-// where there is no room beside it but there is beneath it, they stand there.
+// where there is no room beside it but there is beneath it, they stand there. On a frame too low for even the folded
+// stack (a phone held sideways in a browser's bars), the title and the stack rise toward the top first; if the stack
+// still reaches the version line, the version steps beneath the stack, or, with no room there, beside the title.
 typedef struct {
     UiRect items[FRONT_ITEM_COUNT];
     UiRect divider;
     UiRect batter;
     UiRect catcher;
+    UiRect version;
     float title_y;
     float version_y;
     UiTextSize mode_text;
@@ -49,6 +52,11 @@ typedef struct {
 // The version line stands this far down the frame, and the stack ends this far above it.
 #define FRONT_VERSION_AT 0.93f
 #define FRONT_STACK_ABOVE_VERSION 24.0f
+// Risen on a low frame, the title keeps half a margin from the top and this much above the stack; a version line that
+// cannot stand at its place keeps this much beneath the stack and above the frame's bottom.
+#define FRONT_TITLE_ABOVE_STACK_LEAST 16.0f
+#define FRONT_VERSION_BENEATH_STACK 8.0f
+#define FRONT_VERSION_ABOVE_EDGE 4.0f
 // The menu keeps this far from the frame's sides, and the figures this far from the menu.
 #define FRONT_SIDE_MARGIN 24.0f
 #define FRONT_FIGURE_CLEARANCE 48.0f
@@ -138,7 +146,7 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Langu
         widest_label(atlas, lang, FRONT_MODE_COUNT, FRONT_UTILITY_COUNT, layout.utility_text) + UI_BUTTON_TEXT_INSET;
     const float widest = safe.w - 2.0f * FRONT_SIDE_MARGIN;
     const float mode_w = held_between(FRONT_MODE_WIDTH, mode_needs, widest);
-    const float stack_top = layout.title_y + layout.title_text.units * (1.0f + FRONT_BENEATH_TITLE);
+    float stack_top = layout.title_y + layout.title_text.units * (1.0f + FRONT_BENEATH_TITLE);
     const float stack_bottom = layout.version_y - FRONT_STACK_ABOVE_VERSION;
 
     // Words that need room widen the menu before anything stacks; modes and utilities share one width.
@@ -164,6 +172,22 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Langu
         if (bottom <= stack_bottom || columns == most_columns) break;
     }
 
+    // Too low even folded: the stack rises by what it overruns, as far as the title can rise above it. Every frame the
+    // stack fits keeps its places.
+    const float margin = ui_margin(ui);
+    if (bottom > stack_bottom) {
+        const float stack_h = bottom - stack_top;
+        const float highest_title = safe.y + 0.5f * margin;
+        const float highest_stack = highest_title + layout.title_text.units + FRONT_TITLE_ABOVE_STACK_LEAST;
+        float risen = stack_top - (bottom - stack_bottom);
+        if (risen < highest_stack) risen = highest_stack;
+        if (risen < stack_top) stack_top = risen;
+        // The stack never stands above highest_stack, so the title rising with it never passes highest_title.
+        const float title_beneath = stack_top - layout.title_text.units - FRONT_TITLE_ABOVE_STACK_LEAST;
+        if (title_beneath < layout.title_y) layout.title_y = title_beneath;
+        bottom = stack_top + stack_h;
+    }
+
     const float x = safe.x + (safe.w - width) * 0.5f;
     const UiRect modes = {x, stack_top, width, 0.0f};
     const float utilities_top = stack_top + ui_grid_height(FRONT_MODE_COUNT, columns, mode_h, FRONT_MODE_GAP) +
@@ -177,6 +201,28 @@ static FrontLayout front_layout(const UiFrame* ui, const FontAtlas* atlas, Langu
             ui_grid_cell(utilities, utility_columns, utility_h, FRONT_UTILITY_GAP, FRONT_UTILITY_GAP, i);
     }
     layout.divider = (UiRect){x, utilities_top - FRONT_DIVIDER_ABOVE_UTILITIES, width, 2.0f};
+
+    // The version stands at the bottom right; where the stack still reaches it, beneath the stack if there is room,
+    // else at the left, level with the title.
+    const char* version_label = "v" PNB_VERSION;
+    const float max_ver_w = safe.w - 2.0f * margin;
+    float ver_w =
+        font_atlas_measure_width(atlas, version_label, (unsigned int)strlen(version_label), layout.version_text.units);
+    if (ver_w > max_ver_w) ver_w = max_ver_w;
+    const float ver_h = layout.version_text.units;
+    float ver_x = safe.x + safe.w - margin - ver_w;
+    float ver_y = layout.version_y;
+    if (bottom + FRONT_VERSION_BENEATH_STACK > ver_y) {
+        if (bottom + FRONT_VERSION_BENEATH_STACK + ver_h <= safe.y + safe.h - FRONT_VERSION_ABOVE_EDGE) {
+            ver_y = bottom + FRONT_VERSION_BENEATH_STACK;
+        } else {
+            ver_x = safe.x + margin;
+            ver_y = layout.title_y + 0.5f * (layout.title_text.units - ver_h);
+        }
+    }
+    layout.version = (UiRect){ver_x, ver_y, ver_w, ver_h};
+    layout.version_y = ver_y;
+
     place_figures(&layout, safe, (UiRect){x, stack_top, width, bottom - stack_top});
     return layout;
 }
@@ -277,12 +323,9 @@ void draw_front_menu(
     }
 
     const char* version_label = "v" PNB_VERSION;
-    const float margin = ui_margin(ui);
-    const float max_ver_w = ui->safe.w - 2.0f * margin;
-    float ver_w = get_text_width_2d(version_label, (unsigned int)strlen(version_label), layout.version_text);
-    if (ver_w > max_ver_w) ver_w = max_ver_w;
+    const UiRect ver = layout.version;
     ui_draw_words_fitted(
-        version_label, ui->safe.x + ui->safe.w - margin - 0.5f * ver_w,
-        layout.version_y + 0.5f * layout.version_text.units, max_ver_w, layout.version_text, 0.0f, 0.0f, 0.0f, 1.0f
+        version_label, ver.x + 0.5f * ver.w, ver.y + 0.5f * ver.h, ver.w + 1.0f, layout.version_text, 0.0f, 0.0f, 0.0f,
+        1.0f
     );
 }
