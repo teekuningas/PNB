@@ -103,8 +103,11 @@ HudLayout hud_layout(const HudSpace* space)
     float score_h = SCORE_H_TWO_ROW;
     int stacked = 0;
     if (space->score_team_need > 0.0f) {
-        // Gentle 0.90 tolerance reflects smooth font fitting (20u -> 18u) before wrapping.
-        const float need_side = 2.0f * space->score_team_need * 0.90f;
+        // Side by side, a name may shrink a tenth to fit, but never under its floor: where the floor leaves less room
+        // than that, the bug wraps sooner rather than cut a name short.
+        const UiTextSize name = ui_text_size(&space->frame.metrics, UI_TEXT_LABEL, HUD_TEAM_NAME_SIZE);
+        const float squeeze = most(0.90f, ui_text_least(name, name.units) / name.units);
+        const float need_side = 2.0f * space->score_team_need * squeeze;
         const float wide_cap =
             (top_avail >= SCORE_MAX_WIDE_W + BETWEEN + WORD_BESIDE_LEAST) ? SCORE_MAX_WIDE_W : SCORE_BASE_W;
         const float max_side_w = least(wide_cap, top_avail);

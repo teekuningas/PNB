@@ -11,6 +11,9 @@
 #include "touch_deck.h"
 #include "ui_layout.h"
 
+// A team's name in the scorebug, designed at this size; its floor may stand higher on a small screen.
+#define HUD_TEAM_NAME_SIZE 20.0f
+
 // What the match screen lays out in. `deck` is NULL when no deck is shown.
 typedef struct {
     UiFrame frame;

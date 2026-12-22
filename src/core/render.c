@@ -39,7 +39,10 @@ RenderTexture render_create_texture(
     (void)format;
     (void)pixels;
     (void)params;
-    return RENDER_INVALID_TEXTURE;
+    // Every texture is accepted, as the GL build accepts it, so a headless app takes the paths a window does.
+    static RenderTexture next_texture = RENDER_INVALID_TEXTURE;
+    if (++next_texture == RENDER_INVALID_TEXTURE) ++next_texture;
+    return next_texture;
 }
 
 void render_update_texture(
@@ -174,6 +177,12 @@ void render_set_scissor_2d(const ScreenGeometry* screen, float x, float y, float
 
 void render_clear_scissor_2d(void)
 {
+}
+
+int render_scissor_2d(ScreenRect* out)
+{
+    (void)out;
+    return 0;
 }
 
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height)
@@ -436,6 +445,7 @@ typedef struct {
     int depth_write_enabled;
     int blend_enabled;
     int scissor_enabled;
+    ScreenRect scissor_frame; // the clip as the 2D pass set it, in frame units
     int last_shading;
     ViewportRect viewport;
 
@@ -2197,6 +2207,7 @@ void render_set_scissor_2d(const ScreenGeometry* screen, float x, float y, float
         rb.scissor_enabled = 1;
     }
     glScissor(sc.x, sc.y, sc.width, sc.height);
+    rb.scissor_frame = (ScreenRect){x, y, width, height};
 }
 
 void render_clear_scissor_2d(void)
@@ -2207,6 +2218,13 @@ void render_clear_scissor_2d(void)
         glDisable(GL_SCISSOR_TEST);
         rb.scissor_enabled = 0;
     }
+}
+
+int render_scissor_2d(ScreenRect* out)
+{
+    if (!rb.initialized || !rb.scissor_enabled) return 0;
+    *out = rb.scissor_frame;
+    return 1;
 }
 
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height)

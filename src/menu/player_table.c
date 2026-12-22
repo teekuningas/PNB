@@ -9,6 +9,8 @@
 #define TABLE_COLUMN_GAP 14.0f
 // A row narrower than this has no room for a name beside its ratings.
 #define TABLE_ROW_LEAST 460.0f
+// A name of eleven letters, every shipped surname, keeps its room before a rating keeps its bar.
+#define TABLE_NAME_LEAST_EM 5.5f
 
 // Where a row's cells stand, by the row alone: the header's words use the same cut, so they stand over their columns.
 typedef struct {
@@ -17,14 +19,24 @@ typedef struct {
     UiRect speed;
     UiRect power;
     UiRect note;
+    int bars; // the ratings have room for their bars; where they do not, they stand as numbers and their column names
+              // step aside
 } RowCells;
 
-static RowCells row_cells(UiRect row, float note_w)
+static RowCells row_cells(UiRect row, float note_w, const UiMetrics* metrics)
 {
     const float gap = 12.0f;
+    const UiTextSize label = ui_text(metrics, UI_TEXT_LABEL);
     const float share = 0.17f * (row.w - note_w);
-    const float rating_w = share > 180.0f ? 180.0f : share;
+    const float wanted = share > 180.0f ? 180.0f : share;
+    // What the row has for its ratings once the place, the note, the gaps and the least name are taken.
+    const float fixed = 2.0f * gap + 40.0f + 0.5f * gap + (note_w > 0.0f ? note_w + gap : 0.0f) + 2.0f * gap;
+    const float left = 0.5f * (row.w - fixed - TABLE_NAME_LEAST_EM * label.units);
+    const float number_w = ui_rating_number_width(label, 0);
+    float rating_w = wanted < left ? wanted : left;
     RowCells cells;
+    cells.bars = rating_w >= number_w + 0.5f * label.units;
+    if (!cells.bars) rating_w = number_w;
     const UiCut place = ui_cut_left((UiRect){row.x + gap, row.y, row.w - 2.0f * gap, row.h}, 40.0f, 0.5f * gap);
     const UiCut note = note_w > 0.0f ? ui_cut_right(place.rest, note_w, gap) : (UiCut){{0}, place.rest};
     const UiCut power = ui_cut_right(note.rest, rating_w, gap);
@@ -103,10 +115,12 @@ void draw_player_table_header(const PlayerTable* table, const UiMetrics* metrics
     const float cy = table->header.y + 0.5f * table->header.h;
     const int per_column = (table->rows.count + table->rows.columns - 1) / table->rows.columns;
     for (int column = 0; column < table->rows.columns; column++) {
-        const RowCells cells = row_cells(ui_grid_item(&table->rows, NULL, column * per_column), table->note_w);
+        const RowCells cells = row_cells(ui_grid_item(&table->rows, NULL, column * per_column), table->note_w, metrics);
         ui_draw_words_left(i18n_get(lang, STR_COL_NAME), cells.name.x, cy, cells.name.w, size, 0);
-        ui_draw_words_left(i18n_get(lang, STR_COL_SPEED), cells.speed.x, cy, cells.speed.w, size, 0);
-        ui_draw_words_left(i18n_get(lang, STR_COL_POWER), cells.power.x, cy, cells.power.w, size, 0);
+        if (cells.bars) {
+            ui_draw_words_left(i18n_get(lang, STR_COL_SPEED), cells.speed.x, cy, cells.speed.w, size, 0);
+            ui_draw_words_left(i18n_get(lang, STR_COL_POWER), cells.power.x, cy, cells.power.w, size, 0);
+        }
         if (table->note_w > 0.0f) {
             ui_draw_words_left(i18n_get(lang, STR_COL_ROLE), cells.note.x, cy, cells.note.w, size, 0);
         }
@@ -118,7 +132,7 @@ void draw_player_row(
 )
 {
     const UiTextSize size = ui_text(metrics, UI_TEXT_LABEL);
-    const RowCells cells = row_cells(row, table->note_w);
+    const RowCells cells = row_cells(row, table->note_w, metrics);
     const float cy = row.y + 0.5f * row.h;
     char place[8];
     snprintf(place, sizeof(place), "%d.", player->place + 1);

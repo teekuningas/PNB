@@ -19,6 +19,9 @@ static void draw_rect_border(UiRect r, float thickness, float cr, float cg, floa
 }
 
 static UiTargetAudit target_audit;
+// While the on-screen keyboard draws its keys: a key keeps a finger's height, and eleven share a row's width as on a
+// phone's own keyboard, so the audit measures a key by its height.
+static int auditing_keys;
 
 void ui_target_audit_reset(void)
 {
@@ -43,14 +46,26 @@ int ui_target_find(const char* label, UiRect* out)
     return 0;
 }
 
+// A control in a scrolling pane is drawn under the pane's clip: the audit lists only what shows of it, where a finger
+// can press it, and only one wholly in view is measured, as a part scrolled away is no smaller a target.
 void ui_audit_control(UiRect r, const char* label)
 {
-    const float side = r.w < r.h ? r.w : r.h;
-    if (target_audit.drawn == 0 || side < target_audit.smallest) target_audit.smallest = side;
-    target_audit.drawn++;
+    UiRect shown = r;
+    ScreenRect clip;
+    if (render_scissor_2d(&clip)) {
+        const float x0 = fmaxf(r.x, clip.x), y0 = fmaxf(r.y, clip.y);
+        const float x1 = fminf(r.x + r.w, clip.x + clip.w), y1 = fminf(r.y + r.h, clip.y + clip.h);
+        if (x1 - x0 < 1.0f || y1 - y0 < 1.0f) return;
+        shown = (UiRect){x0, y0, x1 - x0, y1 - y0};
+    }
+    if (shown.w >= r.w - 0.01f && shown.h >= r.h - 0.01f) {
+        const float side = auditing_keys ? r.h : (r.w < r.h ? r.w : r.h);
+        if (target_audit.drawn == 0 || side < target_audit.smallest) target_audit.smallest = side;
+        target_audit.drawn++;
+    }
     if (target_audit.listed < UI_AUDIT_CONTROLS_MAX) {
         UiAuditedControl* control = &target_audit.controls[target_audit.listed++];
-        control->rect = r;
+        control->rect = shown;
         snprintf(control->label, sizeof(control->label), "%s", label ? label : "");
     }
 }
@@ -88,6 +103,8 @@ void ui_draw_veil(const ScreenGeometry* screen, float alpha)
 {
     const UiRect all = screen->frame;
     render_draw_rect_2d(all.x, all.y, all.w, all.h, 0.0f, 0.0f, 0.0f, alpha);
+    font_audit_reset();
+    ui_target_audit_reset();
 }
 
 void ui_draw_focus_ring(UiRect r)
@@ -369,14 +386,20 @@ void ui_draw_club_pairing(
     }
 }
 
+float ui_rating_number_width(UiTextSize size, int decimals)
+{
+    return size.units * (decimals > 0 ? 1.7f : 0.95f);
+}
+
 void ui_draw_rating(UiRect cell, float value, int decimals, int is_power, UiTextSize size, int light)
 {
     const float bar_h = 14.0f;
     char number[16];
     snprintf(number, sizeof(number), "%.*f", decimals, (double)value);
-    const float number_w = size.units * (decimals > 0 ? 1.7f : 0.95f);
+    const float number_w = ui_rating_number_width(size, decimals);
     const float cy = cell.y + 0.5f * cell.h;
     ui_draw_words_left(number, cell.x, cy, number_w, size, light);
+    if (cell.w - number_w < 0.5f * size.units) return;
     ui_draw_rating_bar(cell.x + number_w, cy - 0.5f * bar_h, cell.w - number_w, bar_h, value, 5.0f, is_power);
 }
 
@@ -517,10 +540,12 @@ void ui_draw_keyboard(
     ui_draw_words_left(shown, line.x + 14.0f, cy, line.w - 28.0f, ui_text(&ui->metrics, UI_TEXT_BODY), 0);
 
     const UiTextSize key_text = ui_text(&ui->metrics, UI_TEXT_LABEL);
+    auditing_keys = 1;
     for (int k = 0; k < UI_KEYBOARD_KEY_COUNT; k++) {
         const UiButtonStyle style = ui_keyboard_key_is_ok(k) ? UI_BTN_PRIMARY : UI_BTN_NORMAL;
         ui_draw_button(layout.key[k], ui_keyboard_key_label(kb, k, lang), key_text, style, kb->focus == k, 1, ptr);
     }
+    auditing_keys = 0;
 }
 
 #define TAB_WORDS_INSET 18.0f

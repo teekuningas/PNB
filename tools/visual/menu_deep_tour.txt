@@ -1,0 +1,76 @@
+# What the menu tour does not reach: every Help and Controls tab and a key being bound, the Clubs editor with its
+# keyboard, an armed Delete, the roster, export and the import picker, the contest line-up, the toss's choice, a saved
+# Season in Load and the empty Hall of Fame. Run it with tools/visual/matrix.sh; tools/visual/matrix_sweep.sh runs
+# every tour.
+shot 01_front front
+tap Ohjeet|Help
+shot h1 help
+key period
+shot h2 help
+key period
+shot h3 help
+key period
+shot h4 help
+key period
+shot h5 help
+key period
+shot h6 help
+key Escape
+tap Ohjaimet|Controls
+shot c1_keyboard controls
+key Return
+shot c1b_capture controls
+key Escape
+key period
+shot c2_gamepad controls
+key period
+shot c3_touch controls
+key period
+shot c4_diagnostics controls
+key Escape
+tap Seurat|Clubs
+key Return
+shot cl1_editor clubs
+key Return
+shot cl2_keyboard clubs
+key Escape
+tap Poista seura|Delete club
+shot cl3_delete_armed clubs
+key Escape
+key period
+shot cl4_roster clubs
+key Escape
+shot cl5_back_to_list clubs
+tap Vie|Export
+shot cl6_exported clubs
+tap Tuo|Import
+shot cl7_import clubs
+key Escape
+tap < Takaisin|< Back
+tap Kotiutuskilpailu|Home-Run Contest
+tap Valitse puolet >|Choose Sides >
+shot k1_contest_sides side-select
+key Return
+shot k2_contest_line_up contest-line-up
+key Escape Escape Escape
+tap Pikapeli|Quick Match
+key Return Return Return Return
+tap Jatka|Continue
+wait 1.5
+shot t1_grip toss
+key Return
+wait 10
+shot t2_choice toss
+key Escape
+key Down Return
+tap Sarja|Season
+tap Uusi sarja|New Season
+tap Aloita sarja >|Start Season >
+key Return Return Escape Escape
+shot s1_hub season-hub
+key Escape
+tap Lataa sarja|Load Season
+shot s2_load season-load
+key Escape
+tap Mestarit|Champions
+shot s3_champions_empty season-champions

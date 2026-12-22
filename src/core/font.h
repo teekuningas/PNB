@@ -36,14 +36,26 @@ float get_text_width_2d(const char* str, unsigned int len, UiTextSize size);
 // What text the last picture drew, for tools that judge a picture's sizes (the screen matrix); the app resets it as
 // each picture begins. A size is the font's full height, ascent to descent, about 1.1 em. Written by every visible
 // draw; read by nothing in play.
+// Where one text was drawn: the box its glyphs cover, in frame units, and the clip it was drawn under, so a tool can
+// see a text that runs off the picture, over another text, or out of its button.
+#define TEXT_AUDIT_BOXES_MAX 512
+typedef struct {
+    float x0, y0, x1, y1;
+    int clipped;
+    float clip_x, clip_y, clip_w, clip_h;
+    char words[32];
+} TextAuditBox;
+
 typedef struct {
     int drawn; // visible text draws
     float smallest; // the smallest size drawn, in virtual units; 0 when nothing was drawn
     int cut; // texts that did not fit their place at their smallest and were cut short
     char first_cut[48]; // the first of them, whole
+    int listed; // the first TEXT_AUDIT_BOXES_MAX drawn
+    TextAuditBox boxes[TEXT_AUDIT_BOXES_MAX];
 } TextAudit;
 void font_audit_reset(void);
-TextAudit font_audit(void);
+const TextAudit* font_audit(void);
 const FontAtlas* get_font_atlas(void);
 void clean_font(void);
 

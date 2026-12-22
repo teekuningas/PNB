@@ -683,6 +683,9 @@ int test_back_button_is_shown_exactly_where_back_leads_and_leaves_the_screen(voi
     run.menu.clubs_menu.editing_target = 1;
     ASSERT_EQ(0, menu_screen_has_back(&run.menu), "hidden while a name is typed: Back closes the field first");
     run.menu.clubs_menu.editing_target = 0;
+    run.menu.clubs_menu.import_open = 1;
+    ASSERT_EQ(0, menu_screen_has_back(&run.menu), "hidden behind the import picker, which closes itself");
+    run.menu.clubs_menu.import_open = 0;
     tick(&run, (KeyStates){0}, &back);
     ASSERT_EQ(MENU_STAGE_FRONT, (int)run.menu.stage, "the button leaves Clubs from its workspace");
     ASSERT_EQ(FRONT_ITEM_CLUBS, run.menu.front_menu.focus, "the front menu is as it was left");

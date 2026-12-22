@@ -326,7 +326,7 @@ float hud_measure_score_team_need(
         .team_ids = {scoreboard->teams[0].value - 1, scoreboard->teams[1].value - 1},
     };
     const int has_kits = (teams != NULL && num_teams > 0);
-    const UiTextSize name_sz = ui_text_size(metrics, UI_TEXT_LABEL, 20.0f);
+    const UiTextSize name_sz = ui_text_size(metrics, UI_TEXT_LABEL, HUD_TEAM_NAME_SIZE);
     const FontAtlas* atlas = get_font_atlas();
 
     float widest = 0.0f;
@@ -401,7 +401,7 @@ static void draw_score_team_cell(
     format_team_label(mt, team_idx, lang, label, sizeof(label));
     snprintf(runs, sizeof(runs), "%d", runs_value);
 
-    const UiTextSize name_sz = ui_text_size(m, UI_TEXT_LABEL, 20.0f);
+    const UiTextSize name_sz = ui_text_size(m, UI_TEXT_LABEL, HUD_TEAM_NAME_SIZE);
     const float run_w = 34.0f;
     float nx = cell.x + 11.0f;
     if (has_kits) {

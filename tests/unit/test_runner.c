@@ -233,7 +233,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_font_atlas_measure_and_chunked_quad_layout);
     RUN_TEST(test_text_layout_wrap_paragraphs_and_utf8_breaks);
     RUN_TEST(test_i18n_completeness_and_glyph_coverage);
-    RUN_TEST(test_ui_layout_bounds_finnish_and_english);
+    RUN_TEST(test_font_atlas_prefix_never_splits_a_character);
     RUN_TEST(test_ui_keyboard_types_names_like_a_physical_keyboard);
 
     printf("\n--- Matrix math, scene lighting & aspect-ratio viewport (core/mat4.c, core/scene_light.c) ---\n");
@@ -270,12 +270,14 @@ int main(int argc, char* argv[])
     RUN_TEST(test_input_rapid_release_repress_clears_released);
     RUN_TEST(test_input_logical_composes_keyboard_and_virtual_sources);
     RUN_TEST(test_raw_input_utf8_text_editing_and_xml_filtering);
+    RUN_TEST(test_a_key_a_field_took_stays_the_fields_until_it_lifts);
     RUN_TEST(test_input_profile_pads_and_localized_labels);
     RUN_TEST(test_gamepad_deadzone_snapping_and_multi_pad_compaction);
     RUN_TEST(test_gamepad_slots_survive_disconnect_and_reconnect);
     RUN_TEST(test_input_router_mixed_devices_kb_slot_and_edges);
     RUN_TEST(test_kit_atlas_parsing_clash_and_uv_islands);
     RUN_TEST(test_platform_save_path_bounds);
+    RUN_TEST(test_platform_path_for_people_shortens_home);
     RUN_TEST(test_settings_and_profile_migration_idempotent);
     RUN_TEST(test_a_source_that_goes_away_releases_nothing);
     RUN_TEST(test_log_ring_and_diagnostics_report);

@@ -480,6 +480,8 @@ AppHostView app_host_view(const AppContext* app)
     };
     const AppLayout layout = app_layout(app);
     view.reference_per_unit = layout.screen.reference_per_unit;
+    view.frame = layout.ui.rect;
+    view.safe = layout.ui.safe;
     if (layout.fullscreen_shown) {
         const DeckOffer* offer = layout.deck_shown ? &layout.deck.offer : NULL;
         const DeckLayout* dl = layout.deck_shown ? &layout.deck.layout : &layout.fullscreen_layout;
@@ -598,8 +600,8 @@ static void follow_the_hand(AppContext* app, const HostInput* input, int other_d
 // the directions the screen wants, the seats, the pointer in the screen's frame, and typed text.
 static void app_route_input(AppContext* app, HostInput* input)
 {
-    // A key typed into a name is text, never a command.
-    if (app_is_capturing_raw_input(app)) memset(input->keys_down, 0, sizeof(input->keys_down));
+    // A key typed into a name is text, never a command, until it lifts.
+    raw_input_keep_field_keys(app->field_keys, input->keys_down, app_is_capturing_raw_input(app));
     unsigned char kb_down[HUMAN_PAD_COUNT][KEY_COUNT] = {{0}};
     input_sample_keyboard(input->keys_down, &app->key_bindings, kb_down);
 
@@ -1084,11 +1086,37 @@ static int apply_fixture(const FixtureRequest* request, AppContext* app)
         state_info->change_screen = 0;
         state_info->updated = 1;
         return 0;
+    } else if (strcmp(request->name, "season-playoffs") == 0) {
+        // A twelve-club Season whose every game the AI has played, through the regular season and the semifinals: the
+        // Hub with every table, list and bracket full, and the final still to come.
+        const SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SHORT, state_info->catalog.count);
+        if (state_info->season != NULL) season_destroy(state_info->season);
+        state_info->season =
+            season_create(&cfg, state_info->catalog.teams, state_info->catalog.count, NULL, 0, 0, rng_seed);
+        if (state_info->season == NULL) {
+            fprintf(stderr, "Error: Failed to create season for fixture.\n");
+            return -1;
+        }
+        Season* season = state_info->season;
+        // The final and the bronze game are the playoffs' last stage, step 2.
+        int days = 0;
+        while (days++ < 64 && (season->phase == SEASON_PHASE_REGULAR ||
+                               (season->phase == SEASON_PHASE_PLAYOFFS && season->playoff_round_step < 2))) {
+            season_finish_day(season, NULL, rng_seed);
+        }
+        state_info->season_fixture = (SeasonFixture){0};
+        init_season_menu(&menu_data->season_menu, season);
+        open_season_hub(&menu_data->season_menu, season);
+        menu_data->stage = MENU_STAGE_SEASON;
+        state_info->screen = SCREEN_MAIN_MENU;
+        state_info->change_screen = 0;
+        state_info->updated = 1;
+        return 0;
     } else {
         printf("Unknown fixture: %s\n", request->name);
         printf(
             "Available fixtures: super-inning, homerun-contest, season-final-super-inning, period-end, match-end, "
-            "season-final-end, season-trophy\n"
+            "season-final-end, season-trophy, season-playoffs\n"
         );
         return -1;
     }

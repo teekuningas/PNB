@@ -623,6 +623,53 @@ int test_season_hub_lays_out_for_every_screen(void)
     return TEST_PASSED;
 }
 
+// Whichever round the Schedule opens on, and however few of its matches the screen holds, the player's own match is
+// in view, whole: on a phone held sideways a round scrolls, and the player's match may be its last.
+int test_season_schedule_opens_with_the_players_match_in_view(void)
+{
+    init_font();
+    TeamCatalog cat = {0};
+    ASSERT_EQ(0, fill_player_data(&cat, "data/teams.xml"), "load shipped 12-club catalog");
+    unsigned int seed = 42u;
+    const SeasonConfig cfg = {
+        .regular_format = SEASON_REGULAR_SHORTENED, .playoff_teams = 8, .wins_to_advance = 2, .innings_per_period = 2
+    };
+    Season* season = season_create(&cfg, cat.teams, cat.count, NULL, 0, 0, &seed);
+    ASSERT_NOT_NULL(season, "create 12-club season");
+    const KeyStates next_tab = release_key(0, KEY_PLUS);
+    char msg[160];
+    int scrolled = 0;
+    for (int w = 0; w < WINDOW_COUNT; w++) {
+        const UiFrame ui = frame_of(&WINDOWS[w]);
+        for (int round = 0; round < season->num_regular_rounds; round++) {
+            SeasonHubState hub;
+            enter_season_hub(&hub, season);
+            hub.tab = SEASON_HUB_TAB_STANDINGS;
+            hub.round_view = round;
+            update_season_hub(&hub, season, &next_tab, NULL, &ui, LANG_FI);
+            ASSERT_EQ(SEASON_HUB_TAB_SCHEDULE, (int)hub.tab, "the next tab is the Schedule");
+            const SeasonHubLayout at = season_hub_layout(&hub, season, &ui, LANG_FI);
+            int row = -1;
+            for (int g = 0, shown = 0; g < season->games_per_round; g++) {
+                const SeasonMatch* m = &season->regular_matches[round * season->games_per_round + g];
+                if (m->club_a < 0 || m->club_b < 0) continue;
+                if (m->club_a == season->user_club || m->club_b == season->user_club) row = shown;
+                shown++;
+            }
+            if (row < 0) continue;
+            const float top = at.viewport.y + (float)row * (at.row_h + at.row_gap) - hub.scroll.scroll_y;
+            snprintf(msg, sizeof(msg), "round %d on %s: the player's match is in view", round + 1, WINDOWS[w].name);
+            ASSERT(top >= at.viewport.y - 0.01f && top + at.row_h <= at.viewport.y + at.viewport.h + 0.01f, msg);
+            scrolled += hub.scroll.scroll_y > 0.0f;
+        }
+    }
+    ASSERT(scrolled > 0, "some screen had to scroll to show it");
+    season_destroy(season);
+    clean_player_data(&cat);
+    clean_font();
+    return TEST_PASSED;
+}
+
 static int controls_menu_arrow(void* s, const Shown* shown, int key)
 {
     const KeyStates ks = release_key(0, key);

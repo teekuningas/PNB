@@ -288,10 +288,7 @@ void controls_menu_set_diagnostics_result(ControlsMenuState* state, int ok, cons
     if (!state) return;
     state->diag_status_id = ok ? STR_DIAGNOSTICS_SAVED_FMT : STR_SAVE_FAILED;
     if (ok && exported_path) {
-        size_t len = strlen(exported_path);
-        if (len >= sizeof(state->diag_status_arg)) len = sizeof(state->diag_status_arg) - 1u;
-        memcpy(state->diag_status_arg, exported_path, len);
-        state->diag_status_arg[len] = '\0';
+        platform_path_for_people(exported_path, state->diag_status_arg, sizeof(state->diag_status_arg));
     } else {
         state->diag_status_arg[0] = '\0';
     }
@@ -640,22 +637,12 @@ static void draw_diagnostics_tab(
     }
 
     char storage_buf[PATH_MAX];
-#ifdef __EMSCRIPTEN__
-    snprintf(storage_buf, sizeof(storage_buf), "%s", i18n_get(lang, STR_CONTROLS_DIAG_BROWSER_STORAGE));
-#else
     char raw_root[PATH_MAX];
     if (platform_get_root_dir(raw_root, sizeof(raw_root)) != 0) {
         snprintf(storage_buf, sizeof(storage_buf), "-");
-    } else {
-        const char* home = getenv("HOME");
-        const size_t hlen = (home != NULL) ? strlen(home) : 0u;
-        if (hlen > 0u && strncmp(raw_root, home, hlen) == 0 && (raw_root[hlen] == '/' || raw_root[hlen] == '\0')) {
-            snprintf(storage_buf, sizeof(storage_buf), "~%s", raw_root + hlen);
-        } else {
-            snprintf(storage_buf, sizeof(storage_buf), "%s", raw_root);
-        }
+    } else if (!platform_path_for_people(raw_root, storage_buf, sizeof(storage_buf))) {
+        snprintf(storage_buf, sizeof(storage_buf), "%s", i18n_get(lang, STR_CONTROLS_DIAG_BROWSER_STORAGE));
     }
-#endif
 
     render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
     float y = vp.y - sy;

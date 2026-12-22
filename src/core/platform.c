@@ -60,6 +60,28 @@ int platform_get_root_dir(char* result, size_t max_len)
     return (n < 0 || (size_t)n >= max_len) ? 1 : 0;
 }
 
+int platform_path_for_people(const char* path, char* out, size_t max_len)
+{
+    if (out == NULL || max_len == 0) return 0;
+    out[0] = '\0';
+    if (path == NULL) return 0;
+#if defined(__EMSCRIPTEN__)
+    snprintf(out, max_len, "%s", path);
+    return 0;
+#else
+#ifndef _WIN32
+    const char* home = getenv("HOME");
+    const size_t h = (home != NULL) ? strlen(home) : 0u;
+    if (h > 0u && strncmp(path, home, h) == 0 && (path[h] == '/' || path[h] == '\0')) {
+        snprintf(out, max_len, "~%s", path + h);
+        return 1;
+    }
+#endif
+    snprintf(out, max_len, "%s", path);
+    return 1;
+#endif
+}
+
 static int join_root_subpath(char* result, size_t max_len, const char* subpath)
 {
     if (result == NULL || max_len == 0 || subpath == NULL) return 1;

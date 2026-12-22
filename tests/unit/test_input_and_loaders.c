@@ -87,6 +87,34 @@ int test_input_rapid_release_repress_clears_released(void)
     return TEST_PASSED;
 }
 
+// A stored path as a person reads it: beneath the home folder it begins with "~", a neighbouring folder whose name only
+// starts the same is left whole, and so is a path elsewhere.
+int test_platform_path_for_people_shortens_home(void)
+{
+    const char* prev = getenv("HOME");
+    char saved[512] = "";
+    if (prev) snprintf(saved, sizeof(saved), "%s", prev);
+    setenv("HOME", "/home/pelaaja", 1);
+    char out[256];
+    ASSERT_EQ(
+        1, platform_path_for_people("/home/pelaaja/.pnb/export/kupla.xml", out, sizeof(out)), "a folder natively"
+    );
+    ASSERT_STR_EQ("~/.pnb/export/kupla.xml", out, "beneath home, it begins with ~");
+    platform_path_for_people("/home/pelaaja2/.pnb", out, sizeof(out));
+    ASSERT_STR_EQ("/home/pelaaja2/.pnb", out, "a folder that only starts like home stays whole");
+    platform_path_for_people("/srv/pnb/export", out, sizeof(out));
+    ASSERT_STR_EQ("/srv/pnb/export", out, "a path elsewhere stays whole");
+    char tiny[6];
+    platform_path_for_people("/home/pelaaja/.pnb/export", tiny, sizeof(tiny));
+    ASSERT_STR_EQ("~/.pn", tiny, "and never runs past its buffer");
+    if (prev) {
+        setenv("HOME", saved, 1);
+    } else {
+        unsetenv("HOME");
+    }
+    return TEST_PASSED;
+}
+
 int test_platform_save_path_bounds(void)
 {
     char buf[PATH_MAX];
@@ -878,6 +906,37 @@ int test_kit_atlas_parsing_clash_and_uv_islands(void)
     ASSERT_STR_EQ("wide_stripe", kit_pattern_name(KIT_PATTERN_WIDE_STRIPE), "wide_stripe pattern name");
     ASSERT_STR_EQ("solid", kit_pattern_name(KIT_PATTERN_SOLID), "solid pattern name");
 
+    return TEST_PASSED;
+}
+
+// The Escape that cancels a binding, or the Enter that names a club, is held past the tick the field closes: it stays
+// the field's until it lifts, so the screen under the field never sees it pressed or released.
+int test_a_key_a_field_took_stays_the_fields_until_it_lifts(void)
+{
+    unsigned char held[PHYS_KEY_COUNT] = {0};
+    unsigned char down[PHYS_KEY_COUNT] = {0};
+
+    // A key held before the field opens still commands; one held while it is open is the field's.
+    down[PHYS_KEY_UP] = 1;
+    raw_input_keep_field_keys(held, down, 0);
+    ASSERT_EQ(1, down[PHYS_KEY_UP], "a key held while no field takes keys commands");
+    down[PHYS_KEY_ESCAPE] = 1;
+    raw_input_keep_field_keys(held, down, 1);
+    ASSERT_EQ(0, down[PHYS_KEY_ESCAPE], "the field takes the Escape");
+    ASSERT_EQ(0, down[PHYS_KEY_UP], "and every key down while it takes keys");
+
+    // The field has closed; both keys are still held, and still the field's.
+    down[PHYS_KEY_UP] = 1;
+    down[PHYS_KEY_ESCAPE] = 1;
+    raw_input_keep_field_keys(held, down, 0);
+    ASSERT_EQ(0, down[PHYS_KEY_ESCAPE], "the Escape that closed the field stays the field's while held");
+    ASSERT_EQ(0, down[PHYS_KEY_UP], "so does a key held through it");
+
+    // Lifted, then pressed again, a key commands once more.
+    raw_input_keep_field_keys(held, down, 0); // nothing down: both lift
+    down[PHYS_KEY_ESCAPE] = 1;
+    raw_input_keep_field_keys(held, down, 0);
+    ASSERT_EQ(1, down[PHYS_KEY_ESCAPE], "pressed again after it lifted, Escape steps back");
     return TEST_PASSED;
 }
 

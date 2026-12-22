@@ -118,8 +118,9 @@ static void draw_ceremony_3d(const Season* season, const SeasonMatch* game, Stad
 }
 
 // The credits roll right to left along the very bottom of the screen, from the ceremony's clock at the moment drawn,
-// so they move as smoothly as the screen can show; each pass begins once the last has left.
-static void draw_credits_ribbon(float seconds, const UiFrame* ui, Language lang)
+// so they move as smoothly as the screen can show; each pass begins once the last has left. The words come and go at
+// the ribbon's safe ends, never under what the device covers.
+static void draw_credits_ribbon(float seconds, const UiFrame* ui, const ScreenGeometry* screen, Language lang)
 {
     const char* credits = i18n_get(lang, STR_SEASON_CREDITS);
     const UiTextSize size = ui_text(&ui->metrics, UI_TEXT_LABEL);
@@ -129,41 +130,28 @@ static void draw_credits_ribbon(float seconds, const UiFrame* ui, Language lang)
     const float x = all.x + all.w - fmodf(seconds * CREDITS_PIXELS_PER_SECOND, pass);
     const float y = ui->safe.y + ui->safe.h - CREDITS_RIBBON_HEIGHT;
     ui_draw_translucent_panel((UiRect){all.x, y, all.w, all.y + all.h - y});
+    render_set_scissor_2d(screen, ui->safe.x, y, ui->safe.w, CREDITS_RIBBON_HEIGHT);
     draw_text_2d(credits, x, y + 0.5f * (CREDITS_RIBBON_HEIGHT - size.units), size, TEXT_ALIGN_LEFT);
+    render_clear_scissor_2d();
 }
 
-// Champions of Finland, their name large, and silver and bronze quietly beneath: whichever this season awarded.
+// Champions of Finland, and their name large beneath: the day is theirs alone.
 static void draw_champions_card(const Season* season, const UiFrame* ui, Language lang)
 {
     const UiTextSize heading = ui_text(&ui->metrics, UI_TEXT_HEADING);
     const UiTextSize title = ui_text(&ui->metrics, UI_TEXT_TITLE);
-    const UiTextSize caption = ui_text(&ui->metrics, UI_TEXT_CAPTION);
     const float pad = 18.0f;
     const float step = 8.0f;
-    const UiRect card = ui_result_card_rect(ui, 2.0f * pad + heading.units + title.units + caption.units + 2.0f * step);
+    const UiRect card = ui_result_card_rect(ui, 2.0f * pad + heading.units + title.units + step);
     ui_draw_translucent_panel(card);
 
-    char medals[192] = "";
-    const int has_silver = (season->silver_club >= 0 && season->silver_club < season->num_clubs);
-    const int has_bronze = (season->bronze_club >= 0 && season->bronze_club < season->num_clubs);
-    if (has_silver && has_bronze) {
-        snprintf(
-            medals, sizeof(medals), "%s  %s      %s  %s", i18n_get(lang, STR_SEASON_SILVER),
-            season->clubs[season->silver_club].name, i18n_get(lang, STR_SEASON_BRONZE),
-            season->clubs[season->bronze_club].name
-        );
-    } else if (has_silver) {
-        snprintf(
-            medals, sizeof(medals), "%s  %s", i18n_get(lang, STR_SEASON_SILVER), season->clubs[season->silver_club].name
-        );
-    }
     const int has_champion = (season->gold_club >= 0 && season->gold_club < season->num_clubs);
-    const char* lines[3] = {
-        i18n_get(lang, STR_SEASON_CEREMONY_TITLE), has_champion ? season->clubs[season->gold_club].name : "", medals
+    const char* lines[2] = {
+        i18n_get(lang, STR_SEASON_CEREMONY_TITLE), has_champion ? season->clubs[season->gold_club].name : ""
     };
-    const UiTextSize sizes[3] = {heading, title, caption};
+    const UiTextSize sizes[2] = {heading, title};
     UiRect rest = ui_inset(card, pad);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 2; i++) {
         const UiCut line = ui_cut_top(rest, sizes[i].units, step);
         ui_draw_words_fitted(
             lines[i], line.strip.x + 0.5f * line.strip.w, line.strip.y + 0.5f * line.strip.h, line.strip.w, sizes[i],
@@ -209,7 +197,7 @@ void draw_season_ceremony(
     }
 
     draw_champions_card(season, ui, lang);
-    if (credits_roll(season)) draw_credits_ribbon(seconds, ui, lang);
+    if (credits_roll(season)) draw_credits_ribbon(seconds, ui, screen, lang);
     ui_draw_button(
         ceremony_way_on_rect(season, ui), i18n_get(lang, STR_CONTINUE), ui_text(&ui->metrics, UI_TEXT_BODY),
         UI_BTN_PRIMARY, 1, 1, pointer

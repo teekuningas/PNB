@@ -35,12 +35,37 @@ static TextAudit text_audit;
 
 void font_audit_reset(void)
 {
-    text_audit = (TextAudit){0};
+    text_audit.drawn = 0;
+    text_audit.smallest = 0.0f;
+    text_audit.cut = 0;
+    text_audit.first_cut[0] = '\0';
+    text_audit.listed = 0;
 }
 
-TextAudit font_audit(void)
+const TextAudit* font_audit(void)
 {
-    return text_audit;
+    return &text_audit;
+}
+
+// The box a text's glyphs covered and the clip it was drawn under, as the next entry of the picture's audit.
+static void audit_text_box(const char* str, unsigned int len, float x0, float y0, float x1, float y1)
+{
+    if (text_audit.listed >= TEXT_AUDIT_BOXES_MAX || x1 <= x0 || y1 <= y0) return;
+    TextAuditBox* box = &text_audit.boxes[text_audit.listed++];
+    *box = (TextAuditBox){.x0 = x0, .y0 = y0, .x1 = x1, .y1 = y1};
+    ScreenRect clip;
+    if (render_scissor_2d(&clip)) {
+        box->clipped = 1;
+        box->clip_x = clip.x;
+        box->clip_y = clip.y;
+        box->clip_w = clip.w;
+        box->clip_h = clip.h;
+    }
+    unsigned int n = len < sizeof(box->words) - 1u ? len : (unsigned int)sizeof(box->words) - 1u;
+    while (n < len && n > 0u && ((unsigned char)str[n] & 0xC0u) == 0x80u)
+        n--; // whole characters only
+    memcpy(box->words, str, n);
+    box->words[n] = '\0';
 }
 
 void print_text_2d_rgba(
@@ -60,6 +85,8 @@ void print_text_2d_rgba(
     FontQuad quads[FONT_QUAD_BATCH_SIZE];
     unsigned int byte_pos = 0;
     float cursor_x = x;
+    float ink_x0 = 0.0f, ink_y0 = 0.0f, ink_x1 = 0.0f, ink_y1 = 0.0f;
+    int inked = 0;
 
     while (byte_pos < len) {
         int count =
@@ -67,7 +94,16 @@ void print_text_2d_rgba(
         if (count > 0) {
             render_draw_font_quads_2d(font_texture, quads, count, r, g, b, a);
         }
+        for (int i = 0; i < count; i++) {
+            const FontQuad* q = &quads[i];
+            if (!inked || q->x0 < ink_x0) ink_x0 = q->x0;
+            if (!inked || q->y0 < ink_y0) ink_y0 = q->y0;
+            if (!inked || q->x1 > ink_x1) ink_x1 = q->x1;
+            if (!inked || q->y1 > ink_y1) ink_y1 = q->y1;
+            inked = 1;
+        }
     }
+    if (a > 0.0f && inked) audit_text_box(str, len, ink_x0, ink_y0, ink_x1, ink_y1);
 }
 
 void print_text_2d_ellipsized_rgba(

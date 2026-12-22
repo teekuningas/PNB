@@ -29,6 +29,12 @@ void raw_input_push_codepoint(RawInputState* raw, unsigned int codepoint);
 // Latch a UTF-8 string from a DOM KeyboardEvent.key (ignored for multi-codepoint names like "Enter").
 void raw_input_push_utf8(RawInputState* raw, const char* utf8);
 
+// A key that goes down while a field takes keys is the field's until it lifts, and never a command: the Enter that
+// names a club or the Escape that cancels a binding does not also choose or step back once the field has closed. `held`
+// remembers those keys from tick to tick; they are taken out of `keys_down`.
+void raw_input_keep_field_keys(
+    unsigned char held[PHYS_KEY_COUNT], unsigned char keys_down[PHYS_KEY_COUNT], int field_takes_keys
+);
 // Apply one tick of raw text editing (append allowed printable characters, UTF-8-aware backspace)
 // to `buf` (capacity `buf_size`, capped at `max_codepoints` characters). Returns 1 if `buf` changed.
 int raw_input_edit_text(char* buf, size_t buf_size, size_t max_codepoints, const RawInputState* raw);

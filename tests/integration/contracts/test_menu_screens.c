@@ -945,7 +945,7 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     char old_files[16][256];
     int old_count = platform_list_dir_xml_files(champs_dir, old_files, 16);
     for (int i = 0; i < old_count; i++) {
-        char p[PATH_MAX];
+        char p[2 * PATH_MAX];
         snprintf(p, sizeof(p), "%s/%s", champs_dir, old_files[i]);
         remove(p);
     }
@@ -1018,11 +1018,11 @@ int test_season_champions_are_enshrined_once_and_shown(void)
     // load.
     old_count = platform_list_dir_xml_files(champs_dir, old_files, 16);
     for (int i = 0; i < old_count; i++) {
-        char p[PATH_MAX];
+        char p[2 * PATH_MAX];
         snprintf(p, sizeof(p), "%s/%s", champs_dir, old_files[i]);
         remove(p);
     }
-    char broken_path[PATH_MAX];
+    char broken_path[2 * PATH_MAX];
     snprintf(broken_path, sizeof(broken_path), "%s/broken.xml", champs_dir);
     FILE* broken = fopen(broken_path, "w");
     ASSERT_NOT_NULL(broken, "a broken file can be placed in champions/");
@@ -1053,7 +1053,7 @@ int test_season_champions_are_enshrined_once_and_shown(void)
 
     old_count = platform_list_dir_xml_files(champs_dir, old_files, 16);
     for (int i = 0; i < old_count; i++) {
-        char p[PATH_MAX];
+        char p[2 * PATH_MAX];
         snprintf(p, sizeof(p), "%s/%s", champs_dir, old_files[i]);
         remove(p);
     }
@@ -2453,11 +2453,12 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     ASSERT_NOT_NULL(ctx->state->season, "season created");
     open_season_hub(&season, ctx->state->season);
     ASSERT_EQ(
-        8, reachable_focus_count(&season, sizeof(season), season.hub.focus, ctx->state, season_arrow),
-        "season hub: the tab strip, Save, body, round and stat toggles, main action"
+        7, reachable_focus_count(&season, sizeof(season), season.hub.focus, ctx->state, season_arrow),
+        "season hub: the tab strip, Save, round and stat toggles, main action"
     );
-    // Every tab must reach all of its own controls (including Save) without having to switch tabs first.
-    const int hub_tab_expected[4] = {3, 5, 3, 6}; // Standings, Schedule, Playoffs, Stats (with scrollable body)
+    // Every tab must reach all of its own controls (including Save) without having to switch tabs first. A new season's
+    // Stats has no rows yet, so its body is nothing to scroll and no stop for the arrows.
+    const int hub_tab_expected[4] = {3, 5, 3, 5}; // Standings, Schedule, Playoffs, Stats
     for (int t = 0; t < 4; t++) {
         SeasonMenuState tab_probe = season;
         tab_probe.hub.tab = (SeasonHubTab)t;

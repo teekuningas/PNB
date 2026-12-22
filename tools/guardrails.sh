@@ -184,6 +184,17 @@ unchecked_text=$(
 ratchet "text sizes with no role yet" "$unchecked_text" 0
 
 # ---------------------------------------------------------------------------
+# Strings nothing shows. Every StringId (src/core/i18n.h) is named somewhere in src/ or web/ outside i18n itself, so
+# neither language carries words no player can see, and a test cannot keep a dead string alive.
+# ---------------------------------------------------------------------------
+declared_strings=$(grep -oE '^[[:space:]]*STR_[A-Z0-9_]+' src/core/i18n.h | tr -d ' \t' | grep -v '^STR_COUNT$' | sort -u)
+shown_strings=$(
+    grep -rhoE 'STR_[A-Z0-9_]+' src web --include='*.c' --include='*.h' --exclude=i18n.c --exclude=i18n.h | sort -u
+)
+unshown_strings=$(comm -23 <(printf '%s\n' "$declared_strings") <(printf '%s\n' "$shown_strings") | grep -c . || true)
+ratchet "strings nothing shows" "$unshown_strings" 0
+
+# ---------------------------------------------------------------------------
 # The refactor's own frontier, and it is now AT ZERO. ActionFlags was the pre-intent
 # channel: a struct of flags that producers wrote and execution read. The
 # controller-symmetry redesign dissolved it into per-team value messages, slice by

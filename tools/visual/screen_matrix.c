@@ -47,6 +47,7 @@ typedef struct {
     AppContext app;
     unsigned int now_ms;
     unsigned char keys_down[PHYS_KEY_COUNT];
+    PhysicalKey pressed; // the key that went down since the last poll, latched as a window's key callback does
     PointerContacts fingers;
 } Matrix;
 
@@ -59,6 +60,10 @@ static void poll_script(HostInput* input, const HostInputRequest* request, void*
     input->keyboard_present = 1;
     input->fullscreen = m->touch ? FULLSCREEN_ON : FULLSCREEN_NONE;
     memcpy(input->keys_down, m->keys_down, sizeof(input->keys_down));
+    if (m->pressed != PHYS_KEY_NONE) {
+        raw_input_push_key(&input->text, m->pressed);
+        m->pressed = PHYS_KEY_NONE;
+    }
     input->fingers = pointer_contacts_take(&m->fingers);
 }
 
@@ -87,7 +92,7 @@ static PhysicalKey key_named(const char* name)
         PhysicalKey key;
     } KEYS[] = {
         {"Return", PHYS_KEY_ENTER}, {"Escape", PHYS_KEY_ESCAPE}, {"Up", PHYS_KEY_UP},          {"Down", PHYS_KEY_DOWN},
-        {"Left", PHYS_KEY_LEFT},    {"Right", PHYS_KEY_RIGHT},   {"period", PHYS_KEY_PERIOD},
+        {"Left", PHYS_KEY_LEFT},    {"Right", PHYS_KEY_RIGHT},   {"period", PHYS_KEY_PERIOD}, {"comma", PHYS_KEY_COMMA},
     };
     for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
         if (strcmp(KEYS[i].name, name) == 0) return KEYS[i].key;
@@ -117,6 +122,44 @@ static int save_ppm(const Matrix* m, const char* dir, const char* name)
     return failed ? -1 : 0;
 }
 
+// Where everything in the picture was drawn, for tools/visual/matrix_audit.py to find what runs off it or over what:
+// DIR/geometry.tsv gains the picture's frame and safe part, every text with its clip, and every control.
+static void put_words(FILE* f, const char* words)
+{
+    for (const char* c = words; *c; c++) fputc((*c == '\t' || *c == '\n') ? ' ' : *c, f);
+    fputc('\n', f);
+}
+
+static int save_geometry(
+    const char* dir, const char* name, const AppHostView* view, const TextAudit* text, const UiTargetAudit* targets
+)
+{
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/geometry.tsv", dir);
+    FILE* f = fopen(path, "a");
+    if (!f) return -1;
+    fprintf(f, "%s\tframe\t%.1f\t%.1f\t%.1f\t%.1f\t\t\t\t\t\n", name, view->frame.x, view->frame.y, view->frame.w,
+            view->frame.h);
+    fprintf(f, "%s\tsafe\t%.1f\t%.1f\t%.1f\t%.1f\t\t\t\t\t\n", name, view->safe.x, view->safe.y, view->safe.w,
+            view->safe.h);
+    for (int i = 0; i < text->listed; i++) {
+        const TextAuditBox* b = &text->boxes[i];
+        fprintf(f, "%s\ttext\t%.1f\t%.1f\t%.1f\t%.1f\t", name, b->x0, b->y0, b->x1 - b->x0, b->y1 - b->y0);
+        if (b->clipped) {
+            fprintf(f, "%.1f\t%.1f\t%.1f\t%.1f\t", b->clip_x, b->clip_y, b->clip_w, b->clip_h);
+        } else {
+            fprintf(f, "\t\t\t\t");
+        }
+        put_words(f, b->words);
+    }
+    for (int i = 0; i < targets->listed; i++) {
+        const UiAuditedControl* c = &targets->controls[i];
+        fprintf(f, "%s\tcontrol\t%.1f\t%.1f\t%.1f\t%.1f\t\t\t\t\t", name, c->rect.x, c->rect.y, c->rect.w, c->rect.h);
+        put_words(f, c->label);
+    }
+    return fclose(f) == 0 ? 0 : -1;
+}
+
 // A shot that names its screen waits for it, as play.sh does, and fails when it never comes.
 static int shot(Matrix* m, const char* dir, const char* name, const char* screen)
 {
@@ -142,15 +185,17 @@ static int shot(Matrix* m, const char* dir, const char* name, const char* screen
     snprintf(path, sizeof(path), "%s/audit.tsv", dir);
     FILE* audit = fopen(path, "a");
     if (!audit) return -1;
-    const TextAudit text = font_audit();
-    const UiTargetAudit targets = *ui_target_audit();
-    const float per_unit = app_host_view(&m->app).reference_per_unit;
+    const TextAudit* text = font_audit();
+    const UiTargetAudit* targets = ui_target_audit();
+    const AppHostView view = app_host_view(&m->app);
+    const float per_unit = view.reference_per_unit;
     fprintf(
-        audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\t%d\t%s\n", name, text.drawn, text.smallest, text.smallest * per_unit,
-        targets.drawn, targets.smallest, targets.smallest * per_unit, m->touch ? "touch" : "mouse",
-        text.cut, text.first_cut
+        audit, "%s\t%d\t%.1f\t%.1f\t%d\t%.1f\t%.1f\t%s\t%d\t%s\n", name, text->drawn, text->smallest,
+        text->smallest * per_unit, targets->drawn, targets->smallest, targets->smallest * per_unit,
+        m->touch ? "touch" : "mouse", text->cut, text->first_cut
     );
-    return fclose(audit) == 0 ? 0 : -1;
+    if (fclose(audit) != 0) return -1;
+    return save_geometry(dir, name, &view, text, targets);
 }
 
 // The control that says one of `labels`, "Sarja|Season": one tour then plays in either language.
@@ -199,6 +244,7 @@ static int play_line(Matrix* m, char* line, const char* dir)
                 return -1;
             }
             m->keys_down[key] = 1;
+            m->pressed = key;
             if (!steps(m, MATRIX_KEY_DOWN_TICKS)) return -1;
             m->keys_down[key] = 0;
             if (!steps(m, MATRIX_KEY_UP_TICKS)) return -1;
@@ -211,6 +257,7 @@ static int play_line(Matrix* m, char* line, const char* dir)
         const PhysicalKey key = name ? key_named(name) : PHYS_KEY_NONE;
         if (key == PHYS_KEY_NONE || !secs) return -1;
         m->keys_down[key] = 1;
+        m->pressed = key;
         const int ok = steps(m, (int)(atof(secs) * 50.0 + 0.5));
         m->keys_down[key] = 0;
         return ok ? 0 : -1;

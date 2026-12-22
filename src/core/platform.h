@@ -20,6 +20,11 @@ int platform_random_bytes(unsigned char* bytes, size_t count);
 // Returns 0 on success, 1 on failure.
 int platform_get_root_dir(char* result, size_t max_len);
 
+// A stored path as a person reads it, for a screen to show: natively, beneath the home folder it begins with "~" (on
+// Linux; Windows keeps its own spelling). Returns 1 where storage is a folder a person can open, 0 in the browser,
+// whose storage is no such place and whose `path` is copied as it is.
+int platform_path_for_people(const char* path, char* out, size_t max_len);
+
 // Recursively ensures `dir_path` exists (equivalent to mkdir -p). Returns 0 on success, 1 on failure.
 int platform_ensure_dir(const char* dir_path);
 

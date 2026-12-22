@@ -1,0 +1,15 @@
+# A Season in full swing, every game the AI's: its regular season and semifinals played, so every Hub table, list and
+# bracket is full and the final still to come.
+#   tools/visual/matrix.sh tools/visual/season_tables_tour.txt OUTDIR -- --fixture season-playoffs
+wait 1
+shot 01_playoffs season-hub
+key period
+shot 02_stats_batters season-hub
+tap Etenijät|Runners
+shot 03_stats_runners season-hub
+key period
+shot 04_settings season-hub
+key comma comma comma
+shot 05_schedule season-hub
+key comma
+shot 06_standings season-hub

@@ -18,6 +18,20 @@ void raw_input_push_key(RawInputState* raw, PhysicalKey key)
     if (key == PHYS_KEY_ESCAPE) raw->cancel_pressed = 1;
 }
 
+void raw_input_keep_field_keys(
+    unsigned char held[PHYS_KEY_COUNT], unsigned char keys_down[PHYS_KEY_COUNT], int field_takes_keys
+)
+{
+    for (int k = 0; k < PHYS_KEY_COUNT; k++) {
+        if (!keys_down[k]) {
+            held[k] = 0;
+        } else if (field_takes_keys) {
+            held[k] = 1;
+        }
+        if (held[k]) keys_down[k] = 0;
+    }
+}
+
 static int is_allowed_text_codepoint(unsigned int cp)
 {
     // Safe printable ASCII (excluding XML control delimiters <, >, &, ") plus Latin-1 letters (ÅÄÖåäö etc.).

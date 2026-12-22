@@ -79,7 +79,7 @@ _OBJ_CONTRACTS = tests/integration/contracts/test_clear_frame_events.o \
                  tests/integration/contracts/test_period_summary_menu.o \
                  tests/integration/contracts/test_state_validator_invariants.o \
                  tests/integration/contracts/test_menu_screens.o tests/integration/contracts/test_menu_layouts.o \
-                 tests/integration/contracts/test_menu_flows.o
+                 tests/integration/contracts/test_menu_flows.o tests/integration/contracts/test_app_input.o
 
 # Simulation test objects (headless AI-vs-AI, drive the real pipeline, live in tests/sim/)
 _OBJ_SIMS = tests/sim/sim_harness.o \
@@ -189,6 +189,7 @@ check:
 	@$(MAKE) --no-print-directory dead_exports
 	@$(MAKE) --no-print-directory golden_tool_test
 	@$(MAKE) --no-print-directory screen_matrix
+	@$(MAKE) --no-print-directory matrix_tool_test
 	@$(MAKE) --no-print-directory naming_tool_test
 	@$(MAKE) --no-print-directory sounds_tool_test
 	@$(MAKE) --no-print-directory bodies_tool_test
@@ -208,6 +209,11 @@ golden_harness: $(OBJ_SCRIPTED)
 .PHONY: screen_matrix
 screen_matrix: $(OBJ_MATRIX)
 	@$(CC) $^ -o $(ODIR)/screen_matrix $(CFLAGS) $(LFLAGS)
+
+# The screen matrix's audit, on pictures made up for it: every geometry fault it names is found, and no other.
+.PHONY: matrix_tool_test
+matrix_tool_test:
+	@python3 tools/visual/test_matrix_audit.py
 
 .PHONY: golden_tool_test
 golden_tool_test: golden_harness

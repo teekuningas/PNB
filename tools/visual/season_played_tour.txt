@@ -1,0 +1,25 @@
+# A deciding final of a playoffs-only Season into the trophy, then its Hub with the Season over, the Hall of Fame and
+# Load.
+#   tools/visual/matrix.sh tools/visual/season_played_tour.txt OUTDIR -- --fixture season-final-end
+shot 01_final_ending match
+wait 3
+key Return
+shot 02_champions season-ceremony
+wait 3
+shot 03_champions_later season-ceremony
+key Return
+wait 1
+shot 04_playoffs_after season-hub
+key period
+shot 05_schedule_after season-hub
+key period
+shot 06_stats_after season-hub
+key period
+shot 07_settings_after season-hub
+key Escape
+shot 08_entry season-entry
+tap Mestarit|Champions
+shot 09_champions season-champions
+key Escape
+tap Lataa sarja|Load Season
+shot 10_load season-load

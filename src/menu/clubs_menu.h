@@ -73,6 +73,8 @@ ClubsImportLayout clubs_import_layout(int count, const UiFrame* ui);
 
 void init_clubs_menu(ClubsMenuState* state, int num_teams);
 int clubs_menu_is_capturing(const ClubsMenuState* state);
+// A card stands over the screen, the name's keyboard or the import picker, with its own way to close.
+int clubs_menu_has_card(const ClubsMenuState* state);
 // Handles the top-left Back button click (steps out of narrow editor/modal before leaving the screen).
 ScreenResult clubs_menu_back_clicked(ClubsMenuState* state, const UiFrame* ui);
 

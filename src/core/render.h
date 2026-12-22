@@ -126,6 +126,8 @@ void render_draw_effects(const RenderEffectVertex* verts, int vertex_count);
 void begin_2d_render(const ScreenGeometry* screen);
 void render_set_scissor_2d(const ScreenGeometry* screen, float x, float y, float width, float height);
 void render_clear_scissor_2d(void);
+// The 2D clip in force now, in frame units: 1 and the rect while one clips, else 0. For the picture's audits.
+int render_scissor_2d(ScreenRect* out);
 void draw_texture_2d(RenderTexture texture, float x, float y, float width, float height);
 void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a);
 void render_draw_quad_2d(

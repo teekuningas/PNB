@@ -80,6 +80,7 @@ typedef struct {
     int fullscreen_held; // mouse currently pressing the fullscreen button
     TouchDeck deck;
     int gamepad_active; // a gamepad gave input past its deadzone in the last tick
+    unsigned char field_keys[PHYS_KEY_COUNT]; // keys that went down while a field took keys, until they lift
 
     unsigned int rng_seed;
     unsigned int current_time_ms;
@@ -99,6 +100,8 @@ typedef struct {
     int gamepad_active;
     const char* screen_title;
     float reference_per_unit; // how big a unit of the picture looks, for tools that measure it
+    ScreenRect frame; // the picture in units, and the part of it nothing of the device covers, for the same tools
+    ScreenRect safe;
     ScreenRect fullscreen_button; // in fractions of the surface; empty when none is drawn
 } AppHostView;
 

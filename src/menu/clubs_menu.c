@@ -785,7 +785,9 @@ static void export_selected_club(ClubsMenuState* state, const TeamData* club)
     int rc = platform_export_file(filename, buf, nread, exported_path, sizeof(exported_path));
     free(buf);
     if (rc == 0) {
-        clubs_set_status(state, STR_CLUBS_EXPORTED_FMT, exported_path);
+        char shown[PATH_MAX];
+        platform_path_for_people(exported_path, shown, sizeof(shown));
+        clubs_set_status(state, STR_CLUBS_EXPORTED_FMT, shown);
     } else {
         state->write_status = WRITE_FAILED;
     }
@@ -1019,6 +1021,11 @@ void init_clubs_menu(ClubsMenuState* state, int num_teams)
 int clubs_menu_is_capturing(const ClubsMenuState* state)
 {
     return (state != NULL && state->editing_target != 0) ? 1 : 0;
+}
+
+int clubs_menu_has_card(const ClubsMenuState* state)
+{
+    return (state != NULL && (state->editing_target != 0 || state->import_open)) ? 1 : 0;
 }
 
 ScreenResult clubs_menu_back_clicked(ClubsMenuState* state, const UiFrame* ui)
@@ -1833,24 +1840,6 @@ static void draw_clubs_roster_tab(
     }
 }
 
-static void format_display_path(const char* full_path, char* out, size_t out_size)
-{
-    if (out_size == 0u) return;
-    if (full_path == NULL) {
-        out[0] = '\0';
-        return;
-    }
-    const char* home = getenv("HOME");
-    if (home != NULL && home[0] != '\0') {
-        const size_t hlen = strlen(home);
-        if (strncmp(full_path, home, hlen) == 0 && (full_path[hlen] == '/' || full_path[hlen] == '\0')) {
-            snprintf(out, out_size, "~%s", full_path + hlen);
-            return;
-        }
-    }
-    copy_bounded(out, out_size, full_path);
-}
-
 static void draw_import_modal(
     const ClubsMenuState* state, const PointerState* pointer, const UiFrame* ui, const ScreenGeometry* screen,
     Language lang
@@ -1871,7 +1860,7 @@ static void draw_import_modal(
         i18n_get(lang, STR_CLUBS_IMPORT_TITLE), il.title.x, il.title.y + 0.5f * il.title.h, il.title.w, head_sz, 0
     );
     char short_dir[PATH_MAX];
-    format_display_path(state->import_dir, short_dir, sizeof(short_dir));
+    platform_path_for_people(state->import_dir, short_dir, sizeof(short_dir));
     char folder_line[PATH_MAX + 32];
     snprintf(folder_line, sizeof(folder_line), i18n_get(lang, STR_CLUBS_IMPORT_FOLDER_FMT), short_dir);
     ui_draw_words_left(folder_line, il.folder.x, il.folder.y + 0.5f * il.folder.h, il.folder.w, cap_sz, 0);

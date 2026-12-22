@@ -104,9 +104,10 @@ int menu_screen_has_back(const MenuData* menuData)
     case MENU_STAGE_HUTUNKEITTO:
     case MENU_STAGE_GAME_OVER:
         return 0;
-    // While a name or a key is being typed, the field is the screen's innermost layer: Back closes it first.
+    // While a name or a key is being typed, or a card stands over the screen, it is the screen's innermost layer, with
+    // its own way to close: the one Back waits behind it.
     case MENU_STAGE_CLUBS:
-        return !clubs_menu_is_capturing(&menuData->clubs_menu) && menuData->clubs_menu.write_status != WRITE_PENDING;
+        return !clubs_menu_has_card(&menuData->clubs_menu) && menuData->clubs_menu.write_status != WRITE_PENDING;
     case MENU_STAGE_CONTROLS:
         return !controls_menu_is_capturing(&menuData->controls_menu);
     case MENU_STAGE_SEASON:

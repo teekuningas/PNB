@@ -48,7 +48,8 @@ void ui_draw_panel(UiRect r);
 // Frosted sage-parchment card for ceremonial overlays floating over the sunlit 3D stadium.
 void ui_draw_translucent_panel(UiRect r);
 
-// A calm dark veil over the whole picture, behind a card that stands before it.
+// A calm dark veil over the whole picture, behind a card that stands before it. What lies under the veil is backdrop,
+// no longer the picture's text or controls, so both audits forget it.
 void ui_draw_veil(const ScreenGeometry* screen, float alpha);
 
 // Sunlit keyboard/gamepad focus ring around a composite control (a list's chosen row, a scroll pane).
@@ -74,8 +75,9 @@ void ui_draw_kit_swatch(UiRect r, const TeamKit* kit);
 void ui_draw_rating_bar(float x, float y, float w, float h, float value, float max_value, int is_power);
 
 // A rating in its cell: the number, `decimals` places of it, and a bar in what room is left. `light` is for a pressed
-// row's ink.
+// row's ink. A cell no wider than the number shows the number alone.
 void ui_draw_rating(UiRect cell, float value, int decimals, int is_power, UiTextSize size, int light);
+float ui_rating_number_width(UiTextSize size, int decimals);
 
 // Scrollable, scissor-clipped club list with its scrollbar; the chosen club's row wears the amber of a choice, and rows
 // wide enough carry the club's Speed and Power.
