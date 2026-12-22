@@ -44,6 +44,7 @@ bool period_summary_during_break(PeriodSummaryState* state, const GameRulesState
     enter_period_summary(state, flow, rules);
     // The result is decided; the referee closes this phase when the walk ends.
     const MatchPhaseKind phase = match_phase_of(scoreboard->period, 0, 0).kind;
+    state->last_period = scoreboard->period;
     for (int side = 0; side < 2; side++) {
         state->phase_runs[phase][side] += game_record_current_runs(&rules->record, scoreboard, side);
     }

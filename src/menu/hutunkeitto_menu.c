@@ -49,8 +49,6 @@ HutunkeittoLayout hutunkeitto_layout(const UiFrame* ui)
     at.question = (UiRect){room.x, top, room.w, TOSS_NAME_HEIGHT};
     if (at.question.w > 1100.0f)
         at.question = (UiRect){safe.x + 0.5f * safe.w - 550.0f, top, 1100.0f, TOSS_NAME_HEIGHT};
-    at.chooser = at.question;
-    at.chooser.y = safe.y + 0.47f * safe.h;
     for (int side = 0; side < 2; side++) {
         const UiRect half = ui_grid_cell(room, 2, room.h, UI_GAP, 0.0f, side);
         const float w = half.w < TOSS_NAME_WIDTH ? half.w : TOSS_NAME_WIDTH;
@@ -79,6 +77,12 @@ HutunkeittoLayout hutunkeitto_layout(const UiFrame* ui)
             at.wider[side] = ui_grid_cell(ready.rest, 2, control_h, TOSS_GRIP_PAD, 0.0f, 1);
         }
     }
+    at.chooser = at.question;
+    const float below_choice = at.choice[0].y + at.choice[0].h + UI_GAP;
+    const float preferred_chooser_y = safe.y + 0.47f * safe.h;
+    const float max_chooser_y = safe.y + safe.h - margin - at.chooser.h;
+    at.chooser.y = preferred_chooser_y > below_choice ? preferred_chooser_y : below_choice;
+    if (at.chooser.y > max_chooser_y) at.chooser.y = max_chooser_y;
     return at;
 }
 

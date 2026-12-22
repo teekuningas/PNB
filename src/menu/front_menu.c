@@ -258,9 +258,9 @@ void draw_front_menu(
         );
     }
 
-    draw_text_2d(
-        i18n_get(lang, STR_GAME_TITLE), ui->safe.x + 0.5f * ui->safe.w, layout.title_y, layout.title_text,
-        TEXT_ALIGN_CENTER
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_GAME_TITLE), ui->safe.x + 0.5f * ui->safe.w, layout.title_y + 0.5f * layout.title_text.units,
+        ui->safe.w - 2.0f * FRONT_SIDE_MARGIN, layout.title_text, 0.0f, 0.0f, 0.0f, 1.0f
     );
 
     // Subtle divider between primary game modes and utility actions.
@@ -277,8 +277,12 @@ void draw_front_menu(
     }
 
     const char* version_label = "v" PNB_VERSION;
+    const float margin = ui_margin(ui);
+    const float max_ver_w = ui->safe.w - 2.0f * margin;
     float ver_w = get_text_width_2d(version_label, (unsigned int)strlen(version_label), layout.version_text);
-    draw_text_2d(
-        version_label, ui->safe.x + ui->safe.w - 40.0f - ver_w, layout.version_y, layout.version_text, TEXT_ALIGN_LEFT
+    if (ver_w > max_ver_w) ver_w = max_ver_w;
+    ui_draw_words_fitted(
+        version_label, ui->safe.x + ui->safe.w - margin - 0.5f * ver_w,
+        layout.version_y + 0.5f * layout.version_text.units, max_ver_w, layout.version_text, 0.0f, 0.0f, 0.0f, 1.0f
     );
 }

@@ -1839,12 +1839,12 @@ int test_menus_pointer_click_hover_scroll_and_pause_overlay(void)
     // 5. The pause card's buttons.
     {
         int focus = 0;
-        PointerState click_exit = make_click(960.0f, 444.0f, POINTER_KIND_MOUSE);
+        PointerState click_exit = click_on(hud_pause_item(test_desktop_frame(), 1), POINTER_KIND_MOUSE);
         ASSERT_EQ(
             PAUSE_ACTION_MAIN_MENU, (int)update_pause_menu(&focus, &empty, &click_exit, test_desktop_frame()),
             "Main menu leaves"
         );
-        PointerState click_resume = make_click(960.0f, 360.0f, POINTER_KIND_TOUCH);
+        PointerState click_resume = click_on(hud_pause_item(test_desktop_frame(), 0), POINTER_KIND_TOUCH);
         ASSERT_EQ(
             PAUSE_ACTION_RESUME, (int)update_pause_menu(&focus, &empty, &click_resume, test_desktop_frame()),
             "Resume resumes"
@@ -2207,50 +2207,88 @@ static int reachable_focus_count_in_view(
     return reachable_focus_count_bfs(start, size, start_focus, fixed_view, ctx, step);
 }
 
+typedef struct {
+    StateInfo* state;
+    const UiFrame* frame;
+} ArrowCtx;
+
+static const UiFrame* arrow_frame(const void* ctx)
+{
+    return ctx ? (const UiFrame*)ctx : test_desktop_frame();
+}
+
 static int front_arrow(void* s, void* ctx, int key, int* view)
 {
     *view = 0;
-    (void)ctx;
     KeyStates ks = release_key(0, key);
     Language lang = LANG_FI;
-    update_front_menu(s, &ks, NULL, test_desktop_frame(), &lang);
+    update_front_menu(s, &ks, NULL, arrow_frame(ctx), &lang);
     return ((FrontMenuState*)s)->focus;
 }
 
 static int controls_arrow(void* s, void* ctx, int key, int* view)
 {
-    (void)ctx;
+    ControlsMenuState* c = s;
+    const UiFrame* frame = arrow_frame(ctx);
     KeyStates ks = release_key(0, key);
     KeyBindings bindings;
     key_config_set_defaults(&bindings);
     RawInputState raw;
     raw_input_clear(&raw);
-    update_controls_menu(s, &bindings, &ks, NULL, test_desktop_frame(), LANG_FI, &raw);
-    *view = (int)((ControlsMenuState*)s)->tab;
-    return ((ControlsMenuState*)s)->focus;
+    const int tab = (int)c->tab;
+    const int focus = c->focus;
+    float scroll;
+    do {
+        scroll = c->scroll.scroll_y;
+        update_controls_menu(c, &bindings, &ks, NULL, frame, LANG_FI, &raw);
+    } while ((int)c->tab == tab && c->focus == focus && c->scroll.scroll_y != scroll);
+    *view = (int)c->tab;
+    return c->focus;
+}
+
+static int clubs_arrow_ctx(void* s, void* ctx, int key, int* view)
+{
+    ClubsMenuState* cl = s;
+    const ArrowCtx* ac = ctx;
+    KeyStates ks = release_key(0, key);
+    RawInputState raw;
+    raw_input_clear(&raw);
+    const int tab = cl->active_tab;
+    const int focus = cl->focus;
+    int sel;
+    do {
+        sel = cl->selected_club;
+        update_clubs_menu(cl, &ac->state->catalog, &ks, NULL, ac->frame, LANG_FI, &raw);
+    } while (cl->active_tab == tab && cl->focus == focus && cl->selected_club != sel);
+    *view = cl->active_tab;
+    return cl->focus;
 }
 
 static int clubs_arrow(void* s, void* ctx, int key, int* view)
 {
-    KeyStates ks = release_key(0, key);
-    RawInputState raw;
-    raw_input_clear(&raw);
-    update_clubs_menu(s, &((StateInfo*)ctx)->catalog, &ks, NULL, test_desktop_frame(), LANG_FI, &raw);
-    *view = ((ClubsMenuState*)s)->active_tab;
-    return ((ClubsMenuState*)s)->focus;
+    ArrowCtx ac = {.state = ctx, .frame = test_desktop_frame()};
+    return clubs_arrow_ctx(s, &ac, key, view);
 }
 
-static int season_arrow(void* s, void* ctx, int key, int* view)
+static int season_arrow_ctx(void* s, void* ctx, int key, int* view)
 {
     *view = 0;
+    const ArrowCtx* ac = ctx;
     KeyStates ks = release_key(0, key);
     SeasonMatchLaunch out;
     unsigned int seed = 1u;
     SeasonMenuState* sm = s;
-    update_season_menu(
-        sm, &((StateInfo*)ctx)->season, &((StateInfo*)ctx)->catalog, &ks, NULL, test_desktop_frame(), LANG_FI, &out,
-        &seed
-    );
+    const int hub_tab = (int)sm->hub.tab;
+    const int hub_focus = sm->hub.focus;
+    const int setup_focus = sm->setup.focus;
+    float scroll;
+    do {
+        scroll = (sm->screen == SEASON_SCREEN_HUB) ? sm->hub.scroll.scroll_y : sm->setup.rules_scroll.scroll_y;
+        update_season_menu(sm, &ac->state->season, &ac->state->catalog, &ks, NULL, ac->frame, LANG_FI, &out, &seed);
+    } while ((sm->screen == SEASON_SCREEN_HUB && (int)sm->hub.tab == hub_tab && sm->hub.focus == hub_focus &&
+              sm->hub.scroll.scroll_y != scroll) ||
+             (sm->screen == SEASON_SCREEN_SETUP && sm->setup.focus == setup_focus &&
+              sm->setup.rules_scroll.scroll_y != scroll));
     switch (sm->screen) {
     case SEASON_SCREEN_ENTRY:
         return sm->entry.focus;
@@ -2271,13 +2309,18 @@ static int season_arrow(void* s, void* ctx, int key, int* view)
     return -1;
 }
 
+static int season_arrow(void* s, void* ctx, int key, int* view)
+{
+    ArrowCtx ac = {.state = ctx, .frame = test_desktop_frame()};
+    return season_arrow_ctx(s, &ac, key, view);
+}
+
 static int matchup_arrow(void* s, void* ctx, int key, int* view)
 {
     *view = 0;
-    (void)ctx;
     KeyStates ks = release_key(0, key);
     unsigned int seed = 1u;
-    update_matchup_menu(s, &ks, NULL, test_desktop_frame(), &seed);
+    update_matchup_menu(s, &ks, NULL, arrow_frame(ctx), &seed);
     return ((MatchupState*)s)->focus;
 }
 
@@ -2383,6 +2426,17 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
     init_help_menu(&help);
     UiFrame phone = test_frame(2424, 1080, 2.625f, UI_POINTER_COARSE);
     const int help_count = reachable_focus_count(&help, sizeof(help), help.focus, &phone, help_arrow);
+    // On a short wide screen where the dock moves into the top bar beside the tabs, Right past the last tab reaches it.
+    UiFrame short_wide = test_frame(2700, 760, 2.625f, UI_POINTER_COARSE);
+    ASSERT_EQ(1, help_layout(HELP_PAGE_COUNT - 1, &short_wide, LANG_EN).at.dock_in_bar, "short wide docks in bar");
+    init_help_menu(&help);
+    help.page = HELP_PAGE_COUNT - 1;
+    help.focus = 0;
+    {
+        const KeyStates right = release_key(0, KEY_RIGHT);
+        update_help_menu(&help, &right, NULL, &short_wide, LANG_EN);
+    }
+    ASSERT(help.focus != 0, "dock_in_bar: Right past the last Help tab reaches the bar's dock button");
     int controls_visible = 1;
     for (Language lang = LANG_FI; lang <= LANG_EN; lang++) {
         init_help_menu(&help);
@@ -2418,6 +2472,20 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         clubs_arrow(&clubs, ctx->state, KEY_DOWN, &(int){0});
     ASSERT_EQ(ctx->state->match_roster_count - 1, clubs.selected_club, "Down walks the club list to its last club");
     ASSERT_EQ(0, clubs_arrow(&clubs, ctx->state, KEY_DOWN, &(int){0}), "Down past the last club stays on the list");
+    // Import modal: Down at the bottom of the file list escapes onto the action buttons below.
+    init_clubs_menu(&clubs, ctx->state->match_roster_count);
+    clubs.import_open = 1;
+    clubs.import_count = 2;
+    clubs.import_selected = 0;
+    clubs.import_focus = 0;
+    {
+        const KeyStates down = release_key(0, KEY_DOWN);
+        update_clubs_menu(&clubs, &ctx->state->catalog, &down, NULL, test_desktop_frame(), LANG_EN, NULL);
+        ASSERT_EQ(1, clubs.import_selected, "first Down advances within the import file list");
+        ASSERT_EQ(0, clubs.import_focus, "while focus stays on the list");
+        update_clubs_menu(&clubs, &ctx->state->catalog, &down, NULL, test_desktop_frame(), LANG_EN, NULL);
+        ASSERT(clubs.import_focus != 0, "Down past the last import row reaches the modal buttons below");
+    }
     clean_font();
 
     // The Season's pages: the front door (New, Load and Champions without a season), Setup, the field, the Hub, the
@@ -2452,14 +2520,14 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         season_create(&cfg, ctx->state->match_rosters, ctx->state->match_roster_count, NULL, 0, 0, &seed);
     ASSERT_NOT_NULL(ctx->state->season, "season created");
     open_season_hub(&season, ctx->state->season);
+    season.hub.round_view = 1;
     ASSERT_EQ(
         7, reachable_focus_count(&season, sizeof(season), season.hub.focus, ctx->state, season_arrow),
         "season hub: the tab strip, Save, round and stat toggles, main action"
     );
-    // Every tab must reach all of its own controls (including Save) without having to switch tabs first. A new season's
-    // Stats has no rows yet, so its body is nothing to scroll and no stop for the arrows.
-    const int hub_tab_expected[4] = {3, 5, 3, 5}; // Standings, Schedule, Playoffs, Stats
-    for (int t = 0; t < 4; t++) {
+    // Every tab must reach all of its own controls (including Save) without having to switch tabs first.
+    const int hub_tab_expected[5] = {3, 5, 3, 5, 3}; // Standings, Schedule (R2), Playoffs, Stats, Settings
+    for (int t = 0; t < 5; t++) {
         SeasonMenuState tab_probe = season;
         tab_probe.hub.tab = (SeasonHubTab)t;
         tab_probe.hub.scroll = (UiScrollState){0};
@@ -2471,6 +2539,15 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
             "season hub: every control on the active tab (including Save) is reachable within that tab"
         );
     }
+    // Switching tabs with strafe resets focus away from tab-only controls.
+    {
+        SeasonMenuState strafe_probe = season;
+        strafe_probe.hub.tab = SEASON_HUB_TAB_STATS;
+        strafe_probe.hub.focus = 5; // STATS_BATTERS
+        const KeyStates prev_tab = release_key(0, KEY_MINUS);
+        update_season_hub(&strafe_probe.hub, ctx->state->season, &prev_tab, NULL, test_desktop_frame(), LANG_EN);
+        ASSERT_EQ(0, strafe_probe.hub.focus, "switching tabs moves stale tab-specific focus back to the tab strip");
+    }
     season_autosave(ctx->state->season);
     season.screen = SEASON_SCREEN_LOAD;
     enter_season_slots(&season.slots);
@@ -2480,6 +2557,59 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         reachable_focus_count(&season, sizeof(season), season.slots.focus, ctx->state, season_arrow),
         "load: every saved season's Load and Delete controls are reachable"
     );
+
+    // Tight & folded surfaces (portrait desktop, square, narrow portrait phone, short landscape phone): every
+    // screen stays fully reachable with arrows when tabs wrap, docks move into the bar, or workspaces split.
+    init_font();
+    const UiFrame tight_frames[4] = {
+        test_frame(540, 960, 1.0f, UI_POINTER_FINE),
+        test_frame(720, 720, 1.0f, UI_POINTER_FINE),
+        test_frame(640, 1280, 2.0f, UI_POINTER_COARSE),
+        test_frame(1600, 720, 2.25f, UI_POINTER_COARSE),
+    };
+    for (int tf = 0; tf < 4; tf++) {
+        UiFrame f = tight_frames[tf];
+        ArrowCtx ac = {.state = ctx->state, .frame = &f};
+
+        init_front_menu_state(&front);
+        ASSERT_EQ(8, reachable_focus_count(&front, sizeof(front), front.focus, &f, front_arrow), "tight front");
+
+        enter_matchup(&matchup, &setup, ctx->state->match_roster_count);
+        ASSERT_EQ(
+            7, reachable_focus_count(&matchup, sizeof(matchup), matchup.focus, &f, matchup_arrow), "tight matchup"
+        );
+
+        init_controls_menu(&controls);
+        ASSERT_EQ(
+            20, reachable_focus_count(&controls, sizeof(controls), controls.focus, &f, controls_arrow), "tight controls"
+        );
+
+        // Narrow Clubs: Step 1 (club list + Export/Import/Reset) and Step 2 (tabs + Kit + Roster).
+        init_clubs_menu(&clubs, ctx->state->match_roster_count);
+        ASSERT_EQ(
+            4, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, &ac, clubs_arrow_ctx), "tight clubs list"
+        );
+        clubs.narrow_editing = 1;
+        clubs.focus = 6; // CLUBS_FOCUS_NAME
+        ASSERT_EQ(
+            1 + 35 + 12 * 7 - 2, reachable_focus_count(&clubs, sizeof(clubs), clubs.focus, &ac, clubs_arrow_ctx),
+            "tight clubs editor"
+        );
+
+        season.screen = SEASON_SCREEN_SETUP;
+        enter_season_setup(&season.setup, ctx->state->match_roster_count);
+        ASSERT_EQ(
+            17, reachable_focus_count(&season, sizeof(season), season.setup.focus, &ac, season_arrow_ctx),
+            "tight season setup"
+        );
+
+        open_season_hub(&season, ctx->state->season);
+        season.hub.round_view = 1;
+        const int hub_reached = reachable_focus_count(&season, sizeof(season), season.hub.focus, &ac, season_arrow_ctx);
+        ASSERT(hub_reached == 7 || hub_reached == 8, "tight season hub reaches every control (plus body if scrolling)");
+    }
+    clean_font();
+
     season_destroy(ctx->state->season);
     ctx->state->season = NULL;
 

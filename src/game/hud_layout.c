@@ -15,7 +15,7 @@
 #define CHOICE_H 108.0f
 #define CHOICE_LINE_H 54.0f
 
-#define WORD_BESIDE_LEAST 320.0f // minimum clear sky beside the scorebug before referee words stack beneath it
+#define WORD_BESIDE_LEAST 220.0f // minimum clear sky beside the scorebug before referee words stack beneath it
 #define WORD_SKY_W 560.0f
 #define WORD_SKY_H 64.0f
 #define WORD_STACK_H 56.0f
@@ -85,17 +85,23 @@ HudLayout hud_layout(const HudSpace* space)
         corner_x = fs.control[DECK_FULLSCREEN].x - fs.gap;
         corner_bottom = below(fs.control[DECK_FULLSCREEN]);
     }
-    const float top_avail = corner_x - left_x;
-
-    // 1. Independent compact Base Diamond: top-right beneath the corner buttons on touch, bottom-right on desktop.
+    // 1. Independent compact Base Diamond: top-right beneath the corner buttons on touch (stepping left beside them
+    // when a short landscape phone leaves no vertical room above the thumb cluster), bottom-right on desktop.
     const int skip_walk = offer != NULL && offer->shown[DECK_SKIP];
     if (!skip_walk) {
         if (deck != NULL) {
-            at.bases = (UiRect){right_of(safe) - EDGE - BASES_W, corner_bottom + 10.0f, BASES_W, BASES_H};
+            const float under_y = corner_bottom + 10.0f;
+            if (under_y + BASES_H + 10.0f <= deck->right.y) {
+                at.bases = (UiRect){right_of(safe) - EDGE - BASES_W, under_y, BASES_W, BASES_H};
+            } else {
+                at.bases = (UiRect){corner_x - BASES_W, top_y, BASES_W, BASES_H};
+                corner_x = at.bases.x - EDGE;
+            }
         } else {
             at.bases = (UiRect){right_of(safe) - EDGE - BASES_W, below(safe) - EDGE - BASES_H, BASES_W, BASES_H};
         }
     }
+    const float top_avail = corner_x - left_x;
 
     // 2. Universal Evening-Glass Scorebug: two rows by default, widening up to SCORE_MAX_WIDE_W when sky permits, and
     // wrapping cleanly to three rows (Team 1 / Team 2 / Meta) whenever long team names will not fit side-by-side.
@@ -196,17 +202,40 @@ UiRect hud_choice_button(const HudSpace* space, const HudLayout* layout, int ind
     return (UiRect){card.x + pad + (float)index * (w + gap), below(card) - h - 10.0f, w, h};
 }
 
+#define PAUSE_PAD 28.0f
+#define PAUSE_TITLE_GAP 24.0f
+#define PAUSE_BTN_GAP 16.0f
+#define PAUSE_MAX_W 680.0f
+#define PAUSE_BTN_MAX_W 480.0f
+
 UiRect hud_pause_card(const UiFrame* ui)
 {
-    // A card rests a third of the way down the room it has, not in its middle.
-    const float w = least(760.0f, ui->safe.w - 2.0f * 24.0f);
-    const float h = 354.0f;
-    return (UiRect){ui->safe.x + 0.5f * (ui->safe.w - w), ui->safe.y + (ui->safe.h - h) * 180.0f / 726.0f, w, h};
+    // A card rests a third of the way down the room it has, not in its middle, and clears any top-right corner chrome.
+    const float margin = ui_margin(ui);
+    const UiTextSize title = ui_text(&ui->metrics, UI_TEXT_TITLE);
+    const float btn_h = ui_target_size(&ui->metrics, 64.0f);
+    const float w = least(PAUSE_MAX_W, ui->safe.w - 2.0f * margin);
+    const float h = 2.0f * PAUSE_PAD + title.units + PAUSE_TITLE_GAP + 2.0f * btn_h + PAUSE_BTN_GAP;
+    UiRect room = {ui->safe.x + 0.5f * (ui->safe.w - w), ui->safe.y + margin, w, ui->safe.h - 2.0f * margin};
+    if (ui->corner.w > 0.0f && room.x + room.w > ui->corner.x - UI_GAP) {
+        const float below_corner = ui->corner.y + ui->corner.h + UI_GAP;
+        if (below_corner > room.y && room.y + room.h - below_corner >= h) {
+            room.h -= (below_corner - room.y);
+            room.y = below_corner;
+        }
+    }
+    return ui_rest(room, h);
 }
 
 UiRect hud_pause_item(const UiFrame* ui, int index)
 {
     const UiRect card = hud_pause_card(ui);
-    const float w = least(500.0f, card.w - 48.0f);
-    return (UiRect){card.x + 0.5f * (card.w - w), card.y + 146.0f + 84.0f * (float)index, w, 68.0f};
+    const UiTextSize title = ui_text(&ui->metrics, UI_TEXT_TITLE);
+    const float btn_h = ui_target_size(&ui->metrics, 64.0f);
+    const UiCut after_title = ui_cut_top(ui_inset(card, PAUSE_PAD), title.units, PAUSE_TITLE_GAP);
+    const float w = least(PAUSE_BTN_MAX_W, after_title.rest.w);
+    const UiRect col = {
+        after_title.rest.x + 0.5f * (after_title.rest.w - w), after_title.rest.y, w, after_title.rest.h
+    };
+    return ui_grid_cell(col, 1, btn_h, 0.0f, PAUSE_BTN_GAP, index);
 }

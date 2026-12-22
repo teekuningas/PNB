@@ -61,6 +61,7 @@ class GeometryAudit(unittest.TestCase):
             "control\t100\t140\t200\t60\t\t\t\t\tExport",
         ), ["control over control"])
         self.assertEqual(kinds("control\t900\t100\t200\t60\t\t\t\t\tFar"), ["control off the picture"])
+        self.assertEqual(kinds("control\t10\t100\t80\t60\t\t\t\t\tNotch"), ["control under the device"])
 
     def test_a_text_scrolled_in_its_pane_counts_only_where_it_shows(self):
         # Half of the row's words lie past the pane's foot, under the dock's button: the clip hides that half.

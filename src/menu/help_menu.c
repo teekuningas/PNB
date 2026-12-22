@@ -165,7 +165,9 @@ ScreenResult update_help_menu(
         // The tab keys turn the page from anywhere on the screen.
         ui_tabs_step(&page, HELP_PAGE_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
         help_show_page(state, page, ui, lang);
-    } else if (state->focus == HELP_FOCUS_TABS && ui_tabs_step(&page, HELP_PAGE_COUNT, dir)) {
+    } else if (state->focus == HELP_FOCUS_TABS &&
+               !(layout.at.dock_in_bar && dir == UI_DIR_RIGHT && page + 1 >= HELP_PAGE_COUNT) &&
+               ui_tabs_step(&page, HELP_PAGE_COUNT, dir)) {
         help_show_page(state, page, ui, lang);
     } else if (state->focus == HELP_FOCUS_BODY &&
                ui_scroll_pane_step(&state->scroll, layout.page.h, layout.content_h, dir, layout.line_h * 3.0f)) {

@@ -160,7 +160,7 @@ fi
 
 audited=$(printf '%s\n' "$ledger_rows" | cut -f1 | grep -c '^audited$')
 unaudited=$(($(printf '%s\n' "$ledger_rows" | wc -l) - audited))
-ratchet "files awaiting the function-quality audit" "$unaudited" 0 # 85 of 85 audited (100% coverage)
+ratchet "files awaiting the function-quality audit" "$unaudited" 0 # 100% coverage
 
 # ---------------------------------------------------------------------------
 # The rules-vocabulary ledger. A handful of rulebook sections define no consequence —
@@ -267,7 +267,7 @@ ratchet "player sub-struct abbreviation words" "$player_abbreviations" 0
 # ---------------------------------------------------------------------------
 doc_backrefs=$(
     grep -rEn '[A-Za-z0-9_]+\.md|§[0-9]+\.[0-9]+' \
-        src tests web tools Makefile --include='*.c' --include='*.h' --include='*.sh' --include='*.tsv' 2>/dev/null |
+        src tests web tools Makefile --include='*.c' --include='*.h' --include='*.sh' --include='*.tsv' --include='*.py' 2>/dev/null |
         grep -v 'RULES_OFFICIAL\.md' | wc -l
 )
 ratchet "references from code into the docs" "$doc_backrefs" 0

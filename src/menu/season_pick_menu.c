@@ -115,11 +115,12 @@ ScreenResult update_season_pick(
     const UiNav nav = ui_nav_from_any(keyStates);
     if (nav.back) return SCREEN_BACK;
 
+    const int need = season_field_size(&setup->config, count);
     // The cards, then Random and Start.
     UiFocusItem items[MAX_LOADED_TEAMS + 2];
     ui_grid_focus_items(&layout.cards, &state->scroll, state->focus, items);
     items[count] = (UiFocusItem){layout.random, 1};
-    items[count + 1] = (UiFocusItem){layout.at.way_on, 1};
+    items[count + 1] = (UiFocusItem){layout.at.way_on, count_picked_clubs(state, count) == need};
     const int chosen = ui_focus_chosen(items, count + 2, pointer, &nav, &state->focus);
     if (chosen >= 0) return pick_activate(state, setup, chosen, count, rng_seed);
     ui_grid_move_focus(&layout.cards, &state->scroll, items, count + 2, &state->focus, ui_nav_dir(&nav));

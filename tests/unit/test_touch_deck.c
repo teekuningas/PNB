@@ -7,10 +7,13 @@
 #include <math.h>
 #include <string.h>
 
-// Screens held in the hand, both ways: a Pixel 9a with its camera hole, a small old phone, a tablet.
+// Screens held in the hand, both ways: a Pixel 9a with its camera hole, a phone in browser bars, a small phone, a
+// tablet.
 static const ScreenSurface HANDS[] = {
     {2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}},
     {1080, 2424, 2.625f, {0.0f, 40.0f, 0.0f, 0.0f}},
+    {2280, 930, 3.0f, {0}},
+    {1080, 1800, 3.0f, {0}},
     {1334, 750, 2.0f, {0}},
     {750, 1334, 2.0f, {0}},
     {2112, 1320, 1.65f, {0}},
@@ -110,10 +113,18 @@ int test_deck_offers_what_the_moment_allows(void)
     ASSERT(
         watching.shown[DECK_PAUSE] && watching.shown[DECK_FULLSCREEN] && !watching.shown[DECK_PAD], "a watcher pauses"
     );
-    const AppUiContext screens[] = {APP_UI_CTX_MENU, APP_UI_CTX_PAUSED, APP_UI_CTX_HUTUNKEITTO_GRIP};
-    for (int i = 0; i < 3; i++) {
+    const AppUiContext screens[] = {APP_UI_CTX_MENU, APP_UI_CTX_PAUSED};
+    for (int i = 0; i < 2; i++) {
         const DeckOffer none = touch_deck_offer(screens[i], 1);
         ASSERT_EQ(1, touch_deck_is_empty(&none), "a screen with its own buttons needs no deck");
+    }
+    const AppUiContext toss_screens[] = {APP_UI_CTX_HUTUNKEITTO_GRIP, APP_UI_CTX_HUTUNKEITTO_CHOICE};
+    for (int i = 0; i < 2; i++) {
+        const DeckOffer toss = touch_deck_offer(toss_screens[i], 1);
+        ASSERT(
+            toss.shown[DECK_PAUSE] && toss.shown[DECK_FULLSCREEN] && !toss.shown[DECK_PAD] && !toss.shown[DECK_ACTION],
+            "hutunkeitto offers corner Pause and Fullscreen without a gameplay pad"
+        );
     }
     return TEST_PASSED;
 }
@@ -316,8 +327,14 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
     ASSERT(d.word_beside.x == d.word.x && d.word_beside.y == d.word.y, "choice beneath score leaves sky word clear");
     ASSERT(d.bases.x == 1748.0f && d.bases.y == 964.0f && d.bases.w == 152.0f && d.bases.h == 96.0f, "desktop bases");
     ASSERT(d.meters.w == 600.0f && d.meters.h == 80.0f && !overlap(d.meters, d.bases), "desktop meters clear of bases");
+    const UiRect pause_card = hud_pause_card(&at_desk.frame);
     const UiRect resume = hud_pause_item(&at_desk.frame, 0);
-    ASSERT(resume.x == 710.0f && resume.y == 326.0f && resume.w == 500.0f, "desktop pause card");
+    const UiRect leave = hud_pause_item(&at_desk.frame, 1);
+    ASSERT(
+        inside(pause_card, at_desk.frame.safe) && inside(resume, pause_card) && inside(leave, pause_card) &&
+            !overlap(resume, leave),
+        "desktop pause card"
+    );
 
     // Long team names ("W" * 18) wrap the scorebug cleanly to three rows on desktop and narrow screens alike.
     const HudSpace wide_names = {.frame = ui_frame(&desk, UI_POINTER_FINE), .score_team_need = 420.0f};
@@ -378,21 +395,32 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
                         if (deck.offer.shown[c])
                             ASSERT(!overlap(play_cards[a], deck.layout.control[c]), "nor a thumb's control");
                     }
+                    if (in_hand && moments[m] == APP_UI_CTX_BATTING) {
+                        ASSERT(!overlap(play_cards[a], deck.layout.right), "nor the aim caption above the right thumb");
+                    }
+                    if (in_hand) {
+                        ASSERT(!overlap(play_cards[a], deck.layout.corner), "nor the top-right corner buttons");
+                    }
                 }
 
-                // Decision open (choice replaces batter strip in the exact same slot).
-                const UiRect choice = deck_choice ? at.banner_line : at.banner;
-                const UiRect choice_cards[] = {at.score, choice, at.meters, at.bases, at.word_beside};
-                for (int a = 0; a < 5; a++) {
-                    if (choice_cards[a].h <= 0.0f) continue;
-                    ASSERT(inside(choice_cards[a], space.frame.safe), "every choice card is inside safe");
-                    for (int b = a + 1; b < 5; b++) {
-                        if (choice_cards[b].h <= 0.0f) continue;
-                        ASSERT(!overlap(choice_cards[a], choice_cards[b]), "no choice card covers another");
-                    }
-                    for (int c = 1; in_hand && c < DECK_CONTROL_COUNT; c++) {
-                        if (deck.offer.shown[c])
-                            ASSERT(!overlap(choice_cards[a], deck.layout.control[c]), "choice clears thumb controls");
+                // Decision open (choice replaces batter strip in the exact same slot; on touch, a choice only opens
+                // while the deck offers its buttons or when watching without a pad).
+                if (!in_hand || deck_choice || moments[m] == APP_UI_CTX_WATCHING) {
+                    const UiRect choice = deck_choice ? at.banner_line : at.banner;
+                    const UiRect choice_cards[] = {at.score, choice, at.meters, at.bases, at.word_beside};
+                    for (int a = 0; a < 5; a++) {
+                        if (choice_cards[a].h <= 0.0f) continue;
+                        ASSERT(inside(choice_cards[a], space.frame.safe), "every choice card is inside safe");
+                        for (int b = a + 1; b < 5; b++) {
+                            if (choice_cards[b].h <= 0.0f) continue;
+                            ASSERT(!overlap(choice_cards[a], choice_cards[b]), "no choice card covers another");
+                        }
+                        for (int c = 1; in_hand && c < DECK_CONTROL_COUNT; c++) {
+                            if (deck.offer.shown[c])
+                                ASSERT(
+                                    !overlap(choice_cards[a], deck.layout.control[c]), "choice clears thumb controls"
+                                );
+                        }
                     }
                 }
 
@@ -418,9 +446,12 @@ int test_hud_layout_keeps_every_figure_clear_on_every_screen(void)
                 if (meters_needed) ASSERT(at.meters.w >= 200.0f, "a meter long enough to time by");
             }
         }
-        const UiFrame ui = ui_frame(&screen, pointer);
-        ASSERT(inside(hud_pause_card(&ui), ui.safe), "the pause card fits");
-        ASSERT(inside(hud_pause_item(&ui, 1), hud_pause_card(&ui)), "with its ways out on it");
+        UiFrame ui = ui_frame(&screen, pointer);
+        ui.corner = touch_deck_layout(&ui, 1).control[DECK_FULLSCREEN];
+        const UiRect pcard = hud_pause_card(&ui);
+        ASSERT(inside(pcard, ui.safe), "the pause card fits");
+        ASSERT(!overlap(pcard, ui.corner), "the pause card clears the corner button");
+        ASSERT(inside(hud_pause_item(&ui, 1), pcard), "with its ways out on it");
 
         // Fullscreen hit rect on touch matches touch_deck_step's slack and stops at midpoint to Pause.
         Hand h = hand_on(in_hand ? HANDS[s - window_count] : windows[s]);

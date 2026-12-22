@@ -223,7 +223,7 @@ void input_source_format_label(InputSource src, const KeyBindings* bindings, Lan
             key_config_set_defaults(&defaults);
             bindings = &defaults;
         }
-        char dir_buf[48];
+        char dir_buf[96];
         key_config_format_directions(&bindings->pads[kb_slot], lang, 1, dir_buf, sizeof(dir_buf));
         snprintf(out, out_size, i18n_get(lang, STR_INPUT_SRC_KB_FMT), kb_slot + 1, dir_buf);
         return;

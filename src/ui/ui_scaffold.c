@@ -64,10 +64,13 @@ UiScaffold ui_scaffold(const UiFrame* ui, const UiScaffoldNeeds* needs)
     // The bar is one row on every screen; only tabs that do not fit it stand beneath.
     UiScaffold at = {.tabs_beneath = tabs != NULL && tabs->least_w > right - left};
     const float across = ui->safe.w - 2.0f * margin;
-    float top = back.y + control_h + UI_GAP;
+    const float back_bottom = back.y + control_h;
+    const float corner_bottom = ui->corner.h > 0.0f ? ui->corner.y + ui->corner.h : back_bottom;
+    const float bar_bottom = back_bottom > corner_bottom ? back_bottom : corner_bottom;
+    float top = bar_bottom + UI_GAP;
     if (at.tabs_beneath) {
-        at.heading = (UiRect){ui->safe.x + margin, top - 0.5f * UI_GAP, across, tabs->beneath_h};
-        top += tabs->beneath_h + 0.5f * UI_GAP;
+        at.heading = (UiRect){ui->safe.x + margin, bar_bottom + 0.75f * UI_GAP, across, tabs->beneath_h};
+        top = at.heading.y + tabs->beneath_h + UI_GAP;
     }
     const UiRect room = {ui->safe.x + margin, top, across, ui->safe.y + ui->safe.h - margin - top};
 

@@ -22,7 +22,6 @@
 #define HINT_COOLDOWN_TICKS 100
 
 typedef struct {
-    RenderTexture ground;
     RenderTexture meter;
 } HudAssets;
 
@@ -30,7 +29,6 @@ static HudAssets hud_assets;
 
 void hud_load_assets(ResourceManager* rm)
 {
-    hud_assets.ground = resource_manager_get_texture(rm, "data/textures/empty_background.png");
     hud_assets.meter = resource_manager_get_texture(rm, "data/textures/meter.png");
 }
 
@@ -273,20 +271,10 @@ static void draw_hud_text_center_rgba(
     const UiTextSize fitted = ui_text_fitted(
         size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 16.0f))
     );
-    float w = get_text_width_2d(text, len, fitted);
-    float draw_y = y + (size.units - fitted.units) * 0.5f;
-    print_text_2d_rgba(text, len, center_x - w * 0.5f, draw_y, fitted, r, g, b, a);
-}
-
-static void draw_centered_text_fit(const char* text, float center_x, float y, float max_width, UiTextSize size)
-{
-    unsigned int len = (unsigned int)strlen(text);
-    const UiTextSize fitted = ui_text_fitted(
-        size, font_atlas_fit_size(get_font_atlas(), text, len, max_width, size.units, ui_text_least(size, 18.0f))
-    );
-    float w = get_text_width_2d(text, len, fitted);
-    float draw_y = y + (size.units - fitted.units) * 0.5f;
-    print_text_2d(text, len, center_x - w * 0.5f, draw_y, fitted);
+    const float w = get_text_width_2d(text, len, fitted);
+    const float shown_w = w < max_width ? w : max_width;
+    const float draw_y = y + (size.units - fitted.units) * 0.5f;
+    print_text_2d_ellipsized_rgba(text, len, center_x - shown_w * 0.5f, draw_y, max_width, fitted, r, g, b, a);
 }
 
 static void format_hud_batter_labels(
@@ -1078,22 +1066,22 @@ void draw_pause_card(
     Language lang
 )
 {
-    // Calm dim over the frozen field and HUD, then the title and the two ways out. The controls have their own screen
-    // in the main menu.
+    // Calm dim over the frozen field and HUD, then the frosted card, title and two ways out. The controls have their
+    // own screen in the main menu.
     ui_draw_veil(screen, 0.50f);
     const UiRect card = hud_pause_card(ui);
-    render_draw_rect_2d(card.x + 8.0f, card.y + 8.0f, card.w, card.h, 0.0f, 0.0f, 0.0f, 0.35f);
-    render_draw_rect_2d(card.x - 3.0f, card.y - 3.0f, card.w + 6.0f, card.h + 6.0f, 0.0f, 0.0f, 0.0f, 0.85f);
-    draw_texture_2d(hud_assets.ground, card.x, card.y, card.w, card.h);
-    draw_centered_text_fit(
-        i18n_get(lang, STR_PAUSE_TITLE), card.x + 0.5f * card.w, card.y + 40.0f, card.w - 80.0f,
-        ui_text_size(&ui->metrics, UI_TEXT_TITLE, 66.0f)
+    ui_draw_translucent_panel(card);
+    const UiTextSize title = ui_text(&ui->metrics, UI_TEXT_TITLE);
+    const UiCut top = ui_cut_top(ui_inset(card, 28.0f), title.units, 24.0f);
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_PAUSE_TITLE), top.strip.x + 0.5f * top.strip.w, top.strip.y + 0.5f * top.strip.h,
+        top.strip.w, title, 0.0f, 0.0f, 0.0f, 1.0f
     );
     const StringId items[2] = {STR_PAUSE_RESUME, way_out};
     for (int i = 0; i < 2; i++) {
         const int focused = (focus == 1) == i;
         ui_draw_button(
-            hud_pause_item(ui, i), i18n_get(lang, items[i]), ui_text_size(&ui->metrics, UI_TEXT_BODY, 42.0f),
+            hud_pause_item(ui, i), i18n_get(lang, items[i]), ui_text(&ui->metrics, UI_TEXT_BODY),
             focused ? UI_BTN_PRIMARY : UI_BTN_NORMAL, focused, 1, pointer
         );
     }

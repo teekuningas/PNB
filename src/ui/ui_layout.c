@@ -139,9 +139,18 @@ void ui_scroll_pane_move_focus(
             *focus = pane_first + next;
             const UiRect r = all_items[*focus].rect;
             const float scroll_y = scroll ? scroll->scroll_y : 0.0f;
-            ui_scroll_ensure_range(
-                scroll, viewport.h, content_h, r.y - viewport.y + scroll_y, r.y + r.h - viewport.y + scroll_y
-            );
+            float item_top = r.y - viewport.y + scroll_y;
+            float item_bottom = r.y + r.h - viewport.y + scroll_y;
+            // Landing on the first or last interactive row reveals any section header above or footer note below it.
+            if (dir == UI_DIR_UP && ui_focus_neighbor(all_items + pane_first, pane_count, next, UI_DIR_UP) == next &&
+                item_bottom <= viewport.h) {
+                item_top = 0.0f;
+            } else if (dir == UI_DIR_DOWN &&
+                       ui_focus_neighbor(all_items + pane_first, pane_count, next, UI_DIR_DOWN) == next &&
+                       content_h - item_top <= viewport.h) {
+                item_bottom = content_h;
+            }
+            ui_scroll_ensure_range(scroll, viewport.h, content_h, item_top, item_bottom);
             return;
         }
     }

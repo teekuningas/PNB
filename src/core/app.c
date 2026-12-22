@@ -407,12 +407,15 @@ typedef struct {
 static DeckOffer app_deck_offer(const AppContext* app)
 {
     AppUiContext context = app_get_ui_context(app);
+    const int in_hutunkeitto =
+        app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO;
     // In a match the deck may be nobody's: a gamepad plays, and the hand on the screen only watches.
     const int nobodys = app->state_info.screen == SCREEN_GAME && context != APP_UI_CTX_PAUSED &&
                         app->input_router.routing_active && !touch_is_seated(app);
-    if (nobodys) context = APP_UI_CTX_WATCHING;
+    if (nobodys || (in_hutunkeitto && context != APP_UI_CTX_PAUSED)) context = APP_UI_CTX_WATCHING;
     DeckOffer offer = touch_deck_offer(context, app->fullscreen != FULLSCREEN_NONE);
-    if (app->state_info.screen == SCREEN_GAME && context == APP_UI_CTX_PAUSED && app->fullscreen != FULLSCREEN_NONE) {
+    if ((app->state_info.screen == SCREEN_GAME || in_hutunkeitto) && context == APP_UI_CTX_PAUSED &&
+        app->fullscreen != FULLSCREEN_NONE) {
         offer.shown[DECK_FULLSCREEN] = 1;
     }
     return offer;
@@ -423,10 +426,19 @@ static AppLayout app_layout(const AppContext* app)
     const UiPointerPrecision precision = app->touch_in_use ? UI_POINTER_COARSE : UI_POINTER_FINE;
     const ScreenGeometry readable = screen_readable(&app->screen, ui_least_unit(precision));
     const UiFrame readable_ui = ui_frame(&readable, precision);
+    const int in_hutunkeitto =
+        app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO;
     AppLayout layout = {.screen = readable, .ui = readable_ui};
     if (app->fullscreen != FULLSCREEN_NONE && app->state_info.screen != SCREEN_LOADING) {
         layout.fullscreen_shown = 1;
         layout.fullscreen_layout = touch_deck_layout(&readable_ui, 1);
+        if (app->state_info.screen == SCREEN_MAIN_MENU && !in_hutunkeitto) {
+            // On menu screens the host fullscreen button joins the top bar beside Back and the tabs.
+            const UiRect back = ui_back_button_rect(&readable_ui);
+            const float margin = ui_margin(&readable_ui);
+            layout.fullscreen_layout.control[DECK_FULLSCREEN] =
+                (UiRect){readable_ui.safe.x + readable_ui.safe.w - margin - back.h, back.y, back.h, back.h};
+        }
         layout.ui.corner = layout.fullscreen_layout.control[DECK_FULLSCREEN];
     }
     if (!app->touch_in_use || app->state_info.screen == SCREEN_LOADING) return layout;
@@ -438,6 +450,8 @@ static AppLayout app_layout(const AppContext* app)
     if (app->state_info.screen == SCREEN_GAME) {
         layout.ui.corner = layout.deck.layout.corner;
         layout.screen.view = touch_deck_view(&layout.ui, &layout.deck.layout);
+    } else if (layout.deck_shown) {
+        layout.ui.corner = layout.deck.layout.corner;
     }
     return layout;
 }
@@ -583,22 +597,37 @@ int app_shutdown(AppContext* app)
 
 // Whether the hand was the last thing used: a finger that lifts brings the deck, a key or a gamepad sends it away,
 // except while touch holds a seat in the match or Side Select waits for a device to claim one. A finger counts as it
-// lifts, so the picture never changes under it.
-static void follow_the_hand(AppContext* app, const HostInput* input, int other_device_used)
+typedef struct {
+    int touch_released;
+    int other_device;
+} HandSignal;
+
+// Follow the hand on a hybrid device (laptop with a touchscreen, tablet with a keyboard): touch stays on once a finger
+// lifts or takes a seat, and yields when a keyboard or gamepad is used. The switch runs after the tick's screen update
+// so a tap is hit-tested in the same readable frame that drew it.
+static void apply_hand_signal(AppContext* app, const HandSignal* signal)
 {
-    if (app->deck_use == DECK_ALWAYS || app->deck_use == DECK_NEVER) return;
-    if (touch_is_seated(app)) app->touch_in_use = 1;
-    for (int i = 0; i < POINTER_CONTACTS_MAX; i++) {
-        if (input->fingers.contact[i].id != 0 && input->fingers.contact[i].events.latched_release)
-            app->touch_in_use = 1;
+    if (app->deck_use != DECK_ALWAYS && app->deck_use != DECK_NEVER) {
+        if (touch_is_seated(app) || signal->touch_released) app->touch_in_use = 1;
+        const int seats_open =
+            app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_SIDE_SELECT;
+        if (signal->other_device && !touch_is_seated(app) && !seats_open) app->touch_in_use = 0;
     }
-    const int seats_open = app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_SIDE_SELECT;
-    if (other_device_used && !touch_is_seated(app) && !seats_open) app->touch_in_use = 0;
+    const bool touch_overlay = (app->touch_in_use != 0);
+    if (touch_overlay != app->input_profile.touch_overlay_active) {
+        app->input_profile.touch_overlay_active = touch_overlay;
+        if (!app->input_router.routing_active &&
+            (touch_overlay || app->input_profile.pad_device[0] != INPUT_DEVICE_GAMEPAD)) {
+            input_profile_set_pad_device(
+                &app->input_profile, 0, touch_overlay ? INPUT_DEVICE_TOUCH : INPUT_DEVICE_KEYBOARD
+            );
+        }
+    }
 }
 
 // The one place device facts become commands: keyboards through the bindings, the touch deck, gamepads snapped to
 // the directions the screen wants, the seats, the pointer in the screen's frame, and typed text.
-static void app_route_input(AppContext* app, HostInput* input)
+static HandSignal app_route_input(AppContext* app, HostInput* input)
 {
     // A key typed into a name is text, never a command, until it lifts.
     raw_input_keep_field_keys(app->field_keys, input->keys_down, app_is_capturing_raw_input(app));
@@ -641,7 +670,7 @@ static void app_route_input(AppContext* app, HostInput* input)
             input->pointer.latched_press = 0;
             input->pointer.latched_release = 0;
             input->pointer.is_down = 0;
-            if (!over || released) app->fullscreen_held = 0;
+            if (released) app->fullscreen_held = 0;
         }
     } else {
         app->fullscreen_held = 0;
@@ -680,21 +709,17 @@ static void app_route_input(AppContext* app, HostInput* input)
         for (int k = 0; k < KEY_COUNT; k++)
             key_used |= kb_down[pad][k];
     }
-    follow_the_hand(app, input, key_used || app->gamepad_active);
-    const bool touch_overlay = (app->touch_in_use != 0);
-    if (touch_overlay != app->input_profile.touch_overlay_active) {
-        app->input_profile.touch_overlay_active = touch_overlay;
-        if (!app->input_router.routing_active &&
-            (touch_overlay || app->input_profile.pad_device[0] != INPUT_DEVICE_GAMEPAD)) {
-            input_profile_set_pad_device(
-                &app->input_profile, 0, touch_overlay ? INPUT_DEVICE_TOUCH : INPUT_DEVICE_KEYBOARD
-            );
+    HandSignal signal = {0, key_used || app->gamepad_active};
+    for (int i = 0; i < POINTER_CONTACTS_MAX; i++) {
+        if (input->fingers.contact[i].id != 0 && input->fingers.contact[i].events.latched_release) {
+            signal.touch_released = 1;
         }
     }
     input_router_step(&app->input_router, &frame, &app->key_states, &app->input_profile);
 
     pointer_update(&app->pointer_state, &input->pointer, &layout.screen);
     app->raw_input = input->text;
+    return signal;
 }
 
 static void app_export_diagnostics(AppContext* app)
@@ -729,12 +754,13 @@ static void app_export_diagnostics(AppContext* app)
 static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* user_data)
 {
     raw_input_clear(&app->raw_input);
+    HandSignal hand = {0, 0};
     if (poll_input != NULL) {
         HostInput input;
         memset(&input, 0, sizeof(input));
         const HostInputRequest request = {input_router_reserved_gamepad_slots(&app->input_router)};
         poll_input(&input, &request, user_data);
-        app_route_input(app, &input);
+        hand = app_route_input(app, &input);
     }
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
@@ -773,6 +799,7 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     default:
         return 1;
     }
+    if (poll_input != NULL) apply_hand_signal(app, &hand);
 
     if (entering_match) {
         soundscape_reset_match(&app->soundscape);
@@ -869,7 +896,9 @@ static void app_draw(AppContext* app, double alpha)
         } else if (layout.fullscreen_shown) {
             begin_2d_render(&layout.screen);
             const UiRect fs = layout.fullscreen_layout.control[DECK_FULLSCREEN];
-            const int held = app->fullscreen_held || touch_deck_holds(&app->deck, DECK_FULLSCREEN);
+            const int over =
+                app->pointer_state.active && ui_rect_contains(fs, app->pointer_state.x, app->pointer_state.y);
+            const int held = (app->fullscreen_held && over) || touch_deck_holds(&app->deck, DECK_FULLSCREEN);
             touch_deck_draw_fullscreen_button(fs, held, app->fullscreen == FULLSCREEN_ON, app_nudge(app));
         }
         break;

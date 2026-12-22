@@ -203,11 +203,17 @@ int profile_migrate_from_root(const char* root_dir, const char* base_teams_xml, 
     }
 
     if (platform_ensure_dir(profile_dir) == 0) {
-        FILE* fp = fopen(marker, "wb");
-        if (fp) {
-            fputs("1\n", fp);
-            fclose(fp);
-            platform_commit_file(marker, marker);
+        char staged[PATH_MAX];
+        if (platform_get_staging_path(staged, sizeof(staged), marker) == 0) {
+            FILE* fp = fopen(staged, "wb");
+            if (fp) {
+                int bad = fputs("1\n", fp) == EOF;
+                if (fclose(fp) == 0 && !bad) {
+                    platform_commit_after_pending(marker, staged);
+                } else {
+                    remove(staged);
+                }
+            }
         }
     }
     return 0;

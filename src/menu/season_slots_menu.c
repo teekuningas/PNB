@@ -342,10 +342,10 @@ ScreenResult update_season_slots(
     seasons_focus_items(state, &layout, 0, all_items);
     seasons_focus_items(state, &layout, 1, visible_items);
 
-    const PointerState* vp_pointer = (pointer && !state->scroll.drag_active && !state->scroll.thumb_drag &&
-                                      ui_rect_contains(vp, pointer->x, pointer->y))
-                                         ? pointer
-                                         : NULL;
+    const PointerState* vp_pointer =
+        (pointer && !pointer->dragging && !state->scroll.thumb_drag && ui_rect_contains(vp, pointer->x, pointer->y))
+            ? pointer
+            : NULL;
     const int chosen = ui_focus_chosen(visible_items, item_count, vp_pointer, &nav, &state->focus);
     if (chosen >= 0) return seasons_activate(state, chosen, season_ref, ui, lang);
 
@@ -387,10 +387,10 @@ void draw_season_slots(
         return;
     }
 
-    const PointerState* vp_pointer = (pointer && !state->scroll.drag_active && !state->scroll.thumb_drag &&
-                                      ui_rect_contains(vp, pointer->x, pointer->y))
-                                         ? pointer
-                                         : NULL;
+    const PointerState* vp_pointer =
+        (pointer && !pointer->dragging && !state->scroll.thumb_drag && ui_rect_contains(vp, pointer->x, pointer->y))
+            ? pointer
+            : NULL;
 
     const UiTextSize name_text = ui_text(m, UI_TEXT_BODY);
     const UiTextSize detail_text = ui_text(m, UI_TEXT_LABEL);

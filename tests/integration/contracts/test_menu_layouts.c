@@ -32,30 +32,34 @@ typedef struct {
     int width_px;
     int height_px;
     float px_per_reference;
+    ScreenInsets unsafe;
     UiPointerPrecision pointer;
 } Window;
 
 static const Window WINDOWS[] = {
-    {"desktop", 1920, 1080, 1.0f, UI_POINTER_FINE},
-    {"laptop", 1366, 768, 1.0f, UI_POINTER_FINE},
-    {"ultrawide", 2560, 1080, 1.0f, UI_POINTER_FINE},
-    {"4:3 window", 1024, 768, 1.0f, UI_POINTER_FINE},
-    {"small window", 800, 450, 1.0f, UI_POINTER_FINE},
-    {"tablet", 2112, 1320, 1.65f, UI_POINTER_COARSE},
-    {"tablet upright", 1320, 2112, 1.65f, UI_POINTER_COARSE},
-    {"phone", 2424, 1080, 2.625f, UI_POINTER_COARSE},
-    {"phone upright", 1080, 2424, 2.625f, UI_POINTER_COARSE},
-    {"small phone", 1334, 750, 2.0f, UI_POINTER_COARSE},
-    {"small phone upright", 750, 1334, 2.0f, UI_POINTER_COARSE},
-    {"phone in a browser's bars", 2280, 930, 3.0f, UI_POINTER_COARSE},
-    {"upright in a browser's bars", 1080, 1800, 3.0f, UI_POINTER_COARSE},
+    {"desktop", 1920, 1080, 1.0f, {0}, UI_POINTER_FINE},
+    {"laptop", 1366, 768, 1.0f, {0}, UI_POINTER_FINE},
+    {"ultrawide", 2560, 1080, 1.0f, {0}, UI_POINTER_FINE},
+    {"4:3 window", 1024, 768, 1.0f, {0}, UI_POINTER_FINE},
+    {"small window", 800, 450, 1.0f, {0}, UI_POINTER_FINE},
+    {"tablet", 2112, 1320, 1.65f, {0}, UI_POINTER_COARSE},
+    {"tablet upright", 1320, 2112, 1.65f, {0}, UI_POINTER_COARSE},
+    {"phone", 2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}, UI_POINTER_COARSE},
+    {"phone upright", 1080, 2424, 2.625f, {0.0f, 40.0f, 0.0f, 0.0f}, UI_POINTER_COARSE},
+    {"small phone", 1334, 750, 2.0f, {0}, UI_POINTER_COARSE},
+    {"small phone upright", 750, 1334, 2.0f, {0}, UI_POINTER_COARSE},
+    {"phone in a browser's bars", 2280, 930, 3.0f, {0}, UI_POINTER_COARSE},
+    {"upright in a browser's bars", 1080, 1800, 3.0f, {0}, UI_POINTER_COARSE},
 };
 #define WINDOW_COUNT (int)(sizeof(WINDOWS) / sizeof(WINDOWS[0]))
 
 // The window's frame, with the host's fullscreen button in its corner as a phone has it.
 static UiFrame frame_of(const Window* window)
 {
-    UiFrame ui = test_frame(window->width_px, window->height_px, window->px_per_reference, window->pointer);
+    const ScreenGeometry design =
+        screen_geometry((ScreenSurface){window->width_px, window->height_px, window->px_per_reference, window->unsafe});
+    const ScreenGeometry readable = screen_readable(&design, ui_least_unit(window->pointer));
+    UiFrame ui = ui_frame(&readable, window->pointer);
     ui.corner = (UiRect){ui.safe.x + ui.safe.w - 88.0f, ui.safe.y + 16.0f, 68.0f, 68.0f};
     return ui;
 }
@@ -288,6 +292,16 @@ int test_side_select_and_hutunkeitto_lay_out_for_every_screen(void)
             if (!fault) fault = controls_fault(&ui, choice, 2);
             snprintf(msg, sizeof(msg), "hutunkeitto on %s: %s", WINDOWS[w].name, fault ? fault : "");
             ASSERT(fault == NULL, msg);
+            ASSERT(
+                !overlap(toss.question, ui.corner) && !overlap(toss.question, toss.choice[0]) &&
+                    !overlap(toss.question, toss.choice[1]),
+                "hutunkeitto question clears corner and choice buttons"
+            );
+            ASSERT(
+                toss.chooser.y >= ui.safe.y && toss.chooser.y + toss.chooser.h <= ui.safe.y + ui.safe.h + 0.01f &&
+                    !overlap(toss.chooser, toss.choice[0]) && !overlap(toss.chooser, toss.choice[1]),
+                "super-inning chooser line stays inside safe and clear of choice buttons"
+            );
         }
     }
     clean_font();
@@ -578,6 +592,7 @@ int test_season_hub_lays_out_for_every_screen(void)
                 SeasonHubState hub;
                 enter_season_hub(&hub, full);
                 hub.tab = (SeasonHubTab)t;
+                if (t == SEASON_HUB_TAB_SCHEDULE && full->num_regular_rounds > 2) hub.round_view = 1;
                 const SeasonHubLayout at = season_hub_layout(&hub, full, &shown.ui, shown.lang);
                 banner_wide += at.banner_wide;
                 banner_narrow += !at.banner_wide;
@@ -882,6 +897,19 @@ int test_clubs_and_keyboard_lay_out_for_every_screen(void)
                 snprintf(msg, sizeof(msg), "clubs tab %d on %s: %s", tab, WINDOWS[w].name, fault ? fault : "");
                 ASSERT(fault == NULL, msg);
             }
+            const ClubsImportLayout imp = clubs_import_layout(5, &shown.ui);
+            ASSERT(
+                imp.modal.x >= shown.ui.safe.x && imp.modal.y >= shown.ui.safe.y &&
+                    imp.modal.x + imp.modal.w <= shown.ui.safe.x + shown.ui.safe.w + 0.01f &&
+                    imp.modal.y + imp.modal.h <= shown.ui.safe.y + shown.ui.safe.h + 0.01f &&
+                    !overlap(imp.modal, shown.ui.corner),
+                "clubs import modal fits inside safe and clears the corner button"
+            );
+            ASSERT(
+                !overlap(imp.btn_import, imp.btn_refresh) && !overlap(imp.btn_refresh, imp.btn_close) &&
+                    !overlap(imp.list.viewport, imp.btn_import),
+                "clubs import modal controls stay clear of one another"
+            );
         }
     }
     free(st);

@@ -134,14 +134,13 @@ static void layout_kit_workspace(ClubsLayout* layout, const UiMetrics* m, Langua
         float y = vp.y;
 
         if (layout->work_wide) {
-            // Top bar inside workspace: Name label, then Name box (+ Copy + Delete beside it when room allows).
+            // Top bar inside workspace: Name label, then Name box (+ Copy + Delete beside it when measured widths fit).
             layout->kit_name_label = (UiRect){x0, y, avail_w, cap_h + 4.0f};
             y += cap_h + 8.0f;
-            if (avail_w >= CLUBS_KIT_NAME_ROW_LEAST) {
-                float cw = copy_min > 180.0f ? copy_min : 180.0f;
-                float dw = del_min > 180.0f ? del_min : 180.0f;
-                if (cw > 250.0f) cw = 250.0f;
-                if (dw > 250.0f) dw = 250.0f;
+            const float cw = copy_min > 180.0f ? copy_min : 180.0f;
+            const float dw = del_min > 180.0f ? del_min : 180.0f;
+            const float name_row_min = cw + dw + 260.0f + 20.0f;
+            if (avail_w >= CLUBS_KIT_NAME_ROW_LEAST && avail_w >= name_row_min) {
                 const UiCut del_cut = ui_cut_right((UiRect){x0, y, avail_w, control_h}, dw, 10.0f);
                 const UiCut copy_cut = ui_cut_right(del_cut.rest, cw, 10.0f);
                 layout->kit_name = copy_cut.rest;
@@ -321,7 +320,9 @@ static void layout_roster_workspace(ClubsLayout* layout, int num_players, const 
             }
             (void)move_w;
         } else {
-            layout->roster_header = (UiRect){0};
+            const float head_h = cap_h + 10.0f;
+            layout->roster_header = (UiRect){x0, y, avail_w, head_h};
+            y += head_h + 6.0f;
             const float btn = control_h;
             const float row_h = 2.0f * btn + 22.0f;
             const float row_gap = 10.0f;
@@ -531,13 +532,20 @@ ClubsImportLayout clubs_import_layout(int count, const UiFrame* ui)
 {
     const UiMetrics* m = &ui->metrics;
     const UiRect safe = ui->safe;
+    const float margin = ui_margin(ui);
     const float control_h = ui_control_height(m);
     const float pad = 20.0f;
-    float mw = safe.w - 32.0f;
+    float mw = safe.w - 2.0f * margin;
     if (mw > 960.0f) mw = 960.0f;
-    float mh = safe.h - 32.0f;
-    if (mh > 700.0f) mh = 700.0f;
-    const UiRect modal = {safe.x + 0.5f * (safe.w - mw), safe.y + 0.5f * (safe.h - mh), mw, mh};
+    float top = safe.y + margin;
+    if (ui->corner.w > 0.0f && safe.x + 0.5f * (safe.w + mw) > ui->corner.x - UI_GAP) {
+        const float below_corner = ui->corner.y + ui->corner.h + UI_GAP;
+        if (below_corner > top) top = below_corner;
+    }
+    const float avail_h = (safe.y + safe.h - margin) - top;
+    float mh = avail_h > 700.0f ? 700.0f : avail_h;
+    const UiRect room = {safe.x + 0.5f * (safe.w - mw), top, mw, avail_h};
+    const UiRect modal = ui_rest(room, mh);
     const UiRect inner = ui_inset(modal, pad);
 
     const float head_h = ui_text(m, UI_TEXT_HEADING).units + 6.0f;
@@ -748,20 +756,20 @@ static void export_selected_club(ClubsMenuState* state, const TeamData* club)
     if (!club || !club->id) return;
     char dir[PATH_MAX], tmp_path[PATH_MAX];
     if (platform_get_profile_clubs_dir(dir, sizeof(dir)) != 0 || platform_ensure_dir(dir) != 0) {
-        state->write_status = WRITE_FAILED;
+        clubs_set_status(state, STR_SAVE_FAILED, NULL);
         return;
     }
     int written = snprintf(tmp_path, sizeof(tmp_path), "%s/.export_tmp.xml", dir);
     if (written < 0 || (size_t)written >= sizeof(tmp_path) || club_save_file(club, tmp_path) != 0) {
         remove(tmp_path);
-        state->write_status = WRITE_FAILED;
+        clubs_set_status(state, STR_SAVE_FAILED, NULL);
         return;
     }
 
     FILE* fp = fopen(tmp_path, "rb");
     if (!fp) {
         remove(tmp_path);
-        state->write_status = WRITE_FAILED;
+        clubs_set_status(state, STR_SAVE_FAILED, NULL);
         return;
     }
     fseek(fp, 0, SEEK_END);
@@ -773,7 +781,7 @@ static void export_selected_club(ClubsMenuState* state, const TeamData* club)
     remove(tmp_path);
     if (!buf || nread != (size_t)fsize) {
         free(buf);
-        state->write_status = WRITE_FAILED;
+        clubs_set_status(state, STR_SAVE_FAILED, NULL);
         return;
     }
     buf[nread] = '\0';
@@ -789,7 +797,7 @@ static void export_selected_club(ClubsMenuState* state, const TeamData* club)
         platform_path_for_people(exported_path, shown, sizeof(shown));
         clubs_set_status(state, STR_CLUBS_EXPORTED_FMT, shown);
     } else {
-        state->write_status = WRITE_FAILED;
+        clubs_set_status(state, STR_SAVE_FAILED, NULL);
     }
 }
 
@@ -950,7 +958,9 @@ static void update_import_modal(
     }
 
     const UiDir dir = ui_nav_dir(nav);
-    if (state->import_focus == IMPORT_FOCUS_LIST && ui_list_step(&state->import_selected, state->import_count, dir)) {
+    if (state->import_focus == IMPORT_FOCUS_LIST &&
+        !(dir == UI_DIR_DOWN && state->import_selected + 1 >= state->import_count) &&
+        ui_list_step(&state->import_selected, state->import_count, dir)) {
         ui_scroll_list_ensure_visible(&state->import_scroll, &il.list, state->import_selected);
     } else {
         state->import_focus = ui_focus_neighbor(items, IMPORT_FOCUS_COUNT, state->import_focus, dir);
@@ -1225,7 +1235,8 @@ static void clubs_activate(ClubsMenuState* state, TeamCatalog* catalog, int id, 
                           ? state->pending_club_index
                           : state->selected_club;
             persist_club(&catalog->teams[idx], idx, state);
-            state->focus = clubs_is_wide(ui) ? CLUBS_FOCUS_RESET : CLUBS_FOCUS_TABS;
+            state->focus =
+                clubs_is_wide(ui) ? CLUBS_FOCUS_RESET : (state->narrow_editing ? CLUBS_FOCUS_TABS : CLUBS_FOCUS_LIST);
         }
     } else if (id == CLUBS_FOCUS_NAME) {
         begin_text_edit(state, 1, club->name);
@@ -1374,7 +1385,16 @@ ScreenResult update_clubs_menu(
     if (state->write_status == WRITE_PENDING) {
         state->write_status =
             (state->last_saved_path[0] != '\0') ? platform_file_status(state->last_saved_path) : WRITE_FAILED;
-        if (state->resetting && state->write_status == WRITE_COMPLETE) finish_catalog_reset(state, catalog);
+        if (state->resetting && state->write_status == WRITE_COMPLETE) {
+            char dir[PATH_MAX];
+            char remaining[1][256];
+            if (platform_get_profile_clubs_dir(dir, sizeof(dir)) == 0 &&
+                platform_list_dir_xml_files(dir, remaining, 1) > 0) {
+                state->write_status = WRITE_FAILED;
+            } else {
+                finish_catalog_reset(state, catalog);
+            }
+        }
         return SCREEN_STAY;
     } else if (state->saved_flash > 0) {
         state->saved_flash--;
@@ -1414,13 +1434,17 @@ ScreenResult update_clubs_menu(
     }
 
     const TeamData* club = &catalog->teams[state->selected_club];
-    const ClubsLayout layout = clubs_layout(state, catalog->count, club->num_players, ui, lang);
+    ClubsLayout layout = clubs_layout(state, catalog->count, club->num_players, ui, lang);
     if (nav.back) return clubs_back(state, layout.wide);
 
     if (layout.editing && layout.work_content_h > 0.0f) {
+        const float prev_scroll = state->work_scroll.scroll_y;
         ui_scroll_pane_update(
             &state->work_scroll, layout.workspace_viewport, layout.work_content_h, UI_SCROLLBAR_WIDTH, pointer
         );
+        if (state->work_scroll.scroll_y != prev_scroll) {
+            layout = clubs_layout(state, catalog->count, club->num_players, ui, lang);
+        }
     }
 
     if (layout.wide || !layout.editing) {
@@ -1453,8 +1477,7 @@ ScreenResult update_clubs_menu(
         }
     }
 
-    const PointerState* act_ptr =
-        (pointer && (state->work_scroll.drag_active || state->work_scroll.thumb_drag)) ? NULL : pointer;
+    const PointerState* act_ptr = (pointer && (pointer->dragging || state->work_scroll.thumb_drag)) ? NULL : pointer;
     UiFocusItem all_items[CLUBS_FOCUS_COUNT];
     UiFocusItem visible_items[CLUBS_FOCUS_COUNT];
     clubs_focus_items(state, &layout, club, catalog->count, 0, all_items);
@@ -1476,7 +1499,9 @@ ScreenResult update_clubs_menu(
                ui_list_step(&state->selected_club, catalog->count, dir)) {
         select_club(state, state->selected_club);
         ui_scroll_list_ensure_visible(&state->club_scroll, &layout.club_list, state->selected_club);
-    } else if (layout.editing && state->focus == CLUBS_FOCUS_TABS && ui_tabs_step(&state->active_tab, 2, dir)) {
+    } else if (layout.editing && state->focus == CLUBS_FOCUS_TABS &&
+               !(layout.at.dock_in_bar && dir == UI_DIR_RIGHT && state->active_tab + 1 >= 2) &&
+               ui_tabs_step(&state->active_tab, 2, dir)) {
         memset(&state->work_scroll, 0, sizeof(state->work_scroll));
     } else if (layout.editing) {
         ui_scroll_pane_move_focus(
@@ -1696,15 +1721,22 @@ static void draw_clubs_kit_tab(
     for (int part = 0; part < 6; part++) {
         const UiRect pr = layout->kit_part[part];
         if (!rect_in_vp(vp, pr)) continue;
-        ui_draw_button(
-            pr, i18n_get(lang, part_labels[part]), label_sz, (state->kit_part == part) ? UI_BTN_PRIMARY : UI_BTN_NORMAL,
-            state->focus == CLUBS_FOCUS_PART + part, 1, pointer
-        );
+        const char* lbl = i18n_get(lang, part_labels[part]);
+        const int selected = (state->kit_part == part);
+        const int focused = (state->focus == CLUBS_FOCUS_PART + part);
+        const UiButtonResult st = ui_button_interact(pr, pointer, 1);
+        const int light = ui_draw_row_bg(pr, lbl, focused, selected, st.hovered, st.pressed, 0);
         const KitColor c = kit_part_value(kit, part);
         const float ds = 16.0f;
-        const UiRect dot = {pr.x + 8.0f, pr.y + 0.5f * (pr.h - ds), ds, ds};
+        const UiRect dot = {pr.x + 10.0f, pr.y + 0.5f * (pr.h - ds), ds, ds};
         render_draw_rect_2d(dot.x, dot.y, dot.w, dot.h, c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, 1.0f);
         ui_draw_border_2d(dot, 1.5f, 0.08f, 0.12f, 0.05f, 0.85f);
+        const float text_x = dot.x + dot.w + 8.0f;
+        const float text_w = (pr.x + pr.w - 8.0f) - text_x;
+        const float tr = light ? 0.95f : 0.0f;
+        const float tg = light ? 0.99f : 0.0f;
+        const float tb = light ? 0.86f : 0.0f;
+        ui_draw_words_fitted(lbl, text_x + 0.5f * text_w, pr.y + 0.5f * pr.h, text_w, label_sz, tr, tg, tb, 1.0f);
     }
 
     // 18-color athletic swatch grid
@@ -1743,17 +1775,19 @@ static void draw_stat_badge(UiRect r, int value, int is_power, const char* short
 
     char digit[8];
     snprintf(digit, sizeof(digit), "%d", value);
-    if (short_label && r.w >= 64.0f) {
-        const UiTextSize cap = ui_text(m, UI_TEXT_CAPTION);
-        const UiTextSize lbl = ui_text(m, UI_TEXT_LABEL);
+    const UiTextSize cap = ui_text(m, UI_TEXT_CAPTION);
+    const UiTextSize lbl = ui_text(m, UI_TEXT_LABEL);
+    const float label_need =
+        short_label
+            ? font_atlas_measure_width(get_font_atlas(), short_label, (unsigned int)strlen(short_label), cap.least)
+            : 0.0f;
+    if (short_label && label_need + 8.0f <= r.w && cap.units + lbl.units <= r.h + 4.0f) {
         ui_draw_words_fitted(
             short_label, r.x + 0.5f * r.w, r.y + r.h * 0.28f, r.w - 6.0f, cap, 0.95f, 0.99f, 0.88f, 0.95f
         );
         ui_draw_words_fitted(digit, r.x + 0.5f * r.w, r.y + r.h * 0.72f, r.w - 6.0f, lbl, 0.98f, 1.0f, 0.92f, 1.0f);
     } else {
-        ui_draw_words_fitted(
-            digit, r.x + 0.5f * r.w, r.y + 0.5f * r.h, r.w - 4.0f, ui_text(m, UI_TEXT_LABEL), 0.98f, 1.0f, 0.92f, 1.0f
-        );
+        ui_draw_words_fitted(digit, r.x + 0.5f * r.w, r.y + 0.5f * r.h, r.w - 4.0f, lbl, 0.98f, 1.0f, 0.92f, 1.0f);
     }
 }
 
@@ -1767,17 +1801,30 @@ static void draw_clubs_roster_tab(
     const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
     const int pcount = club_player_count(club);
 
-    if (layout->work_wide && rect_in_vp(vp, layout->roster_header)) {
+    if (rect_in_vp(vp, layout->roster_header)) {
         const float hcy = layout->roster_header.y + 0.5f * layout->roster_header.h;
-        ui_draw_words_left(
-            i18n_get(lang, STR_COL_NAME), layout->roster_name[0].x, hcy, layout->roster_name[0].w, cap_sz, 0
-        );
-        const float spd_cx =
-            0.5f * (layout->roster_spd_dec[0].x + layout->roster_spd_inc[0].x + layout->roster_spd_inc[0].w);
-        const float pwr_cx =
-            0.5f * (layout->roster_pwr_dec[0].x + layout->roster_pwr_inc[0].x + layout->roster_pwr_inc[0].w);
-        ui_draw_words_fitted(i18n_get(lang, STR_COL_SPEED), spd_cx, hcy, 160.0f, cap_sz, 0.0f, 0.0f, 0.0f, 1.0f);
-        ui_draw_words_fitted(i18n_get(lang, STR_COL_POWER), pwr_cx, hcy, 160.0f, cap_sz, 0.0f, 0.0f, 0.0f, 1.0f);
+        if (layout->work_wide) {
+            ui_draw_words_left(
+                i18n_get(lang, STR_COL_NAME), layout->roster_name[0].x, hcy, layout->roster_name[0].w, cap_sz, 0
+            );
+            const float spd_cx =
+                0.5f * (layout->roster_spd_dec[0].x + layout->roster_spd_inc[0].x + layout->roster_spd_inc[0].w);
+            const float pwr_cx =
+                0.5f * (layout->roster_pwr_dec[0].x + layout->roster_pwr_inc[0].x + layout->roster_pwr_inc[0].w);
+            ui_draw_words_fitted(i18n_get(lang, STR_COL_SPEED), spd_cx, hcy, 160.0f, cap_sz, 0.0f, 0.0f, 0.0f, 1.0f);
+            ui_draw_words_fitted(i18n_get(lang, STR_COL_POWER), pwr_cx, hcy, 160.0f, cap_sz, 0.0f, 0.0f, 0.0f, 1.0f);
+        } else {
+            const float half_w = 0.5f * (layout->roster_header.w - 10.0f);
+            const float ds = 14.0f;
+            const UiRect sdot = {layout->roster_header.x + 8.0f, hcy - 0.5f * ds, ds, ds};
+            render_draw_rect_2d(sdot.x, sdot.y, sdot.w, sdot.h, 0.12f, 0.54f, 0.30f, 0.92f);
+            ui_draw_border_2d(sdot, 1.5f, 0.08f, 0.12f, 0.05f, 0.65f);
+            ui_draw_words_left(i18n_get(lang, STR_COL_SPEED), sdot.x + ds + 8.0f, hcy, half_w - ds - 16.0f, cap_sz, 0);
+            const UiRect pdot = {layout->roster_header.x + half_w + 18.0f, hcy - 0.5f * ds, ds, ds};
+            render_draw_rect_2d(pdot.x, pdot.y, pdot.w, pdot.h, 0.76f, 0.24f, 0.18f, 0.92f);
+            ui_draw_border_2d(pdot, 1.5f, 0.08f, 0.12f, 0.05f, 0.65f);
+            ui_draw_words_left(i18n_get(lang, STR_COL_POWER), pdot.x + ds + 8.0f, hcy, half_w - ds - 16.0f, cap_sz, 0);
+        }
     }
 
     const char* spd_lbl = layout->work_wide ? NULL : i18n_get(lang, STR_COL_SPEED);
@@ -1852,9 +1899,7 @@ static void draw_import_modal(
     const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
 
     ui_draw_veil(screen, 0.58f);
-    render_draw_rect_2d(il.modal.x + 8.0f, il.modal.y + 8.0f, il.modal.w, il.modal.h, 0.04f, 0.07f, 0.02f, 0.34f);
-    render_draw_rect_2d(il.modal.x, il.modal.y, il.modal.w, il.modal.h, 0.87f, 0.94f, 0.68f, 0.99f);
-    ui_draw_border_2d(il.modal, 2.5f, 0.08f, 0.13f, 0.05f, 0.92f);
+    ui_draw_translucent_panel(il.modal);
 
     ui_draw_words_left(
         i18n_get(lang, STR_CLUBS_IMPORT_TITLE), il.title.x, il.title.y + 0.5f * il.title.h, il.title.w, head_sz, 0
@@ -1978,6 +2023,12 @@ void draw_clubs_menu(
         );
     }
     if (state->write_status == WRITE_FAILED) {
+        if (!layout.wide && layout.editing && subtitle && layout.at.beside.w > 0.0f) {
+            ui_draw_words_left(
+                subtitle, layout.at.beside.x, layout.at.beside.y + 0.5f * layout.at.beside.h, layout.at.beside.w,
+                ui_text(m, UI_TEXT_CAPTION), 0
+            );
+        }
         ui_draw_button(
             layout.btn_retry, i18n_get(lang, STR_CLUBS_RETRY_SAVE), label_sz, UI_BTN_SUBTLE,
             state->focus == CLUBS_FOCUS_RETRY, 1, bg_pointer
@@ -1993,11 +2044,10 @@ void draw_clubs_menu(
 
         if (club != NULL) {
             const UiRect vp = layout.workspace_viewport;
-            const PointerState* vp_ptr =
-                (bg_pointer && !state->work_scroll.drag_active && !state->work_scroll.thumb_drag &&
-                 ui_rect_contains(vp, bg_pointer->x, bg_pointer->y))
-                    ? bg_pointer
-                    : NULL;
+            const PointerState* vp_ptr = (bg_pointer && !bg_pointer->dragging && !state->work_scroll.thumb_drag &&
+                                          ui_rect_contains(vp, bg_pointer->x, bg_pointer->y))
+                                             ? bg_pointer
+                                             : NULL;
             render_set_scissor_2d(screen, vp.x - 6.0f, vp.y - 6.0f, vp.w + 12.0f, vp.h + 12.0f);
             if (state->active_tab == 0) {
                 draw_clubs_kit_tab(state, &layout, club, num_teams, m, vp_ptr, lang);

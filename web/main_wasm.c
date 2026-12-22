@@ -721,8 +721,9 @@ int main(int argc, char* argv[])
     // A device whose first input is touch has no keyboard until a key is pressed.
     wasm_kb_present = app_config.deck_use == DECK_WHEN_TOUCHED || app_config.deck_use == DECK_NEVER;
 
-    // Mount IndexedDB-backed /saves for persistent Season progress, falling back smoothly to MEMFS
-    // if IndexedDB is blocked (e.g. strict private browsing).
+    // Mount IndexedDB-backed /saves for persistent profile storage. If IndexedDB is blocked
+    // (e.g. strict private browsing), the game still boots and plays, while saves honestly
+    // report unavailable storage instead of pretending to persist.
     /* clang-format off */
     EM_ASM({
         Module._pnb_idbfs_ready = false;

@@ -46,12 +46,12 @@ DeckOffer touch_deck_offer(AppUiContext context, int fullscreen_available)
     StringId second = STR_COUNT;
     switch (context) {
     case APP_UI_CTX_MENU:
-    case APP_UI_CTX_HUTUNKEITTO_GRIP:
-    case APP_UI_CTX_HUTUNKEITTO_CHOICE:
     case APP_UI_CTX_PAUSED:
         return offer; // the screen's own buttons are under the finger already
+    case APP_UI_CTX_HUTUNKEITTO_GRIP:
+    case APP_UI_CTX_HUTUNKEITTO_CHOICE:
     case APP_UI_CTX_WATCHING:
-        break;
+        break; // corner Pause (+ Fullscreen) only; the screen's own buttons handle grip and choice
     case APP_UI_CTX_RETURN:
         offer.shown[DECK_SKIP] = 1;
         offer.label[DECK_SKIP] = STR_HUD_SKIP_RETURN;

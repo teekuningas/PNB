@@ -55,37 +55,57 @@ static float measure_wrapped_height(const char* text, float max_w, UiTextSize si
     return (float)(n > 0 ? n : 1) * line_h;
 }
 
-static float info_tab_content_height(ControlsTab tab, float avail_w, int wide, const UiMetrics* m, Language lang)
+static float info_tab_content_height(
+    const ControlsMenuState* state, ControlsTab tab, float avail_w, int wide, const UiMetrics* m, Language lang
+)
 {
     const UiTextSize label_sz = ui_text(m, UI_TEXT_LABEL);
     const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
     const float col_w = wide ? (0.5f * (avail_w - CONTROLS_COL_GAP)) : avail_w;
+    const float text_w = col_w - 8.0f;
     const float rh = role_row_height(col_w, m);
     const float rows_h = (float)CONTROLS_ROLE_ROWS * rh + (float)(CONTROLS_ROLE_ROWS - 1) * 8.0f;
 
     if (tab == CONTROLS_TAB_GAMEPAD) {
         const float note_lh = cap_sz.units * 1.35f;
-        const float n1 = measure_wrapped_height(i18n_get(lang, STR_CONTROLS_GP_LAYOUT_NOTE), col_w, cap_sz, note_lh);
-        const float n2 = measure_wrapped_height(i18n_get(lang, STR_CONTROLS_MENU_NOTE), col_w, cap_sz, note_lh);
-        const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h + 14.0f + n1 + 8.0f + n2;
+        const float n1 = measure_wrapped_height(i18n_get(lang, STR_CONTROLS_GP_LAYOUT_NOTE), text_w, cap_sz, note_lh);
+        const float n2 = measure_wrapped_height(i18n_get(lang, STR_CONTROLS_MENU_NOTE), text_w, cap_sz, note_lh);
+        const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h + 14.0f + n1 + 8.0f + n2 + 8.0f;
         const float slot_h = role_row_height(col_w, m);
-        const float right_h = CONTROLS_HEAD_H + 8.0f + 4.0f * slot_h + 3.0f * 8.0f;
+        const float right_h = CONTROLS_HEAD_H + 8.0f + 4.0f * slot_h + 3.0f * 8.0f + 8.0f;
         if (wide) return left_h > right_h ? left_h : right_h;
-        return left_h + 20.0f + right_h;
+        return left_h + 14.0f + right_h;
     }
     if (tab == CONTROLS_TAB_TOUCH) {
-        const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h;
+        const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h + 8.0f;
         const float note_h =
-            measure_wrapped_height(i18n_get(lang, STR_CONTROLS_TOUCH_NOTE), col_w, label_sz, label_sz.units * 1.4f);
-        if (wide) return left_h > note_h ? left_h : note_h;
-        return left_h + 20.0f + note_h;
+            measure_wrapped_height(i18n_get(lang, STR_CONTROLS_TOUCH_NOTE), text_w, label_sz, label_sz.units * 1.4f) +
+            8.0f;
+        if (wide) {
+            const float right_h = CONTROLS_HEAD_H + 8.0f + note_h;
+            return left_h > right_h ? left_h : right_h;
+        }
+        return left_h + 14.0f + note_h;
     }
     // Diagnostics tab
-    const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h;
-    const float note_h =
-        measure_wrapped_height(i18n_get(lang, STR_CONTROLS_DIAG_NOTE), col_w, label_sz, label_sz.units * 1.4f) + 64.0f;
-    if (wide) return left_h > note_h ? left_h : note_h;
-    return left_h + 20.0f + note_h;
+    const float left_h = CONTROLS_HEAD_H + 8.0f + rows_h + 8.0f;
+    float note_h =
+        measure_wrapped_height(i18n_get(lang, STR_CONTROLS_DIAG_NOTE), text_w, label_sz, label_sz.units * 1.4f);
+    if (state && state->diag_flash > 0) {
+        char msg[256];
+        if (state->diag_status_arg[0] != '\0') {
+            snprintf(msg, sizeof(msg), i18n_get(lang, state->diag_status_id), state->diag_status_arg);
+        } else {
+            snprintf(msg, sizeof(msg), "%s", i18n_get(lang, state->diag_status_id));
+        }
+        note_h += 18.0f + measure_wrapped_height(msg, text_w, cap_sz, label_sz.units * 1.25f);
+    }
+    note_h += 8.0f;
+    if (wide) {
+        const float right_h = CONTROLS_HEAD_H + 8.0f + note_h;
+        return left_h > right_h ? left_h : right_h;
+    }
+    return left_h + 14.0f + note_h;
 }
 
 ControlsLayout controls_layout(const ControlsMenuState* state, const UiFrame* ui, Language lang)
@@ -167,7 +187,7 @@ ControlsLayout controls_layout(const ControlsMenuState* state, const UiFrame* ui
                 layout.content_h = (y + layout.row_h) - y0;
             }
         } else {
-            layout.content_h = info_tab_content_height(state->tab, avail_w, layout.wide, m, lang);
+            layout.content_h = info_tab_content_height(state, state->tab, avail_w, layout.wide, m, lang);
         }
 
         layout.has_scrollbar = ui_scroll_max_offset(layout.content_h, layout.viewport.h) > 0.0f;
@@ -336,9 +356,11 @@ ScreenResult update_controls_menu(
 
     if (nav.back) return SCREEN_BACK;
 
-    const ControlsLayout layout = controls_layout(state, ui, lang);
+    ControlsLayout layout = controls_layout(state, ui, lang);
     if (layout.content_h > 0.0f) {
+        const float prev_scroll = state->scroll.scroll_y;
         ui_scroll_pane_update(&state->scroll, layout.viewport, layout.content_h, UI_SCROLLBAR_WIDTH, pointer);
+        if (state->scroll.scroll_y != prev_scroll) layout = controls_layout(state, ui, lang);
     }
 
     const int clicked_tab = ui_tab_strip_update(&layout.tabs, pointer);
@@ -348,7 +370,7 @@ ScreenResult update_controls_menu(
         return SCREEN_STAY;
     }
 
-    const PointerState* act_ptr = (pointer && (state->scroll.drag_active || state->scroll.thumb_drag)) ? NULL : pointer;
+    const PointerState* act_ptr = (pointer && (pointer->dragging || state->scroll.thumb_drag)) ? NULL : pointer;
     UiFocusItem all_items[CONTROLS_FOCUS_COUNT];
     UiFocusItem visible_items[CONTROLS_FOCUS_COUNT];
     controls_focus_items(state, &layout, 0, all_items);
@@ -365,20 +387,20 @@ ScreenResult update_controls_menu(
         ui_tabs_step(&tab, CONTROLS_TAB_COUNT, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
         select_tab(state, (ControlsTab)tab);
         state->focus = CONTROLS_FOCUS_TABS;
-    } else if (state->focus == CONTROLS_FOCUS_TABS && ui_tabs_step(&tab, CONTROLS_TAB_COUNT, dir)) {
+    } else if (state->focus == CONTROLS_FOCUS_TABS &&
+               !(layout.at.dock_in_bar && dir == UI_DIR_RIGHT && tab + 1 >= CONTROLS_TAB_COUNT) &&
+               ui_tabs_step(&tab, CONTROLS_TAB_COUNT, dir)) {
         select_tab(state, (ControlsTab)tab);
     } else if (state->tab == CONTROLS_TAB_KEYBOARD) {
         ui_scroll_pane_move_focus(
             &state->scroll, layout.viewport, layout.content_h, all_items, visible_items, CONTROLS_FOCUS_COUNT,
             CONTROLS_FOCUS_SLOT, KEY_BIND_SLOT_COUNT, &state->focus, dir
         );
+    } else if (layout.has_scrollbar &&
+               ui_scroll_pane_step(&state->scroll, layout.viewport.h, layout.content_h, dir, CONTROLS_SCROLL_STEP)) {
+        // Scrolled the info pane; focus moves only once the scroll hits its edge.
     } else {
-        const int next = ui_focus_neighbor(visible_items, CONTROLS_FOCUS_COUNT, state->focus, dir);
-        if (next != state->focus) {
-            state->focus = next;
-        } else if (layout.has_scrollbar) {
-            (void)ui_scroll_pane_step(&state->scroll, layout.viewport.h, layout.content_h, dir, CONTROLS_SCROLL_STEP);
-        }
+        state->focus = ui_focus_neighbor(visible_items, CONTROLS_FOCUS_COUNT, state->focus, dir);
     }
     return SCREEN_STAY;
 }
@@ -438,10 +460,10 @@ static void draw_keyboard_tab(
     const StringId kb_titles[2] = {STR_CONTROLS_KB1, STR_CONTROLS_KB2};
     const UiRect vp = layout->viewport;
     const UiTextSize body_sz = ui_text(m, UI_TEXT_BODY);
-    const PointerState* vp_ptr = (pointer && !state->scroll.drag_active && !state->scroll.thumb_drag &&
-                                  ui_rect_contains(vp, pointer->x, pointer->y))
-                                     ? pointer
-                                     : NULL;
+    const PointerState* vp_ptr =
+        (pointer && !pointer->dragging && !state->scroll.thumb_drag && ui_rect_contains(vp, pointer->x, pointer->y))
+            ? pointer
+            : NULL;
 
     render_set_scissor_2d(screen, vp.x - 6.0f, vp.y - 6.0f, vp.w + 12.0f, vp.h + 12.0f);
     for (int pad = 0; pad < 2; pad++) {
@@ -458,8 +480,8 @@ static void draw_keyboard_tab(
         const char* key_text = listening ? i18n_get(lang, STR_CONTROLS_PRESS_KEY)
                                          : key_config_key_label(key_config_get_slot(bindings, (KeyBindSlot)s), lang);
         draw_labelled_pill_row(
-            r, i18n_get(lang, slot_label_id((KeyBindSlot)s)), key_text, 0.38f, state->focus == CONTROLS_FOCUS_SLOT + s,
-            listening, 1, m, vp_ptr
+            r, i18n_get(lang, slot_label_id((KeyBindSlot)s)), key_text, listening ? 0.54f : 0.40f,
+            state->focus == CONTROLS_FOCUS_SLOT + s, listening, 1, m, vp_ptr
         );
     }
     render_clear_scissor_2d();
@@ -555,7 +577,7 @@ static void draw_gamepad_tab(
         input_source_format_label(src, NULL, lang, name, sizeof(name));
         draw_labelled_pill_row(
             (UiRect){right_x, ry, col_w, slot_h}, name,
-            i18n_get(lang, present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 0.44f, present, 0, 0, m, NULL
+            i18n_get(lang, present ? STR_CONTROLS_GP_SLOT_ON : STR_CONTROLS_GP_SLOT_OFF), 0.44f, 0, present, 0, m, NULL
         );
         ry += slot_h + 8.0f;
     }
@@ -629,7 +651,7 @@ static void draw_diagnostics_tab(
         snprintf(display_buf, sizeof(display_buf), "-");
     }
 
-    char input_buf[64];
+    char input_buf[128];
     if (router != NULL) {
         input_source_format_label(router->last_active_source, NULL, lang, input_buf, sizeof(input_buf));
     } else {

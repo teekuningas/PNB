@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
@@ -234,6 +235,7 @@ static void on_window_focus(GLFWwindow* window, int focused)
 {
     (void)window;
     if (focused == GLFW_FALSE) {
+        memset(glfw_captured_keys, 0, sizeof(glfw_captured_keys));
         pointer_buffer_reset(&glfw_pointer_buf);
         raw_input_clear(&glfw_raw_buf);
         app_on_focus_lost(&app_context);

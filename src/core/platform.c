@@ -275,7 +275,9 @@ int platform_get_staging_path(char* result, size_t max_len, const char* path)
 #ifdef _WIN32
     unsigned long pid = GetCurrentProcessId();
 #elif defined(__EMSCRIPTEN__)
-    unsigned long pid = 0; // Each tab has its own memory filesystem.
+    // Async IndexedDB commits can overlap on the same path; give each commit its own staging file.
+    static unsigned long seq = 0;
+    unsigned long pid = ++seq;
 #else
     unsigned long pid = (unsigned long)getpid();
 #endif
@@ -316,6 +318,19 @@ FileWriteStatus platform_commit_file(const char* path, const char* source)
 #endif
     remove(source);
     return WRITE_FAILED;
+#endif
+}
+
+FileWriteStatus platform_commit_after_pending(const char* path, const char* source)
+{
+#ifdef __EMSCRIPTEN__
+    /* clang-format off */
+    return EM_ASM_INT({
+        return Module.pnbCommitAfterPending(UTF8ToString($0), $1 ? UTF8ToString($1) : null, $2, $3, $4);
+    }, path, source, WRITE_COMPLETE, WRITE_PENDING, WRITE_FAILED);
+    /* clang-format on */
+#else
+    return platform_commit_file(path, source);
 #endif
 }
 

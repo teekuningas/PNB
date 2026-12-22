@@ -520,7 +520,8 @@ ScreenResult update_season_setup(
     }
     if (state->focus == SETUP_FOCUS_PRESETS) {
         int preset = state->preset;
-        if (ui_tabs_step(&preset, SEASON_PRESET_COUNT, dir)) {
+        if (!(layout.at.dock_in_bar && dir == UI_DIR_RIGHT && preset + 1 >= SEASON_PRESET_COUNT) &&
+            ui_tabs_step(&preset, SEASON_PRESET_COUNT, dir)) {
             setup_apply_preset(state, (SeasonPreset)preset, num_clubs);
             return SCREEN_STAY;
         }
@@ -657,7 +658,7 @@ void draw_season_setup(
     const int regular = cfg->regular_format != SEASON_REGULAR_NONE;
     const int field = season_field_size(cfg, catalog_count);
     const UiRect vp = layout.rules_viewport;
-    const PointerState* vp_ptr = (pointer && !state->rules_scroll.drag_active && !state->rules_scroll.thumb_drag &&
+    const PointerState* vp_ptr = (pointer && !pointer->dragging && !state->rules_scroll.thumb_drag &&
                                   ui_rect_contains(vp, pointer->x, pointer->y))
                                      ? pointer
                                      : NULL;

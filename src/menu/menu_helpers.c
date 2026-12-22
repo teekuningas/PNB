@@ -135,6 +135,7 @@ void reset_menu_for_new_game(MenuData* menuData, StateInfo* stateInfo)
     // The match is over; a season fixture returns to its Season, anything else to the front menu.
     const int was_fixture = stateInfo->season_fixture.active;
     stateInfo->season_fixture = (SeasonFixture){0};
+    match_rosters_from_catalog(stateInfo);
     if (!was_fixture || stateInfo->season == NULL) {
         init_front_menu_state(&menuData->front_menu);
         menuData->stage = MENU_STAGE_FRONT;

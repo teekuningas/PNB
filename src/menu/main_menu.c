@@ -95,6 +95,7 @@ static void show_screen(MenuData* menuData, MenuStage stage, StateInfo* stateInf
     if (inputRouter != NULL) input_router_clear_match_routing(inputRouter);
     if (stage == MENU_STAGE_SIDE_SELECT) return;
     stateInfo->season_fixture = (SeasonFixture){0};
+    match_rosters_from_catalog(stateInfo);
 }
 
 int menu_screen_has_back(const MenuData* menuData)

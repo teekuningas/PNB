@@ -98,10 +98,17 @@ int test_period_summary_menu_transitions(void)
         ASSERT_EQ(lineup, menuData.stage, "the settled card continues normally");
     }
 
-    // 2. Before a super inning: the summary, then the first batting order
+    // 2. Before a super inning: during the break walk after Period 2, last_period must include Period 2.
     memset(&menuData, 0, sizeof(menuData));
     memset(&keys, 0, sizeof(keys));
     test_record_completed_score(&ctx->state->rules->record, 1, 0, 2);
+    ctx->state->rules->record.phases[1].complete = 0;
+    sb->period = 1;
+    sb->inning = 2 * sb->half_innings_in_period - 1;
+    PeriodSummaryState p2_walk;
+    ASSERT(period_summary_during_break(&p2_walk, st->rules), "period 2 result is visible during the break walk");
+    ASSERT_EQ(1, p2_walk.last_period, "break preview includes just-finished period 2");
+    ctx->state->rules->record.phases[1].complete = 1;
     sb->period = 2;
     menuInfo.mode = MENU_ENTRY_SUPER_INNING;
     st->change_screen = 1;

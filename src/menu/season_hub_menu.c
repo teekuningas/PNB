@@ -349,11 +349,12 @@ static int hub_focus_items(
     const int schedule = (state->tab == SEASON_HUB_TAB_SCHEDULE && has_reg && season->num_regular_rounds > 0);
     const int stats = (state->tab == SEASON_HUB_TAB_STATS);
     items[HUB_FOCUS_TABS] = (UiFocusItem){layout->tabs.bounds, 1};
-    items[HUB_FOCUS_SAVE] = (UiFocusItem){layout->save, 1};
+    items[HUB_FOCUS_SAVE] = (UiFocusItem){layout->save, state->copy_status != WRITE_PENDING};
     items[HUB_FOCUS_BODY] =
         (UiFocusItem){layout->viewport, ui_scroll_max_offset(layout->content_h, layout->viewport.h) > 0.0f};
-    items[HUB_FOCUS_ROUND_PREV] = (UiFocusItem){layout->sched_prev, schedule};
-    items[HUB_FOCUS_ROUND_NEXT] = (UiFocusItem){layout->sched_next, schedule};
+    items[HUB_FOCUS_ROUND_PREV] = (UiFocusItem){layout->sched_prev, schedule && state->round_view > 0};
+    items[HUB_FOCUS_ROUND_NEXT] =
+        (UiFocusItem){layout->sched_next, schedule && state->round_view + 1 < season->num_regular_rounds};
     items[HUB_FOCUS_STATS_BATTERS] = (UiFocusItem){layout->stats_batters, stats};
     items[HUB_FOCUS_STATS_RUNNERS] = (UiFocusItem){layout->stats_runners, stats};
     items[HUB_FOCUS_MAIN] = (UiFocusItem){layout->at.way_on, 1};
@@ -364,6 +365,9 @@ static void hub_select_tab(SeasonHubState* state, int has_reg, int visible_index
 {
     state->tab = hub_visible_tab_to_enum(has_reg, visible_index);
     memset(&state->scroll, 0, sizeof(state->scroll));
+    if (state->focus != HUB_FOCUS_TABS && state->focus != HUB_FOCUS_SAVE && state->focus != HUB_FOCUS_MAIN) {
+        state->focus = HUB_FOCUS_TABS;
+    }
 }
 
 void enter_season_hub(SeasonHubState* state, const Season* season)
@@ -401,11 +405,18 @@ static ScreenResult hub_activate(SeasonHubState* state, const Season* season, in
         if (state->round_view > 0) {
             state->round_view--;
             memset(&state->scroll, 0, sizeof(state->scroll));
+            if (state->round_view == 0 && state->focus == HUB_FOCUS_ROUND_PREV) {
+                state->focus =
+                    (state->round_view + 1 < season->num_regular_rounds) ? HUB_FOCUS_ROUND_NEXT : HUB_FOCUS_TABS;
+            }
         }
     } else if (item == HUB_FOCUS_ROUND_NEXT) {
         if (state->round_view + 1 < season->num_regular_rounds) {
             state->round_view++;
             memset(&state->scroll, 0, sizeof(state->scroll));
+            if (state->round_view + 1 >= season->num_regular_rounds && state->focus == HUB_FOCUS_ROUND_NEXT) {
+                state->focus = (state->round_view > 0) ? HUB_FOCUS_ROUND_PREV : HUB_FOCUS_TABS;
+            }
         }
     } else if (item == HUB_FOCUS_STATS_BATTERS || item == HUB_FOCUS_STATS_RUNNERS) {
         state->stats_mode = (item == HUB_FOCUS_STATS_RUNNERS) ? 1 : 0;
@@ -472,6 +483,8 @@ static ScreenResult update_season_hub_input(
 
     UiFocusItem items[HUB_FOCUS_COUNT];
     hub_focus_items(state, season, &layout, items);
+    // Keep focus parked on Save while it is briefly busy (WRITE_PENDING) so Enter retries in place if it fails.
+    if (!items[state->focus].enabled && state->focus != HUB_FOCUS_SAVE) state->focus = HUB_FOCUS_TABS;
     const int chosen = ui_focus_chosen(items, HUB_FOCUS_COUNT, pointer, &nav, &state->focus);
     if (chosen >= 0) return hub_activate(state, season, chosen);
 
@@ -480,7 +493,9 @@ static ScreenResult update_season_hub_input(
     if (nav.prev_tab || nav.next_tab) {
         ui_tabs_step(&tab, layout.tabs.count, nav.next_tab ? UI_DIR_RIGHT : UI_DIR_LEFT);
         if (tab != hub_enum_to_visible_tab(has_reg, state->tab)) hub_select_tab(state, has_reg, tab);
-    } else if (state->focus == HUB_FOCUS_TABS && ui_tabs_step(&tab, layout.tabs.count, dir)) {
+    } else if (state->focus == HUB_FOCUS_TABS &&
+               !(layout.at.dock_in_bar && dir == UI_DIR_RIGHT && tab + 1 >= layout.tabs.count) &&
+               ui_tabs_step(&tab, layout.tabs.count, dir)) {
         if (tab != hub_enum_to_visible_tab(has_reg, state->tab)) hub_select_tab(state, has_reg, tab);
     } else if (state->focus == HUB_FOCUS_BODY &&
                ui_scroll_pane_step(&state->scroll, layout.viewport.h, layout.content_h, dir, HUB_SCROLL_STEP)) {
@@ -1059,7 +1074,7 @@ static void draw_hub_stats(
     const char* hdrs[6] = {
         "#",
         i18n_get(lang, STR_COL_NAME),
-        i18n_get(lang, STR_CLUBS_TITLE),
+        i18n_get(lang, STR_SEASON_COL_CLUB),
         i18n_get(lang, STR_SEASON_COL_O),
         i18n_get(lang, is_bat ? STR_SEASON_COL_KL : STR_SEASON_COL_TUODUT),
         i18n_get(lang, STR_SEASON_COL_YHT),
@@ -1301,7 +1316,7 @@ void draw_season_hub(
         draw_hub_stats(state, season, &layout, m, screen, pointer, lang);
         break;
     }
-    if (state->focus == HUB_FOCUS_BODY) {
+    if (state->focus == HUB_FOCUS_BODY && layout.has_scrollbar) {
         ui_draw_focus_ring(layout.viewport);
     }
 

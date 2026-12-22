@@ -569,6 +569,26 @@ int test_ui_keyboard_types_names_like_a_physical_keyboard(void)
                 ASSERT(apart, "keys never overlap");
             }
         }
+        // Every key is reachable from Done by arrows alone.
+        UiFocusItem kb_items[UI_KEYBOARD_KEY_COUNT];
+        ui_keyboard_focus_items(&f, kb_items);
+        unsigned char kb_seen[UI_KEYBOARD_KEY_COUNT] = {0};
+        int kb_q[UI_KEYBOARD_KEY_COUNT];
+        int kb_h = 0, kb_t = 0;
+        kb_seen[kb.focus] = 1;
+        kb_q[kb_t++] = kb.focus;
+        while (kb_h < kb_t) {
+            const int cur = kb_q[kb_h++];
+            static const UiDir DIRS[4] = {UI_DIR_UP, UI_DIR_DOWN, UI_DIR_LEFT, UI_DIR_RIGHT};
+            for (int d = 0; d < 4; d++) {
+                const int nxt = ui_focus_neighbor(kb_items, UI_KEYBOARD_KEY_COUNT, cur, DIRS[d]);
+                if (!kb_seen[nxt]) {
+                    kb_seen[nxt] = 1;
+                    kb_q[kb_t++] = nxt;
+                }
+            }
+        }
+        ASSERT_EQ(UI_KEYBOARD_KEY_COUNT, kb_t, "every on-screen keyboard key is reachable with arrows");
     }
 
     // "Ähtäri-Ö": a capital to start, lower case after it, a capital again after the hyphen.
@@ -878,6 +898,33 @@ int test_ui_choice_row_and_scroll_focus(void)
         vis[i] = ui_scroll_focus_item(vp, all[i].rect, 1, i == focus);
     ui_scroll_pane_move_focus(&scroll, vp, content_h, all, vis, 4, 0, 3, &focus, UI_DIR_DOWN);
     ASSERT_EQ(3, focus, "DOWN past the last pane item leaves to the dock");
+
+    // Landing back on the topmost interactive row reveals any section header above it, and landing on the
+    // bottommost row reveals any footer note beneath it (while keeping the focused item completely in view).
+    {
+        const UiRect hvp = {0.0f, 100.0f, 400.0f, 160.0f};
+        const float hcontent = 320.0f; // 40u top header + two 60u rows + 120u gap/footer
+        UiScrollState hscroll = {.scroll_y = 120.0f};
+        UiFocusItem hall[2] = {
+            {{0.0f, 100.0f + 40.0f - hscroll.scroll_y, 400.0f, 60.0f}, 1}, // row 0 under 40u header
+            {{0.0f, 100.0f + 220.0f - hscroll.scroll_y, 400.0f, 60.0f}, 1}, // row 1 above 40u footer
+        };
+        UiFocusItem hvis[2] = {
+            ui_scroll_focus_item(hvp, hall[0].rect, 1, 0),
+            ui_scroll_focus_item(hvp, hall[1].rect, 1, 1),
+        };
+        int hfocus = 1;
+        ui_scroll_pane_move_focus(&hscroll, hvp, hcontent, hall, hvis, 2, 0, 2, &hfocus, UI_DIR_UP);
+        ASSERT_EQ(0, hfocus, "UP moves to the topmost interactive row");
+        ASSERT_NEAR(0.0f, hscroll.scroll_y, 0.1f, "topmost row snaps scroll to 0 to reveal section header above it");
+        hall[0].rect.y = 100.0f + 40.0f - hscroll.scroll_y;
+        hall[1].rect.y = 100.0f + 220.0f - hscroll.scroll_y;
+        hvis[0] = ui_scroll_focus_item(hvp, hall[0].rect, 1, 1);
+        hvis[1] = ui_scroll_focus_item(hvp, hall[1].rect, 1, 0);
+        ui_scroll_pane_move_focus(&hscroll, hvp, hcontent, hall, hvis, 2, 0, 2, &hfocus, UI_DIR_DOWN);
+        ASSERT_EQ(1, hfocus, "DOWN moves to the bottommost interactive row");
+        ASSERT_NEAR(160.0f, hscroll.scroll_y, 0.1f, "bottommost row snaps scroll to end to reveal footer below it");
+    }
     return TEST_PASSED;
 }
 

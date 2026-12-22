@@ -64,6 +64,9 @@ int platform_get_staging_path(char* result, size_t max_len, const char* path);
 // Publish a closed file. For a staged replacement, the old file stays visible until commit.
 // Pass path itself for an in-place edit, or NULL to delete path on commit.
 FileWriteStatus platform_commit_file(const char* path, const char* source);
+// Like platform_commit_file, but on asynchronous storage waits for prior commits to succeed
+// before publishing `path` (dropping `source` if any prior commit fails).
+FileWriteStatus platform_commit_after_pending(const char* path, const char* source);
 FileWriteStatus platform_file_status(const char* path);
 
 // A record is a file named by its identity: <dir>/<id>.xml. An identity can come from someone else's file, so one that

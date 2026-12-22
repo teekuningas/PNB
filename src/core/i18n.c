@@ -122,7 +122,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_BO5] = "3 voittoa",
                 [STR_SEASON_START] = "Aloita sarja >",
                 [STR_SEASON_PICK_CLUBS] = "Valitse seurat >",
-                [STR_SEASON_PICK_CLUBS_TITLE] = "Valitse joukkueet",
+                [STR_SEASON_PICK_CLUBS_TITLE] = "Valitse seurat",
                 [STR_SEASON_PICK_COUNT_FMT] = "Valittu %d / %d",
                 [STR_SEASON_TAB_STANDINGS] = "Sarjataulukko",
                 [STR_SEASON_TAB_SCHEDULE] = "Otteluohjelma",
@@ -147,6 +147,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_STATS_BATTERS] = "Lyöjät",
                 [STR_SEASON_STATS_RUNNERS] = "Etenijät",
                 [STR_SEASON_COL_O] = "O",
+                [STR_SEASON_COL_CLUB] = "Seura",
                 [STR_SEASON_COL_V] = "V",
                 [STR_SEASON_COL_H] = "H",
                 [STR_SEASON_COL_J] = "J",
@@ -214,8 +215,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_TOUCH_STRAFE] = "Suuntaus: < ja >",
                 [STR_CONTROLS_TOUCH_PAUSE] = "Tauko-painike",
                 [STR_CONTROLS_TOUCH_NOTE] =
-                    "Napauta valikon painikkeita ja vieritä listoja vetämällä. Kentällä voit napauttaa myös "
-                    "ruudun valintoja, kuten vapaataivalta.",
+                    "Napauta valikon painikkeita ja vieritä listoja vetämällä. Kentällä ohjausristi sekä pää- ja "
+                    "toinen painike hoitavat myös valinnat, kuten lyöjän valinnan ja vapaataipaleen.",
                 [STR_CONTROLS_MENU_NOTE] =
                     "Valikoissa 1. toimintanäppäin valitsee, 2. toimintanäppäin palaa ja sivuaskel vaihtaa välilehteä.",
 
@@ -483,7 +484,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_BO5] = "Best of 5",
             [STR_SEASON_START] = "Start Season >",
             [STR_SEASON_PICK_CLUBS] = "Pick Clubs >",
-            [STR_SEASON_PICK_CLUBS_TITLE] = "Choose Teams",
+            [STR_SEASON_PICK_CLUBS_TITLE] = "Pick Clubs",
             [STR_SEASON_PICK_COUNT_FMT] = "Selected %d / %d",
             [STR_SEASON_TAB_STANDINGS] = "Standings",
             [STR_SEASON_TAB_SCHEDULE] = "Schedule",
@@ -508,6 +509,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_STATS_BATTERS] = "Batters",
             [STR_SEASON_STATS_RUNNERS] = "Runners",
             [STR_SEASON_COL_O] = "GP",
+            [STR_SEASON_COL_CLUB] = "Club",
             [STR_SEASON_COL_V] = "W",
             [STR_SEASON_COL_H] = "L",
             [STR_SEASON_COL_J] = "R",
@@ -574,7 +576,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CONTROLS_TOUCH_STRAFE] = "Aim: < and >",
             [STR_CONTROLS_TOUCH_PAUSE] = "Pause button",
             [STR_CONTROLS_TOUCH_NOTE] =
-                "Tap menu buttons and drag lists to scroll. On the field, you can also tap choices like a free walk.",
+                "Tap menu buttons and drag lists to scroll. On the field, the D-pad and the main and second "
+                "buttons also handle choices like batter select and free walk.",
             [STR_CONTROLS_MENU_NOTE] = "In menus, Action 1 selects, Action 2 goes back, and Strafe switches tabs.",
 
             [STR_CLUBS_TITLE] = "Clubs",

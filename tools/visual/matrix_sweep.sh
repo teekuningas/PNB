@@ -49,19 +49,30 @@ run hand "" "$V/hand_tour.txt" "$OUT/hand" -- --fixture super-inning --control1 
 run field "" "$V/field_tour.txt" "$OUT/field" -- --fixture super-inning --control1 2 --control2 0
 run hard_menu_fi "$HARD" "$V/menu_tour.txt" "$OUT/hard_menu_fi"
 run hard_menu_en "$HARD" "$V/menu_tour.txt" "$OUT/hard_menu_en" -- --lang en
+run hard_deep_fi "$HARD" "$V/menu_deep_tour.txt" "$OUT/hard_deep_fi"
 run hard_deep_en "$HARD" "$V/menu_deep_tour.txt" "$OUT/hard_deep_en" -- --lang en
 run hard_played_fi "$HARD" "$V/season_played_tour.txt" "$OUT/hard_played_fi" -- --fixture season-final-end
+run hard_played_en "$HARD" "$V/season_played_tour.txt" "$OUT/hard_played_en" -- --fixture season-final-end --lang en
+run hard_tables_fi "$HARD" "$V/season_tables_tour.txt" "$OUT/hard_tables_fi" -- --fixture season-playoffs
 run hard_tables_en "$HARD" "$V/season_tables_tour.txt" "$OUT/hard_tables_en" -- --fixture season-playoffs --lang en
+run hard_period_fi "$HARD" "$V/period_tour.txt" "$OUT/hard_period_fi" -- --fixture period-end
+run hard_match_end_en "$HARD" "$V/match_end_tour.txt" "$OUT/hard_match_end_en" -- --fixture match-end --lang en
 run hard_match_en "$HARD" "$V/match_tour.txt" "$OUT/hard_match_en" -- --fixture super-inning --lang en
+run hard_hand_fi "$HARD" "$V/hand_tour.txt" "$OUT/hard_hand_fi" -- --fixture super-inning --control1 0 --control2 2
+run hard_field_en "$HARD" "$V/field_tour.txt" "$OUT/hard_field_en" -- --fixture super-inning --control1 2 --control2 0 --lang en
 
+audit_failed=()
 for dir in "$OUT"/*/; do
     echo
     echo "=== $(basename "$dir")"
-    python3 "$V/matrix_audit.py" "$dir" |
-        grep -E "pictures under|^Texts cut|^  |^[0-9a-z_]+ +[a-z-]+ +[0-9]+, the first|^nothing|^Geometry"
+    if ! python3 "$V/matrix_audit.py" --fail-on-issues "$dir" |
+        grep -E "pictures under|^Texts cut|^  |^[0-9a-z_]+ +[a-z-]+ +[0-9]+, the first|^nothing|^Geometry"; then
+        audit_failed+=("$(basename "$dir")")
+    fi
 done
-if [ "${#failed[@]}" -gt 0 ]; then
+if [ "${#failed[@]}" -gt 0 ] || [ "${#audit_failed[@]}" -gt 0 ]; then
     echo
-    echo "matrix_sweep.sh: these runs failed (see OUTDIR/<run>.log and each screen's game.log): ${failed[*]}" >&2
+    [ "${#failed[@]}" -gt 0 ] && echo "matrix_sweep.sh: these runs failed (see OUTDIR/<run>.log and each screen's game.log): ${failed[*]}" >&2
+    [ "${#audit_failed[@]}" -gt 0 ] && echo "matrix_sweep.sh: these audits found faults: ${audit_failed[*]}" >&2
     exit 1
 fi

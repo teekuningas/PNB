@@ -128,6 +128,21 @@ def check_settings(context, base_url):
     reload_game(page)
     assert "language = en" in (read_file(page, SETTINGS_FILE) or "")
 
+    # Rapid overlapping commits to the same path must never collide on a shared staging file.
+    errors = []
+    page.on("pageerror", lambda err: errors.append(str(err)))
+    page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
+    page.evaluate("""() => {
+        for (let i = 0; i < 4; i++) {
+            const staged = '/saves/device/settings.cfg.' + (100 + i) + '.tmp';
+            FS.writeFile(staged, 'language = ' + (i % 2 === 0 ? 'fi' : 'en') + '\\n');
+            Module.pnbCommitFile('/saves/device/settings.cfg', staged, 0, 1, 2);
+        }
+    }""")
+    wait_write_complete(page, SETTINGS_FILE)
+    assert not errors, f"concurrent same-path commits raised errors: {errors}"
+    assert "language = en" in (read_file(page, SETTINGS_FILE) or "")
+
     # Query param overrides only this session, without overwriting saved settings.cfg.
     fi_tab = open_game(context, base_url + "?lang=fi")
     assert "language = en" in (read_file(fi_tab, SETTINGS_FILE) or "")
@@ -325,8 +340,10 @@ def check_desktop_clubs(context, url, screenshots):
         FS.syncfs(false, error => error ? reject(error) : resolve());
     })""")
     reload_game(page)
-    # First boot after upgrade migrates /saves/teams/import.xml -> /saves/profile/clubs/t1.xml immediately.
+    # First boot after upgrade migrates /saves/teams/import.xml -> /saves/profile/clubs/t1.xml immediately,
+    # and writes .migrated only after the migrated record commits to IDB.
     wait_write_complete(page, f"{CLUBS_DIR}/t1.xml")
+    wait_write_complete(page, "/saves/profile/.migrated")
     assert read_file(page, "/saves/profile/.migrated") is not None
     start_new_season(page)
     season_path = wait_new_write(page, SEASONS_DIR + "/", set())

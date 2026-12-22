@@ -307,6 +307,14 @@
             }
             canvas.addEventListener("pointercancel", cancelled);
             canvas.addEventListener("lostpointercapture", cancelled);
+            function clearPointers() {
+                held.clear();
+                pressedFullscreen.clear();
+            }
+            window.addEventListener("blur", clearPointers);
+            document.addEventListener("visibilitychange", function () {
+                if (document.hidden) clearPointers();
+            });
             canvas.addEventListener("pointerleave", function (e) {
                 if (wasmReady && e.pointerType !== "touch" && !held.has(e.pointerId)) window.Module._pnb_wasm_pointer_leave();
             });

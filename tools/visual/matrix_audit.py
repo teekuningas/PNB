@@ -43,6 +43,7 @@ def table(rows, screens, column, floor_of, title):
             cells.append(f"{value:.1f}{'!' if value < floor else ' '}".rjust(width + 2))
         print(shot.ljust(32) + "".join(cells))
     print(f"{under} of {total} pictures under their floor\n")
+    return under
 
 
 SLACK = 1.0  # units a box may stray before it counts, for antialiasing and rounding
@@ -117,6 +118,8 @@ def geometry_faults(pic):
     for i, (a, la) in enumerate(controls):
         if frame and not inside(a, frame):
             faults.append(("control off the picture", la))
+        elif safe and not inside(a, safe):
+            faults.append(("control under the device", la))
         for b, lb in controls[i + 1:]:
             if crosses(a, b, 0.5) and not inside(a, b) and not inside(b, a):
                 faults.append(("control over control", f"{la!r} / {lb!r}"))
@@ -152,6 +155,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("outdir", type=Path)
     parser.add_argument("--most", type=int, default=12, help="examples listed per kind of geometry fault")
+    parser.add_argument("--fail-on-issues", action="store_true", help="exit 1 if any floor or geometry fault is found")
     args = parser.parse_args()
 
     rows = {}
@@ -168,8 +172,8 @@ def main():
                 cell["pointer"] = fields[7]
                 cell["cut"] = (int(fields[8]), fields[9]) if len(fields) > 9 else (0, "")
 
-    table(rows, screens, "text", lambda cell: CAPTION_FLOOR, "Smallest text")
-    table(rows, screens, "target", lambda cell: TARGET_FLOOR[cell["pointer"]], "Smallest target")
+    text_under = table(rows, screens, "text", lambda cell: CAPTION_FLOOR, "Smallest text")
+    target_under = table(rows, screens, "target", lambda cell: TARGET_FLOOR[cell["pointer"]], "Smallest target")
     print("Texts cut short, though shrunk to their floor")
     for shot, row in rows.items():
         for screen in screens:
@@ -177,7 +181,9 @@ def main():
             if count:
                 print(f"{shot.ljust(32)}{screen.ljust(16)}{count}, the first {first!r}")
     print()
-    geometry(args.outdir, screens, args.most)
+    geo_faults = geometry(args.outdir, screens, args.most)
+    if args.fail_on_issues and (text_under > 0 or target_under > 0 or geo_faults > 0):
+        raise SystemExit(1)
 
 
 if __name__ == "__main__":
