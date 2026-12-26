@@ -4,6 +4,7 @@
 // Headless AI-vs-AI simulation tests (the "sim" tier).
 int test_ai_vs_ai_half_inning(void);
 int test_half_inning_seed_sweep(void);
+int test_a_broken_state_fails_the_run(void);
 int test_ai_vs_ai_homerun(void);
 int test_homerun_contest_seed_sweep(void);
 int test_a_period_end_opens_the_menu_its_transition_calls_for(void);

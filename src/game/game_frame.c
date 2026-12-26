@@ -126,10 +126,11 @@ int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
         state_validator_capture_snapshot(stateInfo, "PITCH_START");
     }
 
-    // Validate state consistency (Debug only)
-    if (!state_validator_check(stateInfo)) {
+    // A failed check is dumped and logged, and play goes on. One report until the field is next entered: what follows a
+    // broken state is mostly its echo, fifty times a second.
+    if (!stateInfo->state_fault && !state_validator_check(stateInfo)) {
+        stateInfo->state_fault = 1;
         state_validator_dump(stateInfo, "State Consistency Check Failed");
-        stateInfo->paused = 1;
     }
 
     return 1;

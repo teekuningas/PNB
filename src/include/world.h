@@ -374,6 +374,12 @@ static inline int return_closes_phase(ReturnKind kind)
     return kind == RETURN_BREAK_EXIT || kind == RETURN_MATCH_END;
 }
 
+// A walk that leads back to the same play with the same hands: after an illegal hit, and between a contest's pairs.
+static inline int return_resumes_play(ReturnKind kind)
+{
+    return kind == RETURN_FOUL || kind == RETURN_CONTEST_PAIR;
+}
+
 typedef enum {
     RETURN_BENCH_NONE = 0, // direct route (no dugout equipment exchange)
     RETURN_BENCH_PENDING = 1, // heading to own team bench to swap glove / drop ball

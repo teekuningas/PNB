@@ -138,6 +138,9 @@ void ui_draw_border_2d(UiRect rect, float thickness, float r, float g, float b, 
 void ui_draw_line_2d(float x0, float y0, float x1, float y1, float thickness, float r, float g, float b, float a);
 // The area between two circles; a disc when `inner` is 0.
 void ui_draw_ring_2d(float cx, float cy, float inner, float outer, float r, float g, float b, float a);
+// The size words are drawn at to fit `max_w`: `size`, or smaller as far as its floor. Lines that belong together share
+// the smallest of theirs.
+UiTextSize ui_words_size(const char* text, float max_w, UiTextSize size);
 // Words centred on (cx, cy), shrunk to fit `max_w` as far as their floor, then cut short with dots.
 void ui_draw_words_fitted(
     const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a

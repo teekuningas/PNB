@@ -55,12 +55,17 @@ static const Window WINDOWS[] = {
 };
 #define WINDOW_COUNT (int)(sizeof(WINDOWS) / sizeof(WINDOWS[0]))
 
-// The window's frame, with the host's fullscreen button in its corner as a phone has it.
-static UiFrame frame_of(const Window* window)
+static ScreenGeometry readable_of(const Window* window)
 {
     const ScreenGeometry design =
         screen_geometry((ScreenSurface){window->width_px, window->height_px, window->px_per_reference, window->unsafe});
-    const ScreenGeometry readable = screen_readable(&design, ui_least_unit(window->pointer));
+    return screen_readable(&design, ui_least_unit(window->pointer));
+}
+
+// The window's frame, with the host's fullscreen button in its corner as a phone has it.
+static UiFrame frame_of(const Window* window)
+{
+    const ScreenGeometry readable = readable_of(window);
     UiFrame ui = ui_frame(&readable, window->pointer);
     ui.corner = (UiRect){ui.safe.x + ui.safe.w - 88.0f, ui.safe.y + 16.0f, 68.0f, 68.0f};
     return ui;
@@ -594,7 +599,7 @@ int test_season_hub_lays_out_for_every_screen(void)
                 SeasonHubState hub;
                 enter_season_hub(&hub, full);
                 hub.tab = (SeasonHubTab)t;
-                if (t == SEASON_HUB_TAB_SCHEDULE && full->num_regular_rounds > 2) hub.round_view = 1;
+                if (t == SEASON_HUB_TAB_SCHEDULE && full->num_regular_rounds > 2) hub.day_view = 1;
                 const SeasonHubLayout at = season_hub_layout(&hub, full, &shown.ui, shown.lang);
                 banner_wide += at.banner_wide;
                 banner_narrow += !at.banner_wide;
@@ -640,48 +645,69 @@ int test_season_hub_lays_out_for_every_screen(void)
     return TEST_PASSED;
 }
 
-// Whichever round the Schedule opens on, and however few of its matches the screen holds, the player's own match is
-// in view, whole: on a phone held sideways a round scrolls, and the player's match may be its last.
-int test_season_schedule_opens_with_the_players_match_in_view(void)
+// Whichever day the Schedule opens on, and however few of its matches the screen holds, the player's own match is
+// in view, whole: on a phone held sideways a day scrolls, and the player's match may be its last. Previous and Next
+// page through every day of every kind of season, the regular rounds and the playoffs alike.
+int test_season_schedule_pages_every_day_with_the_players_match_in_view(void)
 {
     init_font();
     TeamCatalog cat = {0};
     ASSERT_EQ(0, fill_player_data(&cat, "data/teams.xml"), "load shipped 12-club catalog");
-    unsigned int seed = 42u;
-    const SeasonConfig cfg = {
-        .regular_format = SEASON_REGULAR_SHORTENED, .playoff_teams = 8, .wins_to_advance = 2, .innings_per_period = 2
-    };
-    Season* season = season_create(&cfg, cat.teams, cat.count, NULL, 0, 0, &seed);
-    ASSERT_NOT_NULL(season, "create 12-club season");
     const KeyStates next_tab = release_key(0, KEY_PLUS);
+    const KeyStates act = release_key(0, KEY_2);
     char msg[160];
     int scrolled = 0;
-    for (int w = 0; w < WINDOW_COUNT; w++) {
-        const UiFrame ui = frame_of(&WINDOWS[w]);
-        for (int round = 0; round < season->num_regular_rounds; round++) {
+    const SeasonRegularFormat formats[2] = {SEASON_REGULAR_SHORTENED, SEASON_REGULAR_NONE};
+    for (int f = 0; f < 2; f++) {
+        unsigned int seed = 42u;
+        const SeasonConfig cfg = {
+            .regular_format = formats[f], .playoff_teams = 8, .wins_to_advance = 2, .innings_per_period = 2
+        };
+        Season* season = season_create(&cfg, cat.teams, cat.count, NULL, 0, 0, &seed);
+        ASSERT_NOT_NULL(season, "create 12-club season");
+        while (!season_is_finished(season))
+            season_finish_day(season, NULL, &seed);
+        const int days = season_day_count(season);
+        ASSERT(days >= season->num_regular_rounds + 6, "three playoff stages of at least two days each");
+        for (int w = 0; w < WINDOW_COUNT; w++) {
+            const UiFrame ui = frame_of(&WINDOWS[w]);
             SeasonHubState hub;
             enter_season_hub(&hub, season);
-            hub.tab = SEASON_HUB_TAB_STANDINGS;
-            hub.round_view = round;
-            update_season_hub(&hub, season, &next_tab, NULL, &ui, LANG_FI);
-            ASSERT_EQ(SEASON_HUB_TAB_SCHEDULE, (int)hub.tab, "the next tab is the Schedule");
-            const SeasonHubLayout at = season_hub_layout(&hub, season, &ui, LANG_FI);
-            int row = -1;
-            for (int g = 0, shown = 0; g < season->games_per_round; g++) {
-                const SeasonMatch* m = &season->regular_matches[round * season->games_per_round + g];
-                if (m->club_a < 0 || m->club_b < 0) continue;
-                if (m->club_a == season->user_club || m->club_b == season->user_club) row = shown;
-                shown++;
+            while (hub.tab != SEASON_HUB_TAB_SCHEDULE)
+                update_season_hub(&hub, season, &next_tab, NULL, &ui, LANG_FI);
+            ASSERT_EQ(days - 1, hub.day_view, "a finished season's Schedule opens on its last day");
+            for (int day = days - 1; day >= 0; day--) {
+                ASSERT_EQ(day, hub.day_view, "Previous goes back one day");
+                const SeasonDay shown = season_day(season, day);
+                const SeasonHubLayout at = season_hub_layout(&hub, season, &ui, LANG_FI);
+                for (int i = 0; i < shown.count; i++) {
+                    if (shown.matches[i].club_a != season->user_club && shown.matches[i].club_b != season->user_club)
+                        continue;
+                    const float top = at.viewport.y + (float)i * (at.row_h + at.row_gap) - hub.scroll.scroll_y;
+                    snprintf(msg, sizeof(msg), "day %d on %s: the player's match is in view", day + 1, WINDOWS[w].name);
+                    ASSERT(
+                        top >= at.viewport.y - 0.01f && top + at.row_h <= at.viewport.y + at.viewport.h + 0.01f, msg
+                    );
+                    scrolled += hub.scroll.scroll_y > 0.0f;
+                }
+                const ScreenGeometry screen = readable_of(&WINDOWS[w]);
+                for (int l = 0; l < LANG_COUNT; l++) {
+                    font_audit_reset();
+                    draw_season_hub(&hub, season, NULL, &ui, &screen, (Language)l);
+                    snprintf(
+                        msg, sizeof(msg), "day %d on %s: '%s' is read whole", day + 1, WINDOWS[w].name,
+                        font_audit()->first_cut
+                    );
+                    ASSERT_EQ(0, font_audit()->cut, msg);
+                }
+                hub.focus = 3; // Previous
+                update_season_hub(&hub, season, &act, NULL, &ui, LANG_FI);
             }
-            if (row < 0) continue;
-            const float top = at.viewport.y + (float)row * (at.row_h + at.row_gap) - hub.scroll.scroll_y;
-            snprintf(msg, sizeof(msg), "round %d on %s: the player's match is in view", round + 1, WINDOWS[w].name);
-            ASSERT(top >= at.viewport.y - 0.01f && top + at.row_h <= at.viewport.y + at.viewport.h + 0.01f, msg);
-            scrolled += hub.scroll.scroll_y > 0.0f;
+            ASSERT_EQ(0, hub.day_view, "the first day is the last one back");
         }
+        season_destroy(season);
     }
     ASSERT(scrolled > 0, "some screen had to scroll to show it");
-    season_destroy(season);
     clean_player_data(&cat);
     clean_font();
     return TEST_PASSED;
@@ -970,6 +996,9 @@ int test_a_result_card_reads_every_phase_whole(void)
                         line, (unsigned int)strlen(line), ui_text_fitted(body, ui_text_least(body, 16.0f))
                     );
                     ASSERT(need <= at.phase[i].w, msg);
+                    ASSERT(
+                        get_text_width_2d(line, (unsigned int)strlen(line), at.phase_size) <= at.phase[i].w + 0.01f, msg
+                    );
                     ASSERT(at.phase[i].y + at.phase[i].h <= at.card.y + at.card.h, msg);
                 }
             }

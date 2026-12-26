@@ -146,3 +146,23 @@ int test_half_inning_seed_sweep(void)
     if (failures != 0 || incomplete != 0) return TEST_FAILED;
     return TEST_PASSED;
 }
+
+// Every sim and scripted run leans on this: in the game a broken state is only reported, and here it fails the run.
+int test_a_broken_state_fails_the_run(void)
+{
+    GameSetup setup;
+    sim_make_normal_setup(&setup, 0, 1, CONTROL_AI, CONTROL_AI);
+    SimGame* g = sim_create(&setup, 0xC0FFEEu);
+    ASSERT_NOT_NULL(g, "sim_create returned NULL");
+
+    const int sound = sim_tick(g) && !g->failed;
+    g->state->rules->half_inning.balls = -1;
+    const int went_on = sim_tick(g);
+    const int failed = g->failed;
+    sim_destroy(g);
+
+    ASSERT_EQ(1, sound, "a sound match ticks");
+    ASSERT_EQ(0, went_on, "a broken one stops the run");
+    ASSERT_EQ(1, failed, "as a failure");
+    return TEST_PASSED;
+}

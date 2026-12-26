@@ -925,3 +925,67 @@ int test_season_v5_random_id_and_clone_copy(void)
     clean_player_data(&state);
     return TEST_PASSED;
 }
+
+// Every kind of season lists its days by one rule: today's list is the matches to play, each keeps its place once
+// played, and by the end every match of the season stands on one day, whether a regular round or a playoff game.
+int test_season_days_hold_every_match_of_every_kind_of_season(void)
+{
+    TeamCatalog cat = {0};
+    ASSERT_EQ(0, fill_player_data(&cat, "data/teams.xml"), "load shipped clubs");
+    const SeasonConfig kinds[] = {
+        {.regular_format = SEASON_REGULAR_SHORTENED, .playoff_teams = 8, .wins_to_advance = 2, .innings_per_period = 2},
+        {.regular_format = SEASON_REGULAR_ONCE, .playoff_teams = 2, .wins_to_advance = 1, .innings_per_period = 2},
+        {.regular_format = SEASON_REGULAR_NONE, .playoff_teams = 8, .wins_to_advance = 3, .innings_per_period = 2},
+        {.regular_format = SEASON_REGULAR_NONE, .playoff_teams = 4, .wins_to_advance = 1, .innings_per_period = 2},
+    };
+    for (int k = 0; k < 4; k++) {
+        unsigned int seed = 7u + (unsigned int)k;
+        Season* s = season_create(&kinds[k], cat.teams, cat.count, NULL, 0, 0, &seed);
+        ASSERT_NOT_NULL(s, "season created");
+        int days_played = 0;
+        int matches_played = 0;
+        while (!season_is_finished(s)) {
+            ASSERT_EQ(days_played, season_today(s), "today follows the last day played");
+            ASSERT_EQ(
+                days_played + 1 > s->num_regular_rounds ? days_played + 1 : s->num_regular_rounds, season_day_count(s),
+                "the regular rounds are all known, a playoff day once it is reached"
+            );
+            SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
+            const int to_play = season_get_todays_matches(s, slots, SEASON_MAX_DAY_MATCHES);
+            const SeasonDay before = season_day(s, days_played);
+            ASSERT_EQ(to_play, before.count, "today lists every match to play");
+            for (int i = 0; i < before.count; i++) {
+                int listed = 0;
+                for (int j = 0; j < to_play; j++)
+                    listed +=
+                        slots[j].club_a == before.matches[i].club_a && slots[j].club_b == before.matches[i].club_b;
+                ASSERT_EQ(1, listed, "with its home and its away club");
+                ASSERT(before.matches[i].result == NULL, "and no result yet");
+            }
+            season_finish_day(s, NULL, &seed);
+            const SeasonDay after = season_day(s, days_played);
+            ASSERT_EQ(before.count, after.count, "a day played keeps its matches");
+            ASSERT_EQ(before.playoff_step, after.playoff_step, "and its stage");
+            ASSERT_EQ(before.number, after.number, "and its number");
+            for (int i = 0; i < after.count; i++) {
+                ASSERT_EQ(before.matches[i].club_a, after.matches[i].club_a, "the home club stays");
+                ASSERT_EQ(before.matches[i].club_b, after.matches[i].club_b, "the away club stays");
+                ASSERT(after.matches[i].result != NULL && after.matches[i].result->played, "and has its result");
+            }
+            matches_played += after.count;
+            days_played++;
+        }
+        ASSERT_EQ(days_played, season_day_count(s), "no day is left over");
+        ASSERT_EQ(days_played - 1, season_today(s), "a finished season rests on its last day");
+        int total = 0;
+        for (int g = 0; g < s->num_regular_rounds * s->games_per_round; g++)
+            total += s->regular_matches[g].played;
+        for (int i = 0; i < SEASON_MAX_PLAYOFF_SERIES; i++)
+            total += s->series[i].num_games;
+        ASSERT_EQ(total, matches_played, "every match of the season stands on one day");
+        ASSERT_EQ(0, season_day(s, days_played).count, "there is no day after the last");
+        season_destroy(s);
+    }
+    clean_player_data(&cat);
+    return TEST_PASSED;
+}

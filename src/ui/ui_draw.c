@@ -70,16 +70,23 @@ void ui_audit_control(UiRect r, const char* label)
     }
 }
 
-// Text too wide for `max_w` shrinks to fit, down to its floor (or 16 units fallback), and is then cut short with dots.
+// Text too wide for `max_w` shrinks to fit, down to its floor (or 16 units fallback).
+UiTextSize ui_words_size(const char* text, float max_w, UiTextSize size)
+{
+    const unsigned int len = (unsigned int)strlen(text);
+    return ui_text_fitted(
+        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
+    );
+}
+
+// And what still does not fit is cut short with dots.
 void ui_draw_words_fitted(
     const char* text, float cx, float cy, float max_w, UiTextSize size, float r, float g, float b, float a
 )
 {
     if (!text || text[0] == '\0') return;
     unsigned int len = (unsigned int)strlen(text);
-    const UiTextSize fitted = ui_text_fitted(
-        size, font_atlas_fit_size(get_font_atlas(), text, len, max_w, size.units, ui_text_least(size, 16.0f))
-    );
+    const UiTextSize fitted = ui_words_size(text, max_w, size);
     const float w = get_text_width_2d(text, len, fitted);
     const float x = cx - 0.5f * (w < max_w ? w : max_w);
     print_text_2d_ellipsized_rgba(text, len, x, cy - fitted.units * 0.5f, max_w, fitted, r, g, b, a);

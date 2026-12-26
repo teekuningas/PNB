@@ -706,6 +706,29 @@ static void playoff_stage_range(int step, int* out_first, int* out_last)
     }
 }
 
+// A series' next game. The higher seed hosts the odd games (1, 3, 5).
+static SeasonScheduledSlot series_next_game(const Season* season, int index)
+{
+    const PlayoffSeries* ser = &season->series[index];
+    const int flip_home = ser->num_games & 1;
+    return (SeasonScheduledSlot){
+        .is_playoff = 1,
+        .index = index,
+        .club_a = flip_home ? ser->club_b : ser->club_a,
+        .club_b = flip_home ? ser->club_a : ser->club_b,
+        .seed_a = flip_home ? ser->seed_b : ser->seed_a,
+        .seed_b = flip_home ? ser->seed_a : ser->seed_b,
+        .wins_a = flip_home ? ser->wins_b : ser->wins_a,
+        .wins_b = flip_home ? ser->wins_a : ser->wins_b,
+        .wins_needed = ser->wins_needed,
+    };
+}
+
+static int series_has_a_game_to_come(const PlayoffSeries* ser)
+{
+    return ser->active && ser->club_a >= 0 && ser->club_b >= 0 && ser->winner_club < 0;
+}
+
 int season_get_todays_matches(const Season* season, SeasonScheduledSlot* out_slots, int max_out)
 {
     if (!season || !out_slots || max_out <= 0 || season->phase == SEASON_PHASE_FINISHED) return 0;
@@ -733,23 +756,81 @@ int season_get_todays_matches(const Season* season, SeasonScheduledSlot* out_slo
     int last = 0;
     playoff_stage_range(season->playoff_round_step, &first, &last);
     for (int s = first; s <= last && count < max_out; s++) {
-        const PlayoffSeries* ser = &season->series[s];
-        if (!ser->active || ser->club_a < 0 || ser->club_b < 0 || ser->winner_club >= 0) continue;
-        SeasonScheduledSlot slot = {0};
-        slot.is_playoff = 1;
-        slot.index = s;
-        // Alternate home advantage across games in a playoff series (higher seed hosts odd games 1, 3, 5).
-        int flip_home = (ser->num_games & 1) ? 1 : 0;
-        slot.club_a = flip_home ? ser->club_b : ser->club_a;
-        slot.club_b = flip_home ? ser->club_a : ser->club_b;
-        slot.seed_a = flip_home ? ser->seed_b : ser->seed_a;
-        slot.seed_b = flip_home ? ser->seed_a : ser->seed_b;
-        slot.wins_a = flip_home ? ser->wins_b : ser->wins_a;
-        slot.wins_b = flip_home ? ser->wins_a : ser->wins_b;
-        slot.wins_needed = ser->wins_needed;
-        out_slots[count++] = slot;
+        if (series_has_a_game_to_come(&season->series[s])) out_slots[count++] = series_next_game(season, s);
     }
     return count;
+}
+
+// How many days a playoff stage has had, and is known to have next.
+static int playoff_stage_days(const Season* season, int step)
+{
+    int first = 0;
+    int last = 0;
+    int days = 0;
+    playoff_stage_range(step, &first, &last);
+    for (int s = first; s <= last; s++) {
+        const PlayoffSeries* ser = &season->series[s];
+        const int games = ser->num_games + series_has_a_game_to_come(ser);
+        if (games > days) days = games;
+    }
+    return days;
+}
+
+int season_day_count(const Season* season)
+{
+    int days = season->num_regular_rounds;
+    for (int step = 0; step <= 2; step++)
+        days += playoff_stage_days(season, step);
+    return days;
+}
+
+SeasonDay season_day(const Season* season, int day)
+{
+    SeasonDay out = {.playoff_step = -1, .number = day};
+    if (day < 0) return out;
+    if (day < season->num_regular_rounds) {
+        for (int g = 0; g < season->games_per_round && out.count < SEASON_MAX_DAY_MATCHES; g++) {
+            const SeasonMatch* m = &season->regular_matches[day * season->games_per_round + g];
+            if (m->club_a < 0 || m->club_b < 0) continue;
+            out.matches[out.count++] = (SeasonDayMatch){m->club_a, m->club_b, m->played ? m : NULL};
+        }
+        return out;
+    }
+    out.number -= season->num_regular_rounds;
+    for (out.playoff_step = 0; out.playoff_step <= 2; out.playoff_step++) {
+        const int days = playoff_stage_days(season, out.playoff_step);
+        if (out.number < days) break;
+        out.number -= days;
+    }
+    if (out.playoff_step > 2) return out;
+    int first = 0;
+    int last = 0;
+    playoff_stage_range(out.playoff_step, &first, &last);
+    for (int i = 0; i <= last - first; i++) {
+        // The final goes above the bronze game.
+        const int s = (out.playoff_step == 2) ? last - i : first + i;
+        const PlayoffSeries* ser = &season->series[s];
+        if (out.number < ser->num_games) {
+            const SeasonMatch* m = &ser->games[out.number];
+            out.matches[out.count++] = (SeasonDayMatch){m->club_a, m->club_b, m};
+        } else if (out.number == ser->num_games && series_has_a_game_to_come(ser)) {
+            const SeasonScheduledSlot next = series_next_game(season, s);
+            out.matches[out.count++] = (SeasonDayMatch){next.club_a, next.club_b, NULL};
+        }
+    }
+    return out;
+}
+
+int season_today(const Season* season)
+{
+    const int days = season_day_count(season);
+    for (int d = 0; d < days; d++) {
+        const SeasonDay day = season_day(season, d);
+        for (int i = 0; i < day.count; i++) {
+            if (day.matches[i].result == NULL) return d;
+        }
+    }
+    return days > 0 ? days - 1 : 0;
 }
 
 int season_find_user_match_today(const Season* season, SeasonScheduledSlot* out_slot)

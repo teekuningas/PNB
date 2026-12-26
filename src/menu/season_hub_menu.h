@@ -26,6 +26,8 @@ typedef struct {
     UiRect viewport;
     UiRect sched_prev;
     UiRect sched_next;
+    UiRect sched_title;
+    UiRect sched_legend;
     UiRect stats_batters;
     UiRect stats_runners;
     UiRect save;

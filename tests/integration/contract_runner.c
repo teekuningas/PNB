@@ -232,9 +232,11 @@ static void run_contract_tests(void)
     RUN_TEST(test_season_setup_lays_out_for_every_screen);
     RUN_TEST(test_season_load_and_champions_lay_out_for_every_screen);
     RUN_TEST(test_season_hub_lays_out_for_every_screen);
-    RUN_TEST(test_season_schedule_opens_with_the_players_match_in_view);
+    RUN_TEST(test_season_schedule_pages_every_day_with_the_players_match_in_view);
     RUN_TEST(test_app_the_escape_that_cancels_a_binding_stays_in_controls);
     RUN_TEST(test_app_the_enter_that_names_a_club_closes_its_keyboard);
+    RUN_TEST(test_app_the_result_card_stays_put_as_its_walk_ends);
+    RUN_TEST(test_app_a_broken_state_is_reported_once_and_play_goes_on);
     RUN_TEST(test_controls_lays_out_for_every_screen);
     RUN_TEST(test_clubs_and_keyboard_lay_out_for_every_screen);
     RUN_TEST(test_cards_over_the_field_leave_the_way_on_its_corner);

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Every tour at every screen, in both languages, and the audit of all of it: what a release is checked against.
 #
-#   nix develop --command make screen_matrix
 #   nix develop --command tools/visual/matrix_sweep.sh OUTDIR
 #
+# Builds the tool first, so the pictures are never of an older game than the tree.
 # Plays the menu tours, a Season in full swing and one played to its end, the cards over the field and the match in
 # the hand on the matrix's own screens, and the menus, the Season and the match again on the hardest sizes (a phone in
 # a browser's bars both ways, a small phone both ways, a narrow and a low window). Then it prints the verdict of
@@ -21,6 +21,10 @@ OUT="$1"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd -P)"
 V="$REPO/tools/visual"
+make -C "$REPO" --no-print-directory screen_matrix >"$OUT/build.log" 2>&1 || {
+    echo "matrix_sweep.sh: the tool did not build (see $OUT/build.log)" >&2
+    exit 2
+}
 HARD="phone-bars=2280x930@3:touch upright-bars=1080x1800@3:touch small=1334x750@2:touch \
 small-upright=750x1334@2:touch narrow=700x1000@1 low=800x500@1"
 

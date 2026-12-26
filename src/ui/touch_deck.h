@@ -49,6 +49,7 @@ typedef struct {
     unsigned char shown[DECK_CONTROL_COUNT];
     StringId label[DECK_CONTROL_COUNT]; // STR_COUNT for a control that wears a sign instead of a word
     int eight_way; // the pad gives diagonals, except while the action is held: a throw names one base
+    int pad_rests; // the pad is drawn faintly where it stands, for the thumb that waits on it; it is no control
 } DeckOffer;
 
 typedef struct {

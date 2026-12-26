@@ -2572,7 +2572,7 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         season_create(&cfg, ctx->state->match_rosters, ctx->state->match_roster_count, NULL, 0, 0, &seed);
     ASSERT_NOT_NULL(ctx->state->season, "season created");
     open_season_hub(&season, ctx->state->season);
-    season.hub.round_view = 1;
+    season.hub.day_view = 1;
     ASSERT_EQ(
         7, reachable_focus_count(&season, sizeof(season), season.hub.focus, ctx->state, season_arrow),
         "season hub: the tab strip, Save, round and stat toggles, main action"
@@ -2656,7 +2656,7 @@ int test_every_pointer_control_is_reachable_with_arrows(void)
         );
 
         open_season_hub(&season, ctx->state->season);
-        season.hub.round_view = 1;
+        season.hub.day_view = 1;
         const int hub_reached = reachable_focus_count(&season, sizeof(season), season.hub.focus, &ac, season_arrow_ctx);
         ASSERT(hub_reached == 7 || hub_reached == 8, "tight season hub reaches every control (plus body if scrolling)");
     }

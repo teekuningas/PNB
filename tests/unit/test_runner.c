@@ -134,6 +134,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_season_matches_score_at_the_games_measured_rates);
     RUN_TEST(test_season_full_12_club_simulation_and_leaderboards);
     RUN_TEST(test_season_match_result_all_outcomes);
+    RUN_TEST(test_season_days_hold_every_match_of_every_kind_of_season);
 
     // Match phase and on-screen labels
     RUN_TEST(test_match_phase_decodes_periods_super_inning_and_contest_rounds);

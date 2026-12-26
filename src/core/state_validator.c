@@ -374,9 +374,6 @@ int state_validator_check(StateInfo* state)
     MatchSession* game = state->match;
     GameRulesState* rules = state->rules;
 
-    // Skip validation if the game is already paused (avoid redundant checks/dumps)
-    if (state->paused) return 1;
-
     // Invariant 0: 24-player team identity & defensive-post integrity.
     if (game->batting_team != 0 && game->batting_team != 1) {
         printf("\n[STATE ERROR] FATAL: match->batting_team out of range (%d)\n", game->batting_team);

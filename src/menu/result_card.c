@@ -50,8 +50,13 @@ ResultCardLayout result_card_layout(const UiFrame* ui, const ResultPhases* phase
     const UiCut matchup = ui_cut_top(top.rest, heading, 2.0f * CARD_STEP);
     at.headline = top.strip;
     at.matchup = matchup.strip;
-    for (int i = 0; i < count; i++)
+    at.phase_size = ui_text(&ui->metrics, UI_TEXT_BODY);
+    for (int i = 0; i < count; i++) {
         at.phase[i] = ui_grid_cell(matchup.rest, columns, CARD_PHASE_LINE, CARD_PHASE_GAP, 0.0f, i);
+        char line[256];
+        phase_line(phases, (int)phases->first + i, lang, line, sizeof(line));
+        at.phase_size = ui_words_size(line, at.phase[i].w, at.phase_size);
+    }
     return at;
 }
 
@@ -81,6 +86,6 @@ void draw_result_card(
     );
     for (int i = 0; i <= (int)phases->last - (int)phases->first; i++) {
         phase_line(phases, (int)phases->first + i, lang, line, sizeof(line));
-        draw_line(at.phase[i], line, ui_text(&ui->metrics, UI_TEXT_BODY));
+        draw_line(at.phase[i], line, at.phase_size);
     }
 }

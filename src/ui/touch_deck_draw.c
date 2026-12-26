@@ -16,25 +16,34 @@ static const Ink LIME = {0.72f, 0.93f, 0.32f};
 static const Ink PAPER = {0.93f, 0.96f, 0.90f};
 #define SURFACE_ALPHA 0.58f
 #define RIM 3.0f
+// How much of itself a pad at rest shows: enough for a thumb to know its place, too little to ask for one.
+#define REST_PRESENCE 0.38f
 
 static UiRect grown(UiRect r, float by)
 {
     return (UiRect){r.x - by, r.y - by, r.w + 2.0f * by, r.h + 2.0f * by};
 }
 
-static void draw_face(UiRect r, int round, int held)
+// `presence` is how much of it shows: 1 for what can be pressed now.
+static void draw_face_faint(UiRect r, int round, int held, float presence)
 {
     const Ink body = held ? LIME : SURFACE;
-    const float alpha = held ? 0.92f : SURFACE_ALPHA;
+    const float alpha = presence * (held ? 0.92f : SURFACE_ALPHA);
+    const float rim = presence * 0.62f;
     if (round) {
         const float cx = r.x + 0.5f * r.w;
         const float cy = r.y + 0.5f * r.h;
-        ui_draw_ring_2d(cx, cy, 0.5f * r.w - RIM, 0.5f * r.w, LIME.r, LIME.g, LIME.b, 0.62f);
+        ui_draw_ring_2d(cx, cy, 0.5f * r.w - RIM, 0.5f * r.w, LIME.r, LIME.g, LIME.b, rim);
         ui_draw_ring_2d(cx, cy, 0.0f, 0.5f * r.w - RIM, body.r, body.g, body.b, alpha);
     } else {
         render_draw_rect_2d(r.x, r.y, r.w, r.h, body.r, body.g, body.b, alpha);
-        ui_draw_border_2d(r, RIM - 1.0f, LIME.r, LIME.g, LIME.b, 0.62f);
+        ui_draw_border_2d(r, RIM - 1.0f, LIME.r, LIME.g, LIME.b, rim);
     }
+}
+
+static void draw_face(UiRect r, int round, int held)
+{
+    draw_face_faint(r, round, held, 1.0f);
 }
 
 static void draw_words(UiRect r, const char* words, UiTextSize size, int held)
@@ -106,9 +115,9 @@ void touch_deck_draw_fullscreen_button(UiRect r, int held, int fullscreen_on, fl
 
 // The pad's dark face and an arrowhead at its rim each way, lit where the finger points. The HUD marks on it, faintly,
 // the base each direction means; the bases and the runners themselves are on the HUD's own map, clear of the thumb.
-static void draw_pad(UiRect r, const TouchDeck* held)
+static void draw_pad(UiRect r, const TouchDeck* held, float presence)
 {
-    draw_face(r, 1, 0);
+    draw_face_faint(r, 1, 0, presence);
     static const struct {
         int key;
         float x;
@@ -133,7 +142,7 @@ static void draw_pad(UiRect r, const TouchDeck* held)
         const Ink ink = lit ? LIME : PAPER;
         render_draw_quad_2d(
             cx + wx * tip, cy + wy * tip, bx - wy * half, by + wx * half, bx, by, bx + wy * half, by - wx * half, ink.r,
-            ink.g, ink.b, lit ? 1.0f : 0.70f
+            ink.g, ink.b, presence * (lit ? 1.0f : 0.70f)
         );
     }
 }
@@ -151,6 +160,7 @@ void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, int fullscreen_
         render_draw_rect_2d(r.x, r.y, r.w, r.h, SURFACE.r, SURFACE.g, SURFACE.b, SURFACE_ALPHA);
         draw_words(r, i18n_get(lang, STR_DECK_AIM), ui_text_size(&ui->metrics, UI_TEXT_CAPTION, 18.0f), 0);
     }
+    if (deck->offer.pad_rests) draw_pad(deck->layout.control[DECK_PAD], &deck->held, REST_PRESENCE);
     for (int c = DECK_NONE + 1; c < DECK_CONTROL_COUNT; c++) {
         if (!deck->offer.shown[c]) continue;
         const UiRect r = deck->layout.control[c];
@@ -159,7 +169,7 @@ void touch_deck_draw(const DeckPicture* deck, const UiFrame* ui, int fullscreen_
         ui_audit_control(r, label != STR_COUNT ? i18n_get(lang, label) : SIGNED[c]);
         switch ((DeckControl)c) {
         case DECK_PAD:
-            draw_pad(r, &deck->held);
+            draw_pad(r, &deck->held, 1.0f);
             break;
         case DECK_ACTION:
         case DECK_SKIP:

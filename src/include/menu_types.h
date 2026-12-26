@@ -305,9 +305,9 @@ typedef struct {
 
 // The season under way: standings, schedule, playoffs and stats, Keep a copy, and the day's match.
 typedef struct {
-    int focus; // index into the Hub focus table (tabs, Keep a copy, body, round/stat toggles, main action)
+    int focus; // index into the Hub focus table (tabs, Keep a copy, body, day/stat toggles, main action)
     SeasonHubTab tab;
-    int round_view; // the regular-season round the schedule shows (0..N-1)
+    int day_view; // the day of the season the schedule shows, as season_day counts them
     int stats_mode; // 0 = Batters (K+T), 1 = Runners (Tuodut)
     FileWriteStatus copy_status;
     char copy_path[PATH_MAX];

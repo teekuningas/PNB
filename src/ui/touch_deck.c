@@ -38,7 +38,7 @@ static float clamped(float v, float least, float most)
 
 DeckOffer touch_deck_offer(AppUiContext context, int fullscreen_available)
 {
-    DeckOffer offer = {{0}, {0}, 0};
+    DeckOffer offer = {0};
     for (int c = 0; c < DECK_CONTROL_COUNT; c++)
         offer.label[c] = STR_COUNT;
 

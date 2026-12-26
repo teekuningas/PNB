@@ -395,6 +395,7 @@ static void init_match_scene(MatchSceneState* view, const MatchSession* match)
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, MatchSceneState* view)
 {
     stateInfo->paused = 0;
+    stateInfo->state_fault = 0;
     stateInfo->announcement = EVENT_NONE;
     stateInfo->tick_facts = (TickFacts){0};
     stateInfo->tick_refusals = (TickRefusals){0};

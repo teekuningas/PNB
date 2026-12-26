@@ -13,8 +13,8 @@ enum {
     HUB_FOCUS_TABS = 0, // the tab strip: one control, whose choice is the tab shown
     HUB_FOCUS_SAVE,
     HUB_FOCUS_BODY,
-    HUB_FOCUS_ROUND_PREV,
-    HUB_FOCUS_ROUND_NEXT,
+    HUB_FOCUS_DAY_PREV,
+    HUB_FOCUS_DAY_NEXT,
     HUB_FOCUS_STATS_BATTERS,
     HUB_FOCUS_STATS_RUNNERS,
     HUB_FOCUS_MAIN,
@@ -81,24 +81,6 @@ const char* season_playoff_step_name(int step, int has_bronze, Language lang)
     if (step == 0) return i18n_get(lang, STR_SEASON_PHASE_QF);
     if (step == 1) return i18n_get(lang, STR_SEASON_PHASE_SF);
     return i18n_get(lang, has_bronze ? STR_SEASON_PHASE_FINALS_DAY : STR_SEASON_PHASE_FINAL);
-}
-
-static int hub_schedule_match_count(const SeasonHubState* state, const Season* season)
-{
-    if (season->config.regular_format == SEASON_REGULAR_NONE || season->num_regular_rounds <= 0) {
-        SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
-        return season_get_todays_matches(season, slots, SEASON_MAX_DAY_MATCHES);
-    }
-    int rnd = state->round_view;
-    if (rnd < 0) rnd = 0;
-    if (rnd >= season->num_regular_rounds) rnd = season->num_regular_rounds - 1;
-    const int base = rnd * season->games_per_round;
-    int count = 0;
-    for (int g = 0; g < season->games_per_round; g++) {
-        const SeasonMatch* m = &season->regular_matches[base + g];
-        if (m->club_a >= 0 && m->club_b >= 0) count++;
-    }
-    return count;
 }
 
 static float hub_bracket_stacked_height(int playoff_teams)
@@ -261,29 +243,34 @@ SeasonHubLayout season_hub_layout(const SeasonHubState* state, const Season* sea
             (season->num_clubs > 0) ? ((float)season->num_clubs * (layout.row_h + layout.row_gap) + 8.0f) : 0.0f;
         layout.has_scrollbar = ui_scroll_max_offset(layout.content_h, layout.viewport.h) > 0.0f;
     } else if (state->tab == SEASON_HUB_TAB_SCHEDULE) {
-        if (has_reg && season->num_regular_rounds > 0) {
-            const char* nav_labels[2] = {i18n_get(lang, STR_UI_PREV), i18n_get(lang, STR_UI_NEXT)};
-            const UiTextSize btn_sz = ui_text(m, UI_TEXT_LABEL);
-            float btn_w = ui_labels_least_width(get_font_atlas(), nav_labels, 2, btn_sz, UI_BUTTON_TEXT_INSET);
-            if (btn_w < 136.0f) btn_w = 136.0f;
-            if (btn_w > 220.0f) btn_w = 220.0f;
-            if (btn_w > 0.34f * inner.w) btn_w = 0.34f * inner.w;
-            if (btn_w < m->target_floor) btn_w = m->target_floor;
+        const char* nav_labels[2] = {i18n_get(lang, STR_UI_PREV), i18n_get(lang, STR_UI_NEXT)};
+        const UiTextSize btn_sz = ui_text(m, UI_TEXT_LABEL);
+        float btn_w = ui_labels_least_width(get_font_atlas(), nav_labels, 2, btn_sz, UI_BUTTON_TEXT_INSET);
+        if (btn_w < 136.0f) btn_w = 136.0f;
+        if (btn_w > 220.0f) btn_w = 220.0f;
+        if (btn_w > 0.34f * inner.w) btn_w = 0.34f * inner.w;
+        if (btn_w < m->target_floor) btn_w = m->target_floor;
 
-            const int legend_below = (inner.w < 760.0f);
-            const float head_h = legend_below ? (control_h + cap_h + 10.0f) : (control_h + 10.0f);
-            const UiCut hcut = ui_cut_top(inner, head_h, 10.0f);
-            layout.header = hcut.strip;
-            layout.viewport = hcut.rest;
-            layout.sched_prev = (UiRect){layout.header.x, layout.header.y, btn_w, control_h};
-            layout.sched_next = (UiRect){layout.header.x + layout.header.w - btn_w, layout.header.y, btn_w, control_h};
+        // The day's name stands between the buttons, or beneath them where the longest would be cut short.
+        const float title_h = ui_text(m, UI_TEXT_BODY).units;
+        const int beneath = (inner.w < 760.0f);
+        const float head_h = control_h + 10.0f + (beneath ? title_h + 10.0f + cap_h : 0.0f);
+        const UiCut hcut = ui_cut_top(inner, head_h, 10.0f);
+        layout.header = hcut.strip;
+        layout.viewport = hcut.rest;
+        layout.sched_prev = (UiRect){layout.header.x, layout.header.y, btn_w, control_h};
+        layout.sched_next = (UiRect){layout.header.x + layout.header.w - btn_w, layout.header.y, btn_w, control_h};
+        const UiRect head = layout.header;
+        if (beneath) {
+            layout.sched_title = (UiRect){head.x, head.y + control_h + 8.0f, head.w, title_h};
+            layout.sched_legend = (UiRect){head.x, head.y + head.h - cap_h, head.w, cap_h};
         } else {
-            const float head_h = label_h + 14.0f;
-            const UiCut hcut = ui_cut_top(inner, head_h, 10.0f);
-            layout.header = hcut.strip;
-            layout.viewport = hcut.rest;
+            const float mid_x = layout.sched_prev.x + btn_w + 8.0f;
+            const float mid_w = layout.sched_next.x - 8.0f - mid_x;
+            layout.sched_title = (UiRect){mid_x, head.y, mid_w, 0.68f * control_h};
+            layout.sched_legend = (UiRect){mid_x, head.y + 0.64f * control_h, mid_w, 0.36f * control_h};
         }
-        const int match_count = hub_schedule_match_count(state, season);
+        const int match_count = season_day(season, state->day_view).count;
         layout.row_gap = 10.0f;
         for (int pass = 0; pass < 2; pass++) {
             const float sb = (pass == 1) ? (UI_SCROLLBAR_WIDTH + 10.0f) : 0.0f;
@@ -345,16 +332,15 @@ static int hub_focus_items(
     const SeasonHubState* state, const Season* season, const SeasonHubLayout* layout, UiFocusItem items[HUB_FOCUS_COUNT]
 )
 {
-    const int has_reg = season->config.regular_format != SEASON_REGULAR_NONE;
-    const int schedule = (state->tab == SEASON_HUB_TAB_SCHEDULE && has_reg && season->num_regular_rounds > 0);
+    const int schedule = (state->tab == SEASON_HUB_TAB_SCHEDULE);
     const int stats = (state->tab == SEASON_HUB_TAB_STATS);
     items[HUB_FOCUS_TABS] = (UiFocusItem){layout->tabs.bounds, 1};
     items[HUB_FOCUS_SAVE] = (UiFocusItem){layout->save, state->copy_status != WRITE_PENDING};
     items[HUB_FOCUS_BODY] =
         (UiFocusItem){layout->viewport, ui_scroll_max_offset(layout->content_h, layout->viewport.h) > 0.0f};
-    items[HUB_FOCUS_ROUND_PREV] = (UiFocusItem){layout->sched_prev, schedule && state->round_view > 0};
-    items[HUB_FOCUS_ROUND_NEXT] =
-        (UiFocusItem){layout->sched_next, schedule && state->round_view + 1 < season->num_regular_rounds};
+    items[HUB_FOCUS_DAY_PREV] = (UiFocusItem){layout->sched_prev, schedule && state->day_view > 0};
+    items[HUB_FOCUS_DAY_NEXT] =
+        (UiFocusItem){layout->sched_next, schedule && state->day_view + 1 < season_day_count(season)};
     items[HUB_FOCUS_STATS_BATTERS] = (UiFocusItem){layout->stats_batters, stats};
     items[HUB_FOCUS_STATS_RUNNERS] = (UiFocusItem){layout->stats_runners, stats};
     items[HUB_FOCUS_MAIN] = (UiFocusItem){layout->at.way_on, 1};
@@ -378,9 +364,7 @@ void enter_season_hub(SeasonHubState* state, const Season* season)
     } else {
         state->tab = SEASON_HUB_TAB_PLAYOFFS;
     }
-    state->round_view =
-        (season->current_round < season->num_regular_rounds) ? season->current_round : (season->num_regular_rounds - 1);
-    if (state->round_view < 0) state->round_view = 0;
+    state->day_view = season_today(season);
     state->copy_status = WRITE_COMPLETE;
     state->focus = HUB_FOCUS_MAIN;
 }
@@ -392,30 +376,26 @@ SeasonHubItem season_hub_chosen(const SeasonHubState* state)
 
 void season_hub_show_day(SeasonHubState* state, const Season* season)
 {
-    if (season->phase == SEASON_PHASE_REGULAR && season->current_round < season->num_regular_rounds) {
-        state->round_view = season->current_round;
-    } else if (season->phase == SEASON_PHASE_PLAYOFFS) {
-        state->tab = SEASON_HUB_TAB_PLAYOFFS;
-    }
+    state->day_view = season_today(season);
+    if (season->phase == SEASON_PHASE_PLAYOFFS) state->tab = SEASON_HUB_TAB_PLAYOFFS;
 }
 
 static ScreenResult hub_activate(SeasonHubState* state, const Season* season, int item)
 {
-    if (item == HUB_FOCUS_ROUND_PREV) {
-        if (state->round_view > 0) {
-            state->round_view--;
+    if (item == HUB_FOCUS_DAY_PREV) {
+        if (state->day_view > 0) {
+            state->day_view--;
             memset(&state->scroll, 0, sizeof(state->scroll));
-            if (state->round_view == 0 && state->focus == HUB_FOCUS_ROUND_PREV) {
-                state->focus =
-                    (state->round_view + 1 < season->num_regular_rounds) ? HUB_FOCUS_ROUND_NEXT : HUB_FOCUS_TABS;
+            if (state->day_view == 0 && state->focus == HUB_FOCUS_DAY_PREV) {
+                state->focus = (state->day_view + 1 < season_day_count(season)) ? HUB_FOCUS_DAY_NEXT : HUB_FOCUS_TABS;
             }
         }
-    } else if (item == HUB_FOCUS_ROUND_NEXT) {
-        if (state->round_view + 1 < season->num_regular_rounds) {
-            state->round_view++;
+    } else if (item == HUB_FOCUS_DAY_NEXT) {
+        if (state->day_view + 1 < season_day_count(season)) {
+            state->day_view++;
             memset(&state->scroll, 0, sizeof(state->scroll));
-            if (state->round_view + 1 >= season->num_regular_rounds && state->focus == HUB_FOCUS_ROUND_NEXT) {
-                state->focus = (state->round_view > 0) ? HUB_FOCUS_ROUND_PREV : HUB_FOCUS_TABS;
+            if (state->day_view + 1 >= season_day_count(season) && state->focus == HUB_FOCUS_DAY_NEXT) {
+                state->focus = (state->day_view > 0) ? HUB_FOCUS_DAY_PREV : HUB_FOCUS_TABS;
             }
         }
     } else if (item == HUB_FOCUS_STATS_BATTERS || item == HUB_FOCUS_STATS_RUNNERS) {
@@ -427,28 +407,12 @@ static ScreenResult hub_activate(SeasonHubState* state, const Season* season, in
     return SCREEN_STAY;
 }
 
-// Which row of the Schedule's list is the player's own match, in the round shown (or today, in a playoffs-only
-// season); -1 where they do not play.
+// Which row of the Schedule's list is the player's own match on the day shown; -1 where they do not play.
 static int hub_schedule_user_row(const SeasonHubState* state, const Season* season)
 {
-    if (season->config.regular_format == SEASON_REGULAR_NONE || season->num_regular_rounds <= 0) {
-        SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
-        const int count = season_get_todays_matches(season, slots, SEASON_MAX_DAY_MATCHES);
-        for (int i = 0; i < count; i++) {
-            if (slots[i].club_a == season->user_club || slots[i].club_b == season->user_club) return i;
-        }
-        return -1;
-    }
-    int rnd = state->round_view;
-    if (rnd < 0) rnd = 0;
-    if (rnd >= season->num_regular_rounds) rnd = season->num_regular_rounds - 1;
-    const int base = rnd * season->games_per_round;
-    int row = 0;
-    for (int g = 0; g < season->games_per_round; g++) {
-        const SeasonMatch* m = &season->regular_matches[base + g];
-        if (m->club_a < 0 || m->club_b < 0) continue;
-        if (m->club_a == season->user_club || m->club_b == season->user_club) return row;
-        row++;
+    const SeasonDay day = season_day(season, state->day_view);
+    for (int i = 0; i < day.count; i++) {
+        if (day.matches[i].club_a == season->user_club || day.matches[i].club_b == season->user_club) return i;
     }
     return -1;
 }
@@ -506,7 +470,7 @@ static ScreenResult update_season_hub_input(
     return SCREEN_STAY;
 }
 
-// The Schedule opens on a round with the player's own match in view.
+// The Schedule opens on a day with the player's own match in view.
 ScreenResult update_season_hub(
     SeasonHubState* state, const Season* season, const KeyStates* keyStates, const PointerState* pointer,
     const UiFrame* ui, Language lang
@@ -514,15 +478,15 @@ ScreenResult update_season_hub(
 {
     if (!season) return SCREEN_BACK;
     const SeasonHubTab tab_before = state->tab;
-    const int round_before = state->round_view;
+    const int day_before = state->day_view;
     const ScreenResult result = update_season_hub_input(state, season, keyStates, pointer, ui, lang);
-    const int opened = state->tab != tab_before || state->round_view != round_before;
+    const int opened = state->tab != tab_before || state->day_view != day_before;
     const int row = (state->tab == SEASON_HUB_TAB_SCHEDULE && opened) ? hub_schedule_user_row(state, season) : -1;
     if (row >= 0) {
         const SeasonHubLayout at = season_hub_layout(state, season, ui, lang);
         const UiScrollListSpec list = {
             .viewport = at.viewport,
-            .item_count = hub_schedule_match_count(state, season),
+            .item_count = season_day(season, state->day_view).count,
             .row_height = at.row_h,
             .row_gap = at.row_gap,
             .scrollbar_w = UI_SCROLLBAR_WIDTH,
@@ -651,7 +615,7 @@ static void draw_hub_standings(
 
 static void format_match_scoreline(const SeasonMatch* m, char* out, size_t out_size)
 {
-    if (!m->played) {
+    if (m == NULL) {
         snprintf(out, out_size, "vs");
         return;
     }
@@ -676,6 +640,24 @@ static void format_match_scoreline(const SeasonMatch* m, char* out, size_t out_s
     }
 }
 
+// A regular round by its number; a playoff day by its stage, and by which game of the series it is where one can have
+// more than one.
+static void format_day_title(const Season* season, const SeasonDay* day, Language lang, char* out, size_t out_size)
+{
+    if (day->playoff_step < 0) {
+        snprintf(out, out_size, i18n_get(lang, STR_SEASON_ROUND_FMT), day->number + 1, season->num_regular_rounds);
+        return;
+    }
+    // The bronze game is played on the first day of the finals.
+    const int has_bronze = season->series[SEASON_SERIES_BRONZE].active && day->number == 0;
+    const char* stage = season_playoff_step_name(day->playoff_step, has_bronze, lang);
+    if (season->config.wins_to_advance > 1) {
+        snprintf(out, out_size, i18n_get(lang, STR_SEASON_PLAYOFF_DAY_FMT), stage, day->number + 1);
+    } else {
+        snprintf(out, out_size, "%s", stage);
+    }
+}
+
 static void draw_hub_schedule(
     const SeasonHubState* state, const Season* season, const SeasonHubLayout* layout, const UiMetrics* m,
     const ScreenGeometry* screen, const PointerState* pointer, Language lang
@@ -687,97 +669,43 @@ static void draw_hub_schedule(
     const float card_x = vp.x + 0.5f * ((vp.w - sb) - card_w);
     const float step = layout->row_h + layout->row_gap;
 
-    if (season->config.regular_format == SEASON_REGULAR_NONE || season->num_regular_rounds <= 0) {
-        const char* stage =
-            season_playoff_step_name(season->playoff_round_step, season->series[SEASON_SERIES_BRONZE].active, lang);
-        ui_draw_words_fitted(
-            stage, layout->header.x + 0.5f * layout->header.w, layout->header.y + 0.5f * layout->header.h,
-            layout->header.w, ui_text(m, UI_TEXT_BODY), 0.0f, 0.0f, 0.0f, 1.0f
-        );
-        SeasonScheduledSlot slots[SEASON_MAX_DAY_MATCHES];
-        const int count = season_get_todays_matches(season, slots, SEASON_MAX_DAY_MATCHES);
-        if (count == 0) {
-            // A playoffs-only season lists only today's games; once it is over, the Playoffs page has its results.
-            const UiTextSize body = ui_text(m, UI_TEXT_BODY);
-            const UiRect inner = ui_inset(vp, 20.0f);
-            draw_text_block_2d(
-                i18n_get(lang, STR_SEASON_ALL_PLAYED), inner.x, inner.y + 18.0f, inner.w, body, body.units * 1.4f
-            );
-            return;
-        }
-        render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
-        for (int i = 0; i < count; i++) {
-            const float ry = vp.y + (float)i * step - state->scroll.scroll_y;
-            if (ry + layout->row_h < vp.y || ry > vp.y + vp.h) continue;
-            const int is_user = (slots[i].club_a == season->user_club || slots[i].club_b == season->user_club);
-            char mid[32];
-            snprintf(mid, sizeof(mid), "%d - %d", slots[i].wins_a, slots[i].wins_b);
-            ui_draw_club_pairing(
-                (UiRect){card_x, ry, card_w, layout->row_h}, &season->clubs[slots[i].club_a],
-                &season->clubs[slots[i].club_b], mid, m, is_user
-            );
-        }
-        render_clear_scissor_2d();
-        ui_draw_scrollbar(vp, layout->content_h, UI_SCROLLBAR_WIDTH, &state->scroll, pointer);
-        return;
-    }
-
-    int rnd = state->round_view;
-    if (rnd < 0) rnd = 0;
-    if (rnd >= season->num_regular_rounds) rnd = season->num_regular_rounds - 1;
+    const SeasonDay day = season_day(season, state->day_view);
 
     const UiTextSize label_sz = ui_text(m, UI_TEXT_LABEL);
     const UiTextSize cap_sz = ui_text(m, UI_TEXT_CAPTION);
     ui_draw_button(
-        layout->sched_prev, i18n_get(lang, STR_UI_PREV), label_sz, UI_BTN_SUBTLE, state->focus == HUB_FOCUS_ROUND_PREV,
-        rnd > 0, pointer
+        layout->sched_prev, i18n_get(lang, STR_UI_PREV), label_sz, UI_BTN_SUBTLE, state->focus == HUB_FOCUS_DAY_PREV,
+        state->day_view > 0, pointer
     );
     ui_draw_button(
-        layout->sched_next, i18n_get(lang, STR_UI_NEXT), label_sz, UI_BTN_SUBTLE, state->focus == HUB_FOCUS_ROUND_NEXT,
-        rnd + 1 < season->num_regular_rounds, pointer
+        layout->sched_next, i18n_get(lang, STR_UI_NEXT), label_sz, UI_BTN_SUBTLE, state->focus == HUB_FOCUS_DAY_NEXT,
+        state->day_view + 1 < season_day_count(season), pointer
     );
 
-    char title[64];
-    snprintf(title, sizeof(title), i18n_get(lang, STR_SEASON_ROUND_FMT), rnd + 1, season->num_regular_rounds);
-    const float mid_x = layout->header.x + 0.5f * layout->header.w;
-    const float mid_w = layout->sched_next.x - (layout->sched_prev.x + layout->sched_prev.w) - 16.0f;
-    const int legend_below = (layout->header.w < 760.0f);
-    if (legend_below) {
-        ui_draw_words_fitted(
-            title, mid_x, layout->sched_prev.y + 0.5f * layout->sched_prev.h, mid_w, ui_text(m, UI_TEXT_BODY), 0.0f,
-            0.0f, 0.0f, 1.0f
-        );
-        ui_draw_words_fitted(
-            i18n_get(lang, STR_SEASON_SCORE_LEGEND), mid_x, layout->header.y + layout->header.h - 0.5f * cap_sz.units,
-            layout->header.w, cap_sz, 0.08f, 0.12f, 0.05f, 0.85f
-        );
-    } else {
-        ui_draw_words_fitted(
-            title, mid_x, layout->header.y + layout->sched_prev.h * 0.34f, mid_w, ui_text(m, UI_TEXT_BODY), 0.0f, 0.0f,
-            0.0f, 1.0f
-        );
-        ui_draw_words_fitted(
-            i18n_get(lang, STR_SEASON_SCORE_LEGEND), mid_x, layout->header.y + layout->sched_prev.h * 0.82f, mid_w,
-            cap_sz, 0.08f, 0.12f, 0.05f, 0.85f
-        );
-    }
+    char title[96];
+    format_day_title(season, &day, lang, title, sizeof(title));
+    const UiRect name = layout->sched_title;
+    const UiRect legend = layout->sched_legend;
+    ui_draw_words_fitted(
+        title, name.x + 0.5f * name.w, name.y + 0.5f * name.h, name.w, ui_text(m, UI_TEXT_BODY), 0.0f, 0.0f, 0.0f, 1.0f
+    );
+    ui_draw_words_fitted(
+        i18n_get(lang, STR_SEASON_SCORE_LEGEND), legend.x + 0.5f * legend.w, legend.y + 0.5f * legend.h, legend.w,
+        cap_sz, 0.08f, 0.12f, 0.05f, 0.85f
+    );
     render_draw_rect_2d(
         layout->header.x, layout->header.y + layout->header.h + 4.0f, layout->header.w, 2.0f, 0.08f, 0.12f, 0.05f, 0.20f
     );
 
-    const int base = rnd * season->games_per_round;
-    int drawn = 0;
     render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);
-    for (int g = 0; g < season->games_per_round; g++) {
-        const SeasonMatch* match = &season->regular_matches[base + g];
-        if (match->club_a < 0 || match->club_b < 0) continue;
-        const float ry = vp.y + (float)drawn * step - state->scroll.scroll_y;
-        drawn++;
+    for (int i = 0; i < day.count; i++) {
+        const SeasonDayMatch* match = &day.matches[i];
+        const float ry = vp.y + (float)i * step - state->scroll.scroll_y;
         if (ry + layout->row_h < vp.y || ry > vp.y + vp.h) continue;
 
         const int is_user = (match->club_a == season->user_club || match->club_b == season->user_club);
         char score[64];
-        format_match_scoreline(match, score, sizeof(score));
+        format_match_scoreline(match->result, score, sizeof(score));
         ui_draw_club_pairing(
             (UiRect){card_x, ry, card_w, layout->row_h}, &season->clubs[match->club_a], &season->clubs[match->club_b],
             score, m, is_user

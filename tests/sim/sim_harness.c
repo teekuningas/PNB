@@ -147,10 +147,9 @@ int sim_tick(SimGame* g)
     update_game_frame(g->state, &g->menu);
     g->frame++;
 
-    // The production validator pauses the game on an invariant violation. Headless
-    // there is no other pause source (no HOME key), so a set pause means a violation.
-    if (g->state->paused) {
-        sim_fail(g, "state validator tripped (the session was paused)");
+    // In the game a broken state is only reported; here it fails the run.
+    if (g->state->state_fault) {
+        sim_fail(g, "state validator tripped");
     }
 
     for (int i = 0; i < g->hook_count; i++) {
@@ -258,6 +257,7 @@ int sim_advance_period(SimGame* g)
     g->state->change_screen = 0;
     g->state->updated = 1;
     g->state->paused = 0;
+    g->state->state_fault = 0;
     g->menu.mode = MENU_ENTRY_NORMAL;
     g->start_inning = g->state->rules->scoreboard.inning;
     g->start_period = g->state->rules->scoreboard.period;

@@ -62,6 +62,7 @@ int test_season_v5_random_id_and_clone_copy(void);
 int test_season_matches_score_at_the_games_measured_rates(void);
 int test_season_full_12_club_simulation_and_leaderboards(void);
 int test_season_match_result_all_outcomes(void);
+int test_season_days_hold_every_match_of_every_kind_of_season(void);
 
 // Match phase and on-screen labels (rules_pure/match_phase.c, core/match_labels.c)
 int test_match_phase_decodes_periods_super_inning_and_contest_rounds(void);

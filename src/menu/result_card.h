@@ -21,6 +21,7 @@ typedef struct {
     UiRect headline;
     UiRect matchup;
     UiRect phase[4]; // from the first phase shown on: side by side, or one under another
+    UiTextSize phase_size; // one for all of them, the size at which the longest fits
 } ResultCardLayout;
 
 ResultCardLayout result_card_layout(const UiFrame* ui, const ResultPhases* phases, Language lang);

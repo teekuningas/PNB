@@ -14,6 +14,7 @@ int main(void)
     printf("--- 1. Emergent AI-vs-AI, Sweep Stability & Balance Bands ---\n");
     RUN_TEST(test_ai_vs_ai_half_inning);
     RUN_TEST(test_half_inning_seed_sweep);
+    RUN_TEST(test_a_broken_state_fails_the_run);
     RUN_TEST(test_ai_vs_ai_homerun);
     RUN_TEST(test_homerun_contest_seed_sweep);
     RUN_TEST(test_ai_offense_breakdown);

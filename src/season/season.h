@@ -141,6 +141,20 @@ typedef struct {
 } SeasonScheduledSlot;
 
 typedef struct {
+    int club_a; // home
+    int club_b; // away
+    const SeasonMatch* result; // the match as it was played, or NULL while it is to come
+} SeasonDayMatch;
+
+// A day of the season: a regular round, or one game of every playoff series still going in its stage.
+typedef struct {
+    int playoff_step; // as Season.playoff_round_step, or -1 for a regular round
+    int number; // which regular round, or which game of the stage's series, from 0
+    int count;
+    SeasonDayMatch matches[SEASON_MAX_DAY_MATCHES];
+} SeasonDay;
+
+typedef struct {
     int club_index;
     int player_index;
     int kunnarit;
@@ -214,6 +228,13 @@ void season_compute_standings(const Season* season, SeasonStandingRow* out_rows)
 
 // List all unplayed matches scheduled for the current matchday (regular round or active playoff stage).
 int season_get_todays_matches(const Season* season, SeasonScheduledSlot* out_slots, int max_out);
+
+// The season's days in order: the regular rounds, then each playoff day once its clubs are known. `day` runs from 0 to
+// one under the count.
+int season_day_count(const Season* season);
+SeasonDay season_day(const Season* season, int day);
+// The first day with a match still to play, or the last day once every match is played.
+int season_today(const Season* season);
 
 // Locate the user's unplayed match for today, if any. Returns 1 if found, 0 otherwise.
 int season_find_user_match_today(const Season* season, SeasonScheduledSlot* out_slot);

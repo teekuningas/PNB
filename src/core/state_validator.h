@@ -7,7 +7,7 @@
 void state_validator_init(const char* jsonPath);
 
 // Run validation checks. Returns 1 if valid, 0 if invalid.
-// Does NOT dump or pause automatically anymore.
+// Only judges: the caller reports a failure.
 int state_validator_check(StateInfo* state);
 
 // Explicitly set whether validation is active (e.g. via command line arg)

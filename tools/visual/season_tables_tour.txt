@@ -11,5 +11,7 @@ key period
 shot 04_settings season-hub
 key comma comma comma
 shot 05_schedule season-hub
+tap < Edellinen|< Previous
+shot 05b_schedule_day_before season-hub
 key comma
 shot 06_standings season-hub

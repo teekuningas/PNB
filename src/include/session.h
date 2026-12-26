@@ -44,9 +44,11 @@ typedef struct _StateInfo {
     SeasonFixture season_fixture;
     // Whether the match is paused: SESSION control, which decides whether a tick runs at all, so it is not
     // game state and lives with whoever runs the session rather than in the World. The player pauses it
-    // from the screen, the state validator pauses it on a failed check, and starting the game screen
-    // clears it.
+    // from the screen, and starting the game screen clears it.
     int paused;
+    // Whether the state validator has found this match broken: reported once, never shown, and what a headless run
+    // fails on. Starting the game screen clears it.
+    int state_fault;
     // addresses to important information structures
     KeyStates* key_states;
     TeamCatalog catalog; // the clubs on this machine (see TeamCatalog)

@@ -418,6 +418,7 @@ static DeckOffer app_deck_offer(const AppContext* app)
         app->fullscreen != FULLSCREEN_NONE) {
         offer.shown[DECK_FULLSCREEN] = 1;
     }
+    offer.pad_rests = context == APP_UI_CTX_RETURN && return_resumes_play(app->match.return_play.kind);
     return offer;
 }
 
@@ -436,18 +437,28 @@ static int app_pictures_match(const AppContext* app)
            (app->menu_data.stage == MENU_STAGE_HUTUNKEITTO || menu_stage_shows_match(app->menu_data.stage));
 }
 
+// A match's card stands over the field: after a phase, and at the champions' ceremony. It keeps the corner the match
+// had, though Pause has gone from it, so nothing shifts as the walk under the card ends.
+static int app_card_over_field(const AppContext* app)
+{
+    if (app->state_info.screen != SCREEN_MAIN_MENU) return 0;
+    const MenuData* menu = &app->menu_data;
+    return menu_stage_shows_match(menu->stage) ||
+           (menu->stage == MENU_STAGE_SEASON && menu->season_menu.screen == SEASON_SCREEN_CEREMONY);
+}
+
 static AppLayout app_layout(const AppContext* app)
 {
     const UiPointerPrecision precision = app->touch_in_use ? UI_POINTER_COARSE : UI_POINTER_FINE;
     const ScreenGeometry readable = screen_readable(&app->screen, ui_least_unit(precision));
     const UiFrame readable_ui = ui_frame(&readable, precision);
-    const int in_hutunkeitto =
-        app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO;
+    const int card_over_field = app_card_over_field(app);
+    const int on_the_field = app_pictures_match(app) || card_over_field;
     AppLayout layout = {.screen = readable, .ui = readable_ui};
     if (app->fullscreen != FULLSCREEN_NONE && app->state_info.screen != SCREEN_LOADING) {
         layout.fullscreen_shown = 1;
         layout.fullscreen_layout = touch_deck_layout(&readable_ui, 1);
-        if (app->state_info.screen == SCREEN_MAIN_MENU && !in_hutunkeitto) {
+        if (!on_the_field) {
             // On menu screens the host fullscreen button joins the top bar beside Back and the tabs.
             const UiRect back = ui_back_button_rect(&readable_ui);
             const float margin = ui_margin(&readable_ui);
@@ -462,7 +473,7 @@ static AppLayout app_layout(const AppContext* app)
     layout.deck.held = app->deck;
     // In a match the deck keeps its room while it offers nothing, so a pause moves no figure behind its card.
     layout.deck_shown = app->state_info.screen == SCREEN_GAME || !touch_deck_is_empty(&layout.deck.offer);
-    if (layout.deck_shown) layout.ui.corner = layout.deck.layout.corner;
+    if (layout.deck_shown || card_over_field) layout.ui.corner = layout.deck.layout.corner;
     if (app_pictures_match(app)) layout.screen.view = touch_deck_view(&layout.ui, &layout.deck.layout);
     return layout;
 }
@@ -657,7 +668,7 @@ static HandSignal app_route_input(AppContext* app, HostInput* input)
     // The fingers: the deck takes what lands on it, and the first of the others is the screen's pointer.
     const AppLayout layout = app_layout(app);
     app->fullscreen = input->fullscreen;
-    DeckOffer offer = layout.deck_shown ? layout.deck.offer : (DeckOffer){{0}, {0}, 0};
+    DeckOffer offer = layout.deck_shown ? layout.deck.offer : (DeckOffer){0};
     const DeckLayout* deck_layout = &layout.deck.layout;
     const ScreenGeometry* deck_screen = &layout.screen;
     if (!layout.deck_shown && layout.fullscreen_shown && app->touch_in_use) {

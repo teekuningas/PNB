@@ -133,6 +133,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_SIM_ROUND] = "Simuloi kierros >",
                 [STR_SEASON_CEREMONY_BTN] = "Palkintojuhla >",
                 [STR_SEASON_ROUND_FMT] = "Kierros %d / %d",
+                [STR_SEASON_PLAYOFF_DAY_FMT] = "%s · %d. ottelu",
                 [STR_SEASON_SCORE_LEGEND] = "s = supervuoropari · k = kotiutuskilpailu",
                 [STR_SEASON_PHASE_QF] = "Puolivälierät",
                 [STR_SEASON_PHASE_SF] = "Välierät",
@@ -157,7 +158,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_SEASON_COL_TUODUT] = "Tuodut",
                 [STR_SEASON_CEREMONY_TITLE] = "SUOMEN MESTARI",
                 [STR_SEASON_NO_STATS_YET] = "Tilastoja kertyy otteluiden edetessä.",
-                [STR_SEASON_ALL_PLAYED] = "Kaikki ottelut on pelattu.",
                 [STR_SEASON_SLOT_REG_FMT] = "Runkosarja · Kierros %d / %d",
                 [STR_SEASON_SLOT_PO_FMT] = "Pudotuspelit · %s",
                 [STR_SEASON_SLOT_DONE_FMT] = "Päättynyt · Mestari: %s",
@@ -302,7 +302,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "valitse korkeutta ajoissa, syöttö peruuntuu.\n\n"
                     "Syöttöliikkeen aikana tähtäysmerkki liikkuu oikealta vasemmalle. Paina kolmannen kerran "
                     "keltaisella alueella, niin pallo putoaa lautaselle. Pysäytyskohta määrää syötön sivusuunnan.\n\n"
-                    "Jos et pysäytä tähtäysmerkkiä, lukkari tekee valesyötön ja pitää pallon kädessään.\n\n"
+                    "Jos et pysäytä tähtäysmerkkiä, syöttö peruuntuu ja pallo jää lukkarille.\n\n"
                     "Kun lyöjästä on tullut etenijä, saat syöttöoikeuden takaisin kierrättämällä pallon "
                     "kotipesästä minkä tahansa kenttäpesän kautta takaisin kotipesään. Kotiutuskilpailussa "
                     "syöttöoikeus on aina voimassa.",
@@ -496,6 +496,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_SIM_ROUND] = "Simulate Round >",
             [STR_SEASON_CEREMONY_BTN] = "Award Ceremony >",
             [STR_SEASON_ROUND_FMT] = "Round %d / %d",
+            [STR_SEASON_PLAYOFF_DAY_FMT] = "%s · Game %d",
             [STR_SEASON_SCORE_LEGEND] = "s = super inning · k = home-run contest",
             [STR_SEASON_PHASE_QF] = "Quarterfinals",
             [STR_SEASON_PHASE_SF] = "Semifinals",
@@ -520,7 +521,6 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_SEASON_COL_TUODUT] = "RUNS",
             [STR_SEASON_CEREMONY_TITLE] = "FINNISH CHAMPIONS",
             [STR_SEASON_NO_STATS_YET] = "Player stats will appear once matches are played.",
-            [STR_SEASON_ALL_PLAYED] = "Every match has been played.",
             [STR_SEASON_SLOT_REG_FMT] = "Regular Season · Round %d / %d",
             [STR_SEASON_SLOT_PO_FMT] = "Playoffs · %s",
             [STR_SEASON_SLOT_DONE_FMT] = "Finished · Champion: %s",
@@ -661,7 +661,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "in time, the pitch is cancelled.\n\n"
                 "During the windup, the aim marker moves from right to left. Press a third time in the "
                 "yellow area to land the ball on the plate. Where you stop the marker sets the direction.\n\n"
-                "If you don't stop the aim marker, the pitcher fakes the pitch and keeps the ball.\n\n"
+                "If you don't stop the aim marker, the pitch is cancelled and the pitcher keeps the ball.\n\n"
                 "After a batter becomes a runner, regain the right to pitch by taking the ball from "
                 "home to any field base and back to home. In the home-run contest, you always have "
                 "the right to pitch.",

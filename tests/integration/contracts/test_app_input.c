@@ -7,7 +7,9 @@
 #include "app.h"
 #include "clubs_menu.h"
 #include "controls_menu.h"
+#include "font.h"
 #include "pointer.h"
+#include "state_validator.h"
 #include "test_helpers.h"
 #include "ui_draw.h"
 
@@ -18,6 +20,7 @@
 
 #define HAND_TICK_MS 20u
 #define HAND_HOME "/tmp/pnb_test_app_home"
+#define HAND_DUMP HAND_HOME "/broken.json"
 
 typedef struct {
     AppContext app;
@@ -25,6 +28,7 @@ typedef struct {
     unsigned char keys_down[PHYS_KEY_COUNT];
     PhysicalKey pressed;
     PointerContacts fingers;
+    HostFullscreen fullscreen;
 } Hand;
 
 static Hand hand;
@@ -39,6 +43,7 @@ static void hand_poll(HostInput* input, const HostInputRequest* request, void* u
         raw_input_push_key(&input->text, h->pressed);
         h->pressed = PHYS_KEY_NONE;
     }
+    input->fullscreen = h->fullscreen;
     input->fingers = pointer_contacts_take(&h->fingers);
 }
 
@@ -84,8 +89,7 @@ static const char* hand_screen(const Hand* h)
 static char hand_prev_home[512];
 static int hand_had_home;
 
-// The app opened on its front menu, in Finnish, on a 1080p desktop, under a home of its own.
-static int hand_open(Hand* h)
+static int hand_start(Hand* h, const AppConfig* config, ScreenSurface surface, HostFullscreen fullscreen)
 {
     const char* prev = getenv("HOME");
     hand_had_home = prev != NULL;
@@ -93,16 +97,35 @@ static int hand_open(Hand* h)
     mkdir(HAND_HOME, 0755);
     setenv("HOME", HAND_HOME, 1);
 
-    AppConfig config = {0};
-    config.seed = 7u;
-    config.deck_use = DECK_NEVER;
-    config.has_language = 1;
-    config.language = LANG_FI;
-    const ScreenSurface surface = {.width_px = 1920, .height_px = 1080, .px_per_reference = 1.0f};
     memset(h, 0, sizeof(*h));
-    if (app_init_core(&h->app, &config, surface) != 0 || app_init_game(&h->app, &config) != 0) return 0;
+    h->fullscreen = fullscreen;
+    if (app_init_core(&h->app, config, surface) != 0 || app_init_game(&h->app, config) != 0) return 0;
     // A few ticks to settle and draw, as a window's first frames do.
-    return hand_ticks(h, 10) && strcmp(hand_screen(h), "PNB: front") == 0;
+    return hand_ticks(h, 10);
+}
+
+// The app opened on its front menu, in Finnish, on a 1080p desktop, under a home of its own.
+static int hand_open(Hand* h)
+{
+    const AppConfig config = {.seed = 7u, .deck_use = DECK_NEVER, .has_language = 1, .language = LANG_FI};
+    const ScreenSurface surface = {.width_px = 1920, .height_px = 1080, .px_per_reference = 1.0f};
+    return hand_start(h, &config, surface, FULLSCREEN_NONE) && strcmp(hand_screen(h), "PNB: front") == 0;
+}
+
+// The app opened on a fixture's match, in Finnish, on a phone held in the hand, a person on one side.
+static int hand_open_match(Hand* h, const char* fixture, ScreenSurface phone)
+{
+    AppConfig config = {
+        .seed = 7u,
+        .deck_use = DECK_ALWAYS,
+        .has_language = 1,
+        .language = LANG_FI,
+        .debug_state_enabled = 1,
+        .debug_state_path = HAND_DUMP,
+        .fixture = {.enabled = 1, .team2 = 1, .team1_control = CONTROL_PLAYER_1, .team2_control = CONTROL_AI},
+    };
+    snprintf(config.fixture.name, sizeof(config.fixture.name), "%s", fixture);
+    return hand_start(h, &config, phone, FULLSCREEN_ON);
 }
 
 static void hand_close(Hand* h)
@@ -149,5 +172,80 @@ int test_app_the_enter_that_names_a_club_closes_its_keyboard(void)
     ASSERT_EQ(0, clubs_menu_is_capturing(&hand.app.menu_data.clubs_menu), "the keyboard stays closed");
     ASSERT_STR_EQ("PNB: clubs", hand_screen(&hand), "and Clubs stays open");
     hand_close(&hand);
+    return TEST_PASSED;
+}
+
+// Where the last picture wrote the words that begin with `words`.
+static int words_at(const char* words, TextAuditBox* out)
+{
+    const TextAudit* audit = font_audit();
+    for (int i = 0; i < audit->listed; i++) {
+        if (strncmp(audit->boxes[i].words, words, strlen(words)) == 0) {
+            *out = audit->boxes[i];
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// The break's card opens during the walk to the dugouts and stays after it, on phones held either way: Skip becomes
+// Continue and Pause goes, and the card's words do not move or change size.
+int test_app_the_result_card_stays_put_as_its_walk_ends(void)
+{
+    static const ScreenSurface PHONES[] = {
+        {2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}},
+        {1080, 2424, 2.625f, {0.0f, 40.0f, 0.0f, 0.0f}},
+        {2280, 930, 3.0f, {0}},
+        {1334, 750, 2.0f, {0}},
+    };
+    for (int p = 0; p < (int)(sizeof(PHONES) / sizeof(PHONES[0])); p++) {
+        ASSERT(hand_open_match(&hand, "period-end", PHONES[p]), "the app opens on the period's last out");
+        TextAuditBox walk = {0};
+        for (int s = 0; s < 40 && !words_at("1. jakso", &walk); s++)
+            ASSERT(hand_ticks(&hand, 25), "the walk goes on");
+        UiRect way_on;
+        ASSERT(walk.x1 > walk.x0 && ui_target_find("Ohita", &way_on), "the card opens while there is Skip");
+        for (int s = 0; s < 100 && strcmp(hand_screen(&hand), "PNB: match") == 0; s++)
+            ASSERT(hand_ticks(&hand, 25), "the walk goes on");
+        ASSERT(hand_ticks(&hand, 2), "the match hands over without a picture");
+        ASSERT_STR_EQ("PNB: period-summary", hand_screen(&hand), "the walk over, the card is a screen of its own");
+        TextAuditBox after = {0};
+        ASSERT(words_at("1. jakso", &after) && ui_target_find("Jatka", &way_on), "with the same words and Continue");
+        ASSERT_FLOAT_EQ(walk.x0, after.x0, 0.01f, "which begin where they began");
+        ASSERT_FLOAT_EQ(walk.x1, after.x1, 0.01f, "and end where they ended");
+        ASSERT_FLOAT_EQ(walk.y0, after.y0, 0.01f, "on the same line");
+        hand_close(&hand);
+    }
+    return TEST_PASSED;
+}
+
+static int dump_is_there(void)
+{
+    struct stat st;
+    return stat(HAND_DUMP, &st) == 0;
+}
+
+// A broken state is dumped once and marks the match, and play goes on: no pause, and no report fifty times a second.
+int test_app_a_broken_state_is_reported_once_and_play_goes_on(void)
+{
+    const ScreenSurface phone = {2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}};
+    remove(HAND_DUMP);
+    ASSERT(hand_open_match(&hand, "super-inning", phone), "the app opens on a match");
+    ASSERT(hand.app.state_info.state_fault == 0 && !dump_is_there(), "a sound match has no fault");
+    hand.app.rules.half_inning.balls = -1;
+    const int began = hand.app.match.return_play.phase_ticks;
+    ASSERT(hand_ticks(&hand, 2), "the next tick finds it");
+    ASSERT(hand.app.state_info.state_fault == 1 && dump_is_there(), "marked, and dumped");
+    remove(HAND_DUMP);
+    ASSERT(hand_ticks(&hand, 25), "play goes on");
+    ASSERT_STR_EQ("PNB: match", hand_screen(&hand), "with no pause card");
+    ASSERT(hand.app.match.return_play.phase_ticks != began, "and the walk-out walks");
+    ASSERT_EQ(0, dump_is_there(), "one report is enough");
+    hand.app.rules.half_inning.balls = 0;
+    hand.app.state_info.change_screen = 1;
+    ASSERT(hand_ticks(&hand, 2), "a new half-inning begins");
+    ASSERT_EQ(0, hand.app.state_info.state_fault, "with a clean sheet");
+    hand_close(&hand);
+    state_validator_init(NULL);
     return TEST_PASSED;
 }
