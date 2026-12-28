@@ -5,7 +5,7 @@
 #include <stddef.h>
 
 #define OBSTACLE_SURFACE_EPS 1e-4f
-#define OBSTACLE_STOP_SPEED_SQ (0.01f * 0.01f)
+#define OBSTACLE_STOP_SPEED_SQ (0.01155f * 0.01155f)
 
 int physics_check_ground_collision(float y_pos, float ground_level)
 {

@@ -20,7 +20,7 @@
 // How far off the centre of the plate the ball may be and still be reachable by the bat. A swing at
 // a ball outside this is a miss whatever the timing was — which is why it is the OTHER miss cause,
 // and why an instrument that cannot tell the two apart cannot say whether a timing change helped.
-#define BALL_MAX_OFFSET 1.0f
+#define BALL_MAX_OFFSET 1.155f
 
 // Below this declared power the body bunts rather than swings. A shape of swing, not a rule: it
 // picks the animation and how far the batter steps in, and the physics reads the same power either

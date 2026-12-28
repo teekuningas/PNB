@@ -118,8 +118,8 @@ int test_foul_ball_splashes_only_at_visible_water(void)
     const ArenaGeometry* arena = &ctx->state->field_positions->arena;
     const float radius = BALL_SIZE / 2.0f;
 
-    m->ball.location = (Vector3D){140.0f, radius + 0.01f, -160.0f};
-    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.10f, 0.0f}, 0);
+    m->ball.location = (Vector3D){161.7f, radius + 0.01f, -184.8f};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.1155f, 0.0f}, 0);
     m->ball.left_arena = 1;
     update_ball_status(m, arena);
     ASSERT_EQ(1, m->events.ball_bounced_ground, "dry ground beyond the right cove tip still bounces");
@@ -127,20 +127,20 @@ int test_foul_ball_splashes_only_at_visible_water(void)
     ASSERT_EQ(1, m->ball.visible, "dry ground does not hide the foul ball");
 
     m->events = (GameEvents){0};
-    m->ball.location = (Vector3D){60.0f, radius + 2.0f, -165.0f};
-    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.01f, 0.0f}, 0);
+    m->ball.location = (Vector3D){69.3f, radius + 2.31f, -190.575f};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.01155f, 0.0f}, 0);
     m->ball.left_arena = 1;
     update_ball_status(m, arena);
     ASSERT_EQ(1, m->ball.visible, "airborne ball above the lake stays visible");
     ASSERT_EQ(0, m->events.ball_splashed_lake, "flying over the lake is not a splash");
-    m->ball.velocity.y = -0.8f;
+    m->ball.velocity.y = -0.924f;
     update_ball_status(m, arena);
     ASSERT_EQ(1, m->events.ball_splashed_lake, "descending ball splashes at the water before reaching ground");
     ASSERT_EQ(0, m->events.ball_hit_ground, "water contact does not emit a ground hit");
 
     m->events = (GameEvents){0};
-    m->ball.location = (Vector3D){136.5f, radius, -169.4f};
-    launch_batted_ball(&m->ball, (Vector3D){-0.8f, 0.0f, 0.0f}, 0);
+    m->ball.location = (Vector3D){157.6575f, radius, -195.657f};
+    launch_batted_ball(&m->ball, (Vector3D){-0.924f, 0.0f, 0.0f}, 0);
     m->ball.left_arena = 1;
     m->ball.on_ground = 1;
     m->ball.flight_has_hit_ground = 1;

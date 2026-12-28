@@ -24,11 +24,11 @@ Vector3D calculate_batted_ball_velocity(
 {
     Vector3D velocity = {0.0f, 0.0f, 0.0f};
 
-    float magnitude = (0.0125f + power_factor * 0.0015f) * power;
+    float magnitude = (0.0144375f + power_factor * 0.0017325f) * power;
 
     float alfa = (vertical_angle * 2.0f + 5.0f) * 0.05f;
 
-    float theta = horizontal_angle + 0.05f * ball_offset_x;
+    float theta = horizontal_angle + (0.05f / 1.155f) * ball_offset_x;
 
     float dy = sinf(alfa) * cosf(theta);
     float dz = -cosf(alfa) * cosf(theta);

@@ -14,8 +14,8 @@
 #include "player_motion.h"
 #include "vector_math.h"
 
-#define CATCH_DISTANCE 2.6f
-#define PLAYER_TOO_CLOSE_TO_CATCH_LIMIT 15.0f
+#define CATCH_DISTANCE 3.003f
+#define PLAYER_TOO_CLOSE_TO_CATCH_LIMIT 17.325f
 
 // so the goal is check if ball is close enough to any of the players and if so, do all the work needed
 // to move game to post-catch state.

@@ -17,15 +17,15 @@
 // and this far behind the focus, and keeps this share of the focus's depth, so it follows a hit out into the
 // field without catching up with it. Its height ignores the ball's: a rising pitch tilts the view rather than
 // craning the camera up after it.
-#define CAMERA_HEIGHT (3.0f + CAMERA_FOCUS_HEIGHT_SHARE * BALL_HEIGHT_WITH_PLAYER)
-#define CAMERA_DISTANCE 12.0f
+#define CAMERA_HEIGHT (3.465f + CAMERA_FOCUS_HEIGHT_SHARE * BALL_HEIGHT_WITH_PLAYER)
+#define CAMERA_DISTANCE 13.86f
 #define CAMERA_DEPTH_FOLLOW 0.7f
 #define CAMERA_SIDE_FOLLOW 0.1f
 // A ball behind home, past HOME_RADIUS, pulls the eye up and well back over this much more depth, and
 // further still the wider it is.
 #define CAMERA_BEHIND_RAMP HOME_RADIUS
-#define CAMERA_BEHIND_HEIGHT 5.0f
-#define CAMERA_BEHIND_DISTANCE 15.0f
+#define CAMERA_BEHIND_HEIGHT 5.775f
+#define CAMERA_BEHIND_DISTANCE 17.325f
 
 static float clamp01(float v)
 {

@@ -16,14 +16,14 @@
 #include "rules_state.h"
 #include "world.h"
 
-#define PLAYER_SCALE 0.24f
+#define PLAYER_SCALE 0.2772f
 #define PALLOPOIKA_SCALE (PLAYER_SCALE * 0.72f)
 #define PALLOPOIKA_FOOT_OFFSET_Y (6.05f * PALLOPOIKA_SCALE)
-#define SIDELINE_REFEREE_X 9.40f
-#define SIDELINE_REFEREE_Z -1.40f
+#define SIDELINE_REFEREE_X 10.857f
+#define SIDELINE_REFEREE_Z -1.617f
 // He stands just behind where his toss begins, so it leaves his raised hand.
-#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.11f)
-#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.07f)
+#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.12705f)
+#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.08085f)
 #define HALO_SEGMENTS 32
 
 // One body on the screen: a moving mesh for each piece it may wear, moved to its pose each frame it is drawn.
@@ -301,9 +301,9 @@ void init_player_renderer(const BodyData* bodies)
     if (player_assets.bodies != NULL) return;
     memset(&player_assets, 0, sizeof(player_assets));
 
-    player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.55f);
-    player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.48f, 0.76f);
-    player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.55f, 0.64f);
+    player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.63525f);
+    player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.5544f, 0.8778f);
+    player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.63525f, 0.7392f);
 
     player_assets.bodies = bodies;
     for (int i = 0; i < TOTAL_PLAYERS; i++)
@@ -462,7 +462,7 @@ void draw_player_renderer(
     }
 
     // Client-only junior pallopoika (miniature home-club player) beside home, tossing fresh balls to the lukkari.
-    const float pp_angle = (float)(atan2(-(0.0f - PALLOPOIKA_Z), (1.5f - PALLOPOIKA_X)) * 180.0 / PI);
+    const float pp_angle = (float)(atan2(-(0.0f - PALLOPOIKA_Z), (1.7325f - PALLOPOIKA_X)) * 180.0 / PI);
     const Mat4 pp_model = mat4_mul(
         mat4_mul(
             mat4_translate(PALLOPOIKA_X, PALLOPOIKA_FOOT_OFFSET_Y, PALLOPOIKA_Z),
@@ -494,16 +494,16 @@ void draw_player_renderer(
                           (1.0 - alpha) * player_info[controlled].body.previous_location.x);
         float z = (float)(alpha * player_info[controlled].body.location.z +
                           (1.0 - alpha) * player_info[controlled].body.previous_location.z);
-        float depth_t = (-z - 15.0f) / 65.0f;
+        float depth_t = (-z - 17.325f) / 75.075f;
         if (depth_t < 0.0f) depth_t = 0.0f;
         if (depth_t > 1.0f) depth_t = 1.0f;
-        const float off_plate = z < 0.0f ? (z > -20.0f ? z / -20.0f : 1.0f) : 0.0f; // it grows only as he leaves home
+        const float off_plate = z < 0.0f ? (z > -23.1f ? z / -23.1f : 1.0f) : 0.0f; // it grows only as he leaves home
         float s = (1.0f + depth_t * 0.65f) * (1.0f + (halo_size - 1.0f) * off_plate);
         float ring_alpha = 0.80f + depth_t * 0.14f;
         Mat4 scale_m = mat4_scale(s, 1.0f, s);
-        Mat4 wash_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.026f, z), scale_m);
-        Mat4 glow_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.032f, z), scale_m);
-        Mat4 ring_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.040f, z), scale_m);
+        Mat4 wash_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.03003f, z), scale_m);
+        Mat4 glow_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.03696f, z), scale_m);
+        Mat4 ring_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.0462f, z), scale_m);
         float color[4];
         player_identity_color(catching_ctrl, color);
         render_draw_mesh_color(player_assets.halo_wash_mesh, wash_model, color[0], color[1], color[2], 0.10f);

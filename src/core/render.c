@@ -888,7 +888,7 @@ static void apply_viewport(const ScreenGeometry* screen)
     }
     if (!same_rect(screen->frame, rb.projected_frame) || !same_rect(screen->view, rb.projected_view)) {
         const ScreenRect frame = screen->frame;
-        rb.proj_3d = screen_projection(screen, 0.2f, 500.0f);
+        rb.proj_3d = screen_projection(screen, 0.231f, 577.5f);
         rb.view_proj_3d = mat4_mul(rb.proj_3d, rb.view_3d);
         rb.camera_dirty_shadow = 1;
         rb.camera_dirty_crowd = 1;

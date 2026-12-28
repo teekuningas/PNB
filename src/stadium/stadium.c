@@ -123,7 +123,7 @@ int stadium_init(Stadium* stadium, const FieldPositions* field, ResourceManager*
     }
 
     stadium->plate_mesh = resource_manager_get_model(rm, "data/models/plate.obj");
-    stadium->plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.5f, PLATE_WIDTH / 2.0f);
+    stadium->plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.5775f, PLATE_WIDTH / 2.0f);
 
     // Build a single static VBO for the GPU-animated spectators.
     StadiumSeat seats[STADIUM_MAX_SEATS];
@@ -261,7 +261,7 @@ void stadium_draw_trophy(const Stadium* stadium, float x, float z, float seconds
     const float yaw_degrees = 360.0f * turn * turn;
 
     // Built at a cup's true proportions and stood up larger than life, the way a crowd remembers it.
-    const float size = 1.6f * overshoot;
+    const float size = 1.848f * overshoot;
     if (size <= 0.01f) return;
     const Mat4 at =
         mat4_mul(mat4_translate(x, 0.0f, z), mat4_mul(mat4_rotate_y(yaw_degrees), mat4_scale(size, size, size)));
@@ -271,8 +271,9 @@ void stadium_draw_trophy(const Stadium* stadium, float x, float z, float seconds
     const float shimmer = 0.5f * (1.0f - settle);
     if (shimmer > 0.0f) {
         const float glow = size * 1.14f;
-        const Mat4 halo =
-            mat4_mul(mat4_translate(x, -0.04f, z), mat4_mul(mat4_rotate_y(-yaw_degrees), mat4_scale(glow, glow, glow)));
+        const Mat4 halo = mat4_mul(
+            mat4_translate(x, -0.0462f, z), mat4_mul(mat4_rotate_y(-yaw_degrees), mat4_scale(glow, glow, glow))
+        );
         render_draw_mesh_color(stadium->trophy_mesh, halo, 1.0f, 0.88f, 0.42f, shimmer);
     }
 }

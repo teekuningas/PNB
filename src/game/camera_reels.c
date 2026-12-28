@@ -8,69 +8,69 @@
 
 // The main stand and both dugouts, from the field in front of home: the teams stepping out, or walking in.
 static const CameraShot STAND_AND_DUGOUTS = {
-    .from = {.eye = {-3.0f, 3.2f, -20.0f}, .target = {0.0f, 3.0f, 18.0f}},
-    .to = {.eye = {3.0f, 3.2f, -20.0f}, .target = {0.0f, 3.0f, 18.0f}},
+    .from = {.eye = {-3.465f, 3.696f, -23.1f}, .target = {0.0f, 3.465f, 20.79f}},
+    .to = {.eye = {3.465f, 3.696f, -23.1f}, .target = {0.0f, 3.465f, 20.79f}},
 };
 
 // The ground from high in the outfield, the players over the sand, home and the horseshoe stand beyond.
 static const CameraShot FROM_THE_FAR_END = {
-    .from = {.eye = {-10.0f, 10.0f, -72.0f}, .target = {0.0f, 1.5f, -8.0f}},
-    .to = {.eye = {-5.0f, 9.5f, -74.0f}, .target = {0.0f, 1.5f, -8.0f}},
+    .from = {.eye = {-11.55f, 11.55f, -83.16f}, .target = {0.0f, 1.7325f, -9.24f}},
+    .to = {.eye = {-5.775f, 10.9725f, -85.47f}, .target = {0.0f, 1.7325f, -9.24f}},
 };
 
 // The postcard: high behind home on the third-base side, over the field to the scoreboard, the lake and the church.
 // Every reel that ends in play ends on it, and glides down from it into the batting view.
 static const CameraShot POSTCARD = {
-    .from = {.eye = {-15.5f, 9.0f, 17.0f}, .target = {0.5f, 1.8f, -24.0f}},
-    .to = {.eye = {-14.0f, 8.6f, 15.5f}, .target = {1.0f, 1.8f, -24.0f}},
+    .from = {.eye = {-17.9025f, 10.395f, 19.635f}, .target = {0.5775f, 2.079f, -27.72f}},
+    .to = {.eye = {-16.17f, 9.933f, 17.9025f}, .target = {1.155f, 2.079f, -27.72f}},
 };
 
 // Along the first-base sideline, the sun behind, the teams crossing the sand.
 static const CameraShot SIDELINE = {
-    .from = {.eye = {24.0f, 7.8f, 15.5f}, .target = {2.5f, 1.8f, -18.0f}},
-    .to = {.eye = {20.0f, 7.1f, 11.3f}, .target = {1.8f, 1.8f, -21.0f}},
+    .from = {.eye = {27.72f, 9.009f, 17.9025f}, .target = {2.8875f, 2.079f, -20.79f}},
+    .to = {.eye = {23.1f, 8.2005f, 13.0515f}, .target = {2.079f, 2.079f, -24.255f}},
 };
 
 // From the outfield to the far end: the scoreboard, the flag, the lake and the church across it.
 static const CameraShot SCOREBOARD_AND_CHURCH = {
-    .from = {.eye = {-10.0f, 3.0f, -62.0f}, .target = {2.0f, 6.0f, -120.5f}},
-    .to = {.eye = {-7.0f, 3.2f, -66.0f}, .target = {2.0f, 6.0f, -120.5f}},
+    .from = {.eye = {-11.55f, 3.465f, -71.61f}, .target = {2.31f, 6.93f, -139.1775f}},
+    .to = {.eye = {-8.085f, 3.696f, -76.23f}, .target = {2.31f, 6.93f, -139.1775f}},
 };
 
 // The winners' ring round home plate: from the field, low and warm, back across the ring to the main stand; low behind
 // home over the ring's shoulders to the field; and wide from the third-base side with both dugouts and the stand.
 static const CameraShot RING_FROM_THE_FIELD = {
-    .from = {.eye = {7.7f, 3.5f, -11.95f}, .target = {-0.5f, 2.0f, 3.5f}},
-    .to = {.eye = {11.34f, 3.5f, -9.07f}, .target = {-0.5f, 2.0f, 3.5f}},
+    .from = {.eye = {8.8935f, 4.0425f, -13.80225f}, .target = {-0.5775f, 2.31f, 4.0425f}},
+    .to = {.eye = {13.0977f, 4.0425f, -10.47585f}, .target = {-0.5775f, 2.31f, 4.0425f}},
 };
 static const CameraShot RING_OVER_THE_SHOULDERS = {
-    .from = {.eye = {-4.0f, 2.3f, 9.0f}, .target = {0.5f, 1.3f, -3.0f}},
-    .to = {.eye = {-2.5f, 2.6f, 8.0f}, .target = {0.5f, 1.3f, -3.0f}},
+    .from = {.eye = {-4.62f, 2.6565f, 10.395f}, .target = {0.5775f, 1.5015f, -3.465f}},
+    .to = {.eye = {-2.8875f, 3.003f, 9.24f}, .target = {0.5775f, 1.5015f, -3.465f}},
 };
 static const CameraShot RING_WIDE = {
-    .from = {.eye = {-21.0f, 9.0f, -17.0f}, .target = {0.0f, 1.6f, 5.0f}},
-    .to = {.eye = {-19.0f, 8.6f, -18.5f}, .target = {0.0f, 1.6f, 5.0f}},
+    .from = {.eye = {-24.255f, 10.395f, -19.635f}, .target = {0.0f, 1.848f, 5.775f}},
+    .to = {.eye = {-21.945f, 9.933f, -21.3675f}, .target = {0.0f, 1.848f, 5.775f}},
 };
 
 // The champions round the trophy, from three sides in turn, each a slow arc of the same circle: from the field, from
 // the third-base side, and from the first-base side.
 static const CameraShot TROPHY_FROM_THE_FIELD = {
-    .from = {.eye = {0.0f, 5.4f, -10.5f}, .target = {0.0f, 1.0f, 0.0f}},
-    .to = {.eye = {-5.03f, 5.4f, -9.21f}, .target = {0.0f, 1.0f, 0.0f}},
+    .from = {.eye = {0.0f, 6.237f, -12.1275f}, .target = {0.0f, 1.155f, 0.0f}},
+    .to = {.eye = {-5.80965f, 6.237f, -10.63755f}, .target = {0.0f, 1.155f, 0.0f}},
 };
 static const CameraShot TROPHY_FROM_THIRD = {
-    .from = {.eye = {-9.55f, 5.4f, 4.37f}, .target = {0.0f, 1.0f, 0.0f}},
-    .to = {.eye = {-6.28f, 5.4f, 8.41f}, .target = {0.0f, 1.0f, 0.0f}},
+    .from = {.eye = {-11.03025f, 6.237f, 5.04735f}, .target = {0.0f, 1.155f, 0.0f}},
+    .to = {.eye = {-7.2534f, 6.237f, 9.71355f}, .target = {0.0f, 1.155f, 0.0f}},
 };
 static const CameraShot TROPHY_FROM_FIRST = {
-    .from = {.eye = {9.15f, 5.4f, 5.15f}, .target = {0.0f, 1.0f, 0.0f}},
-    .to = {.eye = {10.5f, 5.4f, 0.13f}, .target = {0.0f, 1.0f, 0.0f}},
+    .from = {.eye = {10.56825f, 6.237f, 5.94825f}, .target = {0.0f, 1.155f, 0.0f}},
+    .to = {.eye = {12.1275f, 6.237f, 0.15015f}, .target = {0.0f, 1.155f, 0.0f}},
 };
 
 // The hutunkeitto, still, from just behind home: the two hands climbing the bat, the field beyond.
 static const CameraShot BEHIND_THE_BAT = {
-    .from = {.eye = {0.0f, 2.35f, 4.9f}, .target = {0.0f, 1.85f, -14.0f}},
-    .to = {.eye = {0.0f, 2.35f, 4.9f}, .target = {0.0f, 1.85f, -14.0f}},
+    .from = {.eye = {0.0f, 2.71425f, 5.6595f}, .target = {0.0f, 2.13675f, -16.17f}},
+    .to = {.eye = {0.0f, 2.71425f, 5.6595f}, .target = {0.0f, 2.13675f, -16.17f}},
 };
 
 // A dead ball after play watches the play end for this long before its reel opens.

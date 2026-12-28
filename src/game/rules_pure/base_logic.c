@@ -98,7 +98,7 @@ int is_ball_out_of_bounds(const BallInfo* ballInfo, const FieldPositions* fieldP
     if (ballInfo->location.z > fieldPositions->back_left_point.z &&
         ballInfo->location.x < fieldPositions->back_right_point.x &&
         ballInfo->location.x > fieldPositions->back_left_point.x && ballInfo->location.z < HOME_LINE_Z) {
-        float z0 = 1.0f;
+        float z0 = 1.155f;
         float x = fieldPositions->right_point.x;
         float z = fieldPositions->right_point.z - z0;
         float slope1 = z / x;

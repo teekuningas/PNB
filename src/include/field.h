@@ -1,44 +1,44 @@
 #ifndef FIELD_H
 #define FIELD_H
 
-// The field and the physics on it: its dimensions, the speeds bodies move at, the radii and thresholds the
-// mechanics measure by, and the hardcoded positions (FieldPositions, built in field_layout.c). Immutable
-// for the whole program.
+// The field and the physics on it, in metres (and metres per 50 Hz tick for speeds/gravity):
+// dimensions, speeds, radii, thresholds, and FieldPositions (built in field_layout.c).
+// Immutable for the whole program.
 
 #include "foundation.h"
 
-#define PLATE_WIDTH 1.5f
-#define GRAVITY 0.003f
+#define PLATE_WIDTH 1.7325f
+#define GRAVITY 0.003465f
 #define ZERO_BATTING_ANGLE (19 * PI / 16)
-#define WALK_SPEED 0.06f
-#define RUN_SPEED 0.12f
+#define WALK_SPEED 0.0693f
+#define RUN_SPEED 0.1386f
 #define LEAD_STEP 0.05f
 #define BATTING_TEAM_RUN_FACTOR 1.1f
 
-// Default Finnish summer ballpark arena dimensions (single source for both engine ArenaGeometry
-// and client-side stadium geometry; Release 2 loads per-venue values into ArenaGeometry).
-#define ARENA_LEFT_WALL_X (-50.0f)
-#define ARENA_RIGHT_WALL_X (50.0f)
-#define ARENA_BACK_BOARD_Z (-120.0f)
-#define ARENA_WING_MIN_Z (-64.0f)
-#define ARENA_WING_MAX_Z (8.0f)
-#define ARENA_MAIN_MIN_X (-27.0f)
-#define ARENA_MAIN_MAX_X (27.0f)
-#define ARENA_MAIN_FRONT_Z (20.0f)
-#define ARENA_BOARD_HEIGHT (1.65f)
-#define ARENA_STAND_KICK_HEIGHT (1.05f)
-#define ARENA_STAND_DEPTH (10.2f)
+// Default Finnish summer ballpark arena dimensions in metres (single source for both engine
+// ArenaGeometry and client-side stadium geometry; Release 2 loads per-venue values).
+#define ARENA_LEFT_WALL_X (-57.75f)
+#define ARENA_RIGHT_WALL_X (57.75f)
+#define ARENA_BACK_BOARD_Z (-138.6f)
+#define ARENA_WING_MIN_Z (-73.92f)
+#define ARENA_WING_MAX_Z (9.24f)
+#define ARENA_MAIN_MIN_X (-31.185f)
+#define ARENA_MAIN_MAX_X (31.185f)
+#define ARENA_MAIN_FRONT_Z (23.1f)
+#define ARENA_BOARD_HEIGHT (1.90575f)
+#define ARENA_STAND_KICK_HEIGHT (1.21275f)
+#define ARENA_STAND_DEPTH (11.781f)
 
 #define ARENA_SCOREBOARD_X (0.0f)
-#define ARENA_SCOREBOARD_Z (-123.0f)
-#define ARENA_SCOREBOARD_WIDTH (15.0f)
-#define ARENA_SCOREBOARD_BOTTOM_Y (2.6f)
-#define ARENA_SCOREBOARD_HEIGHT (8.0f)
+#define ARENA_SCOREBOARD_Z (-142.065f)
+#define ARENA_SCOREBOARD_WIDTH (17.325f)
+#define ARENA_SCOREBOARD_BOTTOM_Y (3.003f)
+#define ARENA_SCOREBOARD_HEIGHT (9.24f)
 
-#define ARENA_BENCH_X (18.0f)
-#define ARENA_BENCH_Z (16.0f)
+#define ARENA_BENCH_X (20.79f)
+#define ARENA_BENCH_Z (18.48f)
 
-#define FENCE_OFFSET 0.5f
+#define FENCE_OFFSET 0.5775f
 
 #define ARENA_MAX_WALLS 12
 #define ARENA_MAX_OBSTACLES 24
@@ -95,34 +95,34 @@ typedef struct _ArenaGeometry {
     ArenaLake lake;
 } ArenaGeometry;
 
-#define HOME_RADIUS 6.0f
-#define BASE_RADIUS 2.0f
+#define HOME_RADIUS 6.93f
+#define BASE_RADIUS 2.31f
 // How close is too close to throw: a thrower already standing on the base it means to throw to has
 // nothing to throw, and the engine refuses the windup. It lives here with the other distances rather
 // than inside the throw because a controller walking a ball-carrier toward a base has to know where
 // the engine starts refusing — walk inside this radius and the carrier is left holding the ball with
 // no way to deliver it.
-#define THROW_TO_BASE_DISTANCE 1.0f
-#define HOME_LINE_Z -0.65f
-#define BATTING_RADIUS 3.5f
+#define THROW_TO_BASE_DISTANCE 1.155f
+#define HOME_LINE_Z -0.75075f
+#define BATTING_RADIUS 4.0425f
 
-#define BALL_HEIGHT_WITH_PLAYER 1.45f
+#define BALL_HEIGHT_WITH_PLAYER 1.67475f
 
 // The pallopoika's toss into the lukkari's glove after every reset. It leaves his raised hand, at the height of the
 // junior's head, and arcs to the plate; the screen stands him just behind where it begins.
-#define BALL_INIT_SPEED_X 0.1207f
-#define BALL_INIT_SPEED_Z 0.0116f
-#define BALL_INIT_SPEED_Y 0.1253f
-#define BALL_INIT_LOCATION_X -8.6414f
-#define BALL_INIT_LOCATION_Y 1.5024f
-#define BALL_INIT_LOCATION_Z -0.9732f
+#define BALL_INIT_SPEED_X 0.1394085f
+#define BALL_INIT_SPEED_Z 0.013398f
+#define BALL_INIT_SPEED_Y 0.1447215f
+#define BALL_INIT_LOCATION_X -9.980817f
+#define BALL_INIT_LOCATION_Y 1.735272f
+#define BALL_INIT_LOCATION_Z -1.124046f
 
-#define BALL_SIZE 0.1f
+#define BALL_SIZE 0.1155f
 
-#define DISTANCE_FROM_HOME_LOCATION_THRESHOLD 1.75f
+#define DISTANCE_FROM_HOME_LOCATION_THRESHOLD 2.02125f
 #define TARGET_ACHIEVED_THRESHOLD                                                                                      \
-    0.25f // has to have some room here because we are calculating velocity only at the start of movement and everything
-          // approximations anyway
+    0.28875f // has to have some room here because we are calculating velocity only at the start of movement and
+             // everything is approximations anyway
 // relevant field positions. hardcoded in field_layout.c
 typedef struct _FieldPositions {
     Vector3D pitch_plate;

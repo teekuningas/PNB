@@ -38,8 +38,8 @@
 // value: the marker falls from 1 and the level hit is at this mark, every pitch, every power.
 #define SWING_VERTICAL_FOCAL 0.30769231f
 
-// How steeply elevation grows as the declared vertical leaves the sweet spot, per unit of ball speed.
-#define SWING_ELEVATION_GAIN 364.0f
+// How steeply elevation grows as the declared vertical leaves the sweet spot, per unit of ball speed (1/(m/tick)).
+#define SWING_ELEVATION_GAIN 315.15152f
 
 // The power ping-pong's half-length, in frames: the marker rises for this many frames and falls for
 // the same, ONCE, and that is the whole power decision — exactly the pitch's gesture. Sized so a full

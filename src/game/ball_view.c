@@ -15,8 +15,8 @@
 #define SHADOW_DISC_SEGMENTS 16
 // A ball higher than this casts a soft shadow under it, full by the second height: the planar shadow alone is a
 // small hard spot far from a high ball, which the eye cannot tie to it.
-#define SOFT_SHADOW_FROM 1.0f
-#define SOFT_SHADOW_FULL 5.0f
+#define SOFT_SHADOW_FROM 1.155f
+#define SOFT_SHADOW_FULL 5.775f
 
 static const float TRAIL_COLOR[3] = {1.0f, 0.97f, 0.90f};
 static const float SAND_DUST_ALBEDO[3] = {0.80f, 0.56f, 0.42f};
@@ -76,7 +76,7 @@ float ball_view_flight_weight(const BallInfo* ball)
     // 0.7 units a tick (median 0.45).
     const Vector3D v = ball->velocity;
     const float speed = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
-    return 0.55f + 0.45f * smoothstepf(0.25f, 0.60f, speed);
+    return 0.55f + 0.45f * smoothstepf(0.28875f, 0.693f, speed);
 }
 
 void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts* facts)
@@ -120,7 +120,7 @@ void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts*
         }
         view->puffs[view->puff_count++] = (BallSandPuff){
             .location = {ball->location.x, 0.0f, ball->location.z},
-            .strength = clampf(speed / 0.45f, 0.25f, 1.0f),
+            .strength = clampf(speed / 0.51975f, 0.25f, 1.0f),
             .ticks = 0,
         };
     }
@@ -227,13 +227,13 @@ static void build_puffs(MarkWriter* w, const BallView* view, float alpha, Vector
         const float rgba[4] = {dust[0], dust[1], dust[2], opacity};
         for (int b = 0; b < PUFF_BLOBS; b++) {
             const float angle = (float)b * 2.1f + (float)i * 0.7f;
-            const float spread = 0.22f * t * p->strength;
+            const float spread = 0.2541f * t * p->strength;
             const Vector3D centre = {
                 p->location.x + cosf(angle) * spread,
-                0.06f + 0.38f * t * (0.6f + 0.4f * p->strength),
+                0.0693f + 0.4389f * t * (0.6f + 0.4f * p->strength),
                 p->location.z + sinf(angle) * spread,
             };
-            const float radius = (0.10f + 0.40f * t) * (0.6f + 0.6f * p->strength);
+            const float radius = (0.1155f + 0.462f * t) * (0.6f + 0.6f * p->strength);
             emit_soft_disc(w, centre, right, up, radius, rgba, DISC_SEGMENTS);
         }
     }
@@ -258,7 +258,7 @@ static void build_soft_shadow(MarkWriter* w, const BallView* view, float alpha, 
         light->shadow_color.r, light->shadow_color.g, light->shadow_color.b, light->shadow_opacity * 0.45f * presence
     };
     emit_soft_disc(
-        w, centre, (Vector3D){1.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, 1.0f}, 0.25f + 0.07f * height, rgba,
+        w, centre, (Vector3D){1.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, 1.0f}, 0.28875f + 0.07f * height, rgba,
         SHADOW_DISC_SEGMENTS
     );
 }

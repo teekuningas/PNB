@@ -7,10 +7,10 @@
 #include "fielder_behaviours.h"
 #include <math.h>
 
-#define THROW_POWER_CONSTANT 0.65f
+#define THROW_POWER_CONSTANT 0.75075f
 #define THROW_DISTANCE_CONSTANT 0.0012f
 
-#define DROP_BALL_CONSTANT 0.02f
+#define DROP_BALL_CONSTANT 0.0231f
 
 Vector3D throw_target_point(const FieldPositions* fieldPositions, BaseID base)
 {
@@ -111,7 +111,7 @@ static void throw_release(MatchSession* match)
     // normalize the latched direction and give it a small upward component
     float dx = windup.direction.x / windup.distance;
     float dz = windup.direction.z / windup.distance;
-    float dy = 0.06f;
+    float dy = 0.0693f;
     const float speed = power * THROW_POWER_CONSTANT * thrower_arm_scale(&match->players[match->ball.holder]);
     Vector3D velocity = {dx * speed, dy + windup.distance * THROW_DISTANCE_CONSTANT, dz * speed};
     // The flight is a throw to that base, which keeps the baseman there from wandering out to meet it,

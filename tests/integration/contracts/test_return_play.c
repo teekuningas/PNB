@@ -1219,7 +1219,7 @@ int test_match_end_gathers_the_winners_in_their_voittorinki(void)
                 const PlayerInfo* p = &m->players[i];
                 if (player_team(i) == 0) {
                     const float d = vec3_distance_xz(&p->body.location, &field->pitch_plate);
-                    ASSERT(fabsf(d - 2.8f) < 0.05f, "a winner stands in the ring round home plate");
+                    ASSERT(fabsf(d - 3.234f) < 0.05f, "a winner stands in the ring round home plate");
                     const float facing = p->body.orientation.x * (field->pitch_plate.x - p->body.location.x) +
                                          p->body.orientation.z * (field->pitch_plate.z - p->body.location.z);
                     ASSERT(facing > 0.0f, "a winner faces the ring's centre");

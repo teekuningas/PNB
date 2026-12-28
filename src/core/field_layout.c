@@ -58,13 +58,13 @@ add_arena_oriented_box(ArenaGeometry* arena, float cx, float cz, float hx, float
 static void add_corner_stand_steps(ArenaGeometry* arena, float cx, float cz, float yaw_rad)
 {
     // Three stepped tiers behind the angled horseshoe corner kick-wall (matches stadium_mesh.c).
-    const float half_len = 13.0f;
+    const float half_len = 15.015f;
     const float cos_y = cosf(yaw_rad);
     const float sin_y = sinf(yaw_rad);
     static const float STEPS[3][3] = {
-        {2.15f, 1.65f, 2.15f},
-        {5.45f, 1.65f, 3.71f},
-        {8.65f, 1.55f, 5.22f},
+        {2.48325f, 1.90575f, 2.48325f},
+        {6.29475f, 1.90575f, 4.28505f},
+        {9.99075f, 1.79025f, 6.0291f},
     };
     for (int i = 0; i < 3; i++) {
         float lz = STEPS[i][0];
@@ -102,15 +102,15 @@ void field_init_arena(ArenaGeometry* arena)
     add_arena_wall(arena, lx, wmin_z, lx, bz, -1.0f, 0.0f, bh);
 
     // Coarse outer obstacle boxes for over-the-fence ball bounces and clear-view checks (no trees).
-    // Left wing grandstand: 3 stepped tiers behind x = -50.
-    add_arena_aabb(arena, lx - 3.80f, lx - 0.50f, 0.0f, 2.15f, wmin_z, wmax_z);
-    add_arena_aabb(arena, lx - 7.10f, lx - 3.80f, 0.0f, 3.71f, wmin_z, wmax_z);
-    add_arena_aabb(arena, lx - ARENA_STAND_DEPTH, lx - 7.10f, 0.0f, 5.22f, wmin_z, wmax_z);
+    // Left wing grandstand: 3 stepped tiers behind x = ARENA_LEFT_WALL_X.
+    add_arena_aabb(arena, lx - 4.389f, lx - 0.5775f, 0.0f, 2.48325f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - 8.2005f, lx - 4.389f, 0.0f, 4.28505f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - ARENA_STAND_DEPTH, lx - 8.2005f, 0.0f, 6.0291f, wmin_z, wmax_z);
 
-    // Right wing grandstand: 3 stepped tiers behind x = +50.
-    add_arena_aabb(arena, rx + 0.50f, rx + 3.80f, 0.0f, 2.15f, wmin_z, wmax_z);
-    add_arena_aabb(arena, rx + 3.80f, rx + 7.10f, 0.0f, 3.71f, wmin_z, wmax_z);
-    add_arena_aabb(arena, rx + 7.10f, rx + ARENA_STAND_DEPTH, 0.0f, 5.22f, wmin_z, wmax_z);
+    // Right wing grandstand: 3 stepped tiers behind x = ARENA_RIGHT_WALL_X.
+    add_arena_aabb(arena, rx + 0.5775f, rx + 4.389f, 0.0f, 2.48325f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 4.389f, rx + 8.2005f, 0.0f, 4.28505f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 8.2005f, rx + ARENA_STAND_DEPTH, 0.0f, 6.0291f, wmin_z, wmax_z);
 
     // Angled horseshoe corners: 3 stepped oriented tiers strictly outside each diagonal kick-wall.
     const float corner_yaw = atan2f(mfz - wmax_z, rx - mmax_x);
@@ -118,16 +118,19 @@ void field_init_arena(ArenaGeometry* arena)
     add_corner_stand_steps(arena, 0.5f * (rx + mmax_x), 0.5f * (wmax_z + mfz), corner_yaw);
 
     // Main stand behind home: 3 stepped seating tiers + open-back cantilevered timber canopy roof.
-    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 2.20f, mfz + 0.50f, mfz + 4.00f);
-    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 3.80f, mfz + 4.00f, mfz + 8.00f);
-    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 4.95f, mfz + 8.00f, mfz + ARENA_STAND_DEPTH);
-    add_arena_aabb(arena, mmin_x - 1.0f, mmax_x + 1.0f, 8.0f, 9.3f, mfz + 0.3f, mfz + ARENA_STAND_DEPTH + 0.8f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 2.541f, mfz + 0.5775f, mfz + 4.62f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 4.389f, mfz + 4.62f, mfz + 9.24f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 5.71725f, mfz + 9.24f, mfz + ARENA_STAND_DEPTH);
+    add_arena_aabb(
+        arena, mmin_x - 1.155f, mmax_x + 1.155f, 9.24f, 10.7415f, mfz + 0.3465f, mfz + ARENA_STAND_DEPTH + 0.924f
+    );
 
     // Far-end scoreboard housing behind the back boards.
-    const float sb_hw = ARENA_SCOREBOARD_WIDTH * 0.5f + 0.5f;
+    const float sb_hw = ARENA_SCOREBOARD_WIDTH * 0.5f + 0.5775f;
     add_arena_aabb(
         arena, ARENA_SCOREBOARD_X - sb_hw, ARENA_SCOREBOARD_X + sb_hw, ARENA_SCOREBOARD_BOTTOM_Y,
-        ARENA_SCOREBOARD_BOTTOM_Y + ARENA_SCOREBOARD_HEIGHT + 0.5f, ARENA_SCOREBOARD_Z - 0.8f, ARENA_SCOREBOARD_Z + 0.6f
+        ARENA_SCOREBOARD_BOTTOM_Y + ARENA_SCOREBOARD_HEIGHT + 0.5775f, ARENA_SCOREBOARD_Z - 0.924f,
+        ARENA_SCOREBOARD_Z + 0.693f
     );
 
     field_init_lake(&arena->lake);
@@ -135,16 +138,16 @@ void field_init_arena(ArenaGeometry* arena)
 
 void field_init_lake(ArenaLake* lake)
 {
-    lake->min_x = -28.0f;
-    lake->step_x = 164.0f / ARENA_LAKE_SEGMENTS;
-    lake->near_y = 1.15f;
-    lake->far_y = 1.95f;
-    lake->tip_y = 1.55f;
+    lake->min_x = -32.34f;
+    lake->step_x = 189.42f / ARENA_LAKE_SEGMENTS;
+    lake->near_y = 1.32825f;
+    lake->far_y = 2.25225f;
+    lake->tip_y = 1.79025f;
     for (int i = 0; i <= ARENA_LAKE_SEGMENTS; i++) {
         const float u = -1.0f + 2.0f * (float)i / ARENA_LAKE_SEGMENTS;
         const float cap = (i == 0 || i == ARENA_LAKE_SEGMENTS) ? 0.0f : powf(1.0f - u * u, 0.36f);
-        const float mid_z = -168.0f - 2.4f * sinf(u * 2.5f);
-        const float half_z = (27.5f + 2.8f * sinf(u * 4.8f + 0.7f)) * cap;
+        const float mid_z = -194.04f - 2.772f * sinf(u * 2.5f);
+        const float half_z = (31.7625f + 3.234f * sinf(u * 4.8f + 0.7f)) * cap;
         lake->near_z[i] = mid_z + half_z;
         lake->far_z[i] = mid_z - half_z;
     }
@@ -160,69 +163,69 @@ void field_init_positions(FieldPositions* positions)
     positions->pitch_plate.y = BALL_HEIGHT_WITH_PLAYER;
     positions->pitch_plate.z = 0.0f;
 
-    positions->pitcher.x = 1.5f;
+    positions->pitcher.x = 1.7325f;
     positions->pitcher.y = BALL_HEIGHT_WITH_PLAYER;
     positions->pitcher.z = 0.0f;
 
-    positions->first_base_run.x = -20.0f;
+    positions->first_base_run.x = -23.1f;
     positions->first_base_run.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->first_base_run.z = -23.5f;
+    positions->first_base_run.z = -27.1425f;
 
     positions->first_base.x = positions->first_base_run.x;
     positions->first_base.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->first_base.z = positions->first_base_run.z + 0.5f;
+    positions->first_base.z = positions->first_base_run.z + 0.5775f;
 
-    positions->second_base_run.x = +30.0f;
+    positions->second_base_run.x = +34.65f;
     positions->second_base_run.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->second_base_run.z = -43.8f;
+    positions->second_base_run.z = -50.589f;
 
     positions->second_base.x = positions->second_base_run.x;
     positions->second_base.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->second_base.z = positions->second_base_run.z + 1.0f;
+    positions->second_base.z = positions->second_base_run.z + 1.155f;
 
-    positions->third_base_run.x = -30.0f;
+    positions->third_base_run.x = -34.65f;
     positions->third_base_run.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->third_base_run.z = -43.8f;
+    positions->third_base_run.z = -50.589f;
 
     positions->third_base.x = positions->third_base_run.x;
     positions->third_base.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->third_base.z = positions->third_base_run.z + 1.0f;
+    positions->third_base.z = positions->third_base_run.z + 1.155f;
 
-    positions->left_point.x = -31.2f;
+    positions->left_point.x = -36.036f;
     positions->left_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->left_point.z = -33.0f;
+    positions->left_point.z = -38.115f;
 
     positions->run_left_point.x = positions->left_point.x;
     positions->run_left_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->run_left_point.z = -25.0f;
+    positions->run_left_point.z = -28.875f;
 
     positions->back_left_point.x = positions->left_point.x;
     positions->back_left_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->back_left_point.z = -83.8f;
+    positions->back_left_point.z = -96.789f;
 
-    positions->right_point.x = 31.5f;
+    positions->right_point.x = 36.3825f;
     positions->right_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->right_point.z = -32.0f;
+    positions->right_point.z = -36.96f;
 
     positions->back_right_point.x = positions->right_point.x;
     positions->back_right_point.y = BALL_HEIGHT_WITH_PLAYER;
     positions->back_right_point.z = positions->back_left_point.z;
 
-    positions->bottom_right_catcher.x = positions->second_base.x - 21.0f;
+    positions->bottom_right_catcher.x = positions->second_base.x - 24.255f;
     positions->bottom_right_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->bottom_right_catcher.z = positions->second_base.z + 22.0f;
+    positions->bottom_right_catcher.z = positions->second_base.z + 25.41f;
 
-    positions->middle_left_catcher.x = positions->third_base.x + 18.0f;
+    positions->middle_left_catcher.x = positions->third_base.x + 20.79f;
     positions->middle_left_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->middle_left_catcher.z = positions->third_base.z + 6.0f;
+    positions->middle_left_catcher.z = positions->third_base.z + 6.93f;
 
-    positions->middle_right_catcher.x = -positions->middle_left_catcher.x - 9.0f;
+    positions->middle_right_catcher.x = -positions->middle_left_catcher.x - 10.395f;
     positions->middle_right_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->middle_right_catcher.z = positions->second_base.z - 6.0f;
+    positions->middle_right_catcher.z = positions->second_base.z - 6.93f;
 
-    positions->back_left_catcher.x = positions->back_left_point.x + 20.0f;
+    positions->back_left_catcher.x = positions->back_left_point.x + 23.1f;
     positions->back_left_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->back_left_catcher.z = positions->back_left_point.z + 10.0f;
+    positions->back_left_catcher.z = positions->back_left_point.z + 11.55f;
 
     positions->back_right_catcher.x = -positions->back_left_catcher.x;
     positions->back_right_catcher.y = BALL_HEIGHT_WITH_PLAYER;
@@ -419,26 +422,26 @@ Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* 
 FieldFigure field_toss_captain(int side)
 {
     const float sign = (side == 0) ? -1.0f : 1.0f;
-    return (FieldFigure){{sign * 2.55f, BALL_HEIGHT_WITH_PLAYER, -3.20f}, {-sign * 0.85f, 0.0f, 0.52f}};
+    return (FieldFigure){{sign * 2.94525f, BALL_HEIGHT_WITH_PLAYER, -3.696f}, {-sign * 0.85f, 0.0f, 0.52f}};
 }
 
 FieldFigure field_toss_referee(void)
 {
-    return (FieldFigure){{0.0f, BALL_HEIGHT_WITH_PLAYER, -4.60f}, {0.0f, 0.0f, 1.0f}};
+    return (FieldFigure){{0.0f, BALL_HEIGHT_WITH_PLAYER, -5.313f}, {0.0f, 0.0f, 1.0f}};
 }
 
 Vector3D field_dugout_offset(int slot)
 {
     const int row = slot / DUGOUT_ROW_LENGTH;
     const int col = slot % DUGOUT_ROW_LENGTH;
-    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.40f;
-    const float dz = (float)row * 1.60f;
+    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.617f;
+    const float dz = (float)row * 1.848f;
     return (Vector3D){dx, 0.0f, dz};
 }
 
 Vector3D field_voittorinki_offset(int slot)
 {
-    const float radius = 2.8f;
+    const float radius = 3.234f;
     const float angle = 2.0f * (float)PI * (float)slot / (float)ROSTER_SIZE;
     return (Vector3D){radius * cosf(angle), 0.0f, radius * sinf(angle)};
 }

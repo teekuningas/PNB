@@ -73,7 +73,7 @@ Vector3D reset_batter_ready_orientation(const FieldPositions* field_positions)
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset)
 {
     return (Vector3D){
-        field_positions->third_base_run.x - 2.0f - (float)queue_offset * 1.5f,
+        field_positions->third_base_run.x - 2.31f - (float)queue_offset * 1.7325f,
         field_positions->third_base_run.y,
         field_positions->third_base_run.z,
     };
@@ -112,7 +112,7 @@ static Vector3D kaari_arc_slot_location(const FieldPositions* field_positions, i
     // [HOME_RADIUS, HOME_RADIUS + 1.15] — with gentle organic per-slot stagger so the team stands
     // naturally inside the painted kaari corridor while keeping >= 1.45 u pairwise separation.
     static const float RADIUS_OFFSETS[ROSTER_SIZE] = {
-        0.88f, 0.74f, 0.98f, 0.72f, 0.94f, 0.76f, 1.02f, 0.74f, 0.96f, 0.76f, 0.98f, 0.84f,
+        1.0164f, 0.8547f, 1.1319f, 0.8316f, 1.0857f, 0.8778f, 1.1781f, 0.8547f, 1.1088f, 0.8778f, 1.1319f, 0.9702f,
     };
     static const float ANGLE_JITTER[ROSTER_SIZE] = {
         0.000f, 0.012f, -0.010f, 0.014f, -0.008f, 0.010f, -0.014f, 0.008f, -0.012f, 0.010f, -0.008f, 0.000f,
@@ -302,7 +302,7 @@ static void initialize_spatial_player_information(
         const float dz0 =
             match->players[bat_base].body.home_location.z - (field_positions->pitch_plate.z + HOME_LINE_Z);
         const float r0 = sqrtf(dx0 * dx0 + dz0 * dz0);
-        if (r0 < HOME_RADIUS - 0.1f || r0 > HOME_RADIUS * 1.35f) {
+        if (r0 < HOME_RADIUS - 0.1155f || r0 > HOME_RADIUS * 1.35f) {
             need_kaari = 1;
         }
     }

@@ -31,8 +31,8 @@
 //   - a fair ball still loose in the deep outfield past the middle fielders (middle_right sits at
 //     z = -48.8) lets stationary runners (e.g. strike-0 probes) break safely without running into
 //     a waiting infielder's hands.
-#define AI_BREAKTHROUGH_MIN_Z -10.0f
-#define AI_DEEP_GAP_Z -58.0f
+#define AI_BREAKTHROUGH_MIN_Z -11.55f
+#define AI_DEEP_GAP_Z -66.99f
 
 #define AI_ANGLE_BUCKETS 1000
 #define AI_POWER_DRAW_MAX 18.0f

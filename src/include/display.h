@@ -12,6 +12,6 @@
 #define VIRTUAL_WIDTH 1920
 #define VIRTUAL_HEIGHT 1080
 
-#define SHADOW_HEIGHT 0.012f
+#define SHADOW_HEIGHT 0.01386f
 
 #endif /* DISPLAY_H */

@@ -729,7 +729,7 @@ int state_validator_check(StateInfo* state)
         const int catch_end = team_player_end(catch_team);
         for (int i = catch_begin; i < catch_end; i++) {
             const Vector3D loc = game->players[i].body.location;
-            if (!arena_point_inside(arena, loc.x, loc.z, FENCE_OFFSET - 0.05f)) {
+            if (!arena_point_inside(arena, loc.x, loc.z, FENCE_OFFSET - 0.05775f)) {
                 printf(
                     "\n[STATE ERROR] FATAL: catching player %d stepped outside arena perimeter (x=%.2f, z=%.2f)\n", i,
                     loc.x, loc.z
@@ -738,7 +738,7 @@ int state_validator_check(StateInfo* state)
             }
         }
         if (game->ball.holder == -1 && !game->ball.left_arena &&
-            !arena_point_inside(arena, game->ball.location.x, game->ball.location.z, -0.05f)) {
+            !arena_point_inside(arena, game->ball.location.x, game->ball.location.z, -0.05775f)) {
             printf(
                 "\n[STATE ERROR] FATAL: in-arena loose ball escaped perimeter (x=%.2f, z=%.2f)\n",
                 game->ball.location.x, game->ball.location.z

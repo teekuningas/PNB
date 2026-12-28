@@ -127,43 +127,43 @@ int test_should_advance_on_loose_ball(void)
 {
     // Breakthrough past boundary lines after fair bounce -> advance.
     ASSERT_EQ(
-        1, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -20.0f, 1),
+        1, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -23.1f, 1),
         "fair bounced breakthrough advances runners"
     );
 
-    // Fair deep outfield gap hit (past middle fielders, z < -58) -> advance even while in bounds.
+    // Fair deep outfield gap hit (past middle fielders, z < -66.99 m) -> advance even while in bounds.
     ASSERT_EQ(
-        1, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -60.0f, 0),
+        1, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -69.3f, 0),
         "fair bounced deep outfield hit advances runners"
     );
 
     // Shallow fair grounder in bounds -> hold.
     ASSERT_EQ(
-        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -35.0f, 0),
+        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -40.4f, 0),
         "shallow in-bounds grounder does not trigger opportunistic advance"
     );
 
     // Koppi-safe: ball still in air (has_ball_hit_ground == 0) or already caught -> never advance.
     ASSERT_EQ(
-        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 0, -65.0f, 0),
+        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, -1, 1, 0, -75.0f, 0),
         "airborne ball before bounce must not advance (koppi risk)"
     );
     ASSERT_EQ(
-        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 1, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -65.0f, 1),
+        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 1, FOUL_STATE_NONE, BASE_NONE, -1, 1, 1, -75.0f, 1),
         "caught ball must not advance"
     );
 
     // Foul-safe and possession-safe: foul, held ball, or throw in flight -> never advance.
     ASSERT_EQ(
-        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_DETECTED, BASE_NONE, -1, 1, 1, -65.0f, 1),
+        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_DETECTED, BASE_NONE, -1, 1, 1, -75.0f, 1),
         "foul ball must not advance"
     );
     ASSERT_EQ(
-        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, 14, 1, 1, -65.0f, 0),
+        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_NONE, 14, 1, 1, -75.0f, 0),
         "held ball must not advance"
     );
     ASSERT_EQ(
-        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_FIRST, -1, 1, 1, -65.0f, 0),
+        0, should_advance_on_loose_ball(BAT_OUTCOME_HIT, 0, FOUL_STATE_NONE, BASE_FIRST, -1, 1, 1, -75.0f, 0),
         "thrown ball must not advance"
     );
 

@@ -383,18 +383,17 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 10.0, 16.0,
-               "13.07",
-               "the controlled fielder not going where the engine sent it (re-cut 9.62 -> 13.07 after Slice 1A "
-               "stopped cover[0] from pre-drifting 5.2u toward home plate during every pitch)"}
+        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 11.5, 18.5,
+               "12.16",
+               "the controlled fielder not going where the engine sent it (scaled x1.155 to metres in 1.7 Step 2.1)"}
     );
-    // The floor here is the load-bearing one: RUN_SPEED is 0.12 and WALK_SPEED is 0.06, so a
-    // controlled fielder quietly moved onto the auto-fielders' walk — exactly what reusing
-    // move_to_target would have done — cannot stay inside this band.
+    // The floor here is the load-bearing one: RUN_SPEED is 0.1386 m/tick and WALK_SPEED is
+    // 0.0693 m/tick, so a controlled fielder quietly moved onto the auto-fielders' walk — exactly
+    // what reusing move_to_target would have done — cannot stay inside this band.
     band_add(
         bands, &band_count,
-        (Band){"mean step per moving frame", T_step_frames ? T_step_sum / (double)T_step_frames : 0.0, 0.100, 0.115,
-               "0.1061", "the controlled fielder silently switched to a different speed"}
+        (Band){"mean step per moving frame", T_step_frames ? T_step_sum / (double)T_step_frames : 0.0, 0.115, 0.135,
+               "0.1257", "the controlled fielder silently switched to a different speed"}
     );
 
     // What the swing slice did to the numbers above, kept because it is the argument the bands are

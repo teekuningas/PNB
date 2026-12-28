@@ -19,8 +19,8 @@
 
 static void move_ranked_to_catch(MatchSession* match);
 
-#define EVALUATION_CONSTANT_IN_AIR 200.0f
-#define EVALUATION_CONSTANT_AFTER_HIT_ONCE 5.0f
+#define EVALUATION_CONSTANT_IN_AIR 173.16017f
+#define EVALUATION_CONSTANT_AFTER_HIT_ONCE 5.775f
 #define BALL_FINAL_POINT_APPROXIMATION_CONSTANT 45.0f
 #define BALL_DROP_TO_FINAL_POINT_APPROXIMATION_CONSTANT 20.0f
 #define BALL_DROP_EVAL_CONSTANT 40.0f
@@ -165,7 +165,7 @@ void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
         float evaluation;
         if (match->ball.flight_has_hit_ground == 0) {
             if (match->ball.thrown_to == BASE_NONE) {
-                s = 1.1f; // when batting the height is something like this
+                s = 1.2705f; // when batting the height is something like this
             } else {
                 s = BALL_HEIGHT_WITH_PLAYER;
             }
@@ -186,7 +186,7 @@ void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
         dirX = match->ball.velocity.x;
         dirZ = match->ball.velocity.z;
         speed = (float)sqrt(dirX * dirX + dirZ * dirZ);
-        if (speed < EPSILON) speed = 0.1f;
+        if (speed < EPSILON) speed = 0.1155f;
         dirX = dirX / speed;
         dirZ = dirZ / speed;
 
@@ -195,7 +195,7 @@ void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
         if (match->ball.flight_has_hit_ground == 0) {
             float finalPointXApprox = ballDropX + match->ball.velocity.x * BALL_FINAL_POINT_APPROXIMATION_CONSTANT;
             float finalPointZApprox = ballDropZ + match->ball.velocity.z * BALL_FINAL_POINT_APPROXIMATION_CONSTANT;
-            float multiplier = speed / (time * 0.01f);
+            float multiplier = speed / (time * 0.01155f);
             if (multiplier < 0.35f)
                 multiplier = 0.0f;
             else if (multiplier > 0.6f)

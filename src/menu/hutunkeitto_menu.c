@@ -366,7 +366,8 @@ static void draw_hutunkeitto_toss_3d(
         // Rotate the classic top-down rig +90 deg around X so the bat stands vertically (+Y up)
         // cleanly below the scoreboard against the sunlit field.
         rig_root = mat4_mul(
-            mat4_mul(mat4_translate(0.0f, 2.02f, 2.65f), mat4_scale(0.78f, 0.78f, 0.78f)), mat4_rotate_x(90.0f)
+            mat4_mul(mat4_translate(0.0f, 2.3331f, 3.06075f), mat4_scale(0.9009f, 0.9009f, 0.9009f)),
+            mat4_rotate_x(90.0f)
         );
     } else {
         if (!state->toss_held) return;

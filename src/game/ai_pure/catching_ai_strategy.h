@@ -22,12 +22,12 @@ extern "C" {
 // where the engine refuses the throw, holding a ball it cannot deliver. Both are deadlocks, and both
 // became reachable only when the mover became exact — the old key path overshot by up to ten frames
 // of run, which carried the fielder past the slack and hid the hazard for years.
-#define AI_MOVE_DEAD_ZONE 1.0f
+#define AI_MOVE_DEAD_ZONE 1.155f
 
 // How far the destination has to drift before restating it is worth a message. This is compression,
 // not policy: every value in between is one the engine already holds, and re-sending it would change
 // nothing. Zero here would mean declaring every tick, which is what the design spike did.
-#define AI_MOVE_DECLARE_THRESHOLD 0.5f
+#define AI_MOVE_DECLARE_THRESHOLD 0.5775f
 
 // The blind heartbeat: restate the destination at least this often even when nothing changed.
 //
@@ -47,7 +47,7 @@ extern "C" {
 // it was sent, so the stand-off has to clear the refusal radius with room to spare. Walking a
 // carrier inside that radius is a DEADLOCK, not a nuisance: the engine has no hand-over, so a
 // carrier standing on the base can neither throw the ball nor deliver it, and the inning never ends.
-#define AI_THROW_STANDOFF (THROW_TO_BASE_DISTANCE + 2.0f)
+#define AI_THROW_STANDOFF (THROW_TO_BASE_DISTANCE + 2.31f)
 
 // What the controller decides to say about movement this tick, if anything.
 typedef struct {

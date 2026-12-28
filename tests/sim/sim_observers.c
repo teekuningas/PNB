@@ -589,7 +589,7 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
 
 // A per-frame displacement this large is not a step: it is a teleport — a reset placing players at
 // their home locations, or a substitution. Folding those into the speed probe would swamp it.
-#define FIELDING_MAX_HONEST_STEP 1.0
+#define FIELDING_MAX_HONEST_STEP 1.155
 
 void fielding_observer_init(FieldingObserver* o)
 {

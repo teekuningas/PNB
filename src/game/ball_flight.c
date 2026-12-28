@@ -22,7 +22,7 @@
 #define BALL_SLOW_FACTOR_X 0.8f
 #define BALL_SLOW_FACTOR_Z 0.8f
 #define BALL_SLOW_FACTOR_Y 0.55f
-#define BALL_BOUNCE_THRESHOLD 0.02f
+#define BALL_BOUNCE_THRESHOLD 0.0231f
 
 void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
 {
@@ -154,7 +154,7 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
                     &(match->ball.velocity), BALL_ON_GROUND_SLOW_FACTOR * match->ball.velocity.x,
                     BALL_ON_GROUND_SLOW_FACTOR * match->ball.velocity.z
                 );
-                if (vec3_is_small_enough_circle_xz_v(&(match->ball.velocity), 0.01f)) {
+                if (vec3_is_small_enough_circle_xz_v(&(match->ball.velocity), 0.01155f)) {
                     match->ball.moving = 0;
                     match->ball.sync_previous_location = 1;
                     vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);

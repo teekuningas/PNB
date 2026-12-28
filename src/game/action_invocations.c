@@ -360,7 +360,7 @@ static int checkThrowGesture(
 // different journey. (Control passing to another player is caught by its own clause below, which is
 // exact rather than distance-based.) Like the heartbeat, it reads only the client's own inputs and
 // the physical world, never what the engine did with the last message.
-#define MOVE_REDECLARE_DRIFT 1.0f
+#define MOVE_REDECLARE_DRIFT 1.155f
 
 // The blind heartbeat: restate the destination at least this often even when nothing changed.
 //

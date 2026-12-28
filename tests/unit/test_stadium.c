@@ -48,22 +48,23 @@ int test_stadium_clear_view_across_entire_field(void)
         "segment passing cleanly above obstacle must clear"
     );
     ASSERT_TRUE(
-        stadium_layout_clear_view((Vector3D){0.0f, 3.0f, 40.0f}, (Vector3D){0.0f, 2.0f, 10.0f}) == 0,
+        stadium_layout_clear_view((Vector3D){0.0f, 3.5f, 46.2f}, (Vector3D){0.0f, 2.3f, 11.55f}) == 0,
         "a ray cast directly through the main stand deck must fail clear-view"
     );
     ASSERT_TRUE(
-        stadium_layout_clear_view((Vector3D){0.0f, 8.2f, 40.0f}, (Vector3D){0.0f, 8.2f, 10.0f}) == 0,
+        stadium_layout_clear_view((Vector3D){0.0f, 9.5f, 46.2f}, (Vector3D){0.0f, 9.5f, 11.55f}) == 0,
         "a ray cast directly through the main stand roof canopy must fail clear-view"
     );
     ASSERT_TRUE(
         stadium_layout_clear_view(
-            (Vector3D){-STADIUM_BENCH_X, 1.5f, 22.0f}, (Vector3D){-STADIUM_BENCH_X, 1.5f, 10.0f}
+            (Vector3D){-STADIUM_BENCH_X, 1.73f, 25.4f}, (Vector3D){-STADIUM_BENCH_X, 1.73f, 11.55f}
         ) == 0,
         "a ray cast directly through the home dugout shelter must fail clear-view"
     );
     ASSERT_TRUE(
-        stadium_layout_clear_view((Vector3D){STADIUM_BENCH_X, 1.5f, 22.0f}, (Vector3D){STADIUM_BENCH_X, 1.5f, 10.0f}) ==
-            0,
+        stadium_layout_clear_view(
+            (Vector3D){STADIUM_BENCH_X, 1.73f, 25.4f}, (Vector3D){STADIUM_BENCH_X, 1.73f, 11.55f}
+        ) == 0,
         "a ray cast directly through the away dugout shelter must fail clear-view"
     );
 
@@ -93,8 +94,8 @@ int test_stadium_clear_view_across_entire_field(void)
 
     // 2. Direct behind-home play (foul tips / catcher backing up behind home plate) keeps a clear sightline
     // underneath the Saarikenttä-style open-back canopy roof.
-    for (float fx = -6.0f; fx <= 6.0f; fx += 3.0f) {
-        for (float fz = HOME_RADIUS + 1.0f; fz <= 14.0f; fz += 1.5f) {
+    for (float fx = -6.93f; fx <= 6.93f; fx += 3.465f) {
+        for (float fz = HOME_RADIUS + 1.155f; fz <= 16.17f; fz += 1.7325f) {
             CameraView cam;
             CameraSubject subj = {.location = {fx, BALL_HEIGHT_WITH_PLAYER, fz}, .velocity = {0.0f, 0.0f, 0.0f}};
             camera_view_snap(&cam, subj);
@@ -109,7 +110,7 @@ int test_stadium_clear_view_across_entire_field(void)
     }
 
     // 3. Wing-to-corner transitions near the angled horseshoe stands stay cleanly unobstructed.
-    const float corners[4][2] = {{-48.0f, 7.0f}, {48.0f, 7.0f}, {-48.0f, -118.0f}, {48.0f, -118.0f}};
+    const float corners[4][2] = {{-55.44f, 8.085f}, {55.44f, 8.085f}, {-55.44f, -136.29f}, {55.44f, -136.29f}};
     for (int i = 0; i < 4; i++) {
         CameraView cam;
         CameraSubject subj = {
@@ -304,15 +305,15 @@ int test_stadium_meshes_and_crowd_vertices_integrity(void)
     ASSERT_TRUE(tree_count >= 28 && tree_count <= 56, "generates a calm, breathable 360-degree Nordic treeline");
     for (int i = 0; i < tree_count; i++) {
         ASSERT_TRUE(
-            arena_point_in_lake(&field.arena.lake, trees[i].x, trees[i].z, 6.0f) == 0,
+            arena_point_in_lake(&field.arena.lake, trees[i].x, trees[i].z, 6.93f) == 0,
             "every landscape tree stands strictly on dry land clear of the lake"
         );
-        // No two far-horizon trees should line up directly behind each other from the behind-home view (0, 12).
+        // No two far-horizon trees should line up directly behind each other from the behind-home view (0, 13.86).
         if (trees[i].z <= STADIUM_BACK_BOARD_Z) {
-            const float az_i = atan2f(trees[i].x, 12.0f - trees[i].z);
+            const float az_i = atan2f(trees[i].x, 13.86f - trees[i].z);
             for (int j = i + 1; j < tree_count; j++) {
                 if (trees[j].z > STADIUM_BACK_BOARD_Z) continue;
-                const float az_j = atan2f(trees[j].x, 12.0f - trees[j].z);
+                const float az_j = atan2f(trees[j].x, 13.86f - trees[j].z);
                 ASSERT_TRUE(
                     fabsf(az_i - az_j) >= 0.01745f, // >= 1.0 degree
                     "far-horizon trees are visually separated from the home-plate batting view"

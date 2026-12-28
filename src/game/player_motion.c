@@ -90,16 +90,16 @@ void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positio
     playerInfo[index].motion.running = 0;
 
     // Already near home (e.g. burned at the plate or just off home): curve directly around the outside of kaari.
-    if (loc.z > -12.0f && fabsf(loc.x) < 18.0f) {
-        const int opposite_sides = (loc.x < -1.0f && home.x > 1.0f) || (loc.x > 1.0f && home.x < -1.0f);
+    if (loc.z > -13.86f && fabsf(loc.x) < 20.79f) {
+        const int opposite_sides = (loc.x < -1.155f && home.x > 1.155f) || (loc.x > 1.155f && home.x < -1.155f);
         if (opposite_sides) {
             playerInfo[index].path.waypoint = 1;
             target.x = field_positions->pitch_plate.x;
-            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
-        } else if (loc.z < 1.5f && (loc.x * loc.x + loc.z * loc.z) < HOME_RADIUS * HOME_RADIUS) {
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
+        } else if (loc.z < 1.7325f && (loc.x * loc.x + loc.z * loc.z) < HOME_RADIUS * HOME_RADIUS) {
             playerInfo[index].path.waypoint = 1;
-            target.x = (home.x < 0.0f ? -1.0f : 1.0f) * (HOME_RADIUS + 1.8f);
-            target.z = 1.5f;
+            target.x = (home.x < 0.0f ? -1.0f : 1.0f) * (HOME_RADIUS + 2.079f);
+            target.z = 1.7325f;
         } else {
             playerInfo[index].path.waypoint = 2;
             target.x = home.x;
@@ -111,12 +111,12 @@ void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positio
 
     // Out in the field: step off to the nearest foul sideline, then body_step routes cleanly to kaari.
     if (loc.x < 0.0f) {
-        target.x = field_positions->left_point.x - 3.5f;
+        target.x = field_positions->left_point.x - 4.0425f;
     } else {
-        target.x = field_positions->right_point.x + 3.5f;
+        target.x = field_positions->right_point.x + 4.0425f;
     }
-    target.z = (loc.z > -26.0f) ? loc.z : -26.0f;
-    if (target.z > -12.0f) target.z = -12.0f;
+    target.z = (loc.z > -30.03f) ? loc.z : -30.03f;
+    if (target.z > -13.86f) target.z = -13.86f;
     playerInfo[index].path.waypoint = 0;
 
     move_to_target(playerInfo, index, &target);
@@ -133,10 +133,10 @@ void move_scored_player_home(
     const Vector3D home = playerInfo[index].body.home_location;
     playerInfo[index].motion.running = 0;
     if (scored_from == BASE_HOME_SCORED || scored_from == BASE_HOME) {
-        if (home.x > 1.0f && loc.x < 0.0f) {
+        if (home.x > 1.155f && loc.x < 0.0f) {
             playerInfo[index].path.waypoint = 1;
             target.x = field_positions->pitch_plate.x;
-            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
         } else {
             playerInfo[index].path.waypoint = 2;
             target.x = home.x;
@@ -146,7 +146,7 @@ void move_scored_player_home(
         if (playerInfo[index].path.waypoint >= 1) {
             playerInfo[index].path.waypoint = 1;
             target.x = field_positions->pitch_plate.x;
-            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
         } else {
             playerInfo[index].path.waypoint = 0;
             target.x = field_positions->run_left_point.x;

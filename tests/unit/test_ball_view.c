@@ -48,13 +48,13 @@ static void fly(BallView* view, BallInfo* b, int ticks)
 
 int test_ball_view_marks_a_flight_by_its_kind(void)
 {
-    BallInfo hit = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.1f, -0.6f});
+    BallInfo hit = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.1155f, -0.693f});
     hit.batted_in_flight = 1;
     BallInfo soft_hit = hit;
-    soft_hit.velocity = (Vector3D){0.0f, 0.05f, -0.2f};
-    BallInfo pitch = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.1f, 0.0f});
+    soft_hit.velocity = (Vector3D){0.0f, 0.05775f, -0.231f};
+    BallInfo pitch = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.1155f, 0.0f});
     pitch.pitch_in_flight = 1;
-    BallInfo throw_ball = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.5f, 0.0f, 0.0f});
+    BallInfo throw_ball = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.5775f, 0.0f, 0.0f});
     throw_ball.thrown_to = BASE_FIRST;
     BallInfo held = hit;
     held.holder = 3;

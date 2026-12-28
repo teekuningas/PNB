@@ -99,7 +99,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                 const Vector3D loc = match->players[i].body.location;
                                 const Vector3D home = match->players[i].body.home_location;
                                 const int same_side =
-                                    (loc.x <= 0.0f && home.x <= 0.5f) || (loc.x >= 0.0f && home.x >= -0.5f);
+                                    (loc.x <= 0.0f && home.x <= 0.5775f) || (loc.x >= 0.0f && home.x >= -0.5775f);
                                 if (same_side) {
                                     match->players[i].path.waypoint = 2;
                                     target.x = home.x;
@@ -107,7 +107,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                 } else {
                                     match->players[i].path.waypoint = 1;
                                     target.x = field_positions->pitch_plate.x;
-                                    target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+                                    target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
                                 }
                             } else if (match->players[i].path.waypoint == 1) {
                                 match->players[i].path.waypoint = 2;
@@ -174,10 +174,10 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                         match->players[i].path.going_forward = 0;
                                         match->events.player_arrived_at_base = 1;
                                         match->players[i].path.arrived_at_base = 1;
-                                        if (match->players[i].body.home_location.x > 1.0f) {
+                                        if (match->players[i].body.home_location.x > 1.155f) {
                                             match->players[i].path.waypoint = 1;
                                             target.x = field_positions->pitch_plate.x;
-                                            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.0f;
+                                            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
                                         } else {
                                             target.x = match->players[i].body.home_location.x;
                                             target.z = match->players[i].body.home_location.z;

@@ -134,13 +134,13 @@ int test_terminal_players_complete_all_exit_legs(void)
                 const FieldPositions* field = ctx->state->field_positions;
                 PlayerInfo* p = &m->players[0];
                 p->batting.presence = (BattingPresence){states[state], BASE_NONE};
-                p->body.location = (Vector3D){side * 10.0f, 0.0f, -25.0f};
-                p->body.home_location = (Vector3D){(opposite ? -side : side) * 4.5f, BALL_HEIGHT_WITH_PLAYER, 4.5f};
+                p->body.location = (Vector3D){side * 11.55f, 0.0f, -25.0f};
+                p->body.home_location = (Vector3D){(opposite ? -side : side) * 5.2f, BALL_HEIGHT_WITH_PLAYER, 5.2f};
                 p->motion.running = 1;
                 m->players[0].path.waypoint = 2;
                 move_player_out(m->players, field, 0);
                 Vector3D outside = side < 0 ? field->left_point : field->right_point;
-                outside.x += side * 3.5f;
+                outside.x += side * 4.0425f;
                 outside.z = -25.0f;
                 ASSERT_EQ(0, m->players[0].path.waypoint, "exit restarts the waypoint sequence");
                 ASSERT_EQ(0, p->motion.running, "even a wounded runner exits walking, not still running bases");
@@ -159,7 +159,7 @@ int test_terminal_players_complete_all_exit_legs(void)
                         );
                         ASSERT_FLOAT_EQ(field->pitch_plate.x, p->body.target_location.x, 1e-6f, "curves behind home");
                         ASSERT_FLOAT_EQ(
-                            field->pitch_plate.z + HOME_RADIUS + 2.0f, p->body.target_location.z, 1e-6f,
+                            field->pitch_plate.z + HOME_RADIUS + 2.31f, p->body.target_location.z, 1e-6f,
                             "passes outside the back of kaari"
                         );
                     }

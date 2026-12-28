@@ -312,7 +312,15 @@ static unsigned long long run_once(unsigned int seed)
 // and the ball he holds through the walk-out is out of sight as every held ball is. This seed's half-inning runs
 // 12723 -> 12725 frames; all AI-quality bands read the SAME numbers as before. 18 whole matches (1,074,615 frames)
 // pass, playing other games than before as the later random draws shift.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x2230168bfd4a7815ULL
+// Re-recorded 2026-12-28 deliberately by Road-to-1.7 Slice 2 Step 2.1 (metres and nothing else, x1.155):
+//   Every world length, speed, and acceleration in engine and client is multiplied by 1.155 so 1.0 world unit
+//   equals 1.0 metre (1st base = 23.1 m -> 20.0 m in Step 2.2) with no intended change to gameplay. This
+//   seed's half-inning runs the exact same 12725 frames; the hash changes because hashed coordinates are now
+//   in metres (and last-bit float rounding shifts a few trajectories). All 28 AI-quality bands hold cleanly
+//   (contact 89.77%, 1st 237, 3rd 40, runs 19, outs 216, fouls 4.42%, koppi 13.96%, mean recovery 110.10
+//   frames, worst 652, mean chase 12.16 m, mean step 0.1257 m/tick), 18 whole matches (1,038,526 frames),
+//   world-only replays, and the 160-match balance report (3.33 -> 3.41 reg runs/match) confirm parity.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0xb25678002e10fcceULL
 
 int test_ai_vs_ai_determinism(void)
 {

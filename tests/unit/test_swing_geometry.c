@@ -48,6 +48,7 @@ static float legacy_vertical_angle(int power_count, int angle_count, float ball_
 int test_swing_vertical_angle_matches_the_legacy_meter_law(void)
 {
     const float speeds[] = {0.065f, 0.125f, 0.185f};
+    const float metric_scale = 1.155f;
 
     for (int s = 0; s < 3; s++) {
         // The ball is falling at contact: the legacy call site passes the CURRENT vy, which a
@@ -60,7 +61,7 @@ int test_swing_vertical_angle_matches_the_legacy_meter_law(void)
                 // What the human was reading off the screen all along — the value that is now
                 // declared outright instead of being inferred from when a key was pressed.
                 float declared = legacy_angle_meter_value(angle_count, LEGACY_SWING_MAX, power_count);
-                float collapsed = swing_vertical_angle(declared, ball_vy);
+                float collapsed = swing_vertical_angle(declared, ball_vy * metric_scale);
 
                 ASSERT(
                     fabsf(legacy - collapsed) < 0.002f,
