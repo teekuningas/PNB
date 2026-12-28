@@ -248,9 +248,9 @@ void batting_selection_observer_hook(const SimGame* g, void* ctx);
  * arc, or if a producer starts cutting its declaration closer to the contact
  * frame than it used to.
  *
- *   elevation error  |V| at contact, where V is the launch elevation the swing
- *                    actually produced. V == 0 is a swing met dead centre; the
- *                    physics misses at |V| > VERTICAL_ANGLE_LIMIT. So the mean
+ *   loft error       |V| at contact, where V is how far off level, in radians,
+ *                    the swing sent the ball. V == 0 is a swing met dead centre; it
+ *                    misses at |V| > SWING_LOFT_LIMIT. So the mean
  *                    says how central the timing is, and it is the ONE number
  *                    that reads the same before and after a rewrite that changes
  *                    how the value is expressed — because it is the physics,

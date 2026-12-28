@@ -15,12 +15,6 @@
     "stop", "north" or "now": it says where, and re-saying where is a no-op.
 */
 
-// One body, one sprint speed: controlled fielders run by the same formula as base runners.
-float fielder_run_speed(const PlayerInfo* player)
-{
-    return player_run_speed(player);
-}
-
 // Whether the engine may move the controlled fielder's feet at all this tick.
 //
 // These are physical claims on the fielder, not rules of pesäpallo, and they belong here rather than
@@ -89,7 +83,7 @@ void update_controlled_fielder_movement(MatchSession* match)
     player->body.orientation.x = dx;
     player->body.orientation.z = dz;
 
-    const float speed = fielder_run_speed(player);
+    const float speed = player_run_speed(player);
     if (player->motion.moving == 0) {
         vec3_set_xz(&player->body.velocity, 0.0f, 0.0f);
     }

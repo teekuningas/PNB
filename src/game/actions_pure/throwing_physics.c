@@ -1,4 +1,10 @@
 #include "throwing_physics.h"
+#include "rating.h"
+
+float throw_speed(float power, int power_rating)
+{
+    return power * (THROW_SPEED + THROW_SPEED_RATING_STEP * rating_from_middle(power_rating));
+}
 
 // Windup sizing: how long the physical windup for a declared power lasts. Once the power is known the engine
 // releases when its clock reaches this — for BOTH producers. A human's clock starts earlier (with the

@@ -2,6 +2,7 @@
 #include "rules_pure/player_utils.h"
 #include <stdio.h>
 #include <math.h>
+#include "ball_physics.h"
 #include "field.h"
 #include "rules_state.h"
 #include "world.h"
@@ -411,6 +412,24 @@ void scenario_throw_ball_to_base(ScenarioContext* ctx, Vector3D fromLocation, Ba
     );
 }
 
+// The velocity that has a ball at `to` after `ticks` of flight: guess, fly, and correct the guess by the miss.
+static Vector3D velocity_to_be_at(Vector3D from, Vector3D to, int ticks)
+{
+    Vector3D velocity = {0.0f, 0.0f, 0.0f};
+    for (int round = 0; round < 20; round++) {
+        // from high up, so that the ground is never in the way of a guess
+        BallInfo ball = {.location = from, .velocity = velocity, .moving = 1};
+        ball.location.y += 1000.0f;
+        for (int t = 0; t < ticks; t++) {
+            ball_step(&ball, NULL, false);
+        }
+        velocity.x += (to.x - ball.location.x) / (float)ticks;
+        velocity.y += (to.y + 1000.0f - ball.location.y) / (float)ticks;
+        velocity.z += (to.z - ball.location.z) / (float)ticks;
+    }
+    return velocity;
+}
+
 void hit_fly_ball_to_location_with_time(
     ScenarioContext* ctx, Vector3D fromLocation, Vector3D targetLocation, float flightFrames
 )
@@ -419,30 +438,15 @@ void hit_fly_ball_to_location_with_time(
 
     MatchSession* game = ctx->state->match;
 
-    // Calculate direction
     float dx = targetLocation.x - fromLocation.x;
     float dz = targetLocation.z - fromLocation.z;
-    float dist = sqrtf(dx * dx + dz * dz);
-
-    if (dist < 0.1f) return;
-
-    // Flight parameters
-    float gravity = GRAVITY; // 0.003f
-
-    // v_x = dx / frames
-    // v_z = dz / frames
-    // v_y needed to land at same height after T frames:
-    // 0 = v_y * T - 0.5 * g * T^2
-    // v_y = 0.5 * g * T
-
-    float vy = 0.5f * gravity * flightFrames;
-    float vx = dx / flightFrames;
-    float vz = dz / flightFrames;
+    if (sqrtf(dx * dx + dz * dz) < 0.1f) return;
+    const Vector3D velocity = velocity_to_be_at(fromLocation, targetLocation, (int)flightFrames);
 
     // Set starting location and launch batted fly ball
     game->ball.location = fromLocation;
     game->ball.previous_location = fromLocation;
-    launch_batted_ball(&game->ball, (Vector3D){vx, vy, vz}, 0);
+    launch_batted_ball(&game->ball, velocity, 0);
     ctx->state->rules->between_pitch.bat_outcome = BAT_OUTCOME_HIT; // Crucial: signals this ball came from the bat
 }
 
@@ -461,31 +465,15 @@ void perform_pitch(ScenarioContext* ctx, float targetX)
     // 1. Locate Pitcher
     Vector3D startPos = field->pitcher;
 
-    // 2. Calculate Velocity
-    // Pitch is mostly vertical (Y) + horizontal error (X). Z is usually negligible.
-    float frames = 100.0f; // Flight time
-    float gravity = GRAVITY;
-
-    // Target Y is plate height (0). Start Y is slightly elevated?
-    // Actually pitcher holds ball at some height. Let's assume start Y=1.5.
+    // 2. Up out of the raised hand, and down on the ground beside the plate after a hundred ticks.
     startPos.y = 1.5f;
-
-    // v_y to land at 0 after T frames:
-    // 0 = y0 + v_y * T - 0.5 * g * T^2
-    // v_y * T = 0.5 * g * T^2 - y0
-    // v_y = 0.5 * g * T - y0 / T
-    float vy = 0.5f * gravity * frames - startPos.y / frames;
-
-    // v_x to reach targetX from startPos.x
-    float vx = (targetX - startPos.x) / frames;
-
-    // v_z (keep at plate Z)
-    float vz = (field->pitch_plate.z - startPos.z) / frames;
+    const Vector3D landing = {targetX, BALL_RADIUS, field->pitch_plate.z};
+    const Vector3D velocity = velocity_to_be_at(startPos, landing, 100);
 
     // 3. Set Ball State & Pitch State
     game->ball.location = startPos;
     game->ball.previous_location = startPos;
-    launch_pitched_ball(&game->ball, (Vector3D){vx, vy, vz}, game->fielding_posts.baseman[0]);
+    launch_pitched_ball(&game->ball, velocity, game->fielding_posts.baseman[0]);
     game->events.pitch_released = 1; // Signal event - referee snapshots state and grants §32 right automatically
 
     // Note: We emit pitch_released event which triggers the referee to snapshot

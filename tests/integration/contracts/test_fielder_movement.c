@@ -293,8 +293,8 @@ int test_reset_recipes_leave_no_fielding_state(void)
     m->catching.controlled_move_target.x = 17.0f;
     m->catching.controlled_move_target.z = -23.0f;
     m->catching.controlled_move_target_active = 1;
-    m->catching.ball_target_point.x = -9.0f;
-    m->catching.ball_target_point.z = 31.0f;
+    m->catching.meeting_point[0].x = -9.0f;
+    m->catching.meeting_point[0].z = 31.0f;
     fielding->throw_recovery_ticks = 1;
 
     reset_for_foul_play(m, ctx->state->field_positions, ctx->state->rules);
@@ -305,29 +305,29 @@ int test_reset_recipes_leave_no_fielding_state(void)
     );
     ASSERT_FLOAT_EQ(0.0f, m->catching.controlled_move_target.x, 1e-6f, "and no coordinates of it either");
     ASSERT_FLOAT_EQ(0.0f, m->catching.controlled_move_target.z, 1e-6f, "and no coordinates of it either");
-    ASSERT_FLOAT_EQ(0.0f, m->catching.ball_target_point.x, 1e-6f, "nor a prediction about a ball that is gone");
-    ASSERT_FLOAT_EQ(0.0f, m->catching.ball_target_point.z, 1e-6f, "nor a prediction about a ball that is gone");
+    ASSERT_FLOAT_EQ(0.0f, m->catching.meeting_point[0].x, 1e-6f, "nor a prediction about a ball that is gone");
+    ASSERT_FLOAT_EQ(0.0f, m->catching.meeting_point[0].z, 1e-6f, "nor a prediction about a ball that is gone");
     ASSERT_EQ(0, fielding->throw_recovery_ticks, "a foul cancels physical throw recovery");
 
     // The other two recipes, on the same claim.
     m->catching.controlled_move_target.x = 5.0f;
     m->catching.controlled_move_target_active = 1;
-    m->catching.ball_target_point.z = 12.0f;
+    m->catching.meeting_point[0].z = 12.0f;
     fielding->throw_recovery_ticks = 1;
     reset_for_new_half_inning(m, ctx->state->field_positions, ctx->state->match_rosters, ctx->state->rules);
     ASSERT_EQ(0, m->catching.controlled_move_target_active, "a half-inning reset leaves no destination");
-    ASSERT_FLOAT_EQ(0.0f, m->catching.ball_target_point.z, 1e-6f, "a half-inning reset leaves no prediction");
+    ASSERT_FLOAT_EQ(0.0f, m->catching.meeting_point[0].z, 1e-6f, "a half-inning reset leaves no prediction");
     ASSERT_EQ(0, fielding->throw_recovery_ticks, "a half-inning cancels physical throw recovery");
 
     m->catching.controlled_move_target.x = 5.0f;
     m->catching.controlled_move_target_active = 1;
-    m->catching.ball_target_point.z = 12.0f;
+    m->catching.meeting_point[0].z = 12.0f;
     fielding->throw_recovery_ticks = 1;
     reset_for_next_pair(
         m, ctx->state->field_positions, &ctx->state->rules->scoreboard, &ctx->state->rules->homerun_contest
     );
     ASSERT_EQ(0, m->catching.controlled_move_target_active, "a contest-pair reset leaves no destination");
-    ASSERT_FLOAT_EQ(0.0f, m->catching.ball_target_point.z, 1e-6f, "a contest-pair reset leaves no prediction");
+    ASSERT_FLOAT_EQ(0.0f, m->catching.meeting_point[0].z, 1e-6f, "a contest-pair reset leaves no prediction");
     ASSERT_EQ(0, fielding->throw_recovery_ticks, "a contest pair cancels physical throw recovery");
 
     cleanup_scenario(ctx);
@@ -342,15 +342,11 @@ int test_fielder_run_speed_scales_with_attributes(void)
     ScenarioContext* ctx = fielder_scenario();
     MatchSession* m = ctx->state->match;
 
-    const float expected_default = fielder_run_speed(&m->players[FIELDER_INDEX]);
+    const float expected_default = player_run_speed(&m->players[FIELDER_INDEX]);
     ASSERT_FLOAT_EQ(RUN_SPEED, expected_default, 1e-6f, "unset speed (0) yields exact RUN_SPEED");
 
     m->players[FIELDER_INDEX].attributes.speed = 3;
-    ASSERT_FLOAT_EQ(RUN_SPEED, fielder_run_speed(&m->players[FIELDER_INDEX]), 1e-6f, "speed 3 centers on RUN_SPEED");
-    ASSERT_FLOAT_EQ(
-        player_run_speed(&m->players[FIELDER_INDEX]), fielder_run_speed(&m->players[FIELDER_INDEX]), 1e-6f,
-        "fielder and runner share one unified run-speed formula"
-    );
+    ASSERT_FLOAT_EQ(RUN_SPEED, player_run_speed(&m->players[FIELDER_INDEX]), 1e-6f, "speed 3 centers on RUN_SPEED");
 
     // First tick from rest steps by RUN_ACCEL_PER_TICK; sustained ticks accelerate to top speed.
     m->players[FIELDER_INDEX].attributes.speed = 1;
@@ -362,7 +358,7 @@ int test_fielder_run_speed_scales_with_attributes(void)
     }
     const float slow_v = speed_xz(m, FIELDER_INDEX);
     ASSERT_FLOAT_EQ(
-        fielder_run_speed(&m->players[FIELDER_INDEX]), slow_v, 1e-5f, "slow fielder reaches fielder_run_speed(1)"
+        player_run_speed(&m->players[FIELDER_INDEX]), slow_v, 1e-5f, "slow fielder reaches player_run_speed(1)"
     );
 
     m->players[FIELDER_INDEX].attributes.speed = 5;
@@ -371,7 +367,7 @@ int test_fielder_run_speed_scales_with_attributes(void)
     }
     const float fast_v = speed_xz(m, FIELDER_INDEX);
     ASSERT_FLOAT_EQ(
-        fielder_run_speed(&m->players[FIELDER_INDEX]), fast_v, 1e-5f, "fast fielder reaches fielder_run_speed(5)"
+        player_run_speed(&m->players[FIELDER_INDEX]), fast_v, 1e-5f, "fast fielder reaches player_run_speed(5)"
     );
 
     ASSERT(slow_v < RUN_SPEED && RUN_SPEED < fast_v, "speed 1 < speed 3 < speed 5 strictly");

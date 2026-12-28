@@ -102,7 +102,7 @@ int test_over_the_fence_fly_ball_calls_laiton_and_splashes_lake(void)
                 1, arena_lake_surface_height(lake, m->ball.location.x, m->ball.location.z, &height),
                 "Splash is in water"
             );
-            ASSERT_FLOAT_EQ(height + BALL_SIZE / 2.0f, m->ball.location.y, 1e-5f, "Splash is at the water surface");
+            ASSERT_FLOAT_EQ(height + BALL_RADIUS, m->ball.location.y, 1e-5f, "Splash is at the water surface");
         }
     }
     ASSERT_EQ(1, splashed, "Over-the-fence blast into the lake publishes TickFacts.ball_splashed_lake");
@@ -116,7 +116,7 @@ int test_foul_ball_splashes_only_at_visible_water(void)
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
     const ArenaGeometry* arena = &ctx->state->field_positions->arena;
-    const float radius = BALL_SIZE / 2.0f;
+    const float radius = BALL_RADIUS;
 
     m->ball.location = (Vector3D){140.0f, radius + 0.01f, -162.0f};
     launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.1155f, 0.0f}, 0);

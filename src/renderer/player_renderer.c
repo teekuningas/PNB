@@ -505,7 +505,7 @@ void draw_player_renderer(
         Mat4 scale_m = mat4_scale(s, 1.0f, s);
         Mat4 wash_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.03003f, z), scale_m);
         Mat4 glow_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.03696f, z), scale_m);
-        Mat4 ring_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.0462f, z), scale_m);
+        Mat4 ring_model = mat4_mul(mat4_translate(x, SHADOW_HEIGHT + 0.05f, z), scale_m);
         float color[4];
         player_identity_color(catching_ctrl, color);
         render_draw_mesh_color(player_assets.halo_wash_mesh, wash_model, color[0], color[1], color[2], 0.10f);

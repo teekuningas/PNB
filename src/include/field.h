@@ -8,7 +8,7 @@
 #include "foundation.h"
 
 #define PLATE_WIDTH 0.60f
-#define GRAVITY 0.003465f
+#define GRAVITY 0.003924f // 9.81 m/s^2 at 50 ticks a second
 #define ZERO_BATTING_ANGLE (19 * PI / 16)
 #define WALK_SPEED 0.055f
 #define RUN_SPEED 0.172f
@@ -117,16 +117,15 @@ typedef struct _ArenaGeometry {
 // Height above ground (y = 0) where a 1.80 m player carries the ball in hand/glove.
 #define BALL_HEIGHT_WITH_PLAYER 1.23f
 
-// The pallopoika's toss into the lukkari's glove after every reset. It leaves his raised hand, at the height of the
-// junior's head (~1.32 m), and arcs to the pitcher at (1.15, 1.23, 0.0) in 75 ticks.
-#define BALL_INIT_SPEED_X 0.119333f
-#define BALL_INIT_SPEED_Z 0.010667f
-#define BALL_INIT_SPEED_Y 0.128738f
+// The pallopoika's toss into the lukkari's glove after every reset leaves his raised hand, at the height of the
+// junior's head, and is thrown gently enough to be watched.
 #define BALL_INIT_LOCATION_X (-7.80f)
 #define BALL_INIT_LOCATION_Y 1.32f
 #define BALL_INIT_LOCATION_Z (-0.80f)
-
-#define BALL_SIZE 0.1155f
+#define BALL_INIT_SPEED 0.20f
+// The men's ball is 21.6 to 22.2 cm around. This is the ball that flies and bounces; how large it is drawn is the
+// renderer's affair.
+#define BALL_RADIUS 0.035f
 
 #define DISTANCE_FROM_HOME_LOCATION_THRESHOLD 1.50f
 #define TARGET_ACHIEVED_THRESHOLD                                                                                      \

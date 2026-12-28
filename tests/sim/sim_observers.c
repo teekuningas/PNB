@@ -6,9 +6,9 @@
 #include "world.h"
 #include "ai/ai_memory.h"
 #include "actions/batting_system.h"
-#include "rules_pure/base_control.h" // BALL_MAX_OFFSET and SWING_POWER_UNITS
+#include "rules_pure/base_control.h" // BALL_MAX_OFFSET
 #include "actions_pure/swing_geometry.h" // the launch-elevation law the swing observer re-derives
-#include "actions_pure/pitching_physics.h" // VERTICAL_ANGLE_LIMIT — where the physics starts missing
+#include "actions_pure/pitching_physics.h" // the toss, read back from its launch
 #include "rules_pure/player_utils.h" // get_active_batter_index — who is at the plate
 
 #include <stdlib.h>
@@ -431,7 +431,7 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             // Contact only — fair/foul is the referee's later call (a foul shows up as a STRIKE).
             pbp(o, g, r, "contact (bat meets ball)");
             // Actualized power and direction of THIS batted ball (all styles), for AI tuning.
-            int power = (int)(m->at_bat.swing.power * SWING_POWER_UNITS + 0.5f);
+            int power = (int)(m->at_bat.swing.power * 100.0f + 0.5f);
             o->contact_power_sum += power;
             o->contact_power_n++;
             if (power < o->contact_power_min) o->contact_power_min = power;
@@ -590,7 +590,7 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
 
 // A per-frame displacement this large is not a step: it is a teleport — a reset placing players at
 // their home locations, or a substitution. Folding those into the speed probe would swamp it.
-#define FIELDING_MAX_HONEST_STEP 1.155
+#define FIELDING_MAX_HONEST_STEP 1.0
 
 void fielding_observer_init(FieldingObserver* o)
 {
@@ -634,8 +634,8 @@ void fielding_observer_hook(const SimGame* g, void* ctx)
 
     if (o->chasing) {
         if (control != -1) {
-            float dx = m->players[control].body.location.x - m->catching.ball_target_point.x;
-            float dz = m->players[control].body.location.z - m->catching.ball_target_point.z;
+            float dx = m->players[control].body.location.x - m->catching.meeting_point[0].x;
+            float dz = m->players[control].body.location.z - m->catching.meeting_point[0].z;
             o->chase_samples++;
             o->chase_dist_sum += sqrt((double)(dx * dx + dz * dz));
         }
@@ -800,11 +800,11 @@ void swing_observer_hook(const SimGame* g, void* ctx)
             // The elevation the swing actually produced, re-derived through the production law from
             // the values the engine used. Zero is dead centre.
             float v =
-                swing_vertical_angle(m->at_bat.swing.vertical_active ? m->at_bat.swing.vertical : 0.0f, o->p_ball_vy);
+                swing_loft_off_level(m->at_bat.swing.vertical_active ? m->at_bat.swing.vertical : 0.0f, o->p_ball_vy);
             float av = v < 0.0f ? -v : v;
             o->elev_abs_sum += av;
             o->elev_n++;
-            if (av > VERTICAL_ANGLE_LIMIT / 2.0f) o->near_misses++;
+            if (av > SWING_LOFT_LIMIT / 2.0f) o->near_misses++;
         }
     }
 

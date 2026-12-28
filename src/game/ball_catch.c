@@ -14,10 +14,6 @@
 #include "player_motion.h"
 #include "vector_math.h"
 
-// Reaching radius around a 1.80 m fielder's torso midpoint (y = CATCH_CENTER_HEIGHT).
-// Slice 3 pairs a tighter human reach with fielders who run to intercept the ball.
-#define CATCH_DISTANCE 2.20f
-#define CATCH_CENTER_HEIGHT 0.95f
 #define PLAYER_TOO_CLOSE_TO_CATCH_LIMIT 12.0f
 
 // so the goal is check if ball is close enough to any of the players and if so, do all the work needed

@@ -169,17 +169,21 @@ void update_catching_ai(
     // releases the ball when it completes. throwStage / AI_THROW_LOCK / the meter-watch / the
     // timeout-abort fallback all deleted with it.)
 
-    // if noone has ball and someone is controlled, ai will try to move towards the target point the
-    // fielders' chase ranking predicted (fielder_behaviours.c).
+    // if noone has ball and someone is controlled, ai moves him to where the chase ranking says he meets
+    // the ball (fielder_behaviours.c).
     if (match->ball.holder == -1 && match->catching.controlled_fielder != -1) {
         // gate on the real execution-side mutex (no catching action in progress) — the AI's duplicate
         // aiActionEventLock/aiLockUpdate is gone.
         if (match->catching_action.kind == CATCHING_ACTION_NONE) {
             if (match->ball.thrown_to == BASE_NONE || match->ball.flight_has_hit_ground == 1) {
-                Vector3D target = chase_point(
-                    &match->players[match->catching.controlled_fielder].body.location,
-                    &(match->catching.ball_target_point)
-                );
+                // Where the ranking has this fielder meet the ball, or the soonest place anybody does.
+                const int controlled = match->catching.controlled_fielder;
+                int rank = 0;
+                for (int i = 1; i < RANKED_FIELDERS_COUNT; i++) {
+                    if (match->catching.chase_ranking[i] == controlled) rank = i;
+                }
+                Vector3D target =
+                    chase_point(&match->players[controlled].body.location, &match->catching.meeting_point[rank]);
                 steer_controlled_fielder(match, aiController, &target, channel);
             }
         }

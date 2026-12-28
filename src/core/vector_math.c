@@ -17,14 +17,6 @@ int vec3_is_small_enough_sphere(const Vector3D* vector, float limit)
         return 0;
 }
 
-int vec3_is_small_enough_circle_xz_v(const Vector3D* vector, float limit)
-{
-    if (sqrt((vector->x) * (vector->x) + (vector->z) * (vector->z)) < limit)
-        return 1;
-    else
-        return 0;
-}
-
 int vec3_is_small_enough_circle_xz(float dx, float dz, float limit)
 {
     if (sqrt(dx * dx + dz * dz) < limit)
@@ -57,4 +49,11 @@ void vec3_add_xz(Vector3D* vector, float x, float z)
 {
     vector->x += x;
     vector->z += z;
+}
+
+void vec3_add(Vector3D* vector, const Vector3D* change)
+{
+    vector->x += change->x;
+    vector->y += change->y;
+    vector->z += change->z;
 }

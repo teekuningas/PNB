@@ -13,6 +13,7 @@
 #include "actions/pitching_system.h"
 #include "actions_pure/batting_physics.h"
 #include "actions_pure/swing_geometry.h"
+#include "ball_physics.h"
 #include <math.h>
 #include "base_control.h"
 #include "rules_pure/player_utils.h"
@@ -371,14 +372,11 @@ void update_batting(
             // later. meter updating on the hand will start immediately and power selection
             // will be available too.
             if (match->at_bat.swing.contact_frame < 0) {
-                // The frame the bat meets the ball, solved once from the ball itself: 0 = s + vt +
-                // (1/2)at^2 with s = 0, plus an experience-based nudge. Everything the swing is timed
-                // against hangs off this one number — the engine's contact test, the animation's
-                // start, and (computed independently, from the same physical ball) the human's
-                // descent. It is known the moment the ball is in the air and never revised.
-                float v = match->ball.velocity.y;
-                match->at_bat.swing.contact_frame =
-                    calculate_pitch_frame_time(v, GRAVITY, 0.0f, SWING_CONTACT_TWEAK_FRAMES);
+                // The frame the bat meets the ball: when it has fallen to the bat's height. Everything the swing is
+                // timed against hangs off this one number — the engine's contact test, the animation's start, and
+                // (asked independently, of the same physical ball) the human's descent. It is known the moment the
+                // ball is in the air and never revised.
+                match->at_bat.swing.contact_frame = ball_ticks_to_fall_to(match->ball, BAT_CONTACT_HEIGHT);
                 // He is no longer standing ready: the ball is not waited for, it is on its way to him.
                 match->at_bat.cycle = BATTING_CYCLE_FACING_PITCH;
             }
@@ -427,7 +425,7 @@ void update_batting(
             }
         }
         // so here we check if the bat hits. this event happens always the pitch has been in air
-        else if (match->at_bat.flight_frame > match->at_bat.swing.contact_frame) {
+        else if (match->at_bat.flight_frame >= match->at_bat.swing.contact_frame) {
             // Silence is not a swing. A producer that never declared a power has not swung, so there
             // is nothing here to miss with — no ball_missed_by_bat, and the referee counts a ball rather
             // than a strike. The human's meter simply loops unpressed and the AI declines outright,
@@ -447,43 +445,25 @@ void update_batting(
                 match->at_bat.swing.consumed = 1;
                 // if ball doesnt go too far away to left or right
                 if (match->ball.location.x < BALL_MAX_OFFSET && match->ball.location.x > -BALL_MAX_OFFSET) {
-                    float verticalAngle;
-                    float horizontalAngle;
-                    float power;
-
                     // The three declared values meet the ball here, and nowhere else does the swing
                     // read anything a producer said. A vertical nobody declared is the bottom of the
                     // sweep — the same value a human gets by letting the meter run out, and far
                     // enough off the sweet spot to miss, which is what "swung and never committed"
                     // should mean.
-                    verticalAngle = swing_vertical_angle(
+                    const float off_level = swing_loft_off_level(
                         match->at_bat.swing.vertical_active ? match->at_bat.swing.vertical : 0.0f,
                         match->ball.velocity.y
                     );
-
-                    // 2 to make it possible to bat to every direction on the field and a bit over.
-                    horizontalAngle = -match->at_bat.arc_angle * 2;
-                    power = match->at_bat.swing.power * SWING_POWER_UNITS;
-                    // so now we have the two angles and the power. now we just need to find a way to
-                    // convert them nicely to velocities for the ball. there should be other factors
-                    // to influence velocity too.
-                    if (verticalAngle > VERTICAL_ANGLE_LIMIT || verticalAngle < -VERTICAL_ANGLE_LIMIT) {
+                    if (fabsf(off_level) > SWING_LOFT_LIMIT) {
                         // we can also just miss, its not so uncommon!
                         match->events.ball_missed_by_bat = 1;
                     } else {
-                        int powerFactor;
-                        Vector3D velocity;
-
-                        // verticalAngle in interval -5..5
-                        // power in interval 0..36
-                        // horizontalAngle -0.38..0.38
-                        // ball location x  -1.0 ... 1.0
-                        // power depends on player's power attribute.
                         if (batterIndex != -1) {
-                            powerFactor = match->players[batterIndex].attributes.power;
-
-                            velocity = calculate_batted_ball_velocity(
-                                verticalAngle, horizontalAngle, power, powerFactor, match->ball.location.x
+                            // the arc is walked in half the angle the ball leaves at, so the batter reaches every
+                            // direction on the field and a bit over
+                            const Vector3D velocity = batted_ball_velocity(
+                                -2.0f * match->at_bat.arc_angle, SWING_LEVEL_LOFT + off_level,
+                                hit_speed(match->at_bat.swing.power, match->players[batterIndex].attributes.power)
                             );
 
                             // launch the batted ball: clears pitcher's released_by and arms the reaction delay

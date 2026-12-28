@@ -97,21 +97,12 @@ typedef struct _CatchingTeamState {
     // cost of being exact is a single frame of standing still.
     int controlled_move_target_for;
 
-    // Where the engine reckons the ball can next be met: the prediction it ranks fielders against
-    // and walks the auto-chasers to, and the point a catching controller aims its fielder at.
-    // Computed from the ball's flight by the fielders' chase ranking (fielder_behaviours.c), whenever a
-    // chase re-plan is asked for — not every frame.
-    //
-    // It lived in CameraState until the movement slice, which was simply the wrong drawer — a
-    // fielding fact filed with the view vectors. Nothing about the camera ever read it; the comment
-    // that said so was false, and the compiler had no way to notice.
-    Vector3D ball_target_point;
-
     // CONTROL — which fielder the catching team's controller steers, and the fielders it can hand control
     // to. Control follows the ball: whoever catches it is controlled, a throw lets go of control, and the
     // ranking re-plans who chases (rank_players_and_move_them).
     int controlled_fielder; // -1 when nobody is controlled
-    int chase_ranking[RANKED_FIELDERS_COUNT]; // the fielders best placed to meet the ball, best first
+    int chase_ranking[RANKED_FIELDERS_COUNT]; // the fielders who can meet the ball soonest, soonest first
+    Vector3D meeting_point[RANKED_FIELDERS_COUNT]; // and where each of them meets it
     int ranking_cursor; // which entry of chase_ranking control was last handed to; -1 when none was
 } CatchingTeamState;
 typedef struct _PlayerBody {

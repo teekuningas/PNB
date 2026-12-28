@@ -5,25 +5,15 @@
  * The swing minigame's geometry — where the batter's two timed decisions live, as one small set of
  * knobs and the pure law they feed.
  *
- * THE LAW. The batter declares a vertical `d` in [0,1] and the engine turns it into the launch
- * elevation. The whole of it is:
+ * THE LAW. The batter declares a vertical `d` in [0,1] and the engine turns it into the ball's loft, in radians:
  *
- *     V = SWING_ELEVATION_GAIN * ball_vy * (SWING_VERTICAL_FOCAL - d)
+ *     loft = LEVEL_LOFT + SWING_LOFT_GAIN * ball_vy * (SWING_VERTICAL_FOCAL - d)
  *
- * `ball_vy` is the ball's vertical speed at the moment of contact (falling, so negative), which is
- * what makes a faster ball demand a more exact `d`: the same error in `d` becomes a bigger error in
- * elevation. The physics misses past VERTICAL_ANGLE_LIMIT.
- *
- * This replaces a four-term expression over two meter counts. Substituting the meter's DISPLAYED
- * position into the old form cancels its `scaleNumber`/`zeroNumber` apparatus completely, and POWER
- * DROPS OUT: that apparatus existed only to undo a meter whose scale depended on power. So the two
- * values a batter declares are independent — power sets magnitude, `d` sets elevation — and since
- * 2026-09-03 nothing couples them anywhere. The widget used to, through a marker whose top rose with
- * the declared power; that was the last trace of the old apparatus, and it made the sweet spot fall
- * at a different moment for every power, so no rhythm could be learned. The marker now crosses the
- * whole bar whatever was declared, which puts the sweet spot at a fixed 1 - FOCAL of the way down —
- * the SAME fraction, in the same direction, as the pitcher's aim descent. The two minigames were
- * always the same shape; now they are also the same gesture.
+ * `ball_vy` is the ball's vertical speed as the bat meets it (falling, so negative), which is what makes a faster ball
+ * demand a more exact `d`: the same error in `d` becomes a bigger error in loft. A swing further than
+ * SWING_LOFT_LIMIT from level misses. Power sets the ball's speed and `d` its loft, and neither touches the other; the
+ * marker crosses the whole bar whatever power was declared, so the sweet spot is always the same fraction of the way
+ * down, in the same direction as the pitcher's own aim.
  *
  * WHY THE KNOBS ARE HERE AND NOT SPREAD OUT. Each one alone controls a different property, and their
  * joint effect on how hard the game is has a closed form. That form is asserted by the unit tier
@@ -38,8 +28,17 @@
 // value: the marker falls from 1 and the level hit is at this mark, every pitch, every power.
 #define SWING_VERTICAL_FOCAL 0.30769231f
 
-// How steeply elevation grows as the declared vertical leaves the sweet spot, per unit of ball speed (1/(m/tick)).
-#define SWING_ELEVATION_GAIN 315.15152f
+// The loft of a level hit, about 14 degrees: a line drive.
+#define SWING_LEVEL_LOFT 0.25f
+
+// How steeply the loft grows as the declared vertical leaves the sweet spot, in radians per m/tick of the ball's fall.
+#define SWING_LOFT_GAIN 31.5f
+
+// How far from level a swing's loft may be and still be a hit, in radians. It is the swing's real difficulty knob: the
+// timing tolerance is LIMIT / (GAIN * ball_vy), so it scales every hit window alike and leaves the difference between
+// low and high pitches untouched, which the sweep's length cannot do. It is wide on purpose: a mistimed swing makes bad
+// contact, a pop-up or a ball driven into the ground, more often than it misses.
+#define SWING_LOFT_LIMIT 0.8f
 
 // The power ping-pong's half-length, in frames: the marker rises for this many frames and falls for
 // the same, ONCE, and that is the whole power decision — exactly the pitch's gesture. Sized so a full
@@ -55,7 +54,7 @@
 // recording. Because the sweep clamps to the flight, stretching it past about 100 stops widening the
 // hit window (52 -> 120 buys only 154ms -> 304ms at the hard end) and flattens the difficulty
 // gradient on the way, since a sweep proportional to the flight cancels the ball speed out of the
-// tolerance. If the swing needs to be MORE FORGIVING, VERTICAL_ANGLE_LIMIT is the knob; this one is
+// tolerance. If the swing needs to be MORE FORGIVING, SWING_LOFT_LIMIT is the knob; this one is
 // for how the meter reads.
 #define SWING_VERTICAL_SWEEP_FRAMES 70
 
@@ -65,23 +64,9 @@
 // than every other pitch.
 #define SWING_LEAD_FRAMES 10
 
-// An experience-based nudge onto the frame the bat actually meets the ball, added to the ballistic
-// solution. Shared by the engine and the client so both size the same window from one definition.
-#define SWING_CONTACT_TWEAK_FRAMES 3
-
-// The launch elevation a declared vertical produces against a ball falling at `ball_vy`. Zero when
-// the vertical is exactly at the sweet spot; the sign follows the ball's own (a falling ball has
-// negative vy, so a vertical above the focal lofts and one below drives it down).
-float swing_vertical_angle(float vertical, float ball_vy);
-
-// (There is no marker_top any more, and its absence is the point. It used to start the descent at a
-// power-dependent height, which meant a bunt's marker began ON the sweet spot and a full swing's
-// began three times above it — so the moment to press moved with a decision the batter had already
-// made, and the two gestures looked coupled where the physics says they are not. The declared
-// vertical is now simply where the marker is: the widget maps the bar to [0,1] and there is nothing
-// left here to ask. What it cost is a second difficulty axis; what the game keeps is the physical
-// one — a faster ball demands a more exact d — which is the pitcher's lever, so the duel now has one
-// lever each rather than one of them doubled.)
+// How far from level a declared vertical lofts a ball falling at `ball_vy`, in radians. Zero at the sweet spot; a
+// vertical above it lofts the ball and one below drives it down.
+float swing_loft_off_level(float vertical, float ball_vy);
 
 // How long the vertical descent may run given the frames remaining until contact: the full sweep
 // where the flight can hold it, clamped by the lead where it cannot. Never zero — a sweep of one

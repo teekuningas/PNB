@@ -44,7 +44,7 @@
 19	partial	a runner arrives legally		PlayerPathState.waypoint covers the turning marker; foul-arrival safety blocked (§35); base skipping and home-return pesärikko 🔒 unreachable (§34)
 20	partial	base safety and its three losses	referee.batting_players[i].current_safety_base + update_safety_status (BASE_HOME never re-granted by arrival); referee-internal rather than a quotable predicate; no next-pitch regain / stationary tag burn (deliberate simplification)
 21	predicate	a player has reached FINAL RESOLUTION	player_has_reached_final_resolution in rules_pure/rules_resolution.c — all four §21 clauses (scored, wounded, burnt, advance voided), called by the home-run contest pair-end rule
-23	partial	a pitch is correct / wrong / void	determine_pitch_result is pure and tests plate position; the ≥1 m height floor (matala) is 🔒 substrate-enforced by PITCH_BASE_SPEED = 0.106f; mitätön (1, 3, 4) 🔒 prevented at gate, (5) fielder out of bounds unmodelled
+23	partial	a pitch is correct / wrong / void	determine_pitch_result is pure and tests plate position; the 1.10 m height floor (matala, the 2027 rule) is 🔒 substrate-enforced by PITCH_BASE_SPEED; mitätön (1, 3, 4) 🔒 prevented at gate, (5) fielder out of bounds unmodelled
 29	partial	a hit is legal or illegal		out-of-bounds foul implemented, subtypes (3)-(7) 🔒 substrate-unreachable; no etukaari arc (1), ball hitting inside player (2) or evaded lukkari (8) unmodelled
 30	partial	a catch, vs a deliberate tactical drop	both behaviours exist; BallInfo.dropped_in_flight separates tactical drops (0.5 s initiation window + 1.0 s fall margin) from bounced throws; immediacy definition stays timer-based
 41	predicate	a run					is_regular_run — the reference implementation for every row above

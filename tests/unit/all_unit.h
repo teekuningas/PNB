@@ -71,7 +71,7 @@ int test_match_phase_names_in_both_languages(void);
 int test_team_label_names_the_club_and_numbers_only_a_mirror_match(void);
 
 // Batting physics (actions_pure/batting_physics.c)
-int test_pitch_frame_time(void);
+int test_hit_speed_follows_power_and_rating(void);
 int test_batted_ball_velocity(void);
 
 // Pitching physics (actions_pure/pitching_physics.c)
@@ -96,7 +96,6 @@ int test_batter_seat_verdict_regular_in_turn(void);
 int test_batter_seat_verdict_spent_order(void);
 int test_batter_seat_verdict_jokers(void);
 int test_choose_batter_preference(void);
-int test_is_wrong_pitch(void);
 int test_should_advance_on_loose_ball(void);
 int test_calculate_ai_batting_angle(void);
 int test_decide_swing_profiles(void);
@@ -139,7 +138,13 @@ int test_batter_has_become_runner_permanently_threshold(void);
 int test_contest_wrong_pitch_outcome_thresholds(void);
 
 // Pure physics & geometry utilities (physics/ball_physics.c, core/field_layout.c, core/vector_math.c)
-int test_physics_apply_gravity_and_velocity(void);
+int test_ball_carries_as_far_as_a_real_one(void);
+int test_ball_view_drawn_ball_stays_visible(void);
+int test_bounce_keeps_the_measured_speed(void);
+int test_ball_rolls_as_on_a_hockey_turf(void);
+int test_ball_lands_exactly_where_it_touches(void);
+int test_a_prediction_is_what_then_happens(void);
+int test_throw_comes_to_the_hands(void);
 int test_field_init_positions_geometry(void);
 int test_field_boundary_point_along_rays_and_clamping(void);
 int test_vec3_distances_and_thresholds(void);
@@ -165,7 +170,7 @@ int test_rng_split_siblings_are_independent(void);
 int test_rng_split_child_stream_is_uniform(void);
 
 // The swing minigame's geometry (actions_pure/swing_geometry.c)
-int test_swing_vertical_angle_matches_the_legacy_meter_law(void);
+int test_swing_loft_follows_the_declared_vertical(void);
 int test_swing_geometry_stays_inside_its_acceptance_bands(void);
 int test_swing_difficulty_rises_with_the_toss(void);
 

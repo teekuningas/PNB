@@ -184,7 +184,7 @@ static int situation(const StateInfo* st, int pad)
         if (m->ball.holder == m->catching.controlled_fielder) return 3; // holding it away from the plate
         if (m->ball.holder == -1) {
             const Vector3D* at = &m->players[m->catching.controlled_fielder].body.location;
-            const Vector3D* to = &m->catching.ball_target_point;
+            const Vector3D* to = &m->catching.meeting_point[0];
             float dx = to->x - at->x, dz = to->z - at->z;
             int arrows = 0;
             if (dx > 0.3f) arrows |= 1 << KEY_RIGHT;

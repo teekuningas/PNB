@@ -41,11 +41,6 @@ typedef struct {
 
 int choose_batter(const BatterCandidate* candidates, int count, AIFieldOccupancy fieldStatus);
 
-/* Exact ballistic check: will a pitch currently at `(x, y)` with velocity `(vx, vy)` land
- * outside `plate_width` under `gravity` (when reaching ground y = 0)? Used directly by the
- * batting AI to withdraw swings and recall runners on any väärä pitch. */
-int is_wrong_pitch(float x, float y, float vx, float vy, float gravity, float plate_width);
-
 /* Opportunistic advance after a fair hit has bounced (koppi-safe, foul-safe): returns 1 when the
  * loose ball has broken out of bounds (läpilyönti) or pierced deep into the fair outfield. */
 int should_advance_on_loose_ball(

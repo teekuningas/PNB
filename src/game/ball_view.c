@@ -5,18 +5,18 @@
 #include "display.h"
 #include "field.h"
 
-// How the marks look. The trail is as wide as the ball near the eye and never thinner than a few pixels far away,
-// so a ball deep in the field is still seen; it is warm white, as a sunlit ball is.
+// The least the ball's radius may be on the screen, per metre from the eye: about five pixels of a picture 900 tall.
+#define BALL_LEAST_SCREEN_RADIUS 0.0045f
+// How the marks look. The trail is as wide as the drawn ball; it is warm white, as a sunlit ball is.
 #define TRAIL_ALPHA 0.85f
 #define TRAIL_FAINT_WEIGHT 0.22f
-#define TRAIL_MIN_SCREEN_WIDTH 0.0028f // world width per unit of distance from the eye: about 2 px at 900 px tall
 #define PUFF_BLOBS 3
 #define DISC_SEGMENTS 10
 #define SHADOW_DISC_SEGMENTS 16
 // A ball higher than this casts a soft shadow under it, full by the second height: the planar shadow alone is a
 // small hard spot far from a high ball, which the eye cannot tie to it.
-#define SOFT_SHADOW_FROM 1.155f
-#define SOFT_SHADOW_FULL 5.775f
+#define SOFT_SHADOW_FROM 1.2f
+#define SOFT_SHADOW_FULL 6.0f
 
 static const float TRAIL_COLOR[3] = {1.0f, 0.97f, 0.90f};
 static const float SAND_DUST_ALBEDO[3] = {0.80f, 0.56f, 0.42f};
@@ -68,15 +68,19 @@ static Vector3D v_norm(Vector3D a, Vector3D fallback)
     return (l > 1e-6f) ? v_scale(a, 1.0f / l) : fallback;
 }
 
+float ball_view_drawn_radius(float distance)
+{
+    return fmaxf(BALL_RADIUS, distance * BALL_LEAST_SCREEN_RADIUS);
+}
+
 float ball_view_flight_weight(const BallInfo* ball)
 {
     if (ball == NULL || ball->holder != -1 || ball->visible != 1 || ball->on_ground) return 0.0f;
     if (!ball->batted_in_flight) return TRAIL_FAINT_WEIGHT;
-    // A batted ball: the harder it was hit, the crisper its trail. Measured over AI play, batted balls fly at 0.2 to
-    // 0.7 units a tick (median 0.45).
+    // A batted ball: the harder it was hit, the crisper its trail, from a bunt's 15 m/s to a full swing's 45.
     const Vector3D v = ball->velocity;
     const float speed = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
-    return 0.55f + 0.45f * smoothstepf(0.28875f, 0.693f, speed);
+    return 0.55f + 0.45f * smoothstepf(0.3f, 0.9f, speed);
 }
 
 void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts* facts)
@@ -120,7 +124,7 @@ void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts*
         }
         view->puffs[view->puff_count++] = (BallSandPuff){
             .location = {ball->location.x, 0.0f, ball->location.z},
-            .strength = clampf(speed / 0.51975f, 0.25f, 1.0f),
+            .strength = clampf(speed / 0.5f, 0.25f, 1.0f),
             .ticks = 0,
         };
     }
@@ -189,10 +193,8 @@ static void build_trail(MarkWriter* w, const BallView* view, float alpha, Vector
         if (v_len(dir) < 1e-4f) continue;
         const Vector3D side_head = v_norm(v_cross(dir, v_sub(head, eye)), (Vector3D){1.0f, 0.0f, 0.0f});
         const Vector3D side_tail = v_norm(v_cross(dir, v_sub(tail, eye)), side_head);
-        const float width_head =
-            fmaxf(2.0f * BALL_SIZE, v_len(v_sub(head, eye)) * TRAIL_MIN_SCREEN_WIDTH) * (0.4f + 0.6f * fade_head);
-        const float width_tail =
-            fmaxf(2.0f * BALL_SIZE, v_len(v_sub(tail, eye)) * TRAIL_MIN_SCREEN_WIDTH) * (0.4f + 0.6f * fade_tail);
+        const float width_head = 2.0f * ball_view_drawn_radius(v_len(v_sub(head, eye))) * (0.4f + 0.6f * fade_head);
+        const float width_tail = 2.0f * ball_view_drawn_radius(v_len(v_sub(tail, eye))) * (0.4f + 0.6f * fade_tail);
 
         const float core_head[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_ALPHA * weight * fade_head};
         const float core_tail[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_ALPHA * weight * fade_tail};
@@ -227,13 +229,13 @@ static void build_puffs(MarkWriter* w, const BallView* view, float alpha, Vector
         const float rgba[4] = {dust[0], dust[1], dust[2], opacity};
         for (int b = 0; b < PUFF_BLOBS; b++) {
             const float angle = (float)b * 2.1f + (float)i * 0.7f;
-            const float spread = 0.2541f * t * p->strength;
+            const float spread = 0.25f * t * p->strength;
             const Vector3D centre = {
                 p->location.x + cosf(angle) * spread,
-                0.0693f + 0.4389f * t * (0.6f + 0.4f * p->strength),
+                0.07f + 0.44f * t * (0.6f + 0.4f * p->strength),
                 p->location.z + sinf(angle) * spread,
             };
-            const float radius = (0.1155f + 0.462f * t) * (0.6f + 0.6f * p->strength);
+            const float radius = (0.12f + 0.46f * t) * (0.6f + 0.6f * p->strength);
             emit_soft_disc(w, centre, right, up, radius, rgba, DISC_SEGMENTS);
         }
     }
@@ -258,7 +260,7 @@ static void build_soft_shadow(MarkWriter* w, const BallView* view, float alpha, 
         light->shadow_color.r, light->shadow_color.g, light->shadow_color.b, light->shadow_opacity * 0.45f * presence
     };
     emit_soft_disc(
-        w, centre, (Vector3D){1.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, 1.0f}, 0.28875f + 0.07f * height, rgba,
+        w, centre, (Vector3D){1.0f, 0.0f, 0.0f}, (Vector3D){0.0f, 0.0f, 1.0f}, 0.29f + 0.07f * height, rgba,
         SHADOW_DISC_SEGMENTS
     );
 }

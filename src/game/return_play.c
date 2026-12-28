@@ -16,7 +16,7 @@
 #define RETURN_FOUL_BALL_LINGER_TICKS 30
 #define RETURN_FOUL_BALL_WATCH_CAP 60
 #define RETURN_FOUL_OUTER_BALL_WATCH_CAP 220
-#define RETURN_FOUL_ROLL_SETTLE_SPEED_SQ (0.0924f * 0.0924f)
+#define RETURN_FOUL_ROLL_SETTLE_SPEED_SQ (0.1f * 0.1f)
 #define RETURN_FOUL_DEADLINE_TICKS 750
 #define RETURN_CONTEST_PAIR_HOLD_TICKS 18
 #define RETURN_CONTEST_PAIR_DEADLINE_TICKS 650
@@ -563,7 +563,7 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
     const float dist = sqrtf(dx * dx + dz * dz);
 
     // Remaining distance along the full planned path determines jog vs. walk pace, decelerating
-    // briefly into the dugout spot and cleanly over the final 3 units into the resting spot.
+    // briefly into the dugout spot and cleanly over the final 3 metres into the resting spot.
     const float leg_rem = rp->has_waypoint[index] ? (dist + xz_distance(goal, leg_goal)) : dist;
     const float total_rem = heading_to_bench ? (leg_rem + xz_distance(leg_goal, rp->target_location[index])) : leg_rem;
     const float decel_rem = heading_to_bench ? leg_rem : total_rem;
@@ -714,8 +714,8 @@ void return_play_step(MatchSession* match, const FieldPositions* field_positions
             const float ball_dist = sqrtf(
                 match->ball.location.x * match->ball.location.x + match->ball.location.z * match->ball.location.z
             );
-            if (ball_dist > HOME_RADIUS + 4.62f) {
-                int beat = (int)(ball_dist * (0.55f / 1.155f));
+            if (ball_dist > 2.0f * HOME_RADIUS) {
+                int beat = (int)(ball_dist * 0.5f);
                 if (beat > RETURN_MAX_SETTLE_BEAT_TICKS) beat = RETURN_MAX_SETTLE_BEAT_TICKS;
                 rp->min_settled_ticks = beat;
             } else {

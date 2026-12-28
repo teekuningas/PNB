@@ -458,7 +458,7 @@ int test_world_only_replay_diverges_when_an_intent_is_perturbed(void)
         memset(&rc, 0, sizeof(rc));
         for (long f = 0; f < log.count; f++) {
             IntentChannels ch = log.channels[f];
-            if (f == bat_frame) {
+            if (f >= bat_frame) {
                 ch.batting.count = 1;
                 ch.batting.message[0] = (IntentMessage){.kind = INTENT_SWING_PASS};
             }

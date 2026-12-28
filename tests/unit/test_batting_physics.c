@@ -1,48 +1,28 @@
-// The two meter functions this file used to test are gone: the swing declares its power and its
-// elevation as values, so there is no meter left to read a level off. What they were really pinning
-// — that the elevation law behaves — is pinned harder in test_swing_geometry.c, which proves the law
-// that replaced them reproduces them exactly over the whole reachable grid.
 #include "test_helpers.h"
-#include "foundation.h"
-#include "batting_physics.h"
-#include <stdio.h>
+#include "all_unit.h"
 #include <math.h>
+#include "batting_physics.h"
 
-int test_pitch_frame_time(void)
+// Heading and loft are two answers to two questions: a lofted ball goes where it was aimed, as fast as it was hit.
+int test_batted_ball_velocity(void)
 {
-
-    float vy = 0.0f; // Dropped from a height
-    float gravity = 0.5f;
-    float start_height = 100.0f;
-    int tweak = 0;
-
-    // 0 = 100 + 0*t - 0.5*0.5*t^2 => 0.25*t^2 = 100 => t^2 = 400 => t = 20
-    int frames = calculate_pitch_frame_time(vy, gravity, start_height, tweak);
-    ASSERT_EQ(20, frames, "Frames should be 20 for simple drop");
-
-    // With tweak
-    tweak = 5;
-    frames = calculate_pitch_frame_time(vy, gravity, start_height, tweak);
-    ASSERT_EQ(25, frames, "Frames should include tweak");
-
+    const float speed = hit_speed(1.0f, 3);
+    for (float loft = -0.4f; loft < 1.0f; loft += 0.2f) {
+        for (float heading = -0.6f; heading < 0.7f; heading += 0.3f) {
+            const Vector3D v = batted_ball_velocity(heading, loft, speed);
+            ASSERT_FLOAT_EQ(heading, atan2f(v.x, -v.z), 1e-5f, "loft must not turn the ball off its heading");
+            ASSERT_FLOAT_EQ(loft, atan2f(v.y, sqrtf(v.x * v.x + v.z * v.z)), 1e-5f, "nor heading change its loft");
+            ASSERT_FLOAT_EQ(speed, sqrtf(v.x * v.x + v.y * v.y + v.z * v.z), 1e-5f, "nor either its speed");
+        }
+    }
     return TEST_PASSED;
 }
 
-int test_batted_ball_velocity(void)
+int test_hit_speed_follows_power_and_rating(void)
 {
-
-    float v_angle = 0.785f; // Used to calculate alpha
-    float h_angle = 0.0f; // Straight forward
-    float power = 1.0f; // Max power
-    int power_factor = 10; // Stats
-    float offset_x = 0.0f;
-
-    Vector3D vel = calculate_batted_ball_velocity(v_angle, h_angle, power, power_factor, offset_x);
-
-    ASSERT_TRUE(vel.y > 0, "Ball should go up");
-    // Forward in this engine is -Z (based on calculations: dz = -cos(alpha)*cos(theta))
-    ASSERT_TRUE(vel.z < 0, "Ball should go forward (negative Z)");
-    ASSERT_FLOAT_EQ(0.0f, vel.x, 0.001f, "Ball should go straight (x=0)");
-
+    ASSERT_FLOAT_EQ(43.4f, 50.0f * hit_speed(1.0f, 3), 0.01f, "a middling batter's full swing");
+    ASSERT_FLOAT_EQ(49.4f, 50.0f * hit_speed(1.0f, 5), 0.01f, "the strongest batter's full swing");
+    ASSERT_FLOAT_EQ(0.5f * hit_speed(1.0f, 4), hit_speed(0.5f, 4), 1e-6f, "half the power is half the speed");
+    ASSERT_FLOAT_EQ(hit_speed(1.0f, 3), hit_speed(1.0f, 0), 1e-6f, "a batter nobody rated is a middling one");
     return TEST_PASSED;
 }

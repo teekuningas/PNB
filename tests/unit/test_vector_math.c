@@ -11,10 +11,6 @@ int test_vec3_distances_and_thresholds(void)
     ASSERT_EQ(1, vec3_is_small_enough_sphere(&v3d, 5.01f), "sphere check passes strictly inside limit");
     ASSERT_EQ(0, vec3_is_small_enough_sphere(&v3d, 5.0f), "sphere check is strict (< limit)");
 
-    // Circle checks ignore y
-    const Vector3D tall = {3.0f, 999.0f, 4.0f};
-    ASSERT_EQ(1, vec3_is_small_enough_circle_xz_v(&tall, 5.01f), "circle_xz_v ignores y");
-    ASSERT_EQ(0, vec3_is_small_enough_circle_xz_v(&tall, 5.0f), "circle_xz_v is strict (< limit)");
     ASSERT_EQ(1, vec3_is_small_enough_circle_xz(3.0f, 4.0f, 5.01f), "circle_xz passes inside limit");
     ASSERT_EQ(0, vec3_is_small_enough_circle_xz(3.0f, 4.0f, 5.0f), "circle_xz is strict (< limit)");
 

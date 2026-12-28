@@ -1,20 +1,14 @@
 #include "collision.h"
 #include "field_layout.h"
 #include "foundation.h"
+#include "surface.h"
 #include <math.h>
 #include <stddef.h>
 
 #define OBSTACLE_SURFACE_EPS 1e-4f
-#define OBSTACLE_STOP_SPEED_SQ (0.01155f * 0.01155f)
-
-int physics_check_ground_collision(float y_pos, float ground_level)
-{
-    return y_pos < ground_level;
-}
 
 ArenaBallBoundaryResult physics_resolve_arena_ball(
-    const ArenaGeometry* arena, Vector3D prev_pos, Vector3D* position, Vector3D* velocity, float ball_radius,
-    float damping_factor, int can_clear_fence
+    const ArenaGeometry* arena, Vector3D from, Vector3D* position, Vector3D* velocity, bool can_clear_fence
 )
 {
     if (arena == NULL || arena->wall_count <= 0 || position == NULL || velocity == NULL) {
@@ -27,11 +21,11 @@ ArenaBallBoundaryResult physics_resolve_arena_ball(
 
     for (int i = 0; i < arena->wall_count; i++) {
         const ArenaWall* w = &arena->walls[i];
-        const float limit = w->d - ball_radius;
+        const float limit = w->d - BALL_RADIUS;
         const float s_curr = w->nx * position->x + w->nz * position->z - limit;
         if (s_curr <= 0.0f) continue;
 
-        const float s_prev = w->nx * prev_pos.x + w->nz * prev_pos.z - limit;
+        const float s_prev = w->nx * from.x + w->nz * from.z - limit;
         const float denom = s_curr - s_prev;
         float t = 0.0f;
         if (s_prev <= 0.0f && denom > 1e-7f) {
@@ -40,8 +34,8 @@ ArenaBallBoundaryResult physics_resolve_arena_ball(
             if (t > 1.0f) t = 1.0f;
         }
 
-        const float cx = prev_pos.x + t * (position->x - prev_pos.x);
-        const float cz = prev_pos.z + t * (position->z - prev_pos.z);
+        const float cx = from.x + t * (position->x - from.x);
+        const float cz = from.z + t * (position->z - from.z);
         const float sx = w->x1 - w->x0;
         const float sz = w->z1 - w->z0;
         const float seg_len_sq = sx * sx + sz * sz;
@@ -59,25 +53,22 @@ ArenaBallBoundaryResult physics_resolve_arena_ball(
         return ARENA_BALL_INSIDE;
     }
 
-    const float cross_y = prev_pos.y + best_t * (position->y - prev_pos.y);
+    const float cross_y = from.y + best_t * (position->y - from.y);
     if (can_clear_fence && cross_y > arena->walls[best_idx].height) {
         return ARENA_BALL_LEFT_ARENA;
     }
 
-    // Bounce off every violated wall plane (vn > 0 guard keeps collinear segments idempotent).
+    // Bounce off every violated wall plane (a ball already leaving one is left alone, so collinear segments count
+    // once).
     for (int i = 0; i < arena->wall_count; i++) {
         const ArenaWall* w = &arena->walls[i];
-        const float limit = w->d - ball_radius;
+        const float limit = w->d - BALL_RADIUS;
         if (w->nx * position->x + w->nz * position->z > limit) {
-            const float vn = velocity->x * w->nx + velocity->z * w->nz;
-            if (vn > 0.0f) {
-                velocity->x -= (1.0f + damping_factor) * vn * w->nx;
-                velocity->z -= (1.0f + damping_factor) * vn * w->nz;
-            }
+            surface_bounce(velocity, (Vector3D){-w->nx, 0.0f, -w->nz});
         }
     }
 
-    *position = arena_clamp_point(arena, *position, ball_radius);
+    *position = arena_clamp_point(arena, *position, BALL_RADIUS);
     return ARENA_BALL_BOUNCED_WALL;
 }
 
@@ -188,24 +179,22 @@ static BoxSweepHit test_ball_against_box(Vector3D prev_pos, Vector3D curr_pos, A
     return res;
 }
 
-ArenaObstacleResult physics_resolve_arena_obstacles(
-    const ArenaGeometry* arena, Vector3D prev_pos, Vector3D* position, Vector3D* velocity, float ball_radius,
-    float wall_damping, float ground_damping_xz, float ground_damping_y, float bounce_threshold, float roll_slow_factor
-)
+ArenaObstacleResult
+physics_resolve_arena_obstacles(const ArenaGeometry* arena, Vector3D from, Vector3D* position, Vector3D* velocity)
 {
     if (arena == NULL || arena->obstacle_count <= 0 || position == NULL || velocity == NULL) {
         return ARENA_OBSTACLE_NONE;
     }
 
     ArenaObstacleResult overall = ARENA_OBSTACLE_NONE;
-    Vector3D seg_start = prev_pos;
+    Vector3D seg_start = from;
 
     for (int iter = 0; iter < 2; iter++) {
         int best_idx = -1;
         BoxSweepHit best = {0};
 
         for (int i = 0; i < arena->obstacle_count; i++) {
-            BoxSweepHit h = test_ball_against_box(seg_start, *position, arena->obstacles[i], ball_radius);
+            BoxSweepHit h = test_ball_against_box(seg_start, *position, arena->obstacles[i], BALL_RADIUS);
             if (h.hit && (best_idx < 0 || h.t < best.t)) {
                 best_idx = i;
                 best = h;
@@ -232,51 +221,20 @@ ArenaObstacleResult physics_resolve_arena_obstacles(
             lpos[best.axis] = best.mn[best.axis] - OBSTACLE_SURFACE_EPS;
         }
 
-        float lvel[3] = {
-            velocity->x * box.cos_yaw - velocity->z * box.sin_yaw,
-            velocity->y,
-            velocity->x * box.sin_yaw + velocity->z * box.cos_yaw,
-        };
+        // The face it met, in the world's axes.
+        Vector3D normal = {0.0f, best.sign, 0.0f};
+        if (best.axis == 0) normal = (Vector3D){best.sign * box.cos_yaw, 0.0f, -best.sign * box.sin_yaw};
+        if (best.axis == 2) normal = (Vector3D){best.sign * box.sin_yaw, 0.0f, best.sign * box.cos_yaw};
+        surface_bounce(velocity, normal);
+        const bool rests = normal.y > 0.0f && velocity->y < BALL_SETTLE_SPEED;
+        overall = (rests && surface_roll(velocity)) ? ARENA_OBSTACLE_STOPPED : ARENA_OBSTACLE_BOUNCED;
 
-        ArenaObstacleResult step_res = ARENA_OBSTACLE_BOUNCED;
-        if (best.axis == 1) {
-            if (best.sign > 0.0f) {
-                if (lvel[1] < -bounce_threshold) {
-                    lvel[1] = -lvel[1] * ground_damping_y;
-                    lvel[0] *= ground_damping_xz;
-                    lvel[2] *= ground_damping_xz;
-                } else if (lvel[1] <= 0.0f) {
-                    lvel[1] = 0.0f;
-                    lvel[0] *= roll_slow_factor;
-                    lvel[2] *= roll_slow_factor;
-                    if (lvel[0] * lvel[0] + lvel[2] * lvel[2] < OBSTACLE_STOP_SPEED_SQ) {
-                        lvel[0] = 0.0f;
-                        lvel[2] = 0.0f;
-                        step_res = ARENA_OBSTACLE_STOPPED;
-                    } else {
-                        step_res = ARENA_OBSTACLE_RESTING;
-                    }
-                }
-            } else if (lvel[1] > 0.0f) {
-                lvel[1] = -lvel[1] * ground_damping_y;
-            }
-        } else {
-            if (lvel[best.axis] * best.sign < 0.0f) {
-                lvel[best.axis] = -lvel[best.axis] * wall_damping;
-            }
-        }
-
-        // Rotate resolved local position and velocity back to world space.
+        // Rotate the resolved local position back to world space.
         position->x = box.cx + lpos[0] * box.cos_yaw + lpos[2] * box.sin_yaw;
         position->y = lpos[1];
         position->z = box.cz - lpos[0] * box.sin_yaw + lpos[2] * box.cos_yaw;
 
-        velocity->x = lvel[0] * box.cos_yaw + lvel[2] * box.sin_yaw;
-        velocity->y = lvel[1];
-        velocity->z = -lvel[0] * box.sin_yaw + lvel[2] * box.cos_yaw;
-
-        overall = step_res;
-        if (step_res == ARENA_OBSTACLE_STOPPED) break;
+        if (overall == ARENA_OBSTACLE_STOPPED) break;
         seg_start = *position;
     }
 

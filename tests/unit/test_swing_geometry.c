@@ -4,79 +4,24 @@
 #include "actions_pure/swing_geometry.h"
 #include "actions_pure/batting_physics.h"
 #include "actions_pure/pitching_physics.h"
+#include "ball_physics.h"
 #include <math.h>
 
 /*
- * The swing minigame's geometry, in two halves.
- *
- * 1. EQUIVALENCE. The collapsed law must be the same physics as the meter-count expression it
- *    replaces — not approximately, at every point of the grid. That is what lets the slice claim the
- *    swing feels the same while the values crossing the boundary change completely.
- *
- * 2. THE BANDS. The knobs in swing_geometry.h are not free numbers: their joint effect on how hard
- *    the game is has a closed form, so the acceptance bands can be asserted rather than playtested.
- *    This is the test that says which COMBINATIONS are playable. Turn a knob past what the game can
- *    take and this goes red — which is the point, because the alternative is finding out at a
- *    screen, once, months later.
+ * The swing minigame's acceptance bands. The knobs in swing_geometry.h are not free numbers: their joint effect on how
+ * hard the game is has a closed form, so which COMBINATIONS are playable can be asserted rather than playtested. Turn a
+ * knob past what the game can take and this goes red, instead of being found out at a screen, once, months later.
  */
 
-// The law this replaced, kept HERE and not in the tree. It is the reference an equivalence is
-// measured against, which makes it a test fixture — production carries only the law it actually uses,
-// and the historical one lives with the claim it exists to support. The meter lengths are literals
-// for the same reason: the claim is about these numbers, whatever the meters later become.
-#define LEGACY_SWING_MAX 52
-#define LEGACY_LOAD_MAX 36
-
-// What the batter's meter displayed while the elevation was being chosen: a marker starting at a
-// power-dependent top and falling to zero.
-static float legacy_angle_meter_value(int counter, int max, int power_count)
+// A pitch of this power as it leaves the hand.
+static BallInfo pitched_ball(float pitch_power)
 {
-    float upper = (float)(power_count + (LEGACY_SWING_MAX - LEGACY_LOAD_MAX)) / (float)LEGACY_SWING_MAX;
-    return upper - (1.0f * counter / max) * upper;
+    return (BallInfo){
+        .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
+        .velocity = pitch_velocity_from_aim(pitch_power, 0.0f),
+        .moving = 1,
+    };
 }
-
-// And the elevation it produced from the two meter counts.
-static float legacy_vertical_angle(int power_count, int angle_count, float ball_vy)
-{
-    float scale = (float)(power_count + (LEGACY_SWING_MAX - LEGACY_LOAD_MAX));
-    if (scale < 0.00001f && scale > -0.00001f) return 0.0f;
-    float zero = LEGACY_SWING_MAX * (1.0f * power_count / scale);
-    return 7.0f * ball_vy * (angle_count - zero) * (scale / LEGACY_SWING_MAX);
-}
-
-// 1. The collapsed law IS the legacy law, at every reachable (power, vertical) pair.
-int test_swing_vertical_angle_matches_the_legacy_meter_law(void)
-{
-    const float speeds[] = {0.065f, 0.125f, 0.185f};
-    const float metric_scale = 1.155f;
-
-    for (int s = 0; s < 3; s++) {
-        // The ball is falling at contact: the legacy call site passes the CURRENT vy, which a
-        // symmetric flight makes the negative of the launch speed.
-        const float ball_vy = -speeds[s];
-
-        for (int power_count = 0; power_count <= LEGACY_LOAD_MAX; power_count += 4) {
-            for (int angle_count = 0; angle_count <= LEGACY_SWING_MAX; angle_count += 4) {
-                float legacy = legacy_vertical_angle(power_count, angle_count, ball_vy);
-                // What the human was reading off the screen all along — the value that is now
-                // declared outright instead of being inferred from when a key was pressed.
-                float declared = legacy_angle_meter_value(angle_count, LEGACY_SWING_MAX, power_count);
-                float collapsed = swing_vertical_angle(declared, ball_vy * metric_scale);
-
-                ASSERT(
-                    fabsf(legacy - collapsed) < 0.002f,
-                    "the collapsed elevation law must reproduce the legacy meter-count law exactly"
-                );
-            }
-        }
-    }
-    return TEST_PASSED;
-}
-
-// (The test that pinned the marker's TOP to the legacy meter's went with the concept on 2026-09-03.
-// The marker crosses the whole bar now, so the declared vertical is the bar's own level and there is
-// no mapping left in this module to assert. What the human declares is what the human sees, and the
-// scripted tier is where that claim belongs — it can press a key.)
 
 // The hit window for one pitch, in frames: how long the marker spends close enough to the sweet spot
 // that the swing still connects, clipped to the sweep's own ends.
@@ -87,11 +32,14 @@ int test_swing_vertical_angle_matches_the_legacy_meter_law(void)
 // reward — instead of the pitcher's lever plus a second one the batter pointed at himself.
 static float hit_window_frames(float pitch_power)
 {
-    float launch_vy = pitch_velocity_from_aim(pitch_power, 0.0f).y;
-    int flight = calculate_pitch_frame_time(launch_vy, GRAVITY, 0.0f, SWING_CONTACT_TWEAK_FRAMES);
+    BallInfo ball = pitched_ball(pitch_power);
+    int flight = ball_ticks_to_fall_to(ball, BAT_CONTACT_HEIGHT);
     int sweep = swing_vertical_sweep_frames(flight);
+    for (int i = 0; i < flight; i++) {
+        ball_step(&ball, NULL, false);
+    }
 
-    float tolerance = (float)VERTICAL_ANGLE_LIMIT / (SWING_ELEVATION_GAIN * launch_vy); // in declared units
+    float tolerance = SWING_LOFT_LIMIT / (SWING_LOFT_GAIN * -ball.velocity.y); // in declared units
     float per_frame = 1.0f / (float)sweep; // the whole bar, every time
     float half = tolerance / per_frame;
     float crossing = (float)sweep * (1.0f - SWING_VERTICAL_FOCAL); // the same fraction of every sweep
@@ -103,7 +51,19 @@ static float hit_window_frames(float pitch_power)
     return (high > low) ? (high - low) : 0.0f;
 }
 
-// 3. The acceptance bands — the reason the knobs above can be trusted without a playtest.
+// The law itself: level at the sweet spot, lofted above it, driven down below it, and more so the faster the ball.
+int test_swing_loft_follows_the_declared_vertical(void)
+{
+    ASSERT_FLOAT_EQ(0.0f, swing_loft_off_level(SWING_VERTICAL_FOCAL, -0.2f), 1e-6f, "the sweet spot is level");
+    ASSERT(swing_loft_off_level(0.4f, -0.2f) > 0.0f, "above the sweet spot lofts the ball");
+    ASSERT(swing_loft_off_level(0.2f, -0.2f) < 0.0f, "below it drives the ball down");
+    ASSERT(
+        swing_loft_off_level(0.4f, -0.2f) > swing_loft_off_level(0.4f, -0.1f), "a faster ball punishes an error more"
+    );
+    return TEST_PASSED;
+}
+
+// The acceptance bands — the reason the knobs can be trusted without a playtest.
 int test_swing_geometry_stays_inside_its_acceptance_bands(void)
 {
     const float pitch_powers[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
@@ -111,8 +71,7 @@ int test_swing_geometry_stays_inside_its_acceptance_bands(void)
     float hardest = 1e9f, easiest = 0.0f;
 
     for (int i = 0; i < 5; i++) {
-        float launch_vy = pitch_velocity_from_aim(pitch_powers[i], 0.0f).y;
-        int flight = calculate_pitch_frame_time(launch_vy, GRAVITY, 0.0f, SWING_CONTACT_TWEAK_FRAMES);
+        int flight = ball_ticks_to_fall_to(pitched_ball(pitch_powers[i]), BAT_CONTACT_HEIGHT);
         int sweep = swing_vertical_sweep_frames(flight);
 
         // The lead is the whole point of the clamp: the value must be in the world before the frame
@@ -143,8 +102,7 @@ int test_swing_geometry_stays_inside_its_acceptance_bands(void)
 
     // The hard end was re-set on 2026-09-02 from the first play session, which is the only evidence
     // that can set it: the original 5 frames (100 ms) was a guess, and at 154 ms the hardest swing
-    // was reported unhittable. 12 frames is 240 ms; under the §23 substrate floor (v0 in 0.106..0.226),
-    // today's hardest full tolppa is 13.6 frames (272 ms).
+    // was reported unhittable. 12 frames is 240 ms.
     ASSERT(hardest >= 12.0f, "the hardest swing must still be humanly timeable");
 
     // The easy end was tightened 55 -> 40 on 2026-09-03, and WHY is the interesting part. 55 frames
@@ -156,37 +114,25 @@ int test_swing_geometry_stays_inside_its_acceptance_bands(void)
 
     // The gradient has to EXIST (or the pitcher's toss means nothing to the batter) and stay bounded
     // (or the easy end is free and the hard end is hopeless). It runs 1.3-3.0 rather than the old
-    // 1.5-4.0 because it now comes from ONE axis instead of two: the toss alone spreads the window
-    // 13.6 -> 26.1 frames (ratio 1.92), where the deleted power axis used to multiply the easy end by 3.
+    // 1.5-4.0 because it now comes from ONE axis instead of two, the toss alone.
     float ratio = easiest / hardest;
     ASSERT(ratio >= 1.3f, "a higher toss must be measurably harder to time than a low one");
     ASSERT(ratio <= 3.0f, "the difficulty spread must not run away between the easiest and hardest swing");
     return TEST_PASSED;
 }
 
-// 4. The one difficulty axis is real and points the right way — stated separately from the bands,
-//    because a band that merely holds does not say WHICH direction the game gets harder in.
-//
-//    With PITCH_BASE_SPEED raised to the §23 legal floor (1 m above the pitcher's head), even the
-//    lowest legal pitch clears the lead clamp cleanly, so difficulty rises monotonically across the
-//    entire legal height range: a low legal pitch is easier to time vertically, and a high tolppa
-//    demands tighter timing.
+// The one difficulty axis is real and points the right way — stated separately from the bands, because a band that
+// merely holds does not say WHICH direction the game gets harder in. The higher the toss the faster the ball falls and
+// the tighter the timing. The lowest tosses are the other way hard: they are down again so soon that the marker has to
+// hurry, so they give no more time than a somewhat higher one. A pitcher has a reason to throw both.
 int test_swing_difficulty_rises_with_the_toss(void)
 {
+    ASSERT(hit_window_frames(1.0f) < hit_window_frames(0.75f), "a full tolppa is harder to time than a 3/4 toss");
+    ASSERT(hit_window_frames(0.75f) < hit_window_frames(0.5f), "a 3/4 toss is harder to time than half power");
+    ASSERT(hit_window_frames(0.5f) < hit_window_frames(0.25f), "half power is harder to time than a quarter");
     ASSERT(
-        hit_window_frames(1.0f) < hit_window_frames(0.75f), "a full tolppa must demand tighter timing than a 3/4 toss"
-    );
-    ASSERT(
-        hit_window_frames(0.75f) < hit_window_frames(0.5f),
-        "a 3/4 toss must demand tighter timing than a half-power toss"
-    );
-    ASSERT(
-        hit_window_frames(0.5f) < hit_window_frames(0.25f),
-        "a half-power toss must demand tighter timing than a low-medium toss"
-    );
-    ASSERT(
-        hit_window_frames(0.25f) < hit_window_frames(0.0f),
-        "a low-medium toss must demand tighter timing than the minimum legal pitch"
+        hit_window_frames(0.0f) < hit_window_frames(0.2f),
+        "and the lowest pitch is harder to time than one a bit higher"
     );
     return TEST_PASSED;
 }

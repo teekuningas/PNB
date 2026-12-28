@@ -1,6 +1,7 @@
 // The human controller: key states and client-local widgets in, value messages on the team's channel out.
 
 #include <string.h>
+#include "ball_physics.h"
 #include "field.h"
 #include "key_states.h"
 #include "rules_state.h"
@@ -360,7 +361,7 @@ static int checkThrowGesture(
 // different journey. (Control passing to another player is caught by its own clause below, which is
 // exact rather than distance-based.) Like the heartbeat, it reads only the client's own inputs and
 // the physical world, never what the engine did with the last message.
-#define MOVE_REDECLARE_DRIFT 1.155f
+#define MOVE_REDECLARE_DRIFT 1.0f
 
 // The blind heartbeat: restate the destination at least this often even when nothing changed.
 //
@@ -767,8 +768,7 @@ static void checkSwing(
     // Solve the flight ONCE, on the frame the ball leaves the hand, from the launch velocity — see
     // SwingWidget. Recomputing it later reads a vertical speed that has been decaying since release.
     if (airborne && w->flight_frames < 0) {
-        w->flight_frames =
-            calculate_pitch_frame_time(match->ball.velocity.y, GRAVITY, 0.0f, SWING_CONTACT_TWEAK_FRAMES);
+        w->flight_frames = ball_ticks_to_fall_to(match->ball, BAT_CONTACT_HEIGHT);
     }
 
     // Move the cursor before anything reads it, and BEFORE the arm chain below — the same order

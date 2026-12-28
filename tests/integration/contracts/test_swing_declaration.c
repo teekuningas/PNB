@@ -121,7 +121,7 @@ int test_batting_motion_and_recovery_follow_physical_time(void)
             if (next_tick > contact - 60) {
                 ASSERT_FLOAT_EQ(0.7f / 60, m->at_bat.step_in_speed, 1e-7f, "physical preparation sets step-in speed");
             }
-            ASSERT_EQ(next_tick > contact, m->events.ball_hit_by_bat, "contact keeps its strict physical boundary");
+            ASSERT_EQ(next_tick >= contact, m->events.ball_hit_by_bat, "the bat meets the ball on its contact frame");
             ASSERT_EQ(
                 next_tick <= contact + 42, batting_cycle_is_open(&m->at_bat),
                 "the physical cycle closes strictly after 42 recovery ticks"
@@ -149,7 +149,7 @@ int test_swing_declared_values_drive_the_contact(void)
     ASSERT(fabsf(0.8f - match->at_bat.swing.power) < 0.0001f, "the stored power is the declared one");
 
     // A vertical at the sweet spot is a level hit whatever the ball is doing.
-    float level = swing_vertical_angle(SWING_VERTICAL_FOCAL, match->ball.velocity.y);
+    float level = swing_loft_off_level(SWING_VERTICAL_FOCAL, match->ball.velocity.y);
     ASSERT(fabsf(level) < 0.001f, "the sweet spot must produce a level swing at any ball speed");
 
     run_to_contact(ctx);

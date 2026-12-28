@@ -7,6 +7,7 @@
 #include "key_states.h"
 #include "world.h"
 #include "client_input.h"
+#include "player_motion.h"
 #include <math.h>
 
 /*
@@ -78,7 +79,7 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
     float dx = m->players[fielder].body.location.x - start.x;
 
     // North is -z. Simulate exact discrete ramp from 0 up to run_speed at RUN_ACCEL_PER_TICK.
-    float run_speed = fielder_run_speed(&m->players[fielder]);
+    float run_speed = player_run_speed(&m->players[fielder]);
     float expected = 0.0f;
     float v = 0.0f;
     for (int t = 0; t < MOVE_TEST_FRAMES; t++) {
@@ -89,7 +90,7 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
     ASSERT(dz < 0.0f, "holding UP moves the fielder north");
     ASSERT(
         fabsf(-dz - expected) <= 2.0f * run_speed,
-        "and it accelerates smoothly to fielder_run_speed, not a walk and not a stutter"
+        "and it accelerates smoothly to player_run_speed, not a walk and not a stutter"
     );
     ASSERT(fabsf(dx) < 0.01f, "with no sideways drift on a single-axis heading");
 

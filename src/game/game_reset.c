@@ -1,6 +1,7 @@
 #include "game_reset.h"
 #include <math.h>
 #include <stddef.h>
+#include "ball_physics.h"
 #include "field.h"
 #include "field_layout.h"
 #include "team_data.h"
@@ -321,16 +322,10 @@ static void initialize_spatial_player_information(
     }
 
     // Fresh pallopoika toss from the home sideline arching into the lukkari's glove.
-    match->ball.velocity.x = BALL_INIT_SPEED_X;
-    match->ball.velocity.y = BALL_INIT_SPEED_Y;
-    match->ball.velocity.z = BALL_INIT_SPEED_Z;
-    match->ball.location.x = BALL_INIT_LOCATION_X;
-    match->ball.location.y = BALL_INIT_LOCATION_Y;
-    match->ball.location.z = BALL_INIT_LOCATION_Z;
-
-    match->ball.previous_location.x = match->ball.location.x;
-    match->ball.previous_location.y = match->ball.location.y;
-    match->ball.previous_location.z = match->ball.location.z;
+    const Vector3D glove = {field_positions->pitcher.x, BALL_HEIGHT_WITH_PLAYER, field_positions->pitcher.z};
+    match->ball.location = (Vector3D){BALL_INIT_LOCATION_X, BALL_INIT_LOCATION_Y, BALL_INIT_LOCATION_Z};
+    match->ball.previous_location = match->ball.location;
+    match->ball.velocity = ball_throw_velocity(match->ball.location, glove, BALL_INIT_SPEED);
 
     // Place the batting team around home (kaari).
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {

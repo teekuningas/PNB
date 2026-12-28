@@ -9,21 +9,14 @@
 */
 
 #include "fielder_behaviours.h"
-#include <float.h>
 #include <math.h>
+#include "ball_catch.h"
+#include "ball_physics.h"
 #include "field.h"
 #include "field_layout.h"
 #include "world.h"
 #include "player_motion.h"
 #include "vector_math.h"
-
-static void move_ranked_to_catch(MatchSession* match);
-
-#define EVALUATION_CONSTANT_IN_AIR 173.16017f
-#define EVALUATION_CONSTANT_AFTER_HIT_ONCE 5.775f
-#define BALL_FINAL_POINT_APPROXIMATION_CONSTANT 45.0f
-#define BALL_DROP_TO_FINAL_POINT_APPROXIMATION_CONSTANT 20.0f
-#define BALL_DROP_EVAL_CONSTANT 40.0f
 
 // when moving fielders automatically, we often use the knowledge of whether we are near home location or not
 // so here we check if we thats the case
@@ -137,158 +130,59 @@ void move_idling_players_to_home_location(MatchSession* match)
     }
 }
 
-void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
+// Where and how soon one fielder can meet the loose ball.
+typedef struct {
+    Vector3D point;
+    float ticks;
+} Meeting;
+
+// How far a body starting from a standstill has run after `ticks`: it gains speed at first, then holds its own.
+static float distance_run(float speed, float ticks)
 {
-    // The one consumer of a chase re-plan (see ChaseReplan), and the one thing that clears it — at the end,
-    // whether or not it was acted on. Ranking only means something with nobody holding the ball; a
-    // request is never raised with the ball in a hand, and the catch check does not run while one is
-    // pending, so the hand cannot fill between the raise and here.
-    if (match->chase_replan != CHASE_REPLAN_NONE && match->ball.holder == -1) {
+    const float starting = speed / RUN_ACCEL_PER_TICK;
+    if (ticks < starting) return 0.5f * RUN_ACCEL_PER_TICK * ticks * ticks;
+    return speed * (ticks - 0.5f * starting);
+}
 
-        int i, j;
-        int rankedIndices[RANKED_FIELDERS_COUNT];
-        float rankedEvals[RANKED_FIELDERS_COUNT];
-        float v = match->ball.velocity.y;
-        float a = -GRAVITY;
-        float s = 0.0f;
-        float ballDropX; // where the ball will land
-        float ballDropZ;
-        float evalBallX; // place that we use to calculate player rankings
-        float evalBallZ;
-        float dirX; // ball's velocity's direction
-        float dirZ;
-        float time; // used to calculate ballDrop. framecount it takes from ball to land after movement's start ( like
-                    // in throwin or batting )
-        float dot;
-        float speed;
-        float distance;
-        float evaluation;
-        if (match->ball.flight_has_hit_ground == 0) {
-            if (match->ball.thrown_to == BASE_NONE) {
-                s = 1.2705f; // when batting the height is something like this
-            } else {
-                s = BALL_HEIGHT_WITH_PLAYER;
-            }
-        } else {
-            s = 0;
-        }
-        // initialize rankedIndices and rankedEvals
-        for (i = 0; i < RANKED_FIELDERS_COUNT; i++) {
-            rankedIndices[i] = -1;
-            rankedEvals[i] = FLT_MAX;
-        }
-        // calculate how long it takes for ball come back down from heights
-        time = (float)(-v - sqrt(v * v - 2 * a * s)) / a;
-        // ballDropX is the point where ball will approximately land after the air time
-        ballDropX = match->ball.location.x + time * match->ball.velocity.x;
-        ballDropZ = match->ball.location.z + time * match->ball.velocity.z;
+// Every fielder's first chance at the ball, found by flying it: the first tick on which it is low enough to take at a
+// spot the fielder has had time to run to. Whoever never gets there meets it where it lies. A throw on its way is for
+// the base it was thrown to, so it is met there and nowhere sooner.
+static void find_meetings(const MatchSession* match, const ArenaGeometry* arena, Meeting meetings[TOTAL_PLAYERS])
+{
+    const int begin = team_player_begin((match->batting_team + 1) % 2);
+    BallInfo ball = match->ball;
+    bool met[TOTAL_PLAYERS] = {false};
+    int unmet = ROSTER_SIZE;
+    int ticks = 0;
 
-        dirX = match->ball.velocity.x;
-        dirZ = match->ball.velocity.z;
-        speed = (float)sqrt(dirX * dirX + dirZ * dirZ);
-        if (speed < EPSILON) speed = 0.1155f;
-        dirX = dirX / speed;
-        dirZ = dirZ / speed;
-
-        // here some approximations for situations when ball is still in air and when ball has hit the ground.
-        // targetpoint is the place where we will move the catchers and what we will use for ranking the fielders.
-        if (match->ball.flight_has_hit_ground == 0) {
-            float finalPointXApprox = ballDropX + match->ball.velocity.x * BALL_FINAL_POINT_APPROXIMATION_CONSTANT;
-            float finalPointZApprox = ballDropZ + match->ball.velocity.z * BALL_FINAL_POINT_APPROXIMATION_CONSTANT;
-            float multiplier = speed / (time * 0.01155f);
-            if (multiplier < 0.35f)
-                multiplier = 0.0f;
-            else if (multiplier > 0.6f)
-                multiplier = 0.6f;
-            else
-                multiplier = (multiplier - 0.35f) * 0.6f / 0.25f;
-
-            match->catching.ball_target_point.x = (1 - multiplier) * ballDropX + multiplier * finalPointXApprox;
-            match->catching.ball_target_point.z = (1 - multiplier) * ballDropZ + multiplier * finalPointZApprox;
-
-            evalBallX = ballDropX + match->ball.velocity.x * BALL_DROP_EVAL_CONSTANT * 0.25f / (time * 0.01f);
-            evalBallZ = ballDropZ + match->ball.velocity.z * BALL_DROP_EVAL_CONSTANT * 0.25f / (time * 0.01f);
-        } else if (match->ball.flight_has_hit_ground == 1 && match->ball.on_ground == 0) {
-            match->catching.ball_target_point.x =
-                ballDropX + match->ball.velocity.x * BALL_DROP_TO_FINAL_POINT_APPROXIMATION_CONSTANT;
-            match->catching.ball_target_point.z =
-                ballDropZ + match->ball.velocity.z * BALL_DROP_TO_FINAL_POINT_APPROXIMATION_CONSTANT;
-
-            evalBallX = match->catching.ball_target_point.x;
-            evalBallZ = match->catching.ball_target_point.z;
-        } else {
-            match->catching.ball_target_point.x =
-                ballDropX + match->ball.velocity.x * BALL_FINAL_POINT_APPROXIMATION_CONSTANT;
-            match->catching.ball_target_point.z =
-                ballDropZ + match->ball.velocity.z * BALL_FINAL_POINT_APPROXIMATION_CONSTANT;
-
-            evalBallX = match->catching.ball_target_point.x;
-            evalBallZ = match->catching.ball_target_point.z;
-        }
-
-        // Keep every chase destination strictly inside the playable arena so fielders run to the
-        // boards/stand kick-wall and stop cleanly rather than pushing into unreachable outer space.
-        match->catching.ball_target_point = arena_clamp_point(arena, match->catching.ball_target_point, FENCE_OFFSET);
-
-        // check only active fielding players (bench jokers never chase)
-        const int catch_team = (match->batting_team + 1) % 2;
-        const int catch_begin = team_player_begin(catch_team);
-        const int catch_end = team_player_end(catch_team);
-        for (i = catch_begin; i < catch_end; i++) {
-            if (!player_is_fielding(match, i)) continue;
-            float dx; // vector from ball drop to player
-            float dz;
-            float distance2;
-            dx = match->players[i].body.location.x - evalBallX;
-            dz = match->players[i].body.location.z - evalBallZ;
-            distance = (float)sqrt(dx * dx + dz * dz);
-            if (distance < EPSILON) distance = 1.0f;
-            dx = match->players[i].body.location.x - match->ball.location.x;
-            dz = match->players[i].body.location.z - match->ball.location.z;
-            distance2 = (float)sqrt(dx * dx + dz * dz);
-            if (distance2 < EPSILON) distance2 = 1.0f;
-            dx = dx / distance2;
-            dz = dz / distance2;
-            dot = (dx * dirX + dz * dirZ) * (dx * dirX + dz * dirZ);
-            if (match->ball.flight_has_hit_ground == 0) {
-                evaluation = distance - dot * EVALUATION_CONSTANT_IN_AIR * speed * speed;
-            } else if (match->ball.flight_has_hit_ground == 1 && match->ball.on_ground == 0) {
-                evaluation = distance - dot * EVALUATION_CONSTANT_AFTER_HIT_ONCE;
-            } else {
-                evaluation = distance;
-            }
-            // and then we create a array of 5 of these players ranked on their evaluation number
-            for (j = 0; j < RANKED_FIELDERS_COUNT; j++) {
-                if (evaluation < rankedEvals[j]) {
-                    int k;
-                    for (k = RANKED_FIELDERS_COUNT - 1; k > j; k--) {
-                        rankedEvals[k] = rankedEvals[k - 1];
-                        rankedIndices[k] = rankedIndices[k - 1];
-                    }
-                    rankedEvals[j] = evaluation;
-                    rankedIndices[j] = i;
-                    break;
-                }
-            }
-        }
-        // so now we have ranked indices -array
-        for (j = 0; j < RANKED_FIELDERS_COUNT; j++) {
-            match->catching.chase_ranking[j] = rankedIndices[j];
-        }
-
-        // then change cursor to best choice of players if flags says so
-        // set for example when ball is first bat/thrown etc or when change player key is pressed.
-        if (match->chase_replan == CHASE_REPLAN_AND_HAND_OVER) {
-            match->catching.ranking_cursor = 0;
-            change_player(match);
-        } else {
-            match->catching.ranking_cursor = -1;
-        }
-
-        // move these critical players to ball's final position
-        move_ranked_to_catch(match);
+    if (ball.thrown_to != BASE_NONE && ball.flight_has_hit_ground == 0) {
+        ball.location = match->players[match->fielding_posts.baseman[ball.thrown_to]].body.home_location;
+        ball.moving = 0;
     }
-    match->chase_replan = CHASE_REPLAN_NONE;
+    while (ball.moving && unmet > 0) {
+        ball_step(&ball, arena, false);
+        ticks++;
+        if (ball.location.y > CATCH_TOP_HEIGHT) continue;
+        for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+            const PlayerInfo* player = &match->players[i];
+            if (met[i]) continue;
+            if (vec3_distance_xz(&player->body.location, &ball.location) >
+                distance_run(player_run_speed(player), (float)ticks))
+                continue;
+            met[i] = true;
+            unmet--;
+            meetings[i] = (Meeting){ball.location, (float)ticks};
+        }
+    }
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (met[i]) continue;
+        const float way = vec3_distance_xz(&match->players[i].body.location, &ball.location);
+        meetings[i] = (Meeting){ball.location, (float)ticks + way / player_run_speed(&match->players[i])};
+    }
+    // Kept off the boards by the room a body needs, so fielders run up to them and stop cleanly.
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        meetings[i].point = arena_clamp_point(arena, meetings[i].point, FENCE_OFFSET);
+    }
 }
 
 static void move_ranked_to_catch(MatchSession* match)
@@ -316,11 +210,78 @@ static void move_ranked_to_catch(MatchSession* match)
                     // set busycatching flag, and move player towards the target point
                     // that has been specified beforehand.
                     match->players[match->catching.chase_ranking[i]].fielding.busy_catching = 1;
-                    move_to_target(match->players, index, &match->catching.ball_target_point);
+                    move_to_target(match->players, index, &match->catching.meeting_point[i]);
                 }
             }
         }
     }
+}
+
+// The soonest fielder stands where they meant to meet the ball, and it is going away from them: it got past.
+static int ball_got_past(const MatchSession* match)
+{
+    const int soonest = match->catching.chase_ranking[0];
+    const BallInfo* ball = &match->ball;
+    if (soonest == -1 || ball->holder != -1 || !ball->moving || ball->pitch_in_flight || ball->left_arena) return 0;
+    const Vector3D* body = &match->players[soonest].body.location;
+    const float dx = ball->location.x - body->x;
+    const float dz = ball->location.z - body->z;
+    return vec3_distance_xz(body, &match->catching.meeting_point[0]) < CATCH_DISTANCE &&
+           dx * dx + dz * dz > CATCH_DISTANCE * CATCH_DISTANCE && dx * ball->velocity.x + dz * ball->velocity.z > 0.0f;
+}
+
+void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
+{
+    // The one consumer of a chase re-plan (see ChaseReplan), and the one thing that clears it — at the end,
+    // whether or not it was acted on. Ranking only means something with nobody holding the ball; a
+    // request is never raised with the ball in a hand, and the catch check does not run while one is
+    // pending, so the hand cannot fill between the raise and here.
+    if (ball_got_past(match)) request_chase_replan(match, CHASE_REPLAN);
+    if (match->chase_replan != CHASE_REPLAN_NONE && match->ball.holder == -1) {
+        int i, j;
+        int rankedIndices[RANKED_FIELDERS_COUNT];
+        for (i = 0; i < RANKED_FIELDERS_COUNT; i++) {
+            rankedIndices[i] = -1;
+        }
+        Meeting meetings[TOTAL_PLAYERS];
+        find_meetings(match, arena, meetings);
+
+        // check only active fielding players (bench jokers never chase)
+        const int catch_team = (match->batting_team + 1) % 2;
+        const int catch_begin = team_player_begin(catch_team);
+        const int catch_end = team_player_end(catch_team);
+        for (i = catch_begin; i < catch_end; i++) {
+            if (!player_is_fielding(match, i)) continue;
+            for (j = 0; j < RANKED_FIELDERS_COUNT; j++) {
+                if (rankedIndices[j] == -1 || meetings[i].ticks < meetings[rankedIndices[j]].ticks) {
+                    int k;
+                    for (k = RANKED_FIELDERS_COUNT - 1; k > j; k--) {
+                        rankedIndices[k] = rankedIndices[k - 1];
+                    }
+                    rankedIndices[j] = i;
+                    break;
+                }
+            }
+        }
+        // so now we have ranked indices -array
+        for (j = 0; j < RANKED_FIELDERS_COUNT; j++) {
+            match->catching.chase_ranking[j] = rankedIndices[j];
+            if (rankedIndices[j] != -1) match->catching.meeting_point[j] = meetings[rankedIndices[j]].point;
+        }
+
+        // then change cursor to best choice of players if flags says so
+        // set for example when ball is first bat/thrown etc or when change player key is pressed.
+        if (match->chase_replan == CHASE_REPLAN_AND_HAND_OVER) {
+            match->catching.ranking_cursor = 0;
+            change_player(match);
+        } else {
+            match->catching.ranking_cursor = -1;
+        }
+
+        // move these critical players to ball's final position
+        move_ranked_to_catch(match);
+    }
+    match->chase_replan = CHASE_REPLAN_NONE;
 }
 
 void request_chase_replan(MatchSession* match, ChaseReplan request)

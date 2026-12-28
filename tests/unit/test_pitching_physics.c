@@ -3,7 +3,7 @@
 #include "field.h"
 #include "pitching_physics.h"
 #include "actions_pure/batting_physics.h"
-#include "actions_pure/swing_geometry.h"
+#include "ball_physics.h"
 #include <stdio.h>
 #include <math.h>
 
@@ -33,30 +33,20 @@ int test_pitch_velocity_from_aim(void)
     return TEST_PASSED;
 }
 
-// §23 substrate floor: even the minimum-power pitch (power = 0.0) must rise at least 1 m above the
-// pitcher's head (≈ 3.304 world units), making sub-legal matala pitches physically unrepresentable,
-// and must stay airborne long enough for the 60-tick swing preparation animation to complete.
+// §23: even the lowest pitch rises 1.10 m above the head of a 1.80 m pitcher (the 2027 rule), and no higher than it
+// must, so the low pitch is as low as the rules let it be. It stays up long enough for the batter's sixty-tick swing.
 int test_pitch_minimum_height_meets_rule_23_floor(void)
 {
-    Vector3D v = pitch_velocity_from_aim(0.0f, 0.0f);
-    float y = BALL_HEIGHT_WITH_PLAYER;
-    float vy = v.y;
-    float peak_y = y;
+    BallInfo ball = {
+        .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f}, .velocity = pitch_velocity_from_aim(0.0f, 0.0f), .moving = 1
+    };
+    ASSERT(ball_ticks_to_fall_to(ball, BAT_CONTACT_HEIGHT) > 60, "the lowest pitch must leave time for a swing");
 
-    // Exact discrete integration matching ball_flight.c (apply velocity, then gravity).
-    for (int f = 0; f < 300; f++) {
-        y += vy;
-        if (y > peak_y) peak_y = y;
-        vy -= GRAVITY;
-        if (y <= BALL_SIZE / 2.0f) break;
+    float peak = 0.0f;
+    for (; ball.velocity.y > 0.0f; ball_step(&ball, NULL, false)) {
+        peak = ball.location.y;
     }
-
-    // Player mesh head sits at 1.45 + 2.7984 * 0.24 = 2.1216; height = 2.1276 (= 1.80 m -> 1.1820 u/m);
-    // head + 1 m = 3.3036 units.
-    ASSERT(peak_y >= 3.304f, "minimum-power pitch must reach at least 1 m above the pitcher's head (§23)");
-
-    int contact_frames = calculate_pitch_frame_time(v.y, GRAVITY, 0.0f, SWING_CONTACT_TWEAK_FRAMES);
-    ASSERT(contact_frames > 60, "minimum-power pitch must stay airborne longer than SWING_PREPARATION_TICKS (60)");
-
+    ASSERT(peak >= 2.90f, "the lowest pitch must rise 1.10 m above the pitcher's head");
+    ASSERT(peak < 2.95f, "and the rule, not we, says how low a pitch may be");
     return TEST_PASSED;
 }

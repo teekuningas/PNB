@@ -12,6 +12,7 @@
 #include "world.h"
 #include "session.h"
 #include "stadium.h"
+#include "ball.h"
 #include "game_frame.h"
 #include "render.h"
 #include "i18n.h"
@@ -320,6 +321,7 @@ void draw_match_scene(
         scene->match, scoreboard, scene->teams, scene->num_teams, &view->body_view,
         camera_view_pose_at(&view->camera, alpha).target, alpha, screen_mark_scale(screen)
     );
+    draw_ball(&scene->match->ball, alpha, pose.eye);
 
     // The ball's marks last, over everything they lie on or fly past.
     static RenderEffectVertex marks[BALL_MARKS_MAX_VERTICES];

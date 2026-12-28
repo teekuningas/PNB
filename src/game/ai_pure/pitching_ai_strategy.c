@@ -1,8 +1,7 @@
 #include "pitching_ai_strategy.h"
 
-// Semantic pitch-aim tuning. Every power in [0, 1] is §23-legal above PITCH_BASE_SPEED (0.106f).
-// The direction jitter (±0.03) stays inside |x| < PLATE_WIDTH/2 even on a full power=1.0 tolppa
-// (0.03 * 0.15 * 157 = 0.71 < 0.75).
+// Semantic pitch-aim tuning. Every power in [0, 1] is high enough to be legal (pitching_physics.h). The direction
+// jitter (±0.03) lands inside the plate even on a full tolppa: 1.8 mm a tick over some 140 ticks is 25 cm of the 30.
 #define PITCH_AI_DIR_STEP 0.01f // placement jitter per rand_dir step (stays in the strike zone)
 #define PITCH_AI_BALL_OFFSET 0.25f // deliberate väärä placement when ahead in the count
 

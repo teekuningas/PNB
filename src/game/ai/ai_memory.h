@@ -17,9 +17,7 @@
 // the moment the ball leaves the hand, runners leave their bases and the situation the strategy
 // reads changes under it. What the swing was decided AS is fixed when it is decided.
 //
-// `wrong_pitch` is a judgement, not a predicate to recompute either: is_wrong_pitch reads the ball's
-// velocity as if it had just been launched, so it is only true about the pitch near the start of
-// the flight, and the decision to withdraw has to outlive that.
+// `wrong_pitch` is a judgement made while the ball is up, and the decision to withdraw outlives the flight.
 typedef struct _AISwingPlan {
     int decided; // the values below are this pitch's swing; nothing else here means anything until then
     int style; // the batting style it was decided as — 0 bunt, 1 normal, 2 wounding

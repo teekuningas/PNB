@@ -140,10 +140,8 @@ void draw_game_frame(
     const BodyView* bodies, Vector3D referee_watches, double alpha, float halo_size
 )
 {
-    // players and ball are the building blocks of all the action on the screen.
 #ifndef NO_RENDER
     draw_player_renderer(match, scoreboard, teams, num_teams, bodies, referee_watches, alpha, halo_size);
-    draw_ball(&(match->ball), alpha);
 #else
     (void)match;
     (void)scoreboard;

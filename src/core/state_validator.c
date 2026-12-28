@@ -13,6 +13,9 @@
 #include "platform.h"
 #include "rules_pure/player_utils.h"
 
+// Room for rounding when asking whether something stands inside the boards.
+#define ARENA_CHECK_SLACK 0.05f
+
 // History Buffer Settings
 #define HISTORY_SIZE 100
 #define SNAPSHOT_LABEL_LEN 32
@@ -729,7 +732,7 @@ int state_validator_check(StateInfo* state)
         const int catch_end = team_player_end(catch_team);
         for (int i = catch_begin; i < catch_end; i++) {
             const Vector3D loc = game->players[i].body.location;
-            if (!arena_point_inside(arena, loc.x, loc.z, FENCE_OFFSET - 0.05775f)) {
+            if (!arena_point_inside(arena, loc.x, loc.z, FENCE_OFFSET - ARENA_CHECK_SLACK)) {
                 printf(
                     "\n[STATE ERROR] FATAL: catching player %d stepped outside arena perimeter (x=%.2f, z=%.2f)\n", i,
                     loc.x, loc.z
@@ -738,7 +741,7 @@ int state_validator_check(StateInfo* state)
             }
         }
         if (game->ball.holder == -1 && !game->ball.left_arena &&
-            !arena_point_inside(arena, game->ball.location.x, game->ball.location.z, -0.05775f)) {
+            !arena_point_inside(arena, game->ball.location.x, game->ball.location.z, -ARENA_CHECK_SLACK)) {
             printf(
                 "\n[STATE ERROR] FATAL: in-arena loose ball escaped perimeter (x=%.2f, z=%.2f)\n",
                 game->ball.location.x, game->ball.location.z

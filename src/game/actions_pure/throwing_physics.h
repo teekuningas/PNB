@@ -16,6 +16,14 @@
 #define THROW_WINDUP_MAX_FRAMES 45 // max-power windup, gather fully wound (~0.9s at 50Hz)
 #define THROW_POWER_MIN 0.2f // floor power (a tap still throws)
 
+// How fast a throw of full power leaves the hand, by the thrower's power rating (1 to 5): 44.5 m/s at the top, the best
+// of an all-star contest, and an arm keeps the same share of a bat's speed at every rating.
+#define THROW_SPEED 0.782f
+#define THROW_SPEED_RATING_STEP 0.054f
+
+// The speed a declared power [0,1] gives the ball.
+float throw_speed(float power, int power_rating);
+
 // How long the windup for a declared power lasts. The release waits for it, whoever declared.
 int throw_windup_total_frames(float power);
 

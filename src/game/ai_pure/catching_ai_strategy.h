@@ -22,12 +22,12 @@ extern "C" {
 // where the engine refuses the throw, holding a ball it cannot deliver. Both are deadlocks, and both
 // became reachable only when the mover became exact — the old key path overshot by up to ten frames
 // of run, which carried the fielder past the slack and hid the hazard for years.
-#define AI_MOVE_DEAD_ZONE 1.155f
+#define AI_MOVE_DEAD_ZONE 1.0f
 
 // How far the destination has to drift before restating it is worth a message. This is compression,
 // not policy: every value in between is one the engine already holds, and re-sending it would change
 // nothing. Zero here would mean declaring every tick, which is what the design spike did.
-#define AI_MOVE_DECLARE_THRESHOLD 0.5775f
+#define AI_MOVE_DECLARE_THRESHOLD 0.5f
 
 // The blind heartbeat: restate the destination at least this often even when nothing changed.
 //

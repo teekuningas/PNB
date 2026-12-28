@@ -1,42 +1,14 @@
 #include "batting_physics.h"
-#include "foundation.h"
 #include <math.h>
+#include "rating.h"
 
-int calculate_pitch_frame_time(float velocity_y, float gravity, float start_height, int tweak_frames)
+float hit_speed(float power, int power_rating)
 {
-    float v = velocity_y;
-    float a = -gravity;
-    float s = start_height;
-
-    if (fabs(a) < 0.000001f) return 0; // Avoid division by zero
-
-    // Solve 0 = s + vt + 0.5*a*t^2 for t
-    float discriminant = v * v - 2 * a * s;
-    if (discriminant < 0) return 0; // Should not happen for normal parabolic motion starting above ground
-
-    float t = (-v - sqrtf(discriminant)) / a;
-    return (int)t + tweak_frames;
+    return power * (HIT_SPEED + HIT_SPEED_RATING_STEP * rating_from_middle(power_rating));
 }
 
-Vector3D calculate_batted_ball_velocity(
-    float vertical_angle, float horizontal_angle, float power, int power_factor, float ball_offset_x
-)
+Vector3D batted_ball_velocity(float heading, float loft, float speed)
 {
-    Vector3D velocity = {0.0f, 0.0f, 0.0f};
-
-    float magnitude = (0.0144375f + power_factor * 0.0017325f) * power;
-
-    float alfa = (vertical_angle * 2.0f + 5.0f) * 0.05f;
-
-    float theta = horizontal_angle + (0.05f / 1.155f) * ball_offset_x;
-
-    float dy = sinf(alfa) * cosf(theta);
-    float dz = -cosf(alfa) * cosf(theta);
-    float dx = sinf(theta);
-
-    velocity.x = magnitude * dx;
-    velocity.y = magnitude * dy;
-    velocity.z = magnitude * dz;
-
-    return velocity;
+    const float forward = speed * cosf(loft);
+    return (Vector3D){forward * sinf(heading), speed * sinf(loft), -forward * cosf(heading)};
 }

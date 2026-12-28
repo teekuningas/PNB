@@ -1,4 +1,5 @@
 #include <math.h>
+#include "ball_physics.h"
 #include "field.h"
 #include "rules_state.h"
 #include "game_record.h"
@@ -126,10 +127,7 @@ static void recall_leading_runners(const MatchSession* match, const GameRulesSta
 static void
 play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingPlan* plan, IntentChannel* channel)
 {
-    if (plan->wrong_pitch == 0 && is_wrong_pitch(
-                                      match->ball.location.x, match->ball.location.y, match->ball.velocity.x,
-                                      match->ball.velocity.y, GRAVITY, PLATE_WIDTH
-                                  )) {
+    if (plan->wrong_pitch == 0 && fabsf(ball_landing_point(match->ball, NULL).x) > PLATE_WIDTH / 2.0f) {
         plan->wrong_pitch = 1;
     }
 

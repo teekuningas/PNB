@@ -113,7 +113,7 @@ int test_ai_swing_plan_lives_one_pitch(void)
 int test_ai_recalls_third_base_runner_on_vaara(void)
 {
     const float powers[2] = {0.00f, 0.50f};
-    const float dirs[2] = {0.065f, 0.250f}; // tight low väärä (~0.81u) and clear medium väärä (~4.1u)
+    const float dirs[2] = {0.080f, 0.250f}; // a low väärä just off the plate, and a clear one
 
     for (int c = 0; c < 2; c++) {
         GameSetup setup;

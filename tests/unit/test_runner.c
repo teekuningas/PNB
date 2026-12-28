@@ -143,8 +143,8 @@ int main(int argc, char* argv[])
     RUN_TEST(test_team_label_names_the_club_and_numbers_only_a_mirror_match);
 
     // Batting Physics tests
-    RUN_TEST(test_pitch_frame_time);
-    RUN_TEST(test_swing_vertical_angle_matches_the_legacy_meter_law);
+    RUN_TEST(test_hit_speed_follows_power_and_rating);
+    RUN_TEST(test_swing_loft_follows_the_declared_vertical);
     RUN_TEST(test_swing_geometry_stays_inside_its_acceptance_bands);
     RUN_TEST(test_swing_difficulty_rises_with_the_toss);
     RUN_TEST(test_batted_ball_velocity);
@@ -169,7 +169,6 @@ int main(int argc, char* argv[])
     RUN_TEST(test_batter_seat_verdict_spent_order);
     RUN_TEST(test_batter_seat_verdict_jokers);
     RUN_TEST(test_choose_batter_preference);
-    RUN_TEST(test_is_wrong_pitch);
     RUN_TEST(test_should_advance_on_loose_ball);
     RUN_TEST(test_calculate_ai_batting_angle);
     RUN_TEST(test_decide_swing_profiles);
@@ -218,7 +217,13 @@ int main(int argc, char* argv[])
     RUN_TEST(test_rules_situation_pitch_hush);
 
     printf("\n--- Pure physics & geometry utilities ---\n");
-    RUN_TEST(test_physics_apply_gravity_and_velocity);
+    RUN_TEST(test_ball_carries_as_far_as_a_real_one);
+    RUN_TEST(test_ball_view_drawn_ball_stays_visible);
+    RUN_TEST(test_bounce_keeps_the_measured_speed);
+    RUN_TEST(test_ball_rolls_as_on_a_hockey_turf);
+    RUN_TEST(test_ball_lands_exactly_where_it_touches);
+    RUN_TEST(test_a_prediction_is_what_then_happens);
+    RUN_TEST(test_throw_comes_to_the_hands);
     RUN_TEST(test_field_init_positions_geometry);
     RUN_TEST(test_field_boundary_point_along_rays_and_clamping);
     RUN_TEST(test_vec3_distances_and_thresholds);

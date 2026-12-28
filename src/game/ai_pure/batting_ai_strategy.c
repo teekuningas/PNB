@@ -53,7 +53,7 @@ typedef struct {
 // normal swings center below FOCAL (-0.018 ± 0.042) to produce mostly fair grounders and line
 // drives while keeping an explicit upper tail for lofted drives, catchable koppi, and rare fouls.
 static const SwingProfile AI_SWING_PROFILES[3] = {
-    [AI_STYLE_BUNT] = {.power_min = 0.30f, .power_span = 0.14f, .vertical_bias = -0.042f, .vertical_spread = 0.015f},
+    [AI_STYLE_BUNT] = {.power_min = 0.16f, .power_span = 0.12f, .vertical_bias = -0.042f, .vertical_spread = 0.015f},
     [AI_STYLE_NORMAL] = {.power_min = 0.66f, .power_span = 0.30f, .vertical_bias = -0.018f, .vertical_spread = 0.042f},
     [AI_STYLE_WOUND] = {.power_min = 0.78f, .power_span = 0.00f, .vertical_bias = 0.048f, .vertical_spread = 0.018f},
 };
@@ -158,19 +158,6 @@ int choose_batter(const BatterCandidate* candidates, int count, AIFieldOccupancy
         }
     }
     return candidates[0].index;
-}
-
-int is_wrong_pitch(float x, float y, float vx, float vy, float gravity, float plate_width)
-{
-    if (gravity <= 0.0f) return 0;
-    float height = (y > 0.0f) ? y : 0.0f;
-    float disc = vy * vy + 2.0f * gravity * height;
-    float t = (vy + sqrtf(disc)) / gravity;
-    float landing_x = x + vx * t;
-    if (fabsf(landing_x) > plate_width / 2.0f) {
-        return 1;
-    }
-    return 0;
 }
 
 int should_advance_on_loose_ball(

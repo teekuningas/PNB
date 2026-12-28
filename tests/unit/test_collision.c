@@ -15,7 +15,7 @@ int test_collision_resolve_boundaries_no_collision(void)
     Vector3D pos = {1.0f, 1.0f, -31.0f};
     Vector3D vel = {1.0f, 0.0f, -1.0f};
 
-    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, 0.05f, 0.55f, 1);
+    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, true);
 
     ASSERT_EQ(ARENA_BALL_INSIDE, (int)res, "Ball inside arena returns ARENA_BALL_INSIDE");
     ASSERT_FLOAT_EQ(1.0f, pos.x, 1e-4f, "Position X unchanged");
@@ -34,11 +34,11 @@ int test_collision_resolve_boundaries_z_front(void)
     Vector3D pos = {0.0f, 0.8f, ARENA_MAIN_FRONT_Z + 1.0f};
     Vector3D vel = {0.2f, 0.0f, 2.0f};
 
-    // Bounced/thrown ball (can_clear_fence=0) stays strictly inside the main stand front kick-wall.
-    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, 0.05f, 0.5f, 0);
+    // Bounced/thrown ball (it may not clear the fence) stays strictly inside the main stand front kick-wall.
+    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, false);
 
     ASSERT_EQ(ARENA_BALL_BOUNCED_WALL, (int)res, "Should bounce off main stand front wall");
-    ASSERT_FLOAT_EQ(ARENA_MAIN_FRONT_Z - 0.05f, pos.z, 1e-3f, "Position Z clamped inside front wall");
+    ASSERT_FLOAT_EQ(ARENA_MAIN_FRONT_Z - BALL_RADIUS, pos.z, 1e-3f, "Position Z clamped inside front wall");
     ASSERT_FLOAT_EQ(-1.0f, vel.z, 1e-3f, "Velocity Z reflected and damped");
     return TEST_PASSED;
 }
@@ -53,10 +53,10 @@ int test_collision_resolve_boundaries_z_back(void)
     Vector3D pos = {0.0f, 1.0f, ARENA_BACK_BOARD_Z - 1.0f};
     Vector3D vel = {0.0f, 0.0f, -2.0f};
 
-    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, 0.05f, 0.5f, 1);
+    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, true);
 
     ASSERT_EQ(ARENA_BALL_BOUNCED_WALL, (int)res, "Low fly ball below board height bounces back inside");
-    ASSERT_FLOAT_EQ(ARENA_BACK_BOARD_Z + 0.05f, pos.z, 1e-3f, "Position Z clamped inside back board");
+    ASSERT_FLOAT_EQ(ARENA_BACK_BOARD_Z + BALL_RADIUS, pos.z, 1e-3f, "Position Z clamped inside back board");
     ASSERT_FLOAT_EQ(1.0f, vel.z, 1e-3f, "Velocity Z reflected and damped");
     return TEST_PASSED;
 }
@@ -66,15 +66,15 @@ int test_collision_resolve_boundaries_x_right(void)
     ArenaGeometry arena;
     field_init_arena(&arena);
 
-    // High bounced/thrown ball (can_clear_fence=0) stays inside right wall via infinitely tall wall.
+    // High bounced/thrown ball (it may not clear the fence) stays inside right wall via infinitely tall wall.
     Vector3D prev = {ARENA_RIGHT_WALL_X - 1.0f, 10.0f, -30.0f};
     Vector3D pos = {ARENA_RIGHT_WALL_X + 1.0f, 10.0f, -30.0f};
     Vector3D vel = {2.0f, 0.0f, -0.5f};
 
-    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, 0.05f, 0.5f, 0);
+    ArenaBallBoundaryResult res = physics_resolve_arena_ball(&arena, prev, &pos, &vel, false);
 
     ASSERT_EQ(ARENA_BALL_BOUNCED_WALL, (int)res, "Bounced/thrown ball never clears wall even at y=10");
-    ASSERT_FLOAT_EQ(ARENA_RIGHT_WALL_X - 0.05f, pos.x, 1e-3f, "Position X clamped inside right wall");
+    ASSERT_FLOAT_EQ(ARENA_RIGHT_WALL_X - BALL_RADIUS, pos.x, 1e-3f, "Position X clamped inside right wall");
     ASSERT_FLOAT_EQ(-1.0f, vel.x, 1e-3f, "Velocity X reflected and damped");
     return TEST_PASSED;
 }
@@ -89,8 +89,7 @@ int test_collision_resolve_boundaries_x_left(void)
     Vector3D prev_wing = {ARENA_LEFT_WALL_X + 0.5f, 1.20f, -30.0f};
     Vector3D pos_wing = {ARENA_LEFT_WALL_X - 0.5f, 1.20f, -30.0f};
     Vector3D vel_wing = {-1.0f, 0.0f, 0.0f};
-    ArenaBallBoundaryResult res_wing =
-        physics_resolve_arena_ball(&arena, prev_wing, &pos_wing, &vel_wing, 0.05f, 0.5f, 1);
+    ArenaBallBoundaryResult res_wing = physics_resolve_arena_ball(&arena, prev_wing, &pos_wing, &vel_wing, true);
     ASSERT_EQ(ARENA_BALL_LEFT_ARENA, (int)res_wing, "y=1.20 clears wing stand kick-wall");
     ASSERT_FLOAT_EQ(ARENA_LEFT_WALL_X - 0.5f, pos_wing.x, 1e-4f, "Cleared ball keeps exterior position");
     ASSERT_FLOAT_EQ(-1.0f, vel_wing.x, 1e-4f, "Cleared ball keeps outward velocity");
@@ -98,10 +97,9 @@ int test_collision_resolve_boundaries_x_left(void)
     Vector3D prev_board = {ARENA_LEFT_WALL_X + 0.5f, 1.20f, -90.0f};
     Vector3D pos_board = {ARENA_LEFT_WALL_X - 0.5f, 1.20f, -90.0f};
     Vector3D vel_board = {-1.0f, 0.0f, 0.0f};
-    ArenaBallBoundaryResult res_board =
-        physics_resolve_arena_ball(&arena, prev_board, &pos_board, &vel_board, 0.05f, 0.5f, 1);
+    ArenaBallBoundaryResult res_board = physics_resolve_arena_ball(&arena, prev_board, &pos_board, &vel_board, true);
     ASSERT_EQ(ARENA_BALL_BOUNCED_WALL, (int)res_board, "y=1.20 bounces off outfield board");
-    ASSERT_FLOAT_EQ(ARENA_LEFT_WALL_X + 0.05f, pos_board.x, 1e-3f, "Board hit clamped inside left wall");
+    ASSERT_FLOAT_EQ(ARENA_LEFT_WALL_X + BALL_RADIUS, pos_board.x, 1e-3f, "Board hit clamped inside left wall");
     ASSERT_FLOAT_EQ(0.5f, vel_board.x, 1e-3f, "Board hit reflects X velocity");
 
     return TEST_PASSED;
@@ -116,8 +114,7 @@ int test_collision_outer_obstacles_and_fielder_clamping(void)
     Vector3D prev_sb = {0.0f, 5.5f, ARENA_SCOREBOARD_Z + 1.5f};
     Vector3D pos_sb = {0.0f, 5.5f, ARENA_SCOREBOARD_Z};
     Vector3D vel_sb = {0.0f, 0.0f, -1.5f};
-    ArenaObstacleResult sb_res =
-        physics_resolve_arena_obstacles(&arena, prev_sb, &pos_sb, &vel_sb, 0.05f, 0.55f, 0.8f, 0.55f, 0.02f, 0.98f);
+    ArenaObstacleResult sb_res = physics_resolve_arena_obstacles(&arena, prev_sb, &pos_sb, &vel_sb);
     ASSERT_EQ(ARENA_OBSTACLE_BOUNCED, (int)sb_res, "Ball hitting scoreboard front face bounces");
     ASSERT(vel_sb.z > 0.0f, "Scoreboard front hit reverses Z velocity");
     ASSERT(pos_sb.z > ARENA_SCOREBOARD_Z + 0.5f, "Ball pushed cleanly in front of scoreboard");
@@ -126,9 +123,7 @@ int test_collision_outer_obstacles_and_fielder_clamping(void)
     Vector3D prev_roof = {0.0f, 10.6f, ARENA_MAIN_FRONT_Z + 3.5f};
     Vector3D pos_roof = {0.0f, 9.4f, ARENA_MAIN_FRONT_Z + 3.5f};
     Vector3D vel_roof = {0.0f, -1.1f, 0.2f};
-    ArenaObstacleResult roof_res = physics_resolve_arena_obstacles(
-        &arena, prev_roof, &pos_roof, &vel_roof, 0.05f, 0.55f, 0.8f, 0.55f, 0.02f, 0.98f
-    );
+    ArenaObstacleResult roof_res = physics_resolve_arena_obstacles(&arena, prev_roof, &pos_roof, &vel_roof);
     ASSERT_EQ(ARENA_OBSTACLE_BOUNCED, (int)roof_res, "Ball landing on canopy roof bounces");
     ASSERT(vel_roof.y > 0.0f, "Canopy roof top hit reverses downward Y velocity");
     ASSERT(pos_roof.y >= 9.80f, "Ball sits on or above canopy roof top");
@@ -137,9 +132,7 @@ int test_collision_outer_obstacles_and_fielder_clamping(void)
     Vector3D prev_corner = {28.0f, 1.5f, 10.0f};
     Vector3D pos_corner = {30.0f, 1.5f, 14.5f};
     Vector3D vel_corner = {0.45f, 0.0f, 0.90f};
-    ArenaObstacleResult corner_res = physics_resolve_arena_obstacles(
-        &arena, prev_corner, &pos_corner, &vel_corner, 0.05f, 0.55f, 0.8f, 0.55f, 0.02f, 0.98f
-    );
+    ArenaObstacleResult corner_res = physics_resolve_arena_obstacles(&arena, prev_corner, &pos_corner, &vel_corner);
     ASSERT_EQ(ARENA_OBSTACLE_BOUNCED, (int)corner_res, "Ball hitting angled corner stand bounces");
     ASSERT(vel_corner.x < 0.45f || vel_corner.z < 0.90f, "Corner stand deflects outward velocity");
 

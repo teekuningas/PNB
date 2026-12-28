@@ -2,6 +2,7 @@
 #include <math.h>
 #include <string.h>
 #include "ball_view.h"
+#include "field.h"
 #include "display.h"
 #include "scene_light.h"
 
@@ -48,13 +49,13 @@ static void fly(BallView* view, BallInfo* b, int ticks)
 
 int test_ball_view_marks_a_flight_by_its_kind(void)
 {
-    BallInfo hit = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.1155f, -0.693f});
+    BallInfo hit = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.2f, -0.9f});
     hit.batted_in_flight = 1;
     BallInfo soft_hit = hit;
-    soft_hit.velocity = (Vector3D){0.0f, 0.05775f, -0.231f};
-    BallInfo pitch = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.1155f, 0.0f});
+    soft_hit.velocity = (Vector3D){0.0f, 0.05f, -0.25f};
+    BallInfo pitch = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.0f, 0.12f, 0.0f});
     pitch.pitch_in_flight = 1;
-    BallInfo throw_ball = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.5775f, 0.0f, 0.0f});
+    BallInfo throw_ball = loose_ball((Vector3D){0, 2, 0}, (Vector3D){0.6f, 0.0f, 0.0f});
     throw_ball.thrown_to = BASE_FIRST;
     BallInfo held = hit;
     held.holder = 3;
@@ -203,5 +204,22 @@ int test_ball_view_soft_shadow_lies_under_a_high_batted_ball_along_the_sun(void)
     ball_view_after_tick(&pitched, &pitch, &(TickFacts){0});
     const int n_pitch = ball_view_build_marks(&pitched, 1.0, eye, &light, v, MARK_VERTS);
     ASSERT_EQ(0, vertices_on_the_ground(v, n_pitch, &x, &z), "a pitch rising as high casts no soft shadow");
+    return TEST_PASSED;
+}
+
+// The drawn ball is the real one close by and never too small to follow far away, and its size never steps.
+int test_ball_view_drawn_ball_stays_visible(void)
+{
+    ASSERT_FLOAT_EQ(BALL_RADIUS, ball_view_drawn_radius(1.0f), 1e-6f, "close by the ball is as large as it is");
+    float last = 0.0f;
+    for (float distance = 1.0f; distance < 150.0f; distance += 1.0f) {
+        const float radius = ball_view_drawn_radius(distance);
+        ASSERT(radius >= BALL_RADIUS && radius >= last, "a ball further off is never drawn smaller in the world");
+        last = radius;
+    }
+    ASSERT_FLOAT_EQ(
+        ball_view_drawn_radius(50.0f) / 50.0f, ball_view_drawn_radius(100.0f) / 100.0f, 1e-6f,
+        "far off it keeps its size on the screen"
+    );
     return TEST_PASSED;
 }

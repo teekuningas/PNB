@@ -8,7 +8,7 @@
 // The vertical field of view at PERSPECTIVE_ASPECT_RATIO and wider; a narrower view opens it to keep the same breadth,
 // up to the widest that does not bend the field.
 #define PERSPECTIVE_FOV_Y_DEGREES 45.0f
-#define PERSPECTIVE_WIDEST_FOV_Y_DEGREES 72.0f
+#define PERSPECTIVE_WIDEST_FOV_Y_DEGREES 60.0f
 #define VIRTUAL_WIDTH 1920
 #define VIRTUAL_HEIGHT 1080
 

@@ -1,36 +1,142 @@
 #include "test_helpers.h"
+#include "all_unit.h"
+#include <math.h>
 #include "ball_physics.h"
 #include "field.h"
+#include "field_layout.h"
+#include "surface.h"
 
-int test_physics_apply_gravity_and_velocity(void)
+#define METRES_PER_SECOND(v) ((v) / 50.0f)
+
+static BallInfo loose_ball(Vector3D location, Vector3D velocity)
 {
-    Vector3D vel = {0.25f, 0.15f, -0.40f};
-    physics_apply_gravity(&vel, 1.0f);
-    ASSERT_FLOAT_EQ(0.25f, vel.x, 1e-6f, "gravity leaves vx unchanged");
-    ASSERT_FLOAT_EQ(0.15f - GRAVITY, vel.y, 1e-6f, "gravity subtracts GRAVITY * dt from vy");
-    ASSERT_FLOAT_EQ(-0.40f, vel.z, 1e-6f, "gravity leaves vz unchanged");
+    return (BallInfo){.location = location, .velocity = velocity, .moving = 1, .visible = 1, .holder = -1};
+}
 
-    float vy_before = vel.y;
-    physics_apply_gravity(&vel, 0.0f);
-    ASSERT_FLOAT_EQ(vy_before, vel.y, 1e-6f, "dt = 0 leaves vy unchanged");
+static float speed_of(Vector3D v)
+{
+    return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z);
+}
 
-    physics_apply_gravity(&vel, 2.5f);
-    ASSERT_FLOAT_EQ(vy_before - GRAVITY * 2.5f, vel.y, 1e-6f, "gravity scales linearly with dt");
+// The air, against flights worked out outside the game for a 162 g ball: how far a struck ball carries.
+int test_ball_carries_as_far_as_a_real_one(void)
+{
+    const struct {
+        float speed, degrees, carry;
+    } flights[] = {{43.4f, 15.0f, 73.8f}, {43.4f, 25.0f, 97.3f}};
 
-    // NULL safety
-    physics_apply_gravity(NULL, 1.0f);
+    for (int i = 0; i < 2; i++) {
+        const float loft = flights[i].degrees * (float)PI / 180.0f;
+        const float v = METRES_PER_SECOND(flights[i].speed);
+        const Vector3D from = {0.0f, 1.0f, 0.0f};
+        const BallInfo ball = loose_ball(from, (Vector3D){0.0f, v * sinf(loft), -v * cosf(loft)});
+        const float carry = -ball_landing_point(ball, NULL).z;
+        ASSERT(fabsf(carry - flights[i].carry) < 1.0f, "a struck ball must carry as far as the real one");
+    }
+    return TEST_PASSED;
+}
 
-    Vector3D pos = {1.0f, 2.0f, -3.0f};
-    Vector3D step = {0.5f, -0.25f, 1.25f};
-    physics_apply_velocity(&pos, &step);
-    ASSERT_FLOAT_EQ(1.5f, pos.x, 1e-6f, "velocity integrates x");
-    ASSERT_FLOAT_EQ(1.75f, pos.y, 1e-6f, "velocity integrates y");
-    ASSERT_FLOAT_EQ(-1.75f, pos.z, 1e-6f, "velocity integrates z");
+// A bounce, against measured ones: hockey balls and baseballs on sand turf and artificial grass.
+int test_bounce_keeps_the_measured_speed(void)
+{
+    const struct {
+        float speed, degrees, kept;
+    } bounces[] = {{14.0f, 43.0f, 0.61f}, {35.0f, 25.2f, 0.60f}, {35.0f, 35.0f, 0.52f}};
 
-    // NULL safety
-    physics_apply_velocity(NULL, &step);
-    physics_apply_velocity(&pos, NULL);
-    ASSERT_FLOAT_EQ(1.5f, pos.x, 1e-6f, "NULL velocity leaves position unchanged");
+    for (int i = 0; i < 3; i++) {
+        const float angle = bounces[i].degrees * (float)PI / 180.0f;
+        const float v = METRES_PER_SECOND(bounces[i].speed);
+        Vector3D velocity = {v * cosf(angle), -v * sinf(angle), 0.0f};
+        surface_bounce(&velocity, (Vector3D){0.0f, 1.0f, 0.0f});
+        ASSERT(velocity.y > 0.0f, "a bounce leaves the surface");
+        ASSERT(fabsf(speed_of(velocity) / v - bounces[i].kept) < 0.06f, "a bounce must keep about the measured speed");
+    }
 
+    // A ball already leaving a surface is not struck by it, and one skimming it hardly slows.
+    Vector3D leaving = {0.2f, 0.1f, 0.0f};
+    surface_bounce(&leaving, (Vector3D){0.0f, 1.0f, 0.0f});
+    ASSERT_FLOAT_EQ(0.1f, leaving.y, 1e-6f, "a ball leaving a surface is left alone");
+    Vector3D skimming = {0.5f, -0.01f, 0.0f};
+    surface_bounce(&skimming, (Vector3D){0.0f, 1.0f, 0.0f});
+    ASSERT(skimming.x > 0.98f * 0.5f, "a ball skimming the ground keeps its speed along it");
+    return TEST_PASSED;
+}
+
+// The roll, against the hockey turf's ramp test: a ball leaving the ramp at 3.7 m/s rolls at least ten metres.
+int test_ball_rolls_as_on_a_hockey_turf(void)
+{
+    BallInfo ball = loose_ball((Vector3D){0.0f, BALL_RADIUS, 0.0f}, (Vector3D){METRES_PER_SECOND(3.7f), 0.0f, 0.0f});
+    ball.on_ground = 1;
+    while (ball.moving)
+        ball_step(&ball, NULL, false);
+    const float rolled = ball.location.x;
+    ASSERT(rolled > 9.5f && rolled < 11.5f, "a rolling ball must stop after about ten metres");
+    return TEST_PASSED;
+}
+
+// The ground is met where it is, not where the tick happens to end: bounds are judged there.
+int test_ball_lands_exactly_where_it_touches(void)
+{
+    BallInfo ball = loose_ball((Vector3D){0.0f, 1.0f, 0.0f}, (Vector3D){0.8f, -0.3f, 0.0f});
+    BallTouch touch = {0};
+    float last_x = 0.0f;
+    while (!touch.first_ground) {
+        last_x = ball.location.x;
+        touch = ball_step(&ball, NULL, false);
+    }
+    ASSERT_FLOAT_EQ(BALL_RADIUS, ball.location.y, 1e-6f, "the ball stands on the ground as it touches it");
+    ASSERT(ball.location.x - last_x < 0.8f, "and has not flown on below it");
+    ASSERT(touch.bounced && !touch.settled && ball.velocity.y > 0.0f, "a hard landing bounces");
+    return TEST_PASSED;
+}
+
+// The law every prediction rests on: what the copy is found to do is what the ball then does.
+int test_a_prediction_is_what_then_happens(void)
+{
+    ArenaGeometry arena;
+    field_init_arena(&arena);
+    BallInfo ball = loose_ball((Vector3D){0.0f, 0.9f, -1.0f}, (Vector3D){0.25f, 0.1f, -0.6f});
+    ball.batted_in_flight = 1;
+    const Vector3D landing = ball_landing_point(ball, &arena);
+    const int falls_in = ball_ticks_to_fall_to(ball, 0.5f);
+
+    bool landed = false;
+    for (int tick = 1; ball.moving; tick++) {
+        const float before = ball.location.y;
+        const BallTouch touch = ball_step(&ball, &arena, false);
+        if (tick == falls_in) ASSERT(ball.location.y <= 0.5f && before > 0.5f, "it falls to the height on that tick");
+        if (touch.first_ground) {
+            landed = true;
+            ASSERT_FLOAT_EQ(landing.x, ball.location.x, 1e-6f, "it lands where it was predicted to");
+            ASSERT_FLOAT_EQ(landing.z, ball.location.z, 1e-6f, "it lands where it was predicted to");
+        }
+    }
+    ASSERT(landed, "the ball came down");
+    return TEST_PASSED;
+}
+
+// A throw is aimed: at every speed that can get there it comes to the hands, and flatter the harder it is thrown.
+int test_throw_comes_to_the_hands(void)
+{
+    const Vector3D from = {-11.7f, BALL_HEIGHT_WITH_PLAYER, -17.0f};
+    const Vector3D hands = {21.0f, BALL_HEIGHT_WITH_PLAYER, -38.5f};
+    float last_loft = 10.0f;
+
+    for (float speed = METRES_PER_SECOND(24.0f); speed < METRES_PER_SECOND(45.0f); speed += METRES_PER_SECOND(5.0f)) {
+        const Vector3D v = ball_throw_velocity(from, hands, speed);
+        ASSERT_FLOAT_EQ(speed, speed_of(v), 1e-4f, "a throw leaves at the speed it is thrown with");
+        const float loft = v.y / sqrtf(v.x * v.x + v.z * v.z);
+        ASSERT(loft < last_loft, "a harder throw flies flatter");
+        last_loft = loft;
+
+        BallInfo ball = loose_ball(from, v);
+        while (ball.location.x < hands.x && !ball.flight_has_hit_ground)
+            ball_step(&ball, NULL, false);
+        ASSERT(fabsf(ball.location.y - hands.y) < 0.3f, "a throw comes to the height of the hands");
+        ASSERT(fabsf(ball.location.z - hands.z) < 0.7f, "a throw comes to the base it was thrown to");
+    }
+
+    const Vector3D weak = ball_throw_velocity(from, hands, METRES_PER_SECOND(8.0f));
+    ASSERT(-ball_landing_point(loose_ball(from, weak), NULL).z < 38.0f, "a throw too weak to get there falls short");
     return TEST_PASSED;
 }

@@ -10,17 +10,22 @@
 // rate trails it by twice its time constant; aiming that far ahead cancels the trail, so the camera keeps the ball
 // in the picture, and leans into where a hit is going.
 #define CAMERA_LEAD_TICKS (2.0f * CAMERA_SETTLE_TICKS)
-// The focus rides at half the ball's height, so a high ball tilts the view without dragging the field out of it.
-#define CAMERA_FOCUS_HEIGHT_SHARE 0.5f
+// The focus rides a little over half way up to the ball: enough that the highest pitch stays under the top edge, and no
+// more, so the field stays in the view below it.
+#define CAMERA_FOCUS_HEIGHT_SHARE 0.55f
 
-// The batting view: the eye stands this high above the ground — three units above the focus on a ball in hand —
-// and this far behind the focus, and keeps this share of the focus's depth, so it follows a hit out into the
-// field without catching up with it. Its height ignores the ball's: a rising pitch tilts the view rather than
-// craning the camera up after it.
-#define CAMERA_HEIGHT (3.25f + CAMERA_FOCUS_HEIGHT_SHARE * BALL_HEIGHT_WITH_PLAYER)
-#define CAMERA_DISTANCE 12.5f
-#define CAMERA_DEPTH_FOLLOW 0.7f
-#define CAMERA_SIDE_FOLLOW 0.15f
+// The batting view: the eye stands this high above the ground and this far behind the focus, close enough that the
+// batter is large and far enough that the ring of home fits a wide screen. Its height ignores the ball's: a rising
+// pitch tilts the view rather than craning the camera up after it.
+#define CAMERA_HEIGHT 3.9f
+#define CAMERA_DISTANCE 11.5f
+// It keeps this share of the focus's depth, so it follows a hit out into the field and a deep play is seen close.
+#define CAMERA_DEPTH_FOLLOW 0.82f
+// It climbs this much for every metre the focus is out, to look over the infield.
+#define CAMERA_CLIMB 0.1f
+// It walks sideways with the focus, so the view stays parallel to the field instead of turning after the ball, and
+// eases off towards the side walls: it never passes them, and a ball at the foot of a stand is seen from inside.
+#define CAMERA_SIDE_LIMIT ARENA_RIGHT_WALL_X
 // A ball behind home, past HOME_RADIUS, pulls the eye smoothly back and slightly up, looking cleanly
 // underneath the Saarikenttä-style open-back main stand canopy roof.
 #define CAMERA_BEHIND_RAMP HOME_RADIUS
@@ -55,8 +60,8 @@ static CameraPose batting_view(Vector3D focus)
     const float behind = clamp01((focus.z - HOME_RADIUS) / CAMERA_BEHIND_RAMP);
     const float width = fabsf(focus.x);
     CameraPose pose = {.target = focus};
-    pose.eye.x = CAMERA_SIDE_FOLLOW * focus.x;
-    pose.eye.y = CAMERA_HEIGHT - 0.1f * focus.z + behind * (CAMERA_BEHIND_HEIGHT + width / 3.0f);
+    pose.eye.x = CAMERA_SIDE_LIMIT * tanhf(focus.x / CAMERA_SIDE_LIMIT);
+    pose.eye.y = CAMERA_HEIGHT - CAMERA_CLIMB * focus.z + behind * (CAMERA_BEHIND_HEIGHT + width / 3.0f);
     pose.eye.z = CAMERA_DEPTH_FOLLOW * focus.z + CAMERA_DISTANCE + behind * (CAMERA_BEHIND_DISTANCE + width / 2.0f);
     return pose;
 }

@@ -216,7 +216,8 @@ static void project(const StateInfo* st, const PlayerView* players)
     put(4, "bh=%d;", ball_is_home(m, st->field_positions));
     V(4, m->catching.controlled_move_target);
     put(4, "%d,%d;", m->catching.controlled_move_target_active, m->catching.controlled_move_target_for);
-    V(4, m->catching.ball_target_point);
+    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++)
+        V(4, m->catching.meeting_point[i]);
     put(4, "cca=%d", catching_action_code(m));
 
     project_pitch(m);

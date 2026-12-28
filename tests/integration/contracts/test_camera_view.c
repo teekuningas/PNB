@@ -3,6 +3,7 @@
 #include "test_helpers.h"
 #include "all_contracts.h"
 #include "camera_view.h"
+#include "field.h"
 
 // The camera's promises, each against a ball moved by hand: a ball that teleports is eased into, a reset is a
 // clean cut, a ball moving at a steady speed is not trailed, the windup moves nothing, and a pitch tilts the view
@@ -179,5 +180,17 @@ int test_camera_glides_seamlessly_across_a_walked_return(void)
     const CameraSubject during_walk = camera_subject(&match);
     ASSERT_FLOAT_EQ(0.0f, during_walk.location.x, 1e-6f, "walking return centers camera on home x");
     ASSERT_FLOAT_EQ(0.0f, during_walk.location.z, 1e-6f, "walking return centers camera on home z");
+    return TEST_PASSED;
+}
+
+int test_camera_walks_beside_the_ball_inside_the_walls(void)
+{
+    CameraView view;
+    camera_view_snap(&view, ball_at(8.0f, 0.0f, -30.0f));
+    ASSERT_FLOAT_EQ(8.0f, view.pose.eye.x, 0.2f, "in the middle the eye stands straight behind the ball");
+    for (float x = -60.0f; x <= 60.0f; x += 5.0f) {
+        camera_view_snap(&view, ball_at(x, 0.0f, -30.0f));
+        ASSERT(fabsf(view.pose.eye.x) < ARENA_RIGHT_WALL_X, "and it never passes a side wall, wherever the ball goes");
+    }
     return TEST_PASSED;
 }

@@ -3,14 +3,13 @@
 #include "intents.h"
 #include "world.h"
 #include "ball_flight.h"
+#include "ball_physics.h"
 #include "player_motion.h"
 #include "fielder_behaviours.h"
 #include <math.h>
 
-#define THROW_POWER_CONSTANT 0.75075f
-#define THROW_DISTANCE_CONSTANT 0.0012f
-
-#define DROP_BALL_CONSTANT 0.0231f
+// A dropped ball leaves the hand at 1.2 m/s forward and as much up: just enough to be seen let go.
+#define DROP_SPEED 0.024f
 
 Vector3D throw_target_point(const FieldPositions* fieldPositions, BaseID base)
 {
@@ -80,17 +79,6 @@ static void begin_throw_windup(MatchSession* match, const FieldPositions* fieldP
     match->catching_action = (CatchingAction){.kind = CATCHING_ACTION_THROWING, .timer = 0, .as.throw = windup};
 }
 
-// Gentle throwing-arm athleticism centered on 1.0 at attributes.power == 3 (±4% across 1..5).
-// Unset power (<= 0) yields 1.0 so synthetic fixtures keep exact baseline launch speeds.
-static float thrower_arm_scale(const PlayerInfo* player)
-{
-    int attr = player->attributes.power;
-    if (attr <= 0) return 1.0f;
-    if (attr < 1) attr = 1;
-    if (attr > 5) attr = 5;
-    return 1.0f + 0.02f * (float)(attr - 3);
-}
-
 // Launch the ball toward the latched base with the DECLARED power — a trusted value (the AI's strategy, or
 // the human's charge-widget sample), never a live meter or the engine clock. The action resolves here: the
 // record is zeroed, which is the engine's "this one is done".
@@ -108,12 +96,10 @@ static void throw_release(MatchSession* match)
     record_player_activity(&match->players[match->ball.holder].events, PLAYER_ACTIVITY_THROW_RELEASED, true);
     match->players[match->ball.holder].fielding.throw_recovery_ticks = THROW_RECOVERY_TICKS;
 
-    // normalize the latched direction and give it a small upward component
-    float dx = windup.direction.x / windup.distance;
-    float dz = windup.direction.z / windup.distance;
-    float dy = 0.0693f;
-    const float speed = power * THROW_POWER_CONSTANT * thrower_arm_scale(&match->players[match->ball.holder]);
-    Vector3D velocity = {dx * speed, dy + windup.distance * THROW_DISTANCE_CONSTANT, dz * speed};
+    const PlayerInfo* thrower = &match->players[match->ball.holder];
+    const Vector3D from = match->ball.location;
+    const Vector3D hands = {from.x + windup.direction.x, BALL_HEIGHT_WITH_PLAYER, from.z + windup.direction.z};
+    const Vector3D velocity = ball_throw_velocity(from, hands, throw_speed(power, thrower->attributes.power));
     // The flight is a throw to that base, which keeps the baseman there from wandering out to meet it,
     // and released_by prevents the thrower from catching it right out of his own hand.
     launch_thrown_ball(&(match->ball), velocity, match->ball.holder, windup.target);
@@ -194,7 +180,7 @@ void drop_ball(MatchSession* match)
     if (norm < EPSILON) norm = 1.0f;
     dx = dx / norm;
     dz = dz / norm;
-    Vector3D velocity = {dx * DROP_BALL_CONSTANT, DROP_BALL_CONSTANT, dz * DROP_BALL_CONSTANT};
+    Vector3D velocity = {dx * DROP_SPEED, DROP_SPEED, dz * DROP_SPEED};
     // launch the dropped ball with released_by set so the dropper cannot catch it before it hits ground
     launch_dropped_ball(&(match->ball), velocity, match->ball.holder);
     // Trigger fielder selection update after drop

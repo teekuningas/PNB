@@ -7,18 +7,14 @@
 #include "player_motion.h"
 #include <math.h>
 #include "field.h"
+#include "rating.h"
 #include "world.h"
 #include "vector_math.h"
 
 // One body, one sprint speed: 7.6 .. 9.6 m/s across speed ratings 1..5 (centred on RUN_SPEED = 8.6 m/s).
-// Unset speed (<= 0) yields RUN_SPEED for synthetic test fixtures.
 float player_run_speed(const PlayerInfo* player)
 {
-    int attr = player->attributes.speed;
-    if (attr <= 0) return RUN_SPEED;
-    if (attr < 1) attr = 1;
-    if (attr > 5) attr = 5;
-    return RUN_SPEED + (float)(attr - 3) * RUN_SPEED_ATTR_STEP;
+    return RUN_SPEED + RUN_SPEED_ATTR_STEP * rating_from_middle(player->attributes.speed);
 }
 
 void player_accelerate_toward(Vector3D* velocity, float dir_x, float dir_z, float max_speed, float accel_per_tick)
@@ -125,7 +121,7 @@ void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positio
             playerInfo[index].path.waypoint = 1;
             target.x = field_positions->pitch_plate.x;
             target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
-        } else if (loc.z < 1.50f && (loc.x * loc.x + loc.z * loc.z) < HOME_RADIUS * HOME_RADIUS) {
+        } else if (loc.z < 1.50f && vec3_is_small_enough_circle_xz(loc.x, loc.z - HOME_LINE_Z, HOME_RADIUS)) {
             playerInfo[index].path.waypoint = 1;
             target.x = (home.x < 0.0f ? -1.0f : 1.0f) * (HOME_SAFETY_RADIUS + 0.80f);
             target.z = 1.20f;

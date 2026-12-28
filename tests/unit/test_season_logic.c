@@ -574,7 +574,7 @@ int test_season_reports_do_not_reuse_the_next_draw(void)
     load_default_catalog(&state);
     SeasonConfig cfg = season_config_for_preset(SEASON_PRESET_SHORT, 2);
     int matches = 0, differences = 0;
-    for (unsigned int i = 0; i < 128; i++) {
+    for (unsigned int i = 0; i < 1024; i++) {
         unsigned int seed = i;
         Season* s = season_create(&cfg, state.teams, 2, NULL, 0, 0, &seed);
         ASSERT_NOT_NULL(s, "two-club season created");

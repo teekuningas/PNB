@@ -1,8 +1,8 @@
 #include "swing_geometry.h"
 
-float swing_vertical_angle(float vertical, float ball_vy)
+float swing_loft_off_level(float vertical, float ball_vy)
 {
-    return SWING_ELEVATION_GAIN * ball_vy * (SWING_VERTICAL_FOCAL - vertical);
+    return SWING_LOFT_GAIN * ball_vy * (SWING_VERTICAL_FOCAL - vertical);
 }
 
 int swing_vertical_sweep_frames(int frames_to_contact)

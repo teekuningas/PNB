@@ -29,10 +29,6 @@
 // way. (Was a meter count of 20 out of a load of 36.)
 #define SWING_BUNT_MAX_POWER 0.5555556f
 
-// The declared power [0,1] scaled into the units calculate_batted_ball_velocity expects for its
-// magnitude — the one place the old meter's length survives, as a conversion rather than a meter.
-#define SWING_POWER_UNITS 36.0f
-
 void init_batting_system(MatchSession* match);
 
 // The two questions the rest of the game asks of the batting cycle, each answered in one place.

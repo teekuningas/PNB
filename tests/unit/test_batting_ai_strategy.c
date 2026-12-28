@@ -95,34 +95,6 @@ int test_should_change_batter(void)
     return TEST_PASSED;
 }
 
-int test_is_wrong_pitch(void)
-{
-    float gravity = 0.003f;
-    float plate_width = 1.5f; // half is 0.75
-
-    // Case 1: At ground level (y=0), t = 2*vy/g = 66.67; vx=0.02 -> landing_x = 1.33 > 0.75 -> wrong.
-    ASSERT_EQ(1, is_wrong_pitch(0.0f, 0.0f, 0.02f, 0.1f, gravity, plate_width), "Large offset -> Wrong pitch");
-
-    // Case 2: At ground level (y=0), vx=0.005 -> landing_x = 0.33 < 0.75 -> strike.
-    ASSERT_EQ(0, is_wrong_pitch(0.0f, 0.0f, 0.005f, 0.1f, gravity, plate_width), "Small offset -> Good pitch");
-
-    // Case 3: Elevated release (y=1.45, low pitch vy=0.106): ground time is ~82.4 frames rather than
-    // 2*vy/g = 70.7 frames, so a pitch with vx=0.0098 (0.69 at waist height, 0.81 at ground) is
-    // accurately recognized as väärä instead of underestimated as a strike.
-    ASSERT_EQ(
-        1, is_wrong_pitch(0.0098f, 1.556f, 0.0098f, 0.103f, gravity, plate_width),
-        "Low pitch landing past plate edge due to drop height is recognized as väärä"
-    );
-
-    // Case 4: Same low pitch inside the plate at ground (vx=0.008 -> landing_x ≈ 0.66 < 0.75) -> strike.
-    ASSERT_EQ(
-        0, is_wrong_pitch(0.008f, 1.556f, 0.008f, 0.103f, gravity, plate_width),
-        "Low pitch landing inside the plate is recognized as oikea"
-    );
-
-    return TEST_PASSED;
-}
-
 int test_should_advance_on_loose_ball(void)
 {
     // Breakthrough past boundary lines after fair bounce -> advance.

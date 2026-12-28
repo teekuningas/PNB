@@ -63,43 +63,40 @@ static int tick_until_batter_ready(ScriptedGame* g, int bat_pad, int budget)
     return 0;
 }
 
+/* Hold the arrow keys that walk the controlled fielder toward `to`. */
+static void steer_toward(ScriptedGame* g, int catch_pad, const Vector3D* to)
+{
+    MatchSession* m = scripted_match(g);
+    const Vector3D* at = &m->players[m->catching.controlled_fielder].body.location;
+    const struct {
+        int key;
+        int wanted;
+    } arrows[] = {
+        {KEY_RIGHT, to->x - at->x > 0.3f},
+        {KEY_LEFT, to->x - at->x < -0.3f},
+        {KEY_DOWN, to->z - at->z > 0.3f},
+        {KEY_UP, to->z - at->z < -0.3f},
+    };
+    for (int i = 0; i < 4; i++) {
+        if (arrows[i].wanted) {
+            scripted_hold(g, catch_pad, arrows[i].key);
+        } else {
+            scripted_release(g, catch_pad, arrows[i].key);
+        }
+    }
+}
+
 /* Steer the controlled fielder to a loose ball with real arrow keys until somebody holds it. */
 static int pick_up_loose_ball(ScriptedGame* g, int catch_pad, int budget)
 {
     MatchSession* m = scripted_match(g);
-    for (int i = 0; i < budget; i++) {
-        if (m->ball.holder != -1) {
-            scripted_release_all(g);
-            return 1;
-        }
-        int cf = m->catching.controlled_fielder;
-        if (cf != -1) {
-            float dx = m->ball.location.x - m->players[cf].body.location.x;
-            float dz = m->ball.location.z - m->players[cf].body.location.z;
-            if (dx > 0.3f)
-                scripted_hold(g, catch_pad, KEY_RIGHT);
-            else
-                scripted_release(g, catch_pad, KEY_RIGHT);
-            if (dx < -0.3f)
-                scripted_hold(g, catch_pad, KEY_LEFT);
-            else
-                scripted_release(g, catch_pad, KEY_LEFT);
-            if (dz > 0.3f)
-                scripted_hold(g, catch_pad, KEY_DOWN);
-            else
-                scripted_release(g, catch_pad, KEY_DOWN);
-            if (dz < -0.3f)
-                scripted_hold(g, catch_pad, KEY_UP);
-            else
-                scripted_release(g, catch_pad, KEY_UP);
-        }
-        if (!scripted_tick(g)) {
-            scripted_release_all(g);
-            return 0;
-        }
+    int going = 1;
+    for (int i = 0; going && i < budget && m->ball.holder == -1; i++) {
+        if (m->catching.controlled_fielder != -1) steer_toward(g, catch_pad, &m->ball.location);
+        going = scripted_tick(g);
     }
     scripted_release_all(g);
-    return 0;
+    return m->ball.holder != -1;
 }
 
 /* Charge and release a real human throw toward `base_key` (KEY_DOWN=home, KEY_LEFT=1st, ...). */
@@ -146,6 +143,10 @@ static int field_and_return_ball_home(ScriptedGame* g, int catch_pad, int budget
                 if (!scripted_tick(g)) return 0;
             }
             continue;
+        }
+        // The pitcher went to meet the ball: walk it back to the plate.
+        if (m->catching.controlled_fielder == pitcher) {
+            steer_toward(g, catch_pad, &m->players[pitcher].body.home_location);
         }
         if (!scripted_tick(g)) return 0;
         remaining--;
