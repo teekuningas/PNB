@@ -100,6 +100,8 @@ typedef struct _ArenaGeometry {
 #define HOME_RADIUS 5.0f
 #define HOME_SAFETY_RADIUS 7.0f
 #define BASE_RADIUS 3.0f
+// Half the official men's field's width (42 m across): the sidelines run along ±FIELD_HALF_WIDTH past depth 32 m.
+#define FIELD_HALF_WIDTH 21.0f
 // How close is too close to throw: a thrower already standing on the base it means to throw to has
 // nothing to throw, and the engine refuses the windup. It lives here with the other distances rather
 // than inside the throw because a controller walking a ball-carrier toward a base has to know where

@@ -115,18 +115,22 @@ int test_a_prediction_is_what_then_happens(void)
     return TEST_PASSED;
 }
 
-// A throw is aimed: at every speed that can get there it comes to the hands, and flatter the harder it is thrown.
+// A throw is aimed: hard athletic throws arrive flat in the hands, flatter the harder they are thrown; weak throws stay
+// under the athletic loft cap and bounce naturally instead of lobbing sky-high; a gentle pallopoika toss uses a higher
+// lob ceiling so it arches cleanly into the lukkari's glove in the air without bouncing on the ground.
 int test_throw_comes_to_the_hands(void)
 {
     const Vector3D from = {-11.7f, BALL_HEIGHT_WITH_PLAYER, -17.0f};
     const Vector3D hands = {21.0f, BALL_HEIGHT_WITH_PLAYER, -38.5f};
+    const float athletic_loft = 0.25f;
     float last_loft = 10.0f;
 
-    for (float speed = METRES_PER_SECOND(24.0f); speed < METRES_PER_SECOND(45.0f); speed += METRES_PER_SECOND(5.0f)) {
-        const Vector3D v = ball_throw_velocity(from, hands, speed);
+    for (float speed = METRES_PER_SECOND(32.0f); speed < METRES_PER_SECOND(45.0f); speed += METRES_PER_SECOND(4.0f)) {
+        const Vector3D v = ball_throw_velocity(from, hands, speed, athletic_loft);
         ASSERT_FLOAT_EQ(speed, speed_of(v), 1e-4f, "a throw leaves at the speed it is thrown with");
         const float loft = v.y / sqrtf(v.x * v.x + v.z * v.z);
         ASSERT(loft < last_loft, "a harder throw flies flatter");
+        ASSERT(loft <= athletic_loft + 1e-4f, "a throw never launches steeper than its loft cap");
         last_loft = loft;
 
         BallInfo ball = loose_ball(from, v);
@@ -136,7 +140,18 @@ int test_throw_comes_to_the_hands(void)
         ASSERT(fabsf(ball.location.z - hands.z) < 0.7f, "a throw comes to the base it was thrown to");
     }
 
-    const Vector3D weak = ball_throw_velocity(from, hands, METRES_PER_SECOND(8.0f));
-    ASSERT(-ball_landing_point(loose_ball(from, weak), NULL).z < 38.0f, "a throw too weak to get there falls short");
+    const Vector3D weak = ball_throw_velocity(from, hands, METRES_PER_SECOND(16.0f), athletic_loft);
+    const float weak_loft = weak.y / sqrtf(weak.x * weak.x + weak.z * weak.z);
+    ASSERT(weak_loft <= athletic_loft + 1e-4f, "a weak throw stays flat for a bounce rather than lobbing sky-high");
+    ASSERT(-ball_landing_point(loose_ball(from, weak), NULL).z < 38.0f, "a throw too weak to carry bounces short");
+
+    // Pallopoika's gentle toss arches cleanly into the lukkari's glove without hitting the ground.
+    const Vector3D boy = {BALL_INIT_LOCATION_X, BALL_INIT_LOCATION_Y, BALL_INIT_LOCATION_Z};
+    const Vector3D glove = {1.15f, BALL_HEIGHT_WITH_PLAYER, 0.0f};
+    BallInfo toss = loose_ball(boy, ball_throw_velocity(boy, glove, BALL_INIT_SPEED, 0.80f));
+    while (toss.location.x < glove.x && !toss.flight_has_hit_ground)
+        ball_step(&toss, NULL, false);
+    ASSERT(!toss.flight_has_hit_ground, "pallopoika toss arrives in the air without bouncing on the ground");
+    ASSERT(fabsf(toss.location.y - glove.y) < 0.25f, "pallopoika toss arrives at glove height");
     return TEST_PASSED;
 }

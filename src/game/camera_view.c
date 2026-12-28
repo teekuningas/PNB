@@ -16,9 +16,9 @@
 // more, so the field stays in the view below it.
 #define CAMERA_FOCUS_HEIGHT_SHARE 0.55f
 
-// It looks no further out than the side lines, 21 m from the middle: a ball that flies over the boards is watched from
+// It looks no further out than the side lines: a ball that flies over the boards is watched from
 // the field, with the field and its players still in the picture.
-#define CAMERA_LOOK_LIMIT 21.0f
+#define CAMERA_LOOK_LIMIT FIELD_HALF_WIDTH
 
 // The batting view: the eye stands this high above the ground and this far behind the focus, close enough that the
 // batter is large and far enough that the ring of home fits a wide screen. Its height ignores the ball's: a rising

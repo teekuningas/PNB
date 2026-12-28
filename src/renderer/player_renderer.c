@@ -303,9 +303,9 @@ void init_player_renderer(const BodyData* bodies)
     if (player_assets.bodies != NULL) return;
     memset(&player_assets, 0, sizeof(player_assets));
 
-    player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.63525f);
-    player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.5544f, 0.8778f);
-    player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.63525f, 0.7392f);
+    player_assets.halo_wash_mesh = build_ground_annulus_mesh(0.0f, 0.64f);
+    player_assets.halo_glow_mesh = build_ground_annulus_mesh(0.55f, 0.88f);
+    player_assets.halo_ring_mesh = build_ground_annulus_mesh(0.64f, 0.74f);
 
     player_assets.bodies = bodies;
     for (int i = 0; i < TOTAL_PLAYERS; i++)

@@ -1,4 +1,5 @@
 #include "ai/catching_ai.h"
+#include <math.h>
 #include "field.h"
 #include "rules_state.h"
 #include "intents.h"
@@ -146,14 +147,13 @@ throw_ball_to_base(const MatchSession* match, const FieldPositions* fieldPositio
     );
 
     if (shouldThrow == 1) {
-        // Target and power at once. The engine sizes the windup to the power and actualizes the release;
-        // the AI plays no minigame and counts no frames. (A human says the same two values a moment
-        // apart — the target when it starts holding, the power when it lets go; the engine owns the
-        // release instant for both.)
+        const Vector3D from = match->players[match->ball.holder].body.location;
+        const Vector3D dest = throw_target_point(fieldPositions, base);
+        const float dx = dest.x - from.x;
+        const float dz = dest.z - from.z;
+        const float power = ai_throw_power_for_distance(sqrtf(dx * dx + dz * dz));
         intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = base}});
-        intent_push(
-            channel, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = THROW_POWER_DEFAULT}}
-        );
+        intent_push(channel, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = power}});
     }
 }
 

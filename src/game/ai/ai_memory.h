@@ -24,6 +24,7 @@ typedef struct _AISwingPlan {
     float power;
     float vertical;
     float angle;
+    int pitch_judged; // 1 once the airborne pitch trajectory has been evaluated (avoids re-simulating every tick)
     int wrong_pitch; // judged väärä from the ball in the air — the swing is withdrawn, the runners called back
 } AISwingPlan;
 

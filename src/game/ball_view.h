@@ -22,6 +22,7 @@ typedef struct {
     Vector3D location;
     float weight;
     bool batted;
+    bool visible;
 } BallTrailSample;
 
 // Sand thrown up by one bounce: where, how hard the ball came down, and the ticks since.
@@ -41,9 +42,10 @@ typedef struct _BallView {
 // The view's side of one tick that ran. `ball` is the ball as the tick left it, or NULL once nothing is flying any
 // more (the match has ended): the marks then fade as they would behind a held ball.
 void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts* facts);
-// How large the ball is drawn seen from `distance` metres away: its own size close by, and never smaller on the screen
-// than the eye can follow. Only the drawing grows; the ball that flies, bounces and is caught is the real one.
-float ball_view_drawn_radius(float distance);
+// Strength [0, 1] of the subtle warm sunlit halo drawn around a loose ball seen from `distance` metres away: none
+// close by (where the real 7 cm ball reads cleanly on its own), gently rising in the outfield so the ball never
+// inflates into an unnatural sphere.
+float ball_view_glow_strength(float distance);
 // How strongly a ball in this state marks the air, in [0, 1].
 float ball_view_flight_weight(const BallInfo* ball);
 // The marks a fraction alpha of the way from the previous tick to the latest, seen from `eye` in `light`, as

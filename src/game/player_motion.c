@@ -24,13 +24,40 @@ void player_accelerate_toward(Vector3D* velocity, float dir_x, float dir_z, floa
     const float dvx = desired_x - velocity->x;
     const float dvz = desired_z - velocity->z;
     const float dv = sqrtf(dvx * dvx + dvz * dvz);
-    if (dv <= accel_per_tick || dv < EPSILON) {
+    // Forward acceleration from rest stays at exact accel_per_tick; braking or cutting against current momentum
+    // plants the cleats harder (up to 2.5x on a 180-degree reversal) so runners turn sharply instead of skating.
+    float step_limit = accel_per_tick;
+    const float v_len = sqrtf(velocity->x * velocity->x + velocity->z * velocity->z);
+    if (v_len > EPSILON) {
+        float align = (velocity->x * dir_x + velocity->z * dir_z) / v_len;
+        if (align > 1.0f) align = 1.0f;
+        if (align < -1.0f) align = -1.0f;
+        const float turn_share = 0.5f * (1.0f - align);
+        step_limit = accel_per_tick * (1.0f + 1.5f * turn_share);
+    }
+    if (dv <= step_limit || dv < EPSILON) {
         velocity->x = desired_x;
         velocity->z = desired_z;
     } else {
-        const float s = accel_per_tick / dv;
+        const float s = step_limit / dv;
         velocity->x += dvx * s;
         velocity->z += dvz * s;
+    }
+}
+
+// Above 1.5 m/s (0.03 m/tick), a running body faces along its actual velocity vector rather than snapping opposite
+// momentum; from a slow start or near-stop it turns immediately toward its target.
+#define RUN_FACE_VELOCITY_SPEED 0.03f
+
+void player_face_running_motion(PlayerBody* body, float target_dx, float target_dz)
+{
+    const float vsq = body->velocity.x * body->velocity.x + body->velocity.z * body->velocity.z;
+    if (vsq > RUN_FACE_VELOCITY_SPEED * RUN_FACE_VELOCITY_SPEED) {
+        body->orientation.x = body->velocity.x;
+        body->orientation.z = body->velocity.z;
+    } else {
+        body->orientation.x = target_dx;
+        body->orientation.z = target_dz;
     }
 }
 

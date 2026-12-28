@@ -225,3 +225,83 @@ int test_change_player_handles_empty_ranking_slots_and_clears_replacement_base(v
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+int test_calm_fielder_coordination_limits_chasers_and_releases_stale(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    initialize_referee_from_physical_state(ctx);
+
+    // Hit a loose ball deep into left-center outfield where 3-koppari is the primary responder.
+    m->ball.holder = -1;
+    m->ball.moving = 1;
+    m->ball.batted_in_flight = 1;
+    m->ball.pitch_in_flight = 0;
+    m->ball.thrown_to = BASE_NONE;
+    m->ball.reaction_ticks = 0;
+    m->ball.location = (Vector3D){-12.0f, 1.5f, -72.0f};
+    m->ball.previous_location = m->ball.location;
+    m->ball.velocity = (Vector3D){-0.02f, 0.0f, -0.05f};
+    m->catching.controlled_fielder = -1;
+
+    request_chase_replan(m, CHASE_REPLAN_AND_HAND_OVER);
+    rank_players_and_move_them(m, &ctx->state->field_positions->arena);
+
+    const int catch_begin = team_player_begin((m->batting_team + 1) % 2);
+    const int catch_end = team_player_end((m->batting_team + 1) % 2);
+    int busy_count = 0;
+    for (int i = catch_begin; i < catch_end; i++) {
+        if (player_is_fielding(m, i) && m->players[i].fielding.busy_catching == 1) busy_count++;
+    }
+    // Primary responder gets control; at most one nearby backup is auto-dispatched — never a 5-fielder swarm.
+    ASSERT(m->catching.controlled_fielder >= catch_begin, "primary responder receives control");
+    ASSERT(busy_count <= 1, "at most one nearby backup auto-chases when primary is controlled");
+
+    // Now move the ball to the front-right bunt pocket and replan: any deep fielder who was busy must be released.
+    const int deep_left = catch_begin + 7; // 3-koppari
+    const int deep_right = catch_begin + 8; // 2-koppari
+    m->players[deep_left].fielding.busy_catching = 1;
+    m->players[deep_right].fielding.busy_catching = 1;
+    m->ball.location = (Vector3D){4.0f, 0.05f, -14.0f};
+    m->ball.previous_location = m->ball.location;
+    m->ball.velocity = (Vector3D){0.0f, 0.0f, -0.02f};
+
+    request_chase_replan(m, CHASE_REPLAN_AND_HAND_OVER);
+    rank_players_and_move_them(m, &ctx->state->field_positions->arena);
+
+    ASSERT_EQ(0, m->players[deep_left].fielding.busy_catching, "irrelevant deep-left outfielder is released");
+    ASSERT_EQ(0, m->players[deep_right].fielding.busy_catching, "irrelevant deep-right outfielder is released");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_running_cut_brakes_crisp_and_faces_velocity(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    PlayerInfo* p = &m->players[17];
+    const float top_speed = player_run_speed(p);
+
+    // Running east at full speed, then cutting west: braking delta must exceed standing-start acceleration,
+    // and facing must stay aligned with actual movement velocity rather than snapping opposite momentum.
+    p->body.location = (Vector3D){0.0f, 0.0f, -20.0f};
+    p->body.previous_location = p->body.location;
+    p->body.velocity = (Vector3D){top_speed, 0.0f, 0.0f};
+    p->motion.moving = 1;
+    p->motion.running = 1;
+    p->motion.following_target = 1;
+    p->body.target_location = (Vector3D){-15.0f, 0.0f, -20.0f};
+
+    const float vx_before = p->body.velocity.x;
+    player_location_orientation_and_targets(m, ctx->state->field_positions);
+    const float dv = vx_before - p->body.velocity.x;
+    ASSERT(dv > RUN_ACCEL_PER_TICK * 1.5f, "cutting against momentum brakes faster than standing-start accel");
+    ASSERT(
+        p->body.orientation.x * p->body.velocity.x + p->body.orientation.z * p->body.velocity.z > 0.0f,
+        "a player still carrying speed faces along movement velocity instead of sliding backwards"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

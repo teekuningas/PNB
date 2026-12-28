@@ -79,17 +79,12 @@ void update_controlled_fielder_movement(MatchSession* match)
     float norm = (float)sqrt(dx * dx + dz * dz);
     if (norm < EPSILON) norm = 1.0f;
 
-    // Facing along the path. For a fielder NOT carrying the ball, body_step.c turns this toward
-    // the ball again later in the same frame — the override the key-driven path lived under too, kept
-    // unchanged here.
-    player->body.orientation.x = dx;
-    player->body.orientation.z = dz;
-
     const float speed = player_run_speed(player);
     if (player->motion.moving == 0) {
         vec3_set_xz(&player->body.velocity, 0.0f, 0.0f);
     }
     player_accelerate_toward(&player->body.velocity, dx / norm, dz / norm, speed, RUN_ACCEL_PER_TICK);
+    player_face_running_motion(&player->body, dx, dz);
     // Only a raised needs_move_update hands the carrier's velocity to the ball it is holding.
     match->ball.needs_move_update = 1;
 

@@ -17,6 +17,9 @@
 #define CAMERA_LARGEST_SWERVE 1.5f // the springs change the eye's velocity by about one unit a tick at most
 #define CAMERA_LARGEST_TURN_DEGREES 5.0f // the view turns two degrees a tick at most; the old camera whipped 69
 #define CAMERA_BALL_FRAMED_SHARE 0.99 // a spring that only chases the ball's place lets it out one tick in twelve
+#define CAMERA_UPRIGHT_BALL_FRAMED_SHARE                                                                               \
+    0.90 // bare upright phone (9:20, 1080x2424) at PERSPECTIVE_WIDEST_FOV_Y_DEGREES (real touch viewport is wider)
+#define CAMERA_UPRIGHT_ASPECT (1080.0f / 2424.0f)
 #define CAMERA_LARGEST_EYE_STEP                                                                                        \
     0.5f // 25 m/s; a camera that aimed the spring's whole trail ahead flew at 40 after a hit
 #define CAMERA_FIELDERS_SEEN_MEAN 4.0f // of nine, while the ball is loose; an eye close behind the ball saw fewer
@@ -43,8 +46,8 @@ static Vector3D unit(Vector3D a)
     return (Vector3D){a.x / l, a.y / l, a.z / l};
 }
 
-// Whether the pose shows the point inside the HUD's frame: clear of the bottom bar and the top edge.
-static int pose_frames(CameraPose pose, Vector3D point)
+// Whether the pose shows the point inside the HUD's frame at the given aspect and vertical FOV.
+static int pose_frames_view(CameraPose pose, Vector3D point, float aspect, float fov_y_degrees)
 {
     const Vector3D forward = unit(minus(pose.target, pose.eye));
     const Vector3D right = unit((Vector3D){-forward.z, 0.0f, forward.x});
@@ -55,10 +58,15 @@ static int pose_frames(CameraPose pose, Vector3D point)
     const Vector3D to_point = minus(point, pose.eye);
     const float depth = dot(to_point, forward);
     if (depth <= 0.1f) return 0;
-    const float half_height = depth * tanf(PERSPECTIVE_FOV_Y_DEGREES * PI / 360.0f);
-    const float across = dot(to_point, right) / (half_height * PERSPECTIVE_ASPECT_RATIO);
+    const float half_height = depth * tanf(fov_y_degrees * PI / 360.0f);
+    const float across = dot(to_point, right) / (half_height * aspect);
     const float upward = dot(to_point, up) / half_height;
     return fabsf(across) < 0.95f && upward > -0.75f && upward < 0.9f;
+}
+
+static int pose_frames(CameraPose pose, Vector3D point)
+{
+    return pose_frames_view(pose, point, PERSPECTIVE_ASPECT_RATIO, PERSPECTIVE_FOV_Y_DEGREES);
 }
 
 int test_the_camera_frames_every_play_without_a_jump(void)
@@ -73,7 +81,8 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     camera_view_snap(&view.camera, camera_subject(g->state->match));
     player_view_init(&view.players, g->state->match);
 
-    int resets = 0, smooth_returns = 0, ball_framed = 0, ball_shown = 0, windup_ticks = 0, was_winding_up = 0;
+    int resets = 0, smooth_returns = 0, ball_framed = 0, ball_framed_upright = 0, ball_shown = 0, windup_ticks = 0,
+        was_winding_up = 0;
     int side_change_reel_ticks = 0, glides = 0, loose_ticks = 0, fielders_seen = 0;
     float largest_step = 0.0f, largest_swerve = 0.0f, largest_turn = 0.0f, largest_windup_step = 0.0f;
     Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
@@ -127,6 +136,9 @@ int test_the_camera_frames_every_play_without_a_jump(void)
         if (g->state->match->ball.visible && !g->state->match->return_play.dead_ball_settled) {
             ball_shown++;
             ball_framed += pose_frames(camera->pose, g->state->match->ball.location);
+            ball_framed_upright += pose_frames_view(
+                camera->pose, g->state->match->ball.location, CAMERA_UPRIGHT_ASPECT, PERSPECTIVE_WIDEST_FOV_Y_DEGREES
+            );
         }
         const MatchSession* match = g->state->match;
         if (match->return_play.kind == RETURN_NONE && match->ball.holder == -1 && !match->ball.pitch_in_flight) {
@@ -139,9 +151,9 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     }
     printf(
         "    cuts=%d smooth_returns=%d largest swerve=%.2f turn=%.1f deg, windup step %.4f over %d ticks, ball framed "
-        "%d of %d, eye step %.2f, %.1f fielders seen round a loose ball\n",
+        "%d/%d wide %d/%d upright, eye step %.2f, %.1f fielders seen round a loose ball\n",
         resets, smooth_returns, largest_swerve, largest_turn, largest_windup_step, windup_ticks, ball_framed,
-        ball_shown, largest_step, (float)fielders_seen / (float)loose_ticks
+        ball_shown, ball_framed_upright, ball_shown, largest_step, (float)fielders_seen / (float)loose_ticks
     );
     ASSERT(smooth_returns > 0, "the game crossed a walked return seamlessly without a cut");
     ASSERT(side_change_reel_ticks > 0, "the side changes were framed by their reel");
@@ -151,6 +163,10 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     ASSERT(windup_ticks > 1000, "pitchers wound up, so the windup was seen");
     ASSERT(largest_windup_step < CAMERA_WINDUP_STEP, "through every windup the camera holds still");
     ASSERT((double)ball_framed >= CAMERA_BALL_FRAMED_SHARE * ball_shown, "the ball stays in the picture");
+    ASSERT(
+        (double)ball_framed_upright >= CAMERA_UPRIGHT_BALL_FRAMED_SHARE * ball_shown,
+        "the ball stays in the upright phone picture"
+    );
 
     ASSERT(largest_step < CAMERA_LARGEST_EYE_STEP, "the eye never flies after the ball");
     ASSERT(

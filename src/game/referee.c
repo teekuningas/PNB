@@ -678,7 +678,7 @@ static void update_force_outs(
                  player->batting.presence.state == PLAYER_STATE_AT_BAT);
             int is_safe_from_force_out = has_safety_at_current && is_protected;
 
-            if (is_runner_forced_out(
+            if (is_runner_burnt_in_base_race(
                     player->batting.presence.base_id, is_safe_from_force_out, checkBaseId,
                     player->batting.presence.state == PLAYER_STATE_ADVANCING_FREELY,
                     referee->foul_state != FOUL_STATE_NONE

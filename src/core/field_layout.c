@@ -181,8 +181,8 @@ void field_init_positions(FieldPositions* positions)
     positions->first_base_run.y = 0.0f;
     positions->first_base_run.z = positions->first_base.z - 0.85f;
 
-    // 2-pesä & 3-pesä: centres on the ±21.0 m sidelines at depth 38.50 m (z = -39.80 m).
-    positions->second_base.x = 21.0f;
+    // 2-pesä & 3-pesä: centres on the ±FIELD_HALF_WIDTH sidelines at depth 38.50 m (z = -39.80 m).
+    positions->second_base.x = FIELD_HALF_WIDTH;
     positions->second_base.y = 0.0f;
     positions->second_base.z = HOME_LINE_Z - 38.50f;
 
@@ -196,7 +196,7 @@ void field_init_positions(FieldPositions* positions)
     positions->second_base_run.y = 0.0f;
     positions->second_base_run.z = positions->second_base.z + 1.25f;
 
-    positions->third_base.x = -21.0f;
+    positions->third_base.x = -FIELD_HALF_WIDTH;
     positions->third_base.y = 0.0f;
     positions->third_base.z = HOME_LINE_Z - 38.50f;
 
@@ -209,40 +209,42 @@ void field_init_positions(FieldPositions* positions)
     positions->third_base_run.z = positions->third_base.z;
 
     // Field corners: full 42 m width reached at depth 32.0 m; takaraja at depth 96.0 m.
-    positions->left_point.x = -21.0f;
+    positions->left_point.x = -FIELD_HALF_WIDTH;
     positions->left_point.y = 0.0f;
     positions->left_point.z = HOME_LINE_Z - 32.0f;
 
-    // Kotipolku turn point: leaves the x = -21 m line at depth 20.0 m (z = -21.30 m) and runs
+    // Kotipolku turn point: leaves the x = -FIELD_HALF_WIDTH line at depth 20.0 m (z = -21.30 m) and runs
     // straight (25.0 m) to home_run_point (-6.0 m, HOME_LINE_Z), giving 40.5 m from 3rd's front edge.
-    positions->run_left_point.x = -21.0f;
+    positions->run_left_point.x = -FIELD_HALF_WIDTH;
     positions->run_left_point.y = 0.0f;
     positions->run_left_point.z = HOME_LINE_Z - 20.0f;
 
-    positions->back_left_point.x = -21.0f;
+    positions->back_left_point.x = -FIELD_HALF_WIDTH;
     positions->back_left_point.y = 0.0f;
     positions->back_left_point.z = HOME_LINE_Z - 96.0f;
 
-    positions->right_point.x = 21.0f;
+    positions->right_point.x = FIELD_HALF_WIDTH;
     positions->right_point.y = 0.0f;
     positions->right_point.z = HOME_LINE_Z - 32.0f;
 
-    positions->back_right_point.x = 21.0f;
+    positions->back_right_point.x = FIELD_HALF_WIDTH;
     positions->back_right_point.y = 0.0f;
     positions->back_right_point.z = HOME_LINE_Z - 96.0f;
 
     // Basic pesäpallo fielding posts (sieppari, polttajat, kopparit).
-    positions->bottom_right_catcher.x = 6.50f;
+    // Sieppari and the two polttajat shade toward the middle so lazy grounders straight up the centre
+    // are contested while leaving the real kakkos- and kolmossauma seams open to aimed hits.
+    positions->bottom_right_catcher.x = 4.20f;
     positions->bottom_right_catcher.y = 0.0f;
     positions->bottom_right_catcher.z = HOME_LINE_Z - 14.50f;
 
-    positions->middle_left_catcher.x = -8.00f;
+    positions->middle_left_catcher.x = -5.50f;
     positions->middle_left_catcher.y = 0.0f;
-    positions->middle_left_catcher.z = HOME_LINE_Z - 34.00f;
+    positions->middle_left_catcher.z = HOME_LINE_Z - 31.00f;
 
-    positions->middle_right_catcher.x = 8.50f;
+    positions->middle_right_catcher.x = 6.00f;
     positions->middle_right_catcher.y = 0.0f;
-    positions->middle_right_catcher.z = HOME_LINE_Z - 41.00f;
+    positions->middle_right_catcher.z = HOME_LINE_Z - 39.00f;
 
     positions->back_left_catcher.x = -10.50f;
     positions->back_left_catcher.y = 0.0f;

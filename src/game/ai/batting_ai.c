@@ -127,8 +127,11 @@ static void recall_leading_runners(const MatchSession* match, const GameRulesSta
 static void
 play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingPlan* plan, IntentChannel* channel)
 {
-    if (plan->wrong_pitch == 0 && fabsf(ball_landing_point(match->ball, NULL).x) > PLATE_WIDTH / 2.0f) {
-        plan->wrong_pitch = 1;
+    if (plan->pitch_judged == 0) {
+        plan->pitch_judged = 1;
+        if (fabsf(ball_landing_point(match->ball, NULL).x) > PLATE_WIDTH / 2.0f) {
+            plan->wrong_pitch = 1;
+        }
     }
 
     if (plan->wrong_pitch == 1) {

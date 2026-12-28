@@ -390,3 +390,34 @@ int test_body_view_a_body_carries_what_the_player_holds(void)
     ASSERT(view.pallopoika.now.dress == BODY_DRESS_BARE, "the pallopoika tosses bare-handed");
     return TEST_PASSED;
 }
+
+int test_body_view_stride_matches_distance_moved(void)
+{
+    BodyData* data = bodies();
+    ASSERT_NOT_NULL(data, "data/bodies loads");
+    static MatchSession match;
+    memset(&match, 0, sizeof(match));
+    BodyView view;
+    PlayerView players;
+    const PlayerAnimation running = {
+        .model = PLAYER_ANIM_RUN_BARE, .frame_tick = 0, .frame_count = 20, .ticks_per_frame = 3
+    };
+    start(&view, &players, &match, running);
+
+    // Slow acceleration step (0.04 m/tick = 2 m/s): stride advances slowly (0.20 frames), no skating.
+    match.players[0].body.previous_location = match.players[0].body.location;
+    match.players[0].body.location.z -= 0.04f;
+    tick_to(&view, &players, &match, running);
+    const float slow_advance = view.players[0].now.frame;
+    ASSERT(fabsf(slow_advance - 0.20f) < 1e-4f, "slow acceleration advances the stride proportionally");
+    ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "distance-locked stride never triggers a spurious fade");
+
+    // Full sprint step (0.18 m/tick = 9 m/s): stride advances crisply (0.90 frames) without jumping.
+    match.players[0].body.previous_location = match.players[0].body.location;
+    match.players[0].body.location.z -= 0.18f;
+    tick_to(&view, &players, &match, running);
+    const float fast_advance = view.players[0].now.frame - slow_advance;
+    ASSERT(fabsf(fast_advance - 0.90f) < 1e-4f, "top sprint speed advances ~4.5x faster than slow startup");
+    ASSERT(view.players[0].fade_ticks >= BODY_FADE_TICKS, "full sprint wraps cleanly without triggering a fade");
+    return TEST_PASSED;
+}

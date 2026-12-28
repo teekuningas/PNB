@@ -931,32 +931,38 @@ static void flush_2d_batch(void)
     rb.batch_quad_count = 0;
 }
 
-static void push_2d_quad(
-    GLuint tex, int blend, float r, float g, float b, float a, float x0, float y0, float x1, float y1, float u0,
-    float v0, float u1, float v1
-)
+typedef struct {
+    GLuint tex;
+    int blend;
+    float color[4];
+    float x0, y0, x1, y1;
+    float u0, v0, u1, v1;
+} Quad2D;
+
+static void push_2d_quad(const Quad2D* q)
 {
     if (rb.batch_quad_count > 0 &&
-        (rb.batch_quad_count >= BATCH_2D_MAX_QUADS || rb.batch_texture != tex || rb.batch_blend != blend ||
-         rb.batch_color[0] != r || rb.batch_color[1] != g || rb.batch_color[2] != b || rb.batch_color[3] != a)) {
+        (rb.batch_quad_count >= BATCH_2D_MAX_QUADS || rb.batch_texture != q->tex || rb.batch_blend != q->blend ||
+         rb.batch_color[0] != q->color[0] || rb.batch_color[1] != q->color[1] || rb.batch_color[2] != q->color[2] ||
+         rb.batch_color[3] != q->color[3])) {
         flush_2d_batch();
     }
 
     if (rb.batch_quad_count == 0) {
-        rb.batch_texture = tex;
-        rb.batch_blend = blend;
-        rb.batch_color[0] = r;
-        rb.batch_color[1] = g;
-        rb.batch_color[2] = b;
-        rb.batch_color[3] = a;
+        rb.batch_texture = q->tex;
+        rb.batch_blend = q->blend;
+        rb.batch_color[0] = q->color[0];
+        rb.batch_color[1] = q->color[1];
+        rb.batch_color[2] = q->color[2];
+        rb.batch_color[3] = q->color[3];
     }
 
     int base = rb.batch_quad_count * 4;
     // Order: TL -> BL -> BR -> TR (CCW front-facing under Y-down ortho).
-    rb.batch_verts[base + 0] = (RenderVertex2D){{x0, y0}, {u0, v0}};
-    rb.batch_verts[base + 1] = (RenderVertex2D){{x0, y1}, {u0, v1}};
-    rb.batch_verts[base + 2] = (RenderVertex2D){{x1, y1}, {u1, v1}};
-    rb.batch_verts[base + 3] = (RenderVertex2D){{x1, y0}, {u1, v0}};
+    rb.batch_verts[base + 0] = (RenderVertex2D){{q->x0, q->y0}, {q->u0, q->v0}};
+    rb.batch_verts[base + 1] = (RenderVertex2D){{q->x0, q->y1}, {q->u0, q->v1}};
+    rb.batch_verts[base + 2] = (RenderVertex2D){{q->x1, q->y1}, {q->u1, q->v1}};
+    rb.batch_verts[base + 3] = (RenderVertex2D){{q->x1, q->y0}, {q->u1, q->v0}};
     rb.batch_quad_count++;
 }
 
@@ -2231,13 +2237,39 @@ void draw_texture_2d(RenderTexture texture, float x, float y, float width, float
 {
     if (!rb.initialized) return;
     // Textures are loaded vertically flipped (stbi_set_flip_vertically_on_load(1)), so v=1 is top.
-    push_2d_quad((GLuint)texture, 0, 1.0f, 1.0f, 1.0f, 1.0f, x, y, x + width, y + height, 0.0f, 1.0f, 1.0f, 0.0f);
+    const Quad2D q = {
+        .tex = (GLuint)texture,
+        .blend = 0,
+        .color = {1.0f, 1.0f, 1.0f, 1.0f},
+        .x0 = x,
+        .y0 = y,
+        .x1 = x + width,
+        .y1 = y + height,
+        .u0 = 0.0f,
+        .v0 = 1.0f,
+        .u1 = 1.0f,
+        .v1 = 0.0f,
+    };
+    push_2d_quad(&q);
 }
 
 void render_draw_rect_2d(float x, float y, float width, float height, float r, float g, float b, float a)
 {
     if (!rb.initialized) return;
-    push_2d_quad(rb.white_texture, 1, r, g, b, a, x, y, x + width, y + height, 0.0f, 0.0f, 1.0f, 1.0f);
+    const Quad2D q = {
+        .tex = rb.white_texture,
+        .blend = 1,
+        .color = {r, g, b, a},
+        .x0 = x,
+        .y0 = y,
+        .x1 = x + width,
+        .y1 = y + height,
+        .u0 = 0.0f,
+        .v0 = 0.0f,
+        .u1 = 1.0f,
+        .v1 = 1.0f,
+    };
+    push_2d_quad(&q);
 }
 
 void render_draw_quad_2d(
@@ -2272,8 +2304,21 @@ void render_draw_font_quads_2d(
 {
     if (!rb.initialized || quads == NULL || count <= 0) return;
     for (int i = 0; i < count; i++) {
-        const FontQuad* q = &quads[i];
-        push_2d_quad((GLuint)font_texture, 1, r, g, b, a, q->x0, q->y0, q->x1, q->y1, q->u0, q->v0, q->u1, q->v1);
+        const FontQuad* fq = &quads[i];
+        const Quad2D q = {
+            .tex = (GLuint)font_texture,
+            .blend = 1,
+            .color = {r, g, b, a},
+            .x0 = fq->x0,
+            .y0 = fq->y0,
+            .x1 = fq->x1,
+            .y1 = fq->y1,
+            .u0 = fq->u0,
+            .v0 = fq->v0,
+            .u1 = fq->u1,
+            .v1 = fq->v1,
+        };
+        push_2d_quad(&q);
     }
 }
 

@@ -505,12 +505,14 @@ static inline int player_wears_glove(const MatchSession* m, int id)
 }
 
 // Whether player `id` holds the bat: the batter at the plate, from taking it until he sets off, walking back after a
-// strike included. A dead-ball return hands it back when the batter reaches his ready spot.
+// strike included. A dead-ball return hands it back when the batter reaches his ready spot; a side change leaves it at
+// the dugout when he swaps gear (or arrives there).
 static inline int player_holds_bat(const MatchSession* m, int id)
 {
     if (id < 0 || id >= TOTAL_PLAYERS) return 0;
     const ReturnPlayState* rp = &m->return_play;
     if (rp->kind == RETURN_ENTRANCE && rp->entrance == ENTRANCE_TOSS && !rp->arrived[id]) return 0;
+    if (rp->kind == RETURN_SIDE_CHANGE && (rp->bench_stage[id] == RETURN_BENCH_DONE || rp->arrived[id])) return 0;
     if (rp->arrived[id]) {
         if (rp->arrival_pose[id] == RETURN_ARRIVAL_BATTER_READY) return 1;
         if (return_closes_phase(rp->kind)) return 0;

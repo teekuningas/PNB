@@ -116,6 +116,7 @@ int test_should_ai_throw_baseman_to_own_cover(void);
 int test_should_ai_drop_ball_scenario(void);
 int test_determine_throw_target_base_advancing(void);
 int test_determine_throw_target_base_retreating_and_pickoff(void);
+int test_ai_throw_power_scales_with_distance(void);
 
 // Pitching AI strategy (ai_pure/pitching_ai_strategy.c)
 int test_decide_pitch_aim(void);
@@ -146,6 +147,9 @@ int test_ball_rolls_as_on_a_hockey_turf(void);
 int test_ball_lands_exactly_where_it_touches(void);
 int test_a_prediction_is_what_then_happens(void);
 int test_throw_comes_to_the_hands(void);
+int test_ball_race_distance_from_rest(void);
+int test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible(void);
+int test_ball_race_waits_for_high_fly_to_descend(void);
 int test_field_init_positions_geometry(void);
 int test_field_boundary_point_along_rays_and_clamping(void);
 int test_vec3_distances_and_thresholds(void);
@@ -277,6 +281,7 @@ int test_body_view_a_winner_cheers_whenever_he_stands(void);
 int test_body_view_a_batter_steps_as_he_walks_his_arc(void);
 int test_body_view_an_ended_match_lets_a_fade_finish(void);
 int test_body_view_a_body_carries_what_the_player_holds(void);
+int test_body_view_stride_matches_distance_moved(void);
 
 // test_touch_deck.c
 int test_deck_offers_what_the_moment_allows(void);

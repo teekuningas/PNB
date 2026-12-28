@@ -5,9 +5,15 @@
 #include "display.h"
 #include "field.h"
 
-// The least the ball's radius may be on the screen, per metre from the eye: about five pixels of a picture 900 tall.
-#define BALL_LEAST_SCREEN_RADIUS 0.0045f
-// How the marks look. The trail is as wide as the drawn ball; it is warm white, as a sunlit ball is.
+// The ball keeps its real 7 cm size at every distance. Far out in the field, a subtle warm sunlit halo helps the eye
+// track it without inflating the sphere or its shadow; the trail widens only gently with distance.
+#define BALL_GLOW_FROM 20.0f
+#define BALL_GLOW_FULL 55.0f
+#define BALL_GLOW_ALPHA 0.42f
+#define BALL_GLOW_SCREEN_RADIUS 0.0045f
+#define BALL_GLOW_SEGMENTS 12
+#define TRAIL_SCREEN_RADIUS 0.0020f
+// How the marks look. The trail is warm white, as a sunlit ball is.
 #define TRAIL_ALPHA 0.85f
 #define TRAIL_FAINT_WEIGHT 0.22f
 #define PUFF_BLOBS 3
@@ -19,6 +25,7 @@
 #define SOFT_SHADOW_FULL 6.0f
 
 static const float TRAIL_COLOR[3] = {1.0f, 0.97f, 0.90f};
+static const float GLOW_COLOR[3] = {1.0f, 0.96f, 0.80f};
 static const float SAND_DUST_ALBEDO[3] = {0.80f, 0.56f, 0.42f};
 
 static float clampf(float v, float lo, float hi)
@@ -68,9 +75,9 @@ static Vector3D v_norm(Vector3D a, Vector3D fallback)
     return (l > 1e-6f) ? v_scale(a, 1.0f / l) : fallback;
 }
 
-float ball_view_drawn_radius(float distance)
+float ball_view_glow_strength(float distance)
 {
-    return fmaxf(BALL_RADIUS, distance * BALL_LEAST_SCREEN_RADIUS);
+    return smoothstepf(BALL_GLOW_FROM, BALL_GLOW_FULL, distance);
 }
 
 float ball_view_flight_weight(const BallInfo* ball)
@@ -108,9 +115,10 @@ void ball_view_after_tick(BallView* view, const BallInfo* ball, const TickFacts*
             .location = ball->location,
             .weight = weight,
             .batted = weight > 0.0f && ball->batted_in_flight,
+            .visible = ball->holder == -1 && ball->visible == 1,
         };
     } else {
-        view->trail[0] = (BallTrailSample){.location = view->trail[1].location, .weight = 0.0f};
+        view->trail[0] = (BallTrailSample){.location = view->trail[1].location, .weight = 0.0f, .visible = false};
     }
     if (view->trail_count < BALL_TRAIL_TICKS) view->trail_count++;
 
@@ -193,8 +201,10 @@ static void build_trail(MarkWriter* w, const BallView* view, float alpha, Vector
         if (v_len(dir) < 1e-4f) continue;
         const Vector3D side_head = v_norm(v_cross(dir, v_sub(head, eye)), (Vector3D){1.0f, 0.0f, 0.0f});
         const Vector3D side_tail = v_norm(v_cross(dir, v_sub(tail, eye)), side_head);
-        const float width_head = 2.0f * ball_view_drawn_radius(v_len(v_sub(head, eye))) * (0.4f + 0.6f * fade_head);
-        const float width_tail = 2.0f * ball_view_drawn_radius(v_len(v_sub(tail, eye))) * (0.4f + 0.6f * fade_tail);
+        const float radius_head = fmaxf(BALL_RADIUS, v_len(v_sub(head, eye)) * TRAIL_SCREEN_RADIUS);
+        const float radius_tail = fmaxf(BALL_RADIUS, v_len(v_sub(tail, eye)) * TRAIL_SCREEN_RADIUS);
+        const float width_head = 2.0f * radius_head * (0.4f + 0.6f * fade_head);
+        const float width_tail = 2.0f * radius_tail * (0.4f + 0.6f * fade_tail);
 
         const float core_head[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_ALPHA * weight * fade_head};
         const float core_tail[4] = {TRAIL_COLOR[0], TRAIL_COLOR[1], TRAIL_COLOR[2], TRAIL_ALPHA * weight * fade_tail};
@@ -265,6 +275,27 @@ static void build_soft_shadow(MarkWriter* w, const BallView* view, float alpha, 
     );
 }
 
+// A loose ball far out in the field wears a soft sunlit halo facing the eye so it stays legible without scaling the
+// 3D sphere beyond its true 7 cm size.
+static void build_distance_glow(MarkWriter* w, const BallView* view, float alpha, Vector3D eye)
+{
+    if (view->trail_count < 1 || !view->trail[0].visible) return;
+    const Vector3D ball = (view->trail_count >= 2 && view->trail[1].visible)
+                              ? v_lerp(view->trail[1].location, view->trail[0].location, alpha)
+                              : view->trail[0].location;
+    const Vector3D to_eye = v_sub(eye, ball);
+    const float distance = v_len(to_eye);
+    const float strength = ball_view_glow_strength(distance);
+    if (strength <= 0.0f) return;
+
+    const Vector3D forward = v_norm(to_eye, (Vector3D){0.0f, 0.0f, 1.0f});
+    const Vector3D right = v_norm(v_cross((Vector3D){0.0f, 1.0f, 0.0f}, forward), (Vector3D){1.0f, 0.0f, 0.0f});
+    const Vector3D up = v_norm(v_cross(forward, right), (Vector3D){0.0f, 1.0f, 0.0f});
+    const float radius = fmaxf(BALL_RADIUS * 2.0f, distance * BALL_GLOW_SCREEN_RADIUS);
+    const float rgba[4] = {GLOW_COLOR[0], GLOW_COLOR[1], GLOW_COLOR[2], BALL_GLOW_ALPHA * strength};
+    emit_soft_disc(w, ball, right, up, radius, rgba, BALL_GLOW_SEGMENTS);
+}
+
 int ball_view_build_marks(
     const BallView* view, double alpha, Vector3D eye, const SceneLight* light, RenderEffectVertex* out, int max_vertices
 )
@@ -275,5 +306,6 @@ int ball_view_build_marks(
     build_soft_shadow(&w, view, a, light);
     build_puffs(&w, view, a, eye, light);
     build_trail(&w, view, a, eye);
+    build_distance_glow(&w, view, a, eye);
     return w.count;
 }

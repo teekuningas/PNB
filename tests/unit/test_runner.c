@@ -190,6 +190,7 @@ int main(int argc, char* argv[])
 
     RUN_TEST(test_determine_throw_target_base_advancing);
     RUN_TEST(test_determine_throw_target_base_retreating_and_pickoff);
+    RUN_TEST(test_ai_throw_power_scales_with_distance);
 
     // Pitching AI Strategy tests
     RUN_TEST(test_decide_pitch_aim);
@@ -225,6 +226,9 @@ int main(int argc, char* argv[])
     RUN_TEST(test_ball_lands_exactly_where_it_touches);
     RUN_TEST(test_a_prediction_is_what_then_happens);
     RUN_TEST(test_throw_comes_to_the_hands);
+    RUN_TEST(test_ball_race_distance_from_rest);
+    RUN_TEST(test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible);
+    RUN_TEST(test_ball_race_waits_for_high_fly_to_descend);
     RUN_TEST(test_field_init_positions_geometry);
     RUN_TEST(test_field_boundary_point_along_rays_and_clamping);
     RUN_TEST(test_vec3_distances_and_thresholds);
@@ -339,6 +343,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_body_view_a_batter_steps_as_he_walks_his_arc);
     RUN_TEST(test_body_view_an_ended_match_lets_a_fade_finish);
     RUN_TEST(test_body_view_a_body_carries_what_the_player_holds);
+    RUN_TEST(test_body_view_stride_matches_distance_moved);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

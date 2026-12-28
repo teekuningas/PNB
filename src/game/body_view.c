@@ -154,16 +154,54 @@ static BodyMoment sidestep_moment(const MatchSession* match)
     return (BodyMoment){BODY_CLIP_SIDESTEP, phase * (float)SIDESTEP_FRAMES, (float)SIDESTEP_FRAMES, BODY_DRESS_BARE};
 }
 
-// A player's moment: his clip's, the celebration's, or the batter's sidestep, in what he carries. The pallopoika
-// carries nothing but the ball he tosses.
+// A walk or a run advances its feet by the ground the body actually covered, the same principle the batter's sidestep
+// uses: accelerating out of a stand starts slow, top speed is a crisp sprint (~4.3 steps/s at 8.6 m/s), and feet never
+// skate across the sand. Cycle lengths are one full left+right stride of a 1.80 m player.
+#define WALK_STRIDE_METRES 2.20f
+#define RUN_STRIDE_METRES 4.00f
+
+static bool is_walk_clip(BodyClipId clip)
+{
+    return clip == BODY_CLIP_WALK_GLOVE || clip == BODY_CLIP_WALK_BALL || clip == BODY_CLIP_WALK_BARE;
+}
+
+static bool is_run_clip(BodyClipId clip)
+{
+    return clip == BODY_CLIP_RUN_GLOVE || clip == BODY_CLIP_RUN_BALL || clip == BODY_CLIP_RUN_BARE;
+}
+
+static bool same_gait_family(BodyClipId a, BodyClipId b)
+{
+    return (is_walk_clip(a) && is_walk_clip(b)) || (is_run_clip(a) && is_run_clip(b));
+}
+
+// A player's moment: his clip's, the celebration's, or the batter's sidestep, in what he carries. For a moving walk or
+// run, advance the stride phase from the actual XZ distance covered since the previous tick so the feet stay planted
+// on the sand at every speed. The pallopoika carries nothing but the ball he tosses.
 static BodyMoment player_moment(
-    const BodyData* bodies, const PlayerView* players, const MatchSession* match, int id, Celebration celebration
+    const BodyData* bodies, const PlayerView* players, const MatchSession* match, const BodyMotion* previous_motion,
+    int id, Celebration celebration
 )
 {
     BodyMoment moment =
         celebrates(players, id, celebration)
             ? body_celebration_moment(bodies, celebration.ticks, id)
             : (sidesteps(players, match, id) ? sidestep_moment(match) : body_moment_of(&players->players[id], match));
+    if (previous_motion != NULL && (is_walk_clip(moment.clip) || is_run_clip(moment.clip)) && moment.cycle > 0.0f) {
+        const PlayerBody* body = &match->players[id].body;
+        const float step_dist =
+            hypotf(body->location.x - body->previous_location.x, body->location.z - body->previous_location.z);
+        if (step_dist > 1e-5f) {
+            if (same_gait_family(previous_motion->now.clip, moment.clip)) {
+                const float stride = is_run_clip(moment.clip) ? RUN_STRIDE_METRES : WALK_STRIDE_METRES;
+                float delta = (step_dist / stride) * moment.cycle;
+                if (delta > 0.99f) delta = 0.99f;
+                moment.frame = fmodf(previous_motion->now.frame + delta, moment.cycle);
+            } else {
+                moment.frame = 0.0f;
+            }
+        }
+    }
     moment.dress = body_dress_of(match, id);
     return moment;
 }
@@ -228,7 +266,7 @@ void body_view_init(BodyView* view, const PlayerView* players, const MatchSessio
 {
     // No win is celebrated as a view begins, so the bodies' clips are not needed.
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        view->players[i] = still_at(player_moment(NULL, players, match, i, (Celebration){0}));
+        view->players[i] = still_at(player_moment(NULL, players, match, NULL, i, (Celebration){0}));
     view->pallopoika = still_at(body_moment_of(&players->pallopoika, match));
 }
 
@@ -238,7 +276,10 @@ void body_view_after_tick(
 )
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++)
-        step(&view->players[i], bodies, player_moment(bodies, players, match, i, celebration), world_reset);
+        step(
+            &view->players[i], bodies,
+            player_moment(bodies, players, match, world_reset ? NULL : &view->players[i], i, celebration), world_reset
+        );
     step(&view->pallopoika, bodies, body_moment_of(&players->pallopoika, match), world_reset);
 }
 

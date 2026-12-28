@@ -334,35 +334,35 @@ float hud_measure_score_team_need(
     return widest;
 }
 
-static void draw_diamond_pips(
-    float first_cx, float cy, float step, float r, int filled, float fill_r, float fill_g, float fill_b, float bg_r,
-    float bg_g, float bg_b, float ring_r, float ring_g, float ring_b
-)
+typedef struct {
+    float fill[3];
+    float bg[3];
+    float ring[3];
+} PipColors;
+
+static void draw_diamond_pips(float first_cx, float cy, float step, float r, int filled, const PipColors* c)
 {
     for (int i = 0; i < 3; i++) {
         const float cx = first_cx + (float)i * step;
         if (i < filled) {
             ui_draw_diamond_2d(cx, cy, r + 1.5f, 0.98f, 0.96f, 0.84f, 0.94f);
-            ui_draw_diamond_2d(cx, cy, r, fill_r, fill_g, fill_b, 0.98f);
+            ui_draw_diamond_2d(cx, cy, r, c->fill[0], c->fill[1], c->fill[2], 0.98f);
         } else {
-            ui_draw_diamond_2d(cx, cy, r, ring_r, ring_g, ring_b, 0.68f);
-            ui_draw_diamond_2d(cx, cy, r - 2.0f, bg_r, bg_g, bg_b, 0.92f);
+            ui_draw_diamond_2d(cx, cy, r, c->ring[0], c->ring[1], c->ring[2], 0.68f);
+            ui_draw_diamond_2d(cx, cy, r - 2.0f, c->bg[0], c->bg[1], c->bg[2], 0.92f);
         }
     }
 }
 
-static void draw_round_pips(
-    float first_cx, float cy, float step, float r, int filled, float fill_r, float fill_g, float fill_b, float ring_r,
-    float ring_g, float ring_b
-)
+static void draw_round_pips(float first_cx, float cy, float step, float r, int filled, const PipColors* c)
 {
     for (int i = 0; i < 3; i++) {
         const float cx = first_cx + (float)i * step;
         if (i < filled) {
             ui_draw_ring_2d(cx, cy, 0.0f, r + 1.3f, 0.98f, 0.96f, 0.84f, 0.94f);
-            ui_draw_ring_2d(cx, cy, 0.0f, r, fill_r, fill_g, fill_b, 0.98f);
+            ui_draw_ring_2d(cx, cy, 0.0f, r, c->fill[0], c->fill[1], c->fill[2], 0.98f);
         } else {
-            ui_draw_ring_2d(cx, cy, r - 1.8f, r, ring_r, ring_g, ring_b, 0.72f);
+            ui_draw_ring_2d(cx, cy, r - 1.8f, r, c->ring[0], c->ring[1], c->ring[2], 0.72f);
         }
     }
 }
@@ -476,16 +476,18 @@ draw_scorebug(const SceneView* scene, const HudFigures* figures, UiRect card, in
 
     if (figures->outs >= 0) {
         const char* o_tag = (lang == LANG_EN) ? "O" : "P";
+        static const PipColors out_pips = {.fill = {0.90f, 0.26f, 0.16f}, .ring = {0.80f, 0.58f, 0.52f}};
         draw_hud_text_fit_rgba(o_tag, mx, my - 0.5f * meta_sz.units, 18.0f, meta_sz, 0.94f, 0.72f, 0.64f, 0.92f);
-        draw_round_pips(mx + 22.0f, my, 15.5f, 5.2f, figures->outs, 0.90f, 0.26f, 0.16f, 0.80f, 0.58f, 0.52f);
+        draw_round_pips(mx + 22.0f, my, 15.5f, 5.2f, figures->outs, &out_pips);
         mx += 78.0f;
     }
 
     const char* s_tag = (lang == LANG_EN) ? "S" : "L";
+    static const PipColors strike_pips = {
+        .fill = {0.96f, 0.76f, 0.18f}, .bg = {0.06f, 0.09f, 0.04f}, .ring = {0.72f, 0.82f, 0.52f}
+    };
     draw_hud_text_fit_rgba(s_tag, mx, my - 0.5f * meta_sz.units, 18.0f, meta_sz, 0.96f, 0.92f, 0.62f, 0.92f);
-    draw_diamond_pips(
-        mx + 22.0f, my, 15.5f, 5.2f, figures->strikes, 0.96f, 0.76f, 0.18f, 0.06f, 0.09f, 0.04f, 0.72f, 0.82f, 0.52f
-    );
+    draw_diamond_pips(mx + 22.0f, my, 15.5f, 5.2f, figures->strikes, &strike_pips);
 
     char bb[16];
     snprintf(bb, sizeof(bb), "%c %d", (lang == LANG_EN) ? 'B' : 'V', figures->balls);
@@ -866,7 +868,7 @@ static float clamp01(float v)
     return (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
-static void draw_base_card(const SceneView* scene, UiRect area, const UiMetrics* m)
+static void draw_base_card(const SceneView* scene, double alpha, UiRect area, const UiMetrics* m)
 {
     render_draw_rect_2d(area.x, area.y, area.w, area.h, 0.07f, 0.10f, 0.05f, 0.74f);
     ui_draw_border_2d(area, 1.6f, 0.72f, 0.93f, 0.32f, 0.56f);
@@ -935,18 +937,23 @@ static void draw_base_card(const SceneView* scene, UiRect area, const UiMetrics*
 
     const int bat_begin = team_player_begin(scene->match->batting_team);
     const int bat_end = team_player_end(scene->match->batting_team);
+    const float a = clamp01((float)alpha);
     for (int i = bat_begin; i < bat_end; i++) {
         BaseID bid = scene->match->players[i].batting.presence.base_id;
-        if (bid == BASE_NONE) continue;
+        if (bid == BASE_NONE || bid == BASE_HOME_SCORED) continue;
+
+        const PlayerBody* body = &scene->match->players[i].body;
+        const float px = body->previous_location.x + (body->location.x - body->previous_location.x) * a;
+        const float pz = body->previous_location.z + (body->location.z - body->previous_location.z) * a;
 
         float phase = 0.0f;
         int from_b = 0;
         int to_b = 1;
         if (bid == BASE_HOME) {
-            if (scene->match->players[i].body.location.z - HOME_LINE_Z <= 0.0f) {
+            if (pz - HOME_LINE_Z <= 0.0f) {
                 float distance = scene->field->first_base_run.z - HOME_LINE_Z;
                 if (fabsf(distance) > 1e-4f) {
-                    phase = clamp01((scene->match->players[i].body.location.z - HOME_LINE_Z) / distance);
+                    phase = clamp01((pz - HOME_LINE_Z) / distance);
                 }
             }
             from_b = 0;
@@ -954,22 +961,21 @@ static void draw_base_card(const SceneView* scene, UiRect area, const UiMetrics*
         } else if (bid == BASE_FIRST) {
             float distance = scene->field->second_base_run.x - scene->field->first_base_run.x;
             if (fabsf(distance) > 1e-4f) {
-                phase = clamp01((scene->match->players[i].body.location.x - scene->field->first_base_run.x) / distance);
+                phase = clamp01((px - scene->field->first_base_run.x) / distance);
             }
             from_b = 1;
             to_b = 2;
         } else if (bid == BASE_SECOND) {
             float distance = scene->field->third_base_run.x - scene->field->second_base_run.x;
             if (fabsf(distance) > 1e-4f) {
-                phase =
-                    clamp01((scene->match->players[i].body.location.x - scene->field->second_base_run.x) / distance);
+                phase = clamp01((px - scene->field->second_base_run.x) / distance);
             }
             from_b = 2;
             to_b = 3;
         } else if (bid == BASE_THIRD) {
             float distance = HOME_LINE_Z - scene->field->third_base_run.z;
             if (fabsf(distance) > 1e-4f) {
-                phase = clamp01((scene->match->players[i].body.location.z - scene->field->third_base_run.z) / distance);
+                phase = clamp01((pz - scene->field->third_base_run.z) / distance);
             }
             from_b = 3;
             to_b = 0;
@@ -1060,7 +1066,7 @@ void draw_hud(
     draw_word(scene, hud, &at, choice_open, m);
 
     if (at.meters.h > 0.0f) draw_meters(scene, hud, alpha, at.meters, m);
-    if (at.bases.h > 0.0f && !walk) draw_base_card(scene, at.bases, m);
+    if (at.bases.h > 0.0f && !walk) draw_base_card(scene, alpha, at.bases, m);
     if (space->deck != NULL && space->deck->offer.shown[DECK_PAD]) {
         draw_pad_direction_hints(scene, space->deck->layout.control[DECK_PAD], m);
     }

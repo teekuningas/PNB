@@ -41,11 +41,12 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-28 by Road-to-1.7, after playing Slice 2: everybody who chases the ball or covers a base runs,
-// everybody first needs 0.4 s to read a hit, a fielder reaches 1.80 m, a throw in the air is left to its base, guards
-// and runners stand inside their bases, and the bases have the shapes that are drawn. The bands in
-// test_ai_offense_breakdown and the balance report say what that did to the game.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x08413b55ef70bf2bULL
+// Re-recorded 2026-12-28 by Road-to-1.7 Slice 2 polish: parameterized ball_throw_velocity(..., max_loft) with athletic
+// field throw loft cap (THROW_ATHLETIC_LOFT = 0.25f, ~14.0 deg, natural pomppuheitto bounce on weak/deep throws) and
+// gentle pallopoika toss (0.80f, arcing cleanly into the lukkari's glove), distance-scaled AI throw power (0.72..0.95),
+// crisp running braking/cutting with velocity-aligned facing, calm 1-2 chaser fielder coordination, and balanced
+// ulkokenttä spacing (sieppari/polttajat contesting weak mid-center grounders while opening kakkos-/kolmossauma).
+#define SIM_BEHAVIOUR_BASELINE_HASH 0xa6700b34fa1855b0ULL
 
 int test_ai_vs_ai_determinism(void)
 {

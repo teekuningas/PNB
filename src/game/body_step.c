@@ -17,229 +17,182 @@
 #include "base_logic.h"
 #include "rules_pure/player_utils.h"
 
-void player_location_orientation_and_targets(MatchSession* match, const FieldPositions* field_positions)
+static void orient_idle_players_to_ball(MatchSession* match, int activeBatterIndex)
 {
-    int i;
-    int activeBatterIndex = get_active_batter_index(match);
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (match->ball.moving != 1 && match->players[i].motion.moving != 1) continue;
+        if (i == match->ball.holder || match->players[i].motion.running != 0 || i == activeBatterIndex) continue;
+        set_orientation(&match->players[i].body, &match->ball.location);
+    }
+}
 
-    for (i = 0; i < TOTAL_PLAYERS; i++) {
-        // orientation updated only if ball or player moving
-        if (match->ball.moving == 1 || match->players[i].motion.moving == 1) {
-            if (i != match->ball.holder) {
-                if (match->players[i].motion.running == 0) {
-                    if (i != activeBatterIndex) {
-                        set_orientation(&match->players[i].body, &match->ball.location);
-                    }
-                }
+static void handle_exiting_batter_arrival(MatchSession* match, const FieldPositions* field_positions, int i)
+{
+    PlayerInfo* p = &match->players[i];
+    Vector3D target;
+    if (p->path.waypoint == 0) {
+        const Vector3D loc = p->body.location;
+        const Vector3D home = p->body.home_location;
+        const int same_side = (loc.x <= 0.0f && home.x <= 0.50f) || (loc.x >= 0.0f && home.x >= -0.50f);
+        if (same_side) {
+            p->path.waypoint = 2;
+            target.x = home.x;
+            target.z = home.z;
+        } else {
+            p->path.waypoint = 1;
+            target.x = field_positions->pitch_plate.x;
+            target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
+        }
+    } else if (p->path.waypoint == 1) {
+        p->path.waypoint = 2;
+        target.x = p->body.home_location.x;
+        target.z = p->body.home_location.z;
+    } else {
+        vec3_set_xz(&p->body.velocity, 0.0f, 0.0f);
+        stop_target_looking_player(&p->motion);
+        set_orientation(&p->body, &match->ball.location);
+        return;
+    }
+    move_to_target(match->players, i, &target);
+}
+
+static int handle_third_base_arrival(MatchSession* match, const FieldPositions* field_positions, int i)
+{
+    PlayerInfo* p = &match->players[i];
+    if (p->path.going_forward == 1) {
+        if (p->path.waypoint == 0) {
+            p->path.waypoint = 1;
+            run_to_next_base(match, field_positions, i, BASE_THIRD);
+            return 0;
+        }
+        if (p->path.waypoint == 1) {
+            Vector3D target;
+            p->path.waypoint = 2;
+            p->batting.presence.base_id = BASE_HOME_SCORED;
+            if (p->batting.presence.state != PLAYER_STATE_WOUNDED && p->batting.presence.state != PLAYER_STATE_OUT) {
+                p->batting.presence.state = PLAYER_STATE_ON_BASE;
             }
+            p->path.going_forward = 0;
+            match->events.player_arrived_at_base = 1;
+            p->path.arrived_at_base = 1;
+            if (p->body.home_location.x > 1.0f) {
+                p->path.waypoint = 1;
+                target.x = field_positions->pitch_plate.x;
+                target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
+            } else {
+                target.x = p->body.home_location.x;
+                target.z = p->body.home_location.z;
+            }
+            move_to_target(match->players, i, &target);
+            return 0;
+        }
+        return 1;
+    }
+
+    if (p->path.waypoint == 1) {
+        p->path.waypoint = 0;
+        run_to_previous_base(match, field_positions, i, BASE_THIRD);
+        return 0;
+    }
+    if (p->batting.presence.state != PLAYER_STATE_WOUNDED && p->batting.presence.state != PLAYER_STATE_OUT) {
+        p->batting.presence.state = PLAYER_STATE_ON_BASE;
+    }
+    vec3_set_xz(&p->body.velocity, 0.0f, 0.0f);
+    stop_target_looking_player(&p->motion);
+    return 0;
+}
+
+static int
+handle_target_arrival(MatchSession* match, const FieldPositions* field_positions, int i, int* activeBatterIndex)
+{
+    PlayerInfo* p = &match->players[i];
+    // A batter who set off toward 1st and retreated safely back to the ready spot arrives in
+    // PLAYER_STATE_RUNNING (so activeBatterIndex was -1). Restore AT_BAT before prepare_batter.
+    if (player_is_batting(match, i) && p->path.going_forward == 0 && p->batting.presence.base_id == BASE_HOME &&
+        p->batting.presence.state == PLAYER_STATE_RUNNING && *activeBatterIndex == -1) {
+        p->batting.presence.state = PLAYER_STATE_AT_BAT;
+        *activeBatterIndex = i;
+    }
+    if (i == *activeBatterIndex && p->path.going_forward == 0) {
+        prepare_batter(match);
+    } else {
+        record_player_activity(&p->events, PLAYER_ACTIVITY_TARGET_REACHED, false);
+    }
+
+    int needToStop = 1;
+    if (player_is_batting(match, i)) {
+        const PlayerUnitState st = p->batting.presence.state;
+        if (st == PLAYER_STATE_OUT || st == PLAYER_STATE_SCORED ||
+            (st == PLAYER_STATE_WOUNDED && p->motion.running == 0)) {
+            handle_exiting_batter_arrival(match, field_positions, i);
+            return 1;
+        }
+        if (base_can_advance(p->batting.presence.base_id) && st != PLAYER_STATE_LEADING) {
+            if (p->path.going_forward == 1) {
+                p->path.going_forward = 0;
+                p->batting.presence.base_id = base_get_next(p->batting.presence.base_id);
+                if (st != PLAYER_STATE_WOUNDED && st != PLAYER_STATE_OUT) {
+                    p->batting.presence.state = PLAYER_STATE_ON_BASE;
+                }
+                match->events.player_arrived_at_base = 1;
+                p->path.arrived_at_base = 1;
+            } else if (st != PLAYER_STATE_WOUNDED && st != PLAYER_STATE_OUT && st != PLAYER_STATE_AT_BAT) {
+                p->batting.presence.state = PLAYER_STATE_ON_BASE;
+            }
+        } else if (p->batting.presence.base_id == BASE_THIRD) {
+            needToStop = handle_third_base_arrival(match, field_positions, i);
         }
     }
-    // move players
-    for (i = 0; i < TOTAL_PLAYERS; i++) {
-        // players only moved if moving-flag is set to 1.
-        if (match->players[i].motion.moving == 1) {
-            vec3_set_xz(
-                &match->players[i].body.previous_location, match->players[i].body.location.x,
-                match->players[i].body.location.z
-            );
-            // Running target-followers (base runners) accelerate smoothly toward their target at the
-            // unified player_run_speed, using existing body.velocity so turns and retreats carry momentum.
-            if (match->players[i].motion.running == 1 && match->players[i].motion.following_target == 1) {
-                const float tdx = match->players[i].body.target_location.x - match->players[i].body.location.x;
-                const float tdz = match->players[i].body.target_location.z - match->players[i].body.location.z;
-                const float tnorm =
-                    vec3_distance_xz(&match->players[i].body.target_location, &match->players[i].body.location);
+
+    if (needToStop == 1) {
+        vec3_set_xz(&p->body.velocity, 0.0f, 0.0f);
+        stop_target_looking_player(&p->motion);
+        set_orientation(&p->body, &match->ball.location);
+    }
+    return 0;
+}
+
+void player_location_orientation_and_targets(MatchSession* match, const FieldPositions* field_positions)
+{
+    int activeBatterIndex = get_active_batter_index(match);
+    orient_idle_players_to_ball(match, activeBatterIndex);
+
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        PlayerInfo* p = &match->players[i];
+        if (p->motion.moving == 1) {
+            vec3_set_xz(&p->body.previous_location, p->body.location.x, p->body.location.z);
+
+            if (p->motion.running == 1 && p->motion.following_target == 1) {
+                const float tdx = p->body.target_location.x - p->body.location.x;
+                const float tdz = p->body.target_location.z - p->body.location.z;
+                const float tnorm = vec3_distance_xz(&p->body.target_location, &p->body.location);
                 if (tnorm >= EPSILON) {
-                    const float max_speed = player_run_speed(&match->players[i]);
                     player_accelerate_toward(
-                        &match->players[i].body.velocity, tdx / tnorm, tdz / tnorm, max_speed, RUN_ACCEL_PER_TICK
+                        &p->body.velocity, tdx / tnorm, tdz / tnorm, player_run_speed(p), RUN_ACCEL_PER_TICK
                     );
-                    match->players[i].body.orientation.x = tdx;
-                    match->players[i].body.orientation.z = tdz;
-                }
-            }
-            // update the location by player's current velocity.
-            vec3_add_xz(
-                &match->players[i].body.location, match->players[i].body.velocity.x, match->players[i].body.velocity.z
-            );
-            // Keep fielders strictly inside the arena perimeter (including angled corners), sliding
-            // cleanly along walls and notifying a carried ball when velocity changes.
-            if (player_is_fielding(match, i)) {
-                if (physics_constrain_fielder_to_arena(
-                        &field_positions->arena, &match->players[i].body.location, &match->players[i].body.velocity,
-                        FENCE_OFFSET
-                    )) {
-                    match->ball.needs_move_update = 1;
+                    player_face_running_motion(&p->body, tdx, tdz);
                 }
             }
 
-            // a lot of movement in the game is handled by these se called targets. we set target location and
-            // following_target flag for a player and he will move to that direction with constant velocity until he
-            // reaches the target. reaching is decided here. but first step to optimize this process is to have this
-            // following_target flag so that we can distinct between user moved players and automatically moved players.
-            if (match->players[i].motion.following_target == 1) {
-                // so here we now check if we happened to be close enough to our target so that we could wrap this
-                // journey up.
-                float dx = match->players[i].body.location.x - match->players[i].body.target_location.x;
-                float dz = match->players[i].body.location.z - match->players[i].body.target_location.z;
+            vec3_add_xz(&p->body.location, p->body.velocity.x, p->body.velocity.z);
+            if (player_is_fielding(match, i) &&
+                physics_constrain_fielder_to_arena(
+                    &field_positions->arena, &p->body.location, &p->body.velocity, FENCE_OFFSET
+                )) {
+                match->ball.needs_move_update = 1;
+            }
+
+            if (p->motion.following_target == 1) {
+                const float dx = p->body.location.x - p->body.target_location.x;
+                const float dz = p->body.location.z - p->body.target_location.z;
                 if (vec3_is_small_enough_circle_xz(dx, dz, TARGET_ACHIEVED_THRESHOLD) == 1) {
-                    int needToStop = 1;
-                    // A batter who set off toward 1st and retreated safely back to the ready spot arrives in
-                    // PLAYER_STATE_RUNNING (so activeBatterIndex was -1). Restore AT_BAT before prepare_batter so
-                    // get_active_batter_index finds them and re-opens the batting cycle instead of leaving a
-                    // settled PLAYER_STATE_ON_BASE on BASE_HOME.
-                    if (player_is_batting(match, i) && match->players[i].path.going_forward == 0 &&
-                        match->players[i].batting.presence.base_id == BASE_HOME &&
-                        match->players[i].batting.presence.state == PLAYER_STATE_RUNNING && activeBatterIndex == -1) {
-                        match->players[i].batting.presence.state = PLAYER_STATE_AT_BAT;
-                        activeBatterIndex = i;
-                    }
-                    if (i == activeBatterIndex && match->players[i].path.going_forward == 0) {
-                        prepare_batter(match);
-                    } else {
-                        record_player_activity(&match->players[i].events, PLAYER_ACTIVITY_TARGET_REACHED, false);
-                    }
-                    // if no out is made of this player ( batting team player )
-                    if (player_is_batting(match, i)) {
-                        // so if we are moving out of the field after being wounded or tagged.
-                        // here we first move to a some point outside the limits of game area
-                        // and then back to a point in homebase, and then to own place on the circle.
-                        // check for running because otherwise we players who were wounded before arriving a base
-                        // would be stuck there standing.
-                        if ((match->players[i].batting.presence.state == PLAYER_STATE_OUT) ||
-                            (match->players[i].batting.presence.state == PLAYER_STATE_SCORED) ||
-                            (match->players[i].batting.presence.state == PLAYER_STATE_WOUNDED &&
-                             match->players[i].motion.running == 0)) {
-                            Vector3D target;
-                            if (match->players[i].path.waypoint == 0) {
-                                const Vector3D loc = match->players[i].body.location;
-                                const Vector3D home = match->players[i].body.home_location;
-                                const int same_side =
-                                    (loc.x <= 0.0f && home.x <= 0.50f) || (loc.x >= 0.0f && home.x >= -0.50f);
-                                if (same_side) {
-                                    match->players[i].path.waypoint = 2;
-                                    target.x = home.x;
-                                    target.z = home.z;
-                                } else {
-                                    match->players[i].path.waypoint = 1;
-                                    target.x = field_positions->pitch_plate.x;
-                                    target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
-                                }
-                            } else if (match->players[i].path.waypoint == 1) {
-                                match->players[i].path.waypoint = 2;
-                                target.x = match->players[i].body.home_location.x;
-                                target.z = match->players[i].body.home_location.z;
-                            } else {
-                                vec3_set_xz(&match->players[i].body.velocity, 0.0f, 0.0f);
-                                stop_target_looking_player(&match->players[i].motion);
-                                set_orientation(&match->players[i].body, &match->ball.location);
-                                continue;
-                            }
-                            // and move to target
-                            move_to_target(match->players, i, &target);
-                            continue;
-                        }
-                        // if we are legally running bases
-                        else {
-                            // if we are at homebase, first base or second base and not leading
-                            if (base_can_advance(match->players[i].batting.presence.base_id) &&
-                                match->players[i].batting.presence.state != PLAYER_STATE_LEADING) {
-                                // and moving forward
-                                if (match->players[i].path.going_forward == 1) {
-                                    // set going forward flag to 0 as we are stopped now
-                                    match->players[i].path.going_forward = 0;
-                                    // set new base-value and isOnBase-vaule to 1.
-                                    match->players[i].batting.presence.base_id =
-                                        base_get_next(match->players[i].batting.presence.base_id);
-
-                                    if (match->players[i].batting.presence.state != PLAYER_STATE_WOUNDED &&
-                                        match->players[i].batting.presence.state != PLAYER_STATE_OUT) {
-                                        match->players[i].batting.presence.state = PLAYER_STATE_ON_BASE;
-                                    }
-                                    // also these are needed to do continued calculations only when needed.
-                                    match->events.player_arrived_at_base = 1;
-                                    match->players[i].path.arrived_at_base = 1;
-
-                                } else {
-                                    if (match->players[i].batting.presence.state != PLAYER_STATE_WOUNDED &&
-                                        match->players[i].batting.presence.state != PLAYER_STATE_OUT &&
-                                        match->players[i].batting.presence.state != PLAYER_STATE_AT_BAT) {
-                                        match->players[i].batting.presence.state = PLAYER_STATE_ON_BASE;
-                                    }
-                                }
-                            }
-                            // so if we are on base 3
-                            else if (match->players[i].batting.presence.base_id == BASE_THIRD) {
-                                if (match->players[i].path.going_forward == 1) {
-                                    // if we are moving forward and have not passed the flag yet, change the direction
-                                    if (match->players[i].path.waypoint == 0) {
-                                        match->players[i].path.waypoint = 1;
-                                        run_to_next_base(match, field_positions, i, BASE_THIRD);
-                                        needToStop = 0;
-                                    }
-                                    // if have passed the flag we are at homebase, so set the base to 4
-                                    // and move player to its circle.
-                                    else if (match->players[i].path.waypoint == 1) {
-                                        Vector3D target;
-                                        match->players[i].path.waypoint = 2;
-
-                                        match->players[i].batting.presence.base_id = BASE_HOME_SCORED;
-                                        if (match->players[i].batting.presence.state != PLAYER_STATE_WOUNDED &&
-                                            match->players[i].batting.presence.state != PLAYER_STATE_OUT) {
-                                            match->players[i].batting.presence.state = PLAYER_STATE_ON_BASE;
-                                        }
-                                        match->players[i].path.going_forward = 0;
-                                        match->events.player_arrived_at_base = 1;
-                                        match->players[i].path.arrived_at_base = 1;
-                                        if (match->players[i].body.home_location.x > 1.0f) {
-                                            match->players[i].path.waypoint = 1;
-                                            target.x = field_positions->pitch_plate.x;
-                                            target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
-                                        } else {
-                                            target.x = match->players[i].body.home_location.x;
-                                            target.z = match->players[i].body.home_location.z;
-                                        }
-                                        move_to_target(match->players, i, &target);
-                                        needToStop = 0;
-                                    }
-                                } else {
-                                    // if we are coming back and have passed the point, change direction
-                                    if (match->players[i].path.waypoint == 1) {
-                                        match->players[i].path.waypoint = 0;
-                                        run_to_previous_base(match, field_positions, i, BASE_THIRD);
-                                        needToStop = 0;
-                                    } else {
-                                        // otherwise we are at the third base
-
-                                        if (match->players[i].batting.presence.state != PLAYER_STATE_WOUNDED &&
-                                            match->players[i].batting.presence.state != PLAYER_STATE_OUT) {
-                                            match->players[i].batting.presence.state = PLAYER_STATE_ON_BASE;
-                                        }
-                                        vec3_set_xz(&match->players[i].body.velocity, 0.0f, 0.0f);
-                                        stop_target_looking_player(&match->players[i].motion);
-                                        needToStop = 0;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    // if procedures higher didnt handle stopping themselves
-                    // we stop the player here.
-                    if (needToStop == 1) {
-                        vec3_set_xz(&match->players[i].body.velocity, 0.0f, 0.0f);
-                        stop_target_looking_player(&match->players[i].motion);
-                        set_orientation(&match->players[i].body, &match->ball.location);
-                    }
+                    if (handle_target_arrival(match, field_positions, i, &activeBatterIndex)) continue;
                 }
             }
         }
-        // if we dont move, it could be that we just stopped, so sync the previous position.
-        if (match->players[i].motion.sync_previous_location == 1) {
-            vec3_set_xz(
-                &match->players[i].body.previous_location, match->players[i].body.location.x,
-                match->players[i].body.location.z
-            );
-            match->players[i].motion.sync_previous_location = 0;
+        if (p->motion.sync_previous_location == 1) {
+            vec3_set_xz(&p->body.previous_location, p->body.location.x, p->body.location.z);
+            p->motion.sync_previous_location = 0;
         }
     }
 }

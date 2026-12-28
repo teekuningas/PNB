@@ -39,7 +39,8 @@ int ball_ticks_to_fall_to(BallInfo ball, float height);
 Vector3D ball_landing_point(BallInfo ball, const ArenaGeometry* arena);
 
 // The velocity that throws a ball from `from` at `speed` so that it comes to `target` on the flattest arc that gets
-// there. A throw too weak to get there leaves at the steepest loft a hand gives it and falls short.
-Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed);
+// there, capped at rise-per-metre `max_loft` (e.g. ~0.25 for an athletic field throw that bounces when weak or deep,
+// or ~0.80 for a gentle underhand toss). A throw too weak to reach within `max_loft` leaves at `max_loft` and bounces.
+Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed, float max_loft);
 
 #endif /* BALL_PHYSICS_H */

@@ -11,7 +11,7 @@
 #include "fielder_behaviours.h"
 #include <math.h>
 #include "ball_catch.h"
-#include "ball_physics.h"
+#include "ball_race.h"
 #include "field.h"
 #include "field_layout.h"
 #include "world.h"
@@ -65,41 +65,24 @@ static int baseman_needs_cover(const MatchSession* match, int base_idx)
 
 void basemen_replacements(MatchSession* match)
 {
-    int i;
-    for (i = 0; i < BASE_COUNT; i++) {
-        // if player is away from his home base
+    for (int i = 0; i < BASE_COUNT; i++) {
+        const int cover = match->fielding_posts.cover[i];
+        const int baseman = match->fielding_posts.baseman[i];
+        if (cover == match->catching.controlled_fielder) continue;
+
+        PlayerInfo* replacer = &match->players[cover];
         if (baseman_needs_cover(match, i)) {
-            // start moving replacer there instead if he is not moving already or if player does not control him
-            if (match->fielding_posts.cover[i] != match->catching.controlled_fielder) {
-                if (match->players[match->fielding_posts.cover[i]].fielding.replacement == REPLACEMENT_IDLE) {
-                    run_to_target(
-                        match->players, match->fielding_posts.cover[i],
-                        &(match->players[match->fielding_posts.baseman[i]].body.home_location)
-                    );
-
-                    match->players[match->fielding_posts.cover[i]].fielding.replacement = REPLACEMENT_ACTIVE;
-                    match->players[match->fielding_posts.cover[i]].fielding.replacement_base = (BaseID)i;
-                    // can go replacing even if was busy catching before.
-                    match->players[match->fielding_posts.cover[i]].fielding.busy_catching = 0;
-                }
-            }
-        }
-        // if player is on his base
-        else if (match->players[match->fielding_posts.baseman[i]].fielding.near_home == 1) {
-            // and there's someone there or going there, move him back ( if player doesnt control )
-            if (match->fielding_posts.cover[i] != match->catching.controlled_fielder) {
-                if (match->players[match->fielding_posts.cover[i]].fielding.replacement != REPLACEMENT_IDLE) {
-                    if (match->players[match->fielding_posts.cover[i]].fielding.replacement_base == (BaseID)i) {
-                        run_to_target(
-                            match->players, match->fielding_posts.cover[i],
-                            &(match->players[match->fielding_posts.cover[i]].body.home_location)
-                        );
-
-                        match->players[match->fielding_posts.cover[i]].fielding.replacement = REPLACEMENT_IDLE;
-                        match->players[match->fielding_posts.cover[i]].fielding.replacement_base = BASE_NONE;
-                    }
-                }
-            }
+            if (replacer->fielding.replacement != REPLACEMENT_IDLE) continue;
+            run_to_target(match->players, cover, &match->players[baseman].body.home_location);
+            replacer->fielding.replacement = REPLACEMENT_ACTIVE;
+            replacer->fielding.replacement_base = (BaseID)i;
+            replacer->fielding.busy_catching = 0;
+        } else if (match->players[baseman].fielding.near_home == 1 &&
+                   replacer->fielding.replacement != REPLACEMENT_IDLE &&
+                   replacer->fielding.replacement_base == (BaseID)i) {
+            run_to_target(match->players, cover, &replacer->body.home_location);
+            replacer->fielding.replacement = REPLACEMENT_IDLE;
+            replacer->fielding.replacement_base = BASE_NONE;
         }
     }
 }
@@ -117,99 +100,97 @@ void move_idling_players_to_home_location(MatchSession* match)
     const int catch_team = (match->batting_team + 1) % 2;
     const int catch_begin = team_player_begin(catch_team);
     const int catch_end = team_player_end(catch_team);
-    // if not catching ball or replacing or in home location, move to home location.
     for (int i = catch_begin; i < catch_end; i++) {
         if (!player_is_fielding(match, i)) continue;
         // §25(4): keep the lukkari at their evaded spot while the pitch is still in flight.
-        if (i == match->fielding_posts.baseman[BASE_HOME] && match->ball.pitch_in_flight) {
+        if (i == match->fielding_posts.baseman[BASE_HOME] && match->ball.pitch_in_flight) continue;
+
+        const PlayerInfo* p = &match->players[i];
+        if (p->motion.moving != 0 || i == match->catching.controlled_fielder || p->fielding.near_home != 0 ||
+            p->fielding.replacement != REPLACEMENT_IDLE || p->fielding.busy_catching != 0) {
             continue;
         }
-        if (match->players[i].motion.moving == 0) {
-            if (i != match->catching.controlled_fielder) {
-                if (match->players[i].fielding.near_home == 0) {
-                    if (match->players[i].fielding.replacement == REPLACEMENT_IDLE) {
-                        if (match->players[i].fielding.busy_catching == 0) {
-                            const Vector3D* post = &match->players[i].body.home_location;
-                            // A base may be needed at any moment; a place in the field can wait.
-                            if (guards_a_base(match, i)) {
-                                run_to_target(match->players, i, post);
-                            } else {
-                                move_to_target(match->players, i, post);
-                            }
-                        }
-                    }
-                }
-            }
+        const Vector3D* post = &p->body.home_location;
+        // A base may be needed at any moment; a place in the field can wait.
+        if (guards_a_base(match, i)) {
+            run_to_target(match->players, i, post);
+        } else {
+            move_to_target(match->players, i, post);
         }
     }
 }
 
-// Where and how soon one fielder can meet the loose ball.
-typedef struct {
-    Vector3D point;
-    float ticks;
-} Meeting;
-
-// How far a body starting from a standstill has run after `ticks`: it gains speed at first, then holds its own.
-static float distance_run(float speed, float ticks)
-{
-    const float starting = speed / RUN_ACCEL_PER_TICK;
-    if (ticks < starting) return 0.5f * RUN_ACCEL_PER_TICK * ticks * ticks;
-    return speed * (ticks - 0.5f * starting);
-}
-
-// Every fielder's first chance at the ball, found by flying it: the first tick on which it is low enough to take at a
-// spot the fielder has had time to run to. Whoever never gets there meets it where it lies. A throw on its way is for
+// Every active fielder's first chance at the ball, via the pure ball_race solver. A throw in the air is for
 // the base it was thrown to, so it is met there and nowhere sooner.
-static void find_meetings(const MatchSession* match, const ArenaGeometry* arena, Meeting meetings[TOTAL_PLAYERS])
+static void find_meetings(const MatchSession* match, const ArenaGeometry* arena, BallMeeting meetings[ROSTER_SIZE])
 {
     const int begin = team_player_begin((match->batting_team + 1) % 2);
     BallInfo ball = match->ball;
-    bool met[TOTAL_PLAYERS] = {false};
-    int unmet = ROSTER_SIZE;
-    int ticks = 0;
-
     if (ball.thrown_to != BASE_NONE && ball.flight_has_hit_ground == 0) {
         ball.location = match->players[match->fielding_posts.baseman[ball.thrown_to]].body.home_location;
         ball.moving = 0;
     }
-    while (ball.moving && unmet > 0) {
-        ball_step(&ball, arena, false);
-        ticks++;
-        if (ball.location.y > CATCH_TOP_HEIGHT) continue;
-        for (int i = begin; i < begin + ROSTER_SIZE; i++) {
-            const PlayerInfo* player = &match->players[i];
-            if (met[i]) continue;
-            if (vec3_distance_xz(&player->body.location, &ball.location) >
-                distance_run(player_run_speed(player), (float)ticks))
-                continue;
-            met[i] = true;
-            unmet--;
-            meetings[i] = (Meeting){ball.location, (float)ticks};
-        }
+
+    BallRaceBody bodies[ROSTER_SIZE];
+    for (int s = 0; s < ROSTER_SIZE; s++) {
+        const int pid = begin + s;
+        bodies[s] = (BallRaceBody){
+            .location = match->players[pid].body.location,
+            .speed = player_run_speed(&match->players[pid]),
+            .eligible = player_is_fielding(match, pid),
+        };
     }
-    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
-        if (met[i]) continue;
-        const float way = vec3_distance_xz(&match->players[i].body.location, &ball.location);
-        meetings[i] = (Meeting){ball.location, (float)ticks + way / player_run_speed(&match->players[i])};
-    }
-    // Kept off the boards by the room a body needs, so fielders run up to them and stop cleanly.
-    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
-        meetings[i].point = arena_clamp_point(arena, meetings[i].point, FENCE_OFFSET);
-    }
+    ball_race_find_meetings(ball, arena, CATCH_TOP_HEIGHT, FENCE_OFFSET, bodies, ROSTER_SIZE, meetings);
 }
 
-// Send the ranked fielders to where they meet the ball. The controlled one goes where his controller says, a baseman
-// or a man covering a base keeps to it, and a throw in the air is left to the base it was thrown to.
+// Calm fielder coordination: at most one primary chaser and one nearby backup (varmistaja) within this extra run
+// distance of the primary responder move for a loose ball. Everyone else holds their post and watches the play.
+#define BACKUP_CHASE_EXTRA_METRES 12.0f
+
+// Send at most the primary chaser and one genuinely nearby backup to meet the ball, releasing any previously busy
+// chaser who is no longer part of the play so they walk calmly back to their post. Basemen, coverers, and the
+// controlled fielder (steered by their controller) are left alone; a throw in the air is left to its target base.
 static void move_ranked_to_catch(MatchSession* match)
 {
     if (match->ball.thrown_to != BASE_NONE && match->ball.flight_has_hit_ground == 0) return;
-    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++) {
+
+    const int catch_begin = team_player_begin((match->batting_team + 1) % 2);
+    const int catch_end = team_player_end((match->batting_team + 1) % 2);
+    int chosen[TOTAL_PLAYERS] = {0};
+
+    const int best = match->catching.chase_ranking[0];
+    const float best_dist =
+        (best >= 0) ? vec3_distance_xz(&match->players[best].body.location, &match->catching.meeting_point[0]) : 0.0f;
+    // If the #1 responder is already the controlled fielder, the controller owns the primary chase and the engine
+    // supplies at most one nearby backup; otherwise the engine sends the primary non-baseman plus at most one backup.
+    const int primary_is_controlled = (best >= 0 && best == match->catching.controlled_fielder);
+    const int max_auto_chasers = primary_is_controlled ? 1 : 2;
+    int sent = 0;
+
+    for (int i = 0; i < RANKED_FIELDERS_COUNT && sent < max_auto_chasers; i++) {
         const int index = match->catching.chase_ranking[i];
         if (index < 0 || index == match->catching.controlled_fielder || guards_a_base(match, index)) continue;
         if (match->players[index].fielding.replacement != REPLACEMENT_IDLE) continue;
+
+        const float dist = vec3_distance_xz(&match->players[index].body.location, &match->catching.meeting_point[i]);
+        // Always allow one primary auto-chaser when the #1 responder isn't controlled; any backup must be close enough
+        // to the play to matter rather than sprinting across the whole outfield.
+        const int is_backup = primary_is_controlled || (sent > 0);
+        if (is_backup && dist > best_dist + BACKUP_CHASE_EXTRA_METRES) continue;
+
+        chosen[index] = 1;
+        sent++;
         match->players[index].fielding.busy_catching = 1;
         run_to_target(match->players, index, &match->catching.meeting_point[i]);
+    }
+
+    // Release any fielder who was chasing an earlier plan and is no longer needed on this play.
+    for (int pid = catch_begin; pid < catch_end; pid++) {
+        if (!player_is_fielding(match, pid) || chosen[pid]) continue;
+        if (match->players[pid].fielding.busy_catching == 1) {
+            match->players[pid].fielding.busy_catching = 0;
+            stop_movement(match->players, pid);
+        }
     }
 }
 
@@ -226,13 +207,37 @@ static int ball_got_past(const MatchSession* match)
            dx * dx + dz * dz > CATCH_DISTANCE * CATCH_DISTANCE && dx * ball->velocity.x + dz * ball->velocity.z > 0.0f;
 }
 
+// Sort active fielders stably by earliest meeting time and store the top RANKED_FIELDERS_COUNT.
+static void rank_fielders_by_meeting(MatchSession* match, const BallMeeting meetings[ROSTER_SIZE])
+{
+    const int catch_begin = team_player_begin((match->batting_team + 1) % 2);
+    int order[ROSTER_SIZE];
+    int count = 0;
+    for (int s = 0; s < ROSTER_SIZE; s++) {
+        if (player_is_fielding(match, catch_begin + s)) order[count++] = s;
+    }
+    // Stable insertion sort on <= 9 active fielders (preserves slot tie-break order).
+    for (int i = 1; i < count; i++) {
+        const int key = order[i];
+        int j = i - 1;
+        while (j >= 0 && meetings[key].ticks < meetings[order[j]].ticks) {
+            order[j + 1] = order[j];
+            j--;
+        }
+        order[j + 1] = key;
+    }
+    for (int j = 0; j < RANKED_FIELDERS_COUNT; j++) {
+        if (j < count) {
+            match->catching.chase_ranking[j] = catch_begin + order[j];
+            match->catching.meeting_point[j] = meetings[order[j]].point;
+        } else {
+            match->catching.chase_ranking[j] = -1;
+        }
+    }
+}
+
 void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
 {
-    // The one consumer of a chase re-plan (see ChaseReplan), and the one thing that clears it — at the end,
-    // whether or not it was acted on. Ranking only means something with nobody holding the ball; a
-    // request is never raised with the ball in a hand, and the catch check does not run while one is
-    // pending, so the hand cannot fill between the raise and here.
-    //
     // A new hit is first read: until the moment that takes has passed nobody sets off, and then everybody does.
     if (match->ball.reaction_ticks > 0) {
         match->ball.reaction_ticks--;
@@ -242,47 +247,16 @@ void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
     }
     if (ball_got_past(match)) request_chase_replan(match, CHASE_REPLAN);
     if (match->chase_replan != CHASE_REPLAN_NONE && match->ball.holder == -1) {
-        int i, j;
-        int rankedIndices[RANKED_FIELDERS_COUNT];
-        for (i = 0; i < RANKED_FIELDERS_COUNT; i++) {
-            rankedIndices[i] = -1;
-        }
-        Meeting meetings[TOTAL_PLAYERS];
+        BallMeeting meetings[ROSTER_SIZE];
         find_meetings(match, arena, meetings);
+        rank_fielders_by_meeting(match, meetings);
 
-        // check only active fielding players (bench jokers never chase)
-        const int catch_team = (match->batting_team + 1) % 2;
-        const int catch_begin = team_player_begin(catch_team);
-        const int catch_end = team_player_end(catch_team);
-        for (i = catch_begin; i < catch_end; i++) {
-            if (!player_is_fielding(match, i)) continue;
-            for (j = 0; j < RANKED_FIELDERS_COUNT; j++) {
-                if (rankedIndices[j] == -1 || meetings[i].ticks < meetings[rankedIndices[j]].ticks) {
-                    int k;
-                    for (k = RANKED_FIELDERS_COUNT - 1; k > j; k--) {
-                        rankedIndices[k] = rankedIndices[k - 1];
-                    }
-                    rankedIndices[j] = i;
-                    break;
-                }
-            }
-        }
-        // so now we have ranked indices -array
-        for (j = 0; j < RANKED_FIELDERS_COUNT; j++) {
-            match->catching.chase_ranking[j] = rankedIndices[j];
-            if (rankedIndices[j] != -1) match->catching.meeting_point[j] = meetings[rankedIndices[j]].point;
-        }
-
-        // then change cursor to best choice of players if flags says so
-        // set for example when ball is first bat/thrown etc or when change player key is pressed.
         if (match->chase_replan == CHASE_REPLAN_AND_HAND_OVER) {
             match->catching.ranking_cursor = 0;
             change_player(match);
         } else {
             match->catching.ranking_cursor = -1;
         }
-
-        // move these critical players to ball's final position
         move_ranked_to_catch(match);
     }
     match->chase_replan = CHASE_REPLAN_NONE;

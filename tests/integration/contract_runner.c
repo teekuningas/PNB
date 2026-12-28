@@ -206,6 +206,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_invalid_intent_kind_on_catching_channel_is_malformed);
     RUN_TEST(test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff);
     RUN_TEST(test_change_player_handles_empty_ranking_slots_and_clears_replacement_base);
+    RUN_TEST(test_calm_fielder_coordination_limits_chasers_and_releases_stale);
+    RUN_TEST(test_running_cut_brakes_crisp_and_faces_velocity);
     RUN_TEST(test_normal_play_free_walk_offer_closes_on_end_of_inning);
     RUN_TEST(test_pending_run_not_double_counted_on_same_tick_other_arrival);
     RUN_TEST(test_immediate_run_after_non_fly_catch_without_ground_bounce);

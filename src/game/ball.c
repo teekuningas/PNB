@@ -13,14 +13,13 @@ int init_ball(ResourceManager* rm)
     return 0;
 }
 
-void draw_ball(const BallInfo* ball, double alpha, Vector3D eye)
+void draw_ball(const BallInfo* ball, double alpha)
 {
 #ifndef NO_RENDER
-    draw_ball_renderer(ball, alpha, eye);
+    draw_ball_renderer(ball, alpha);
 #else
     (void)ball;
     (void)alpha;
-    (void)eye;
 #endif
 }
 

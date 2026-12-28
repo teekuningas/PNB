@@ -105,6 +105,18 @@ static int target_base_priority(BaseID target, int is_scoring_play)
     return 0;
 }
 
+float ai_throw_power_for_distance(float distance)
+{
+    const float short_dist = 18.0f;
+    const float long_dist = 50.0f;
+    const float min_power = 0.72f;
+    const float max_power = 0.95f;
+    if (distance <= short_dist) return min_power;
+    if (distance >= long_dist) return max_power;
+    const float t = (distance - short_dist) / (long_dist - short_dist);
+    return min_power + t * (max_power - min_power);
+}
+
 BaseID
 determine_throw_target_base(const CatchingRunnerInfo* runners, int runnerCount, int randomValue, int needsFieldBase)
 {

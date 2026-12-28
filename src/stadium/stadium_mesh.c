@@ -294,10 +294,10 @@ int stadium_build_grass_mesh(MeshObject* out)
 
     // Seamless flat countryside grass stitched cleanly around the sand court (zero overlap -> zero z-fighting,
     // zero elevation steps -> zero horizon sky cracks from elevated near-corner angles).
-    const float gx0 = -369.6f;
-    const float gx1 = 369.6f;
-    const float gz_far = -340.725f;
-    const float gz_near = 225.225f;
+    const float gx0 = -370.0f;
+    const float gx1 = 370.0f;
+    const float gz_far = -340.0f;
+    const float gz_near = 225.0f;
 
     // Left grass, right grass, far outfield grass, and behind-home grass cover the whole valley floor;
     // the curved lake, church knoll, country road, and 360-degree horizon hills rest seamlessly atop it.
@@ -371,7 +371,7 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
     mb_init(&mb);
 
     const float y =
-        0.00924f; // below SHADOW_HEIGHT (0.01386f) so shadows fall over chalk lines, clear of sand depth precision
+        0.010f; // below SHADOW_HEIGHT (0.015f) so shadows fall over chalk lines, clear of sand depth precision
     // The chalk texture occupies the middle 25% of each quad (4x alpha-padded for continuous far-line mipmapping).
     const float pad = 4.0f;
     const float w_main = 0.22f * pad;
@@ -499,28 +499,28 @@ static void add_board_wall_x(MeshBuilder* mb, float x0, float x1, float z, int b
     };
     const float h = STADIUM_BOARD_HEIGHT;
     const float bay_w = (x1 - x0) / (float)bays;
-    const float thick = 0.51975f;
+    const float thick = 0.52f;
 
     for (int i = 0; i < bays; i++) {
         float bx0 = x0 + (float)i * bay_w;
         float bx1 = bx0 + bay_w;
         StadiumSwatch sw = BOARDS[i % 5];
         // Main panel box
-        mb_box(mb, bx0 + 0.1617f, 0.0f, z - thick, bx1 - 0.1617f, h - 0.1617f, z, SWATCH_TIMBER_DARK, sw, 1);
+        mb_box(mb, bx0 + 0.16f, 0.0f, z - thick, bx1 - 0.16f, h - 0.16f, z, SWATCH_TIMBER_DARK, sw, 1);
         // Timber upright post between panels
         mb_box(
-            mb, bx0 - 0.1617f, 0.0f, z - thick - 0.1386f, bx0 + 0.1617f, h + 0.05775f, z + 0.0924f, SWATCH_TIMBER_DARK,
+            mb, bx0 - 0.16f, 0.0f, z - thick - 0.14f, bx0 + 0.16f, h + 0.06f, z + 0.09f, SWATCH_TIMBER_DARK,
             SWATCH_TIMBER_DARK, 1
         );
     }
     mb_box(
-        mb, x1 - 0.1617f, 0.0f, z - thick - 0.1386f, x1 + 0.1617f, h + 0.05775f, z + 0.0924f, SWATCH_TIMBER_DARK,
+        mb, x1 - 0.16f, 0.0f, z - thick - 0.14f, x1 + 0.16f, h + 0.06f, z + 0.09f, SWATCH_TIMBER_DARK,
         SWATCH_TIMBER_DARK, 1
     );
     // Clean timber cap rail running along the top
-    float z_front = face_pos_z ? (z + 0.1155f) : (z + 0.0462f);
+    float z_front = face_pos_z ? (z + 0.12f) : (z + 0.05f);
     mb_box(
-        mb, x0 - 0.17325f, h - 0.1848f, z - thick - 0.1155f, x1 + 0.17325f, h + 0.0462f, z_front, SWATCH_TIMBER_LIGHT,
+        mb, x0 - 0.18f, h - 0.18f, z - thick - 0.12f, x1 + 0.18f, h + 0.05f, z_front, SWATCH_TIMBER_LIGHT,
         SWATCH_TIMBER_DARK, 1
     );
 }
@@ -535,25 +535,25 @@ static void add_board_wall_z(MeshBuilder* mb, float x, float z0, float z1, int b
     };
     const float h = STADIUM_BOARD_HEIGHT;
     const float bay_l = (z1 - z0) / (float)bays;
-    const float x_lo = (outward_dir < 0) ? (x - 0.51975f) : x;
-    const float x_hi = (outward_dir < 0) ? x : (x + 0.51975f);
+    const float x_lo = (outward_dir < 0) ? (x - 0.52f) : x;
+    const float x_hi = (outward_dir < 0) ? x : (x + 0.52f);
 
     for (int i = 0; i < bays; i++) {
         float bz0 = z0 + (float)i * bay_l;
         float bz1 = bz0 + bay_l;
         StadiumSwatch sw = BOARDS[(i + (outward_dir > 0 ? 1 : 0)) % 4];
-        mb_box(mb, x_lo, 0.0f, bz0 + 0.1617f, x_hi, h - 0.1617f, bz1 - 0.1617f, SWATCH_TIMBER_DARK, sw, 1);
+        mb_box(mb, x_lo, 0.0f, bz0 + 0.16f, x_hi, h - 0.16f, bz1 - 0.16f, SWATCH_TIMBER_DARK, sw, 1);
         mb_box(
-            mb, x_lo - 0.1155f, 0.0f, bz0 - 0.1617f, x_hi + 0.1155f, h + 0.05775f, bz0 + 0.1617f, SWATCH_TIMBER_DARK,
+            mb, x_lo - 0.12f, 0.0f, bz0 - 0.16f, x_hi + 0.12f, h + 0.06f, bz0 + 0.16f, SWATCH_TIMBER_DARK,
             SWATCH_TIMBER_DARK, 1
         );
     }
     mb_box(
-        mb, x_lo - 0.1155f, 0.0f, z1 - 0.1617f, x_hi + 0.1155f, h + 0.05775f, z1 + 0.1617f, SWATCH_TIMBER_DARK,
-        SWATCH_TIMBER_DARK, 1
+        mb, x_lo - 0.12f, 0.0f, z1 - 0.16f, x_hi + 0.12f, h + 0.06f, z1 + 0.16f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK,
+        1
     );
     mb_box(
-        mb, x_lo - 0.1155f, h - 0.1848f, z0 - 0.17325f, x_hi + 0.1155f, h + 0.0462f, z1 + 0.17325f, SWATCH_TIMBER_LIGHT,
+        mb, x_lo - 0.12f, h - 0.18f, z0 - 0.18f, x_hi + 0.12f, h + 0.05f, z1 + 0.18f, SWATCH_TIMBER_LIGHT,
         SWATCH_TIMBER_DARK, 1
     );
 }
@@ -706,38 +706,36 @@ static void add_scoreboard_and_flagpole(MeshBuilder* mb)
 {
     const float sx = STADIUM_SCOREBOARD_X;
     const float sz = STADIUM_SCOREBOARD_Z;
-    const float hw = STADIUM_SCOREBOARD_WIDTH * 0.5f + 0.4851f;
+    const float hw = STADIUM_SCOREBOARD_WIDTH * 0.5f + 0.50f;
     const float by = STADIUM_SCOREBOARD_BOTTOM_Y;
     const float ty = by + STADIUM_SCOREBOARD_HEIGHT;
 
     // Traditional Finnish wooden ballpark scoreboard: heavy timber support posts + cross-beam
     mb_box(
-        mb, sx - 5.082f, 0.0f, sz - 0.5082f, sx - 4.158f, by + 0.28875f, sz + 0.5082f, SWATCH_TIMBER_DARK,
-        SWATCH_TIMBER_DARK, 1
+        mb, sx - 5.10f, 0.0f, sz - 0.50f, sx - 4.15f, by + 0.30f, sz + 0.50f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1
     );
     mb_box(
-        mb, sx + 4.158f, 0.0f, sz - 0.5082f, sx + 5.082f, by + 0.28875f, sz + 0.5082f, SWATCH_TIMBER_DARK,
-        SWATCH_TIMBER_DARK, 1
+        mb, sx + 4.15f, 0.0f, sz - 0.50f, sx + 5.10f, by + 0.30f, sz + 0.50f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1
     );
     mb_box(
-        mb, sx - 5.1975f, by - 0.63525f, sz - 0.3234f, sx + 5.1975f, by - 0.05775f, sz + 0.3234f, SWATCH_TIMBER_DARK,
+        mb, sx - 5.20f, by - 0.65f, sz - 0.32f, sx + 5.20f, by - 0.06f, sz + 0.32f, SWATCH_TIMBER_DARK,
         SWATCH_TIMBER_LIGHT, 0
     );
 
     // Forest-green painted timber housing + warm honey-timber trim frame
-    mb_box(mb, sx - hw, by, sz - 0.7161f, sx + hw, ty, sz + 0.5775f, SWATCH_SCOREBOARD_BACK, SWATCH_SCOREBOARD_BACK, 0);
+    mb_box(mb, sx - hw, by, sz - 0.72f, sx + hw, ty, sz + 0.58f, SWATCH_SCOREBOARD_BACK, SWATCH_SCOREBOARD_BACK, 0);
     mb_box(
-        mb, sx - hw - 0.1617f, by - 0.1617f, sz - 0.7854f, sx + hw + 0.1617f, by + 0.1848f, sz + 0.693f,
-        SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0
+        mb, sx - hw - 0.16f, by - 0.16f, sz - 0.78f, sx + hw + 0.16f, by + 0.18f, sz + 0.70f, SWATCH_TIMBER_LIGHT,
+        SWATCH_TIMBER_DARK, 0
     );
 
     // Classic pitched dark-shingle rain-cap (harjakatto) overhanging the scoreboard
-    const float rx0 = sx - hw - 0.75075f;
-    const float rx1 = sx + hw + 0.75075f;
-    const float ridge_y = ty + 1.55925f;
-    const float eave_y = ty - 0.05775f;
-    const float z_front = sz + 1.32825f;
-    const float z_back = sz - 1.32825f;
+    const float rx0 = sx - hw - 0.75f;
+    const float rx1 = sx + hw + 0.75f;
+    const float ridge_y = ty + 1.55f;
+    const float eave_y = ty - 0.06f;
+    const float z_front = sz + 1.35f;
+    const float z_back = sz - 1.35f;
     Vector3D rl = {rx0, ridge_y, sz};
     Vector3D rr = {rx1, ridge_y, sz};
     Vector3D fl = {rx0, eave_y, z_front};
@@ -755,11 +753,10 @@ static void add_scoreboard_and_flagpole(MeshBuilder* mb)
     const float fx = STADIUM_FLAGPOLE_X;
     const float fz = STADIUM_FLAGPOLE_Z;
     const float fh = STADIUM_FLAGPOLE_HEIGHT;
-    mb_cylinder(mb, fx, 0.0f, 0.63525f, fz, 0.462f, 0.3696f, 6, 0.0f, SWATCH_CHURCH_TRIM, 1);
-    mb_cylinder(mb, fx, 0.63525f, fh, fz, 0.17325f, 0.10395f, 6, 0.0f, SWATCH_WHITE_PAINT, 1);
+    mb_cylinder(mb, fx, 0.0f, 0.64f, fz, 0.46f, 0.37f, 6, 0.0f, SWATCH_CHURCH_TRIM, 1);
+    mb_cylinder(mb, fx, 0.64f, fh, fz, 0.17f, 0.10f, 6, 0.0f, SWATCH_WHITE_PAINT, 1);
     mb_box(
-        mb, fx - 0.19635f, fh, fz - 0.19635f, fx + 0.19635f, fh + 0.3927f, fz + 0.19635f, SWATCH_GOLD_FINIAL,
-        SWATCH_GOLD_FINIAL, 0
+        mb, fx - 0.20f, fh, fz - 0.20f, fx + 0.20f, fh + 0.40f, fz + 0.20f, SWATCH_GOLD_FINIAL, SWATCH_GOLD_FINIAL, 0
     );
 }
 
@@ -928,7 +925,7 @@ int stadium_build_shadow_casters_mesh(MeshObject* out)
 
 static void add_pine_tree(MeshBuilder* mb, float x, float y0, float z, float scale, float twist)
 {
-    const float s = scale * 1.155f;
+    const float s = scale * 1.15f;
     float trunk_h = 3.2f * s;
     mb_cylinder(mb, x, y0, y0 + trunk_h, z, 0.42f * s, 0.28f * s, 5, twist, SWATCH_PINE_BARK, 0);
 
@@ -961,7 +958,7 @@ static void add_birch_lobe(
 static void add_birch_tree(MeshBuilder* mb, float x, float y0, float z, float scale, float twist)
 {
     // Slender white Finnish silver birch trunk + airy 2-lobe organic foliage silhouette.
-    const float s = scale * 1.155f;
+    const float s = scale * 1.15f;
     float trunk_h = 5.4f * s;
     mb_cylinder(mb, x, y0, y0 + trunk_h, z, 0.27f * s, 0.14f * s, 5, twist, SWATCH_BIRCH_BARK, 0);
 
@@ -1079,7 +1076,7 @@ static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
     mb_cylinder(mb, tx, 25.6f, 26.0f, tz, 0.20f, 0.0f, 6, 0.0f, SWATCH_GOLD_FINIAL, 0);
 
     // Scale local church coordinates to metres and place at (cx, y0, cz).
-    const float church_scale = 1.155f;
+    const float church_scale = 1.15f;
     for (unsigned int v = v_start; v < mb->vert_count; v++) {
         mb->positions[v * 3u + 0u] = cx + mb->positions[v * 3u + 0u] * church_scale;
         mb->positions[v * 3u + 1u] = y0 + mb->positions[v * 3u + 1u] * church_scale;
@@ -1127,32 +1124,32 @@ static void add_organic_lake_and_knoll(MeshBuilder* mb, const ArenaLake* lake)
             mb_quad_swatch(mb, fa, na, nb, fb, SWATCH_LAKE_WATER);
         }
 
-        Vector3D no_a = {na.x, -0.17325f, na.z + 17.325f};
-        Vector3D no_b = {nb.x, -0.17325f, nb.z + 17.325f};
+        Vector3D no_a = {na.x, -0.17f, na.z + 17.3f};
+        Vector3D no_b = {nb.x, -0.17f, nb.z + 17.3f};
         mb_quad_swatch(mb, na, no_a, no_b, nb, SWATCH_SHORE_GRASS);
 
         const float kay = lake_knoll_height(fa.x, l_tip.x, r_tip.x);
         const float kby = lake_knoll_height(fb.x, l_tip.x, r_tip.x);
-        Vector3D p1a = {fa.x, kay, fa.z - 6.93f};
-        Vector3D p1b = {fb.x, kby, fb.z - 6.93f};
-        Vector3D p2a = {fa.x, kay, fa.z - 25.41f};
-        Vector3D p2b = {fb.x, kby, fb.z - 25.41f};
-        Vector3D p3a = {fa.x, -0.17325f, fa.z - 50.82f};
-        Vector3D p3b = {fb.x, -0.17325f, fb.z - 50.82f};
+        Vector3D p1a = {fa.x, kay, fa.z - 7.0f};
+        Vector3D p1b = {fb.x, kby, fb.z - 7.0f};
+        Vector3D p2a = {fa.x, kay, fa.z - 25.4f};
+        Vector3D p2b = {fb.x, kby, fb.z - 25.4f};
+        Vector3D p3a = {fa.x, -0.17f, fa.z - 51.0f};
+        Vector3D p3b = {fb.x, -0.17f, fb.z - 51.0f};
         mb_quad_swatch(mb, p1a, fa, fb, p1b, SWATCH_SHORE_GRASS);
         mb_quad_swatch(mb, p2a, p1a, p1b, p2b, SWATCH_SHORE_GRASS);
         mb_quad_swatch(mb, p3a, p2a, p2b, p3b, SWATCH_SHORE_GRASS);
     }
 
-    Vector3D l_out = {l_tip.x - 18.48f, -0.17325f, l_tip.z};
-    Vector3D l_near = {l_tip.x, -0.17325f, l_tip.z + 17.325f};
-    Vector3D l_far = {l_tip.x, -0.17325f, l_tip.z - 6.93f};
+    Vector3D l_out = {l_tip.x - 18.5f, -0.17f, l_tip.z};
+    Vector3D l_near = {l_tip.x, -0.17f, l_tip.z + 17.3f};
+    Vector3D l_far = {l_tip.x, -0.17f, l_tip.z - 7.0f};
     mb_tri(mb, l_tip, l_out, l_near, su1, sv1, su0, sv0, su1, sv0);
     mb_tri(mb, l_tip, l_far, l_out, su1, sv0, su1, sv1, su0, sv0);
 
-    Vector3D r_out = {r_tip.x + 18.48f, -0.17325f, r_tip.z};
-    Vector3D r_near = {r_tip.x, -0.17325f, r_tip.z + 17.325f};
-    Vector3D r_far = {r_tip.x, -0.17325f, r_tip.z - 6.93f};
+    Vector3D r_out = {r_tip.x + 18.5f, -0.17f, r_tip.z};
+    Vector3D r_near = {r_tip.x, -0.17f, r_tip.z + 17.3f};
+    Vector3D r_far = {r_tip.x, -0.17f, r_tip.z - 7.0f};
     mb_tri(mb, r_tip, r_near, r_out, su0, sv1, su0, sv0, su1, sv0);
     mb_tri(mb, r_tip, r_out, r_far, su0, sv0, su1, sv0, su0, sv1);
 }
@@ -1161,11 +1158,11 @@ static void add_horizon_ring(MeshBuilder* mb)
 {
     const int segs = 48;
     const float cx = 0.0f;
-    const float cz = -55.44f;
-    const float rx_in = 267.96f;
-    const float rz_in = 214.83f;
-    const float rx_out = 337.26f;
-    const float rz_out = 270.27f;
+    const float cz = -55.0f;
+    const float rx_in = 268.0f;
+    const float rz_in = 215.0f;
+    const float rx_out = 337.0f;
+    const float rz_out = 270.0f;
 
     for (int i = 0; i < segs; i++) {
         int next = (i + 1) % segs;
@@ -1182,15 +1179,13 @@ static void add_horizon_ring(MeshBuilder* mb)
         float ox1 = cx + cosf(a1) * rx_out;
         float oz1 = cz + sinf(a1) * rz_out;
 
-        float h0 =
-            10.395f + 3.234f * sinf(a0 * 5.0f + 0.6f) + 1.848f * cosf(a0 * 11.0f - 0.4f) + 1.0395f * sinf(a0 * 17.0f);
-        float h1 =
-            10.395f + 3.234f * sinf(a1 * 5.0f + 0.6f) + 1.848f * cosf(a1 * 11.0f - 0.4f) + 1.0395f * sinf(a1 * 17.0f);
-        if (ox0 > 11.55f && ox0 < 121.275f && oz0 < -207.9f) h0 *= 0.58f;
-        if (ox1 > 11.55f && ox1 < 121.275f && oz1 < -207.9f) h1 *= 0.58f;
+        float h0 = 10.4f + 3.2f * sinf(a0 * 5.0f + 0.6f) + 1.85f * cosf(a0 * 11.0f - 0.4f) + 1.05f * sinf(a0 * 17.0f);
+        float h1 = 10.4f + 3.2f * sinf(a1 * 5.0f + 0.6f) + 1.85f * cosf(a1 * 11.0f - 0.4f) + 1.05f * sinf(a1 * 17.0f);
+        if (ox0 > 12.0f && ox0 < 121.0f && oz0 < -208.0f) h0 *= 0.58f;
+        if (ox1 > 12.0f && ox1 < 121.0f && oz1 < -208.0f) h1 *= 0.58f;
 
         mb_quad_swatch(
-            mb, (Vector3D){ox0, h0, oz0}, (Vector3D){ix0, -0.17325f, iz0}, (Vector3D){ix1, -0.17325f, iz1},
+            mb, (Vector3D){ox0, h0, oz0}, (Vector3D){ix0, -0.17f, iz0}, (Vector3D){ix1, -0.17f, iz1},
             (Vector3D){ox1, h1, oz1}, SWATCH_DISTANT_HILL
         );
     }
@@ -1282,9 +1277,9 @@ int stadium_build_scoreboard_face_mesh(MeshObject* out)
     const float hw = STADIUM_SCOREBOARD_WIDTH * 0.5f;
     const float x0 = STADIUM_SCOREBOARD_X - hw;
     const float x1 = STADIUM_SCOREBOARD_X + hw;
-    const float y0 = STADIUM_SCOREBOARD_BOTTOM_Y + 0.28875f;
-    const float y1 = STADIUM_SCOREBOARD_BOTTOM_Y + STADIUM_SCOREBOARD_HEIGHT - 0.28875f;
-    const float z = STADIUM_SCOREBOARD_Z + 0.63525f;
+    const float y0 = STADIUM_SCOREBOARD_BOTTOM_Y + 0.30f;
+    const float y1 = STADIUM_SCOREBOARD_BOTTOM_Y + STADIUM_SCOREBOARD_HEIGHT - 0.30f;
+    const float z = STADIUM_SCOREBOARD_Z + 0.64f;
 
     mb_quad_uv(
         &mb, (Vector3D){x0, y1, z}, (Vector3D){x0, y0, z}, (Vector3D){x1, y0, z}, (Vector3D){x1, y1, z}, 0.0f, 0.0f,
@@ -1297,10 +1292,10 @@ int stadium_build_flag_mesh(MeshObject* out)
 {
     if (out == NULL) return -1;
 
-    const float x0 = STADIUM_FLAGPOLE_X + 0.1155f;
-    const float y1 = STADIUM_FLAGPOLE_HEIGHT - 0.28875f;
-    const float flag_w = 4.9665f;
-    const float flag_h = 3.003f;
+    const float x0 = STADIUM_FLAGPOLE_X + 0.12f;
+    const float y1 = STADIUM_FLAGPOLE_HEIGHT - 0.30f;
+    const float flag_w = 5.0f;
+    const float flag_h = 3.0f;
     const float y0 = y1 - flag_h;
     const float z0 = STADIUM_FLAGPOLE_Z;
 
@@ -1314,10 +1309,10 @@ int stadium_build_flag_mesh(MeshObject* out)
         float u1 = (float)(i + 1) / (float)segs;
         float xa = x0 + u0 * flag_w;
         float xb = x0 + u1 * flag_w;
-        float za = z0 + sinf(u0 * 3.8f + 0.8f) * 0.4158f * u0;
-        float zb = z0 + sinf(u1 * 3.8f + 0.8f) * 0.4158f * u1;
-        float drop_a = u0 * 0.15015f;
-        float drop_b = u1 * 0.15015f;
+        float za = z0 + sinf(u0 * 3.8f + 0.8f) * 0.42f * u0;
+        float zb = z0 + sinf(u1 * 3.8f + 0.8f) * 0.42f * u1;
+        float drop_a = u0 * 0.15f;
+        float drop_b = u1 * 0.15f;
 
         Vector3D tl = {xa, y1 - drop_a, za};
         Vector3D bl = {xa, y0 - drop_a, za};

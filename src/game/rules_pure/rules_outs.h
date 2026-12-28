@@ -14,7 +14,7 @@
  * @param out_of_bounds_active 1 if a foul/out-of-bounds state is active, 0 otherwise.
  * @return 1 if the runner is burnt, 0 otherwise.
  */
-int is_runner_forced_out(
+int is_runner_burnt_in_base_race(
     BaseID player_base, int player_is_on_base_flag, BaseID threatened_from_base, int taking_free_walk,
     int out_of_bounds_active
 );

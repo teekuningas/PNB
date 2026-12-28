@@ -270,3 +270,15 @@ int test_determine_throw_target_base_retreating_and_pickoff(void)
 
     return TEST_PASSED;
 }
+
+int test_ai_throw_power_scales_with_distance(void)
+{
+    const float short_p = ai_throw_power_for_distance(12.0f);
+    const float mid_p = ai_throw_power_for_distance(34.0f);
+    const float long_p = ai_throw_power_for_distance(65.0f);
+
+    ASSERT(short_p >= 0.65f && short_p <= 0.78f, "short infield throws use crisp moderate power");
+    ASSERT(mid_p > short_p && mid_p < long_p, "mid-distance throws scale smoothly");
+    ASSERT_FLOAT_EQ(0.95f, long_p, 1e-6f, "long outfield throws use strong arm power");
+    return TEST_PASSED;
+}

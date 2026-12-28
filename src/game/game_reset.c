@@ -321,11 +321,11 @@ static void initialize_spatial_player_information(
         }
     }
 
-    // Fresh pallopoika toss from the home sideline arching into the lukkari's glove.
+    // Fresh pallopoika toss from the home sideline arching gently into the lukkari's glove in the air.
     const Vector3D glove = {field_positions->pitcher.x, BALL_HEIGHT_WITH_PLAYER, field_positions->pitcher.z};
     match->ball.location = (Vector3D){BALL_INIT_LOCATION_X, BALL_INIT_LOCATION_Y, BALL_INIT_LOCATION_Z};
     match->ball.previous_location = match->ball.location;
-    match->ball.velocity = ball_throw_velocity(match->ball.location, glove, BALL_INIT_SPEED);
+    match->ball.velocity = ball_throw_velocity(match->ball.location, glove, BALL_INIT_SPEED, 0.80f);
 
     // Place the batting team around home (kaari).
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {

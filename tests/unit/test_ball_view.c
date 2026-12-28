@@ -207,19 +207,35 @@ int test_ball_view_soft_shadow_lies_under_a_high_batted_ball_along_the_sun(void)
     return TEST_PASSED;
 }
 
-// The drawn ball is the real one close by and never too small to follow far away, and its size never steps.
+// Close by, the ball needs no glow (it reads cleanly at its true 7 cm size); far out in the field, a subtle sunlit
+// halo rises smoothly so the eye can track it without inflating the sphere, and vanishes the moment it is held.
 int test_ball_view_drawn_ball_stays_visible(void)
 {
-    ASSERT_FLOAT_EQ(BALL_RADIUS, ball_view_drawn_radius(1.0f), 1e-6f, "close by the ball is as large as it is");
+    ASSERT_FLOAT_EQ(0.0f, ball_view_glow_strength(10.0f), 1e-6f, "close by there is no glow");
     float last = 0.0f;
     for (float distance = 1.0f; distance < 150.0f; distance += 1.0f) {
-        const float radius = ball_view_drawn_radius(distance);
-        ASSERT(radius >= BALL_RADIUS && radius >= last, "a ball further off is never drawn smaller in the world");
-        last = radius;
+        const float strength = ball_view_glow_strength(distance);
+        ASSERT(strength >= last && strength <= 1.0f, "the glow rises smoothly with distance and never exceeds 1");
+        last = strength;
     }
     ASSERT_FLOAT_EQ(
-        ball_view_drawn_radius(50.0f) / 50.0f, ball_view_drawn_radius(100.0f) / 100.0f, 1e-6f,
-        "far off it keeps its size on the screen"
+        1.0f, ball_view_glow_strength(80.0f), 1e-6f, "far out in the outfield the glow is at full strength"
     );
+
+    const SceneLight light = scene_light_summer_evening();
+    const Vector3D eye = {0.0f, 6.0f, 14.0f};
+    static RenderEffectVertex v[MARK_VERTS];
+
+    // A rolling ball far in the outfield has no trail, yet emits its subtle distance halo.
+    BallView view = {0};
+    BallInfo far_roller = loose_ball((Vector3D){0.0f, BALL_RADIUS, -65.0f}, (Vector3D){0.0f, 0.0f, -0.05f});
+    far_roller.on_ground = 1;
+    ball_view_after_tick(&view, &far_roller, &(TickFacts){0});
+    ASSERT(ball_view_build_marks(&view, 1.0, eye, &light, v, MARK_VERTS) > 0, "a distant loose ball emits a glow");
+
+    // Held by a fielder, the halo disappears immediately.
+    far_roller.holder = 5;
+    ball_view_after_tick(&view, &far_roller, &(TickFacts){0});
+    ASSERT_EQ(0, ball_view_build_marks(&view, 1.0, eye, &light, v, MARK_VERTS), "a held ball emits no glow");
     return TEST_PASSED;
 }

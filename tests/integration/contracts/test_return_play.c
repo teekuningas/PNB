@@ -793,10 +793,12 @@ int test_side_change_bench_exchange_converges_equipment_and_pose_with_zero_pop(v
         player_view_after_tick(&view, &walked->state->tick_facts);
 
         if (m->return_play.kind == RETURN_SIDE_CHANGE) {
-            if (m->return_play.bench_stage[0] == RETURN_BENCH_DONE && player_wears_glove(m, 0) == 1 &&
-                (view.players[0].model == PLAYER_ANIM_WALK_NO_BALL ||
-                 view.players[0].model == PLAYER_ANIM_RUN_NO_BALL)) {
-                saw_batter_put_on_glove_at_bench = 1;
+            if (m->return_play.bench_stage[0] == RETURN_BENCH_DONE) {
+                ASSERT(!player_holds_bat(m, 0), "outgoing batter drops bat at dugout before jogging to field");
+                if (player_wears_glove(m, 0) == 1 && (view.players[0].model == PLAYER_ANIM_WALK_NO_BALL ||
+                                                      view.players[0].model == PLAYER_ANIM_RUN_NO_BALL)) {
+                    saw_batter_put_on_glove_at_bench = 1;
+                }
             }
             if (m->return_play.bench_stage[pitcher_id] == RETURN_BENCH_DONE && player_wears_glove(m, pitcher_id) == 0 &&
                 m->ball.holder == -1 &&

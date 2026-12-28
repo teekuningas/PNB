@@ -39,174 +39,94 @@ static Permission permit(
 // The two values that CONTRIBUTE to an action rather than begin one — a pitch's aim, a throw's power —
 // are not asked here but after the whole channel's beginnings are known (permit_contribution), because
 // what they may contribute to can be begun by another message in the very same tick.
+static Permission permit_drop_ball(const MatchSession* match)
+{
+    if (match->ball.holder == -1) return (Permission){0, RULE_DROP_NEEDS_BALL_IN_HAND};
+    if (match->catching_action.kind == CATCHING_ACTION_THROWING) return (Permission){0, RULE_DROP_NOT_WHILE_THROWING};
+    if (pitch_is_being_delivered(match)) return (Permission){0, RULE_DROP_NOT_WHILE_PITCHING};
+    return (Permission){1, RULE_NONE};
+}
+
+static Permission permit_select_batter(const MatchSession* match, const GameRulesState* rules, int slot)
+{
+    if (match->offers.batter_seat != 1) return (Permission){0, RULE_BATTER_SEAT_NEEDS_AN_OFFER};
+    const int battingTeamIndex = get_batting_team_index(&rules->scoreboard);
+    const int pid = team_player_id(battingTeamIndex, slot);
+    const int inTurn = rules->scoreboard.teams[battingTeamIndex]
+                           .batter_order[rules->scoreboard.teams[battingTeamIndex].batter_order_index];
+    switch (batter_seat_verdict(
+        slot, inTurn, rules->half_inning.last_batter.regular_order_spent, (int)match->players[pid].batting.joker
+    )) {
+    case SEAT_NOT_IN_BATTING_TURN:
+        return (Permission){0, RULE_BATTER_NOT_IN_BATTING_TURN};
+    case SEAT_REGULAR_ORDER_SPENT:
+        return (Permission){0, RULE_BATTER_ORDER_SPENT};
+    case SEAT_JOKER_ALREADY_USED:
+        return (Permission){0, RULE_BATTER_JOKER_ALREADY_USED};
+    case SEAT_ALLOWED:
+    default:
+        return (Permission){1, RULE_NONE};
+    }
+}
+
+static Permission permit_base_run(const MatchSession* match, const GameRulesState* rules, BaseID base, RunIntent cmd)
+{
+    const int runner = get_base_controller(match, &rules->referee, base);
+    if (runner == -1) return (Permission){0, RULE_BASE_RUN_NEEDS_A_RUNNER};
+    // §32: the batter may not leave home until the turn's first pitch has left the lukkari's hand.
+    if (base == BASE_HOME && !rules->half_inning.batter_may_leave_home) {
+        const PlayerUnitState state = match->players[runner].batting.presence.state;
+        const int settled = (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT);
+        if (cmd == RUN_COMMIT || (cmd == RUN_FORWARD && !settled)) {
+            return (Permission){0, RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH};
+        }
+    }
+    return (Permission){1, RULE_NONE};
+}
+
 static Permission permit(
     const MatchSession* match, const GameRulesState* rules, const FieldPositions* fieldPositions,
     const IntentMessage* message
 )
 {
     if (message->kind == INTENT_SKIP_RETURN) {
-        if (match->return_play.kind == RETURN_NONE) {
-            return (Permission){0, RULE_SKIP_NEEDS_A_RETURN};
-        }
-        return (Permission){1, RULE_NONE};
+        return (match->return_play.kind == RETURN_NONE) ? (Permission){0, RULE_SKIP_NEEDS_A_RETURN}
+                                                        : (Permission){1, RULE_NONE};
     }
-
     if (match->return_play.kind != RETURN_NONE) {
         return (Permission){0, RULE_PLAY_STOPPED_FOR_RETURN};
     }
 
     switch (message->kind) {
     case INTENT_CHANGE_PLAYER:
-        // Control follows the ball: while somebody holds it, it is theirs.
-        if (match->ball.holder != -1) {
-            return (Permission){0, RULE_CHANGE_PLAYER_NEEDS_EMPTY_HANDS};
-        }
-        return (Permission){1, RULE_NONE};
-
+        return (match->ball.holder != -1) ? (Permission){0, RULE_CHANGE_PLAYER_NEEDS_EMPTY_HANDS}
+                                          : (Permission){1, RULE_NONE};
     case INTENT_DROP_BALL:
-        if (match->ball.holder == -1) {
-            return (Permission){0, RULE_DROP_NEEDS_BALL_IN_HAND};
-        }
-        // A gathered throw owns the ball until the engine releases it. (One declared in this same tick
-        // is settled after the drain, with the other claims on the ball — see settle_catching_claims.)
-        if (match->catching_action.kind == CATCHING_ACTION_THROWING) {
-            return (Permission){0, RULE_DROP_NOT_WHILE_THROWING};
-        }
-        // A pitch has a claim on the ball from the first frame of its windup.
-        if (pitch_is_being_delivered(match)) {
-            return (Permission){0, RULE_DROP_NOT_WHILE_PITCHING};
-        }
-        return (Permission){1, RULE_NONE};
-
+        return permit_drop_ball(match);
     case INTENT_MOVE_TARGET:
-        // The one question about this message that the gate can answer: is there anybody to send?
-        // Everything else that stops a fielder moving — a throw gathering, a pitch in progress, a
-        // throw's recoil still playing — is a physical claim on the fielder's feet that holds no
-        // matter who declared what, so it lives with the walking (fielder_movement.c) and is asked
-        // once, there. The point itself is never validated: values are trusted, state is checked.
-        if (match->catching.controlled_fielder == -1) {
-            return (Permission){0, RULE_MOVE_NEEDS_A_CONTROLLED_FIELDER};
-        }
-        return (Permission){1, RULE_NONE};
-
+        return (match->catching.controlled_fielder == -1) ? (Permission){0, RULE_MOVE_NEEDS_A_CONTROLLED_FIELDER}
+                                                          : (Permission){1, RULE_NONE};
     case INTENT_TAKE_FREE_WALK:
-        // §26: an answer means nothing unless the referee has offered the walk.
-        if (match->offers.free_walk != 1) {
-            return (Permission){0, RULE_FREE_WALK_NEEDS_AN_OFFER};
-        }
-        return (Permission){1, RULE_NONE};
-
-    case INTENT_SELECT_BATTER: {
-        // §27, §12, §7 — who may take the bat. The rule itself is batter_seat_verdict, and a client
-        // asks the same function to build the list it offers a human; this is the side that does not
-        // trust the answer. The gate can hold all of it because every input is settled at the top of
-        // the tick: the batting order index and regular_order_spent are referee-written (a later stage
-        // entirely), and a joker's status changes only when one is seated, which is this rule's own
-        // consequence.
-        //
-        // What is NOT here is the seat being physically free — the previous batter can still hold
-        // home for some frames after leaving the plate. That is a claim on a body rather than a fact
-        // about the message: it holds whether or not anyone declared anything, so it lives with the
-        // seating and is asked once, there. Splitting it the other way would have the gate asking a
-        // question the actualizer must ask again anyway, and two homes for one rule drift.
-        if (match->offers.batter_seat != 1) {
-            return (Permission){0, RULE_BATTER_SEAT_NEEDS_AN_OFFER};
-        }
-        const int slot = message->as.select_batter.index;
-        const int battingTeamIndex = get_batting_team_index(&rules->scoreboard);
-        const int pid = team_player_id(battingTeamIndex, slot);
-        const int inTurn = rules->scoreboard.teams[battingTeamIndex]
-                               .batter_order[rules->scoreboard.teams[battingTeamIndex].batter_order_index];
-        switch (batter_seat_verdict(
-            slot, inTurn, rules->half_inning.last_batter.regular_order_spent, (int)match->players[pid].batting.joker
-        )) {
-        case SEAT_NOT_IN_BATTING_TURN:
-            return (Permission){0, RULE_BATTER_NOT_IN_BATTING_TURN};
-        case SEAT_REGULAR_ORDER_SPENT:
-            return (Permission){0, RULE_BATTER_ORDER_SPENT};
-        case SEAT_JOKER_ALREADY_USED:
-            return (Permission){0, RULE_BATTER_JOKER_ALREADY_USED};
-        case SEAT_ALLOWED:
-        default:
-            return (Permission){1, RULE_NONE};
-        }
-    }
-
+        return (match->offers.free_walk != 1) ? (Permission){0, RULE_FREE_WALK_NEEDS_AN_OFFER}
+                                              : (Permission){1, RULE_NONE};
+    case INTENT_SELECT_BATTER:
+        return permit_select_batter(match, rules, message->as.select_batter.index);
     case INTENT_SWING_POWER:
     case INTENT_SWING_VERTICAL:
     case INTENT_SWING_PASS:
-        // The whole of the ordering the deleted phase machine used to carry, in one question asked
-        // once against the settled world: is there a pitch to swing at, and is this swing still open?
-        //
-        // That is the trade the slice is built on. A phased GESTURE is fine; a phase-shaped MESSAGE
-        // is not. "Advance my swing to AIMED" means something different applied to a different world,
-        // so a producer has to read its own declaration back before daring to send one. A power and
-        // an elevation mean the same thing in every world, so what may follow what stops being
-        // carried by the messages at all — it becomes state legality, which is what this gate is for.
-        //
-        // Notice what is NOT asked: whether a power was declared before an elevation. They are
-        // independent — the physics says so, power having cancelled out of the elevation law
-        // entirely — so an elevation declared alone is a held value that never gets used, not an
-        // error. Refusing it would be inventing a rule the game does not have.
-        if (!swing_may_be_declared(match)) {
-            return (Permission){0, RULE_SWING_NEEDS_A_PITCH};
-        }
-        return (Permission){1, RULE_NONE};
-
+        return swing_may_be_declared(match) ? (Permission){1, RULE_NONE} : (Permission){0, RULE_SWING_NEEDS_A_PITCH};
     case INTENT_SWING_ANGLE:
-        // Nothing to refuse. Where a batter may stand on his own arc is not a rule of pesäpallo, and
-        // the arc's ends are physical rather than legal — the walk holds them, the way the fielder's
-        // mover holds a fence. Whether there is a batter to aim at all is likewise a claim on a body
-        // and is asked once, where the walking happens.
         return (Permission){1, RULE_NONE};
-
     case INTENT_PITCH_POWER:
-        // The power is what begins a pitch, so this is the pitch's whole permission: the ball at the
-        // plate in the pitcher's hand, a batter ready, nothing else under way, play not stopped for a
-        // pending foul/inning/pair reset, §18(1), and §24 pitch rights. Rechecked here for every
-        // producer, even if a human widget queried before arming; the actualizer only acts.
         return pitch_may_begin(match, &rules->referee, rules->half_inning.strikes, rules->half_inning.pitch_rights);
-
     case INTENT_THROW_TARGET:
-        // Likewise the target is what begins a throw.
         return throw_may_begin(match, fieldPositions, message->as.throw_target.base);
-
+    case INTENT_BASE_RUN:
+        return permit_base_run(match, rules, message->as.base_run.base, message->as.base_run.command);
     case INTENT_PITCH_AIM:
     case INTENT_THROW_POWER:
-        // Unreachable: contributions are asked by permit_contribution, in the drain's second pass.
-        return (Permission){0, RULE_NONE};
-
-    case INTENT_BASE_RUN: {
-        // A command for "the runner on base B" means the runner the producer saw there — the one
-        // holding the base at the top of the tick — and if nobody does, there is nobody to command.
-        // The gate binds it to that player (ingest_message), the way a destination is bound to the
-        // fielder controlled at the top of the tick, so the actualizer moves exactly that player even
-        // if something later in the same tick were to change who holds the base. Nothing can: holding a
-        // base is the referee's safety plus the player's base_id, the legal world is const for the whole
-        // of INGEST and ACTUALIZE, and the only base_id written before base running is a newly seated
-        // batter's, who holds no safety until the referee grants it. Measured as well, over 42 golden
-        // runs: all 1,656 base-run commands found the same runner at the gate as at the actualizer.
-        const BaseID base = message->as.base_run.base;
-        const RunIntent command = message->as.base_run.command;
-        const int runner = get_base_controller(match, &rules->referee, base);
-        if (runner == -1) {
-            return (Permission){0, RULE_BASE_RUN_NEEDS_A_RUNNER};
-        }
-        // §32: the batter may not leave home until the turn's first pitch has left the lukkari's hand.
-        // Arming (RUN_FORWARD while settled at home) and disarming (RUN_BACK) remain legal beforehand.
-        if (base == BASE_HOME && !rules->half_inning.batter_may_leave_home) {
-            const PlayerUnitState state = match->players[runner].batting.presence.state;
-            const int settled = (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT);
-            if (command == RUN_COMMIT || (command == RUN_FORWARD && !settled)) {
-                return (Permission){0, RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH};
-            }
-        }
-        return (Permission){1, RULE_NONE};
-    }
-
     case INTENT_NONE:
     default:
-        // Unreachable: the drain rejects a kindless message as malformed before asking permission.
         return (Permission){0, RULE_NONE};
     }
 }

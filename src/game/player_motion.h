@@ -11,8 +11,11 @@
 // scaled by attributes.speed (1..5; 0/unset yields RUN_SPEED for synthetic test fixtures).
 float player_run_speed(const PlayerInfo* player);
 
-// Step a body's XZ velocity toward (dir_x, dir_z) * max_speed by at most accel_per_tick.
+// Step a body's XZ velocity toward (dir_x, dir_z) * max_speed by at most accel_per_tick (braking/cutting plants
+// harder).
 void player_accelerate_toward(Vector3D* velocity, float dir_x, float dir_z, float max_speed, float accel_per_tick);
+// Face a running body along its actual velocity above 1.5 m/s so cuts never skate backwards, or toward target at start.
+void player_face_running_motion(PlayerBody* body, float target_dx, float target_dz);
 
 void stop_movement(PlayerInfo* playerInfo, int index);
 void stop_target_looking_player(PlayerMotion* motion);

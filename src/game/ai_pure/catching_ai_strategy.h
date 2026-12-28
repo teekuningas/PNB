@@ -107,6 +107,10 @@ int should_ai_drop_ball(
 //   - Leading runner: occasional pickoff (randomValue == 0) to `base`.
 //   - Priority: stop a scoring runner at home > 3rd > 2nd > 1st; otherwise, if §24 pitch rights
 //     still need a field-base visit (needsFieldBase != 0), toss to BASE_FIRST; else return BASE_HOME.
+// Choose throw power [0, 1] by horizontal distance to the target base: quick short tosses in the infield
+// (shorter windup, flat arrival) and full-arm lasers from the outfield.
+float ai_throw_power_for_distance(float distance);
+
 BaseID
 determine_throw_target_base(const CatchingRunnerInfo* runners, int runnerCount, int randomValue, int needsFieldBase);
 

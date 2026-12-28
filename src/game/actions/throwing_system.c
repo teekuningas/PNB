@@ -10,6 +10,9 @@
 
 // A dropped ball leaves the hand at 1.2 m/s forward and as much up: just enough to be seen let go.
 #define DROP_SPEED 0.024f
+// Steepest rise-per-metre for an athletic field throw (~14.0 deg): carries crisply across the infield and mid-outfield,
+// while weak or very deep throws cap here and arrive naturally on a bounce (pomppuheitto) instead of lobbing sky-high.
+#define THROW_ATHLETIC_LOFT 0.25f
 
 Vector3D throw_target_point(const FieldPositions* fieldPositions, BaseID base)
 {
@@ -99,7 +102,8 @@ static void throw_release(MatchSession* match)
     const PlayerInfo* thrower = &match->players[match->ball.holder];
     const Vector3D from = match->ball.location;
     const Vector3D hands = {from.x + windup.direction.x, BALL_HEIGHT_WITH_PLAYER, from.z + windup.direction.z};
-    const Vector3D velocity = ball_throw_velocity(from, hands, throw_speed(power, thrower->attributes.power));
+    const Vector3D velocity =
+        ball_throw_velocity(from, hands, throw_speed(power, thrower->attributes.power), THROW_ATHLETIC_LOFT);
     // The flight is a throw to that base, which keeps the baseman there from wandering out to meet it,
     // and released_by prevents the thrower from catching it right out of his own hand.
     launch_thrown_ball(&(match->ball), velocity, match->ball.holder, windup.target);

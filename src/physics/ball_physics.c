@@ -13,8 +13,6 @@ static const Vector3D UP = {0.0f, 1.0f, 0.0f};
 
 // Bisecting a throw's loft this many times places it within a centimetre or two at any distance.
 #define THROW_LOFT_HALVINGS 12
-// The steepest a hand sends a throw, as rise per metre forward: just under forty degrees, where a ball flies farthest.
-#define THROW_LOFT_MAX 0.8f
 
 // One tick of free flight. Moving at the tick's mean velocity puts a ball under gravity exactly on its parabola.
 static void fly(Vector3D* location, Vector3D* velocity)
@@ -147,15 +145,16 @@ static bool throw_reaches(float from_height, float distance, float height, float
     return location.x >= distance && location.y >= height;
 }
 
-Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed)
+Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed, float max_loft)
 {
     const float dx = target.x - from.x;
     const float dz = target.z - from.z;
     const float distance = sqrtf(dx * dx + dz * dz);
     if (distance < EPSILON) return (Vector3D){0.0f, 0.0f, 0.0f};
+    if (max_loft < 0.0f) max_loft = 0.0f;
 
-    float low = -THROW_LOFT_MAX;
-    float high = THROW_LOFT_MAX;
+    float low = -max_loft;
+    float high = max_loft;
     for (int i = 0; i < THROW_LOFT_HALVINGS; i++) {
         const float loft = 0.5f * (low + high);
         if (throw_reaches(from.y, distance, target.y, speed, loft)) {
