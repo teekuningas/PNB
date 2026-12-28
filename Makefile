@@ -188,6 +188,7 @@ check:
 	@$(MAKE) --no-print-directory guardrails
 	@$(MAKE) --no-print-directory dead_exports
 	@$(MAKE) --no-print-directory golden_tool_test
+	@$(MAKE) --no-print-directory balance_report
 	@$(MAKE) --no-print-directory screen_matrix
 	@$(MAKE) --no-print-directory matrix_tool_test
 	@$(MAKE) --no-print-directory naming_tool_test
@@ -203,6 +204,13 @@ check:
 golden_harness: $(OBJ_SCRIPTED)
 	@mkdir -p $(ODIR)
 	@$(CC) tools/golden/golden.c $(OBJ_SCRIPTED) -o $(ODIR)/golden_harness $(CFLAGS) $(LFLAGS)
+
+# The balance report is a tool beside the golden harness (not a sixth tier), compiled here so a
+# struct change never breaks it silently. Run ./$(ODIR)/balance_report --help for options.
+.PHONY: balance_report
+balance_report: $(OBJ_SIM)
+	@mkdir -p $(ODIR)
+	@$(CC) tools/balance/balance.c $(OBJ_SIM) -o $(ODIR)/balance_report $(CFLAGS) $(SRC_WARNFLAGS) $(LFLAGS)
 
 # The screen matrix is a tool too (tools/visual/matrix.sh runs it), compiled here for the same reason: it is a host,
 # and a change to the host contract should fail now.
