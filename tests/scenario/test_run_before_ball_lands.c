@@ -63,10 +63,9 @@ int test_run_arrival_before_ball_lands(void)
     // 4. Trigger Runner to run home from 3rd
     trigger_player_run_to_next_base(ctx, runnerIndex, BASE_THIRD);
 
-    // 5. Hit a fly ball into the field (will stay in air for a while)
-    // Use coordinates known to be in bounds from test_runner_scores_from_third
+    // 5. Hit a fly ball into the official 42 m fair field (will stay in air for a while)
     Vector3D pitchPlate = ctx->state->field_positions->pitch_plate;
-    Vector3D targetInField = {10.0f, 0.0f, -10.0f}; // Known in-bounds location
+    Vector3D targetInField = {5.0f, 0.0f, -20.0f}; // Strictly inside the official 42 m fair field
     hit_fly_ball_to_location(ctx, pitchPlate, targetInField);
 
     int runsAtStart = ctx->state->rules->half_inning.runs_in_inning;

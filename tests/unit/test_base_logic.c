@@ -1,5 +1,6 @@
 #include "test_helpers.h"
 #include "base_logic.h"
+#include "field_layout.h"
 #include "world.h"
 #include <string.h>
 
@@ -103,6 +104,47 @@ int test_count_active_batting_players(void)
     ASSERT_EQ(0, count_active_batting_players(&match), "Team 1 has 0 active players");
     match.players[team_player_id(1, 3)].batting.presence.base_id = BASE_THIRD;
     ASSERT_EQ(1, count_active_batting_players(&match), "Team 1 has 1 active player");
+
+    return TEST_PASSED;
+}
+
+int test_official_field_bounds_and_etukaari(void)
+{
+    FieldPositions fp;
+    field_init_positions(&fp);
+    BallInfo ball = {0};
+
+    // §29(1) etukaari (R = 2.70 m from pitch_plate): inside or on the arc is out of bounds (laiton),
+    // even ahead of kotiraja (HOME_LINE_Z = -1.30 m).
+    ball.location = (Vector3D){0.0f, 0.0f, -2.00f};
+    ASSERT_EQ(1, is_ball_out_of_bounds(&ball, &fp), "ball inside etukaari (r = 2.0 m) is out of bounds");
+
+    ball.location = (Vector3D){0.0f, 0.0f, -2.70f};
+    ASSERT_EQ(1, is_ball_out_of_bounds(&ball, &fp), "ball on etukaari rim (r = 2.70 m) is out of bounds");
+
+    ball.location = (Vector3D){0.0f, 0.0f, -2.80f};
+    ASSERT_EQ(0, is_ball_out_of_bounds(&ball, &fp), "ball just past etukaari (r = 2.80 m) is fair");
+
+    // Diagonal front sidelines (31.8° from SIDELINE_APEX_Z = +0.569 m): at z = -18.30 m (1st base depth),
+    // the sidelines sit at x = ±11.70 m.
+    ball.location = (Vector3D){11.50f, 0.0f, -18.30f};
+    ASSERT_EQ(0, is_ball_out_of_bounds(&ball, &fp), "inside right front sideline at 1st-base depth is fair");
+
+    ball.location = (Vector3D){12.00f, 0.0f, -18.30f};
+    ASSERT_EQ(1, is_ball_out_of_bounds(&ball, &fp), "outside right front sideline at 1st-base depth is foul");
+
+    // Parallel outfield sidelines (±21 m) and takaraja (-97.30 m).
+    ball.location = (Vector3D){-20.80f, 0.0f, -60.0f};
+    ASSERT_EQ(0, is_ball_out_of_bounds(&ball, &fp), "inside left outfield sideline is fair");
+
+    ball.location = (Vector3D){-21.20f, 0.0f, -60.0f};
+    ASSERT_EQ(1, is_ball_out_of_bounds(&ball, &fp), "outside left outfield sideline is foul");
+
+    ball.location = (Vector3D){0.0f, 0.0f, -97.10f};
+    ASSERT_EQ(0, is_ball_out_of_bounds(&ball, &fp), "just inside takaraja is fair");
+
+    ball.location = (Vector3D){0.0f, 0.0f, -97.50f};
+    ASSERT_EQ(1, is_ball_out_of_bounds(&ball, &fp), "beyond takaraja is foul");
 
     return TEST_PASSED;
 }

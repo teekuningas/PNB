@@ -87,31 +87,30 @@ int count_active_batting_players(const MatchSession* match)
     return count;
 }
 
-// so a little function to check if ball's x and z coordinates indicate that ball is out of the
-// playing field.
+// §6 / §29(1): check whether a ball's XZ position is outside the legal playing field, including
+// behind kotiraja, outside the diagonal front lines or parallel sidelines, beyond takaraja, or
+// inside/on the front arc (etukaari, R = ETUKAARI_RADIUS from the centre of the pitching plate).
 int is_ball_out_of_bounds(const BallInfo* ballInfo, const FieldPositions* fieldPositions)
 {
-    int value = 1;
-    // first, is ball behind the line at the back, or too much at right or too much at left
-    // or in front of the homeline
-    // if not, continue
-    if (ballInfo->location.z > fieldPositions->back_left_point.z &&
-        ballInfo->location.x < fieldPositions->back_right_point.x &&
-        ballInfo->location.x > fieldPositions->back_left_point.x && ballInfo->location.z < HOME_LINE_Z) {
-        float z0 = 1.155f;
-        float x = fieldPositions->right_point.x;
-        float z = fieldPositions->right_point.z - z0;
-        float slope1 = z / x;
-        float slope2;
-        x = -fieldPositions->left_point.x;
-        z = -(fieldPositions->left_point.z - z0);
-        slope2 = z / x;
-        // then here we just have basic line equations to check if the ball is
-        // out or inside the lines from pitch_plate to right_point and left_point.
-        if (ballInfo->location.z - slope1 * ballInfo->location.x - z0 < 0 &&
-            ballInfo->location.z - slope2 * ballInfo->location.x - z0 < 0) {
-            value = 0;
-        }
+    const float bx = ballInfo->location.x;
+    const float bz = ballInfo->location.z;
+
+    if (bz <= fieldPositions->back_left_point.z || bx >= fieldPositions->back_right_point.x ||
+        bx <= fieldPositions->back_left_point.x || bz >= HOME_LINE_Z) {
+        return 1;
     }
-    return value;
+
+    const float dx_plate = bx - fieldPositions->pitch_plate.x;
+    const float dz_plate = bz - fieldPositions->pitch_plate.z;
+    if (dx_plate * dx_plate + dz_plate * dz_plate <= ETUKAARI_RADIUS * ETUKAARI_RADIUS) {
+        return 1;
+    }
+
+    const float z0 = SIDELINE_APEX_Z;
+    const float slope_right = (fieldPositions->right_point.z - z0) / fieldPositions->right_point.x;
+    const float slope_left = -(fieldPositions->left_point.z - z0) / (-fieldPositions->left_point.x);
+    if (bz - slope_right * bx - z0 < 0.0f && bz - slope_left * bx - z0 < 0.0f) {
+        return 0;
+    }
+    return 1;
 }

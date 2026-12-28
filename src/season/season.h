@@ -23,8 +23,8 @@
 // one), and in a home-run contest. The matches the user does not play score at these rates, so the table reads as the
 // user's own matches do. The sim tier plays the game again and fails when it parts from them: a change to the AI names
 // these two numbers to measure anew.
-#define SEASON_RUNS_PER_TEAM_INNING 0.25f
-#define SEASON_RUNS_PER_TEAM_CONTEST 2.5f
+#define SEASON_RUNS_PER_TEAM_INNING 0.28f
+#define SEASON_RUNS_PER_TEAM_CONTEST 3.0f
 
 // Fixed named slots in Season.series[SEASON_MAX_PLAYOFF_SERIES]
 enum {

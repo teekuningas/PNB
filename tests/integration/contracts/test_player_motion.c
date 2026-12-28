@@ -56,8 +56,6 @@ int test_player_stops_preserve_distinct_facing_and_sync(void)
         PlayerInfo* p = &m->players[i];
         ASSERT_FLOAT_EQ(2.0f, p->body.location.x, 1e-6f, "a stopped body does not integrate its retained velocity");
         ASSERT_FLOAT_EQ(3.0f, p->body.location.z, 1e-6f, "neither stop drifts toward the old target");
-        ASSERT_FLOAT_EQ(0.2f, p->body.velocity.x, 1e-6f, "stopping gates integration rather than erasing velocity");
-        ASSERT_FLOAT_EQ(0.4f, p->body.velocity.z, 1e-6f, "both stops retain the old velocity");
         ASSERT_FLOAT_EQ(11.0f, p->body.target_location.x, 1e-6f, "neither stop rewrites the destination");
         ASSERT_FLOAT_EQ(13.0f, p->body.target_location.z, 1e-6f, "the old destination is ignored, not moved");
         ASSERT_FLOAT_EQ(
@@ -69,6 +67,10 @@ int test_player_stops_preserve_distinct_facing_and_sync(void)
         ASSERT_FLOAT_EQ(37.0f, p->body.previous_location.y, 1e-6f, "the interpolation sync is planar");
         ASSERT_EQ(0, p->motion.sync_previous_location, "the body step consumes the sync request");
     }
+    ASSERT_FLOAT_EQ(
+        0.0f, m->players[15].body.velocity.x, 1e-6f, "stop_movement clears velocity for fresh acceleration"
+    );
+    ASSERT_FLOAT_EQ(0.0f, m->players[15].body.velocity.z, 1e-6f, "stop_movement clears Z velocity");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
@@ -138,12 +140,13 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
         for (int s = 0; s < ROSTER_SIZE; s++) {
             const Vector3D* home = &m->players[bat_begin + s].body.home_location;
             float dx = home->x - positions.pitch_plate.x;
-            float dz = home->z - positions.pitch_plate.z;
+            float dz = home->z - (positions.pitch_plate.z + HOME_LINE_Z);
             float radius = sqrtf(dx * dx + dz * dz);
             ASSERT(
-                radius >= HOME_RADIUS - 1e-5f && radius <= HOME_RADIUS * 1.3f, "batters rest around the current plate"
+                radius >= HOME_RADIUS - 1e-5f && radius <= HOME_SAFETY_RADIUS + 1e-5f,
+                "batters rest inside the 5..7 m home safety corridor"
             );
-            ASSERT_FLOAT_EQ(BALL_HEIGHT_WITH_PLAYER, home->y, 1e-6f, "batting homes retain their physical height");
+            ASSERT_FLOAT_EQ(0.0f, home->y, 1e-6f, "batting homes sit at ground level y = 0");
             for (int j = 0; j < s; j++) {
                 const Vector3D* other = &m->players[bat_begin + j].body.home_location;
                 ASSERT(

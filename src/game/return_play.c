@@ -30,15 +30,14 @@
 #define RETURN_MATCH_END_CELEBRATION_TICKS 500
 #define RETURN_MATCH_END_DEADLINE_TICKS 2200
 
-// Calm, authentic return paces — strictly slower than controlled-fielder RUN_SPEED
-// and offensive base sprints; players who prefer an instant jump can skip anytime.
+// Calm, authentic return paces — strictly slower than RUN_SPEED; players who prefer an instant jump can skip anytime.
 #define RETURN_WALK_SPEED WALK_SPEED
-#define RETURN_JOG_SPEED 0.121275f
-#define RETURN_CROSSING_JOG_SPEED 0.132825f
-#define RETURN_JOG_THRESHOLD 11.55f
-#define RETURN_DECEL_DISTANCE 3.465f
-#define RETURN_BENCH_DECEL_DISTANCE 1.7325f
-#define RETURN_ARRIVAL_EPSILON 0.05775f
+#define RETURN_JOG_SPEED 0.110f
+#define RETURN_CROSSING_JOG_SPEED 0.125f
+#define RETURN_JOG_THRESHOLD 9.0f
+#define RETURN_DECEL_DISTANCE 2.80f
+#define RETURN_BENCH_DECEL_DISTANCE 1.40f
+#define RETURN_ARRIVAL_EPSILON 0.05f
 #define RETURN_MAX_SETTLE_BEAT_TICKS 75
 
 static int segment_passes_near_plate(Vector3D a, Vector3D b, Vector3D plate)
@@ -46,12 +45,12 @@ static int segment_passes_near_plate(Vector3D a, Vector3D b, Vector3D plate)
     const float abx = b.x - a.x;
     const float abz = b.z - a.z;
     const float len2 = abx * abx + abz * abz;
-    if (len2 < 2.31f * 2.31f) return 0;
+    if (len2 < 2.0f * 2.0f) return 0;
 
     // Never add a detour if the destination itself is right at home plate (pitcher or batter).
     const float tdx = b.x - plate.x;
     const float tdz = b.z - plate.z;
-    if (tdx * tdx + tdz * tdz < 4.62f * 4.62f) return 0;
+    if (tdx * tdx + tdz * tdz < 3.6f * 3.6f) return 0;
 
     const float apx = plate.x - a.x;
     const float apz = plate.z - a.z;
@@ -60,7 +59,7 @@ static int segment_passes_near_plate(Vector3D a, Vector3D b, Vector3D plate)
 
     const float cx = a.x + t * abx - plate.x;
     const float cz = a.z + t * abz - plate.z;
-    return (cx * cx + cz * cz) < (3.234f * 3.234f);
+    return (cx * cx + cz * cz) < (2.60f * 2.60f);
 }
 
 static void plan_leg_detour(
@@ -71,15 +70,14 @@ static void plan_leg_detour(
     rp->has_waypoint[player_index] = 0;
     if (segment_passes_near_plate(start, dest, field_positions->pitch_plate)) {
         Vector3D wp;
-        if (start.z > -4.62f && dest.z > -4.62f) {
-            wp = (Vector3D){field_positions->pitch_plate.x, BALL_HEIGHT_WITH_PLAYER,
-                            field_positions->pitch_plate.z + HOME_RADIUS + 2.31f};
+        if (start.z > -3.5f && dest.z > -3.5f) {
+            wp = (Vector3D){field_positions->pitch_plate.x, 0.0f, HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f};
         } else {
             const float side = ((start.x + dest.x) < 0.0f) ? -1.0f : 1.0f;
-            wp = (Vector3D){side * (HOME_RADIUS + 2.541f), BALL_HEIGHT_WITH_PLAYER, 1.7325f};
+            wp = (Vector3D){side * (HOME_SAFETY_RADIUS + 0.80f), 0.0f, 1.20f};
         }
         if (clamp_to_arena) {
-            wp = arena_clamp_point(&field_positions->arena, wp, FENCE_OFFSET + 0.17325f);
+            wp = arena_clamp_point(&field_positions->arena, wp, FENCE_OFFSET + 0.15f);
         }
         rp->waypoint_location[player_index] = wp;
         rp->has_waypoint[player_index] = 1;
@@ -92,9 +90,9 @@ static void assign_target(
 )
 {
     if (clamp_to_arena) {
-        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.17325f);
+        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.15f);
     }
-    target.y = BALL_HEIGHT_WITH_PLAYER;
+    target.y = 0.0f;
     rp->target_location[player_index] = target;
     rp->bench_location[player_index] = (Vector3D){0.0f, 0.0f, 0.0f};
     rp->bench_stage[player_index] = RETURN_BENCH_NONE;
@@ -110,11 +108,11 @@ static void assign_bench_exchange_target(
 )
 {
     if (clamp_to_arena) {
-        bench_stall = arena_clamp_point(&field_positions->arena, bench_stall, FENCE_OFFSET + 0.17325f);
-        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.17325f);
+        bench_stall = arena_clamp_point(&field_positions->arena, bench_stall, FENCE_OFFSET + 0.15f);
+        target = arena_clamp_point(&field_positions->arena, target, FENCE_OFFSET + 0.15f);
     }
-    bench_stall.y = BALL_HEIGHT_WITH_PLAYER;
-    target.y = BALL_HEIGHT_WITH_PLAYER;
+    bench_stall.y = 0.0f;
+    target.y = 0.0f;
     rp->bench_location[player_index] = bench_stall;
     rp->target_location[player_index] = target;
     rp->bench_stage[player_index] = RETURN_BENCH_PENDING;
@@ -334,8 +332,7 @@ static void plan_match_end_targets(MatchSession* match, const FieldPositions* fi
         if (player_team(pid) == winner) {
             const Vector3D offset = field_voittorinki_offset(player_slot(pid));
             const Vector3D spot = {
-                field_positions->pitch_plate.x + offset.x, BALL_HEIGHT_WITH_PLAYER,
-                field_positions->pitch_plate.z + offset.z
+                field_positions->pitch_plate.x + offset.x, 0.0f, field_positions->pitch_plate.z + offset.z
             };
             assign_target(
                 rp, pid, match->players[pid].body.location, spot, field_positions, 0, RETURN_ARRIVAL_VOITTORINKI
@@ -795,6 +792,7 @@ void return_play_arrive(MatchSession* match, const FieldPositions* field_positio
         }
         match->players[i].body.previous_location = match->players[i].body.location;
     }
+    update_ball_to_player(match);
     BallInfo* ball = &match->ball;
     for (int t = 0; ball->holder == -1 && ball->moving && t < rp->deadline_ticks; t++) {
         update_ball_status(match, &field_positions->arena);

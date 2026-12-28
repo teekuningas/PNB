@@ -56,7 +56,7 @@ Vector3D reset_batter_ready_location(const FieldPositions* field_positions)
 {
     return (Vector3D){
         (float)(field_positions->pitch_plate.x + cos(ZERO_BATTING_ANGLE) * BATTING_RADIUS),
-        BALL_HEIGHT_WITH_PLAYER,
+        0.0f,
         (float)(field_positions->pitch_plate.z - sin(ZERO_BATTING_ANGLE) * BATTING_RADIUS),
     };
 }
@@ -73,7 +73,7 @@ Vector3D reset_batter_ready_orientation(const FieldPositions* field_positions)
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset)
 {
     return (Vector3D){
-        field_positions->third_base_run.x - 2.31f - (float)queue_offset * 1.7325f,
+        field_positions->third_base_run.x - 2.0f - (float)queue_offset * 1.40f,
         field_positions->third_base_run.y,
         field_positions->third_base_run.z,
     };
@@ -108,22 +108,22 @@ static void extract_clean_order(const int* raw_order, int out[ROSTER_SIZE])
 
 static Vector3D kaari_arc_slot_location(const FieldPositions* field_positions, int arc_slot)
 {
-    // Center on (pitch_plate.x, HOME_LINE_Z) — the exact center of the drawn double chalk kaari arcs
-    // [HOME_RADIUS, HOME_RADIUS + 1.15] — with gentle organic per-slot stagger so the team stands
-    // naturally inside the painted kaari corridor while keeping >= 1.45 u pairwise separation.
+    // Center on (pitch_plate.x, HOME_LINE_Z) — the exact center of the official double home arcs
+    // [HOME_RADIUS = 5 m, HOME_SAFETY_RADIUS = 7 m] — with gentle organic per-slot stagger so the
+    // team stands naturally inside the 2 m safety corridor (suoja-alue) with >= 1.40 m spacing.
     static const float RADIUS_OFFSETS[ROSTER_SIZE] = {
-        1.0164f, 0.8547f, 1.1319f, 0.8316f, 1.0857f, 0.8778f, 1.1781f, 0.8547f, 1.1088f, 0.8778f, 1.1319f, 0.9702f,
+        1.25f, 1.05f, 1.45f, 1.05f, 1.40f, 1.10f, 1.50f, 1.05f, 1.40f, 1.10f, 1.45f, 1.25f,
     };
     static const float ANGLE_JITTER[ROSTER_SIZE] = {
-        0.000f, 0.012f, -0.010f, 0.014f, -0.008f, 0.010f, -0.014f, 0.008f, -0.012f, 0.010f, -0.008f, 0.000f,
+        0.000f, 0.008f, -0.008f, 0.010f, -0.006f, 0.008f, -0.010f, 0.006f, -0.008f, 0.008f, -0.006f, 0.000f,
     };
     const int s = (arc_slot < 0) ? 0 : ((arc_slot >= ROSTER_SIZE) ? (ROSTER_SIZE - 1) : arc_slot);
     const float t = (float)s / (float)(ROSTER_SIZE - 1);
-    const double angle = (double)PI * (0.92 - 0.84 * (double)t) + (double)ANGLE_JITTER[s];
+    const double angle = (double)PI * (0.95 - 0.90 * (double)t) + (double)ANGLE_JITTER[s];
     const double r = (double)(HOME_RADIUS + RADIUS_OFFSETS[s]);
     return (Vector3D){
         (float)(field_positions->pitch_plate.x + r * cos(angle)),
-        BALL_HEIGHT_WITH_PLAYER,
+        0.0f,
         (float)(field_positions->pitch_plate.z + HOME_LINE_Z + r * sin(angle)),
     };
 }
@@ -302,7 +302,7 @@ static void initialize_spatial_player_information(
         const float dz0 =
             match->players[bat_base].body.home_location.z - (field_positions->pitch_plate.z + HOME_LINE_Z);
         const float r0 = sqrtf(dx0 * dx0 + dz0 * dz0);
-        if (r0 < HOME_RADIUS - 0.1155f || r0 > HOME_RADIUS * 1.35f) {
+        if (r0 < HOME_RADIUS - 0.10f || r0 > HOME_SAFETY_RADIUS + 0.50f) {
             need_kaari = 1;
         }
     }

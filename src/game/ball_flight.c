@@ -167,16 +167,21 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
 void update_ball_to_player(MatchSession* match)
 {
     if (match->ball.holder != -1) {
+        const PlayerInfo* holder = &match->players[match->ball.holder];
+        // Keep the carried ball locked to its holder's position (except while held over the plate during
+        // a pitch windup) so accelerating or turning carriers never separate from the ball in hand.
+        if (match->catching_action.kind != CATCHING_ACTION_PITCHING) {
+            match->ball.location.x = holder->body.location.x;
+            match->ball.location.y = BALL_HEIGHT_WITH_PLAYER;
+            match->ball.location.z = holder->body.location.z;
+        }
         // if someone has ball and that someone is moving and ball movement needs updating, give it same v as the player
         // has
-        if (match->players[match->ball.holder].motion.moving == 1) {
+        if (holder->motion.moving == 1) {
             if (match->ball.needs_move_update == 1) {
                 match->ball.moving = 1;
                 match->ball.needs_move_update = 0;
-                vec3_set_xyz(
-                    &(match->ball.velocity), match->players[match->ball.holder].body.velocity.x, 0.0f,
-                    match->players[match->ball.holder].body.velocity.z
-                );
+                vec3_set_xyz(&(match->ball.velocity), holder->body.velocity.x, 0.0f, holder->body.velocity.z);
             }
         }
         // if someone has ball and that someone doesn't move but ball still moves, stop the ball

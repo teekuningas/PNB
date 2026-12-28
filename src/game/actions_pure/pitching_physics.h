@@ -10,7 +10,7 @@
 // above head, a full tolppa). Every pitch also clears SWING_PREPARATION_TICKS (60) cleanly before contact.
 #define PITCH_BASE_SPEED 0.12243f // dy at power 0 (legal §23 minimum toss height, in metres/tick)
 #define PITCH_POWER_CONSTANT 0.1386f // extra dy per unit power
-#define PITCH_ANGLE_CONSTANT 0.17325f // dx per unit placement (direction)
+#define PITCH_ANGLE_CONSTANT 0.060f // dx per unit placement (scaled for the official 0.60 m plate)
 // How far off level a swing's launch elevation may be and still be a hit. It is the swing minigame's
 // real difficulty knob: the timing tolerance is LIMIT/(GAIN*ball_vy), so this scales every hit window
 // by the same factor and leaves the difficulty GRADIENT between low and high pitches untouched —

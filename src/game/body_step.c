@@ -42,6 +42,22 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                 &match->players[i].body.previous_location, match->players[i].body.location.x,
                 match->players[i].body.location.z
             );
+            // Running target-followers (base runners) accelerate smoothly toward their target at the
+            // unified player_run_speed, using existing body.velocity so turns and retreats carry momentum.
+            if (match->players[i].motion.running == 1 && match->players[i].motion.following_target == 1) {
+                const float tdx = match->players[i].body.target_location.x - match->players[i].body.location.x;
+                const float tdz = match->players[i].body.target_location.z - match->players[i].body.location.z;
+                const float tnorm =
+                    vec3_distance_xz(&match->players[i].body.target_location, &match->players[i].body.location);
+                if (tnorm >= EPSILON) {
+                    const float max_speed = player_run_speed(&match->players[i]);
+                    player_accelerate_toward(
+                        &match->players[i].body.velocity, tdx / tnorm, tdz / tnorm, max_speed, RUN_ACCEL_PER_TICK
+                    );
+                    match->players[i].body.orientation.x = tdx;
+                    match->players[i].body.orientation.z = tdz;
+                }
+            }
             // update the location by player's current velocity.
             vec3_add_xz(
                 &match->players[i].body.location, match->players[i].body.velocity.x, match->players[i].body.velocity.z
@@ -99,7 +115,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                 const Vector3D loc = match->players[i].body.location;
                                 const Vector3D home = match->players[i].body.home_location;
                                 const int same_side =
-                                    (loc.x <= 0.0f && home.x <= 0.5775f) || (loc.x >= 0.0f && home.x >= -0.5775f);
+                                    (loc.x <= 0.0f && home.x <= 0.50f) || (loc.x >= 0.0f && home.x >= -0.50f);
                                 if (same_side) {
                                     match->players[i].path.waypoint = 2;
                                     target.x = home.x;
@@ -107,13 +123,14 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                 } else {
                                     match->players[i].path.waypoint = 1;
                                     target.x = field_positions->pitch_plate.x;
-                                    target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
+                                    target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
                                 }
                             } else if (match->players[i].path.waypoint == 1) {
                                 match->players[i].path.waypoint = 2;
                                 target.x = match->players[i].body.home_location.x;
                                 target.z = match->players[i].body.home_location.z;
                             } else {
+                                vec3_set_xz(&match->players[i].body.velocity, 0.0f, 0.0f);
                                 stop_target_looking_player(&match->players[i].motion);
                                 set_orientation(&match->players[i].body, &match->ball.location);
                                 continue;
@@ -174,10 +191,10 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                         match->players[i].path.going_forward = 0;
                                         match->events.player_arrived_at_base = 1;
                                         match->players[i].path.arrived_at_base = 1;
-                                        if (match->players[i].body.home_location.x > 1.155f) {
+                                        if (match->players[i].body.home_location.x > 1.0f) {
                                             match->players[i].path.waypoint = 1;
                                             target.x = field_positions->pitch_plate.x;
-                                            target.z = field_positions->pitch_plate.z + HOME_RADIUS + 2.31f;
+                                            target.z = HOME_LINE_Z + HOME_SAFETY_RADIUS + 0.80f;
                                         } else {
                                             target.x = match->players[i].body.home_location.x;
                                             target.z = match->players[i].body.home_location.z;
@@ -198,6 +215,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                                             match->players[i].batting.presence.state != PLAYER_STATE_OUT) {
                                             match->players[i].batting.presence.state = PLAYER_STATE_ON_BASE;
                                         }
+                                        vec3_set_xz(&match->players[i].body.velocity, 0.0f, 0.0f);
                                         stop_target_looking_player(&match->players[i].motion);
                                         needToStop = 0;
                                     }
@@ -208,6 +226,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                     // if procedures higher didnt handle stopping themselves
                     // we stop the player here.
                     if (needToStop == 1) {
+                        vec3_set_xz(&match->players[i].body.velocity, 0.0f, 0.0f);
                         stop_target_looking_player(&match->players[i].motion);
                         set_orientation(&match->players[i].body, &match->ball.location);
                     }

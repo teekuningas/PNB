@@ -48,23 +48,22 @@ int test_stadium_clear_view_across_entire_field(void)
         "segment passing cleanly above obstacle must clear"
     );
     ASSERT_TRUE(
-        stadium_layout_clear_view((Vector3D){0.0f, 3.5f, 46.2f}, (Vector3D){0.0f, 2.3f, 11.55f}) == 0,
+        stadium_layout_clear_view((Vector3D){0.0f, 3.0f, 36.0f}, (Vector3D){0.0f, 2.0f, 10.0f}) == 0,
         "a ray cast directly through the main stand deck must fail clear-view"
     );
     ASSERT_TRUE(
-        stadium_layout_clear_view((Vector3D){0.0f, 9.5f, 46.2f}, (Vector3D){0.0f, 9.5f, 11.55f}) == 0,
+        stadium_layout_clear_view((Vector3D){0.0f, 9.3f, 36.0f}, (Vector3D){0.0f, 9.3f, 10.0f}) == 0,
         "a ray cast directly through the main stand roof canopy must fail clear-view"
     );
     ASSERT_TRUE(
         stadium_layout_clear_view(
-            (Vector3D){-STADIUM_BENCH_X, 1.73f, 25.4f}, (Vector3D){-STADIUM_BENCH_X, 1.73f, 11.55f}
+            (Vector3D){-STADIUM_BENCH_X, 1.4f, 20.0f}, (Vector3D){-STADIUM_BENCH_X, 1.4f, 9.0f}
         ) == 0,
         "a ray cast directly through the home dugout shelter must fail clear-view"
     );
     ASSERT_TRUE(
-        stadium_layout_clear_view(
-            (Vector3D){STADIUM_BENCH_X, 1.73f, 25.4f}, (Vector3D){STADIUM_BENCH_X, 1.73f, 11.55f}
-        ) == 0,
+        stadium_layout_clear_view((Vector3D){STADIUM_BENCH_X, 1.4f, 20.0f}, (Vector3D){STADIUM_BENCH_X, 1.4f, 9.0f}) ==
+            0,
         "a ray cast directly through the away dugout shelter must fail clear-view"
     );
 
@@ -94,8 +93,8 @@ int test_stadium_clear_view_across_entire_field(void)
 
     // 2. Direct behind-home play (foul tips / catcher backing up behind home plate) keeps a clear sightline
     // underneath the Saarikenttä-style open-back canopy roof.
-    for (float fx = -6.93f; fx <= 6.93f; fx += 3.465f) {
-        for (float fz = HOME_RADIUS + 1.155f; fz <= 16.17f; fz += 1.7325f) {
+    for (float fx = -5.0f; fx <= 5.0f; fx += 2.5f) {
+        for (float fz = HOME_RADIUS + 1.0f; fz <= ARENA_MAIN_FRONT_Z - 4.5f; fz += 1.5f) {
             CameraView cam;
             CameraSubject subj = {.location = {fx, BALL_HEIGHT_WITH_PLAYER, fz}, .velocity = {0.0f, 0.0f, 0.0f}};
             camera_view_snap(&cam, subj);
@@ -110,7 +109,12 @@ int test_stadium_clear_view_across_entire_field(void)
     }
 
     // 3. Wing-to-corner transitions near the angled horseshoe stands stay cleanly unobstructed.
-    const float corners[4][2] = {{-55.44f, 8.085f}, {55.44f, 8.085f}, {-55.44f, -136.29f}, {55.44f, -136.29f}};
+    const float corners[4][2] = {
+        {ARENA_LEFT_WALL_X + 2.0f, ARENA_WING_MAX_Z - 1.0f},
+        {ARENA_RIGHT_WALL_X - 2.0f, ARENA_WING_MAX_Z - 1.0f},
+        {ARENA_LEFT_WALL_X + 2.0f, ARENA_BACK_BOARD_Z + 2.0f},
+        {ARENA_RIGHT_WALL_X - 2.0f, ARENA_BACK_BOARD_Z + 2.0f},
+    };
     for (int i = 0; i < 4; i++) {
         CameraView cam;
         CameraSubject subj = {

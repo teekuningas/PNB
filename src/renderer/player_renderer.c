@@ -16,14 +16,16 @@
 #include "rules_state.h"
 #include "world.h"
 
-#define PLAYER_SCALE 0.2772f
+// 1.80 m tall players: rig spans 6.05 units below origin (feet) to 2.7984 above (crown) = 8.8484 units.
+#define PLAYER_SCALE 0.2034f
+#define PLAYER_ORIGIN_OFFSET_Y (6.05f * PLAYER_SCALE)
 #define PALLOPOIKA_SCALE (PLAYER_SCALE * 0.72f)
 #define PALLOPOIKA_FOOT_OFFSET_Y (6.05f * PALLOPOIKA_SCALE)
-#define SIDELINE_REFEREE_X 10.857f
-#define SIDELINE_REFEREE_Z -1.617f
+#define SIDELINE_REFEREE_X 8.20f
+#define SIDELINE_REFEREE_Z (-1.50f)
 // He stands just behind where his toss begins, so it leaves his raised hand.
-#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.12705f)
-#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.08085f)
+#define PALLOPOIKA_X (BALL_INIT_LOCATION_X - 0.10f)
+#define PALLOPOIKA_Z (BALL_INIT_LOCATION_Z + 0.06f)
 #define HALO_SEGMENTS 32
 
 // One body on the screen: a moving mesh for each piece it may wear, moved to its pose each frame it is drawn.
@@ -328,7 +330,7 @@ static Mat4 figure_model(float x, float z, float face_x, float face_z)
 {
     const float angle = (float)(atan2(-(double)face_z, (double)face_x) * 180.0 / PI);
     return mat4_mul(
-        mat4_mul(mat4_translate(x, BALL_HEIGHT_WITH_PLAYER, z), mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)),
+        mat4_mul(mat4_translate(x, PLAYER_ORIGIN_OFFSET_Y, z), mat4_scale(PLAYER_SCALE, PLAYER_SCALE, PLAYER_SCALE)),
         mat4_rotate_y(angle + 90.0f)
     );
 }
@@ -450,7 +452,7 @@ void draw_player_renderer(
             select_player_texture(scoreboard, teams, num_teams, i, player_info[i].batting.joker != JOKER_REGULAR);
         float x =
             (float)(alpha * player_info[i].body.location.x + (1.0 - alpha) * player_info[i].body.previous_location.x);
-        float y = (float)player_info[i].body.location.y;
+        float y = (float)player_info[i].body.location.y + PLAYER_ORIGIN_OFFSET_Y;
         float z =
             (float)(alpha * player_info[i].body.location.z + (1.0 - alpha) * player_info[i].body.previous_location.z);
         float angle =
@@ -462,7 +464,7 @@ void draw_player_renderer(
     }
 
     // Client-only junior pallopoika (miniature home-club player) beside home, tossing fresh balls to the lukkari.
-    const float pp_angle = (float)(atan2(-(0.0f - PALLOPOIKA_Z), (1.7325f - PALLOPOIKA_X)) * 180.0 / PI);
+    const float pp_angle = (float)(atan2(-(0.0f - PALLOPOIKA_Z), (1.15f - PALLOPOIKA_X)) * 180.0 / PI);
     const Mat4 pp_model = mat4_mul(
         mat4_mul(
             mat4_translate(PALLOPOIKA_X, PALLOPOIKA_FOOT_OFFSET_Y, PALLOPOIKA_Z),

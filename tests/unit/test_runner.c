@@ -86,6 +86,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_base_to_int_index);
     RUN_TEST(test_player_is_safe_from_fly);
     RUN_TEST(test_count_active_batting_players);
+    RUN_TEST(test_official_field_bounds_and_etukaari);
 
     // Base Control tests
     RUN_TEST(test_get_base_controller);

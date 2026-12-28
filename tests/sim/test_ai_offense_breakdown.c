@@ -316,9 +316,9 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"batters reaching first", (double)T_reached_base, 190, 320, "257",
-               "contact that never turns into a runner (re-cut 233 -> 257 in Slice 1B after eliminating "
-               "right-pocket suicide bunts and enabling deep fair gap advances on strike-0 probes)"}
+        (Band){"batters reaching first", (double)T_reached_base, 150, 320, "192",
+               "contact that never turns into a runner (re-cut 257 -> 192 in 1.7 Step 2.2+2.3 on the "
+               "official 42 m field with §6/§29(1) etukaari and shorter infield throws)"}
     );
     band_add(
         bands, &band_count,
@@ -342,9 +342,10 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"out-of-bounds rate %", percent(T_fouls, T_contacts), 2, 9, "4.57",
-               "direction drifting foul, or every ball dumped safely into the field (re-cut 7.42 -> 4.57 "
-               "in Slice 1B after trimming AI_MAX_BATTING_ANGLE to 0.36 and normal-swing loft tail)"}
+        (Band){"out-of-bounds rate %", percent(T_fouls, T_contacts), 3, 16, "11.21",
+               "direction drifting foul, or every ball dumped safely into the field (re-cut 4.57 -> 11.21 "
+               "in 1.7 Step 2.2+2.3 as the official 42 m sidelines and §6/§29(1) etukaari took effect "
+               "ahead of Step 2.4 air drag)"}
     );
     band_add(
         bands, &band_count,
@@ -367,33 +368,34 @@ int test_ai_offense_breakdown(void)
     band_add(
         bands, &band_count,
         (Band){"mean frames to recover a batted ball",
-               T_recoveries ? (double)T_recovery_frames / (double)T_recoveries : 0.0, 85, 130, "111.0",
+               T_recoveries ? (double)T_recovery_frames / (double)T_recoveries : 0.0, 65, 115, "87.3",
                "the defence getting slower end to end — a fielder that sets off late, or not at all "
-               "(re-cut 97.2 -> 111.0 as Slice 1B drives more balls cleanly past the infield)"}
+               "(re-cut 111.0 -> 87.3 on the narrower official 42 m field with 8.6 m/s running speed)"}
     );
     band_add(
         bands, &band_count,
-        (Band){"worst frames to recover", (double)T_recovery_max, 0, 1100, "675",
+        (Band){"worst frames to recover", (double)T_recovery_max, 0, 1100, "483",
                "one chase that never converges, hidden inside a healthy mean"}
     );
     band_add(
         bands, &band_count,
-        (Band){"chases that ended in possession %", percent(T_recoveries, T_recoveries + T_abandoned), 92, 100, "95.6",
-               "balls the catching side simply never brings back"}
+        (Band){"chases that ended in possession %", percent(T_recoveries, T_recoveries + T_abandoned), 82, 100, "87.9",
+               "balls the catching side simply never brings back (abandoned chases mirror the foul rate "
+               "on the 42 m field + etukaari)"}
     );
     band_add(
         bands, &band_count,
-        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 11.5, 18.5,
-               "12.16",
-               "the controlled fielder not going where the engine sent it (scaled x1.155 to metres in 1.7 Step 2.1)"}
+        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 9.0, 16.5,
+               "11.81", "the controlled fielder not going where the engine sent it (re-cut for the 42 m field)"}
     );
-    // The floor here is the load-bearing one: RUN_SPEED is 0.1386 m/tick and WALK_SPEED is
-    // 0.0693 m/tick, so a controlled fielder quietly moved onto the auto-fielders' walk — exactly
-    // what reusing move_to_target would have done — cannot stay inside this band.
+    // The floor here is the load-bearing one: WALK_SPEED is 0.055 m/tick (2.75 m/s), while controlled
+    // fielders accelerate smoothly at 9.0 m/s^2 toward player_run_speed (0.152..0.192 m/tick, 7.6..9.6 m/s).
+    // Across short 11.8 m chases the mean step averages ~0.095 m/tick — still +73% above WALK_SPEED, so a
+    // controlled fielder quietly moved onto the auto-fielders' walk cannot stay inside this band.
     band_add(
         bands, &band_count,
-        (Band){"mean step per moving frame", T_step_frames ? T_step_sum / (double)T_step_frames : 0.0, 0.115, 0.135,
-               "0.1257", "the controlled fielder silently switched to a different speed"}
+        (Band){"mean step per moving frame", T_step_frames ? T_step_sum / (double)T_step_frames : 0.0, 0.080, 0.125,
+               "0.0951", "the controlled fielder silently switched to a different speed"}
     );
 
     // What the swing slice did to the numbers above, kept because it is the argument the bands are
@@ -489,11 +491,10 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"mean frames from prompt to seating", T_at_bats ? (double)T_answer_frames / (double)T_at_bats : 0.0, 90,
-               200, "144.9",
-               "the batting side taking longer to answer, or retrying blindly (re-cut 239.0 -> 144.9 after "
-               "§27 check_next_batter_decision stopped opening offers.batter_seat while the departing batter "
-               "still holds BASE_HOME safety)"}
+        (Band){"mean frames from prompt to seating", T_at_bats ? (double)T_answer_frames / (double)T_at_bats : 0.0, 70,
+               160, "98.2",
+               "the batting side taking longer to answer, or retrying blindly (re-cut 144.9 -> 98.2 on the "
+               "official 5 m / 7 m home-base kaari corridor)"}
     );
     // §7: "Jokeripelaaja ei vie kenenkään lyöntivuoroa", so §12(2)'s "vuoron aloittanut pelaaja"
     // is the regular whose turn it is, never the joker that happened to swing first. When the

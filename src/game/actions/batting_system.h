@@ -14,13 +14,15 @@
 // body tracks the cursor exactly. The LIMIT is a physical property of the arc, enforced by the
 // engine's walk — a producer may declare anything and simply walks to the end and stands there, the
 // same bounded failure a destination on the field boundary gives a fielder.
+// Narrowed for the official 42 m field's ±31.8° (0.555 rad) front sidelines: ±0.33 rad arc gives
+// ±0.66 rad (±37.8°) launch heading, covering the full field with ~6° of natural pull-foul margin.
 #define BATTER_ANGLE_SPEED_CONSTANT 0.02f
-#define BATTER_ANGLE_LIMIT (PI / 7)
+#define BATTER_ANGLE_LIMIT 0.33f
 
-// How far off the centre of the plate the ball may be and still be reachable by the bat. A swing at
+// How far off the centre of the 0.60 m plate the ball may be and still be reachable by the bat. A swing at
 // a ball outside this is a miss whatever the timing was — which is why it is the OTHER miss cause,
 // and why an instrument that cannot tell the two apart cannot say whether a timing change helped.
-#define BALL_MAX_OFFSET 1.155f
+#define BALL_MAX_OFFSET 0.65f
 
 // Below this declared power the body bunts rather than swings. A shape of swing, not a rule: it
 // picks the animation and how far the batter steps in, and the physics reads the same power either

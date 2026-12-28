@@ -12,6 +12,7 @@ int test_base_comparisons(void);
 int test_base_to_int_index(void);
 int test_player_is_safe_from_fly(void);
 int test_count_active_batting_players(void);
+int test_official_field_bounds_and_etukaari(void);
 
 // Base control (rules_pure/base_control.c)
 int test_get_base_controller(void);

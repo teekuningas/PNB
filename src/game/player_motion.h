@@ -7,6 +7,13 @@
 // A body's movement primitives: stop it, face it at the ball, walk it to a point, walk it off the field.
 // Every mover in the engine — the actualizers, the fielders' behaviours, enforcement — moves a body
 // through these.
+// One body, one sprint speed: top running speed in metres/tick for any player (batting or fielding),
+// scaled by attributes.speed (1..5; 0/unset yields RUN_SPEED for synthetic test fixtures).
+float player_run_speed(const PlayerInfo* player);
+
+// Step a body's XZ velocity toward (dir_x, dir_z) * max_speed by at most accel_per_tick.
+void player_accelerate_toward(Vector3D* velocity, float dir_x, float dir_z, float max_speed, float accel_per_tick);
+
 void stop_movement(PlayerInfo* playerInfo, int index);
 void stop_target_looking_player(PlayerMotion* motion);
 void set_orientation(PlayerBody* body, const Vector3D* ball_location);

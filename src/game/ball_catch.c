@@ -14,8 +14,11 @@
 #include "player_motion.h"
 #include "vector_math.h"
 
-#define CATCH_DISTANCE 3.003f
-#define PLAYER_TOO_CLOSE_TO_CATCH_LIMIT 17.325f
+// Reaching radius around a 1.80 m fielder's torso midpoint (y = CATCH_CENTER_HEIGHT).
+// Slice 3 pairs a tighter human reach with fielders who run to intercept the ball.
+#define CATCH_DISTANCE 2.20f
+#define CATCH_CENTER_HEIGHT 0.95f
+#define PLAYER_TOO_CLOSE_TO_CATCH_LIMIT 12.0f
 
 // so the goal is check if ball is close enough to any of the players and if so, do all the work needed
 // to move game to post-catch state.
@@ -41,7 +44,7 @@ void check_if_ball_can_be_caught(MatchSession* match)
                 float limit = CATCH_DISTANCE;
                 distance.x = match->players[i].body.location.x - match->ball.location.x;
                 distance.z = match->players[i].body.location.z - match->ball.location.z;
-                distance.y = 2 * match->players[i].body.location.y / 5 - match->ball.location.y;
+                distance.y = CATCH_CENTER_HEIGHT - match->ball.location.y;
                 // check if ball is close enough to this particular player.
                 if (vec3_is_small_enough_sphere(&distance, limit) == 1) {
                     // weird things would happen

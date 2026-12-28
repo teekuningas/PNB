@@ -47,7 +47,7 @@ extern "C" {
 // it was sent, so the stand-off has to clear the refusal radius with room to spare. Walking a
 // carrier inside that radius is a DEADLOCK, not a nuisance: the engine has no hand-over, so a
 // carrier standing on the base can neither throw the ball nor deliver it, and the inning never ends.
-#define AI_THROW_STANDOFF (THROW_TO_BASE_DISTANCE + 2.31f)
+#define AI_THROW_STANDOFF (THROW_TO_BASE_DISTANCE + 2.0f)
 
 // What the controller decides to say about movement this tick, if anything.
 typedef struct {

@@ -193,7 +193,7 @@ void move_pitcher_away(ScenarioContext* ctx)
 
     // Move pitcher (Lukkari, player index 12) to the far back-left corner inside the arena
     // so they don't catch fly balls or interfere with runners while staying inside ArenaGeometry.
-    Vector3D away = {-48.0f, 0.0f, -118.0f};
+    Vector3D away = {ARENA_LEFT_WALL_X + 3.0f, 0.0f, ARENA_BACK_BOARD_Z + 3.0f};
     ctx->state->match->players[12].body.location = away;
 }
 
@@ -206,10 +206,12 @@ void give_ball_to_pitcher(ScenarioContext* ctx)
 
     // Ensure pitcher is at their home location (near home plate)
     game->players[pitcherIdx].body.location = game->players[pitcherIdx].body.home_location;
+    game->players[pitcherIdx].fielding.near_home = 1;
 
-    // Give them the ball and snap ball position to match
+    // Give them the ball and snap ball position to match (at carried height)
     game->ball.holder = pitcherIdx;
     game->ball.location = game->players[pitcherIdx].body.location;
+    game->ball.location.y = BALL_HEIGHT_WITH_PLAYER;
     game->ball.previous_location = game->ball.location;
     game->ball.moving = 0;
     game->ball.on_ground = 1;

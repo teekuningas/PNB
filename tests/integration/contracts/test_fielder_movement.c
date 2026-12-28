@@ -5,6 +5,7 @@
 #include "ingest.h"
 #include "actualize.h"
 #include "actions/fielder_movement.h"
+#include "player_motion.h"
 #include "field.h"
 #include "rules_state.h"
 #include "intents.h"
@@ -44,6 +45,7 @@ static ScenarioContext* fielder_scenario(void)
     MatchSession* m = ctx->state->match;
     m->catching.controlled_fielder = FIELDER_INDEX;
     m->ball.holder = -1;
+    m->ball.moving = 0;
     m->players[FIELDER_INDEX].body.location.x = 0.0f;
     m->players[FIELDER_INDEX].body.location.z = 5.0f;
 
@@ -116,10 +118,14 @@ int test_move_target_sets_velocity_toward_the_point(void)
     ingest_and_actualize(ctx);
 
     ASSERT_EQ(1, m->players[FIELDER_INDEX].motion.moving, "a declared destination starts the fielder moving");
-    ASSERT_FLOAT_EQ(RUN_SPEED, speed_xz(m, FIELDER_INDEX), 1e-5f, "the controlled fielder runs, it does not walk");
+    ASSERT_FLOAT_EQ(RUN_ACCEL_PER_TICK, speed_xz(m, FIELDER_INDEX), 1e-5f, "the first tick accelerates from rest");
     ASSERT(m->players[FIELDER_INDEX].body.velocity.z > 0.0f, "and it is heading toward the point, not away");
     ASSERT_FLOAT_EQ(0.0f, m->players[FIELDER_INDEX].body.velocity.x, 1e-5f, "no sideways drift on a straight line");
     ASSERT_EQ(1, m->ball.needs_move_update, "a change of the carrier's velocity has to be offered to a carried ball");
+    for (int t = 0; t < 60; t++) {
+        ingest_and_actualize(ctx);
+    }
+    ASSERT_FLOAT_EQ(RUN_SPEED, speed_xz(m, FIELDER_INDEX), 1e-5f, "and sustained movement reaches RUN_SPEED");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -328,9 +334,9 @@ int test_reset_recipes_leave_no_fielding_state(void)
     return TEST_PASSED;
 }
 
-// 8. Controlled fielder running speed scales gently with roster attributes.speed (1..5 centered at 3),
-//    while unset attributes (0) stay at exact RUN_SPEED and even a 5-speed fielder stays slower than
-//    base runners.
+// 8. One body, one sprint speed with acceleration: controlled fielders and base runners share
+//    player_run_speed (1..5 centered on RUN_SPEED; unset 0 -> RUN_SPEED), accelerating smoothly
+//    from rest at RUN_ACCEL_PER_TICK up to their top speed.
 int test_fielder_run_speed_scales_with_attributes(void)
 {
     ScenarioContext* ctx = fielder_scenario();
@@ -341,25 +347,34 @@ int test_fielder_run_speed_scales_with_attributes(void)
 
     m->players[FIELDER_INDEX].attributes.speed = 3;
     ASSERT_FLOAT_EQ(RUN_SPEED, fielder_run_speed(&m->players[FIELDER_INDEX]), 1e-6f, "speed 3 centers on RUN_SPEED");
+    ASSERT_FLOAT_EQ(
+        player_run_speed(&m->players[FIELDER_INDEX]), fielder_run_speed(&m->players[FIELDER_INDEX]), 1e-6f,
+        "fielder and runner share one unified run-speed formula"
+    );
 
+    // First tick from rest steps by RUN_ACCEL_PER_TICK; sustained ticks accelerate to top speed.
     m->players[FIELDER_INDEX].attributes.speed = 1;
     declare_move_target(ctx, 0.0f, 25.0f);
     ingest_and_actualize(ctx);
+    ASSERT_FLOAT_EQ(RUN_ACCEL_PER_TICK, speed_xz(m, FIELDER_INDEX), 1e-5f, "first tick accelerates from rest");
+    for (int t = 0; t < 60; t++) {
+        ingest_and_actualize(ctx);
+    }
     const float slow_v = speed_xz(m, FIELDER_INDEX);
     ASSERT_FLOAT_EQ(
-        fielder_run_speed(&m->players[FIELDER_INDEX]), slow_v, 1e-5f, "slow fielder runs at fielder_run_speed(1)"
+        fielder_run_speed(&m->players[FIELDER_INDEX]), slow_v, 1e-5f, "slow fielder reaches fielder_run_speed(1)"
     );
 
     m->players[FIELDER_INDEX].attributes.speed = 5;
-    ingest_and_actualize(ctx);
+    for (int t = 0; t < 60; t++) {
+        ingest_and_actualize(ctx);
+    }
     const float fast_v = speed_xz(m, FIELDER_INDEX);
     ASSERT_FLOAT_EQ(
-        fielder_run_speed(&m->players[FIELDER_INDEX]), fast_v, 1e-5f, "fast fielder runs at fielder_run_speed(5)"
+        fielder_run_speed(&m->players[FIELDER_INDEX]), fast_v, 1e-5f, "fast fielder reaches fielder_run_speed(5)"
     );
 
     ASSERT(slow_v < RUN_SPEED && RUN_SPEED < fast_v, "speed 1 < speed 3 < speed 5 strictly");
-    const float slowest_runner = BATTING_TEAM_RUN_FACTOR * RUN_SPEED + (RUN_SPEED / 16.0f) * 1.0f;
-    ASSERT(fast_v < slowest_runner, "even a 5-speed fielder stays strictly slower than base runners");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

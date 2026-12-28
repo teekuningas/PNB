@@ -31,9 +31,10 @@ int test_referee_starts_wounding_on_catch(void)
     setup_batter_at_home(ctx, 1);
     move_pitcher_away(ctx);
 
-    // Place a fielder near third to hold the ball after "catching" it
-    int fielderIdx = 15;
-    Vector3D fielderLoc = ctx->state->field_positions->third_base;
+    // Place an outfielder in deep left field to hold the ball after "catching" the fly ball
+    // (away from any base so holding the ball does not burn a runner at 3rd).
+    int fielderIdx = 19;
+    Vector3D fielderLoc = ctx->state->field_positions->back_left_catcher;
     ctx->state->match->players[fielderIdx].body.location = fielderLoc;
 
     // Initialize legal state and snapshot pitch-start positions

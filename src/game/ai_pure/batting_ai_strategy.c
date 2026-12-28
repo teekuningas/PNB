@@ -8,31 +8,30 @@
 #define AI_SPEED_THRESHOLD 2
 
 // Largest bat angle (each side) the AI aims for. The batting system doubles arc_angle into the
-// launch heading (theta = -arc_angle*2). The front foul lines sit at ~±0.74 rad and then run
-// parallel at x = ±31.2 past z = -33, so trimming normal swings to ±0.36 rad (±0.72 rad launch)
-// keeps full-field seam pressure while cutting side-line foul clipping.
-// Bunts aim predominantly down the 1st-base line (+0.18..+0.32 rad, pulling the 1st baseman off
-// the bag) with a small right-pocket mix (15%) for human-facing variety, staying clear of the
-// lukkari near centre (|a| >= 0.18). Wounding koppi stay inside ±0.22 rad (fair deep outfield).
-#define AI_MAX_BATTING_ANGLE 0.36f
-#define AI_BUNT_LEFT_MAX_ANGLE 0.32f
-#define AI_BUNT_RIGHT_MAX_ANGLE 0.30f
-#define AI_WOUND_BATTING_ANGLE 0.22f
+// launch heading (theta = -arc_angle*2). On the official 42 m field the front foul lines sit at
+// ±31.8° (±0.555 rad) and then run parallel at x = ±21 m past z = -33.3 m, so trimming normal
+// swings to ±0.26 rad (±0.52 rad / ±29.8° launch) keeps full-field seam pressure while staying
+// inside the lines. Bunts aim predominantly down the 1st-base line (+0.13..+0.24 rad) with a small
+// right-pocket mix (15%), staying clear of the lukkari near centre (|a| >= 0.13). Wounding koppi
+// stay inside ±0.18 rad (fair deep outfield).
+#define AI_MAX_BATTING_ANGLE 0.26f
+#define AI_BUNT_LEFT_MAX_ANGLE 0.24f
+#define AI_BUNT_RIGHT_MAX_ANGLE 0.22f
+#define AI_WOUND_BATTING_ANGLE 0.18f
 
-#define AI_BUNT_MIN_ANGLE 0.18f
+#define AI_BUNT_MIN_ANGLE 0.13f
 #define AI_BUNT_LEFT_WEIGHT 0.85f
 
-#define AI_NORMAL_SEAM_INNER 0.14f
+#define AI_NORMAL_SEAM_INNER 0.10f
 #define AI_NORMAL_SEAM_WEIGHT 0.38f
 #define AI_NORMAL_CENTER_WEIGHT 0.24f
 
 // Loose fair-ball advance thresholds (after fair ground contact, so koppi-safe):
 //   - a breakthrough past the boundary lines must be ahead of home plate (z < -10),
-//   - a fair ball still loose in the deep outfield past the middle fielders (middle_right sits at
-//     z = -48.8) lets stationary runners (e.g. strike-0 probes) break safely without running into
-//     a waiting infielder's hands.
-#define AI_BREAKTHROUGH_MIN_Z -11.55f
-#define AI_DEEP_GAP_Z -66.99f
+//   - a fair ball still loose in the deep outfield past the middle fielders lets stationary
+//     runners (e.g. strike-0 probes) break safely without running into a waiting infielder's hands.
+#define AI_BREAKTHROUGH_MIN_Z (-10.0f)
+#define AI_DEEP_GAP_Z (-58.0f)
 
 #define AI_ANGLE_BUCKETS 1000
 #define AI_POWER_DRAW_MAX 18.0f

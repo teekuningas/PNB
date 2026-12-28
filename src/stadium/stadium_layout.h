@@ -15,16 +15,16 @@
 #define STADIUM_PI PI
 #define STADIUM_TAU TAU
 
-// Intimate terracotta sand court trimmed cleanly around the legal pesäpallo lines (in metres).
-#define STADIUM_SAND_MIN_X (-53.13f)
-#define STADIUM_SAND_MAX_X (53.13f)
-#define STADIUM_SAND_MIN_Z (-115.5f)
-#define STADIUM_SAND_MAX_Z (13.2825f)
+// Intimate terracotta sand court trimmed cleanly around the official 42 m x 96 m pesäpallo lines (in metres).
+#define STADIUM_SAND_MIN_X (-30.0f)
+#define STADIUM_SAND_MAX_X (30.0f)
+#define STADIUM_SAND_MIN_Z (-103.0f)
+#define STADIUM_SAND_MAX_Z (9.0f)
 
-// Shared grandstand tier geometry (locked between mesh builder and spectator placement).
+// Shared grandstand tier geometry (locked between mesh builder and spectator placement, scaled for 1.80 m humans).
 #define STADIUM_TIER_COUNT 5
-#define STADIUM_ROW_DEPTH (1.90575f)
-#define STADIUM_ROW_RISE (0.9009f)
+#define STADIUM_ROW_DEPTH (1.30f)
+#define STADIUM_ROW_RISE (0.65f)
 #define STADIUM_BASE_Y ARENA_STAND_KICK_HEIGHT
 #define STADIUM_STAND_DEPTH ARENA_STAND_DEPTH
 
@@ -40,7 +40,7 @@
 #define STADIUM_BOARD_HEIGHT ARENA_BOARD_HEIGHT
 #define STADIUM_CORNER_CX (0.5f * (STADIUM_RIGHT_WALL_X + STADIUM_MAIN_MAX_X))
 #define STADIUM_CORNER_CZ (0.5f * (STADIUM_WING_MAX_Z + STADIUM_MAIN_FRONT_Z))
-#define STADIUM_CORNER_HALF_LEN (15.015f)
+#define STADIUM_CORNER_HALF_LEN (9.60f)
 
 // Far-end scoreboard and single Finnish flagpole.
 #define STADIUM_SCOREBOARD_X ARENA_SCOREBOARD_X
@@ -48,23 +48,23 @@
 #define STADIUM_SCOREBOARD_WIDTH ARENA_SCOREBOARD_WIDTH
 #define STADIUM_SCOREBOARD_BOTTOM_Y ARENA_SCOREBOARD_BOTTOM_Y
 #define STADIUM_SCOREBOARD_HEIGHT ARENA_SCOREBOARD_HEIGHT
-#define STADIUM_FLAGPOLE_X (-17.9025f)
-#define STADIUM_FLAGPOLE_Z (-142.6425f)
-#define STADIUM_FLAGPOLE_HEIGHT (19.404f)
+#define STADIUM_FLAGPOLE_X (-14.5f)
+#define STADIUM_FLAGPOLE_Z (-118.5f)
+#define STADIUM_FLAGPOLE_HEIGHT (15.5f)
 
 // Low weathered-timber roofed team benches (vaihtoaitiot) behind home, derived from ArenaGeometry bench anchors.
 #define STADIUM_BENCH_X ARENA_BENCH_X
 #define STADIUM_BENCH_Z ARENA_BENCH_Z
-#define STADIUM_DUGOUT_HALF_W (5.544f)
-#define STADIUM_DUGOUT_FRONT_Z (STADIUM_BENCH_Z - 0.924f)
-#define STADIUM_DUGOUT_BACK_Z (STADIUM_BENCH_Z + 3.234f)
-#define STADIUM_DUGOUT_FRONT_Y (3.52275f)
-#define STADIUM_DUGOUT_BACK_Y (3.06075f)
-#define STADIUM_DUGOUT_OVERHANG (0.40425f)
+#define STADIUM_DUGOUT_HALF_W (4.90f)
+#define STADIUM_DUGOUT_FRONT_Z (STADIUM_BENCH_Z - 0.70f)
+#define STADIUM_DUGOUT_BACK_Z (STADIUM_BENCH_Z + 2.50f)
+#define STADIUM_DUGOUT_FRONT_Y (2.55f)
+#define STADIUM_DUGOUT_BACK_Y (2.25f)
+#define STADIUM_DUGOUT_OVERHANG (0.30f)
 
 // Far-shore wooden parish church.
-#define STADIUM_CHURCH_X (57.75f)
-#define STADIUM_CHURCH_Z (-236.775f)
+#define STADIUM_CHURCH_X (46.0f)
+#define STADIUM_CHURCH_Z (-208.0f)
 
 typedef struct {
     float min_x;

@@ -20,7 +20,7 @@
  * move a body or the ball between the two questions.
  */
 
-#define REACH_EDGE 3.003f // the catching reach (ball_catch.c's CATCH_DISTANCE)
+#define REACH_EDGE 2.20f // the catching reach (ball_catch.c's CATCH_DISTANCE)
 
 // A fielder no SIMULATE behaviour will re-target: not a baseman, not a cover, not under control.
 static int free_fielder(const MatchSession* m, int not_this)
@@ -40,7 +40,7 @@ static int free_fielder(const MatchSession* m, int not_this)
 // that changes between the catch question and the body step is where the fielder is.
 static Vector3D hang_ball_in_open_field(MatchSession* m)
 {
-    Vector3D at = {.x = 0.0f, .y = 0.0f, .z = -69.3f};
+    Vector3D at = {.x = 0.0f, .y = 0.95f, .z = -60.0f};
     m->ball.location = at;
     m->ball.previous_location = at;
     m->ball.velocity = (Vector3D){0.0f, 0.0f, 0.0f};

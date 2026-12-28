@@ -52,22 +52,22 @@ int stadium_layout_clear_view(Vector3D eye, Vector3D target)
 
     // Purely visual outfield boards, flagpole, and lakeside church complete the sightline check.
     static const StadiumObstacle VISUAL_BOXES[] = {
-        {STADIUM_LEFT_WALL_X, STADIUM_RIGHT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z - 1.155f,
+        {STADIUM_LEFT_WALL_X, STADIUM_RIGHT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z - 1.0f,
          STADIUM_BACK_BOARD_Z},
-        {STADIUM_LEFT_WALL_X - 1.155f, STADIUM_LEFT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
+        {STADIUM_LEFT_WALL_X - 1.0f, STADIUM_LEFT_WALL_X, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
          STADIUM_WING_MIN_Z},
-        {STADIUM_RIGHT_WALL_X, STADIUM_RIGHT_WALL_X + 1.155f, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
+        {STADIUM_RIGHT_WALL_X, STADIUM_RIGHT_WALL_X + 1.0f, 0.0f, STADIUM_BOARD_HEIGHT, STADIUM_BACK_BOARD_Z,
          STADIUM_WING_MIN_Z},
-        {STADIUM_FLAGPOLE_X - 0.924f, STADIUM_FLAGPOLE_X + 0.924f, 0.0f, STADIUM_FLAGPOLE_HEIGHT + 0.5775f,
-         STADIUM_FLAGPOLE_Z - 0.924f, STADIUM_FLAGPOLE_Z + 0.924f},
+        {STADIUM_FLAGPOLE_X - 0.80f, STADIUM_FLAGPOLE_X + 0.80f, 0.0f, STADIUM_FLAGPOLE_HEIGHT + 0.50f,
+         STADIUM_FLAGPOLE_Z - 0.80f, STADIUM_FLAGPOLE_Z + 0.80f},
         {-STADIUM_BENCH_X - STADIUM_DUGOUT_HALF_W - STADIUM_DUGOUT_OVERHANG,
-         -STADIUM_BENCH_X + STADIUM_DUGOUT_HALF_W + STADIUM_DUGOUT_OVERHANG, 0.0f, STADIUM_DUGOUT_FRONT_Y + 0.1155f,
+         -STADIUM_BENCH_X + STADIUM_DUGOUT_HALF_W + STADIUM_DUGOUT_OVERHANG, 0.0f, STADIUM_DUGOUT_FRONT_Y + 0.10f,
          STADIUM_DUGOUT_FRONT_Z - STADIUM_DUGOUT_OVERHANG, STADIUM_DUGOUT_BACK_Z + STADIUM_DUGOUT_OVERHANG},
         {STADIUM_BENCH_X - STADIUM_DUGOUT_HALF_W - STADIUM_DUGOUT_OVERHANG,
-         STADIUM_BENCH_X + STADIUM_DUGOUT_HALF_W + STADIUM_DUGOUT_OVERHANG, 0.0f, STADIUM_DUGOUT_FRONT_Y + 0.1155f,
+         STADIUM_BENCH_X + STADIUM_DUGOUT_HALF_W + STADIUM_DUGOUT_OVERHANG, 0.0f, STADIUM_DUGOUT_FRONT_Y + 0.10f,
          STADIUM_DUGOUT_FRONT_Z - STADIUM_DUGOUT_OVERHANG, STADIUM_DUGOUT_BACK_Z + STADIUM_DUGOUT_OVERHANG},
-        {STADIUM_CHURCH_X - 23.1f, STADIUM_CHURCH_X + 16.17f, 0.0f, 42.735f, STADIUM_CHURCH_Z - 16.17f,
-         STADIUM_CHURCH_Z + 16.17f},
+        {STADIUM_CHURCH_X - 20.0f, STADIUM_CHURCH_X + 14.0f, 0.0f, 38.0f, STADIUM_CHURCH_Z - 14.0f,
+         STADIUM_CHURCH_Z + 14.0f},
     };
     const int n_vis = (int)(sizeof(VISUAL_BOXES) / sizeof(VISUAL_BOXES[0]));
     for (int i = 0; i < n_vis; i++) {
@@ -102,7 +102,7 @@ static void add_wing_seats(
     int cols, unsigned int salt
 )
 {
-    const float seat_base_y = STADIUM_BASE_Y + 0.2079f;
+    const float seat_base_y = STADIUM_BASE_Y + 0.16f;
     const float yaw = (outward_sign < 0.0f) ? (-0.5f * STADIUM_PI) : (0.5f * STADIUM_PI);
 
     for (int r = 0; r < rows && *count < max_seats; r++) {
@@ -113,8 +113,8 @@ static void add_wing_seats(
             if (c == cols / 2) continue;
 
             float t = ((float)c + 0.5f) / (float)cols;
-            float jitter_z = (hash_unit(key + 3u) - 0.5f) * 1.0395f;
-            float x = front_x + outward_sign * (1.2705f + (float)r * STADIUM_ROW_DEPTH);
+            float jitter_z = (hash_unit(key + 3u) - 0.5f) * 0.70f;
+            float x = front_x + outward_sign * (0.95f + (float)r * STADIUM_ROW_DEPTH);
             float y = seat_base_y + (float)r * STADIUM_ROW_RISE;
             float z = z0 + t * (z1 - z0) + jitter_z;
 
@@ -132,7 +132,7 @@ static void add_corner_seats(
     unsigned int salt
 )
 {
-    const float seat_base_y = STADIUM_BASE_Y + 0.2079f;
+    const float seat_base_y = STADIUM_BASE_Y + 0.16f;
     const float cos_y = cosf(yaw_rad);
     const float sin_y = sinf(yaw_rad);
 
@@ -143,8 +143,8 @@ static void add_corner_seats(
             if ((h % 100u) < 22u) continue;
 
             float t = ((float)c + 0.5f) / (float)cols;
-            float lx = -half_len + t * (2.0f * half_len) + (hash_unit(key + 5u) - 0.5f) * 0.8085f;
-            float lz = 1.2705f + (float)r * STADIUM_ROW_DEPTH;
+            float lx = -half_len + t * (2.0f * half_len) + (hash_unit(key + 5u) - 0.5f) * 0.55f;
+            float lz = 0.95f + (float)r * STADIUM_ROW_DEPTH;
             float y = seat_base_y + (float)r * STADIUM_ROW_RISE;
 
             StadiumSeat s = {0};
@@ -161,7 +161,7 @@ static void add_main_stand_seats(
     unsigned int salt
 )
 {
-    const float seat_base_y = STADIUM_BASE_Y + 0.2079f;
+    const float seat_base_y = STADIUM_BASE_Y + 0.16f;
 
     for (int r = 0; r < rows && *count < max_seats; r++) {
         for (int c = 0; c < cols && *count < max_seats; c++) {
@@ -171,10 +171,10 @@ static void add_main_stand_seats(
             if (c == cols / 3 || c == (2 * cols) / 3) continue;
 
             float t = ((float)c + 0.5f) / (float)cols;
-            float jitter_x = (hash_unit(key + 5u) - 0.5f) * 0.86625f;
+            float jitter_x = (hash_unit(key + 5u) - 0.5f) * 0.60f;
             float x = x0 + t * (x1 - x0) + jitter_x;
             float y = seat_base_y + (float)r * STADIUM_ROW_RISE;
-            float z = front_z + 1.2705f + (float)r * STADIUM_ROW_DEPTH;
+            float z = front_z + 0.95f + (float)r * STADIUM_ROW_DEPTH;
 
             StadiumSeat s = {0};
             s.position = (Vector3D){x, y, z};
@@ -205,28 +205,24 @@ int stadium_layout_generate_seats(StadiumSeat* out, int max_seats)
     const int rows = STADIUM_TIER_COUNT;
 
     add_wing_seats(
-        out, &count, max_seats, STADIUM_LEFT_WALL_X, -1.0f, STADIUM_WING_MIN_Z + 2.8875f, STADIUM_WING_MAX_Z - 2.8875f,
-        rows, 19, 1001u
+        out, &count, max_seats, STADIUM_LEFT_WALL_X, -1.0f, STADIUM_WING_MIN_Z + 2.0f, STADIUM_WING_MAX_Z - 2.0f, rows,
+        19, 1001u
     );
     const int away_begin = count;
     add_wing_seats(
-        out, &count, max_seats, STADIUM_RIGHT_WALL_X, 1.0f, STADIUM_WING_MIN_Z + 2.8875f, STADIUM_WING_MAX_Z - 2.8875f,
-        rows, 19, 4007u
+        out, &count, max_seats, STADIUM_RIGHT_WALL_X, 1.0f, STADIUM_WING_MIN_Z + 2.0f, STADIUM_WING_MAX_Z - 2.0f, rows,
+        19, 4007u
     );
     const int middle_begin = count;
     // Angled horseshoe corners wrapping smoothly around home (same yaw as ArenaGeometry & stadium_mesh.c)
     const float corner_yaw =
         atan2f(STADIUM_MAIN_FRONT_Z - STADIUM_WING_MAX_Z, STADIUM_RIGHT_WALL_X - STADIUM_MAIN_MAX_X);
-    add_corner_seats(
-        out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, 10.9725f, rows, 7, 5501u
-    );
-    add_corner_seats(
-        out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, 10.9725f, rows, 7, 6103u
-    );
+    add_corner_seats(out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, 7.20f, rows, 6, 5501u);
+    add_corner_seats(out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, 7.20f, rows, 6, 6103u);
     // Roofed main stand behind home
     add_main_stand_seats(
-        out, &count, max_seats, STADIUM_MAIN_MIN_X + 2.8875f, STADIUM_MAIN_MAX_X - 2.8875f, STADIUM_MAIN_FRONT_Z, rows,
-        17, 7013u
+        out, &count, max_seats, STADIUM_MAIN_MIN_X + 2.0f, STADIUM_MAIN_MAX_X - 2.0f, STADIUM_MAIN_FRONT_Z, rows, 16,
+        7013u
     );
     const int away_count = middle_begin - away_begin;
     const int middle_count = count - middle_begin;
@@ -242,11 +238,11 @@ static void try_add_tree(
 )
 {
     if (*count >= max_trees) return;
-    // Never place a tree in the lake or within an 8.085 m shoreline strip of the water.
-    if (arena_point_in_lake(lake, x, z, 8.085f)) return;
+    // Never place a tree in the lake or within an 8.0 m shoreline strip of the water.
+    if (arena_point_in_lake(lake, x, z, 8.0f)) return;
     // Never place a tree inside the stadium interior or stands footprint.
-    if (x > STADIUM_LEFT_WALL_X - 15.015f && x < STADIUM_RIGHT_WALL_X + 15.015f && z > STADIUM_BACK_BOARD_Z - 4.62f &&
-        z < STADIUM_MAIN_FRONT_Z + 16.17f) {
+    if (x > STADIUM_LEFT_WALL_X - 12.0f && x < STADIUM_RIGHT_WALL_X + 12.0f && z > STADIUM_BACK_BOARD_Z - 4.0f &&
+        z < STADIUM_MAIN_FRONT_Z + 12.0f) {
         return;
     }
     out[*count] = (StadiumTree){
@@ -272,29 +268,29 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
     // 1. Back-left & center-left horizon treeline (strictly clear of the lake & church vista).
     for (int i = 0; i < 9; i++) {
         float t = (float)i / 8.0f;
-        float x = -143.22f + t * 133.98f + (hash_unit((unsigned int)i * 11u + 1u) - 0.5f) * 8.085f;
-        float depth = ((i % 2) == 0) ? 0.0f : 13.86f;
-        float z = STADIUM_BACK_BOARD_Z - 10.395f - depth - hash_unit((unsigned int)i * 17u + 3u) * 9.24f;
-        float scale = 1.18f + hash_unit((unsigned int)i * 23u + 5u) * 0.52f;
+        float x = -115.0f + t * 105.0f + (hash_unit((unsigned int)i * 11u + 1u) - 0.5f) * 7.0f;
+        float depth = ((i % 2) == 0) ? 0.0f : 12.0f;
+        float z = STADIUM_BACK_BOARD_Z - 10.0f - depth - hash_unit((unsigned int)i * 17u + 3u) * 8.0f;
+        float scale = 1.05f + hash_unit((unsigned int)i * 23u + 5u) * 0.45f;
         float twist = hash_unit((unsigned int)i * 29u + 7u) * 6.283f;
         try_add_tree(lake, out, &count, max_trees, x, 0.0f, z, scale, twist, (i % 3) == 1);
     }
 
     // 2. Deeper back-left pines for gentle silhouette depth (staggered cleanly into the front-row gaps from home).
+    static const float BACK_LEFT_PINES[5] = {-160.0f, -130.0f, -100.0f, -68.0f, -34.0f};
     for (int i = 0; i < 5; i++) {
-        float t = (float)i / 4.0f;
-        float x = -164.01f + t * 127.05f + (hash_unit((unsigned int)i * 31u + 5u) - 0.5f) * 10.395f;
-        float z = -182.49f - hash_unit((unsigned int)i * 37u + 9u) * 20.79f;
-        float scale = 1.42f + hash_unit((unsigned int)i * 41u + 13u) * 0.45f;
+        float x = BACK_LEFT_PINES[i];
+        float z = -164.0f - hash_unit((unsigned int)i * 37u + 9u) * 10.0f;
+        float scale = 1.25f + hash_unit((unsigned int)i * 41u + 13u) * 0.40f;
         float twist = hash_unit((unsigned int)i * 43u + 17u) * 6.283f;
-        try_add_tree(lake, out, &count, max_trees, x, 0.231f, z, scale, twist, (i % 4) == 2);
+        try_add_tree(lake, out, &count, max_trees, x, 0.20f, z, scale, twist, (i % 4) == 2);
     }
 
     // 3. Calm near-bank grove right of the lake vista (strictly in front of the water's edge).
     static const float RIGHT_BANK[][4] = {
-        {110.88f, -151.305f, 1.38f, 0.0f},
-        {131.67f, -147.84f, 1.24f, 1.0f},
-        {152.46f, -153.615f, 1.48f, 0.0f},
+        {86.0f, -126.0f, 1.22f, 0.0f},
+        {104.0f, -122.0f, 1.12f, 1.0f},
+        {122.0f, -128.0f, 1.30f, 0.0f},
     };
     for (int i = 0; i < 3; i++) {
         try_add_tree(
@@ -305,33 +301,33 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
 
     // 4. Dry far-shore grove framing the Alajärvi-inspired church & detached kellotapuli.
     static const float CHURCH_TREES[][4] = {
-        {16.17f, -237.93f, 1.32f, 1.0f}, {28.875f, -243.705f, 1.48f, 0.0f}, {79.695f, -241.395f, 1.44f, 0.0f},
-        {97.02f, -237.93f, 1.28f, 1.0f}, {118.965f, -242.55f, 1.52f, 0.0f},
+        {12.0f, -208.0f, 1.20f, 1.0f}, {24.0f, -214.0f, 1.32f, 0.0f},  {66.0f, -212.0f, 1.30f, 0.0f},
+        {82.0f, -208.0f, 1.16f, 1.0f}, {100.0f, -213.0f, 1.36f, 0.0f},
     };
     const int n_ct = (int)(sizeof(CHURCH_TREES) / sizeof(CHURCH_TREES[0]));
     for (int i = 0; i < n_ct; i++) {
         try_add_tree(
-            lake, out, &count, max_trees, CHURCH_TREES[i][0], 2.59875f, CHURCH_TREES[i][1], CHURCH_TREES[i][2],
+            lake, out, &count, max_trees, CHURCH_TREES[i][0], 2.25f, CHURCH_TREES[i][1], CHURCH_TREES[i][2],
             (float)i * 1.25f, CHURCH_TREES[i][3] > 0.5f
         );
     }
 
     // 5. Evenly-paced asymmetric meadow groves flanking the left and right sides of the ballpark.
     for (int i = 0; i < 6; i++) {
-        float zl = -124.74f + (float)i * 28.875f + (hash_unit((unsigned int)i * 47u + 3u) - 0.5f) * 6.93f;
-        float zr = -110.88f + (float)i * 28.875f + (hash_unit((unsigned int)i * 51u + 7u) - 0.5f) * 6.93f;
-        float xl = ((zl < STADIUM_WING_MIN_Z) ? -76.23f : -85.47f) - hash_unit((unsigned int)i * 53u + 1u) * 20.79f;
-        float xr = ((zr < STADIUM_WING_MIN_Z) ? 76.23f : 85.47f) + hash_unit((unsigned int)i * 59u + 2u) * 20.79f;
-        float sl = 1.22f + hash_unit((unsigned int)i * 61u) * 0.48f;
-        float sr = 1.20f + hash_unit((unsigned int)i * 67u) * 0.50f;
+        float zl = -105.0f + (float)i * 25.0f + (hash_unit((unsigned int)i * 47u + 3u) - 0.5f) * 6.0f;
+        float zr = -92.0f + (float)i * 25.0f + (hash_unit((unsigned int)i * 51u + 7u) - 0.5f) * 6.0f;
+        float xl = ((zl < STADIUM_WING_MIN_Z) ? -52.0f : -58.0f) - hash_unit((unsigned int)i * 53u + 1u) * 18.0f;
+        float xr = ((zr < STADIUM_WING_MIN_Z) ? 52.0f : 58.0f) + hash_unit((unsigned int)i * 59u + 2u) * 18.0f;
+        float sl = 1.08f + hash_unit((unsigned int)i * 61u) * 0.42f;
+        float sr = 1.06f + hash_unit((unsigned int)i * 67u) * 0.44f;
         try_add_tree(lake, out, &count, max_trees, xl, 0.0f, zl, sl, (float)i * 1.1f, (i % 3) == 1);
         try_add_tree(lake, out, &count, max_trees, xr, 0.0f, zr, sr, (float)i * 1.6f, (i % 3) == 2);
     }
 
     // 6. Deeper side-meadow pines & birches so side camera angles see real forest depth out to the hills.
     static const float OUTER_SIDES[][4] = {
-        {-140.91f, -78.54f, 1.44f, 0.0f}, {-159.39f, -20.79f, 1.32f, 1.0f}, {-136.29f, 25.41f, 1.48f, 0.0f},
-        {140.91f, -71.61f, 1.42f, 0.0f},  {157.08f, -13.86f, 1.30f, 1.0f},  {136.29f, 27.72f, 1.46f, 0.0f},
+        {-110.0f, -68.0f, 1.28f, 0.0f}, {-126.0f, -18.0f, 1.18f, 1.0f}, {-108.0f, 22.0f, 1.30f, 0.0f},
+        {110.0f, -62.0f, 1.26f, 0.0f},  {124.0f, -12.0f, 1.16f, 1.0f},  {108.0f, 24.0f, 1.28f, 0.0f},
     };
     const int n_os = (int)(sizeof(OUTER_SIDES) / sizeof(OUTER_SIDES[0]));
     for (int i = 0; i < n_os; i++) {
@@ -341,11 +337,10 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
         );
     }
 
-    // 7. Calm Finnish pine & birch grove across the country road behind the main stand (z >= 71.6 m, well behind
-    // every batting/behind-home camera eye so reverse shots look grounded rather than empty).
+    // 7. Calm Finnish pine & birch grove across the country road behind the main stand.
     static const float BEHIND_HOME[][4] = {
-        {-90.09f, 73.92f, 1.38f, 0.0f}, {-53.13f, 80.85f, 1.28f, 1.0f}, {-18.48f, 76.23f, 1.46f, 0.0f},
-        {23.1f, 78.54f, 1.32f, 1.0f},   {60.06f, 73.92f, 1.44f, 0.0f},  {97.02f, 69.3f, 1.36f, 0.0f},
+        {-76.0f, 64.0f, 1.24f, 0.0f}, {-44.0f, 70.0f, 1.16f, 1.0f}, {-14.0f, 66.0f, 1.30f, 0.0f},
+        {20.0f, 68.0f, 1.18f, 1.0f},  {52.0f, 64.0f, 1.28f, 0.0f},  {84.0f, 60.0f, 1.22f, 0.0f},
     };
     const int n_bh = (int)(sizeof(BEHIND_HOME) / sizeof(BEHIND_HOME[0]));
     for (int i = 0; i < n_bh; i++) {

@@ -9,27 +9,38 @@ int test_field_init_positions_geometry(void)
 
     ASSERT_FLOAT_EQ(0.0f, fp.pitch_plate.x, 1e-6f, "pitch plate x is origin");
     ASSERT_FLOAT_EQ(0.0f, fp.pitch_plate.z, 1e-6f, "pitch plate z is origin");
-    ASSERT_FLOAT_EQ(BALL_HEIGHT_WITH_PLAYER, fp.pitch_plate.y, 1e-6f, "pitch plate y uses carry height");
+    ASSERT_FLOAT_EQ(0.0f, fp.pitch_plate.y, 1e-6f, "pitch plate y sits on ground level");
 
+    // Official men's 42 m x 96 m field geometry checks.
+    ASSERT_FLOAT_EQ(42.0f, fp.back_right_point.x - fp.back_left_point.x, 1e-4f, "men's field is 42 m wide");
+    ASSERT_FLOAT_EQ(96.0f, HOME_LINE_Z - fp.back_left_point.z, 1e-4f, "men's field is 96 m deep from kotiraja");
+    ASSERT_FLOAT_EQ(32.0f, HOME_LINE_Z - fp.left_point.z, 1e-4f, "field reaches full 42 m width at 32 m depth");
+    ASSERT_FLOAT_EQ(-11.70f, fp.first_base.x, 1e-4f, "1st base centre is 11.70 m across");
+    ASSERT_FLOAT_EQ(17.00f, HOME_LINE_Z - fp.first_base.z, 1e-4f, "1st base centre is 17.00 m deep");
+    ASSERT_FLOAT_EQ(21.0f, fp.second_base.x, 1e-4f, "2nd base centre lies on +21 m sideline");
+    ASSERT_FLOAT_EQ(38.50f, HOME_LINE_Z - fp.second_base.z, 1e-4f, "2nd & 3rd base centres sit at 38.5 m depth");
     ASSERT_FLOAT_EQ(-fp.third_base_run.x, fp.second_base_run.x, 1e-6f, "2nd and 3rd base runners are symmetric in x");
     ASSERT_FLOAT_EQ(fp.third_base_run.z, fp.second_base_run.z, 1e-6f, "2nd and 3rd base share z");
-    ASSERT_FLOAT_EQ(-HOME_RADIUS, fp.home_run_point.x, 1e-6f, "home run point x lies on left side of home circle");
+    ASSERT_FLOAT_EQ(-6.0f, fp.home_run_point.x, 1e-6f, "kotipolku meets kotiraja 6 m left of centre");
     ASSERT_FLOAT_EQ(HOME_LINE_Z, fp.home_run_point.z, 1e-6f, "home run point z lies on HOME_LINE_Z");
 
     // ArenaGeometry initialized cleanly alongside FieldPositions.
     ASSERT_EQ(8, fp.arena.wall_count, "default arena has 8 convex perimeter wall segments");
     ASSERT_TRUE(fp.arena.obstacle_count >= 14, "default arena defines coarse stand, roof, and scoreboard obstacles");
     ASSERT_EQ(1, arena_point_inside(&fp.arena, 0.0f, 0.0f, FENCE_OFFSET), "home plate is inside arena");
-    ASSERT_EQ(1, arena_point_inside(&fp.arena, -56.5f, -137.0f, FENCE_OFFSET), "back-left corner inside arena");
+    ASSERT_EQ(
+        1, arena_point_inside(&fp.arena, ARENA_LEFT_WALL_X + 1.5f, ARENA_BACK_BOARD_Z + 1.5f, FENCE_OFFSET),
+        "back-left corner inside arena"
+    );
     ASSERT_EQ(
         0, arena_point_inside(&fp.arena, ARENA_LEFT_WALL_X - 1.0f, -35.0f, 0.0f),
         "point past left wall is outside arena"
     );
-    ASSERT_EQ(0, arena_point_inside(&fp.arena, 52.0f, 20.8f, 0.0f), "point behind right angled corner is outside");
-    ASSERT_EQ(0, arena_point_inside(&fp.arena, -52.0f, 20.8f, 0.0f), "point behind left angled corner is outside");
+    ASSERT_EQ(0, arena_point_inside(&fp.arena, 32.0f, 15.0f, 0.0f), "point behind right angled corner is outside");
+    ASSERT_EQ(0, arena_point_inside(&fp.arena, -32.0f, 15.0f, 0.0f), "point behind left angled corner is outside");
 
     // Clamping pulls exterior points cleanly back inside every straight and angled wall.
-    Vector3D clamped_corner = arena_clamp_point(&fp.arena, (Vector3D){63.5f, 2.0f, 20.8f}, FENCE_OFFSET);
+    Vector3D clamped_corner = arena_clamp_point(&fp.arena, (Vector3D){40.0f, 2.0f, 16.0f}, FENCE_OFFSET);
     ASSERT_EQ(
         1, arena_point_inside(&fp.arena, clamped_corner.x, clamped_corner.z, FENCE_OFFSET - 1e-3f),
         "clamped corner point sits inside inset arena"

@@ -435,6 +435,7 @@ int test_free_walk_preserves_balls_for_consecutive_wrong_pitches(void)
     const int runner = 0;
     const int batter = 1;
     place_runner_at_base(ctx, runner, BASE_FIRST, 0.0f);
+    m->players[runner].attributes.speed = 1; // slow runner so he is still en route to 2nd during the 3rd wrong pitch
     setup_batter_at_home(ctx, batter);
     setup_pitcher_ready(ctx);
     initialize_referee_from_physical_state(ctx);
@@ -500,6 +501,7 @@ int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void)
     const int runner = 0;
     const int batter = 1;
     place_runner_at_base(ctx, runner, BASE_FIRST, 0.0f);
+    m->players[runner].attributes.speed = 1; // slow runner so he is still en route to 2nd during the 3rd wrong pitch
     setup_batter_at_home(ctx, batter);
     setup_pitcher_ready(ctx);
     initialize_referee_from_physical_state(ctx);
@@ -512,7 +514,9 @@ int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void)
     intent_push(&st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
     simulate_frames(ctx, 1);
 
-    // The 3rd wrong pitch, straight away: the runner is still on his way to 2nd when it resolves.
+    // The 3rd wrong pitch, straight away: hand the ball straight back to the pitcher so the
+    // runner is still on his way to 2nd when it resolves (don't burn 200 idle ticks waiting).
+    give_ball_to_pitcher(ctx);
     ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: 3rd wrong pitch must release and resolve");
     ASSERT_EQ(BASE_FIRST, m->players[runner].batting.presence.base_id, "setup: runner has not reached 2nd yet");
     ASSERT_EQ(1, m->offers.free_walk, "§26: the 3rd wrong pitch re-offers the walk");

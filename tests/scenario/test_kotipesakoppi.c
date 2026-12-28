@@ -26,7 +26,7 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (!player_is_fielding(m, i)) continue;
         if (i == pitcher) continue;
-        m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -75.0f};
+        m->players[i].body.location = (Vector3D){30.0f, 0.0f, -75.0f};
         m->players[i].body.home_location = m->players[i].body.location;
         m->players[i].fielding.near_home = 1;
     }
@@ -97,7 +97,7 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void)
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (!player_is_fielding(m, i)) continue;
         if (i == pitcher || i == infielder) continue;
-        m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -75.0f};
+        m->players[i].body.location = (Vector3D){30.0f, 0.0f, -75.0f};
         m->players[i].body.home_location = m->players[i].body.location;
         m->players[i].fielding.near_home = 1;
     }
@@ -154,7 +154,7 @@ int test_koppi_followed_by_bounced_throw_still_wounds_runner(void)
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (!player_is_fielding(m, i)) continue;
         if (i == outfielder) continue;
-        m->players[i].body.location = (Vector3D){45.0f, BALL_HEIGHT_WITH_PLAYER, -85.0f};
+        m->players[i].body.location = (Vector3D){30.0f, 0.0f, -85.0f};
         m->players[i].body.home_location = m->players[i].body.location;
         m->players[i].fielding.near_home = 1;
     }

@@ -374,22 +374,22 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
         0.00924f; // below SHADOW_HEIGHT (0.01386f) so shadows fall over chalk lines, clear of sand depth precision
     // The chalk texture occupies the middle 25% of each quad (4x alpha-padded for continuous far-line mipmapping).
     const float pad = 4.0f;
-    const float w_main = 0.3465f * pad;
-    const float w_arc = 0.3234f * pad;
-    const float w_track = 0.3003f * pad;
-    const float w_side = 0.3927f * pad;
-    const float w_mid_horiz = 0.5082f * pad;
-    const float w_back_horiz = 0.98175f * pad;
+    const float w_main = 0.22f * pad;
+    const float w_arc = 0.20f * pad;
+    const float w_track = 0.18f * pad;
+    const float w_side = 0.24f * pad;
+    const float w_mid_horiz = 0.30f * pad;
+    const float w_back_horiz = 0.55f * pad;
 
     // Exact diagonal foul-line intersection with HOME_LINE_Z (matches base_logic.c::is_ball_out_of_bounds).
-    const float z0 = 1.155f;
+    const float z0 = SIDELINE_APEX_Z;
     const float slope_right = (field->right_point.z - z0) / field->right_point.x;
     const float slope_left = -(field->left_point.z - z0) / (-field->left_point.x);
     const float x_home_right = (HOME_LINE_Z - z0) / slope_right;
     const float x_home_left = (HOME_LINE_Z - z0) / slope_left;
 
-    // 1. Legal playing field perimeter
-    add_line_ribbon(&mb, -HOME_RADIUS - 1.386f, HOME_LINE_Z, HOME_RADIUS + 1.386f, HOME_LINE_Z, w_main, y);
+    // 1. Legal playing field perimeter (official men's 42 m x 96 m field)
+    add_line_ribbon(&mb, -HOME_SAFETY_RADIUS, HOME_LINE_Z, HOME_SAFETY_RADIUS, HOME_LINE_Z, w_main, y);
     add_line_ribbon(&mb, x_home_left, HOME_LINE_Z, field->left_point.x, field->left_point.z, w_main, y);
     add_line_ribbon(&mb, x_home_right, HOME_LINE_Z, field->right_point.x, field->right_point.z, w_main, y);
     add_line_ribbon(
@@ -403,51 +403,57 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
         w_back_horiz, y
     );
 
-    // 2. Iconic double home semicircle behind home front line (z >= HOME_LINE_Z)
+    // 2. Official double home semicircle (kotipesä R = 5 m, suoja-alue R = 7 m) behind kotiraja (z >= HOME_LINE_Z)
     add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS, 0.0f, STADIUM_PI, 48, w_arc, y);
-    add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_RADIUS + 1.32825f, 0.0f, STADIUM_PI, 48, 0.2772f * pad, y);
+    add_arc_ribbon(&mb, 0.0f, HOME_LINE_Z, HOME_SAFETY_RADIUS, 0.0f, STADIUM_PI, 48, w_track, y);
 
-    // 3. Base markings matching official Finnish pesäpallo geometry:
-    //    - 1st base (1-pesä): quarter-circle sector tucked between Lähtöpolku (left foul line) and
-    //      Viistopolku (the continuous 1st->2nd diagonal extending back to Kotipolku).
-    //    - 2nd & 3rd base (2-pesä, 3-pesä): semicircles flush on the right and left sidelines,
-    //      centered to enclose both the engine's *_base catch circle and *_base_run target, with
-    //      short outward pesäraja base-line ticks.
-    const float fl_dx = field->left_point.x - x_home_left;
-    const float fl_dz = field->left_point.z - HOME_LINE_Z;
-    const float fl_len = sqrtf(fl_dx * fl_dx + fl_dz * fl_dz);
-    const float fl_tx = fl_dx / fl_len;
-    const float fl_tz = fl_dz / fl_len;
-    const float ang_lahto = atan2f(fl_dz, fl_dx);
-    // Project first_base_run orthogonally onto Lähtöpolku so 1st base sits flush on the foul line.
-    const float first_proj =
-        (field->first_base_run.x - x_home_left) * fl_tx + (field->first_base_run.z - HOME_LINE_Z) * fl_tz;
-    const float c1x = x_home_left + first_proj * fl_tx;
-    const float c1z = HOME_LINE_Z + first_proj * fl_tz;
-    const float r_first = 3.52275f;
-    const float r_side_base = 3.40725f;
-    const float c2x = field->right_point.x;
-    const float c2z = 0.5f * (field->second_base.z + field->second_base_run.z);
-    const float c3x = field->left_point.x;
-    const float c3z = 0.5f * (field->third_base.z + field->third_base_run.z);
+    // 2b. Official front arc (etukaari): R = 2.70 m outer, r = 2.50 m inner, centred on pitch_plate,
+    // spanning strictly between the left and right diagonal front sidelines (§6 / §29(1)).
+    {
+        const float r_mid = ETUKAARI_RADIUS - 0.10f;
+        const float k = 1.0f / slope_right; // negative: x = k * (z - z0) for right sideline (x > 0, z < z0)
+        // Solve (k*(z - z0))^2 + z^2 = r_mid^2 -> (1 + k^2) z^2 - 2 k^2 z0 z + k^2 z0^2 - r_mid^2 = 0
+        const float a = 1.0f + k * k;
+        const float b = -2.0f * k * k * z0;
+        const float c = k * k * z0 * z0 - r_mid * r_mid;
+        const float disc = b * b - 4.0f * a * c;
+        if (disc > 0.0f) {
+            const float z_int = (-b - sqrtf(disc)) / (2.0f * a);
+            const float x_right = k * (z_int - z0);
+            const float ang_right = atan2f(z_int, x_right);
+            const float ang_left = atan2f(z_int, -x_right);
+            add_arc_ribbon(&mb, 0.0f, 0.0f, r_mid, ang_left, ang_right, 24, 0.20f * pad, y);
+        }
+    }
 
-    float l12_dx = c2x - c1x;
-    float l12_dz = c2z - c1z;
-    float l12_len = sqrtf(l12_dx * l12_dx + l12_dz * l12_dz);
+    // 3. Official base markings (R = BASE_RADIUS = 3.0 m):
+    //    - 1-pesä: quarter-circle sector tucked on the outfield side between the left sideline and Viistopolku.
+    //    - 2-pesä & 3-pesä: semicircles flush on the ±21 m sidelines, plus outward pesäraja ticks.
+    const float c1x = field->first_base.x;
+    const float c1z = field->first_base.z;
+    const float r_base = BASE_RADIUS;
+    const float c2x = field->second_base.x;
+    const float c2z = field->second_base.z;
+    const float c3x = field->third_base.x;
+    const float c3z = field->third_base.z;
+
+    const float ang_to_left_corner = atan2f(field->left_point.z - c1z, field->left_point.x - c1x);
+    const float l12_dx = c2x - c1x;
+    const float l12_dz = c2z - c1z;
+    const float l12_len = sqrtf(l12_dx * l12_dx + l12_dz * l12_dz);
     const float ang_viisto = atan2f(l12_dz, l12_dx);
 
-    // 1st base quarter-circle sector (from Lähtöpolku to Viistopolku)
-    add_arc_ribbon(&mb, c1x, c1z, r_first, ang_lahto, ang_viisto, 20, w_arc, y);
-    // 2nd & 3rd base semicircles flush on the sidelines + outward pesäraja ticks
-    add_arc_ribbon(&mb, c2x, c2z, r_side_base, 0.5f * STADIUM_PI, 1.5f * STADIUM_PI, 28, 0.3927f * pad, y);
-    add_arc_ribbon(&mb, c3x, c3z, r_side_base, -0.5f * STADIUM_PI, 0.5f * STADIUM_PI, 28, 0.3927f * pad, y);
-    add_line_ribbon(&mb, c2x, c2z + r_side_base, c2x + 2.541f, c2z + r_side_base, 0.3696f * pad, y);
-    add_line_ribbon(&mb, c3x, c3z + r_side_base, c3x - 2.541f, c3z + r_side_base, 0.3696f * pad, y);
+    // 1-pesä quarter-circle sector (outfield side: from left sideline toward left_point around to Viistopolku)
+    add_arc_ribbon(&mb, c1x, c1z, r_base, ang_to_left_corner, ang_viisto, 20, w_arc, y);
+    // 2-pesä & 3-pesä semicircles flush on the sidelines + outward pesäraja ticks at front edge
+    add_arc_ribbon(&mb, c2x, c2z, r_base, 0.5f * STADIUM_PI, 1.5f * STADIUM_PI, 28, w_side, y);
+    add_arc_ribbon(&mb, c3x, c3z, r_base, -0.5f * STADIUM_PI, 0.5f * STADIUM_PI, 28, w_side, y);
+    add_line_ribbon(&mb, c2x, c2z + r_base, c2x + 3.0f, c2z + r_base, w_arc, y);
+    add_line_ribbon(&mb, c3x, c3z + r_base, c3x - 3.0f, c3z + r_base, w_arc, y);
 
     // 4. Classic pesäpallo running lanes:
-    //    - Viistopolku: one straight diagonal from Kotipolku across C1 (closing 1st base's bottom edge)
-    //      straight to the rim of 2nd base.
-    if (l12_len > r_first + r_side_base) {
+    //    - Viistopolku: one straight diagonal from Kotipolku across C1 straight to the rim of 2nd base.
+    if (l12_len > 2.0f * r_base) {
         float ux = l12_dx / l12_len;
         float uz = l12_dz / l12_len;
         float start_x = c1x;
@@ -466,13 +472,13 @@ int stadium_build_field_lines_mesh(const FieldPositions* field, MeshObject* out)
                 start_z = c1z - s * uz;
             }
         }
-        add_line_ribbon(&mb, start_x, start_z, c2x - ux * r_side_base, c2z - uz * r_side_base, 0.3927f * pad, y);
+        add_line_ribbon(&mb, start_x, start_z, c2x - ux * r_base, c2z - uz * r_base, w_side, y);
     }
     //    - Poikkipolku (2nd <-> 3rd) stopping cleanly at both base semicircle apexes.
-    add_line_ribbon(&mb, c2x - r_side_base, c2z, c3x + r_side_base, c3z, w_mid_horiz, y);
+    add_line_ribbon(&mb, c2x - r_base, c2z, c3x + r_base, c3z, w_mid_horiz, y);
     //    - Kotipolku (homeward corridor outside the left foul line: 3rd base -> run_left_point -> home_run_point).
     add_line_ribbon(
-        &mb, field->left_point.x, field->left_point.z, field->run_left_point.x, field->run_left_point.z, w_track, y
+        &mb, field->third_base.x, field->third_base.z, field->run_left_point.x, field->run_left_point.z, w_track, y
     );
     add_line_ribbon(
         &mb, field->run_left_point.x, field->run_left_point.z, field->home_run_point.x, field->home_run_point.z,
@@ -560,13 +566,13 @@ static void add_wing_stand(MeshBuilder* mb, float front_x, float outward_sign, f
     const float base_y = STADIUM_BASE_Y;
 
     // Front kick-wall in warm sunlit vertical pine planks echoing original PNB's fence
-    float fx0 = (outward_sign < 0.0f) ? (front_x - 0.63525f) : front_x;
-    float fx1 = (outward_sign < 0.0f) ? front_x : (front_x + 0.63525f);
+    float fx0 = (outward_sign < 0.0f) ? (front_x - 0.45f) : front_x;
+    float fx1 = (outward_sign < 0.0f) ? front_x : (front_x + 0.45f);
     mb_box(mb, fx0, 0.0f, z0, fx1, base_y, z1, SWATCH_STAND_TIMBER, SWATCH_WOOD_FENCE, 1);
 
     // Stepped weathered-timber tiers + alternating Finnish stadium red & charcoal bench strips
     for (int r = 0; r < tiers; r++) {
-        float d0 = 0.5775f + (float)r * row_depth;
+        float d0 = 0.45f + (float)r * row_depth;
         float d1 = d0 + row_depth;
         float x_a = front_x + outward_sign * d0;
         float x_b = front_x + outward_sign * d1;
@@ -576,21 +582,21 @@ static void add_wing_stand(MeshBuilder* mb, float front_x, float outward_sign, f
         mb_box(mb, xa, 0.0f, z0, xb, y_top, z1, SWATCH_STAND_TIMBER, SWATCH_STAND_TIMBER, 1);
 
         // Seat strip along the front half of each tier
-        float sx_a = front_x + outward_sign * (d0 + 0.2541f);
-        float sx_b = front_x + outward_sign * (d0 + 1.1319f);
+        float sx_a = front_x + outward_sign * (d0 + 0.18f);
+        float sx_b = front_x + outward_sign * (d0 + 0.80f);
         float sxa = (sx_a < sx_b) ? sx_a : sx_b;
         float sxb = (sx_a < sx_b) ? sx_b : sx_a;
         StadiumSwatch seat_sw = ((r % 2) == 0) ? SWATCH_SEAT_RED : SWATCH_SEAT_CHARCOAL;
-        mb_box(mb, sxa, y_top, z0 + 1.155f, sxb, y_top + 0.3696f, z1 - 1.155f, seat_sw, seat_sw, 1);
+        mb_box(mb, sxa, y_top, z0 + 0.90f, sxb, y_top + 0.28f, z1 - 0.90f, seat_sw, seat_sw, 1);
     }
 
     // Rear timber cladding wall & top safety rail
-    float back_d = 0.5775f + (float)tiers * row_depth;
+    float back_d = 0.45f + (float)tiers * row_depth;
     float bx_a = front_x + outward_sign * back_d;
-    float bx_b = front_x + outward_sign * (back_d + 1.09725f);
+    float bx_b = front_x + outward_sign * (back_d + 0.85f);
     float bxa = (bx_a < bx_b) ? bx_a : bx_b;
     float bxb = (bx_a < bx_b) ? bx_b : bx_a;
-    float rear_h = base_y + (float)(tiers - 1) * row_rise + 1.21275f;
+    float rear_h = base_y + (float)(tiers - 1) * row_rise + 0.95f;
     mb_box(mb, bxa, 0.0f, z0, bxb, rear_h, z1, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
 }
 
@@ -606,26 +612,26 @@ static void add_corner_stand(MeshBuilder* mb, float cx, float cz, float yaw_rad)
 
     Vector3D c = {cx, 0.0f, cz};
     // Front kick-wall
-    Vector3D fw_c = rot_y_pt(c, 0.0f, 0.0f, 0.3234f, cos_y, sin_y);
-    mb_rot_box(mb, fw_c, half_len, 0.0f, base_y, 0.3234f, yaw_rad, SWATCH_STAND_TIMBER, SWATCH_WOOD_FENCE);
+    Vector3D fw_c = rot_y_pt(c, 0.0f, 0.0f, 0.225f, cos_y, sin_y);
+    mb_rot_box(mb, fw_c, half_len, 0.0f, base_y, 0.225f, yaw_rad, SWATCH_STAND_TIMBER, SWATCH_WOOD_FENCE);
 
     for (int r = 0; r < tiers; r++) {
-        float lz = 0.5775f + ((float)r + 0.5f) * row_depth;
+        float lz = 0.45f + ((float)r + 0.5f) * row_depth;
         float y_top = base_y + (float)r * row_rise;
         Vector3D tier_c = rot_y_pt(c, 0.0f, 0.0f, lz, cos_y, sin_y);
         mb_rot_box(
             mb, tier_c, half_len, 0.0f, y_top, row_depth * 0.52f, yaw_rad, SWATCH_STAND_TIMBER, SWATCH_STAND_TIMBER
         );
         StadiumSwatch seat_sw = ((r % 2) == 0) ? SWATCH_SEAT_RED : SWATCH_SEAT_CHARCOAL;
-        Vector3D seat_c = rot_y_pt(c, 0.0f, 0.0f, lz - 0.2541f, cos_y, sin_y);
-        mb_rot_box(mb, seat_c, half_len - 0.924f, y_top, y_top + 0.3696f, 0.4389f, yaw_rad, seat_sw, seat_sw);
+        Vector3D seat_c = rot_y_pt(c, 0.0f, 0.0f, lz - 0.18f, cos_y, sin_y);
+        mb_rot_box(mb, seat_c, half_len - 0.70f, y_top, y_top + 0.28f, 0.31f, yaw_rad, seat_sw, seat_sw);
     }
 
     // Rear timber back rail matching the side wings
-    float back_lz = 0.5775f + (float)tiers * row_depth + 0.51975f;
-    float rear_h = base_y + (float)(tiers - 1) * row_rise + 1.21275f;
+    float back_lz = 0.45f + (float)tiers * row_depth + 0.42f;
+    float rear_h = base_y + (float)(tiers - 1) * row_rise + 0.95f;
     Vector3D rear_c = rot_y_pt(c, 0.0f, 0.0f, back_lz, cos_y, sin_y);
-    mb_rot_box(mb, rear_c, half_len, 0.0f, rear_h, 0.51975f, yaw_rad, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT);
+    mb_rot_box(mb, rear_c, half_len, 0.0f, rear_h, 0.42f, yaw_rad, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT);
 }
 
 static void add_main_roofed_stand(MeshBuilder* mb)
@@ -639,48 +645,49 @@ static void add_main_roofed_stand(MeshBuilder* mb)
     const float base_y = STADIUM_BASE_Y;
 
     // Front kick-wall
-    mb_box(mb, x0, 0.0f, front_z, x1, base_y, front_z + 0.63525f, SWATCH_STAND_TIMBER, SWATCH_BOARD_FOREST, 1);
+    mb_box(mb, x0, 0.0f, front_z, x1, base_y, front_z + 0.45f, SWATCH_STAND_TIMBER, SWATCH_BOARD_FOREST, 1);
 
     // Stepped weathered-timber tiers + red/charcoal seats
     for (int r = 0; r < tiers; r++) {
-        float z0 = front_z + 0.5775f + (float)r * row_depth;
+        float z0 = front_z + 0.45f + (float)r * row_depth;
         float z1 = z0 + row_depth;
         float y_top = base_y + (float)r * row_rise;
         mb_box(mb, x0, 0.0f, z0, x1, y_top, z1, SWATCH_STAND_TIMBER, SWATCH_STAND_TIMBER, 1);
         StadiumSwatch seat_sw = ((r % 2) == 0) ? SWATCH_SEAT_RED : SWATCH_SEAT_CHARCOAL;
-        mb_box(mb, x0 + 1.386f, y_top, z0 + 0.2541f, x1 - 1.386f, y_top + 0.3696f, z0 + 1.1319f, seat_sw, seat_sw, 1);
+        mb_box(mb, x0 + 1.0f, y_top, z0 + 0.18f, x1 - 1.0f, y_top + 0.28f, z0 + 0.80f, seat_sw, seat_sw, 1);
     }
 
     // Saarikenttä-style open-back rear timber balustrade (keeps the upper sightline open under the canopy!)
-    float back_z = front_z + 0.5775f + (float)tiers * row_depth;
-    float balustrade_y = base_y + (float)(tiers - 1) * row_rise + 0.9009f;
-    mb_box(mb, x0, 0.0f, back_z, x1, balustrade_y, back_z + 0.98175f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
+    float back_z = front_z + 0.45f + (float)tiers * row_depth;
+    float balustrade_y = base_y + (float)(tiers - 1) * row_rise + 0.72f;
+    mb_box(mb, x0, 0.0f, back_z, x1, balustrade_y, back_z + 0.80f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
 
     // Six slender steel/timber canopy posts along the rear edge (leaving dead-center x=0 completely open)
-    static const float POST_X[6] = {-29.4525f, -17.9025f, -7.5075f, 7.5075f, 17.9025f, 29.4525f};
+    static const float POST_X[6] = {-18.8f, -11.5f, -4.8f, 4.8f, 11.5f, 18.8f};
     for (int i = 0; i < 6; i++) {
         float px = POST_X[i];
         mb_box(
-            mb, px - 0.3003f, 0.0f, back_z + 0.17325f, px + 0.3003f, 9.64425f, back_z + 0.7854f, SWATCH_STEEL_DARK,
+            mb, px - 0.22f, 0.0f, back_z + 0.14f, px + 0.22f, 9.10f, back_z + 0.62f, SWATCH_STEEL_DARK,
             SWATCH_STEEL_DARK, 1
         );
     }
 
-    // Iconic cantilevered Finnish wooden canopy roof (warm honey-timber underside + dark slate top)
-    const float roof_front_z = front_z + 0.40425f;
-    const float roof_back_z = back_z + 1.44375f;
-    const float roof_front_y = 10.626f;
-    const float roof_back_y = 9.75975f;
-    const float thick = 0.51975f;
+    // Iconic cantilevered Finnish wooden canopy roof (warm honey-timber underside + dark slate top),
+    // raised cleanly above the seating tiers so behind-home camera sightlines stay wide open underneath.
+    const float roof_front_z = front_z + 0.30f;
+    const float roof_back_z = back_z + 1.15f;
+    const float roof_front_y = 9.75f;
+    const float roof_back_y = 9.15f;
+    const float thick = 0.38f;
 
-    Vector3D tf_l = {x0 - 1.0395f, roof_front_y, roof_front_z};
-    Vector3D tf_r = {x1 + 1.0395f, roof_front_y, roof_front_z};
-    Vector3D tb_l = {x0 - 1.0395f, roof_back_y, roof_back_z};
-    Vector3D tb_r = {x1 + 1.0395f, roof_back_y, roof_back_z};
-    Vector3D bf_l = {x0 - 1.0395f, roof_front_y - thick, roof_front_z};
-    Vector3D bf_r = {x1 + 1.0395f, roof_front_y - thick, roof_front_z};
-    Vector3D bb_l = {x0 - 1.0395f, roof_back_y - thick, roof_back_z};
-    Vector3D bb_r = {x1 + 1.0395f, roof_back_y - thick, roof_back_z};
+    Vector3D tf_l = {x0 - 0.85f, roof_front_y, roof_front_z};
+    Vector3D tf_r = {x1 + 0.85f, roof_front_y, roof_front_z};
+    Vector3D tb_l = {x0 - 0.85f, roof_back_y, roof_back_z};
+    Vector3D tb_r = {x1 + 0.85f, roof_back_y, roof_back_z};
+    Vector3D bf_l = {x0 - 0.85f, roof_front_y - thick, roof_front_z};
+    Vector3D bf_r = {x1 + 0.85f, roof_front_y - thick, roof_front_z};
+    Vector3D bb_l = {x0 - 0.85f, roof_back_y - thick, roof_back_z};
+    Vector3D bb_r = {x1 + 0.85f, roof_back_y - thick, roof_back_z};
 
     // Dark slate top
     mb_quad_swatch(mb, tf_l, tb_l, tb_r, tf_r, SWATCH_ROOF_SLATE);
@@ -764,56 +771,54 @@ static void add_team_dugout(MeshBuilder* mb, float cx)
     const float zb = STADIUM_DUGOUT_BACK_Z;
     const float yf = STADIUM_DUGOUT_FRONT_Y;
     const float yb = STADIUM_DUGOUT_BACK_Y;
-    const float post_w = 0.2541f;
-    const float thick = 0.231f;
-    const float side_h = 1.5708f;
+    const float post_w = 0.18f;
+    const float thick = 0.18f;
+    const float side_h = 1.15f;
 
     mb_box(mb, x0, 0.0f, zf, x0 + post_w, yf - thick, zf + post_w, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
     mb_box(mb, x1 - post_w, 0.0f, zf, x1, yf - thick, zf + post_w, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
     mb_box(mb, x0, 0.0f, zb - post_w, x0 + post_w, yb - thick, zb, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
     mb_box(mb, x1 - post_w, 0.0f, zb - post_w, x1, yb - thick, zb, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1);
     mb_box(
-        mb, cx - 0.12705f, 0.0f, zb - post_w - 0.0231f, cx + 0.12705f, yb - thick, zb - 0.01155f, SWATCH_TIMBER_DARK,
+        mb, cx - 0.09f, 0.0f, zb - post_w - 0.02f, cx + 0.09f, yb - thick, zb - 0.01f, SWATCH_TIMBER_DARK,
         SWATCH_TIMBER_DARK, 1
     );
 
     mb_box(
-        mb, x0 + post_w, yf - 0.4158f, zf + 0.0231f, x1 - post_w, yf - thick, zf + post_w - 0.0231f, SWATCH_TIMBER_DARK,
+        mb, x0 + post_w, yf - 0.30f, zf + 0.02f, x1 - post_w, yf - thick, zf + post_w - 0.02f, SWATCH_TIMBER_DARK,
         SWATCH_TIMBER_DARK, 0
     );
 
     mb_box(
-        mb, x0 + post_w, 0.0f, zb - 0.231f, cx - 0.12705f, yb - 0.3234f, zb - 0.0462f, SWATCH_TIMBER_DARK,
-        SWATCH_WOOD_FENCE, 1
+        mb, x0 + post_w, 0.0f, zb - 0.18f, cx - 0.09f, yb - 0.24f, zb - 0.04f, SWATCH_TIMBER_DARK, SWATCH_WOOD_FENCE, 1
     );
     mb_box(
-        mb, cx + 0.12705f, 0.0f, zb - 0.231f, x1 - post_w, yb - 0.3234f, zb - 0.0462f, SWATCH_TIMBER_DARK,
-        SWATCH_WOOD_FENCE, 1
+        mb, cx + 0.09f, 0.0f, zb - 0.18f, x1 - post_w, yb - 0.24f, zb - 0.04f, SWATCH_TIMBER_DARK, SWATCH_WOOD_FENCE, 1
     );
     mb_box(
-        mb, x0 + post_w, yb - 0.3234f, zb - 0.24255f, cx - 0.12705f, yb - thick, zb - 0.03465f, SWATCH_TIMBER_DARK,
+        mb, x0 + post_w, yb - 0.24f, zb - 0.19f, cx - 0.09f, yb - thick, zb - 0.03f, SWATCH_TIMBER_DARK,
         SWATCH_TIMBER_DARK, 0
     );
     mb_box(
-        mb, cx + 0.12705f, yb - 0.3234f, zb - 0.24255f, x1 - post_w, yb - thick, zb - 0.03465f, SWATCH_TIMBER_DARK,
+        mb, cx + 0.09f, yb - 0.24f, zb - 0.19f, x1 - post_w, yb - thick, zb - 0.03f, SWATCH_TIMBER_DARK,
         SWATCH_TIMBER_DARK, 0
     );
 
     mb_box(
-        mb, x0 + 0.0231f, 0.0f, zf + post_w, x0 + post_w - 0.0231f, side_h - 0.1386f, zb - post_w, SWATCH_TIMBER_LIGHT,
+        mb, x0 + 0.02f, 0.0f, zf + post_w, x0 + post_w - 0.02f, side_h - 0.10f, zb - post_w, SWATCH_TIMBER_LIGHT,
         SWATCH_WOOD_FENCE_WARM, 1
     );
     mb_box(
-        mb, x0 + 0.01155f, side_h - 0.1386f, zf + post_w, x0 + post_w - 0.01155f, side_h, zb - post_w,
-        SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0
+        mb, x0 + 0.01f, side_h - 0.10f, zf + post_w, x0 + post_w - 0.01f, side_h, zb - post_w, SWATCH_TIMBER_LIGHT,
+        SWATCH_TIMBER_DARK, 0
     );
     mb_box(
-        mb, x1 - post_w + 0.0231f, 0.0f, zf + post_w, x1 - 0.0231f, side_h - 0.1386f, zb - post_w, SWATCH_TIMBER_LIGHT,
+        mb, x1 - post_w + 0.02f, 0.0f, zf + post_w, x1 - 0.02f, side_h - 0.10f, zb - post_w, SWATCH_TIMBER_LIGHT,
         SWATCH_WOOD_FENCE_WARM, 1
     );
     mb_box(
-        mb, x1 - post_w + 0.01155f, side_h - 0.1386f, zf + post_w, x1 - 0.01155f, side_h, zb - post_w,
-        SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0
+        mb, x1 - post_w + 0.01f, side_h - 0.10f, zf + post_w, x1 - 0.01f, side_h, zb - post_w, SWATCH_TIMBER_LIGHT,
+        SWATCH_TIMBER_DARK, 0
     );
 
     const float ov = STADIUM_DUGOUT_OVERHANG;
@@ -838,22 +843,20 @@ static void add_team_dugout(MeshBuilder* mb, float cx)
     mb_quad_swatch(mb, tf_l, bf_l, bb_l, tb_l, SWATCH_TIMBER_DARK);
     mb_quad_swatch(mb, tb_r, bb_r, bf_r, tf_r, SWATCH_TIMBER_DARK);
 
-    const float bx0 = x0 + 0.63525f;
-    const float bx1 = x1 - 0.63525f;
-    const float bzf = zb - 0.9009f;
-    const float bzb = zb - 0.3234f;
-    mb_box(mb, bx0, 0.5775f, bzf, bx1, 0.7161f, bzb, SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0);
+    const float bx0 = x0 + 0.45f;
+    const float bx1 = x1 - 0.45f;
+    const float bzf = zb - 0.70f;
+    const float bzb = zb - 0.24f;
+    mb_box(mb, bx0, 0.42f, bzf, bx1, 0.52f, bzb, SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0);
     for (int i = 0; i < 4; i++) {
         float t = (float)i / 3.0f;
-        float lx = bx0 + 0.51975f + t * ((bx1 - bx0) - 1.0395f);
+        float lx = bx0 + 0.36f + t * ((bx1 - bx0) - 0.72f);
         mb_box(
-            mb, lx - 0.1155f, 0.0f, bzf + 0.0693f, lx + 0.1155f, 0.5775f, bzb - 0.0693f, SWATCH_TIMBER_DARK,
-            SWATCH_TIMBER_DARK, 1
+            mb, lx - 0.08f, 0.0f, bzf + 0.05f, lx + 0.08f, 0.42f, bzb - 0.05f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_DARK, 1
         );
     }
     mb_box(
-        mb, bx0 + 0.462f, 1.6632f, zb - 0.6237f, bx1 - 0.462f, 1.7787f, zb - 0.3234f, SWATCH_TIMBER_LIGHT,
-        SWATCH_TIMBER_DARK, 0
+        mb, bx0 + 0.35f, 1.22f, zb - 0.48f, bx1 - 0.35f, 1.32f, zb - 0.24f, SWATCH_TIMBER_LIGHT, SWATCH_TIMBER_DARK, 0
     );
 }
 
@@ -877,11 +880,23 @@ int stadium_build_architecture_mesh(MeshObject* out)
     add_main_roofed_stand(&mb);
 
     // Timber miter piers closing the outer joints cleanly between main stand, corners, and wing stands.
-    const float joint_h = STADIUM_BASE_Y + (float)(STADIUM_TIER_COUNT - 1) * STADIUM_ROW_RISE + 1.21275f;
-    mb_box(&mb, -37.191f, 0.0f, 28.875f, -30.6075f, joint_h, 34.5345f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
-    mb_box(&mb, 30.6075f, 0.0f, 28.875f, 37.191f, joint_h, 34.5345f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
-    mb_box(&mb, -68.9535f, 0.0f, 8.316f, -61.446f, joint_h, 15.5925f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
-    mb_box(&mb, 61.446f, 0.0f, 8.316f, 68.9535f, joint_h, 15.5925f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1);
+    const float joint_h = STADIUM_BASE_Y + (float)(STADIUM_TIER_COUNT - 1) * STADIUM_ROW_RISE + 0.95f;
+    mb_box(
+        &mb, STADIUM_MAIN_MIN_X - 4.6f, 0.0f, STADIUM_MAIN_FRONT_Z + 3.6f, STADIUM_MAIN_MIN_X + 0.4f, joint_h,
+        STADIUM_MAIN_FRONT_Z + STADIUM_STAND_DEPTH, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1
+    );
+    mb_box(
+        &mb, STADIUM_MAIN_MAX_X - 0.4f, 0.0f, STADIUM_MAIN_FRONT_Z + 3.6f, STADIUM_MAIN_MAX_X + 4.6f, joint_h,
+        STADIUM_MAIN_FRONT_Z + STADIUM_STAND_DEPTH, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1
+    );
+    mb_box(
+        &mb, STADIUM_LEFT_WALL_X - STADIUM_STAND_DEPTH, 0.0f, STADIUM_WING_MAX_Z - 0.6f, STADIUM_LEFT_WALL_X - 2.6f,
+        joint_h, STADIUM_WING_MAX_Z + 4.4f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1
+    );
+    mb_box(
+        &mb, STADIUM_RIGHT_WALL_X + 2.6f, 0.0f, STADIUM_WING_MAX_Z - 0.6f, STADIUM_RIGHT_WALL_X + STADIUM_STAND_DEPTH,
+        joint_h, STADIUM_WING_MAX_Z + 4.4f, SWATCH_TIMBER_DARK, SWATCH_TIMBER_LIGHT, 1
+    );
 
     // Home & away weathered-timber roofed team dugouts (vaihtoaitiot) behind home
     add_team_dugout(&mb, -STADIUM_BENCH_X);
@@ -1074,18 +1089,18 @@ static void add_finnish_church(MeshBuilder* mb, float cx, float y0, float cz)
 
 static float lake_knoll_height(float x, float min_x, float max_x)
 {
-    // Smooth grassy church knoll across x in [6.93, 127.05] m, tapering gently down to meadow level on both flanks.
+    // Smooth grassy church knoll across x in [5, 108] m, tapering gently down to meadow level on both flanks.
     float knoll_t = 1.0f;
-    if (x < 6.93f) {
-        knoll_t = (x - min_x) / (6.93f - min_x);
-    } else if (x > 127.05f) {
-        knoll_t = (max_x - x) / (max_x - 127.05f);
+    if (x < 5.0f) {
+        knoll_t = (x - min_x) / (5.0f - min_x);
+    } else if (x > 108.0f) {
+        knoll_t = (max_x - x) / (max_x - 108.0f);
     }
     if (knoll_t < 0.0f) knoll_t = 0.0f;
     if (knoll_t > 1.0f) knoll_t = 1.0f;
     float smooth = knoll_t * knoll_t * (3.0f - 2.0f * knoll_t);
 
-    return -0.17325f + smooth * 2.772f;
+    return -0.15f + smooth * 2.40f;
 }
 
 static void add_organic_lake_and_knoll(MeshBuilder* mb, const ArenaLake* lake)
@@ -1183,18 +1198,18 @@ static void add_horizon_ring(MeshBuilder* mb)
 
 static float country_road_z(float x)
 {
-    float u = x / 272.58f;
-    return 54.8625f - 32.34f * (u * u) - 11.55f * u * (1.0f - 0.5f * fabsf(u));
+    float u = x / 240.0f;
+    return 44.0f - 28.0f * (u * u) - 10.0f * u * (1.0f - 0.5f * fabsf(u));
 }
 
 static void add_country_road(MeshBuilder* mb)
 {
     const int segs = 24;
-    const float x_min = -272.58f;
-    const float x_max = 272.58f;
-    const float half_w = 3.234f;
-    const float verge_w = 1.848f;
-    const float road_y = 0.05775f;
+    const float x_min = -240.0f;
+    const float x_max = 240.0f;
+    const float half_w = 2.80f;
+    const float verge_w = 1.60f;
+    const float road_y = 0.05f;
 
     for (int i = 0; i < segs; i++) {
         float xa = x_min + (x_max - x_min) * (float)i / (float)segs;
@@ -1207,19 +1222,20 @@ static void add_country_road(MeshBuilder* mb)
             (Vector3D){xb, road_y, zb + half_w}, (Vector3D){xb, road_y, zb - half_w}, SWATCH_ROAD_GRAVEL
         );
         mb_quad_swatch(
-            mb, (Vector3D){xa, -0.0231f, za - half_w - verge_w}, (Vector3D){xa, road_y, za - half_w},
-            (Vector3D){xb, road_y, zb - half_w}, (Vector3D){xb, -0.0231f, zb - half_w - verge_w}, SWATCH_ROAD_VERGE
+            mb, (Vector3D){xa, -0.02f, za - half_w - verge_w}, (Vector3D){xa, road_y, za - half_w},
+            (Vector3D){xb, road_y, zb - half_w}, (Vector3D){xb, -0.02f, zb - half_w - verge_w}, SWATCH_ROAD_VERGE
         );
         mb_quad_swatch(
-            mb, (Vector3D){xa, road_y, za + half_w}, (Vector3D){xa, -0.0231f, za + half_w + verge_w},
-            (Vector3D){xb, -0.0231f, zb + half_w + verge_w}, (Vector3D){xb, road_y, zb + half_w}, SWATCH_ROAD_VERGE
+            mb, (Vector3D){xa, road_y, za + half_w}, (Vector3D){xa, -0.02f, za + half_w + verge_w},
+            (Vector3D){xb, -0.02f, zb + half_w + verge_w}, (Vector3D){xb, road_y, zb + half_w}, SWATCH_ROAD_VERGE
         );
     }
 
-    const float ap_y = 0.051975f;
+    const float ap_y = 0.045f;
     mb_quad_swatch(
-        mb, (Vector3D){-8.6625f, ap_y, 35.2275f}, (Vector3D){-8.6625f, ap_y, 52.206f},
-        (Vector3D){8.6625f, ap_y, 52.206f}, (Vector3D){8.6625f, ap_y, 35.2275f}, SWATCH_ROAD_GRAVEL
+        mb, (Vector3D){-7.5f, ap_y, STADIUM_MAIN_FRONT_Z + STADIUM_STAND_DEPTH}, (Vector3D){-7.5f, ap_y, 42.0f},
+        (Vector3D){7.5f, ap_y, 42.0f}, (Vector3D){7.5f, ap_y, STADIUM_MAIN_FRONT_Z + STADIUM_STAND_DEPTH},
+        SWATCH_ROAD_GRAVEL
     );
 }
 
@@ -1240,7 +1256,7 @@ int stadium_build_landscape_mesh(MeshObject* out)
     add_country_road(&mb);
 
     // 4. Alajärvi-inspired white wooden parish church + detached kellotapuli on the far knoll
-    add_finnish_church(&mb, STADIUM_CHURCH_X, 2.59875f, STADIUM_CHURCH_Z);
+    add_finnish_church(&mb, STADIUM_CHURCH_X, 2.25f, STADIUM_CHURCH_Z);
 
     // 5. Dry-land Finnish pine & silver birch forest (every tree guaranteed clear of lake & ballpark)
     StadiumTree trees[STADIUM_MAX_TREES];
@@ -1471,8 +1487,8 @@ int stadium_build_crowd_vertices(
         const float* skin_col = SKIN_TONES[(variant / 6) % 3];
         const float* hair_col = HAIR_TONES[(variant / 11) % 4];
         const float* pants_col = PANTS[(variant / 18) % 3];
-        float hv = (1.10f + (s->seed - 0.5f) * 0.16f) * 1.155f;
-        const float w = 1.155f;
+        float hv = 0.86f + (s->seed - 0.5f) * 0.12f;
+        const float w = 0.84f;
 
         // Seated legs / lower body anchored to bench (part = 0.0)
         cb_box(

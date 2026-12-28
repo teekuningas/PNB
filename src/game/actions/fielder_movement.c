@@ -1,29 +1,24 @@
 #include "actions/fielder_movement.h"
 #include "field.h"
 #include "world.h"
+#include "player_motion.h"
 #include "vector_math.h"
 #include "actions/pitching_system.h" // pitch_is_being_delivered — the one honest reading of "a pitch is on"
 #include <math.h>
 
 /*
-    fielder_movement.c — the controlled fielder's walk.
+    fielder_movement.c — the controlled fielder's sprint.
 
     One engine behaviour, one destination. Every producer — human, AI, scripted, one day a peer —
-    declares a point and this walks the fielder to it at fielder_run_speed(player), orienting along
-    the path and handing a carried ball the same velocity. The producer never says "start", "stop",
-    "north" or "now": it says where, and re-saying where is a no-op.
+    declares a point and this accelerates the fielder toward it at player_run_speed(player), orienting
+    along the path and handing a carried ball the same velocity. The producer never says "start",
+    "stop", "north" or "now": it says where, and re-saying where is a no-op.
 */
 
-// Gentle athleticism centered on RUN_SPEED at attributes.speed == 3 (±4% across 1..5), keeping
-// controlled fielders strictly slower than base runners (0.14..0.17). Unset speed (<= 0) yields
-// exact RUN_SPEED for synthetic test fixtures.
+// One body, one sprint speed: controlled fielders run by the same formula as base runners.
 float fielder_run_speed(const PlayerInfo* player)
 {
-    int attr = player->attributes.speed;
-    if (attr <= 0) return RUN_SPEED;
-    if (attr < 1) attr = 1;
-    if (attr > 5) attr = 5;
-    return RUN_SPEED * (1.0f + 0.02f * (float)(attr - 3));
+    return player_run_speed(player);
 }
 
 // Whether the engine may move the controlled fielder's feet at all this tick.
@@ -95,7 +90,10 @@ void update_controlled_fielder_movement(MatchSession* match)
     player->body.orientation.z = dz;
 
     const float speed = fielder_run_speed(player);
-    vec3_set_xz(&player->body.velocity, dx * speed / norm, dz * speed / norm);
+    if (player->motion.moving == 0) {
+        vec3_set_xz(&player->body.velocity, 0.0f, 0.0f);
+    }
+    player_accelerate_toward(&player->body.velocity, dx / norm, dz / norm, speed, RUN_ACCEL_PER_TICK);
     // Only a raised needs_move_update hands the carrier's velocity to the ball it is holding.
     match->ball.needs_move_update = 1;
 

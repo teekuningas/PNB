@@ -123,7 +123,7 @@ int stadium_init(Stadium* stadium, const FieldPositions* field, ResourceManager*
     }
 
     stadium->plate_mesh = resource_manager_get_model(rm, "data/models/plate.obj");
-    stadium->plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.5775f, PLATE_WIDTH / 2.0f);
+    stadium->plate_transform = mat4_scale(PLATE_WIDTH / 2.0f, 0.45f, PLATE_WIDTH / 2.0f);
 
     // Build a single static VBO for the GPU-animated spectators.
     StadiumSeat seats[STADIUM_MAX_SEATS];

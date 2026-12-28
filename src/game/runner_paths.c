@@ -19,27 +19,18 @@ static void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* tar
     if (index != -1) {
         float dx;
         float dz;
-        float speed;
-        float norm;
-        // so set target location
+        // Start accelerating from rest if not already running; keep current momentum on waypoint turns / retreats.
+        if (playerInfo[index].motion.moving == 0 || playerInfo[index].motion.running == 0) {
+            vec3_set_xz(&playerInfo[index].body.velocity, 0.0f, 0.0f);
+        }
         playerInfo[index].body.target_location.x = target->x;
         playerInfo[index].body.target_location.z = target->z;
-        // looking for target yeah
         playerInfo[index].motion.following_target = 1;
-        // find the direction
         dx = playerInfo[index].body.target_location.x - playerInfo[index].body.location.x;
         dz = playerInfo[index].body.target_location.z - playerInfo[index].body.location.z;
-
-        norm = vec3_distance_xz(&playerInfo[index].body.target_location, &playerInfo[index].body.location);
-
-        if (norm < EPSILON) norm = 1.0f;
-        // set the velocity
-
-        speed = BATTING_TEAM_RUN_FACTOR * RUN_SPEED + (RUN_SPEED / 16) * playerInfo[index].attributes.speed;
-        vec3_set_xz(&playerInfo[index].body.velocity, dx * speed / norm, dz * speed / norm);
         // we are running now, ( so for example our orientation wont change now unless we stop running)
         playerInfo[index].motion.running = 1;
-        // we are moving too
+        // we are moving too (body_step.c accelerates velocity along the path toward player_run_speed)
         playerInfo[index].motion.moving = 1;
         // orientation to our direction
         playerInfo[index].body.orientation.x = dx;

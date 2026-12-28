@@ -440,10 +440,11 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             // World state (swing power >= SWING_BUNT_MAX_POWER and actual ball velocity) so this
             // observer never depends on any controller's internal strategy representation.
             // atan2(vx, -vz) is the true flight heading (0 = straight to centre) and is constant
-            // after launch. dir_bins splits ±1.0 rad into 5 buckets (right→left).
+            // after launch. dir_bins splits ±(2 * BATTER_ANGLE_LIMIT) into 5 equal buckets (right→left).
             if (m->at_bat.swing.power >= SWING_BUNT_MAX_POWER) {
+                const float half_fan = 2.0f * BATTER_ANGLE_LIMIT;
                 float heading = atan2f(m->ball.velocity.x, -m->ball.velocity.z);
-                int bin = (int)((heading + 1.0f) * 2.5f); // [-1,1] rad -> [0,5)
+                int bin = (int)((heading + half_fan) / (2.0f * half_fan) * 5.0f);
                 if (bin < 0) bin = 0;
                 if (bin > 4) bin = 4;
                 o->dir_bins[bin]++;

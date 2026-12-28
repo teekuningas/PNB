@@ -320,7 +320,21 @@ static unsigned long long run_once(unsigned int seed)
 //   (contact 89.77%, 1st 237, 3rd 40, runs 19, outs 216, fouls 4.42%, koppi 13.96%, mean recovery 110.10
 //   frames, worst 652, mean chase 12.16 m, mean step 0.1257 m/tick), 18 whole matches (1,038,526 frames),
 //   world-only replays, and the 160-match balance report (3.33 -> 3.41 reg runs/match) confirm parity.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0xb25678002e10fcceULL
+// Re-recorded 2026-12-28 deliberately by Road-to-1.7 Slice 2 Steps 2.2 + 2.3 (official men's 42 m field,
+// §6/§29(1) etukaari, 1.80 m bodies, ground-level y, unified accelerated running):
+//   1. Official men's 42 m x 96 m field geometry (PLATE_WIDTH 0.60 m, HOME_LINE_Z -1.30 m, SIDELINE_APEX_Z
+//      +0.569 m for exact 31.8 deg sidelines, ETUKAARI_RADIUS 2.70 m enforced in is_ball_out_of_bounds and
+//      drawn in stadium chalk, 5 m / 7 m home circles, 3 m field bases, 40.5 m kotipolku, authentic 9-man
+//      fielding posts, intimate human-scale stadium and camera reels, narrowed batting fan ±0.33).
+//   2. Ground-level body anchor y = 0.0 m with PLAYER_SCALE = 0.2034 (1.800 m tall), BALL_HEIGHT_WITH_PLAYER
+//      = 1.23 m, explicit CATCH_CENTER_HEIGHT = 0.95 m retiring the 2/5 body-y hack, and unified
+//      player_run_speed (7.6..9.6 m/s) + smooth 9.0 m/s^2 acceleration shared by runners and fielders.
+// Measured in test_ai_offense_breakdown (24 seeds x 3 half-innings): contact 90.27%, 1st 192, 3rd 70,
+// runs 33, outs 215, fouls 11.21% (42 m + etukaari ahead of Step 2.4 air drag), koppi 17.24%, mean recovery
+// 87.31 frames, worst 483, mean chase 11.81 m, mean step 0.0951 m/tick. 160-match balance report: 5.47 ± 0.64
+// regulation runs/match (0.342 runs/team-inning, up from 3.41). 18 whole matches (743,252 frames) and
+// world-only replays pass cleanly.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x06729b673a6cf31dULL
 
 int test_ai_vs_ai_determinism(void)
 {

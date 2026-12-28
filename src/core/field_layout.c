@@ -58,13 +58,13 @@ add_arena_oriented_box(ArenaGeometry* arena, float cx, float cz, float hx, float
 static void add_corner_stand_steps(ArenaGeometry* arena, float cx, float cz, float yaw_rad)
 {
     // Three stepped tiers behind the angled horseshoe corner kick-wall (matches stadium_mesh.c).
-    const float half_len = 15.015f;
+    const float half_len = 9.60f;
     const float cos_y = cosf(yaw_rad);
     const float sin_y = sinf(yaw_rad);
     static const float STEPS[3][3] = {
-        {2.48325f, 1.90575f, 2.48325f},
-        {6.29475f, 1.90575f, 4.28505f},
-        {9.99075f, 1.79025f, 6.0291f},
+        {1.75f, 1.30f, 1.95f},
+        {4.35f, 1.30f, 3.25f},
+        {6.90f, 1.25f, 4.55f},
     };
     for (int i = 0; i < 3; i++) {
         float lz = STEPS[i][0];
@@ -91,7 +91,7 @@ void field_init_arena(ArenaGeometry* arena)
     const float kh = ARENA_STAND_KICK_HEIGHT;
 
     // 8 convex perimeter walls matching the built Finnish horseshoe stadium:
-    // low outfield wooden boards (height 1.65) and grandstand front kick-walls (height 1.05).
+    // low outfield wooden boards and grandstand front kick-walls.
     add_arena_wall(arena, lx, bz, rx, bz, 0.0f, -1.0f, bh);
     add_arena_wall(arena, rx, bz, rx, wmin_z, 1.0f, 0.0f, bh);
     add_arena_wall(arena, rx, wmin_z, rx, wmax_z, 1.0f, 0.0f, kh);
@@ -103,14 +103,14 @@ void field_init_arena(ArenaGeometry* arena)
 
     // Coarse outer obstacle boxes for over-the-fence ball bounces and clear-view checks (no trees).
     // Left wing grandstand: 3 stepped tiers behind x = ARENA_LEFT_WALL_X.
-    add_arena_aabb(arena, lx - 4.389f, lx - 0.5775f, 0.0f, 2.48325f, wmin_z, wmax_z);
-    add_arena_aabb(arena, lx - 8.2005f, lx - 4.389f, 0.0f, 4.28505f, wmin_z, wmax_z);
-    add_arena_aabb(arena, lx - ARENA_STAND_DEPTH, lx - 8.2005f, 0.0f, 6.0291f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - 3.05f, lx - 0.45f, 0.0f, 1.95f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - 5.65f, lx - 3.05f, 0.0f, 3.25f, wmin_z, wmax_z);
+    add_arena_aabb(arena, lx - ARENA_STAND_DEPTH, lx - 5.65f, 0.0f, 4.55f, wmin_z, wmax_z);
 
     // Right wing grandstand: 3 stepped tiers behind x = ARENA_RIGHT_WALL_X.
-    add_arena_aabb(arena, rx + 0.5775f, rx + 4.389f, 0.0f, 2.48325f, wmin_z, wmax_z);
-    add_arena_aabb(arena, rx + 4.389f, rx + 8.2005f, 0.0f, 4.28505f, wmin_z, wmax_z);
-    add_arena_aabb(arena, rx + 8.2005f, rx + ARENA_STAND_DEPTH, 0.0f, 6.0291f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 0.45f, rx + 3.05f, 0.0f, 1.95f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 3.05f, rx + 5.65f, 0.0f, 3.25f, wmin_z, wmax_z);
+    add_arena_aabb(arena, rx + 5.65f, rx + ARENA_STAND_DEPTH, 0.0f, 4.55f, wmin_z, wmax_z);
 
     // Angled horseshoe corners: 3 stepped oriented tiers strictly outside each diagonal kick-wall.
     const float corner_yaw = atan2f(mfz - wmax_z, rx - mmax_x);
@@ -118,19 +118,17 @@ void field_init_arena(ArenaGeometry* arena)
     add_corner_stand_steps(arena, 0.5f * (rx + mmax_x), 0.5f * (wmax_z + mfz), corner_yaw);
 
     // Main stand behind home: 3 stepped seating tiers + open-back cantilevered timber canopy roof.
-    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 2.541f, mfz + 0.5775f, mfz + 4.62f);
-    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 4.389f, mfz + 4.62f, mfz + 9.24f);
-    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 5.71725f, mfz + 9.24f, mfz + ARENA_STAND_DEPTH);
-    add_arena_aabb(
-        arena, mmin_x - 1.155f, mmax_x + 1.155f, 9.24f, 10.7415f, mfz + 0.3465f, mfz + ARENA_STAND_DEPTH + 0.924f
-    );
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 1.95f, mfz + 0.45f, mfz + 3.10f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 3.25f, mfz + 3.10f, mfz + 5.75f);
+    add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 4.55f, mfz + 5.75f, mfz + ARENA_STAND_DEPTH);
+    add_arena_aabb(arena, mmin_x - 0.90f, mmax_x + 0.90f, 8.80f, 9.80f, mfz + 0.30f, mfz + ARENA_STAND_DEPTH + 0.80f);
 
     // Far-end scoreboard housing behind the back boards.
-    const float sb_hw = ARENA_SCOREBOARD_WIDTH * 0.5f + 0.5775f;
+    const float sb_hw = ARENA_SCOREBOARD_WIDTH * 0.5f + 0.50f;
     add_arena_aabb(
         arena, ARENA_SCOREBOARD_X - sb_hw, ARENA_SCOREBOARD_X + sb_hw, ARENA_SCOREBOARD_BOTTOM_Y,
-        ARENA_SCOREBOARD_BOTTOM_Y + ARENA_SCOREBOARD_HEIGHT + 0.5775f, ARENA_SCOREBOARD_Z - 0.924f,
-        ARENA_SCOREBOARD_Z + 0.693f
+        ARENA_SCOREBOARD_BOTTOM_Y + ARENA_SCOREBOARD_HEIGHT + 0.50f, ARENA_SCOREBOARD_Z - 0.80f,
+        ARENA_SCOREBOARD_Z + 0.60f
     );
 
     field_init_lake(&arena->lake);
@@ -138,16 +136,16 @@ void field_init_arena(ArenaGeometry* arena)
 
 void field_init_lake(ArenaLake* lake)
 {
-    lake->min_x = -32.34f;
-    lake->step_x = 189.42f / ARENA_LAKE_SEGMENTS;
-    lake->near_y = 1.32825f;
-    lake->far_y = 2.25225f;
-    lake->tip_y = 1.79025f;
+    lake->min_x = -28.0f;
+    lake->step_x = 160.0f / ARENA_LAKE_SEGMENTS;
+    lake->near_y = 1.15f;
+    lake->far_y = 1.95f;
+    lake->tip_y = 1.55f;
     for (int i = 0; i <= ARENA_LAKE_SEGMENTS; i++) {
         const float u = -1.0f + 2.0f * (float)i / ARENA_LAKE_SEGMENTS;
         const float cap = (i == 0 || i == ARENA_LAKE_SEGMENTS) ? 0.0f : powf(1.0f - u * u, 0.36f);
-        const float mid_z = -194.04f - 2.772f * sinf(u * 2.5f);
-        const float half_z = (31.7625f + 3.234f * sinf(u * 4.8f + 0.7f)) * cap;
+        const float mid_z = -168.0f - 2.40f * sinf(u * 2.5f);
+        const float half_z = (26.0f + 2.80f * sinf(u * 4.8f + 0.7f)) * cap;
         lake->near_z[i] = mid_z + half_z;
         lake->far_z[i] = mid_z - half_z;
     }
@@ -155,93 +153,101 @@ void field_init_lake(ArenaLake* lake)
 
 void field_init_positions(FieldPositions* positions)
 {
-    // y-coordinate here is adjusted to be height of a ball when player has it, just because thats basically only way it
-    // is used. some of the values are hard coded, which is fine. cannot expect to calculate all players' positions
-    // relative to something.
+    // Official men's pesäpallo field (OKM/SLA ry drawings): 42 m wide, 96 m long from kotiraja
+    // (HOME_LINE_Z = -1.30 m), with origin at the centre of the 0.60 m pitching plate and every
+    // ground anchor stored at y = 0.0 m.
 
     positions->pitch_plate.x = 0.0f;
-    positions->pitch_plate.y = BALL_HEIGHT_WITH_PLAYER;
+    positions->pitch_plate.y = 0.0f;
     positions->pitch_plate.z = 0.0f;
 
-    positions->pitcher.x = 1.7325f;
-    positions->pitcher.y = BALL_HEIGHT_WITH_PLAYER;
+    positions->pitcher.x = 1.15f;
+    positions->pitcher.y = 0.0f;
     positions->pitcher.z = 0.0f;
 
-    positions->first_base_run.x = -23.1f;
-    positions->first_base_run.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->first_base_run.z = -27.1425f;
+    // 1-pesä: 20.0 m along lähtöpolku from kotiraja -> across 11.70 m, depth 17.00 m (z = -18.30 m).
+    positions->first_base.x = -11.70f;
+    positions->first_base.y = 0.0f;
+    positions->first_base.z = HOME_LINE_Z - 17.00f;
 
-    positions->first_base.x = positions->first_base_run.x;
-    positions->first_base.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->first_base.z = positions->first_base_run.z + 0.5775f;
+    // Runner target inside the 1-pesä sector so runner and baseman share the 3 m base cleanly.
+    positions->first_base_run.x = positions->first_base.x + 0.80f;
+    positions->first_base_run.y = 0.0f;
+    positions->first_base_run.z = positions->first_base.z + 0.20f;
 
-    positions->second_base_run.x = +34.65f;
-    positions->second_base_run.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->second_base_run.z = -50.589f;
+    // 2-pesä & 3-pesä: centres on the ±21.0 m sidelines at depth 38.50 m (z = -39.80 m).
+    positions->second_base.x = 21.0f;
+    positions->second_base.y = 0.0f;
+    positions->second_base.z = HOME_LINE_Z - 38.50f;
 
-    positions->second_base.x = positions->second_base_run.x;
-    positions->second_base.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->second_base.z = positions->second_base_run.z + 1.155f;
+    positions->second_base_run.x = positions->second_base.x - 1.00f;
+    positions->second_base_run.y = 0.0f;
+    positions->second_base_run.z = positions->second_base.z + 1.50f;
 
-    positions->third_base_run.x = -34.65f;
-    positions->third_base_run.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->third_base_run.z = -50.589f;
+    positions->third_base.x = -21.0f;
+    positions->third_base.y = 0.0f;
+    positions->third_base.z = HOME_LINE_Z - 38.50f;
 
-    positions->third_base.x = positions->third_base_run.x;
-    positions->third_base.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->third_base.z = positions->third_base_run.z + 1.155f;
+    positions->third_base_run.x = positions->third_base.x + 1.00f;
+    positions->third_base_run.y = 0.0f;
+    positions->third_base_run.z = positions->third_base.z + 1.50f;
 
-    positions->left_point.x = -36.036f;
-    positions->left_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->left_point.z = -38.115f;
+    // Field corners: full 42 m width reached at depth 32.0 m; takaraja at depth 96.0 m.
+    positions->left_point.x = -21.0f;
+    positions->left_point.y = 0.0f;
+    positions->left_point.z = HOME_LINE_Z - 32.0f;
 
-    positions->run_left_point.x = positions->left_point.x;
-    positions->run_left_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->run_left_point.z = -28.875f;
+    // Kotipolku turn point: leaves the x = -21 m line at depth 20.0 m (z = -21.30 m) and runs
+    // straight (25.0 m) to home_run_point (-6.0 m, HOME_LINE_Z), giving 40.5 m from 3rd's front edge.
+    positions->run_left_point.x = -21.0f;
+    positions->run_left_point.y = 0.0f;
+    positions->run_left_point.z = HOME_LINE_Z - 20.0f;
 
-    positions->back_left_point.x = positions->left_point.x;
-    positions->back_left_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->back_left_point.z = -96.789f;
+    positions->back_left_point.x = -21.0f;
+    positions->back_left_point.y = 0.0f;
+    positions->back_left_point.z = HOME_LINE_Z - 96.0f;
 
-    positions->right_point.x = 36.3825f;
-    positions->right_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->right_point.z = -36.96f;
+    positions->right_point.x = 21.0f;
+    positions->right_point.y = 0.0f;
+    positions->right_point.z = HOME_LINE_Z - 32.0f;
 
-    positions->back_right_point.x = positions->right_point.x;
-    positions->back_right_point.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->back_right_point.z = positions->back_left_point.z;
+    positions->back_right_point.x = 21.0f;
+    positions->back_right_point.y = 0.0f;
+    positions->back_right_point.z = HOME_LINE_Z - 96.0f;
 
-    positions->bottom_right_catcher.x = positions->second_base.x - 24.255f;
-    positions->bottom_right_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->bottom_right_catcher.z = positions->second_base.z + 25.41f;
+    // Basic pesäpallo fielding posts (sieppari, polttajat, kopparit).
+    positions->bottom_right_catcher.x = 6.50f;
+    positions->bottom_right_catcher.y = 0.0f;
+    positions->bottom_right_catcher.z = HOME_LINE_Z - 14.50f;
 
-    positions->middle_left_catcher.x = positions->third_base.x + 20.79f;
-    positions->middle_left_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->middle_left_catcher.z = positions->third_base.z + 6.93f;
+    positions->middle_left_catcher.x = -8.00f;
+    positions->middle_left_catcher.y = 0.0f;
+    positions->middle_left_catcher.z = HOME_LINE_Z - 34.00f;
 
-    positions->middle_right_catcher.x = -positions->middle_left_catcher.x - 10.395f;
-    positions->middle_right_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->middle_right_catcher.z = positions->second_base.z - 6.93f;
+    positions->middle_right_catcher.x = 8.50f;
+    positions->middle_right_catcher.y = 0.0f;
+    positions->middle_right_catcher.z = HOME_LINE_Z - 41.00f;
 
-    positions->back_left_catcher.x = positions->back_left_point.x + 23.1f;
-    positions->back_left_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->back_left_catcher.z = positions->back_left_point.z + 11.55f;
+    positions->back_left_catcher.x = -10.50f;
+    positions->back_left_catcher.y = 0.0f;
+    positions->back_left_catcher.z = HOME_LINE_Z - 73.00f;
 
-    positions->back_right_catcher.x = -positions->back_left_catcher.x;
-    positions->back_right_catcher.y = BALL_HEIGHT_WITH_PLAYER;
-    positions->back_right_catcher.z = positions->back_left_catcher.z;
+    positions->back_right_catcher.x = 10.50f;
+    positions->back_right_catcher.y = 0.0f;
+    positions->back_right_catcher.z = HOME_LINE_Z - 73.00f;
 
-    positions->home_run_point.x = positions->pitch_plate.x - HOME_RADIUS;
-    positions->home_run_point.y = BALL_HEIGHT_WITH_PLAYER;
+    // Kotipolku meets kotiraja 6.0 m left of the field centreline.
+    positions->home_run_point.x = -6.0f;
+    positions->home_run_point.y = 0.0f;
     positions->home_run_point.z = HOME_LINE_Z;
 
     // Team benches behind home base, tucked inside the weathered-timber dugouts strictly clear of camera sightlines.
     positions->home_bench.x = -ARENA_BENCH_X;
-    positions->home_bench.y = BALL_HEIGHT_WITH_PLAYER;
+    positions->home_bench.y = 0.0f;
     positions->home_bench.z = ARENA_BENCH_Z;
 
     positions->away_bench.x = ARENA_BENCH_X;
-    positions->away_bench.y = BALL_HEIGHT_WITH_PLAYER;
+    positions->away_bench.y = 0.0f;
     positions->away_bench.z = ARENA_BENCH_Z;
 
     field_init_arena(&positions->arena);
@@ -422,26 +428,26 @@ Vector3D field_boundary_point_along(const ArenaGeometry* arena, const Vector3D* 
 FieldFigure field_toss_captain(int side)
 {
     const float sign = (side == 0) ? -1.0f : 1.0f;
-    return (FieldFigure){{sign * 2.94525f, BALL_HEIGHT_WITH_PLAYER, -3.696f}, {-sign * 0.85f, 0.0f, 0.52f}};
+    return (FieldFigure){{sign * 2.20f, 0.0f, -3.20f}, {-sign * 0.85f, 0.0f, 0.52f}};
 }
 
 FieldFigure field_toss_referee(void)
 {
-    return (FieldFigure){{0.0f, BALL_HEIGHT_WITH_PLAYER, -5.313f}, {0.0f, 0.0f, 1.0f}};
+    return (FieldFigure){{0.0f, 0.0f, -4.60f}, {0.0f, 0.0f, 1.0f}};
 }
 
 Vector3D field_dugout_offset(int slot)
 {
     const int row = slot / DUGOUT_ROW_LENGTH;
     const int col = slot % DUGOUT_ROW_LENGTH;
-    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.617f;
-    const float dz = (float)row * 1.848f;
+    const float dx = ((float)col - 0.5f * (float)(DUGOUT_ROW_LENGTH - 1) + 0.5f * (float)row) * 1.42f;
+    const float dz = (float)row * 1.42f;
     return (Vector3D){dx, 0.0f, dz};
 }
 
 Vector3D field_voittorinki_offset(int slot)
 {
-    const float radius = 3.234f;
+    const float radius = 2.70f;
     const float angle = 2.0f * (float)PI * (float)slot / (float)ROSTER_SIZE;
     return (Vector3D){radius * cosf(angle), 0.0f, radius * sinf(angle)};
 }

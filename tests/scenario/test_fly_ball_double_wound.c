@@ -14,8 +14,8 @@ int test_fly_ball_double_wound(void)
 
     // Runner B (Lead) at 2nd base
     place_runner_at_base(ctx, 1, BASE_SECOND, 0.0f);
-    // Runner A (Rear) at 60% to 2nd - slightly closer so they arrive a bit earlier after catch
-    place_runner_at_base(ctx, 0, BASE_FIRST, 0.6f);
+    // Runner A (Rear) at 25% to 2nd so they arrive right after the fly catch on the official 42 m field
+    place_runner_at_base(ctx, 0, BASE_FIRST, 0.25f);
     setup_batter_at_home(ctx, 2);
 
     move_pitcher_away(ctx);

@@ -172,15 +172,15 @@ int test_should_advance_on_loose_ball(void)
 
 int test_calculate_ai_batting_angle(void)
 {
-    // Normal swing: gap-weighted full-field fan in [-0.36, +0.36], populating all 5 buckets
+    // Normal swing: gap-weighted full-field fan in [-0.26, +0.26], populating all 5 buckets
     // while favoring the left and right seams over dead centre.
     {
-        const float bound = 0.36f;
+        const float bound = 0.26f;
         float minAngle = 1000.0f, maxAngle = -1000.0f;
         int bins[5] = {0};
         for (int r = 0; r < 1000; r++) {
             float a = calculate_ai_batting_angle(AI_STYLE_NORMAL, r);
-            ASSERT_TRUE(fabs(a) <= bound + 0.001f, "normal angle must stay within [-0.36, +0.36]");
+            ASSERT_TRUE(fabs(a) <= bound + 0.001f, "normal angle must stay within [-0.26, +0.26]");
             if (a < minAngle) minAngle = a;
             if (a > maxAngle) maxAngle = a;
             int bin = (int)((a + bound) / (2.0f * bound) * 5.0f);
@@ -196,14 +196,14 @@ int test_calculate_ai_batting_angle(void)
         ASSERT_TRUE(bins[0] > bins[2] && bins[4] > bins[2], "normal swing weights the side seams over dead centre");
     }
 
-    // Bunt: stays within [-0.30, +0.32], avoids the lukkari near centre (|a| >= 0.18),
+    // Bunt: stays within [-0.22, +0.24], avoids the lukkari near centre (|a| >= 0.13),
     // and heavily favors the 1st-base line (left pocket) while keeping a small right-pocket mix.
     {
         int leftPocket = 0, rightPocket = 0;
         for (int r = 0; r < 1000; r++) {
             float a = calculate_ai_batting_angle(AI_STYLE_BUNT, r);
-            ASSERT_TRUE(a >= -0.301f && a <= 0.321f, "bunt angle stays within its left/right pocket bounds");
-            ASSERT_TRUE(fabs(a) >= 0.179f, "bunt avoids hitting straight back to the lukkari");
+            ASSERT_TRUE(a >= -0.221f && a <= 0.241f, "bunt angle stays within its left/right pocket bounds");
+            ASSERT_TRUE(fabs(a) >= 0.129f, "bunt avoids hitting straight back to the lukkari");
             if (a > 0.0f)
                 leftPocket++;
             else
@@ -213,10 +213,10 @@ int test_calculate_ai_batting_angle(void)
         ASSERT_TRUE(rightPocket >= 100, "bunt keeps a small right-pocket variety mix");
     }
 
-    // Wounding / koppi: stays in fair deep outfield [-0.22, +0.22] rather than foul lines.
+    // Wounding / koppi: stays in fair deep outfield [-0.18, +0.18] rather than foul lines.
     for (int r = 0; r < 1000; r += 37) {
         float w = calculate_ai_batting_angle(AI_STYLE_WOUND, r);
-        ASSERT_TRUE(fabs(w) <= 0.221f, "wounding koppi aims into fair deep outfield");
+        ASSERT_TRUE(fabs(w) <= 0.181f, "wounding koppi aims into fair deep outfield");
     }
 
     return TEST_PASSED;
