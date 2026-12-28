@@ -8,7 +8,7 @@
 void check_if_near_home_location(MatchSession* match);
 // A baseman away from his base is covered by another fielder.
 void basemen_replacements(MatchSession* match);
-// Fielders with nothing to do walk back to their posts.
+// Fielders with nothing to do go back to their posts: to a base at a run, elsewhere at a walk.
 void move_idling_players_to_home_location(MatchSession* match);
 // When a replan is asked for, rank the fielders for the loose ball and send the best placed after it.
 void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena);

@@ -315,12 +315,12 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"batters reaching first", (double)T_reached_base, 150, 320, "209",
+        (Band){"batters reaching first", (double)T_reached_base, 255, 430, "343",
                "contact that never turns into a runner"}
     );
     band_add(
         bands, &band_count,
-        (Band){"runners reaching third", (double)T_reached_third, 40, 110, "64",
+        (Band){"runners reaching third", (double)T_reached_third, 85, 150, "118",
                "base advancement stalling after first base (strategy-independent funnel check)"}
     );
     band_add(

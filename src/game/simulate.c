@@ -36,5 +36,4 @@ void simulate(MatchSession* match, const FieldPositions* field_positions)
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         advance_throw_recovery(&match->players[i].fielding);
     }
-    advance_ball_catch_delay(&match->ball);
 }

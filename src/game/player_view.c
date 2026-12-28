@@ -25,8 +25,7 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
         if (!walks(animation->model))
             *animation = (PlayerAnimation){.frame_count = 16, .ticks_per_frame = PLAYER_WALK_TICKS_PER_FRAME};
         break;
-    case PLAYER_ACTIVITY_RUNNING_ROUTE:
-    case PLAYER_ACTIVITY_CONTROLLED_RUNNING:
+    case PLAYER_ACTIVITY_RUNNING:
         if (!runs(animation->model)) *animation = (PlayerAnimation){.frame_count = 20, .ticks_per_frame = 3};
         break;
     case PLAYER_ACTIVITY_PITCH_BEGUN:
@@ -64,11 +63,9 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
         animation->model =
             bare ? PLAYER_ANIM_WALK_BARE : (facts->holds_ball ? PLAYER_ANIM_WALK_WITH_BALL : PLAYER_ANIM_WALK_NO_BALL);
         break;
-    case PLAYER_ACTIVITY_RUNNING_ROUTE:
-        animation->model = PLAYER_ANIM_RUN_BARE;
-        break;
-    case PLAYER_ACTIVITY_CONTROLLED_RUNNING:
-        animation->model = facts->holds_ball ? PLAYER_ANIM_RUN_WITH_BALL : PLAYER_ANIM_RUN_NO_BALL;
+    case PLAYER_ACTIVITY_RUNNING:
+        animation->model =
+            bare ? PLAYER_ANIM_RUN_BARE : (facts->holds_ball ? PLAYER_ANIM_RUN_WITH_BALL : PLAYER_ANIM_RUN_NO_BALL);
         break;
     case PLAYER_ACTIVITY_CONTROLLED_ARRIVAL:
         animation->model = facts->holds_ball ? PLAYER_ANIM_STAND_WITH_BALL : PLAYER_ANIM_STAND_NO_BALL;

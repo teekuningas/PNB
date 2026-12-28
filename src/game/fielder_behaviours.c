@@ -72,7 +72,7 @@ void basemen_replacements(MatchSession* match)
             // start moving replacer there instead if he is not moving already or if player does not control him
             if (match->fielding_posts.cover[i] != match->catching.controlled_fielder) {
                 if (match->players[match->fielding_posts.cover[i]].fielding.replacement == REPLACEMENT_IDLE) {
-                    move_to_target(
+                    run_to_target(
                         match->players, match->fielding_posts.cover[i],
                         &(match->players[match->fielding_posts.baseman[i]].body.home_location)
                     );
@@ -90,7 +90,7 @@ void basemen_replacements(MatchSession* match)
             if (match->fielding_posts.cover[i] != match->catching.controlled_fielder) {
                 if (match->players[match->fielding_posts.cover[i]].fielding.replacement != REPLACEMENT_IDLE) {
                     if (match->players[match->fielding_posts.cover[i]].fielding.replacement_base == (BaseID)i) {
-                        move_to_target(
+                        run_to_target(
                             match->players, match->fielding_posts.cover[i],
                             &(match->players[match->fielding_posts.cover[i]].body.home_location)
                         );
@@ -102,6 +102,14 @@ void basemen_replacements(MatchSession* match)
             }
         }
     }
+}
+
+static bool guards_a_base(const MatchSession* match, int index)
+{
+    for (int base = 0; base < BASE_COUNT; base++) {
+        if (match->fielding_posts.baseman[base] == index) return true;
+    }
+    return false;
 }
 
 void move_idling_players_to_home_location(MatchSession* match)
@@ -121,7 +129,13 @@ void move_idling_players_to_home_location(MatchSession* match)
                 if (match->players[i].fielding.near_home == 0) {
                     if (match->players[i].fielding.replacement == REPLACEMENT_IDLE) {
                         if (match->players[i].fielding.busy_catching == 0) {
-                            move_to_target(match->players, i, &(match->players[i].body.home_location));
+                            const Vector3D* post = &match->players[i].body.home_location;
+                            // A base may be needed at any moment; a place in the field can wait.
+                            if (guards_a_base(match, i)) {
+                                run_to_target(match->players, i, post);
+                            } else {
+                                move_to_target(match->players, i, post);
+                            }
                         }
                     }
                 }
@@ -185,35 +199,17 @@ static void find_meetings(const MatchSession* match, const ArenaGeometry* arena,
     }
 }
 
+// Send the ranked fielders to where they meet the ball. The controlled one goes where his controller says, a baseman
+// or a man covering a base keeps to it, and a throw in the air is left to the base it was thrown to.
 static void move_ranked_to_catch(MatchSession* match)
 {
-    int i;
-
-    for (i = 0; i < RANKED_FIELDERS_COUNT; i++) {
-        int index = match->catching.chase_ranking[i];
-        // skip empty ranking slots; controlled player wont get the chance.
-        if (index >= 0 && index != match->catching.controlled_fielder &&
-            match->players[index].fielding.replacement == REPLACEMENT_IDLE) {
-            // if we are throwing ( towards a base ) we dont want the baseman there to start moving
-            // as it would be nice that he is at the base when ball is caught if baserunner is going there.
-            if (match->ball.thrown_to == BASE_NONE || (match->fielding_posts.baseman[match->ball.thrown_to] != index)) {
-                int k;
-                int done = 0;
-                // and we have special condition not to move any basemen
-                // automatically at all.
-                for (k = 0; k < BASE_COUNT; k++) {
-                    if (match->fielding_posts.baseman[k] == index) {
-                        done = 1;
-                    }
-                }
-                if (done == 0) {
-                    // set busycatching flag, and move player towards the target point
-                    // that has been specified beforehand.
-                    match->players[match->catching.chase_ranking[i]].fielding.busy_catching = 1;
-                    move_to_target(match->players, index, &match->catching.meeting_point[i]);
-                }
-            }
-        }
+    if (match->ball.thrown_to != BASE_NONE && match->ball.flight_has_hit_ground == 0) return;
+    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++) {
+        const int index = match->catching.chase_ranking[i];
+        if (index < 0 || index == match->catching.controlled_fielder || guards_a_base(match, index)) continue;
+        if (match->players[index].fielding.replacement != REPLACEMENT_IDLE) continue;
+        match->players[index].fielding.busy_catching = 1;
+        run_to_target(match->players, index, &match->catching.meeting_point[i]);
     }
 }
 
@@ -236,6 +232,14 @@ void rank_players_and_move_them(MatchSession* match, const ArenaGeometry* arena)
     // whether or not it was acted on. Ranking only means something with nobody holding the ball; a
     // request is never raised with the ball in a hand, and the catch check does not run while one is
     // pending, so the hand cannot fill between the raise and here.
+    //
+    // A new hit is first read: until the moment that takes has passed nobody sets off, and then everybody does.
+    if (match->ball.reaction_ticks > 0) {
+        match->ball.reaction_ticks--;
+        match->chase_replan = CHASE_REPLAN_NONE;
+        if (match->ball.reaction_ticks > 0) return;
+        request_chase_replan(match, CHASE_REPLAN_AND_HAND_OVER);
+    }
     if (ball_got_past(match)) request_chase_replan(match, CHASE_REPLAN);
     if (match->chase_replan != CHASE_REPLAN_NONE && match->ball.holder == -1) {
         int i, j;

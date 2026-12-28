@@ -9,7 +9,7 @@ int test_camera_keeps_up_with_a_ball_at_steady_speed(void);
 int test_camera_holds_still_through_the_windup_and_a_feint(void);
 int test_camera_tilts_rather_than_cranes_for_a_rising_pitch(void);
 int test_camera_glides_seamlessly_across_a_walked_return(void);
-int test_camera_walks_beside_the_ball_inside_the_walls(void);
+int test_camera_walks_beside_the_ball_inside_the_field(void);
 int test_camera_director_never_cuts_during_live_play_or_fouls(void);
 int test_camera_director_side_change_and_match_end_choreography(void);
 int test_soundscape_whistles_one_section_48_signal_a_tick(void);
@@ -161,9 +161,10 @@ int test_batting_motion_and_recovery_follow_physical_time(void);
 int test_drop_refused_during_a_later_windup(void);
 int test_controlled_fielder_holds_during_a_later_windup(void);
 
-// §30 / §25 koppi catch guard, catch_delay_ticks, and lukkari evasion
-int test_batted_ball_clears_released_by_and_arms_catch_delay(void);
-int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch(void);
+// §30 / §25 koppi catch guard, reaction_ticks, and lukkari evasion
+int test_batted_ball_clears_released_by_and_arms_the_reaction(void);
+int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch(void);
+int test_fielders_read_a_hit_and_then_run_after_it(void);
 int test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight(void);
 int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_second_does(void);
 

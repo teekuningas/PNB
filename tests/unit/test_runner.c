@@ -91,6 +91,7 @@ int main(int argc, char* argv[])
     // Base Control tests
     RUN_TEST(test_get_base_controller);
     RUN_TEST(test_get_ball_at_base_index);
+    RUN_TEST(test_players_stand_inside_their_bases);
 
     // Player Utils tests
     RUN_TEST(test_get_active_batter_index);

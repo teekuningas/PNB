@@ -41,7 +41,7 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
     hit_fly_ball_to_location_with_time(
         ctx, ctx->state->field_positions->pitch_plate, m->players[pitcher].body.location, 85.0f
     );
-    m->ball.catch_delay_ticks = BATTED_BALL_CATCH_DELAY_TICKS;
+    m->ball.reaction_ticks = FIELDERS_REACTION_TICKS;
 
     state_validator_set_active(1);
     int lukkariCaught = 0;
@@ -67,7 +67,7 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
     ASSERT_EQ(1, lukkariCaught, "lukkari must catch the home-plate pop-up on the fly (kotipesäkoppi)");
     ASSERT_EQ(1, caughtFacts, "the catch is one tick fact, the one the client sounds");
     ASSERT_EQ(catchFrame, caughtFactFrame, "the fact falls on the catch's own tick");
-    ASSERT(catchFrame >= BATTED_BALL_CATCH_DELAY_TICKS, "pop-up is caught on descent, never during reaction delay");
+    ASSERT(catchFrame >= FIELDERS_REACTION_TICKS, "pop-up is caught on descent, never during reaction delay");
     ASSERT_EQ(1, ballWasHomeAtCatch, "kotipesäkoppi catch occurs with ball at home base");
     ASSERT_EQ(
         PLAYER_STATE_WOUNDED, m->players[0].batting.presence.state, "off-base runner must be wounded on kotipesäkoppi"
@@ -112,7 +112,7 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void)
 
     trigger_player_run_to_next_base(ctx, 0, BASE_FIRST);
     hit_fly_ball_to_location_with_time(ctx, ctx->state->field_positions->pitch_plate, closeSpot, 65.0f);
-    m->ball.catch_delay_ticks = BATTED_BALL_CATCH_DELAY_TICKS;
+    m->ball.reaction_ticks = FIELDERS_REACTION_TICKS;
 
     state_validator_set_active(1);
     int infielderCaught = 0;

@@ -252,7 +252,7 @@ int test_throw_permission_names_each_rule(void)
     ASSERT_EQ(RULE_THROW_NEEDS_BALL_IN_HAND, throw_may_begin(m, fp, BASE_FIRST).denied_by, "nothing to throw");
     m->ball.holder = FIELDER;
 
-    m->players[FIELDER].body.location = fp->first_base;
+    m->players[FIELDER].body.location = fp->first_base_post;
     ASSERT_EQ(
         RULE_THROW_TARGET_TOO_CLOSE, throw_may_begin(m, fp, BASE_FIRST).denied_by,
         "a fielder standing on first does not throw to first"

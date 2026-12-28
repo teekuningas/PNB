@@ -3,6 +3,7 @@
 #include "field.h"
 #include "world.h"
 #include "test_helpers.h"
+#include "ball_catch.h"
 #include "all_contracts.h"
 #include "simulate.h"
 
@@ -20,7 +21,7 @@
  * move a body or the ball between the two questions.
  */
 
-#define REACH_EDGE 2.20f // the catching reach (ball_catch.c's CATCH_DISTANCE)
+#define REACH_EDGE CATCH_DISTANCE
 
 // A fielder no SIMULATE behaviour will re-target: not a baseman, not a cover, not under control.
 static int free_fielder(const MatchSession* m, int not_this)
@@ -101,7 +102,7 @@ int test_a_fielder_walking_out_of_reach_still_catches_this_tick(void)
     Vector3D ball = hang_ball_in_open_field(m);
     int f = free_fielder(m, -1);
     ASSERT_TRUE(f != -1, "the fixture has a fielder no behaviour re-targets");
-    walk_fielder(m, f, ball, REACH_EDGE - 0.05f, +1.0f); // 2.55 out, walking away
+    walk_fielder(m, f, ball, REACH_EDGE - 0.05f, +1.0f); // walking away
     ASSERT_TRUE(nobody_else_near(m, ball, f, -1), "precondition: nobody else near the ball");
 
     simulate_one_tick(ctx);
@@ -125,7 +126,7 @@ int test_a_fielder_walking_into_reach_catches_on_the_next_tick(void)
     Vector3D ball = hang_ball_in_open_field(m);
     int g = free_fielder(m, -1);
     ASSERT_TRUE(g != -1, "the fixture has a fielder no behaviour re-targets");
-    walk_fielder(m, g, ball, REACH_EDGE + 0.05f, -1.0f); // 2.65 out, walking in
+    walk_fielder(m, g, ball, REACH_EDGE + 0.05f, -1.0f); // walking in
     ASSERT_TRUE(nobody_else_near(m, ball, g, -1), "precondition: nobody else near the ball");
 
     simulate_one_tick(ctx);
@@ -164,7 +165,7 @@ int test_ball_catch_stops_after_first_fielder_no_steal(void)
         m->players[f].events = (PlayerActivityEvents){0};
     }
     m->ball.released_by = -1;
-    m->ball.catch_delay_ticks = 0;
+    m->ball.reaction_ticks = 0;
 
     simulate_one_tick(ctx);
 

@@ -21,7 +21,7 @@ int test_player_view_preserves_phase_and_restart_boundaries(void)
 
     facts = (TickFacts){0};
     facts.enforced_players[1].activity =
-        (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING_ROUTE, .started = PLAYER_ACTIVITY_RUNNING_ROUTE};
+        (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING, .started = PLAYER_ACTIVITY_RUNNING};
     player_view_after_tick(&view, &facts);
     ASSERT_EQ(PLAYER_ANIM_RUN_BARE, view.players[1].model, "a late enforced route reaches the client");
     ASSERT_EQ(0, view.players[1].frame_tick, "enforcement begins after this tick's clip advancement");
@@ -54,8 +54,9 @@ int test_player_view_preserves_phase_and_restart_boundaries(void)
     // leaves frame_count == 0; advancing must not divide by zero.
     view.players[12] = (PlayerAnimation){.model = PLAYER_ANIM_STAND_NO_BALL, .frame_count = 0, .ticks_per_frame = 1};
     facts = (TickFacts){0};
+    facts.simulated_players[12].wears_glove = true;
     facts.simulated_players[12].activity =
-        (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_CONTROLLED_RUNNING, .started = PLAYER_ACTIVITY_NONE};
+        (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING, .started = PLAYER_ACTIVITY_NONE};
     player_view_after_tick(&view, &facts);
     ASSERT_EQ(PLAYER_ANIM_RUN_NO_BALL, view.players[12].model, "movement pose still applies");
     ASSERT_EQ(0, view.players[12].frame_tick, "zero-length clip does not divide by zero");
@@ -70,9 +71,7 @@ int test_player_view_a_stride_keeps_its_step(void)
     const PlayerActivityEvents walk_on = {
         .latest = PLAYER_ACTIVITY_WALKING_TO_TARGET, .started = PLAYER_ACTIVITY_WALKING_TO_TARGET
     };
-    const PlayerActivityEvents run_on = {
-        .latest = PLAYER_ACTIVITY_CONTROLLED_RUNNING, .started = PLAYER_ACTIVITY_CONTROLLED_RUNNING
-    };
+    const PlayerActivityEvents run_on = {.latest = PLAYER_ACTIVITY_RUNNING, .started = PLAYER_ACTIVITY_RUNNING};
     TickFacts facts = {0};
 
     view.players[3] =
@@ -114,9 +113,9 @@ int test_player_view_clocks_every_clip_for_as_long_as_it_lasts(void)
     const BodyData* bodies = test_bodies();
     ASSERT_NOT_NULL(bodies, "the players' bodies load");
     const PlayerActivity begun[] = {
-        PLAYER_ACTIVITY_WALKING_TO_TARGET, PLAYER_ACTIVITY_RUNNING_ROUTE,  PLAYER_ACTIVITY_CONTROLLED_RUNNING,
-        PLAYER_ACTIVITY_PITCH_RELEASED,    PLAYER_ACTIVITY_THROW_RELEASED, PLAYER_ACTIVITY_SWINGING,
-        PLAYER_ACTIVITY_BUNTING,           PLAYER_ACTIVITY_WITHDRAWING,
+        PLAYER_ACTIVITY_WALKING_TO_TARGET, PLAYER_ACTIVITY_RUNNING,  PLAYER_ACTIVITY_PITCH_RELEASED,
+        PLAYER_ACTIVITY_THROW_RELEASED,    PLAYER_ACTIVITY_SWINGING, PLAYER_ACTIVITY_BUNTING,
+        PLAYER_ACTIVITY_WITHDRAWING,
     };
     static MatchSession match;
     for (size_t i = 0; i < sizeof(begun) / sizeof(begun[0]); i++) {
@@ -206,8 +205,8 @@ int test_player_view_uses_wears_glove_across_all_24_players(void)
 
     // Player 0 (Team 0) wearing a glove during Team 1's batting half-inning takes gloved animations.
     facts.simulated_players[0].wears_glove = true;
-    facts.simulated_players[0].activity = (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_CONTROLLED_RUNNING,
-                                                                 .started = PLAYER_ACTIVITY_CONTROLLED_RUNNING};
+    facts.simulated_players[0].activity =
+        (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING, .started = PLAYER_ACTIVITY_RUNNING};
 
     // Player 21 (Team 1 bench joker) without a glove stays in bare-hand animations.
     facts.simulated_players[21].wears_glove = false;

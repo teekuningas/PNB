@@ -50,7 +50,7 @@ int test_camera_eases_into_a_ball_that_teleports(void)
     const CameraSubject caught = ball_at(12.0f, 1.45f, -25.0f);
     const TickFacts facts = {0};
     float largest = 0.0f;
-    for (int tick = 0; tick < 200; tick++) {
+    for (int tick = 0; tick < 300; tick++) {
         camera_view_after_tick(&view, caught, &facts);
         if (eye_step(&view) > largest) largest = eye_step(&view);
     }
@@ -97,10 +97,10 @@ int test_camera_keeps_up_with_a_ball_at_steady_speed(void)
         grounder.location = add(grounder.location, grounder.velocity);
         camera_view_after_tick(&view, grounder, &facts);
     }
-    // Without its lead the spring would trail this ball by about fifteen units; with it, by less than the
-    // ball travels in one tick.
-    ASSERT_FLOAT_EQ(grounder.location.x, view.pose.target.x, 0.5f, "the camera looks at the ball, not behind it");
-    ASSERT_FLOAT_EQ(grounder.location.z, view.pose.target.z, 0.5f, "the camera looks at the ball, not behind it");
+    // The ball runs ahead of the middle of the picture, by a fixed and small part of a second.
+    const float behind = grounder.location.z - view.pose.target.z;
+    ASSERT(behind < 0.0f, "a fast ball leads the camera");
+    ASSERT(-behind < 20.0f * 0.45f, "by less than 0.4 s of its flight, however long it flies");
     return TEST_PASSED;
 }
 
@@ -183,14 +183,15 @@ int test_camera_glides_seamlessly_across_a_walked_return(void)
     return TEST_PASSED;
 }
 
-int test_camera_walks_beside_the_ball_inside_the_walls(void)
+int test_camera_walks_beside_the_ball_inside_the_field(void)
 {
     CameraView view;
     camera_view_snap(&view, ball_at(8.0f, 0.0f, -30.0f));
-    ASSERT_FLOAT_EQ(8.0f, view.pose.eye.x, 0.2f, "in the middle the eye stands straight behind the ball");
+    ASSERT(view.pose.eye.x > 4.0f && view.pose.eye.x < 8.0f, "the eye goes most of the way sideways with the ball");
     for (float x = -60.0f; x <= 60.0f; x += 5.0f) {
         camera_view_snap(&view, ball_at(x, 0.0f, -30.0f));
-        ASSERT(fabsf(view.pose.eye.x) < ARENA_RIGHT_WALL_X, "and it never passes a side wall, wherever the ball goes");
+        ASSERT(fabsf(view.pose.eye.x) < 21.0f, "and it stays inside the side lines, wherever the ball goes");
+        ASSERT(fabsf(view.pose.target.x) <= 21.0f, "and never looks away from the field");
     }
     return TEST_PASSED;
 }

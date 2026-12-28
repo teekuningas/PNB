@@ -14,30 +14,6 @@
 #include "rules_pure/base_control.h"
 #include "vector_math.h"
 
-static void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
-{
-    if (index != -1) {
-        float dx;
-        float dz;
-        // Start accelerating from rest if not already running; keep current momentum on waypoint turns / retreats.
-        if (playerInfo[index].motion.moving == 0 || playerInfo[index].motion.running == 0) {
-            vec3_set_xz(&playerInfo[index].body.velocity, 0.0f, 0.0f);
-        }
-        playerInfo[index].body.target_location.x = target->x;
-        playerInfo[index].body.target_location.z = target->z;
-        playerInfo[index].motion.following_target = 1;
-        dx = playerInfo[index].body.target_location.x - playerInfo[index].body.location.x;
-        dz = playerInfo[index].body.target_location.z - playerInfo[index].body.location.z;
-        // we are running now, ( so for example our orientation wont change now unless we stop running)
-        playerInfo[index].motion.running = 1;
-        // we are moving too (body_step.c accelerates velocity along the path toward player_run_speed)
-        playerInfo[index].motion.moving = 1;
-        // orientation to our direction
-        playerInfo[index].body.orientation.x = dx;
-        playerInfo[index].body.orientation.z = dz;
-        record_player_activity(&playerInfo[index].events, PLAYER_ACTIVITY_RUNNING_ROUTE, true);
-    }
-}
 void run_to_next_base(MatchSession* match, const FieldPositions* field_positions, int index, BaseID base)
 {
     if (index != -1) {

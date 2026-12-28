@@ -17,7 +17,11 @@ void player_accelerate_toward(Vector3D* velocity, float dir_x, float dir_z, floa
 void stop_movement(PlayerInfo* playerInfo, int index);
 void stop_target_looking_player(PlayerMotion* motion);
 void set_orientation(PlayerBody* body, const Vector3D* ball_location);
+// Walk to a point, calmly.
 void move_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target);
+// Run to a point as fast as he can: runners between bases, fielders after the ball and to a base. body_step.c gives
+// him his speed.
+void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target);
 void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positions, int index);
 void move_scored_player_home(
     PlayerInfo* playerInfo, const FieldPositions* field_positions, int index, BaseID scored_from

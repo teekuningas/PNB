@@ -370,13 +370,13 @@ void scenario_throw_ball_to_base(ScenarioContext* ctx, Vector3D fromLocation, Ba
         targetPos = field->pitcher;
         break;
     case BASE_FIRST:
-        targetPos = field->first_base;
+        targetPos = field->first_base_post;
         break;
     case BASE_SECOND:
-        targetPos = field->second_base;
+        targetPos = field->second_base_post;
         break;
     case BASE_THIRD:
-        targetPos = field->third_base;
+        targetPos = field->third_base_post;
         break;
     default:
         return;

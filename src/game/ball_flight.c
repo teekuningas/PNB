@@ -99,10 +99,10 @@ void launch_pitched_ball(BallInfo* ball, Vector3D velocity, int pitcher)
     ball->batted_in_flight = 0;
     ball->left_arena = 0;
     ball->released_by = pitcher;
-    ball->catch_delay_ticks = 0;
+    ball->reaction_ticks = 0;
 }
 
-void launch_batted_ball(BallInfo* ball, Vector3D velocity, int catch_delay_ticks)
+void launch_batted_ball(BallInfo* ball, Vector3D velocity, int reaction_ticks)
 {
     set_ball_in_motion(ball, velocity);
     ball->hit_ground_to_unwound = 0;
@@ -112,7 +112,7 @@ void launch_batted_ball(BallInfo* ball, Vector3D velocity, int catch_delay_ticks
     ball->batted_in_flight = 1;
     ball->left_arena = 0;
     ball->released_by = -1;
-    ball->catch_delay_ticks = catch_delay_ticks;
+    ball->reaction_ticks = reaction_ticks;
 }
 
 void launch_thrown_ball(BallInfo* ball, Vector3D velocity, int thrower, BaseID target)
@@ -124,7 +124,7 @@ void launch_thrown_ball(BallInfo* ball, Vector3D velocity, int thrower, BaseID t
     ball->batted_in_flight = 0;
     ball->left_arena = 0;
     ball->released_by = thrower;
-    ball->catch_delay_ticks = 0;
+    ball->reaction_ticks = 0;
 }
 
 void launch_dropped_ball(BallInfo* ball, Vector3D velocity, int dropper)
@@ -136,5 +136,5 @@ void launch_dropped_ball(BallInfo* ball, Vector3D velocity, int dropper)
     ball->batted_in_flight = 0;
     ball->left_arena = 0;
     ball->released_by = dropper;
-    ball->catch_delay_ticks = 0;
+    ball->reaction_ticks = 0;
 }

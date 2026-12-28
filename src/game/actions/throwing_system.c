@@ -15,11 +15,11 @@ Vector3D throw_target_point(const FieldPositions* fieldPositions, BaseID base)
 {
     switch (base) {
     case BASE_FIRST:
-        return fieldPositions->first_base;
+        return fieldPositions->first_base_post;
     case BASE_SECOND:
-        return fieldPositions->second_base;
+        return fieldPositions->second_base_post;
     case BASE_THIRD:
-        return fieldPositions->third_base;
+        return fieldPositions->third_base_post;
     case BASE_HOME:
     default:
         return fieldPositions->pitcher;

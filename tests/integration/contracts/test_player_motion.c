@@ -86,9 +86,9 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
         positions.middle_left_catcher = (Vector3D){21.0f, 2.0f, -31.0f};
         const Vector3D posts[] = {
             positions.pitcher,
-            positions.first_base,
-            positions.second_base,
-            positions.third_base,
+            positions.first_base_post,
+            positions.second_base_post,
+            positions.third_base_post,
             positions.bottom_right_catcher,
             positions.middle_left_catcher,
             positions.middle_right_catcher,

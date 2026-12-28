@@ -32,6 +32,8 @@
 static int controlled_fielder_may_walk(const MatchSession* match)
 {
     if (match->catching.controlled_fielder == -1) return 0;
+    // A new hit has to be read before anybody runs.
+    if (match->ball.reaction_ticks != 0) return 0;
     // A gathered throw owns the thrower's feet until the ball leaves the hand.
     if (match->catching_action.kind == CATCHING_ACTION_THROWING) return 0;
     // Fielders hold their positions while a pitch is in progress — its windup included.
@@ -91,7 +93,7 @@ void update_controlled_fielder_movement(MatchSession* match)
     // Only a raised needs_move_update hands the carrier's velocity to the ball it is holding.
     match->ball.needs_move_update = 1;
 
-    record_player_activity(&player->events, PLAYER_ACTIVITY_CONTROLLED_RUNNING, player->motion.moving == 0);
+    record_player_activity(&player->events, PLAYER_ACTIVITY_RUNNING, player->motion.moving == 0);
 
     // An interruption leaves the destination standing, so movement resumes on the next tick.
     if (player->motion.moving == 0) {

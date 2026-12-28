@@ -105,6 +105,24 @@ void move_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
         }
     }
 }
+void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
+{
+    if (index == -1 || playerInfo[index].fielding.throw_recovery_ticks != 0) return;
+    PlayerInfo* player = &playerInfo[index];
+    // From rest he starts from nothing; turning on the run he keeps the speed he has.
+    if (player->motion.moving == 0 || player->motion.running == 0) {
+        vec3_set_xz(&player->body.velocity, 0.0f, 0.0f);
+    }
+    player->body.target_location.x = target->x;
+    player->body.target_location.z = target->z;
+    player->motion.following_target = 1;
+    player->motion.running = 1;
+    player->motion.moving = 1;
+    player->body.orientation.x = target->x - player->body.location.x;
+    player->body.orientation.z = target->z - player->body.location.z;
+    record_player_activity(&player->events, PLAYER_ACTIVITY_RUNNING, true);
+}
+
 // Route an out or wounded batting player off the field and smoothly around the outside of kaari
 // back to their own home_location without doubling back through (0, +HOME_RADIUS) or crossing the plate.
 void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positions, int index)

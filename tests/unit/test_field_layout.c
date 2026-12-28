@@ -19,8 +19,6 @@ int test_field_init_positions_geometry(void)
     ASSERT_FLOAT_EQ(17.00f, HOME_LINE_Z - fp.first_base.z, 1e-4f, "1st base centre is 17.00 m deep");
     ASSERT_FLOAT_EQ(21.0f, fp.second_base.x, 1e-4f, "2nd base centre lies on +21 m sideline");
     ASSERT_FLOAT_EQ(38.50f, HOME_LINE_Z - fp.second_base.z, 1e-4f, "2nd & 3rd base centres sit at 38.5 m depth");
-    ASSERT_FLOAT_EQ(-fp.third_base_run.x, fp.second_base_run.x, 1e-6f, "2nd and 3rd base runners are symmetric in x");
-    ASSERT_FLOAT_EQ(fp.third_base_run.z, fp.second_base_run.z, 1e-6f, "2nd and 3rd base share z");
     ASSERT_FLOAT_EQ(-6.0f, fp.home_run_point.x, 1e-6f, "kotipolku meets kotiraja 6 m left of centre");
     ASSERT_FLOAT_EQ(HOME_LINE_Z, fp.home_run_point.z, 1e-6f, "home run point z lies on HOME_LINE_Z");
 

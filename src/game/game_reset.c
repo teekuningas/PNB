@@ -33,11 +33,11 @@ Vector3D reset_fielder_post_location(const FieldPositions* field_positions, int 
     case 0:
         return field_positions->pitcher;
     case 1:
-        return field_positions->first_base;
+        return field_positions->first_base_post;
     case 2:
-        return field_positions->second_base;
+        return field_positions->second_base_post;
     case 3:
-        return field_positions->third_base;
+        return field_positions->third_base_post;
     case 4:
         return field_positions->bottom_right_catcher;
     case 5:
@@ -74,9 +74,9 @@ Vector3D reset_batter_ready_orientation(const FieldPositions* field_positions)
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset)
 {
     return (Vector3D){
-        field_positions->third_base_run.x - 2.0f - (float)queue_offset * 1.40f,
-        field_positions->third_base_run.y,
-        field_positions->third_base_run.z,
+        field_positions->third_base.x - 1.0f - (float)queue_offset * 1.40f,
+        0.0f,
+        field_positions->third_base.z + 1.50f,
     };
 }
 
@@ -483,7 +483,7 @@ static void initialize_ball_info(MatchSession* match)
     match->ball.left_arena = 0;
     match->ball.holder = -1;
     match->ball.released_by = -1;
-    match->ball.catch_delay_ticks = 0;
+    match->ball.reaction_ticks = 0;
 }
 // Empty everything a play can have left on the table that is not physics: the catching action in progress,
 // the at-bat swing cycle, the runners' standing orders, a chase

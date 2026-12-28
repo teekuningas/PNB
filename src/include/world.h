@@ -68,11 +68,10 @@ typedef struct _BallInfo {
     // never inherits the pitcher's self-catch guard.
     int holder;
     int released_by;
-    // Physical reaction-time lock on a newly batted ball: set on bat contact, decremented at the end of
-    // SIMULATE, cleared on catch or any new launch. Keeps the lukkari's catch sphere from snatching hard
-    // hits 20–180 ms off the bat while letting any fielder (including the lukkari on a kotipesäkoppi)
-    // catch genuine pop-ups and fly balls.
-    int catch_delay_ticks;
+    // What is left of the moment every fielder needs to read a newly batted ball: until it has passed nobody runs
+    // after the ball or catches it. Set on bat contact, counted down and answered by the chase ranking, cleared by any
+    // new launch or catch.
+    int reaction_ticks;
 } BallInfo;
 // The catching team's own engine state — facts about fielding, owned by the engine, written by
 // ingestion and by the engine's own behaviours, read by both.

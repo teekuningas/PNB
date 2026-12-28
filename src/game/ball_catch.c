@@ -25,7 +25,7 @@ void check_if_ball_can_be_caught(MatchSession* match)
     // and pitch is not going on. also cant catch if it just happens to be frame of updating ranks
     // as that could make some weird things happen, or while the post-contact reaction delay is active.
     if (match->ball.holder == -1 && !match->ball.pitch_in_flight && !match->ball.left_arena &&
-        match->chase_replan == CHASE_REPLAN_NONE && match->ball.catch_delay_ticks == 0) {
+        match->chase_replan == CHASE_REPLAN_NONE && match->ball.reaction_ticks == 0) {
         const int catch_team = (match->batting_team + 1) % 2;
         const int catch_begin = team_player_begin(catch_team);
         const int catch_end = team_player_end(catch_team);
@@ -100,7 +100,7 @@ void check_if_ball_can_be_caught(MatchSession* match)
                         match->ball.dropped_in_flight = 0;
                         match->ball.batted_in_flight = 0;
                         match->ball.left_arena = 0;
-                        match->ball.catch_delay_ticks = 0;
+                        match->ball.reaction_ticks = 0;
                         match->catching.controlled_fielder = i;
                         match->ball.holder = i;
 
@@ -121,9 +121,4 @@ void check_if_ball_can_be_caught(MatchSession* match)
             }
         }
     }
-}
-
-void advance_ball_catch_delay(BallInfo* ball)
-{
-    if (ball->catch_delay_ticks > 0) ball->catch_delay_ticks--;
 }

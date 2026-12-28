@@ -218,7 +218,7 @@ int test_ai_throw_guard_never_emits_too_close_throw(void)
     m->ball.holder = carrier;
     m->catching.controlled_fielder = carrier;
     m->players[13].fielding.near_home = 1;
-    m->players[carrier].body.location = (Vector3D){fp->first_base.x + 0.3f, BALL_HEIGHT_WITH_PLAYER, fp->first_base.z};
+    m->players[carrier].body.location = (Vector3D){fp->first_base_post.x + 0.3f, 0.0f, fp->first_base_post.z};
     m->ball.location = m->players[carrier].body.location;
     r->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
 

@@ -17,6 +17,7 @@ int test_official_field_bounds_and_etukaari(void);
 // Base control (rules_pure/base_control.c)
 int test_get_base_controller(void);
 int test_get_ball_at_base_index(void);
+int test_players_stand_inside_their_bases(void);
 
 // Player utils (rules_pure/player_utils.c)
 int test_get_active_batter_index(void);

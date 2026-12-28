@@ -20,8 +20,12 @@
  */
 int get_base_controller(const MatchSession* game, const RefereeState* referee, BaseID base);
 
+// Does a fielder standing at (x, z) touch this field base (first, second or third)? By the shape the field drawings
+// give it.
+bool field_base_touched(const FieldPositions* field, BaseID base, float x, float z);
+
 /**
- * @brief Determines which base the ball is currently at/near.
+ * @brief Determines which base the ball is currently at.
  *
  * @param match The match session (for ball position and player index info).
  * @param field_positions The field geometry (for base positions).

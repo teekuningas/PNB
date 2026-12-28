@@ -1268,7 +1268,7 @@ static ScenarioContext* phase_ended_mid_play(ReturnKind closing, int ball_in_han
         m->ball.velocity = (Vector3D){0.1f, 0.1f, -0.3f};
         m->ball.moving = 1;
         m->ball.on_ground = 0;
-        m->ball.catch_delay_ticks = 60;
+        m->ball.reaction_ticks = 60;
     }
     r->half_inning.outs = 3;
     simulate_frames(ctx, 1);

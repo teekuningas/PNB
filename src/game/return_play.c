@@ -38,7 +38,7 @@
 #define RETURN_DECEL_DISTANCE 2.80f
 #define RETURN_BENCH_DECEL_DISTANCE 1.40f
 #define RETURN_ARRIVAL_EPSILON 0.05f
-#define RETURN_MAX_SETTLE_BEAT_TICKS 75
+#define RETURN_MAX_SETTLE_BEAT_TICKS 100
 
 static int segment_passes_near_plate(Vector3D a, Vector3D b, Vector3D plate)
 {
@@ -497,9 +497,7 @@ static void emit_return_move_activity(MatchSession* match, int index, int new_mo
     rp->move_mode[index] = new_mode;
 
     if (new_mode == 2) {
-        const PlayerActivity act =
-            player_wears_glove(match, index) ? PLAYER_ACTIVITY_CONTROLLED_RUNNING : PLAYER_ACTIVITY_RUNNING_ROUTE;
-        record_player_activity(&match->players[index].events, act, true);
+        record_player_activity(&match->players[index].events, PLAYER_ACTIVITY_RUNNING, true);
     } else if (new_mode == 1) {
         record_player_activity(&match->players[index].events, PLAYER_ACTIVITY_WALKING_TO_TARGET, true);
     } else {
@@ -715,7 +713,7 @@ void return_play_step(MatchSession* match, const FieldPositions* field_positions
                 match->ball.location.x * match->ball.location.x + match->ball.location.z * match->ball.location.z
             );
             if (ball_dist > 2.0f * HOME_RADIUS) {
-                int beat = (int)(ball_dist * 0.5f);
+                int beat = (int)ball_dist;
                 if (beat > RETURN_MAX_SETTLE_BEAT_TICKS) beat = RETURN_MAX_SETTLE_BEAT_TICKS;
                 rp->min_settled_ticks = beat;
             } else {
@@ -805,7 +803,7 @@ void return_play_arrive(MatchSession* match, const FieldPositions* field_positio
     ball->moving = 0;
     ball->needs_move_update = 0;
     ball->sync_previous_location = 0;
-    ball->catch_delay_ticks = 0;
+    ball->reaction_ticks = 0;
 
     ReturnPlayState rest = {.kind = rp->kind, .walking = 1, .dead_ball_settled = 1, .finished = 1};
     memcpy(rest.arrived, rp->arrived, sizeof(rest.arrived));

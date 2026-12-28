@@ -9,14 +9,17 @@
 
 // The camera over a real AI-vs-AI game, every tick of it: a reset is a clean cut; between resets the eye never
 // jumps and the view never whips round; through every windup it holds still, while the batter watches his meter;
-// and the ball stays in the picture. "In the picture" is the screen inside the HUD on the renderer's 16:9
-// perspective. "A jump" is a change in the eye's velocity from one tick to the next that no spring of the
-// camera's makes.
+// the eye walks rather than flies; the ball stays in the picture, and so do fielders round it while it is loose. "In
+// the picture" is the screen inside the HUD on the renderer's 16:9 perspective. "A jump" is a change in the eye's
+// velocity from one tick to the next that no spring of the camera's makes.
 
 #define CAMERA_SIM_FRAMES 15000 // two side changes and plenty of running, on this seed
 #define CAMERA_LARGEST_SWERVE 1.5f // the springs change the eye's velocity by about one unit a tick at most
 #define CAMERA_LARGEST_TURN_DEGREES 5.0f // the view turns two degrees a tick at most; the old camera whipped 69
 #define CAMERA_BALL_FRAMED_SHARE 0.99 // a spring that only chases the ball's place lets it out one tick in twelve
+#define CAMERA_LARGEST_EYE_STEP                                                                                        \
+    0.5f // 25 m/s; a camera that aimed the spring's whole trail ahead flew at 40 after a hit
+#define CAMERA_FIELDERS_SEEN_MEAN 4.0f // of nine, while the ball is loose; an eye close behind the ball saw fewer
 #define CAMERA_WINDUP_STEP 0.001f // the camera that panned after the ball as the windup began moved 0.06 a tick
 
 static Vector3D minus(Vector3D a, Vector3D b)
@@ -71,8 +74,8 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     player_view_init(&view.players, g->state->match);
 
     int resets = 0, smooth_returns = 0, ball_framed = 0, ball_shown = 0, windup_ticks = 0, was_winding_up = 0;
-    int side_change_reel_ticks = 0, glides = 0;
-    float largest_swerve = 0.0f, largest_turn = 0.0f, largest_windup_step = 0.0f;
+    int side_change_reel_ticks = 0, glides = 0, loose_ticks = 0, fielders_seen = 0;
+    float largest_step = 0.0f, largest_swerve = 0.0f, largest_turn = 0.0f, largest_windup_step = 0.0f;
     Vector3D last_velocity = {0.0f, 0.0f, 0.0f};
     int velocity_known = 0;
     for (int frame = 0; frame < CAMERA_SIM_FRAMES && g->state->screen == SCREEN_GAME; frame++) {
@@ -102,6 +105,9 @@ int test_the_camera_frames_every_play_without_a_jump(void)
             if (g->state->tick_facts.world_reset && g->state->tick_facts.return_completed_smoothly) {
                 smooth_returns++;
             }
+            if (g->state->match->return_play.kind == RETURN_NONE) {
+                largest_step = fmaxf(largest_step, length(velocity));
+            }
             const float swerve = length(minus(velocity, last_velocity));
             if (velocity_known && swerve > largest_swerve) largest_swerve = swerve;
             const Vector3D was = unit(minus(camera->last_pose.target, camera->last_pose.eye));
@@ -122,11 +128,20 @@ int test_the_camera_frames_every_play_without_a_jump(void)
             ball_shown++;
             ball_framed += pose_frames(camera->pose, g->state->match->ball.location);
         }
+        const MatchSession* match = g->state->match;
+        if (match->return_play.kind == RETURN_NONE && match->ball.holder == -1 && !match->ball.pitch_in_flight) {
+            loose_ticks++;
+            for (int i = 0; i < TOTAL_PLAYERS; i++) {
+                if (!player_is_fielding(match, i)) continue;
+                fielders_seen += pose_frames(camera->pose, match->players[i].body.location);
+            }
+        }
     }
     printf(
         "    cuts=%d smooth_returns=%d largest swerve=%.2f turn=%.1f deg, windup step %.4f over %d ticks, ball framed "
-        "%d of %d\n",
-        resets, smooth_returns, largest_swerve, largest_turn, largest_windup_step, windup_ticks, ball_framed, ball_shown
+        "%d of %d, eye step %.2f, %.1f fielders seen round a loose ball\n",
+        resets, smooth_returns, largest_swerve, largest_turn, largest_windup_step, windup_ticks, ball_framed,
+        ball_shown, largest_step, (float)fielders_seen / (float)loose_ticks
     );
     ASSERT(smooth_returns > 0, "the game crossed a walked return seamlessly without a cut");
     ASSERT(side_change_reel_ticks > 0, "the side changes were framed by their reel");
@@ -136,6 +151,12 @@ int test_the_camera_frames_every_play_without_a_jump(void)
     ASSERT(windup_ticks > 1000, "pitchers wound up, so the windup was seen");
     ASSERT(largest_windup_step < CAMERA_WINDUP_STEP, "through every windup the camera holds still");
     ASSERT((double)ball_framed >= CAMERA_BALL_FRAMED_SHARE * ball_shown, "the ball stays in the picture");
+
+    ASSERT(largest_step < CAMERA_LARGEST_EYE_STEP, "the eye never flies after the ball");
+    ASSERT(
+        (float)fielders_seen >= CAMERA_FIELDERS_SEEN_MEAN * (float)loose_ticks,
+        "the fielders round a loose ball are seen"
+    );
 
     sim_destroy(g);
     return TEST_PASSED;

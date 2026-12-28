@@ -135,9 +135,14 @@ typedef struct _FieldPositions {
     Vector3D pitch_plate;
     Vector3D home_run_point;
     Vector3D pitcher;
+    // A field base is its corner or centre on the line (what the drawings measure and the lines are drawn from), and
+    // two places inside it: the baseman's post, where throws go, and where a runner stops.
     Vector3D first_base;
     Vector3D second_base;
     Vector3D third_base;
+    Vector3D first_base_post;
+    Vector3D second_base_post;
+    Vector3D third_base_post;
     Vector3D first_base_run;
     Vector3D second_base_run;
     Vector3D third_base_run;

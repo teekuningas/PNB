@@ -19,7 +19,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_camera_holds_still_through_the_windup_and_a_feint);
     RUN_TEST(test_camera_tilts_rather_than_cranes_for_a_rising_pitch);
     RUN_TEST(test_camera_glides_seamlessly_across_a_walked_return);
-    RUN_TEST(test_camera_walks_beside_the_ball_inside_the_walls);
+    RUN_TEST(test_camera_walks_beside_the_ball_inside_the_field);
     RUN_TEST(test_camera_director_never_cuts_during_live_play_or_fouls);
     RUN_TEST(test_camera_director_side_change_and_match_end_choreography);
     RUN_TEST(test_soundscape_whistles_one_section_48_signal_a_tick);
@@ -164,8 +164,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_seat_naming_a_non_player_is_malformed);
 
     printf("\n--- Koppi catch guard & lukkari evasion (§30 / §25) ---\n");
-    RUN_TEST(test_batted_ball_clears_released_by_and_arms_catch_delay);
-    RUN_TEST(test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch);
+    RUN_TEST(test_batted_ball_clears_released_by_and_arms_the_reaction);
+    RUN_TEST(test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch);
+    RUN_TEST(test_fielders_read_a_hit_and_then_run_after_it);
     RUN_TEST(test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight);
     RUN_TEST(test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_second_does);
 

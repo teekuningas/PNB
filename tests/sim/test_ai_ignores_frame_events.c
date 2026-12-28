@@ -76,10 +76,10 @@ static void probe_controllers(SimGame* g, const SimWorldCapture* cap, GameEvents
 {
     sim_restore_world(cap, g);
     g->state->match->events = events;
-    PlayerActivityEvents activity = events.catch_made
-                                        ? (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING_ROUTE,
-                                                                 .started = PLAYER_ACTIVITY_WALKING_TO_TARGET}
-                                        : (PlayerActivityEvents){0};
+    PlayerActivityEvents activity =
+        events.catch_made
+            ? (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RUNNING, .started = PLAYER_ACTIVITY_WALKING_TO_TARGET}
+            : (PlayerActivityEvents){0};
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         g->state->match->players[i].events = activity;
     }

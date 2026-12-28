@@ -1,3 +1,5 @@
+#include <math.h>
+#include "vector_math.h"
 #include "all_contracts.h"
 #include "actions/batting_system.h"
 #include "actions_pure/swing_geometry.h"
@@ -25,7 +27,7 @@ static int frames_whistling_koppi(ScenarioContext* ctx, int frames)
 }
 
 // 1. Bat contact clears the pitcher's released_by and arms the physical catch-reaction delay.
-int test_batted_ball_clears_released_by_and_arms_catch_delay(void)
+int test_batted_ball_clears_released_by_and_arms_the_reaction(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
@@ -72,10 +74,10 @@ int test_batted_ball_clears_released_by_and_arms_catch_delay(void)
     ASSERT_EQ(-1, m->ball.released_by, "bat contact must clear released_by so pitcher self-catch guard does not leak");
     ASSERT_EQ(0, m->ball.pitch_in_flight, "bat contact ends pitch_in_flight");
     ASSERT_EQ(BASE_NONE, m->ball.thrown_to, "batted ball is not a throw");
-    // The contact tick's own SIMULATE already decremented catch_delay_ticks once.
+    // The contact tick's own SIMULATE already decremented reaction_ticks once.
     ASSERT_EQ(
-        BATTED_BALL_CATCH_DELAY_TICKS - 1, m->ball.catch_delay_ticks,
-        "bat contact arms catch_delay_ticks (decremented once on the contact tick)"
+        FIELDERS_REACTION_TICKS - 1, m->ball.reaction_ticks,
+        "bat contact arms reaction_ticks (decremented once on the contact tick)"
     );
 
     cleanup_scenario(ctx);
@@ -84,7 +86,7 @@ int test_batted_ball_clears_released_by_and_arms_catch_delay(void)
 
 // 2. Physical catch-reaction delay blocks immediate off-the-bat clips on every frame of the delay,
 //    then opens for BOTH the lukkari (kotipesäkoppi) and close infielders (< 15 units from the lukkari).
-int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch(void)
+int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch(void)
 {
     // Part A: Lukkari inside reach of a newly batted ball cannot catch during the delay, then catches at tick N.
     {
@@ -106,19 +108,19 @@ int test_catch_delay_blocks_immediate_clip_then_allows_lukkari_and_close_infield
         // Hang a freshly batted ball right inside the lukkari's catch sphere with the full reaction delay.
         m->ball.location = (Vector3D){2.0f, 1.0f, 0.0f};
         m->ball.previous_location = m->ball.location;
-        launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.0f, 0.0f}, BATTED_BALL_CATCH_DELAY_TICKS);
+        launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.0f, 0.0f}, FIELDERS_REACTION_TICKS);
         m->ball.moving = 0; // keep stationary in air to isolate the delay clock
         m->chase_replan = CHASE_REPLAN_NONE;
 
-        for (int t = 0; t < BATTED_BALL_CATCH_DELAY_TICKS; t++) {
+        for (int t = 0; t < FIELDERS_REACTION_TICKS; t++) {
             simulate(m, ctx->state->field_positions);
-            ASSERT_EQ(-1, m->ball.holder, "lukkari must not catch during catch_delay_ticks");
-            ASSERT_EQ(0, m->events.catch_made, "no catch event during catch_delay_ticks");
+            ASSERT_EQ(-1, m->ball.holder, "lukkari must not catch during reaction_ticks");
+            ASSERT_EQ(0, m->events.catch_made, "no catch event during reaction_ticks");
         }
-        ASSERT_EQ(0, m->ball.catch_delay_ticks, "delay must expire after BATTED_BALL_CATCH_DELAY_TICKS ticks");
+        ASSERT_EQ(0, m->ball.reaction_ticks, "delay must expire after FIELDERS_REACTION_TICKS ticks");
 
         simulate(m, ctx->state->field_positions);
-        ASSERT_EQ(pitcher, m->ball.holder, "lukkari catches the batted ball as soon as catch_delay_ticks expires");
+        ASSERT_EQ(pitcher, m->ball.holder, "lukkari catches the batted ball as soon as reaction_ticks expires");
         ASSERT_EQ(1, m->events.catch_made, "catch_made event raised on lukkari's kotipesäkoppi");
 
         cleanup_scenario(ctx);
@@ -517,6 +519,48 @@ int test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly(void)
         r->referee.batting_players[0].current_safety_base != BASE_FIRST,
         "§20(1): prior occupant runner 0 is cleanly displaced from BASE_FIRST"
     );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Everybody reads a hit for the same moment, and then everybody who goes after it runs: the chase is planned at a
+// run, so a fielder who walked would head for a place he cannot reach in time.
+int test_fielders_read_a_hit_and_then_run_after_it(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    initialize_referee_from_physical_state(ctx);
+    simulate_frames(ctx, 1);
+    Vector3D stood[TOTAL_PLAYERS];
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        stood[i] = m->players[i].body.location;
+    }
+    m->ball.holder = -1;
+    m->ball.location = (Vector3D){0.0f, 1.0f, -2.0f};
+    launch_batted_ball(&m->ball, (Vector3D){0.05f, 0.25f, -0.55f}, FIELDERS_REACTION_TICKS);
+
+    for (int tick = 0; tick < FIELDERS_REACTION_TICKS - 1; tick++) {
+        simulate(m, ctx->state->field_positions);
+    }
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i)) continue;
+        ASSERT(vec3_distance_xz(&stood[i], &m->players[i].body.location) < 0.01f, "nobody sets off before reading it");
+    }
+
+    int chasers = 0;
+    for (int tick = 0; tick < 40; tick++) {
+        simulate(m, ctx->state->field_positions);
+    }
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        const PlayerInfo* player = &m->players[i];
+        if (!player_is_fielding(m, i) || i == m->catching.controlled_fielder) continue;
+        if (player->fielding.busy_catching == 0 || player->motion.moving == 0) continue;
+        const float speed = hypotf(player->body.velocity.x, player->body.velocity.z);
+        ASSERT(speed > 1.5f * WALK_SPEED, "whoever goes after the ball runs");
+        chasers++;
+    }
+    ASSERT(chasers > 0, "somebody besides the controlled fielder goes after it");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

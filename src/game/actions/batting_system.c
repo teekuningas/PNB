@@ -6,7 +6,6 @@
 #include "world.h"
 #include "player_motion.h"
 #include "runner_paths.h"
-#include "fielder_behaviours.h"
 #include "vector_math.h"
 #include "ball_flight.h"
 #include "ball_catch.h"
@@ -466,10 +465,8 @@ void update_batting(
                                 hit_speed(match->at_bat.swing.power, match->players[batterIndex].attributes.power)
                             );
 
-                            // launch the batted ball: clears pitcher's released_by and arms the reaction delay
-                            launch_batted_ball(&(match->ball), velocity, BATTED_BALL_CATCH_DELAY_TICKS);
-                            // Trigger fielder selection update after ball is hit
-                            request_chase_replan(match, CHASE_REPLAN_AND_HAND_OVER);
+                            // the fielders first have to read the hit; the chase is planned when they have
+                            launch_batted_ball(&(match->ball), velocity, FIELDERS_REACTION_TICKS);
                             // bat hits — event for referee to promote
                             match->events.ball_hit_by_bat = 1;
 

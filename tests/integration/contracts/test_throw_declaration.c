@@ -306,8 +306,8 @@ int test_ai_baseman_throws_to_idle_cover_on_own_base(void)
     m->players[baseman].body.previous_location = m->players[baseman].body.location;
     m->players[baseman].fielding.near_home = 0;
 
-    m->players[cover].body.location = field->first_base;
-    m->players[cover].body.previous_location = field->first_base;
+    m->players[cover].body.location = field->first_base_post;
+    m->players[cover].body.previous_location = field->first_base_post;
     m->players[cover].fielding.replacement = REPLACEMENT_ACTIVE;
     m->players[cover].fielding.replacement_base = BASE_FIRST;
     m->players[cover].motion.moving = 0;

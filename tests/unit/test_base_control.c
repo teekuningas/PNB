@@ -1,4 +1,7 @@
+#include <math.h>
 #include "test_helpers.h"
+#include "vector_math.h"
+#include "field_layout.h"
 #include "base_control.h"
 #include "field.h"
 #include "rules_state.h"
@@ -113,5 +116,32 @@ int test_get_ball_at_base_index(void)
     game.ball.location = fp.third_base;
     ASSERT_EQ(3, get_ball_at_base_index(&game, &fp), "Returns 3 for Third Base");
 
+    return TEST_PASSED;
+}
+
+// Everybody who belongs on a base stands in it, with room for the other, on the shapes the field drawings give.
+int test_players_stand_inside_their_bases(void)
+{
+    FieldPositions fp;
+    field_init_positions(&fp);
+    const Vector3D posts[] = {fp.first_base_post, fp.second_base_post, fp.third_base_post};
+    const Vector3D runners[] = {fp.first_base_run, fp.second_base_run, fp.third_base_run};
+    const Vector3D centres[] = {fp.first_base, fp.second_base, fp.third_base};
+    for (int i = 0; i < 3; i++) {
+        const BaseID base = (BaseID)(BASE_FIRST + i);
+        ASSERT(field_base_touched(&fp, base, posts[i].x, posts[i].z), "a baseman stands in his base");
+        ASSERT(field_base_touched(&fp, base, runners[i].x, runners[i].z), "a runner stops in the base");
+        ASSERT(vec3_distance_xz(&posts[i], &centres[i]) < BASE_RADIUS, "well inside its circle");
+        ASSERT(vec3_distance_xz(&runners[i], &centres[i]) < BASE_RADIUS, "well inside its circle");
+        ASSERT(vec3_distance_xz(&posts[i], &runners[i]) > 1.2f, "and they do not stand on each other");
+        ASSERT(fabsf(posts[i].x) < fabsf(fp.left_point.x) - 0.5f, "a baseman stands in the field, not on its line");
+    }
+    // First base is only the quarter beyond its corner: a metre towards home of it is not the base.
+    ASSERT(!field_base_touched(&fp, BASE_FIRST, fp.first_base.x + 0.8f, fp.first_base.z + 1.0f), "not towards home");
+    ASSERT(
+        !field_base_touched(&fp, BASE_FIRST, fp.first_base.x - 1.5f, fp.first_base.z - 1.0f), "not over the side line"
+    );
+    ASSERT(!field_base_touched(&fp, BASE_SECOND, fp.second_base.x + 1.0f, fp.second_base.z), "not outside the field");
+    ASSERT(!field_base_touched(&fp, BASE_THIRD, fp.third_base.x - 1.0f, fp.third_base.z), "not outside the field");
     return TEST_PASSED;
 }

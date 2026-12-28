@@ -41,11 +41,11 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-28 by Road-to-1.7 Slice 2 Step 2.4, the real ball: gravity and air drag, measured hits, throws,
-// bounces and rolls, a lowest pitch 1.10 m over the pitcher's head, throws aimed at the hands, fielders sent to where
-// they can meet the ball, and an AI bunt soft enough to die in the infield. The bands in test_ai_offense_breakdown and
-// the balance report say what that did to the game.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0xa28ef0816f30249aULL
+// Re-recorded 2026-12-28 by Road-to-1.7, after playing Slice 2: everybody who chases the ball or covers a base runs,
+// everybody first needs 0.4 s to read a hit, a fielder reaches 1.80 m, a throw in the air is left to its base, guards
+// and runners stand inside their bases, and the bases have the shapes that are drawn. The bands in
+// test_ai_offense_breakdown and the balance report say what that did to the game.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x08413b55ef70bf2bULL
 
 int test_ai_vs_ai_determinism(void)
 {

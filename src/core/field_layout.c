@@ -170,27 +170,43 @@ void field_init_positions(FieldPositions* positions)
     positions->first_base.y = 0.0f;
     positions->first_base.z = HOME_LINE_Z - 17.00f;
 
-    // Runner target inside the 1-pesä sector so runner and baseman share the 3 m base cleanly.
-    positions->first_base_run.x = positions->first_base.x + 0.80f;
+    // The base is the quarter circle beyond that corner, between the side line and the line to second base. Its
+    // baseman stands out along the line to second, open to home and to the field; the runner stops just inside, where
+    // the path from home leads him.
+    positions->first_base_post.x = positions->first_base.x + 1.35f;
+    positions->first_base_post.y = 0.0f;
+    positions->first_base_post.z = positions->first_base.z - 1.45f;
+
+    positions->first_base_run.x = positions->first_base.x + 0.05f;
     positions->first_base_run.y = 0.0f;
-    positions->first_base_run.z = positions->first_base.z + 0.20f;
+    positions->first_base_run.z = positions->first_base.z - 0.85f;
 
     // 2-pesä & 3-pesä: centres on the ±21.0 m sidelines at depth 38.50 m (z = -39.80 m).
     positions->second_base.x = 21.0f;
     positions->second_base.y = 0.0f;
     positions->second_base.z = HOME_LINE_Z - 38.50f;
 
-    positions->second_base_run.x = positions->second_base.x - 1.00f;
+    // These bases are half circles inside the line. A baseman stands at the front, a metre in from the line; a runner
+    // stops just inside the edge he comes to.
+    positions->second_base_post.x = positions->second_base.x - 1.00f;
+    positions->second_base_post.y = 0.0f;
+    positions->second_base_post.z = positions->second_base.z + 2.35f;
+
+    positions->second_base_run.x = positions->second_base.x - 1.95f;
     positions->second_base_run.y = 0.0f;
-    positions->second_base_run.z = positions->second_base.z + 1.50f;
+    positions->second_base_run.z = positions->second_base.z + 1.25f;
 
     positions->third_base.x = -21.0f;
     positions->third_base.y = 0.0f;
     positions->third_base.z = HOME_LINE_Z - 38.50f;
 
-    positions->third_base_run.x = positions->third_base.x + 1.00f;
+    positions->third_base_post.x = positions->third_base.x + 1.00f;
+    positions->third_base_post.y = 0.0f;
+    positions->third_base_post.z = positions->third_base.z + 2.35f;
+
+    positions->third_base_run.x = positions->third_base.x + 2.30f;
     positions->third_base_run.y = 0.0f;
-    positions->third_base_run.z = positions->third_base.z + 1.50f;
+    positions->third_base_run.z = positions->third_base.z;
 
     // Field corners: full 42 m width reached at depth 32.0 m; takaraja at depth 96.0 m.
     positions->left_point.x = -21.0f;
