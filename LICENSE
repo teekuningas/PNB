@@ -33,10 +33,10 @@ along with this program (see the file COPYING). If not, see
 ------------------------------------------------------------------------
 
 Applies to all original art, 3D models, textures, audio, and game data
-under data/ (data/models/, data/textures/, data/sounds/, data/teams.xml,
-data/controls.cfg), and to the source files they are made from under
-assets/ (assets/bodies/bodies.blend, from which tools/bodies/bake.py bakes
-the players' models in data/models/).
+under data/ (data/bodies/, data/models/, data/textures/, data/sounds/,
+data/teams.xml, data/controls.cfg), and to the source files they are made
+from under assets/ (assets/bodies/bodies.blend, from which
+tools/bodies/bake.py bakes the players' bodies in data/bodies/).
 
 SPDX-License-Identifier: CC-BY-NC-SA-4.0
 
@@ -48,8 +48,8 @@ this license, visit <https://creativecommons.org/licenses/by-nc-sa/4.0/>.
 3. Third-Party Libraries and Assets
 ------------------------------------------------------------------------
 
-Third-party headers vendored under external/ and fonts under data/fonts/
-retain their own licenses:
+Third-party headers vendored under external/, fonts under data/fonts/ and
+the recordings named here retain their own licenses:
 
 - external/miniaudio.h (v0.11.26, David Reid):
   Dual-licensed under Public Domain (The Unlicense) or MIT No Attribution
@@ -66,3 +66,8 @@ retain their own licenses:
 - data/fonts/LiberationSerif-Regular.ttf (Liberation Fonts 2.1.5):
   Licensed under the SIL Open Font License 1.1.
   See data/fonts/Liberation-OFL.txt for the full license text.
+
+- data/sounds/applause.flac, data/sounds/applause_short.flac
+  (recordings from freesound.org):
+  Dedicated to the public domain under CC0 1.0. To view a copy, visit
+  <https://creativecommons.org/publicdomain/zero/1.0/>.
