@@ -24,9 +24,9 @@ int test_scripted_lukkari_can_drop_away_from_plate(void);
 
 // Movement: the human sends a destination, and the engine owns the walk.
 int test_scripted_move_held_key_runs_at_run_speed(void);
-int test_scripted_move_release_stops_within_a_frame(void);
-int test_scripted_move_declared_during_a_pitch_resumes_after_it(void);
-int test_scripted_move_held_key_survives_a_reset(void);
+int test_scripted_move_release_gives_him_back_to_his_instinct(void);
+int test_scripted_move_waits_while_the_pitch_is_on(void);
+int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void);
 
 // Batting: the human's cursor over the legal batters, and held keys that become an aim.
 int test_scripted_aim_key_walks_the_batter_and_release_stops_him(void);

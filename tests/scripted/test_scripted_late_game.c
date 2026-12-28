@@ -1,3 +1,4 @@
+#include "fielding.h"
 #include "test_helpers.h"
 #include <stdio.h>
 #include "fixtures.h"
@@ -43,8 +44,9 @@ static int tick_until_pitch_ready(ScriptedGame* g, int budget)
     for (int i = 0; i < budget; i++) {
         MatchSession* m = scripted_match(g);
         int p = m->fielding_posts.baseman[0];
-        if (p != -1 && m->ball.holder == p && m->catching.controlled_fielder == p && batter_stands_ready(&m->at_bat) &&
-            m->catching_action.kind == CATCHING_ACTION_NONE && !m->ball.pitch_in_flight) {
+        if (p != -1 && m->ball.holder == p && fielder_at_post(m, p) && m->catching.controlled_fielder == p &&
+            batter_stands_ready(&m->at_bat) && m->catching_action.kind == CATCHING_ACTION_NONE &&
+            !m->ball.pitch_in_flight) {
             return 1;
         }
         if (!scripted_tick(g)) return 0;
@@ -123,7 +125,7 @@ static int field_and_return_ball_home(ScriptedGame* g, int catch_pad, int budget
 
     int remaining = budget;
     while (remaining > 0) {
-        if (m->ball.holder == pitcher && m->players[pitcher].fielding.near_home) {
+        if (m->ball.holder == pitcher && fielder_at_post(m, pitcher)) {
             scripted_release_all(g);
             return 1;
         }
@@ -138,7 +140,7 @@ static int field_and_return_ball_home(ScriptedGame* g, int catch_pad, int budget
             remaining -= 17;
             // Wait until the ball arrives or drops loose again.
             for (int i = 0; i < 200 && remaining > 0; i++, remaining--) {
-                if (m->ball.holder == pitcher && m->players[pitcher].fielding.near_home) return 1;
+                if (m->ball.holder == pitcher && fielder_at_post(m, pitcher)) return 1;
                 if (m->ball.holder == -1 && m->catching_action.kind == CATCHING_ACTION_NONE && !m->ball.moving) break;
                 if (!scripted_tick(g)) return 0;
             }
@@ -361,7 +363,7 @@ static int strike_out_batter(ScriptedGame* g, int bat_pad, int catch_pad)
         // On strike 3, the batter must advance (§18(1)): pick up the ball and throw to 1st base to burn him.
         if (pitch == 2 && r->half_inning.outs == start_outs) {
             if (!pick_up_loose_ball(g, catch_pad, 600)) return 0;
-            if (!throw_ball_to_base_key(g, catch_pad, KEY_LEFT, 14)) return 0;
+            if (!throw_ball_to_base_key(g, catch_pad, KEY_LEFT, 22)) return 0;
             for (int i = 0; i < 600 && r->half_inning.outs == start_outs; i++) {
                 if (!scripted_tick(g)) return 0;
             }

@@ -1,3 +1,4 @@
+#include "fielding.h"
 #include "test_helpers.h"
 #include "actions/batting_system.h"
 #include "scripted_harness.h"
@@ -30,8 +31,9 @@ static int tick_until_pitch_ready(ScriptedGame* g, int budget)
         scripted_tick(g);
         MatchSession* m = scripted_match(g);
         int p = m->fielding_posts.baseman[0];
-        if (p != -1 && m->ball.holder == p && m->catching.controlled_fielder == p && batter_stands_ready(&m->at_bat) &&
-            m->catching_action.kind == CATCHING_ACTION_NONE && !m->ball.pitch_in_flight) {
+        if (p != -1 && m->ball.holder == p && fielder_at_post(m, p) && m->catching.controlled_fielder == p &&
+            batter_stands_ready(&m->at_bat) && m->catching_action.kind == CATCHING_ACTION_NONE &&
+            !m->ball.pitch_in_flight) {
             return 1;
         }
     }
@@ -65,7 +67,7 @@ int test_scripted_pitch_meter_waits_for_the_batter_to_arrive(void)
     ASSERT_NE(-1, pitcher, "the formation has a pitcher");
     ASSERT_EQ(pitcher, m->ball.holder, "the pitcher already holds the ball");
     ASSERT_EQ(pitcher, m->catching.controlled_fielder, "the pitching pad controls the pitcher");
-    ASSERT_EQ(1, m->players[pitcher].fielding.near_home, "only batter readiness prevents pitching");
+    ASSERT(fielder_at_post(m, pitcher), "only batter readiness prevents pitching");
     ASSERT_EQ(1, m->players[batter].motion.moving, "the selected batter is still walking to the plate");
     ASSERT(!batter_stands_ready(&m->at_bat), "selection alone does not make the batter ready");
 
@@ -364,13 +366,12 @@ int test_scripted_pitch_blocked_until_pitch_rights_reacquired(void)
         if (m->offers.batter_seat == 1) {
             scripted_tap(g, CONTROL_PLAYER_2, KEY_2); // seat Batter 2
         }
-        if (m->ball.holder == pitcher && m->players[pitcher].fielding.near_home == 1 &&
-            batter_stands_ready(&m->at_bat)) {
+        if (m->ball.holder == pitcher && fielder_at_post(m, pitcher) && batter_stands_ready(&m->at_bat)) {
             ball_back_home = 1;
             break;
         }
         // If pitcher caught ball slightly off plate, walk back toward pitcher post.
-        if (m->ball.holder == pitcher && m->players[pitcher].fielding.near_home == 0) {
+        if (m->ball.holder == pitcher && !fielder_at_post(m, pitcher)) {
             float dx = m->players[pitcher].body.home_location.x - m->players[pitcher].body.location.x;
             float dz = m->players[pitcher].body.home_location.z - m->players[pitcher].body.location.z;
             if (dx > 0.4f)

@@ -262,16 +262,9 @@ int test_ai_offense_breakdown(void)
     }
 
     // ---- the bands -------------------------------------------------------------------
-    // Every baseline below is the value this suite produced at sim hash a0d339d08a516f85 (and at
-    // 913c1366ce25cc67 for the three offense bands re-cut by the pre-merge batting-AI lift), 24 seeds ×
-    // 3 half-innings. A baseline is not a target: it is what the number WAS, so a drift is readable
-    // here rather than by digging up an old PR.
-    //
-    // Two floors are looser than the quarter-either-side rule: `batters seated` and `joker at-bats`.
-    // Both moved several points when the batter's power window was repaired — not because the
-    // selection policy changed, but because a different set of games gets played once the batting
-    // controller stops re-deciding its plan every frame of every windup. They are cut to survive
-    // that class of reshuffle and still catch a policy actually changing.
+    // Every baseline below is the value this suite produced when the band was last cut (24 seeds x 3 half-innings; last
+    // for Slice 3 of 1.7, the fielders' races and the imagining batter). A baseline is not a target: it is what the
+    // number WAS, so a drift is readable here rather than by digging up an old PR.
 
     long dir_total = 0, dir_min = -1, dir_max = -1;
     for (int b = 0; b < 5; b++) {
@@ -288,7 +281,7 @@ int test_ai_offense_breakdown(void)
 
     band_add(
         bands, &band_count,
-        (Band){"pitches thrown", (double)T_pitches, 700, 1050, "885",
+        (Band){"pitches thrown", (double)T_pitches, 850, 1400, "1128",
                "the pitcher stops pitching, or at-bats never end"}
     );
     band_add(
@@ -298,12 +291,12 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"contact rate %", percent(T_contacts, T_pitches), 85, 97, "91.8",
+        (Band){"contact rate %", percent(T_contacts, T_pitches), 85, 97, "90.8",
                "the batter stops meeting the ball (a swing that no longer connects)"}
     );
     band_add(
         bands, &band_count,
-        (Band){"balls called", (double)T_balls, 35, 105, "72",
+        (Band){"balls called", (double)T_balls, 60, 150, "104",
                "pitch aim collapsing onto the plate — every pitch a called strike"}
     );
     band_add(
@@ -315,44 +308,43 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"batters reaching first", (double)T_reached_base, 255, 430, "343",
+        (Band){"batters reaching first", (double)T_reached_base, 230, 385, "307",
                "contact that never turns into a runner"}
     );
     band_add(
         bands, &band_count,
-        (Band){"runners reaching third", (double)T_reached_third, 85, 150, "118",
+        (Band){"runners reaching third", (double)T_reached_third, 120, 205, "162",
                "base advancement stalling after first base (strategy-independent funnel check)"}
     );
     band_add(
         bands, &band_count,
-        (Band){"runs scored", (double)T_runs, 18, 65, "37",
+        (Band){"runs scored", (double)T_runs, 22, 65, "43",
                "offense collapsing back to near-zero scoring across 72 half-innings"}
     );
     band_add(
         bands, &band_count,
-        (Band){"batted-ball power mean %", T_power_n ? (double)T_power_sum / T_power_n : 0.0, 58, 80, "68.3",
-               "the swing going soft — the meter starved, as bug #4 did it"}
+        (Band){"batted-ball power mean %", T_power_n ? (double)T_power_sum / T_power_n : 0.0, 45, 70, "56.7",
+               "the swing going soft, or every hit being struck as hard as it can be"}
     );
     band_add(
         bands, &band_count,
-        (Band){"koppi catch rate %", percent(T_koppi, T_contacts), 18, 40, "31.1",
-               "fly-ball koppi disappearing (broken catch guard / grounder-only AI) or drowning offense. High until "
-               "Slice 3: a fielder still starts at once and reaches 2.2 m"}
+        (Band){"koppi catch rate %", percent(T_koppi, T_contacts), 22, 42, "32.6",
+               "fly-ball koppi disappearing (broken catch guard / grounder-only AI) or drowning offense"}
     );
     band_add(
         bands, &band_count,
-        (Band){"out-of-bounds rate %", percent(T_fouls, T_contacts), 3, 18, "12.2",
+        (Band){"out-of-bounds rate %", percent(T_fouls, T_contacts), 1.5, 9, "4.1",
                "direction drifting foul, or every ball dumped safely into the field"}
     );
     band_add(
         bands, &band_count,
-        (Band){"direction fan: smallest bucket %", percent(dir_min, dir_total), 7, 20, "11.3",
-               "the full-swing fan collapsing — the centre-bias the swing slice removes structurally"}
+        (Band){"direction fan: smallest bucket %", percent(dir_min, dir_total), 2.5, 20, "4.75",
+               "no hits at all into one part of the field"}
     );
     band_add(
         bands, &band_count,
-        (Band){"direction fan: largest bucket %", percent(dir_max, dir_total), 18, 38, "27.2",
-               "the full-swing fan piling into one direction"}
+        (Band){"direction fan: largest bucket %", percent(dir_max, dir_total), 18, 42, "33.3",
+               "the hits piling into one direction"}
     );
 
     // ---- the fielding bands ----------------------------------------------------------
@@ -365,33 +357,30 @@ int test_ai_offense_breakdown(void)
     band_add(
         bands, &band_count,
         (Band){"mean frames to recover a batted ball",
-               T_recoveries ? (double)T_recovery_frames / (double)T_recoveries : 0.0, 65, 115, "87.3",
+               T_recoveries ? (double)T_recovery_frames / (double)T_recoveries : 0.0, 55, 100, "75.6",
                "the defence getting slower end to end — a fielder that sets off late, or not at all "}
     );
     band_add(
         bands, &band_count,
-        (Band){"worst frames to recover", (double)T_recovery_max, 0, 1100, "522",
+        (Band){"worst frames to recover", (double)T_recovery_max, 0, 700, "320",
                "one chase that never converges, hidden inside a healthy mean"}
     );
     band_add(
         bands, &band_count,
-        (Band){"chases that ended in possession %", percent(T_recoveries, T_recoveries + T_abandoned), 82, 100, "87.9",
-               "balls the catching side simply never brings back (abandoned chases mirror the foul rate "
-               "on the 42 m field + etukaari)"}
+        (Band){"chases that ended in possession %", percent(T_recoveries, T_recoveries + T_abandoned), 88, 100, "95.6",
+               "balls the catching side simply never brings back"}
     );
     band_add(
         bands, &band_count,
-        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 9.0, 16.5,
-               "11.81", "the controlled fielder not going where the engine sent it"}
+        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 16, 27.5, "21.9",
+               "the fielder an order is for not going after the ball"}
     );
-    // The floor here is the load-bearing one: WALK_SPEED is 0.055 m/tick (2.75 m/s), while controlled
-    // fielders accelerate smoothly at 9.0 m/s^2 toward player_run_speed (0.152..0.192 m/tick, 7.6..9.6 m/s).
-    // Across short 11.8 m chases the mean step averages ~0.095 m/tick — still +73% above WALK_SPEED, so a
-    // controlled fielder quietly moved onto the auto-fielders' walk cannot stay inside this band.
+    // The floor is the load-bearing one: WALK_SPEED is 0.055 m a tick and a fielder runs at 0.140 to 0.168, so one
+    // quietly moved onto the walk cannot stay inside.
     band_add(
         bands, &band_count,
-        (Band){"mean step per moving frame", T_step_frames ? T_step_sum / (double)T_step_frames : 0.0, 0.080, 0.125,
-               "0.0951", "the controlled fielder silently switched to a different speed"}
+        (Band){"mean step per moving frame", T_step_frames ? T_step_sum / (double)T_step_frames : 0.0, 0.100, 0.150,
+               "0.1234", "fielders silently switched to a different speed"}
     );
 
     // ---- the swing bands -------------------------------------------------------------
@@ -403,14 +392,13 @@ int test_ai_offense_breakdown(void)
     band_add(
         bands, &band_count,
         (Band){"swing off-level loft, mean rad (limit 0.8)", T_sw_elev_n ? T_sw_elev_sum / (double)T_sw_elev_n : 0.0,
-               0.14, 0.26, "0.19", "swings drifting off the centre of the ball — the miss the contact rate cannot see"}
+               0.14, 0.28, "0.20", "swings drifting off the centre of the ball — the miss the contact rate cannot see"}
     );
-    // The early-warning band: margin goes before contact does. A geometry that got harder moves this
-    // well before it moves anything downstream. The ceiling is the load-bearing side.
+    // The batter chooses a loft for every hit, so some are high on purpose; the ceiling guards the edge of the bat.
     band_add(
         bands, &band_count,
-        (Band){"swings past half the loft limit %", percent(T_sw_near, T_sw_elev_n), 0, 8, "3.69",
-               "the timing margin collapsing while every swing still technically connects"}
+        (Band){"swings past half the loft limit %", percent(T_sw_near, T_sw_elev_n), 4, 18, "9.9",
+               "high hits never chosen, or the aim error swallowing the swing"}
     );
     // The floor is zero and the measurement is zero, and that is honest rather than vacuous: since
     // the swing slice the AI DECLARES a vertical outright, so it has no timing to get wrong — it can
@@ -445,14 +433,14 @@ int test_ai_offense_breakdown(void)
     // determinism hash by design, so the hash cannot be the net for it.
     band_add(
         bands, &band_count,
-        (Band){"batters seated", (double)T_at_bats, 290, 480, "397",
+        (Band){"batters seated", (double)T_at_bats, 355, 590, "473",
                "the selection path stalling, double-seating, or ending half-innings early"}
     );
     // The policy probe. Re-cut 31.3 -> 22.4 after §23 pitch floor + ENFORCE ordering raised batters
     // seated (268 -> 312) against the fixed 3-joker-per-half-inning cap.
     band_add(
         bands, &band_count,
-        (Band){"joker at-bats %", percent(T_joker_at_bats, T_at_bats), 18, 40, "22.4",
+        (Band){"joker at-bats %", percent(T_joker_at_bats, T_at_bats), 18, 40, "25.6",
                "the batting controller's joker preference silently changing"}
     );
     // Not "prompts answered %": a prompt overtaken by the third burn is ordinary play and made
@@ -466,8 +454,8 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"mean frames from prompt to seating", T_at_bats ? (double)T_answer_frames / (double)T_at_bats : 0.0, 70,
-               200, "155.2", "the batting side taking longer to answer, or retrying blindly"}
+        (Band){"mean frames from prompt to seating", T_at_bats ? (double)T_answer_frames / (double)T_at_bats : 0.0, 45,
+               110, "68.7", "the batting side taking longer to answer, or retrying blindly"}
     );
     // §7: "Jokeripelaaja ei vie kenenkään lyöntivuoroa", so §12(2)'s "vuoron aloittanut pelaaja"
     // is the regular whose turn it is, never the joker that happened to swing first. When the

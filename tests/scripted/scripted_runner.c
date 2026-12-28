@@ -31,9 +31,9 @@ int main(void)
     RUN_TEST(test_scripted_lukkari_drops_ball_during_koppi_evaluation);
     RUN_TEST(test_scripted_lukkari_can_drop_away_from_plate);
     RUN_TEST(test_scripted_move_held_key_runs_at_run_speed);
-    RUN_TEST(test_scripted_move_release_stops_within_a_frame);
-    RUN_TEST(test_scripted_move_declared_during_a_pitch_resumes_after_it);
-    RUN_TEST(test_scripted_move_held_key_survives_a_reset);
+    RUN_TEST(test_scripted_move_release_gives_him_back_to_his_instinct);
+    RUN_TEST(test_scripted_move_waits_while_the_pitch_is_on);
+    RUN_TEST(test_scripted_the_receiver_of_a_throw_is_in_your_hands);
     RUN_TEST(test_scripted_aim_key_walks_the_batter_and_release_stops_him);
     RUN_TEST(test_scripted_swing_power_meter_arms_on_the_windup);
     RUN_TEST(test_scripted_swing_elevation_meter_fits_inside_the_flight);

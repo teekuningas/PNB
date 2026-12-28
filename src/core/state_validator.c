@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "base_control.h"
+#include "fielding.h"
 #include "log.h"
 #include "platform.h"
 #include "rules_pure/player_utils.h"
@@ -221,7 +222,7 @@ static void print_game_json(
     const int home_baseman = game->fielding_posts.baseman[0];
     fprintf(
         f, "%s  \"isNearHome_pitcher\": %d\n", sp,
-        (home_baseman >= 0 && home_baseman < TOTAL_PLAYERS) ? game->players[home_baseman].fielding.near_home : -1
+        (home_baseman >= 0 && home_baseman < TOTAL_PLAYERS) ? fielder_at_post(game, home_baseman) : -1
     );
     fprintf(f, "%s},\n", sp);
 
@@ -635,14 +636,6 @@ int state_validator_check(StateInfo* state)
     }
     if (state->channels.batting.malformed || state->channels.catching.malformed) {
         printf("\n[STATE ERROR] FATAL: a malformed intent reached a channel — no kind, or the other team's\n");
-        return 0;
-    }
-
-    // Invariant 6: no chase re-plan is pending at the frame boundary. A change of flight asks for one and
-    // the ranking answers it later in the same tick; a request still standing here was raised after the
-    // ranking ran, by a stage that has no business changing the ball's flight.
-    if (game->chase_replan != CHASE_REPLAN_NONE) {
-        printf("\n[STATE ERROR] FATAL: a chase re-plan was requested after the ranking had run this tick\n");
         return 0;
     }
 

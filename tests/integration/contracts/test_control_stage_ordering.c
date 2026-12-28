@@ -20,24 +20,15 @@
  * stage. So it needs its own assertion, and this test IS that assertion: it would have failed before
  * slice 1a and it goes red again the moment anyone moves the call back down the pipeline.
  *
- * The probe is the §30 tactical drop, because it is the one AI intent that is a pure consume-on-read
- * command reachable in a constructed state: the drop is declared by `update_catching_ai` and
- * fully actualized by INGEST and ACTUALIZE in the same breath. ONE production `update_game_frame` is
- * therefore enough to separate "control before execution" from "control after execution".
- *
- * The state is built inline rather than shared with test_ai_tactical_drop.c on purpose: that test asks
- * whether the AI *decides* to drop and whether execution *can* actualize it (it calls the two stages by
- * hand, in the order it wants). This one asks whether the production pipeline puts them in that order.
- * Same construction, two genuinely different questions — extract only where a real concept exists.
+ * The probe is the throw the next pitch waits for (§24): the lukkari has the ball and a field base has to have it
+ * first, so the AI declares a throw on the first tick it is asked, and ONE production `update_game_frame` is enough to
+ * tell "control before execution" from "control after execution".
  */
 int test_control_stage_precedes_execution(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* match = ctx->state->match;
 
-    // ---- the §30 tactical-drop state: runners settled on 3rd and 2nd, ball in the home catcher's hand
-    place_runner_at_base(ctx, 0, BASE_THIRD, 0.0f);
-    place_runner_at_base(ctx, 1, BASE_SECOND, 0.0f);
     give_ball_to_pitcher(ctx);
 
     initialize_referee_from_physical_state(ctx);
@@ -52,8 +43,7 @@ int test_control_stage_precedes_execution(void)
         "the catching team must be AI-controlled, or no controller declares anything this frame"
     );
 
-    // The caught-fly evaluation window the tactical drop lives in.
-    ctx->state->rules->referee.wounding_evaluation_active = 1;
+    ctx->state->rules->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
 
     // Nothing is declared yet — so the frame below cannot pass on a leftover intent.
     ASSERT_EQ(
@@ -64,29 +54,12 @@ int test_control_stage_precedes_execution(void)
     // ---- exactly ONE frame of the real production pipeline. No stage is called by hand.
     update_game_frame(ctx->state, &ctx->menu);
 
-    // If CONTROL still ran after execution, the declaration would be sitting here unconsumed and the
-    // ball would still be in the catcher's hand — the whole point of the assertion.
+    // Had CONTROL run after execution, the declaration would be waiting on the channel and nobody would be throwing.
     ASSERT_EQ(
-        12, match->ball.released_by,
-        "the drop must have been ACTUALIZED this frame: released_by is the dropper's fingerprint, "
-        "set only by drop_ball(). Still -1 means the CONTROL stage's intent was not consumed until the "
-        "next frame — i.e. ai_update is running after the gate again"
+        CATCHING_ACTION_THROWING, (int)match->catching_action.kind, "the throw began on the tick it was declared"
     );
-    ASSERT_EQ(-1, match->ball.holder, "the dropped ball must be loose (ball.holder → -1)");
-    ASSERT_EQ(1, match->ball.moving, "the dropped ball must be in motion");
-    // Guard against passing for the wrong reason: a PITCH release also sets released_by to the
-    // pitcher (12), empties the hand and starts the ball moving. It cannot happen on this frame — the
-    // AI's pre-pitch pause needs batter_ready_timer > AI_PITCH_DELAY — but pin it anyway, so a future
-    // change that lets a pitch fire here turns this red instead of quietly proving nothing.
-    ASSERT_EQ(
-        0, match->ball.pitch_in_flight,
-        "no pitch may have been released this frame — the ball must have left the hand via the DROP"
-    );
-    ASSERT_EQ(
-        0, ctx->state->channels.catching.count,
-        "the drop command must be consumed within the frame that declared it — the channel is empty at "
-        "every frame boundary"
-    );
+    ASSERT_EQ(BASE_FIRST, (int)match->catching_action.as.throw.target, "towards the base the rights are won at");
+    ASSERT_EQ(0, ctx->state->channels.catching.count, "and the channel is empty at the tick's end");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

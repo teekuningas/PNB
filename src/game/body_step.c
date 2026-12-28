@@ -160,26 +160,11 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         PlayerInfo* p = &match->players[i];
         if (p->motion.moving == 1) {
-            vec3_set_xz(&p->body.previous_location, p->body.location.x, p->body.location.z);
-
-            if (p->motion.running == 1 && p->motion.following_target == 1) {
-                const float tdx = p->body.target_location.x - p->body.location.x;
-                const float tdz = p->body.target_location.z - p->body.location.z;
-                const float tnorm = vec3_distance_xz(&p->body.target_location, &p->body.location);
-                if (tnorm >= EPSILON) {
-                    player_accelerate_toward(
-                        &p->body.velocity, tdx / tnorm, tdz / tnorm, player_run_speed(p), RUN_ACCEL_PER_TICK
-                    );
-                    player_face_running_motion(&p->body, tdx, tdz);
-                }
-            }
-
             vec3_add_xz(&p->body.location, p->body.velocity.x, p->body.velocity.z);
-            if (player_is_fielding(match, i) &&
+            if (player_is_fielding(match, i)) {
                 physics_constrain_fielder_to_arena(
                     &field_positions->arena, &p->body.location, &p->body.velocity, FENCE_OFFSET
-                )) {
-                match->ball.needs_move_update = 1;
+                );
             }
 
             if (p->motion.following_target == 1) {
@@ -189,10 +174,6 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                     if (handle_target_arrival(match, field_positions, i, &activeBatterIndex)) continue;
                 }
             }
-        }
-        if (p->motion.sync_previous_location == 1) {
-            vec3_set_xz(&p->body.previous_location, p->body.location.x, p->body.location.z);
-            p->motion.sync_previous_location = 0;
         }
     }
 }

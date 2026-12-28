@@ -398,10 +398,8 @@ void return_play_begin_if_needed(
     // Cleanly stop any in-progress play actions/offers while keeping physical presence intact for validators.
     match->catching_action = (CatchingAction){0};
     match->catching.controlled_fielder = -1;
-    match->catching.controlled_move_target_active = 0;
     match->offers = (BattingOffers){0};
     match->runner_commitments = (RunnerCommitments){0};
-    match->chase_replan = CHASE_REPLAN_NONE;
     match->ball.pitch_in_flight = 0;
     if (match->at_bat.cycle != BATTING_CYCLE_FACING_PITCH) {
         match->at_bat.cycle = BATTING_CYCLE_CLOSED;
@@ -501,9 +499,7 @@ static void emit_return_move_activity(MatchSession* match, int index, int new_mo
     } else if (new_mode == 1) {
         record_player_activity(&match->players[index].events, PLAYER_ACTIVITY_WALKING_TO_TARGET, true);
     } else {
-        const PlayerActivity act =
-            (match->ball.holder == index) ? PLAYER_ACTIVITY_CONTROLLED_ARRIVAL : PLAYER_ACTIVITY_TARGET_REACHED;
-        record_player_activity(&match->players[index].events, act, false);
+        record_player_activity(&match->players[index].events, PLAYER_ACTIVITY_TARGET_REACHED, false);
     }
 }
 
@@ -609,7 +605,6 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
             p->motion.moving = 0;
             p->motion.running = 0;
             p->motion.following_target = 0;
-            p->motion.sync_previous_location = 1;
             apply_arrival_pose(match, field_positions, index);
         }
         return;
@@ -622,11 +617,7 @@ static void step_body_during_return(MatchSession* match, const FieldPositions* f
     p->body.location.z += p->body.velocity.z;
 
     if (player_is_fielding(match, index)) {
-        if (physics_constrain_fielder_to_arena(
-                &field_positions->arena, &p->body.location, &p->body.velocity, FENCE_OFFSET
-            )) {
-            match->ball.needs_move_update = 1;
-        }
+        physics_constrain_fielder_to_arena(&field_positions->arena, &p->body.location, &p->body.velocity, FENCE_OFFSET);
     }
 
     p->body.orientation = (Vector3D){dx, 0.0f, dz};
@@ -684,7 +675,6 @@ void return_play_step(MatchSession* match, const FieldPositions* field_positions
     // without triggering fielder chases or catches.
     if (match->ball.holder == -1) {
         update_ball_status(match, &field_positions->arena);
-        match->chase_replan = CHASE_REPLAN_NONE;
     }
 
     const int total_players = TOTAL_PLAYERS;
@@ -795,14 +785,11 @@ void return_play_arrive(MatchSession* match, const FieldPositions* field_positio
     for (int t = 0; ball->holder == -1 && ball->moving && t < rp->deadline_ticks; t++) {
         update_ball_status(match, &field_positions->arena);
     }
-    match->chase_replan = CHASE_REPLAN_NONE;
 
     // At rest, whether it lies on the ground or in a hand, with nothing left of how it was carried or flew there.
     ball->velocity = (Vector3D){0.0f, 0.0f, 0.0f};
     ball->previous_location = ball->location;
     ball->moving = 0;
-    ball->needs_move_update = 0;
-    ball->sync_previous_location = 0;
     ball->reaction_ticks = 0;
 
     ReturnPlayState rest = {.kind = rp->kind, .walking = 1, .dead_ball_settled = 1, .finished = 1};

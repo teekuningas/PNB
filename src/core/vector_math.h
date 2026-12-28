@@ -18,6 +18,5 @@ void vec3_set_xz(Vector3D* vector, float x, float z);
 
 // Vector addition functions
 void vec3_add_xz(Vector3D* vector, float x, float z);
-void vec3_add(Vector3D* vector, const Vector3D* change);
 
 #endif /* VECTOR_MATH_H */

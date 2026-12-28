@@ -1,3 +1,4 @@
+#include "fielding.h"
 #include "test_helpers.h"
 #include <stdio.h>
 #include "key_states.h"
@@ -74,8 +75,9 @@ static int tick_until_pitch_ready(ScriptedGame* g, int budget)
     for (int i = 0; i < budget; i++) {
         MatchSession* m = scripted_match(g);
         int p = m->fielding_posts.baseman[0];
-        if (p != -1 && m->ball.holder == p && m->catching.controlled_fielder == p && batter_stands_ready(&m->at_bat) &&
-            m->catching_action.kind == CATCHING_ACTION_NONE && !m->ball.pitch_in_flight) {
+        if (p != -1 && m->ball.holder == p && fielder_at_post(m, p) && m->catching.controlled_fielder == p &&
+            batter_stands_ready(&m->at_bat) && m->catching_action.kind == CATCHING_ACTION_NONE &&
+            !m->ball.pitch_in_flight) {
             return 1;
         }
         if (!scripted_tick(g)) return 0;
@@ -354,7 +356,8 @@ int test_scripted_h2h_the_dance_repeats_across_pitches(void)
     for (int round = 0; round < 5; round++) {
         if (round > 0 && !throw_the_ball_home(g, 600)) break;
         if (!tick_until_pitch_ready(g, 2000)) break;
-        if (!batting_cycle_is_open(&scripted_match(g)->at_bat) && !tick_until_batting(g, 1200)) break;
+        scripted_tick(g); // a batter who has just arrived opens his cycle on the next tick
+        if (!batting_cycle_is_open(&m->at_bat)) break;
 
         // Every pitch must find both widgets idle. A stale one is the whole point of this test.
         ASSERT_EQ((int)WIDGET_IDLE, (int)ci->pitch_widget.meter.mode, "a new pitch must find the pitch widget retired");

@@ -326,6 +326,7 @@ static void initialize_spatial_player_information(
     match->ball.location = (Vector3D){BALL_INIT_LOCATION_X, BALL_INIT_LOCATION_Y, BALL_INIT_LOCATION_Z};
     match->ball.previous_location = match->ball.location;
     match->ball.velocity = ball_throw_velocity(match->ball.location, glove, BALL_INIT_SPEED, 0.80f);
+    match->ball.thrown_to = BASE_HOME; // meant for the lukkari, who waits for it
 
     // Place the batting team around home (kaari).
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {
@@ -408,30 +409,7 @@ static void initialize_inning_permanent_player_information(
         match->players[pid].fielding.post = r;
         match->players[pid].batting.joker = JOKER_REGULAR;
 
-        switch (r) {
-        case 0:
-            match->fielding_posts.baseman[0] = pid;
-            break;
-        case 1:
-            match->fielding_posts.baseman[1] = pid;
-            break;
-        case 2:
-            match->fielding_posts.baseman[2] = pid;
-            break;
-        case 3:
-            match->fielding_posts.baseman[3] = pid;
-            break;
-        case 4:
-            match->fielding_posts.cover[0] = pid;
-            match->fielding_posts.cover[1] = pid;
-            break;
-        case 5:
-            match->fielding_posts.cover[3] = pid;
-            break;
-        case 6:
-            match->fielding_posts.cover[2] = pid;
-            break;
-        }
+        if (r < BASE_COUNT) match->fielding_posts.baseman[r] = pid; // the first four posts are the bases' own
     }
     for (int j = 0; j < JOKER_COUNT; j++) {
         const int pid = catch_base + catch_order[PLAYERS_IN_TEAM + j];
@@ -454,13 +432,8 @@ static void initialize_non_critical_player_information(MatchSession* match)
         match->players[i].motion.moving = 0;
         match->players[i].motion.running = 0;
         match->players[i].motion.following_target = 0;
-        match->players[i].motion.sync_previous_location = 1;
 
         match->players[i].fielding.throw_recovery_ticks = 0;
-        match->players[i].fielding.near_home = player_is_batting(match, i) ? 0 : 1;
-        match->players[i].fielding.replacement = REPLACEMENT_IDLE;
-        match->players[i].fielding.replacement_base = BASE_NONE;
-        match->players[i].fielding.busy_catching = 0;
 
         match->players[i].batting.presence.state = PLAYER_STATE_IDLE;
         match->players[i].batting.presence.base_id = BASE_NONE;
@@ -474,8 +447,6 @@ static void initialize_ball_info(MatchSession* match)
     match->ball.flight_has_hit_ground = 0;
     match->ball.on_ground = 0;
     match->ball.hit_ground_to_unwound = 0;
-    match->ball.needs_move_update = 0;
-    match->ball.sync_previous_location = 0;
     match->ball.pitch_in_flight = 0;
     match->ball.thrown_to = BASE_NONE;
     match->ball.dropped_in_flight = 0;
@@ -486,35 +457,14 @@ static void initialize_ball_info(MatchSession* match)
     match->ball.reaction_ticks = 0;
 }
 // Empty everything a play can have left on the table that is not physics: the catching action in progress,
-// the at-bat swing cycle, the runners' standing orders, a chase
-// re-plan not yet answered, and the catching team's own state — who is controlled and who chases, where
-// the controlled fielder was told to go, and the engine's prediction of where the ball can next be met. The last of
-// those is not producer-set, but it is just as stale after a reset and it is cleared here so that ONE recipe owns the
-// whole struct; the alternative was two recipes clearing two fields of it, which is how the channel slice lost a
-// declaration. Each is cleared as a WHOLE STRUCT, never field by field — the field-by-field version this
-// replaced had silently missed two, and a struct assignment cannot miss a field that gets added later.
+// the at-bat swing cycle, the runners' standing orders, and who the catching team controls. Each is cleared as a
+// WHOLE STRUCT, never field by field: a struct assignment cannot miss a field that gets added later.
 //
 // The message channel needs no counterpart here: it is drained to empty inside every tick, so a
 // reset has nothing of it to clean up.
 void initialize_action_info(MatchSession* match)
 {
-    match->catching = (CatchingTeamState){0};
-    // Nobody is controlled until a fielder takes the ball, and until the ball's first flight is ranked the
-    // chase order is the first five fielders by position.
-    match->catching.controlled_fielder = -1;
-    match->catching.ranking_cursor = -1;
-    for (int k = 0; k < RANKED_FIELDERS_COUNT; k++) {
-        match->catching.chase_ranking[k] = -1;
-    }
-    const int catch_team = (match->batting_team + 1) % 2;
-    const int catch_begin = team_player_begin(catch_team);
-    const int catch_end = team_player_end(catch_team);
-    for (int i = catch_begin; i < catch_end; i++) {
-        const int post = match->players[i].fielding.post;
-        if (post >= 0 && post < RANKED_FIELDERS_COUNT) {
-            match->catching.chase_ranking[post] = i;
-        }
-    }
+    match->catching = (CatchingTeamState){.controlled_fielder = -1}; // nobody is, until a fielder takes the ball
 
     match->catching_action = (CatchingAction){0};
 
@@ -522,8 +472,6 @@ void initialize_action_info(MatchSession* match)
     match->at_bat.swing.contact_frame = -1; // no ball in the air, so no frame to meet it on
 
     match->runner_commitments = (RunnerCommitments){0};
-
-    match->chase_replan = CHASE_REPLAN_NONE;
 }
 // Resets flow control, subsystems, and frame events for a clean restart.
 // Does NOT touch referee-owned state (BPS, HIS, RefereeState).

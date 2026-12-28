@@ -38,6 +38,10 @@ int ball_ticks_to_fall_to(BallInfo ball, float height);
 // Where the ball next touches the ground; where it is, if it is on it.
 Vector3D ball_landing_point(BallInfo ball, const ArenaGeometry* arena);
 
+// How many ticks a ball sent off at `speed` takes to cover `distance` along the ground if it flies flat, slowed by the
+// air alone: what a throw costs, without flying it.
+float ball_ticks_to_cover(float distance, float speed);
+
 // The velocity that throws a ball from `from` at `speed` so that it comes to `target` on the flattest arc that gets
 // there, capped at rise-per-metre `max_loft` (e.g. ~0.25 for an athletic field throw that bounces when weak or deep,
 // or ~0.80 for a gentle underhand toss). A throw too weak to reach within `max_loft` leaves at `max_loft` and bounces.

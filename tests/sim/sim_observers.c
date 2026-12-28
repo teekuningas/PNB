@@ -219,7 +219,7 @@ void trace_observer_hook(const SimGame* g, void* ctx)
             o->f, "frame,period,inning,outs,balls,strikes,runs0,runs1,onBase,ballHome,"
                   "pitch_in_flight,catching_action,hasBall,"
                   "waitBatter,waitWalk,stands_ready,swingDecided,pitchAimed,catchingTimer,batterReadyTimer,"
-                  "contactFrame,swingPower,swingVert,wrongPitch,batStyle,batOutcome,cycle_open\n"
+                  "contactFrame,swingPower,swingVert,wrongPitch,withPitch,batOutcome,cycle_open\n"
         );
         o->header_written = 1;
     }
@@ -240,7 +240,8 @@ void trace_observer_hook(const SimGame* g, void* ctx)
         m->ball.holder, m->offers.batter_seat, m->offers.free_walk, batter_stands_ready(&m->at_bat), ai->swing.decided,
         m->catching_action.as.pitch.aimed, m->catching_action.timer, ai->batter_ready_timer,
         m->at_bat.swing.contact_frame, m->at_bat.swing.power_active, m->at_bat.swing.vertical_active,
-        ai->swing.wrong_pitch, ai->swing.style, (int)r->between_pitch.bat_outcome, batting_cycle_is_open(&m->at_bat)
+        ai->swing.wrong_pitch, ai->swing.with_the_pitch, (int)r->between_pitch.bat_outcome,
+        batting_cycle_is_open(&m->at_bat)
     );
 }
 
@@ -430,7 +431,7 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             o->contacts++;
             // Contact only — fair/foul is the referee's later call (a foul shows up as a STRIKE).
             pbp(o, g, r, "contact (bat meets ball)");
-            // Actualized power and direction of THIS batted ball (all styles), for AI tuning.
+            // Actualized power and direction of THIS batted ball for AI tuning.
             int power = (int)(m->at_bat.swing.power * 100.0f + 0.5f);
             o->contact_power_sum += power;
             o->contact_power_n++;
@@ -453,11 +454,6 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             o->whiffs++;
             pbp(o, g, r, "swing and a miss");
         }
-        // The style-1 "meter error" measurement stood here: the gap between the power the AI meant
-        // to release at and the level the meter had actually reached when its click got through a
-        // lock cycle. It is gone because the gap is: the controller declares a power and the engine
-        // uses that number. A band whose value is structurally zero measures nothing, and keeping it
-        // would read as coverage.
     }
 
     // Koppi (fly catch): rising edge into the referee's wounding evaluation period.
@@ -634,8 +630,8 @@ void fielding_observer_hook(const SimGame* g, void* ctx)
 
     if (o->chasing) {
         if (control != -1) {
-            float dx = m->players[control].body.location.x - m->catching.meeting_point[0].x;
-            float dz = m->players[control].body.location.z - m->catching.meeting_point[0].z;
+            float dx = m->players[control].body.location.x - m->ball.location.x;
+            float dz = m->players[control].body.location.z - m->ball.location.z;
             o->chase_samples++;
             o->chase_dist_sum += sqrt((double)(dx * dx + dz * dz));
         }

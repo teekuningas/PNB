@@ -1,6 +1,8 @@
+#include "actions_pure/swing_geometry.h"
 #include "test_helpers.h"
 #include "tick_outputs.h"
 #include <stdio.h>
+#include "fielding.h"
 #include "world.h"
 #include "ai/ai_memory.h"
 #include "actions/batting_system.h"
@@ -10,7 +12,7 @@
 // The batting controller's per-pitch memory lives exactly as long as the pitch, and the controller
 // alone ends it.
 //
-// The plan (AISwingPlan: the swing, the style it was decided as, and the wrong-pitch judgement) is
+// The plan (AISwingPlan: the swing, whether the runners leave with the pitch, and the wrong-pitch judgement) is
 // controller memory, outside the World. Nothing in the engine may clear it, so the only thing that
 // stops one pitch's plan becoming the next pitch's is the controller noticing, from durable world
 // state, that the pitch is over. If that ever stops happening the game still plays — the AI keeps
@@ -105,7 +107,7 @@ int test_ai_swing_plan_lives_one_pitch(void)
     return TEST_PASSED;
 }
 
-// When the AI has a runner armed on 3rd base and the opposing pitcher throws a väärä (including a
+// When the AI sends its runner on 3rd base with the pitch and the opposing pitcher throws a väärä (including a
 // tight low pitch landing just outside PLATE_WIDTH / 2), the runner breaks on release, the AI
 // recognizes väärä from exact ground-impact kinematics, withdraws the swing, and recalls the runner
 // cleanly back onto 3rd base before the pitcher can recover the ball at home — never burning them
@@ -140,12 +142,8 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
         r->referee.batting_players[r3].base_at_pitch_start = BASE_THIRD;
         r->referee.batting_players[r3].current_safety_base = BASE_THIRD;
         r->referee.batting_players[r3].status = PLAYER_STATUS_ACTIVE;
-        r->half_inning.strikes = 1; // AI arms the 3rd-base runner to break on pitch release
+        r->half_inning.strikes = 1;
         r->half_inning.balls = 0;
-
-        for (int f = 0; f < 5; f++)
-            sim_tick(g);
-        ASSERT_EQ(1, m->runner_commitments.armed[BASE_THIRD], "AI must arm 3rd-base runner on strike 1");
 
         intent_push(
             &st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {.power = powers[c]}}
@@ -154,19 +152,13 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
             &st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {.direction = dirs[c]}}
         );
 
+        sim_tick(g); // the windup begins
+        // The batter makes up his mind during it: this swing goes with the runner.
+        st->ai_controller->swing =
+            (AISwingPlan){.decided = 1, .power = 0.8f, .loft = SWING_LEVEL_LOFT, .with_the_pitch = 1};
+
         int sawBall = 0, r3LeftBase = 0, r3Returned = 0, pitcherRecoveredHome = 0;
         for (int f = 0; f < 300; f++) {
-            if (m->ball.holder == -1 && !m->ball.pitch_in_flight && m->catching.controlled_fielder != -1) {
-                intent_push(
-                    &st->channels.catching,
-                    (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target.point = m->ball.location}
-                );
-            } else if (m->ball.holder != -1 && sawBall) {
-                intent_push(
-                    &st->channels.catching,
-                    (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target.point = st->field_positions->pitcher}
-                );
-            }
             sim_tick(g);
 
             if (st->announcement == EVENT_BALL) sawBall = 1;
@@ -176,7 +168,7 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
                 r3Returned = 1;
             }
             if (sawBall && m->ball.holder == m->fielding_posts.baseman[BASE_HOME] &&
-                m->players[m->ball.holder].fielding.near_home == 1) {
+                fielder_at_post(m, m->ball.holder)) {
                 pitcherRecoveredHome = 1;
                 break;
             }

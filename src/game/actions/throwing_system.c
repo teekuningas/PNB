@@ -5,7 +5,6 @@
 #include "ball_flight.h"
 #include "ball_physics.h"
 #include "player_motion.h"
-#include "fielder_behaviours.h"
 #include <math.h>
 
 // A dropped ball leaves the hand at 1.2 m/s forward and as much up: just enough to be seen let go.
@@ -73,8 +72,6 @@ static void begin_throw_windup(MatchSession* match, const FieldPositions* fieldP
         stop_movement(match->players, thrower);
     }
     record_player_activity(&match->players[thrower].events, PLAYER_ACTIVITY_THROW_BEGUN, true);
-    // Avoid twitching if a move key is still down while the thrower can't move.
-    match->players[thrower].motion.sync_previous_location = 1;
     // Face the target base.
     match->players[thrower].body.orientation.x = windup.direction.x;
     match->players[thrower].body.orientation.z = windup.direction.z;
@@ -107,15 +104,7 @@ static void throw_release(MatchSession* match)
     // The flight is a throw to that base, which keeps the baseman there from wandering out to meet it,
     // and released_by prevents the thrower from catching it right out of his own hand.
     launch_thrown_ball(&(match->ball), velocity, match->ball.holder, windup.target);
-    // Trigger fielder selection update after throw
-    request_chase_replan(match, CHASE_REPLAN_AND_HAND_OVER);
-    // set running flag to 0 so that orientation will change
-    if (match->catching.controlled_fielder != -1) {
-        match->players[match->catching.controlled_fielder].motion.running = 0;
-    }
-    // set control to -1 (the change key is the same as the throw key) — let chase replanning handle
-    // player changing.
-    match->catching.controlled_fielder = -1;
+    match->catching.controlled_fielder = -1; // whoever takes it next is
 }
 
 void advance_throw_recovery(FieldingPlayerState* fielding)
@@ -187,6 +176,5 @@ void drop_ball(MatchSession* match)
     Vector3D velocity = {dx * DROP_SPEED, DROP_SPEED, dz * DROP_SPEED};
     // launch the dropped ball with released_by set so the dropper cannot catch it before it hits ground
     launch_dropped_ball(&(match->ball), velocity, match->ball.holder);
-    // Trigger fielder selection update after drop
-    request_chase_replan(match, CHASE_REPLAN_AND_HAND_OVER);
+    match->catching.controlled_fielder = -1; // whoever goes for it is
 }

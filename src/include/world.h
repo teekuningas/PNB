@@ -25,7 +25,7 @@ typedef enum {
 typedef struct _BallInfo {
     Vector3D velocity;
     Vector3D location;
-    Vector3D previous_location;
+    Vector3D previous_location; // where it was as the tick began, which the screen draws from
     int visible; // is ball visible. ball is not visible when some player has it
     int moving; // is ball moving, only update player orientations and ball's position if ball is moving
     int flight_has_hit_ground; // has the ball hit ground
@@ -33,8 +33,6 @@ typedef struct _BallInfo {
     int hit_ground_to_unwound; // set to 1 on ground contact to cancel an active wounding evaluation (tactical drop);
                                // cleared on pitch/bat launch and reset, never on catch (so a same-frame drop bounce
                                // still cancels wounding in ADJUDICATE).
-    int needs_move_update; // when ball having players' velocity changes, ball's velocity must change too
-    int sync_previous_location; // when ball stops, we must sync previous_location and location.
 
     // What the loose ball's current flight IS, beside what it is doing. Both are set when the ball leaves
     // a hand and gone by the time a hand has it again, which is the same lifetime as
@@ -69,44 +67,19 @@ typedef struct _BallInfo {
     int holder;
     int released_by;
     // What is left of the moment every fielder needs to read a newly batted ball: until it has passed nobody runs
-    // after the ball or catches it. Set on bat contact, counted down and answered by the chase ranking, cleared by any
-    // new launch or catch.
+    // after the ball or catches it. Set on bat contact, counted down as the fielders wait, cleared by any new launch
+    // or catch.
     int reaction_ticks;
 } BallInfo;
-// The catching team's own engine state — facts about fielding, owned by the engine, written by
-// ingestion and by the engine's own behaviours, read by both.
-//
-// `controlled_move_target` is what an INTENT_MOVE_TARGET becomes: nothing intent-shaped survives the
-// gate, so the message is gone by the end of ingestion and only this destination remains. The
-// `_active` flag is load-bearing rather than tidiness — a zeroed Vector3D is a real point on the
-// field (the middle of the home area), so "nobody has said where yet" has to be representable as
-// something other than the origin, or every reset would quietly send the fielder home.
+// The catching team's own engine state. Control follows the ball: whoever catches it is controlled, a throw or a hit
+// lets go of control, and a loose ball gives it to the man who can catch it soonest. Where everybody goes is no state
+// at all: the team's instinct works it out afresh every tick (fielding.c).
 typedef struct _CatchingTeamState {
-    Vector3D controlled_move_target;
-    int controlled_move_target_active; // 0 = no destination declared (fresh match, or after a reset)
-
-    // WHO the destination was given to. A message says "the fielder I am steering goes here", and
-    // the gate binds that to whoever is controlled at the top of the tick — the interpretation step
-    // doing its job, turning a producer's sentence into engine terms.
-    //
-    // Without it a destination outlives the fielder it was meant for: control passes at the catch,
-    // and the newcomer inherits a point that meant something for somebody standing somewhere else.
-    // One frame, and small — but a destination that belongs to nobody in particular is an invalid
-    // state left representable, and the producer re-declares on the very next frame anyway, so the
-    // cost of being exact is a single frame of standing still.
-    int controlled_move_target_for;
-
-    // CONTROL — which fielder the catching team's controller steers, and the fielders it can hand control
-    // to. Control follows the ball: whoever catches it is controlled, a throw lets go of control, and the
-    // ranking re-plans who chases (rank_players_and_move_them).
-    int controlled_fielder; // -1 when nobody is controlled
-    int chase_ranking[RANKED_FIELDERS_COUNT]; // the fielders who can meet the ball soonest, soonest first
-    Vector3D meeting_point[RANKED_FIELDERS_COUNT]; // and where each of them meets it
-    int ranking_cursor; // which entry of chase_ranking control was last handed to; -1 when none was
+    int controlled_fielder; // whom the controller's orders are for; -1 when nobody
 } CatchingTeamState;
 typedef struct _PlayerBody {
     Vector3D location;
-    Vector3D previous_location;
+    Vector3D previous_location; // where he was as the tick began, which the screen draws from
     Vector3D home_location;
     Vector3D target_location;
     Vector3D velocity;
@@ -142,22 +115,15 @@ typedef struct _BattingPlayerState {
 
 typedef enum { TEAM_BATTING = 0, TEAM_CATCHING = 1 } TeamSide;
 
-typedef enum { REPLACEMENT_IDLE = 0, REPLACEMENT_ACTIVE = 1 } ReplacementState;
-
 typedef struct _PlayerMotion {
     int moving;
-    int running; // Also locks automatic facing, even when stationary.
+    int running; // at a run, and facing where he goes; walking or standing he watches the ball
     int following_target;
-    int sync_previous_location; // One body-step request to catch interpolation up after a stop.
 } PlayerMotion;
 
 typedef struct _FieldingPlayerState {
     int post; // 0..PLAYERS_IN_TEAM-1 for active defensive posts; FIELDING_POST_BENCH (-1) for bench jokers and batting
               // team.
-    int near_home; // Cached proximity to the formation post.
-    ReplacementState replacement;
-    BaseID replacement_base;
-    int busy_catching;
     int throw_recovery_ticks; // Physical movement lock; decremented at the end of SIMULATE.
 } FieldingPlayerState;
 
@@ -173,12 +139,10 @@ typedef struct _PlayerInfo {
 
 } PlayerInfo;
 
-// Which fielder keeps which base: the baseman of each base, and the fielder who covers it while its
-// baseman is away. Set when a half-inning is set up and unchanged through it — the catching team's
+// Which fielder keeps which base. Set when a half-inning is set up and unchanged through it — the catching team's
 // formation, not something a play moves.
 typedef struct _FieldingPosts {
     int baseman[BASE_COUNT];
-    int cover[BASE_COUNT];
 } FieldingPosts;
 
 // One-tick physical facts, drained by CLEAR. Read by the referee and the tick's output assembly, never by
@@ -264,8 +228,7 @@ typedef struct _CatchingAction {
 // them, in ONE struct because they are one fact: "is a swing being assembled, with what, and how long
 // until it is used". The catching side's CatchingAction is the same shape.
 //
-// The `_active` flags are load-bearing, not tidiness — the same argument `controlled_move_target_active`
-// carries on the fielding side. Zero is a real power (the softest bunt) and a real vertical (the
+// The `_active` flags are load-bearing, not tidiness. Zero is a real power (the softest bunt) and a real vertical (the
 // bottom of the sweep), so "nobody has declared one yet" cannot be represented by the value alone.
 // Reading a value nobody set is not hypothetical here: the count the old code read at contact was
 // reset by neither the per-at-bat init nor the power selection, so a batter who never clicked could
@@ -319,18 +282,6 @@ typedef struct _AtBat {
     int swing_started; // the swing's step-in and animation have begun
     int pose_dirty; // location and orientation are to be recomputed from arc_angle and step_in this frame
 } AtBat;
-
-// Re-plan the chase. Something has just changed the ball's flight — a throw, a hit or a drop sent it off,
-// or it bounced, came to rest or met the fence — so the fielders' ranking and the point the ball can next
-// be met are out of date. Whatever changed the flight raises the request; the ranking
-// (rank_players_and_move_them) answers it later in the same tick and is the one thing that clears it, so
-// nothing is ever pending at a frame boundary, and the state validator holds that.
-//
-// A throw, a hit and a drop also hand control to the best-placed fielder; a bounce or the fence only
-// re-plans. One value and not two flags: "hand control over" without "re-plan" was representable as two
-// flags and meant nothing. Raising never lowers (request_chase_replan), so a bounce in the tick of a hit
-// keeps the hit's hand-over.
-typedef enum { CHASE_REPLAN_NONE = 0, CHASE_REPLAN, CHASE_REPLAN_AND_HAND_OVER } ChaseReplan;
 
 // The runners told to go, per base. A RUN_FORWARD on a settled runner arms him, and the engine fires the order
 // at the next moment he can go on: a base runner told before the pitch sets off as it leaves the hand, one told
@@ -416,7 +367,7 @@ typedef struct _ReturnPlayState {
 
 typedef struct _MatchSession {
     // 24 persistent player identities: Team 0 occupies 0..ROSTER_SIZE-1, Team 1 occupies ROSTER_SIZE..TOTAL_PLAYERS-1.
-    // Every physical player reference (ball.holder, controlled_fielder, chase_ranking, fielding_posts,
+    // Every physical player reference (ball.holder, controlled_fielder, fielding_posts,
     // free_walk.runner) is a permanent PlayerId in 0..TOTAL_PLAYERS-1 (-1 for none). Side changes flip `batting_team`,
     // `side`, and `fielding.post` in place without swapping array slots.
     PlayerInfo players[TOTAL_PLAYERS];
@@ -428,7 +379,6 @@ typedef struct _MatchSession {
     FreeWalkEntitlement free_walk;
     CatchingAction catching_action; // the pitch or throw in progress, if any
     AtBat at_bat;
-    ChaseReplan chase_replan; // one tick long: raised by a change of flight, answered by the ranking
     RunnerCommitments runner_commitments;
     ReturnPlayState return_play; // the walk underway, if any: a dead-ball return, a walk-out, or the match end
     BallInfo ball;

@@ -155,8 +155,8 @@ static BodyMoment sidestep_moment(const MatchSession* match)
 }
 
 // A walk or a run advances its feet by the ground the body actually covered, the same principle the batter's sidestep
-// uses: accelerating out of a stand starts slow, top speed is a crisp sprint (~4.3 steps/s at 8.6 m/s), and feet never
-// skate across the sand. Cycle lengths are one full left+right stride of a 1.80 m player.
+// uses, so feet never skate across the sand and a fast man takes quicker steps (about four a second at 8 m/s). Cycle
+// lengths are one full left+right stride of a 1.80 m player.
 #define WALK_STRIDE_METRES 2.20f
 #define RUN_STRIDE_METRES 4.00f
 

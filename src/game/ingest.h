@@ -7,6 +7,7 @@
 #include "intents.h"
 #include "tick_outputs.h"
 #include "world.h"
+#include "fielding.h" // FielderOrder
 #include "actions/throwing_system.h" // ThrowValues — what a throw declaration contributes
 
 // What ingestion leaves behind: this tick's commands, in engine terms. It is a local of the tick
@@ -16,7 +17,8 @@
 // into the engine state that owns it instead; the pitch's and the throw's values come through here because what they
 // contribute to — a windup — may not exist until the actualizer begins it this very tick.
 typedef struct _IngestedCommands {
-    int change_player; // hand control to the next fielder
+    int take_fielder; // whose turn it is to be controlled; -1 when nobody was named this tick
+    FielderOrder fielder_order; // where the controlled fielder is sent this tick
     int drop_ball; // put the held ball down
     FreeWalkAction take_free_walk; // FREE_WALK_IDLE when no answer was given this tick
     RunIntent base_run[BASE_COUNT]; // per base, RUN_NONE where nothing was commanded

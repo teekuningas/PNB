@@ -69,7 +69,7 @@ int test_batter_retreats_to_home_on_koppi(void)
 
     // Return the ball to the pitcher at home and confirm the next pitch may legally begin.
     give_ball_to_pitcher(ctx);
-    m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
+    m->players[m->ball.holder].body.location = m->players[m->ball.holder].body.home_location;
     ASSERT_EQ(
         1, pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed,
         "pitcher must be able to deliver the next pitch after a safe home retreat"
@@ -98,7 +98,6 @@ int test_batter_retreat_closes_stale_seat_offer(void)
         if (!player_is_fielding(m, i)) continue;
         m->players[i].body.location = (Vector3D){30.0f, 0.0f, -80.0f};
         m->players[i].body.home_location = (Vector3D){30.0f, 0.0f, -80.0f};
-        m->players[i].fielding.near_home = 1;
     }
 
     initialize_referee_from_physical_state(ctx);
@@ -144,7 +143,7 @@ int test_batter_retreat_closes_stale_seat_offer(void)
     ASSERT_EQ(1, batter_stands_ready(&m->at_bat), "returned batter stands ready");
 
     give_ball_to_pitcher(ctx);
-    m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
+    m->players[m->ball.holder].body.location = m->players[m->ball.holder].body.home_location;
     ASSERT_EQ(
         1, pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed,
         "pitcher may pitch once the batter returns and the stale seat offer closes"
@@ -170,7 +169,6 @@ int test_strike_three_batter_cannot_retreat_to_at_bat(void)
         if (!player_is_fielding(m, i)) continue;
         m->players[i].body.location = (Vector3D){30.0f, 0.0f, -80.0f};
         m->players[i].body.home_location = m->players[i].body.location;
-        m->players[i].fielding.near_home = 1;
     }
 
     initialize_referee_from_physical_state(ctx);

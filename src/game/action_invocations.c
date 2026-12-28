@@ -9,6 +9,7 @@
 #include "world.h"
 #include "client_input.h"
 #include "action_invocations.h"
+#include "fielding.h"
 #include "intent_channel.h"
 #include "actions/throwing_system.h"
 #include "actions/pitching_system.h"
@@ -45,12 +46,13 @@ static int checkThrowGesture(
     const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
     BaseID target, IntentChannel* channel
 );
-static void advance_widget(InputWidget* w);
-static float charge_to_power(int counter, int counter_max);
-static void checkMove(
-    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
+static void check_move(
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
     TeamControlMode control, IntentChannel* channel
 );
+static int next_fielder(const MatchSession* match, const ArenaGeometry* arena);
+static void advance_widget(InputWidget* w);
+static float charge_to_power(int counter, int counter_max);
 static void checkPitch(
     const MatchSession* match, const RefereeState* referee, int correct_pitches_received, PitchRightsState pitch_rights,
     ClientInputState* clientInput, int open_meter, int sample_meter, IntentChannel* channel
@@ -92,13 +94,14 @@ static void check_skip(ClientInputState* input, const KeyStates* keys, TeamContr
 int fielding_primary_pitches(const MatchSession* match, const RefereeState* referee)
 {
     const int holder = match->ball.holder;
-    return holder != -1 && holder == match->fielding_posts.baseman[BASE_HOME] &&
-           match->players[holder].fielding.near_home == 1 && referee->wounding_evaluation_active != 1;
+    return holder != -1 && holder == match->fielding_posts.baseman[BASE_HOME] && fielder_at_post(match, holder) &&
+           referee->wounding_evaluation_active != 1;
 }
 
 static void check_fielding_primary(
-    const MatchSession* match, const RefereeState* referee, const HalfInningState* half_inning, ClientInputState* input,
-    const KeyStates* keys, TeamControlMode control, int primary_pitches, IntentChannel* channel
+    const MatchSession* match, const ArenaGeometry* arena, const RefereeState* referee,
+    const HalfInningState* half_inning, ClientInputState* input, const KeyStates* keys, TeamControlMode control,
+    int primary_pitches, IntentChannel* channel
 )
 {
     FieldingPress* press = &input->fielding_press;
@@ -149,7 +152,12 @@ static void check_fielding_primary(
             pressed && *press == FIELDING_PRESS_UNCLAIMED, channel
         );
     } else if (released && can_start && *press == FIELDING_PRESS_UNCLAIMED) {
-        intent_push(channel, (IntentMessage){.kind = has_ball ? INTENT_DROP_BALL : INTENT_CHANGE_PLAYER});
+        if (has_ball) {
+            intent_push(channel, (IntentMessage){.kind = INTENT_DROP_BALL});
+        } else {
+            const int next = next_fielder(match, arena);
+            intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FIELDER, .as.take_fielder = {.index = next}});
+        }
     }
     if (!held) *press = FIELDING_PRESS_UNCLAIMED;
 }
@@ -255,9 +263,10 @@ void action_invocations(
     memset(clientInput->skip_pressed, 0, sizeof(clientInput->skip_pressed));
 
     check_fielding_primary(
-        match, referee, halfInningState, clientInput, key_states, catchingControl, primary_pitches, &channels->catching
+        match, arena, referee, halfInningState, clientInput, key_states, catchingControl, primary_pitches,
+        &channels->catching
     );
-    checkMove(match, arena, clientInput, key_states, catchingControl, &channels->catching);
+    check_move(match, arena, clientInput, key_states, catchingControl, &channels->catching);
 
     // check these only if necessary. also if it happened to be so that
     // they are both asked the same time, choose the free walk first
@@ -354,92 +363,54 @@ static int checkThrowGesture(
     return 0;
 }
 
-// How far the computed destination may drift before it is worth restating. Normally zero work: a
-// fielder walking along its heading recomputes the SAME fence point every frame, because the far end
-// of a ray does not move as you travel along it. What this catches is the fielder being put somewhere
-// else without the keys changing — a reset moving it home — where the old destination now describes a
-// different journey. (Control passing to another player is caught by its own clause below, which is
-// exact rather than distance-based.) Like the heartbeat, it reads only the client's own inputs and
-// the physical world, never what the engine did with the last message.
-#define MOVE_REDECLARE_DRIFT 1.0f
-
-// The blind heartbeat: restate the destination at least this often even when nothing changed.
-//
-// The drift clause cannot see every way the engine can lose a destination. A reset clears it and
-// moves the fielder — and if that move happens to be ALONG the held heading, the far end of the
-// heading is the same point it always was, so nothing looks different from here and the fielder
-// would stand there with the key held down. This closes that without the widget ever asking the
-// engine what it currently holds, which is the part that matters: a client that watches the world
-// and corrects itself is deriving intent from actualization, stale under input delay, and two peers
-// watching slightly different worlds would correct themselves differently. A heartbeat watches
-// nothing. Re-sending a value the engine already has is a no-op by construction, so it can cost a
-// message and never a behaviour. The AI carries the same mechanism on its own side of the boundary.
-#define MOVE_HEARTBEAT_FRAMES 30
-
-// The move widget: held arrows in, a destination out.
-//
-// The producer never sends "north", "start" or "stop". It sends WHERE — the far end of the heading
-// the keys describe, or, when nothing is held, the point the fielder is standing on, which is what
-// "stop" means to an engine that only knows destinations. The velocity that comes out is identical to
-// the one the four key flags used to produce, because the destination lies along the same vector.
-//
-// It speaks only when something changed: the held set, the fielder being steered, or the destination
-// itself. Holding a key is a state, not a stream of events, so a widget that re-declared every frame
-// would be paying messages to tell the engine what it already holds.
-static void checkMove(
-    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
+// Steering: while direction keys are held, the controlled fielder runs to the far end of the heading they describe.
+// With none held nothing is said, and he does what every fielder does by himself. Holding KEY_2 means the throw
+// gesture owns the direction keys, and a direction that has aimed a throw stays the throw's until it is let go.
+static void check_move(
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
     TeamControlMode control, IntentChannel* channel
 )
 {
+    const int fielder = match->catching.controlled_fielder;
     if (control == CONTROL_AI) return;
-
-    MoveWidget* w = &clientInput->move_widget;
-
-    // KEY_2 held means the throw gesture owns the direction keys this frame, so nothing is being
-    // steered — the same suppression the key path had, kept because it is an input-binding rule and
-    // input bindings are the client's business.
-    int held = 0;
-    if (key_states->down[control][KEY_2] == 0) {
-        if (key_states->down[control][KEY_UP]) held |= MOVE_HELD_UP;
-        if (key_states->down[control][KEY_RIGHT]) held |= MOVE_HELD_RIGHT;
-        if (key_states->down[control][KEY_DOWN]) held |= MOVE_HELD_DOWN;
-        if (key_states->down[control][KEY_LEFT]) held |= MOVE_HELD_LEFT;
-    }
-
-    w->frames_since_declared++;
-
-    int index = match->catching.controlled_fielder;
-    if (index == -1) {
-        // Nobody to steer: forget what was said, so whoever is handed control next is told afresh.
-        w->declared = 0;
-        w->held = held;
-        w->control_index = -1;
+    const int right = keys->down[control][KEY_RIGHT] - keys->down[control][KEY_LEFT];
+    const int down = keys->down[control][KEY_DOWN] - keys->down[control][KEY_UP];
+    if (right == 0 && down == 0) {
+        input->direction_spent_on_throw = false;
         return;
     }
-
-    Vector3D from = match->players[index].body.location;
-    Vector3D point;
-    if (held == 0) {
-        point = from;
-    } else {
-        // The same axes the key flags fed: x is right minus left, z is down minus up.
-        float dirX = ((held & MOVE_HELD_RIGHT) ? 1.0f : 0.0f) - ((held & MOVE_HELD_LEFT) ? 1.0f : 0.0f);
-        float dirZ = ((held & MOVE_HELD_DOWN) ? 1.0f : 0.0f) - ((held & MOVE_HELD_UP) ? 1.0f : 0.0f);
-        point = field_boundary_point_along(arena, &from, dirX, dirZ);
-    }
-
-    int worth_saying =
-        !w->declared || w->held != held || w->control_index != index ||
-        w->frames_since_declared >= MOVE_HEARTBEAT_FRAMES ||
-        !vec3_is_small_enough_circle_xz(point.x - w->point.x, point.z - w->point.z, MOVE_REDECLARE_DRIFT);
-    if (!worth_saying) return;
-
+    if (match->catching_action.kind == CATCHING_ACTION_THROWING) input->direction_spent_on_throw = true;
+    if (fielder == -1 || input->direction_spent_on_throw || keys->down[control][KEY_2]) return;
+    const Vector3D point =
+        field_boundary_point_along(arena, &match->players[fielder].body.location, (float)right, (float)down);
     intent_push(channel, (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target.point = point});
-    w->declared = 1;
-    w->held = held;
-    w->control_index = index;
-    w->point = point;
-    w->frames_since_declared = 0;
+}
+
+// The next man worth steering: of the three who can catch the loose ball soonest, the one after the man steered now.
+#define MEN_WORTH_STEERING 3
+
+static int next_fielder(const MatchSession* match, const ArenaGeometry* arena)
+{
+    const int begin = team_player_begin((match->batting_team + 1) % 2);
+    BallMeeting meetings[ROSTER_SIZE];
+    fielding_meetings(match, arena, meetings);
+
+    int soonest[MEN_WORTH_STEERING];
+    int count = 0;
+    for (int s = 0; s < ROSTER_SIZE; s++) {
+        if (!player_is_fielding(match, begin + s)) continue;
+        int at = count;
+        while (at > 0 && meetings[s].ticks < meetings[soonest[at - 1]].ticks) {
+            if (at < MEN_WORTH_STEERING) soonest[at] = soonest[at - 1];
+            at--;
+        }
+        if (at < MEN_WORTH_STEERING) soonest[at] = s;
+        if (count < MEN_WORTH_STEERING) count++;
+    }
+    for (int i = 0; i < count; i++) {
+        if (begin + soonest[i] == match->catching.controlled_fielder) return soonest[(i + 1) % count];
+    }
+    return soonest[0];
 }
 
 // Advance a sampling widget's cursor one frame, per its mode (client-local input interpretation only; never
@@ -700,11 +671,6 @@ void init_client_input(ClientInputState* clientInput)
     clientInput->throw_widget.meter.mode = WIDGET_IDLE;
     clientInput->throw_widget.power_committed = 0;
     clientInput->throw_widget.power = 0.0f;
-    clientInput->move_widget.held = 0;
-    clientInput->move_widget.control_index = -1;
-    clientInput->move_widget.declared = 0;
-    clientInput->move_widget.frames_since_declared = 0;
-    clientInput->move_widget.point = (Vector3D){0};
     clientInput->batter_widget.highlight = 0;
     clientInput->batter_widget.selected = 0;
     clientInput->batter_aim = 0.0f;

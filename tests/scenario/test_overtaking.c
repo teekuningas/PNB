@@ -264,6 +264,7 @@ int test_run_of_honor_overtaking_pending_retires_on_fair_landing(void)
 
     // Very high fair fly ball (1000 frames in air) landing safely in deep center field (no fielder nearby).
     Vector3D landingSpot = {0.0f, 0.0f, -65.0f};
+    hold_fielders_still(ctx, 2000);
     hit_fly_ball_to_location_with_time(ctx, ctx->state->field_positions->pitch_plate, landingSpot, 1000.0f);
     r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
 

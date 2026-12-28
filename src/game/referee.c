@@ -63,6 +63,30 @@ active_batter_turn_now(const MatchSession* game, const RefereeState* referee, co
     return (game->players[homeController].batting.joker == JOKER_REGULAR) ? BATTER_TURN_REGULAR : BATTER_TURN_JOKER;
 }
 
+static bool somebody_starts_safe_from(const RefereeState* referee, BaseID base)
+{
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const RefereePlayerState* player = &referee->batting_players[slot];
+        if (player->base_at_pitch_start == base && player->current_safety_base == base) return true;
+    }
+    return false;
+}
+
+// §35: an illegal hit does not touch a runner who was well on his way before the pitch. One whose old base another man
+// has taken has nothing behind him, so he starts this pitch from the first base ahead that nobody holds: a laiton puts
+// him there, and the man at the plate is the only one who starts from home.
+static void start_landless_runners_ahead(RefereeState* referee)
+{
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const RefereePlayerState* player = &referee->batting_players[slot];
+        if (player->current_safety_base != BASE_NONE) continue;
+        BaseID start = player->base_at_pitch_start;
+        while (base_is_index(start) && somebody_starts_safe_from(referee, start))
+            start = base_get_next(start);
+        referee->batting_players[slot].base_at_pitch_start = start;
+    }
+}
+
 static void update_initialization_events(
     const MatchSession* game, RefereeState* referee, const GameEvents* events, BetweenPitchState* betweenPitchState,
     HalfInningState* halfInningState, const Scoreboard* scoreboard
@@ -213,6 +237,8 @@ static void update_initialization_events(
                 referee->batting_players[slot].base_at_pitch_start = BASE_NONE;
             }
         }
+
+        start_landless_runners_ahead(referee);
 
         if (scoreboard->period < 4 && halfInningState->batter_turn == BATTER_TURN_NONE) {
             halfInningState->batter_turn = active_batter_turn_now(game, referee, halfInningState);

@@ -37,7 +37,7 @@
 #
 # §	status		concept					where it lives now / note
 14	proxy		arrival at a base is by TOUCH		distance test (TARGET_ACHIEVED_THRESHOLD) + PlayerPathState.arrived_at_base; no touch model. A deliberate simplification, not an oversight
-15	proxy		a fielder is at a base			get_ball_at_base_index / FieldingPlayerState.near_home, proximity-based
+15	proxy		a fielder is at a base			get_ball_at_base_index / fielder_at_post, proximity-based
 16	proxy		the ball is in a fielder's possession	ball.holder, set by proximity capture rather than by the rulebook's "in his hand"
 17	partial	batter vs runner			PLAYER_STATE_AT_BAT vs the runner states; the transition is implicit in state writes, not a predicate
 18	partial		batter becomes PERMANENTLY a runner	QUOTED BY §12, §24, §40 AND THE CONTEST. Clause (1) — three correct pitches — is batter_has_become_runner_permanently in rules_pure/, applied at pitch_may_begin in every mode and stripping BASE_HOME safety on strike 3 (strip_home_safety_on_strike_three); §24 pitch rights and §27 order advance share HalfInningState.batter_turn on the single §18 transition. Clauses (2)-(6) are still improvised at their own sites, so the definition is written down but not whole.

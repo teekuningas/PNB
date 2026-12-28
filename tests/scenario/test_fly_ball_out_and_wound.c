@@ -77,6 +77,7 @@ int test_fly_ball_out_and_wound(void)
 
     // 6. Hit fly ball to center field
     Vector3D pitchPlate = ctx->state->field_positions->pitch_plate;
+    hold_fielders_still(ctx, 1000);
     hit_fly_ball_to_location(ctx, pitchPlate, centerField);
 
     printf("Setup complete: Runner A at 1st, Batter B at Home\n");

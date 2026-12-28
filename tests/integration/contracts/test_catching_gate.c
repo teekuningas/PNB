@@ -185,7 +185,7 @@ int test_pitch_permission_names_each_rule(void)
     );
     restore(ctx, &ready);
 
-    m->players[12].fielding.near_home = 0;
+    m->players[12].body.location.x += 5.0f;
     ASSERT_EQ(
         RULE_PITCHER_OFF_THE_PLATE, pitch_may_begin(m, ref, 0, PITCH_RIGHTS_GRANTED).denied_by,
         "the pitcher must be at the plate"

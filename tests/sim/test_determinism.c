@@ -41,12 +41,11 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-28 by Road-to-1.7 Slice 2 polish: parameterized ball_throw_velocity(..., max_loft) with athletic
-// field throw loft cap (THROW_ATHLETIC_LOFT = 0.25f, ~14.0 deg, natural pomppuheitto bounce on weak/deep throws) and
-// gentle pallopoika toss (0.80f, arcing cleanly into the lukkari's glove), distance-scaled AI throw power (0.72..0.95),
-// crisp running braking/cutting with velocity-aligned facing, calm 1-2 chaser fielder coordination, and balanced
-// ulkokenttä spacing (sieppari/polttajat contesting weak mid-center grounders while opening kakkos-/kolmossauma).
-#define SIM_BEHAVIOUR_BASELINE_HASH 0xa6700b34fa1855b0ULL
+// Re-recorded 2026-12-28 by Slice 3 of 1.7, which moves every play: runners and fielders run at one steady speed, a
+// fielder takes half a second to read a hit, the man soonest at the ball fetches it on his own instinct and bases are
+// covered, and both AIs ask one play judge (the batter by picturing hits, the fielding side by looking for the burn).
+// The man a throw is for is the controlled one from the moment it leaves the hand.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0xdb04f43725d69dcdULL
 
 int test_ai_vs_ai_determinism(void)
 {

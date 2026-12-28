@@ -17,17 +17,6 @@
 BaseID base_get_next(BaseID id);
 
 /**
- * Returns the previous logical base in the sequence.
- * BASE_FIRST -> BASE_HOME
- * BASE_SECOND -> BASE_FIRST
- * BASE_THIRD -> BASE_SECOND
- * BASE_HOME_SCORED -> BASE_THIRD
- * BASE_HOME -> BASE_NONE
- * BASE_NONE -> BASE_NONE
- */
-BaseID base_get_prev(BaseID id);
-
-/**
  * Checks if the ID represents a physical base on the field where a player can be safe.
  * Includes HOME, FIRST, SECOND, THIRD.
  * Excludes HOME_SCORED, NONE.
@@ -48,12 +37,6 @@ bool base_is_index(BaseID id);
  * Replaces logic like: base >= 0 &&base < 3
  */
 bool base_can_advance(BaseID id);
-
-/**
- * Checks if id is numerically greater than or equal to threshold.
- * Relying on the enum order: HOME(0) < FIRST(1) < SECOND(2) < THIRD(3) < HOME_SCORED(4)
- */
-bool base_is_at_least(BaseID id, BaseID threshold);
 
 /**
  * Compares two bases.

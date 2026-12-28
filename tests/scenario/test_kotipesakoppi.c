@@ -28,7 +28,6 @@ int test_kotipesakoppi_wounds_off_base_runner(void)
         if (i == pitcher) continue;
         m->players[i].body.location = (Vector3D){30.0f, 0.0f, -75.0f};
         m->players[i].body.home_location = m->players[i].body.location;
-        m->players[i].fielding.near_home = 1;
     }
 
     initialize_referee_from_physical_state(ctx);
@@ -88,7 +87,7 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void)
     MatchSession* m = ctx->state->match;
     GameRulesState* r = ctx->state->rules;
     int pitcher = m->fielding_posts.baseman[BASE_HOME];
-    int infielder = m->fielding_posts.cover[BASE_HOME];
+    int infielder = pitcher + 4;
 
     place_runner_at_base(ctx, 0, BASE_FIRST, 0.25f);
     setup_batter_at_home(ctx, 1);
@@ -99,12 +98,10 @@ int test_close_infield_koppi_within_15_units_of_lukkari(void)
         if (i == pitcher || i == infielder) continue;
         m->players[i].body.location = (Vector3D){30.0f, 0.0f, -75.0f};
         m->players[i].body.home_location = m->players[i].body.location;
-        m->players[i].fielding.near_home = 1;
     }
     Vector3D closeSpot = {m->players[pitcher].body.location.x, BALL_HEIGHT_WITH_PLAYER, -10.0f};
     m->players[infielder].body.location = closeSpot;
     m->players[infielder].body.home_location = closeSpot;
-    m->players[infielder].fielding.near_home = 1;
 
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
@@ -156,11 +153,9 @@ int test_koppi_followed_by_bounced_throw_still_wounds_runner(void)
         if (i == outfielder) continue;
         m->players[i].body.location = (Vector3D){30.0f, 0.0f, -85.0f};
         m->players[i].body.home_location = m->players[i].body.location;
-        m->players[i].fielding.near_home = 1;
     }
     m->players[outfielder].body.location = catchSpot;
     m->players[outfielder].body.home_location = catchSpot;
-    m->players[outfielder].fielding.near_home = 1;
 
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);

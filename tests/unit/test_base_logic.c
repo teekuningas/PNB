@@ -13,11 +13,6 @@ int test_base_sequence(void)
     ASSERT_EQ(BASE_NONE, base_get_next(BASE_HOME_SCORED), "Home Scored -> None");
     ASSERT_EQ(BASE_NONE, base_get_next(BASE_NONE), "None -> None");
 
-    ASSERT_EQ(BASE_HOME, base_get_prev(BASE_FIRST), "First -> Home");
-    ASSERT_EQ(BASE_FIRST, base_get_prev(BASE_SECOND), "Second -> First");
-    ASSERT_EQ(BASE_SECOND, base_get_prev(BASE_THIRD), "Third -> Second");
-    ASSERT_EQ(BASE_THIRD, base_get_prev(BASE_HOME_SCORED), "Home Scored -> Third");
-
     return TEST_PASSED;
 }
 
@@ -47,10 +42,6 @@ int test_base_properties(void)
 
 int test_base_comparisons(void)
 {
-    ASSERT_TRUE(base_is_at_least(BASE_SECOND, BASE_FIRST), "2nd >= 1st");
-    ASSERT_TRUE(base_is_at_least(BASE_SECOND, BASE_SECOND), "2nd >= 2nd");
-    ASSERT_TRUE(!base_is_at_least(BASE_FIRST, BASE_SECOND), "1st !>= 2nd");
-
     ASSERT_TRUE(base_cmp(BASE_THIRD, BASE_SECOND) > 0, "3rd > 2nd");
     ASSERT_TRUE(base_cmp(BASE_FIRST, BASE_SECOND) < 0, "1st < 2nd");
     ASSERT_TRUE(base_cmp(BASE_HOME, BASE_HOME) == 0, "Home == Home");

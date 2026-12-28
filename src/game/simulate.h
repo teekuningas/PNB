@@ -2,6 +2,7 @@
 #define SIMULATE_H
 
 #include "field.h"
+#include "fielding.h"
 #include "world.h"
 
 // SIMULATE — stage 4 of the tick. Pure physical step (cannot see GameRulesState): the ball flies and
@@ -9,6 +10,7 @@
 // arrive, the held ball follows its holder, and a thrower's recovery clock runs down. Three of the
 // frame's events are born here (ball_hit_ground, catch_made, player_arrived_at_base), each inside the
 // step that makes it.
-void simulate(MatchSession* match, const FieldPositions* field_positions);
+// `order` is where the catching team's controller sends its man this tick; every other fielder follows his instinct.
+void simulate(MatchSession* match, const FieldPositions* field_positions, FielderOrder order);
 
 #endif /* SIMULATE_H */

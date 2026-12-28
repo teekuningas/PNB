@@ -11,81 +11,28 @@
 #include "world.h"
 #include "vector_math.h"
 
-// One body, one sprint speed: 7.6 .. 9.6 m/s across speed ratings 1..5 (centred on RUN_SPEED = 8.6 m/s).
 float player_run_speed(const PlayerInfo* player)
 {
     return RUN_SPEED + RUN_SPEED_ATTR_STEP * rating_from_middle(player->attributes.speed);
 }
 
-void player_accelerate_toward(Vector3D* velocity, float dir_x, float dir_z, float max_speed, float accel_per_tick)
-{
-    const float desired_x = dir_x * max_speed;
-    const float desired_z = dir_z * max_speed;
-    const float dvx = desired_x - velocity->x;
-    const float dvz = desired_z - velocity->z;
-    const float dv = sqrtf(dvx * dvx + dvz * dvz);
-    // Forward acceleration from rest stays at exact accel_per_tick; braking or cutting against current momentum
-    // plants the cleats harder (up to 2.5x on a 180-degree reversal) so runners turn sharply instead of skating.
-    float step_limit = accel_per_tick;
-    const float v_len = sqrtf(velocity->x * velocity->x + velocity->z * velocity->z);
-    if (v_len > EPSILON) {
-        float align = (velocity->x * dir_x + velocity->z * dir_z) / v_len;
-        if (align > 1.0f) align = 1.0f;
-        if (align < -1.0f) align = -1.0f;
-        const float turn_share = 0.5f * (1.0f - align);
-        step_limit = accel_per_tick * (1.0f + 1.5f * turn_share);
-    }
-    if (dv <= step_limit || dv < EPSILON) {
-        velocity->x = desired_x;
-        velocity->z = desired_z;
-    } else {
-        const float s = step_limit / dv;
-        velocity->x += dvx * s;
-        velocity->z += dvz * s;
-    }
-}
-
-// Above 1.5 m/s (0.03 m/tick), a running body faces along its actual velocity vector rather than snapping opposite
-// momentum; from a slow start or near-stop it turns immediately toward its target.
-#define RUN_FACE_VELOCITY_SPEED 0.03f
-
-void player_face_running_motion(PlayerBody* body, float target_dx, float target_dz)
-{
-    const float vsq = body->velocity.x * body->velocity.x + body->velocity.z * body->velocity.z;
-    if (vsq > RUN_FACE_VELOCITY_SPEED * RUN_FACE_VELOCITY_SPEED) {
-        body->orientation.x = body->velocity.x;
-        body->orientation.z = body->velocity.z;
-    } else {
-        body->orientation.x = target_dx;
-        body->orientation.z = target_dz;
-    }
-}
-
-/*
-    Index is index of the player in the playerInfo-array. stop_movement stops a body where it stands.
-    A change of controlled fielder, a catch or a throw can leave a fielder walking toward a destination
-    that no longer matters, so this is commonly used to stop those.
-*/
+// Stop a body where it stands. A catch, a throw or a change of plan can leave a man on his way to a place that no
+// longer matters.
 void stop_movement(PlayerInfo* playerInfo, int index)
 {
-    if (index != -1) {
-        if (playerInfo[index].fielding.throw_recovery_ticks == 0) {
-            record_player_activity(&playerInfo[index].events, PLAYER_ACTIVITY_MOVEMENT_CANCELLED, false);
-        }
-        playerInfo[index].motion.following_target = 0;
-        playerInfo[index].motion.moving = 0;
-        vec3_set_xz(&playerInfo[index].body.velocity, 0.0f, 0.0f);
-
-        playerInfo[index].motion.sync_previous_location = 1;
+    if (index == -1) return;
+    PlayerInfo* player = &playerInfo[index];
+    if (player->fielding.throw_recovery_ticks == 0) {
+        record_player_activity(&player->events, PLAYER_ACTIVITY_MOVEMENT_CANCELLED, false);
     }
+    stop_target_looking_player(&player->motion);
+    vec3_set_xz(&player->body.velocity, 0.0f, 0.0f);
 }
-// this is for batting team players
 void stop_target_looking_player(PlayerMotion* motion)
 {
     motion->moving = 0;
     motion->running = 0;
     motion->following_target = 0;
-    motion->sync_previous_location = 1;
 }
 
 void set_orientation(PlayerBody* body, const Vector3D* ball_location)
@@ -96,58 +43,32 @@ void set_orientation(PlayerBody* body, const Vector3D* ball_location)
     body->orientation.z = dz;
 }
 
-/*
-    this function puts player with index in the argument moving to some specified
-    target by walking. is used for both fielders and batting team.
-*/
+// Send a body toward `target` at a steady speed. Where he is going may change on the way, as often as every tick: his
+// step carries on, and only a new gait is a fresh start.
+static void set_off(PlayerInfo* player, const Vector3D* target, float speed, int running, PlayerActivity gait)
+{
+    const float dx = target->x - player->body.location.x;
+    const float dz = target->z - player->body.location.z;
+    const float way = fmaxf(sqrtf(dx * dx + dz * dz), EPSILON);
+    if (!player->motion.moving || player->motion.running != running) {
+        record_player_activity(&player->events, gait, true);
+    }
+    vec3_set_xz(&player->body.target_location, target->x, target->z);
+    vec3_set_xz(&player->body.velocity, dx * speed / way, dz * speed / way);
+    vec3_set_xz(&player->body.orientation, dx, dz);
+    player->motion = (PlayerMotion){.moving = 1, .running = running, .following_target = 1};
+}
+
 void move_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
 {
-    if (index != -1) {
-        if (playerInfo[index].fielding.throw_recovery_ticks == 0) {
-            float dx;
-            float dz;
-            float norm;
-            playerInfo[index].body.target_location.x = target->x;
-            playerInfo[index].body.target_location.z = target->z;
-            // following_target is important flag to avoid unnecessary
-            // overhead of checking whether the player has
-            // arrived to target location.
-            playerInfo[index].motion.following_target = 1;
-            // first find the unit vector for direction and then set player's
-            // velocity to be the direction vector times the walk_speed.
-            dx = playerInfo[index].body.target_location.x - playerInfo[index].body.location.x;
-            dz = playerInfo[index].body.target_location.z - playerInfo[index].body.location.z;
-
-            norm = vec3_distance_xz(&playerInfo[index].body.target_location, &playerInfo[index].body.location);
-
-            if (norm < EPSILON) norm = 1.0f;
-            vec3_set_xz(&playerInfo[index].body.velocity, dx * WALK_SPEED / norm, dz * WALK_SPEED / norm);
-            // if the player for some reason was running before this, set that to 0.
-            // could happen for example if baserunner gets out.
-            playerInfo[index].motion.running = 0;
-            // and set moving to 1 so that player's location will be updated.
-            playerInfo[index].motion.moving = 1;
-
-            record_player_activity(&playerInfo[index].events, PLAYER_ACTIVITY_WALKING_TO_TARGET, true);
-        }
-    }
+    if (index == -1 || playerInfo[index].fielding.throw_recovery_ticks != 0) return;
+    set_off(&playerInfo[index], target, WALK_SPEED, 0, PLAYER_ACTIVITY_WALKING_TO_TARGET);
 }
+
 void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
 {
     if (index == -1 || playerInfo[index].fielding.throw_recovery_ticks != 0) return;
-    PlayerInfo* player = &playerInfo[index];
-    // From rest he starts from nothing; turning on the run he keeps the speed he has.
-    if (player->motion.moving == 0 || player->motion.running == 0) {
-        vec3_set_xz(&player->body.velocity, 0.0f, 0.0f);
-    }
-    player->body.target_location.x = target->x;
-    player->body.target_location.z = target->z;
-    player->motion.following_target = 1;
-    player->motion.running = 1;
-    player->motion.moving = 1;
-    player->body.orientation.x = target->x - player->body.location.x;
-    player->body.orientation.z = target->z - player->body.location.z;
-    record_player_activity(&player->events, PLAYER_ACTIVITY_RUNNING, true);
+    set_off(&playerInfo[index], target, player_run_speed(&playerInfo[index]), 1, PLAYER_ACTIVITY_RUNNING);
 }
 
 // Route an out or wounded batting player off the field and smoothly around the outside of kaari
@@ -228,6 +149,3 @@ void move_scored_player_home(
     }
     move_to_target(playerInfo, index, &target);
 }
-// so we have the ranked fielders-array and those are players who are somewhat important in relation
-// to ball's current location and velocity. so its natural that we have those players moving to catch
-// the ball.

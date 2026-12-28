@@ -57,8 +57,8 @@ typedef enum {
     INTENT_SWING_VERTICAL, // batting: {vertical} — the swing's elevation, [0,1] about the sweet spot
     INTENT_SWING_PASS, // batting: this batter declines to swing at the pitch
     INTENT_DROP_BALL, // catching: put the held ball on the ground deliberately
-    INTENT_CHANGE_PLAYER, // catching: hand control to the next fielder in the ranked order
-    INTENT_MOVE_TARGET, // catching: {point} — where the controlled fielder is headed
+    INTENT_TAKE_FIELDER, // catching: {index} — this player is the controlled fielder from now on
+    INTENT_MOVE_TARGET, // catching: {point} — where the controlled fielder runs this tick
     INTENT_PITCH_POWER, // catching: {power} — the toss height; begins the windup
     INTENT_PITCH_AIM, // catching: {direction} — where this pitch goes; held until release
     INTENT_THROW_TARGET, // catching: {base} — the base to throw to; begins the gather
@@ -123,15 +123,15 @@ typedef struct _SwingVerticalIntent {
     float vertical; // [0,1]; SWING_VERTICAL_FOCAL is a level hit, away from it lofts or drives down
 } SwingVerticalIntent;
 
-// Where the controlled fielder is going: an absolute point on the field, held until replaced.
-//
-// Absolute rather than a direction or a key edge, and that is the whole point of the shape. A
-// direction means something different when applied twice and nothing at all when applied to a world
-// one tick further on; a destination means the same thing however often it arrives and whenever it
-// arrives. That is what makes "declare only when it changes" a lossless compression of a per-tick
-// value stream rather than a different design, and what keeps rollback (which repeats the last input
-// it has) correct by construction. It also bounds the damage of a message that never lands: the
-// fielder walks to a stale point and stops, instead of running forever in a stale direction.
+// Whom to steer: a player, named, for the reason SelectBatterIntent names one. "The next man" would mean another man
+// each time it arrived.
+typedef struct _TakeFielderIntent {
+    int index; // roster slot 0..ROSTER_SIZE-1 within the catching team
+} TakeFielderIntent;
+
+// Where the controlled fielder runs: an absolute point on the field, for this tick. While he is told, he goes there;
+// when he is told nothing, he does what every fielder does on his own (fielding.h). A producer says it every tick it
+// means it, so there is nothing to take back and no destination that could outlive its reason.
 typedef struct _MoveTargetIntent {
     Vector3D point;
 } MoveTargetIntent;
@@ -168,6 +168,7 @@ typedef struct _IntentMessage {
         SwingAngleIntent swing_angle;
         SwingPowerIntent swing_power;
         SwingVerticalIntent swing_vertical;
+        TakeFielderIntent take_fielder;
         MoveTargetIntent move_target;
         PitchPowerIntent pitch_power;
         PitchAimIntent pitch_aim;
@@ -204,7 +205,8 @@ typedef struct _IntentChannels {
 // still makes — has to re-derive the rule somewhere else, which is two homes for one rule.
 typedef enum {
     RULE_NONE = 0,
-    RULE_CHANGE_PLAYER_NEEDS_EMPTY_HANDS, // control passes only while nobody holds the ball
+    RULE_TAKE_FIELDER_NEEDS_A_LOOSE_BALL, // control passes only while nobody holds the ball
+    RULE_TAKE_FIELDER_NOT_ON_THE_FIELD, // a joker on the bench fields nothing
     RULE_DROP_NEEDS_BALL_IN_HAND, // you cannot drop what you are not holding
     RULE_DROP_NOT_WHILE_THROWING, // a gathered throw owns the ball until it is released
     RULE_DROP_NOT_WHILE_PITCHING, // likewise a pitch in progress

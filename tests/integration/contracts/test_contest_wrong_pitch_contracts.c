@@ -324,7 +324,7 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
     // Pitch must still be refused throughout the follow-through and grace window.
     int pitcher = m->fielding_posts.baseman[BASE_HOME];
     m->ball.holder = pitcher;
-    m->players[pitcher].fielding.near_home = 1;
+    m->players[pitcher].body.location = m->players[pitcher].body.home_location;
     Permission during_follow = pitch_may_begin(
         m, &ctx->state->rules->referee, ctx->state->rules->half_inning.strikes,
         ctx->state->rules->half_inning.pitch_rights

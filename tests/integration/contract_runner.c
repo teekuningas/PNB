@@ -34,7 +34,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_player_view_uses_wears_glove_across_all_24_players);
     RUN_TEST(test_player_view_pallopoika_throws_on_init_and_reset_and_stop_keeps_bare);
     RUN_TEST(test_player_facing_preserves_planar_displacement);
-    RUN_TEST(test_player_stops_preserve_distinct_facing_and_sync);
+    RUN_TEST(test_a_stopped_player_stands_and_faces_the_ball);
     RUN_TEST(test_player_reset_recipes_rebuild_home_geometry);
     RUN_TEST(test_idle_fielder_returns_to_its_home_geometry);
     RUN_TEST(test_half_inning_replaces_batting_attributes_and_resources);
@@ -54,6 +54,7 @@ static void run_contract_tests(void)
 
     // Foul detection contracts
     RUN_TEST(test_foul_detected_on_out_of_bounds_hit);
+    RUN_TEST(test_foul_puts_a_runner_whose_base_is_taken_on_the_next);
     RUN_TEST(test_over_the_fence_fly_ball_calls_laiton_and_splashes_lake);
     RUN_TEST(test_foul_ball_splashes_only_at_visible_water);
     RUN_TEST(test_third_strike_over_fence_burns_and_bounced_hit_stays_inside);
@@ -98,7 +99,6 @@ static void run_contract_tests(void)
 
     // Catching-AI intent contracts (the drop migration)
     RUN_TEST(test_reset_clears_declared_intent);
-    RUN_TEST(test_ai_declares_and_executes_tactical_drop);
 
     printf("\n--- 3. INGEST Gate Permissions & Action Actualization Lifecycles ---\n");
     RUN_TEST(test_control_stage_precedes_execution);
@@ -143,13 +143,17 @@ static void run_contract_tests(void)
     RUN_TEST(test_throw_launch_speed_scales_with_thrower_power);
 
     printf("\n--- Fielder movement (the destination message and the engine mover) ---\n");
+    RUN_TEST(test_a_throw_nobody_waits_for_is_a_loose_ball);
+    RUN_TEST(test_the_race_foretells_the_catch);
+    RUN_TEST(test_a_runner_goes_when_he_is_there_before_the_ball);
+    RUN_TEST(test_a_koppi_keeps_runners_on_and_calls_them_back);
+    RUN_TEST(test_runners_are_weighed_together);
     RUN_TEST(test_move_target_sets_velocity_toward_the_point);
     RUN_TEST(test_move_target_at_the_fielder_is_a_no_op);
     RUN_TEST(test_move_target_stops_on_arrival);
-    RUN_TEST(test_restating_the_move_target_changes_nothing);
     RUN_TEST(test_duplicate_messages_in_one_frame_equal_one);
     RUN_TEST(test_move_target_refused_without_a_controlled_fielder);
-    RUN_TEST(test_reset_recipes_leave_no_fielding_state);
+    RUN_TEST(test_reset_recipes_leave_no_throw_recovery);
     RUN_TEST(test_fielder_run_speed_scales_with_attributes);
     RUN_TEST(test_seat_refuses_regular_when_order_spent);
     RUN_TEST(test_seat_refuses_a_spent_joker);
@@ -167,13 +171,13 @@ static void run_contract_tests(void)
     RUN_TEST(test_batted_ball_clears_released_by_and_arms_the_reaction);
     RUN_TEST(test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_catch);
     RUN_TEST(test_fielders_read_a_hit_and_then_run_after_it);
-    RUN_TEST(test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight);
+    RUN_TEST(test_nobody_stirs_while_the_pitch_is_up);
     RUN_TEST(test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_second_does);
 
     printf("\n--- §24 pitch rights & AI throw-permission guard ---\n");
     RUN_TEST(test_pitch_rights_gate_refuses_without_rights);
     RUN_TEST(test_referee_pitch_rights_lifecycle);
-    RUN_TEST(test_ai_throw_guard_never_emits_too_close_throw);
+    RUN_TEST(test_ai_walks_the_ball_in_from_beside_the_base);
     RUN_TEST(test_ai_targets_an_advance_but_not_a_retreat);
 
     printf("\n--- §20 / §42 overtaking & §36 tuplahaava edge cases ---\n");
@@ -201,13 +205,14 @@ static void run_contract_tests(void)
     RUN_TEST(test_early_foul_reset_restores_batter_order_index_after_premature_first_arrival);
 
     printf("\n--- Engine, Referee, AI, Reset & Screen Hardening ---\n");
-    RUN_TEST(test_ball_catch_stops_after_first_fielder_no_steal);
+    RUN_TEST(test_the_nearest_fielder_takes_the_ball);
     RUN_TEST(test_run_back_preserves_advancing_freely);
     RUN_TEST(test_invalid_intent_kind_on_catching_channel_is_malformed);
     RUN_TEST(test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff);
-    RUN_TEST(test_change_player_handles_empty_ranking_slots_and_clears_replacement_base);
-    RUN_TEST(test_calm_fielder_coordination_limits_chasers_and_releases_stale);
-    RUN_TEST(test_running_cut_brakes_crisp_and_faces_velocity);
+    RUN_TEST(test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody);
+    RUN_TEST(test_one_man_fetches_the_ball_and_another_takes_his_base);
+    RUN_TEST(test_an_order_replaces_the_instinct_while_it_is_given);
+    RUN_TEST(test_the_ball_is_handed_to_a_lukkari_within_arms_reach);
     RUN_TEST(test_normal_play_free_walk_offer_closes_on_end_of_inning);
     RUN_TEST(test_pending_run_not_double_counted_on_same_tick_other_arrival);
     RUN_TEST(test_immediate_run_after_non_fly_catch_without_ground_bounce);

@@ -200,10 +200,9 @@ int test_referee_pitch_rights_lifecycle(void)
     return TEST_PASSED;
 }
 
-// 3. AI throw-permission guard: when a non-baseman carrier stands inside THROW_TO_BASE_DISTANCE of
-//    the target base while the baseman holds the post, update_catching_ai must NOT spam a refused
-//    INTENT_THROW_TARGET (it backs out first), and must emit the throw once outside the radius.
-int test_ai_throw_guard_never_emits_too_close_throw(void)
+// 3. An AI's man beside a base he has to bring the ball to walks in with it: a throw from there would be refused, and
+//    would take longer than the step. From farther away he throws.
+int test_ai_walks_the_ball_in_from_beside_the_base(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
@@ -211,42 +210,25 @@ int test_ai_throw_guard_never_emits_too_close_throw(void)
     const FieldPositions* fp = ctx->state->field_positions;
     AIControllerState ai = {0};
 
-    // Non-baseman fielder 16 carries the ball 0.3u away from 1st base (< THROW_TO_BASE_DISTANCE = 1.0f),
-    // while 1B (13) is standing on 1st base (near_home == 1) and pitch_rights == NEED_FIELD_BASE so
-    // the AI targets BASE_FIRST.
     const int carrier = 16;
     m->ball.holder = carrier;
     m->catching.controlled_fielder = carrier;
-    m->players[13].fielding.near_home = 1;
+    m->players[13].body.location = m->players[13].body.home_location;
     m->players[carrier].body.location = (Vector3D){fp->first_base_post.x + 0.3f, 0.0f, fp->first_base_post.z};
     m->ball.location = m->players[carrier].body.location;
     r->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
 
     IntentChannel ch = {0};
     update_catching_ai(m, r, fp, &ai, &ch);
+    ASSERT_EQ(1, ch.count, "one decision");
+    ASSERT_EQ(INTENT_MOVE_TARGET, (int)ch.message[0].kind, "beside the base the ball is walked in");
 
-    int saw_throw = 0;
-    int saw_move = 0;
-    for (int i = 0; i < ch.count; i++) {
-        if (ch.message[i].kind == INTENT_THROW_TARGET) saw_throw = 1;
-        if (ch.message[i].kind == INTENT_MOVE_TARGET) saw_move = 1;
-    }
-    ASSERT_EQ(0, saw_throw, "carrier inside THROW_TO_BASE_DISTANCE must not emit a refused INTENT_THROW_TARGET");
-    ASSERT_EQ(1, saw_move, "carrier inside THROW_TO_BASE_DISTANCE still declares MOVE_TARGET to back out");
-
-    // Control: once the carrier steps outside THROW_TO_BASE_DISTANCE, the throw IS emitted.
-    m->players[carrier].body.location = (Vector3D){fp->first_base.x + 2.5f, BALL_HEIGHT_WITH_PLAYER, fp->first_base.z};
+    m->players[carrier].body.location = (Vector3D){fp->first_base.x + 15.0f, 0.0f, fp->first_base.z - 5.0f};
     m->ball.location = m->players[carrier].body.location;
     ch = (IntentChannel){0};
     update_catching_ai(m, r, fp, &ai, &ch);
-
-    saw_throw = 0;
-    for (int i = 0; i < ch.count; i++) {
-        if (ch.message[i].kind == INTENT_THROW_TARGET && ch.message[i].as.throw_target.base == BASE_FIRST) {
-            saw_throw = 1;
-        }
-    }
-    ASSERT_EQ(1, saw_throw, "control: carrier outside THROW_TO_BASE_DISTANCE emits INTENT_THROW_TARGET to 1st");
+    ASSERT_EQ(INTENT_THROW_TARGET, (int)ch.message[0].kind, "from across the field it is thrown");
+    ASSERT_EQ(BASE_FIRST, (int)ch.message[0].as.throw_target.base, "to the base it is needed at");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -273,7 +255,8 @@ int test_ai_targets_an_advance_but_not_a_retreat(void)
     init_ai_controller(&ai, 1u);
     give_ball_to_pitcher(ctx);
     for (BaseID base = BASE_FIRST; base <= BASE_THIRD; base++) {
-        match->players[match->fielding_posts.baseman[base]].fielding.near_home = 1;
+        PlayerBody* baseman = &match->players[match->fielding_posts.baseman[base]].body;
+        baseman->location = baseman->home_location;
     }
     place_runner_at_base(ctx, 1, BASE_SECOND, 0.1f);
     initialize_referee_from_physical_state(ctx);
@@ -284,6 +267,7 @@ int test_ai_targets_an_advance_but_not_a_retreat(void)
     ASSERT_EQ(BASE_FIRST, ai_throw_target(ctx, &ai), "the same retreat does not divert a required pitch-rights relay");
 
     rules->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+    place_runner_at_base(ctx, 1, BASE_SECOND, 0.5f);
     trigger_player_run_to_next_base(ctx, 1, BASE_SECOND);
     ASSERT_EQ(BASE_THIRD, ai_throw_target(ctx, &ai), "the same runner advancing is a threat at the next base");
     cleanup_scenario(ctx);

@@ -67,9 +67,6 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
         animation->model =
             bare ? PLAYER_ANIM_RUN_BARE : (facts->holds_ball ? PLAYER_ANIM_RUN_WITH_BALL : PLAYER_ANIM_RUN_NO_BALL);
         break;
-    case PLAYER_ACTIVITY_CONTROLLED_ARRIVAL:
-        animation->model = facts->holds_ball ? PLAYER_ANIM_STAND_WITH_BALL : PLAYER_ANIM_STAND_NO_BALL;
-        break;
     case PLAYER_ACTIVITY_PITCH_BEGUN:
         animation->model = PLAYER_ANIM_PITCH_WINDUP;
         break;

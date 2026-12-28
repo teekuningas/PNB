@@ -91,32 +91,12 @@ int test_collision_resolve_boundaries_x_left(void);
 int test_collision_outer_obstacles_and_fielder_clamping(void);
 
 // Batting AI strategy (ai_pure/batting_ai_strategy.c)
-int test_batting_strategy_decision_tree(void);
 int test_should_change_batter(void);
 int test_batter_seat_verdict_regular_in_turn(void);
 int test_batter_seat_verdict_spent_order(void);
 int test_batter_seat_verdict_jokers(void);
 int test_choose_batter_preference(void);
-int test_should_advance_on_loose_ball(void);
-int test_calculate_ai_batting_angle(void);
-int test_decide_swing_profiles(void);
 int test_should_accept_free_walk_contest_last_pair_trailing_by_two(void);
-
-// Catching AI strategy (ai_pure/catching_ai_strategy.c)
-int test_chase_point_outside_the_dead_zone_is_the_prediction(void);
-int test_chase_point_inside_the_dead_zone_is_a_stop(void);
-int test_carry_to_throw_point_walks_in_from_far_away(void);
-int test_carry_to_throw_point_backs_out_when_too_close(void);
-int test_carry_to_throw_point_standing_on_the_base_still_yields_a_throwable_spot(void);
-int test_move_declaration_speaks_first_time_and_on_a_real_drift(void);
-int test_move_declaration_heartbeat_restates_an_unchanged_destination(void);
-int test_should_ai_throw_normal(void);
-int test_should_ai_throw_replacer(void);
-int test_should_ai_throw_baseman_to_own_cover(void);
-int test_should_ai_drop_ball_scenario(void);
-int test_determine_throw_target_base_advancing(void);
-int test_determine_throw_target_base_retreating_and_pickoff(void);
-int test_ai_throw_power_scales_with_distance(void);
 
 // Pitching AI strategy (ai_pure/pitching_ai_strategy.c)
 int test_decide_pitch_aim(void);
@@ -141,15 +121,16 @@ int test_contest_wrong_pitch_outcome_thresholds(void);
 
 // Pure physics & geometry utilities (physics/ball_physics.c, core/field_layout.c, core/vector_math.c)
 int test_ball_carries_as_far_as_a_real_one(void);
+int test_ticks_to_cover_agree_with_a_flown_throw(void);
 int test_ball_view_drawn_ball_stays_visible(void);
 int test_bounce_keeps_the_measured_speed(void);
 int test_ball_rolls_as_on_a_hockey_turf(void);
 int test_ball_lands_exactly_where_it_touches(void);
 int test_a_prediction_is_what_then_happens(void);
 int test_throw_comes_to_the_hands(void);
-int test_ball_race_distance_from_rest(void);
 int test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible(void);
 int test_ball_race_waits_for_high_fly_to_descend(void);
+int test_ball_race_delay_costs_exactly_the_wait(void);
 int test_field_init_positions_geometry(void);
 int test_field_boundary_point_along_rays_and_clamping(void);
 int test_vec3_distances_and_thresholds(void);
@@ -176,6 +157,7 @@ int test_rng_split_child_stream_is_uniform(void);
 
 // The swing minigame's geometry (actions_pure/swing_geometry.c)
 int test_swing_loft_follows_the_declared_vertical(void);
+int test_swing_vertical_for_loft_undoes_the_loft(void);
 int test_swing_geometry_stays_inside_its_acceptance_bands(void);
 int test_swing_difficulty_rises_with_the_toss(void);
 

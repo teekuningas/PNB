@@ -212,11 +212,9 @@ static int check_throw_recovery(int animation_profile)
     PlayerAnimation* animation = &view.players[15];
     Vector3D release_position = body->location;
     body->home_location = (Vector3D){25.0f, 0.0f, 25.0f};
-    fielding->near_home = 0;
     m->ball.location = (Vector3D){0.0f, 100.0f, 0.0f};
     m->ball.velocity = (Vector3D){0};
     m->ball.moving = 0;
-    m->chase_replan = CHASE_REPLAN_NONE;
 
     if (animation_profile == 1) {
         animation->model = PLAYER_ANIM_STAND_NO_BALL;
@@ -244,28 +242,17 @@ static int check_throw_recovery(int animation_profile)
                 player_view_after_tick(&view, &(TickFacts){0});
         }
         ASSERT(fielding->throw_recovery_ticks != 0, "presentation cannot finish physical recovery early");
-        m->catching.controlled_fielder = 15;
-        intent_push(
-            &ctx->state->channels.catching,
-            (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target = {.point = {25.0f, 0.0f, 25.0f}}}
-        );
-        tick(ctx);
-        ASSERT_EQ(0, activity->moving, "ACTUALIZE cannot move the recovering thrower, even on the last tick");
-        // Automatic home-return must also stay blocked through this tick's body step.
-        m->catching.controlled_fielder = -1;
-        simulate(m, ctx->state->field_positions);
+        // Neither an order nor his own instinct moves him before he has his balance back.
+        const Vector3D ordered_to = {25.0f, 0.0f, 25.0f};
+        const FielderOrder order = {.fielder = (tick_index % 2) ? 15 : -1, .point = ordered_to};
+        simulate(m, ctx->state->field_positions, order);
         ASSERT_EQ(tick_index < 41, fielding->throw_recovery_ticks != 0, "recovery lasts exactly 42 SIMULATE steps");
         ASSERT_FLOAT_EQ(release_position.x, body->location.x, 1e-6f, "recovery stays active through body movement");
         ASSERT_FLOAT_EQ(release_position.z, body->location.z, 1e-6f, "the last recovery tick cannot move the body");
     }
 
-    m->catching.controlled_fielder = 15;
-    intent_push(
-        &ctx->state->channels.catching,
-        (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target = {.point = {25.0f, 0.0f, 25.0f}}}
-    );
-    tick(ctx);
-    ASSERT_EQ(1, activity->moving, "movement resumes in the ACTUALIZE after recovery expires");
+    simulate(m, ctx->state->field_positions, (FielderOrder){.fielder = 15, .point = {25.0f, 0.0f, 25.0f}});
+    ASSERT_EQ(1, activity->moving, "and on the next tick he is off again");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
@@ -283,8 +270,7 @@ int test_throw_recovery_is_independent_of_animation(void)
     return TEST_PASSED;
 }
 
-// An AI baseman who fielded the ball away from his own post must throw to his idle cover standing
-// on that base instead of carrying the ball back himself.
+// An AI baseman who fielded the ball away from his own post throws to whoever covers his base for him.
 int test_ai_baseman_throws_to_idle_cover_on_own_base(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -296,20 +282,19 @@ int test_ai_baseman_throws_to_idle_cover_on_own_base(void)
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
     trigger_player_run_to_next_base(ctx, 0, BASE_HOME);
+    m->players[0].body.location.x = 0.5f * (m->players[0].body.location.x + field->first_base_run.x);
+    m->players[0].body.location.z = 0.5f * (m->players[0].body.location.z + field->first_base_run.z);
 
-    // 1st baseman holds the ball 12m off 1st base; his cover is idle on 1st base.
+    // 1st baseman holds the ball 15 m off 1st base; his cover is idle on 1st base.
     int baseman = m->fielding_posts.baseman[BASE_FIRST];
-    int cover = m->fielding_posts.cover[BASE_FIRST];
+    int cover = team_player_begin(1) + 5; // a roamer, no base of his own
     ASSERT(baseman != -1 && cover != -1 && baseman != cover, "setup: 1st base has distinct baseman and cover");
 
-    m->players[baseman].body.location = (Vector3D){field->first_base.x + 12.0f, 0.0f, field->first_base.z + 4.0f};
+    m->players[baseman].body.location = (Vector3D){field->first_base.x + 15.0f, 0.0f, field->first_base.z - 4.0f};
     m->players[baseman].body.previous_location = m->players[baseman].body.location;
-    m->players[baseman].fielding.near_home = 0;
 
     m->players[cover].body.location = field->first_base_post;
     m->players[cover].body.previous_location = field->first_base_post;
-    m->players[cover].fielding.replacement = REPLACEMENT_ACTIVE;
-    m->players[cover].fielding.replacement_base = BASE_FIRST;
     m->players[cover].motion.moving = 0;
 
     m->ball.holder = baseman;

@@ -23,14 +23,14 @@
 
 #define REACH_EDGE CATCH_DISTANCE
 
-// A fielder no SIMULATE behaviour will re-target: not a baseman, not a cover, not under control.
+// A fielder with no base of his own.
 static int free_fielder(const MatchSession* m, int not_this)
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (!player_is_fielding(m, i)) continue;
-        int posted = (i == m->catching.controlled_fielder) || i == not_this;
+        int posted = i == not_this;
         for (int b = 0; b < BASE_COUNT; b++) {
-            if (m->fielding_posts.baseman[b] == i || m->fielding_posts.cover[b] == i) posted = 1;
+            if (m->fielding_posts.baseman[b] == i) posted = 1;
         }
         if (!posted) return i;
     }
@@ -51,7 +51,6 @@ static Vector3D hang_ball_in_open_field(MatchSession* m)
     m->ball.holder = -1;
     m->ball.released_by = -1;
     m->ball.pitch_in_flight = 0;
-    m->chase_replan = CHASE_REPLAN_NONE;
     return at;
 }
 
@@ -69,7 +68,6 @@ static void walk_fielder(MatchSession* m, int i, Vector3D ball, float dz, float 
     motion->moving = 1;
     motion->following_target = 1;
     motion->running = 0;
-    p->fielding.busy_catching = 0;
     p->fielding.throw_recovery_ticks = 0;
 }
 
@@ -89,9 +87,13 @@ static int nobody_else_near(const MatchSession* m, Vector3D ball, int a, int b)
     return 1;
 }
 
-static void simulate_one_tick(ScenarioContext* ctx)
+// One tick with `fielder` under orders to go on where he is going; -1 for nobody.
+static void simulate_one_tick(ScenarioContext* ctx, int fielder)
 {
-    simulate(ctx->state->match, ctx->state->field_positions);
+    const FielderOrder order = (fielder == -1)
+                                   ? NO_FIELDER_ORDER
+                                   : (FielderOrder){fielder, ctx->state->match->players[fielder].body.target_location};
+    simulate(ctx->state->match, ctx->state->field_positions, order);
 }
 
 int test_a_fielder_walking_out_of_reach_still_catches_this_tick(void)
@@ -105,7 +107,7 @@ int test_a_fielder_walking_out_of_reach_still_catches_this_tick(void)
     walk_fielder(m, f, ball, REACH_EDGE - 0.05f, +1.0f); // walking away
     ASSERT_TRUE(nobody_else_near(m, ball, f, -1), "precondition: nobody else near the ball");
 
-    simulate_one_tick(ctx);
+    simulate_one_tick(ctx, -1);
 
     ASSERT_EQ(f, m->ball.holder, "he was in reach where the previous tick left him, so he caught it");
     ASSERT_TRUE(
@@ -129,14 +131,14 @@ int test_a_fielder_walking_into_reach_catches_on_the_next_tick(void)
     walk_fielder(m, g, ball, REACH_EDGE + 0.05f, -1.0f); // walking in
     ASSERT_TRUE(nobody_else_near(m, ball, g, -1), "precondition: nobody else near the ball");
 
-    simulate_one_tick(ctx);
+    simulate_one_tick(ctx, g);
 
     ASSERT_TRUE(xz_distance(m, g, ball) < REACH_EDGE, "precondition held: he is in reach after his step");
     ASSERT_EQ(-1, m->ball.holder, "but the catch was asked before the step, where he was out of reach");
     ASSERT_EQ(0, m->events.catch_made, "so no catch this frame");
 
     m->events.catch_made = 0; // the frame's end, as CLEAR would leave it
-    simulate_one_tick(ctx);
+    simulate_one_tick(ctx, g);
 
     ASSERT_EQ(g, m->ball.holder, "the next tick asks where this one left him: he catches it");
 
@@ -144,7 +146,7 @@ int test_a_fielder_walking_into_reach_catches_on_the_next_tick(void)
     return TEST_PASSED;
 }
 
-int test_ball_catch_stops_after_first_fielder_no_steal(void)
+int test_the_nearest_fielder_takes_the_ball(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
@@ -155,30 +157,28 @@ int test_ball_catch_stops_after_first_fielder_no_steal(void)
     int second = free_fielder(m, first);
     ASSERT_TRUE(first != -1 && second != -1 && first < second, "two distinct ordered free fielders exist");
 
-    // Place both fielders directly on top of the loose batted ball so both are within CATCH_DISTANCE.
+    // Both within reach, the one with the later roster slot nearer: it is his, whatever the order they are asked in.
     for (int idx = 0; idx < 2; idx++) {
         int f = (idx == 0) ? first : second;
-        m->players[f].body.location = (Vector3D){ball.x, BALL_HEIGHT_WITH_PLAYER, ball.z};
+        m->players[f].body.location = (Vector3D){ball.x + ((idx == 0) ? 1.0f : 0.5f), 0.0f, ball.z};
         m->players[f].body.previous_location = m->players[f].body.location;
         m->players[f].motion.moving = 0;
-        m->players[f].fielding.near_home = 0;
         m->players[f].events = (PlayerActivityEvents){0};
     }
     m->ball.released_by = -1;
     m->ball.reaction_ticks = 0;
 
-    simulate_one_tick(ctx);
+    simulate_one_tick(ctx, -1);
 
-    ASSERT_EQ(first, m->ball.holder, "only the first fielder in reach catches; the loop must break without a steal");
-    ASSERT_EQ(first, m->catching.controlled_fielder, "control belongs to the actual catcher");
+    ASSERT_EQ(second, m->ball.holder, "the nearer of two fielders in reach catches");
+    ASSERT_EQ(second, m->catching.controlled_fielder, "control belongs to the actual catcher");
     ASSERT_EQ(
-        PLAYER_ACTIVITY_BALL_CAUGHT, m->players[first].events.latest,
-        "first catcher keeps BALL_CAUGHT rather than getting cancelled by a same-tick steal"
+        PLAYER_ACTIVITY_BALL_CAUGHT, m->players[second].events.latest, "the catcher's own body is told of the catch"
     );
     ASSERT(
-        m->players[second].events.latest != PLAYER_ACTIVITY_BALL_CAUGHT &&
-            m->players[second].events.started != PLAYER_ACTIVITY_BALL_CAUGHT,
-        "second fielder must not record a duplicate catch on the same tick"
+        m->players[first].events.latest != PLAYER_ACTIVITY_BALL_CAUGHT &&
+            m->players[first].events.started != PLAYER_ACTIVITY_BALL_CAUGHT,
+        "nobody else records a catch on the same tick"
     );
 
     cleanup_scenario(ctx);

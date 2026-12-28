@@ -36,6 +36,32 @@ int test_ball_carries_as_far_as_a_real_one(void)
     return TEST_PASSED;
 }
 
+// What a throw takes is asked far too often to be flown each time; the answer has to be the flight's own.
+int test_ticks_to_cover_agree_with_a_flown_throw(void)
+{
+    const float speeds[] = {20.0f, 33.7f, 44.5f};
+    const float distances[] = {10.0f, 25.0f, 40.0f};
+    for (int s = 0; s < 3; s++) {
+        for (int d = 0; d < 3; d++) {
+            const float speed = METRES_PER_SECOND(speeds[s]);
+            const Vector3D from = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f};
+            const Vector3D to = {0.0f, BALL_HEIGHT_WITH_PLAYER, -distances[d]};
+            BallInfo ball = loose_ball(from, ball_throw_velocity(from, to, speed, 0.25f));
+            int ticks = 0;
+            while (-ball.location.z < distances[d] && !ball.flight_has_hit_ground) {
+                ball_step(&ball, NULL, false);
+                ticks++;
+            }
+            if (ball.flight_has_hit_ground) continue; // too weak to carry: it arrives on a bounce
+            ASSERT(
+                fabsf((float)ticks - ball_ticks_to_cover(distances[d], speed)) <= 2.0f + 0.04f * (float)ticks,
+                "the formula must give the flown throw's time"
+            );
+        }
+    }
+    return TEST_PASSED;
+}
+
 // A bounce, against measured ones: hockey balls and baseballs on sand turf and artificial grass.
 int test_bounce_keeps_the_measured_speed(void)
 {

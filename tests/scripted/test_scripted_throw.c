@@ -1,3 +1,4 @@
+#include "fielding.h"
 #include "test_helpers.h"
 #include "scripted_harness.h"
 #include <stdio.h>
@@ -212,7 +213,7 @@ int test_scripted_lukkari_drops_ball_during_koppi_evaluation(void)
     int lukkari = m->fielding_posts.baseman[BASE_HOME];
     ASSERT_EQ(lukkari, m->ball.holder, "setup: human lukkari holds the ball");
     ASSERT_EQ(lukkari, m->catching.controlled_fielder, "setup: human controls the lukkari");
-    ASSERT_EQ(1, m->players[lukkari].fielding.near_home, "setup: the lukkari is beside the plate");
+    ASSERT(fielder_at_post(m, lukkari), "setup: the lukkari is beside the plate");
 
     // 1. Outside wounding_evaluation_active: tapping KEY_2 alone must NOT drop the ball.
     ASSERT_EQ(0, r->referee.wounding_evaluation_active, "setup: no koppi evaluation active");
@@ -254,15 +255,15 @@ int test_scripted_lukkari_can_drop_away_from_plate(void)
 
     MatchSession* m = scripted_match(g);
     const int lukkari = m->ball.holder;
-    ASSERT_EQ(1, m->players[lukkari].fielding.near_home, "setup: the lukkari starts beside the plate");
+    ASSERT(fielder_at_post(m, lukkari), "setup: the lukkari starts beside the plate");
 
     scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
-    for (int i = 0; i < 80 && m->players[lukkari].fielding.near_home; i++) {
+    for (int i = 0; i < 40; i++) {
         ASSERT(scripted_tick(g), "walking away from the plate must keep the game live");
     }
     scripted_release(g, HUMAN_PAD, KEY_RIGHT);
     ASSERT(scripted_tick(g), "stop the lukkari before tapping");
-    ASSERT_EQ(0, m->players[lukkari].fielding.near_home, "the lukkari has left the plate");
+    ASSERT(!fielder_at_post(m, lukkari), "the lukkari has left the plate");
     ASSERT_EQ(lukkari, m->ball.holder, "the lukkari walked away holding the ball");
     ASSERT_EQ(0, scripted_state(g)->rules->referee.wounding_evaluation_active, "no fly catch is being evaluated");
 

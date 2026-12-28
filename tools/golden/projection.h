@@ -168,15 +168,12 @@ static void project(const StateInfo* st, const PlayerView* players)
         const PlayerInfo* p = &m->players[i];
         put(0, "[%d]", i);
         V(0, p->body.location);
-        V(0, p->body.previous_location);
         V(0, p->body.target_location);
         V(0, p->body.velocity);
         V(0, p->body.orientation);
-        put(0, "c%d,%d,%d,%d,%d,%d,%d,%d,%d;", p->side, p->motion.moving, p->motion.running, p->motion.following_target,
-            p->motion.sync_previous_location, (int)players->players[i].model, players->players[i].frame_tick,
-            players->players[i].frame_count, players->players[i].ticks_per_frame);
-        put(0, "f%d,%d,%d,%d,%d,%d;", p->fielding.post, p->fielding.near_home, (int)p->fielding.replacement,
-            (int)p->fielding.replacement_base, p->fielding.busy_catching, p->fielding.throw_recovery_ticks != 0);
+        put(0, "c%d,%d,%d,%d,%d,%d,%d;", p->side, p->motion.moving, p->motion.running, (int)players->players[i].model,
+            players->players[i].frame_tick, players->players[i].frame_count, players->players[i].ticks_per_frame);
+        put(0, "f%d,%d;", p->fielding.post, p->fielding.throw_recovery_ticks != 0);
         put(0, "b%d,%d,%d,%d,%d;", p->attributes.speed, p->attributes.power, (int)p->batting.joker,
             (int)p->batting.presence.state, (int)p->batting.presence.base_id);
         const PlayerPathState* path = &p->path;
@@ -185,39 +182,29 @@ static void project(const StateInfo* st, const PlayerView* players)
 
     const BallInfo* b = &m->ball;
     V(1, b->location);
-    V(1, b->previous_location);
     V(1, b->velocity);
-    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
-        b->hit_ground_to_unwound, b->dropped_in_flight, b->batted_in_flight, b->left_arena, b->needs_move_update,
-        b->sync_previous_location, b->reaction_ticks);
+    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
+        b->hit_ground_to_unwound, b->dropped_in_flight, b->batted_in_flight, b->left_arena, b->reaction_ticks);
 
     for (int i = 0; i < 4; i++)
-        put(2, "%d,%d;", m->fielding_posts.baseman[i], m->fielding_posts.cover[i]);
-    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++)
-        put(2, "%d,", m->catching.chase_ranking[i]);
+        put(2, "%d;", m->fielding_posts.baseman[i]);
     int jokers[JOKER_COUNT];
     batting_team_jokers(&r->scoreboard, jokers);
     for (int i = 0; i < JOKER_COUNT; i++)
         put(2, "j%d,", jokers[i]);
-    put(2, "has=%d last=%d ctl=%d chg=%d", m->ball.holder, m->ball.released_by, m->catching.controlled_fielder,
-        m->catching.ranking_cursor);
+    put(2, "has=%d last=%d ctl=%d", m->ball.holder, m->ball.released_by, m->catching.controlled_fielder);
 
     put(3, "air=%d ", m->ball.pitch_in_flight);
     for (int i = 0; i < BASE_COUNT; i++)
         put(3, "w%d,", m->runner_commitments.armed[i]);
     const AtBat* ab = &m->at_bat;
     // The batting cycle, printed as the three flags it used to be: arrived (setup pending), standing ready, open.
-    put(3, "ib=%d br=%d bgo=%d bca=%d rcc=%d ips=%d", ab->cycle == BATTING_CYCLE_ARRIVED, batter_stands_ready(ab),
-        batting_cycle_is_open(ab), r->half_inning.batter_may_leave_home, m->chase_replan != CHASE_REPLAN_NONE,
-        m->chase_replan == CHASE_REPLAN_AND_HAND_OVER);
+    put(3, "ib=%d br=%d bgo=%d bca=%d", ab->cycle == BATTING_CYCLE_ARRIVED, batter_stands_ready(ab),
+        batting_cycle_is_open(ab), r->half_inning.batter_may_leave_home);
 
     put(4, "pause=%d wbd=%d wfw=%d fwi=%d fwb=%d;", st->paused, m->offers.batter_seat, m->offers.free_walk,
         m->free_walk.runner, (int)m->free_walk.from);
     put(4, "bh=%d;", ball_is_home(m, st->field_positions));
-    V(4, m->catching.controlled_move_target);
-    put(4, "%d,%d;", m->catching.controlled_move_target_active, m->catching.controlled_move_target_for);
-    for (int i = 0; i < RANKED_FIELDERS_COUNT; i++)
-        V(4, m->catching.meeting_point[i]);
     put(4, "cca=%d", catching_action_code(m));
 
     project_pitch(m);
@@ -242,9 +229,7 @@ static void project(const StateInfo* st, const PlayerView* players)
     project_widget("pw", &c->pitch_widget.meter);
     project_widget("tw", &c->throw_widget.meter);
     put(9, "twp=%d,%a;", c->throw_widget.power_committed, (double)c->throw_widget.power);
-    put(9, "mv=%d,%d,%d,%d;", c->move_widget.held, c->move_widget.control_index, c->move_widget.declared,
-        c->move_widget.frames_since_declared);
-    V(9, c->move_widget.point);
+    put(9, "ds=%d;", c->direction_spent_on_throw);
     put(9, "bs=%d,%d;", c->batter_widget.highlight, c->batter_widget.selected);
     project_widget("sw", &c->swing_widget.meter);
     put(9, "swf=%d,%d,%a;", c->swing_widget.flight_frames, (int)c->swing_widget.beat, (double)c->swing_widget.power);
@@ -255,10 +240,8 @@ static void project(const StateInfo* st, const PlayerView* players)
 
     const AIControllerState* ai = st->ai_controller;
     put(10, "seed=%u brt=%d;", ai->rng_seed, ai->batter_ready_timer);
-    put(10, "sw=%d,%d,%a,%a,%a,%d;", ai->swing.decided, ai->swing.style, (double)ai->swing.power,
-        (double)ai->swing.vertical, (double)ai->swing.angle, ai->swing.wrong_pitch);
-    V(10, ai->last_declared_move_target);
-    put(10, "%d,%d,%d", ai->has_declared_move_target, ai->frames_since_move_declared, ai->last_steered_fielder);
+    put(10, "sw=%d,%d,%a,%a,%a,%d;", ai->swing.decided, ai->swing.with_the_pitch, (double)ai->swing.power,
+        (double)ai->swing.loft, (double)ai->swing.angle, ai->swing.wrong_pitch);
 
     // The two facts the client chooses sounds from (the engine names no sound).
     put(11, "ann=%d bat=%d caught=%d splash=%d stop=%d rng=%u", (int)st->announcement, (int)st->tick_facts.bat_met_ball,

@@ -1,11 +1,15 @@
 #include "all_contracts.h"
 #include "body_step.h"
-#include "fielder_behaviours.h"
+#include "fielding.h"
 #include "game_reset.h"
 #include "player_motion.h"
 #include "rules_pure/player_utils.h"
 #include "scenario_builder.h"
 #include "test_helpers.h"
+#include "intent_channel.h"
+#include "simulate.h"
+#include "vector_math.h"
+#include <math.h>
 
 int test_player_facing_preserves_planar_displacement(void)
 {
@@ -25,52 +29,28 @@ int test_player_facing_preserves_planar_displacement(void)
     return TEST_PASSED;
 }
 
-int test_player_stops_preserve_distinct_facing_and_sync(void)
+// A stopped man stands where he is, forgets nothing he was not told to, and turns to watch the ball.
+int test_a_stopped_player_stands_and_faces_the_ball(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
     m->ball.location = (Vector3D){5.0f, 17.0f, -1.0f};
     m->ball.moving = 1;
     m->ball.holder = -1;
-    for (int i = 15; i <= 16; i++) {
-        PlayerInfo* p = &m->players[i];
-        p->body.location = (Vector3D){2.0f, 4.0f, 3.0f};
-        p->body.previous_location = (Vector3D){-30.0f, 37.0f, -40.0f};
-        p->body.orientation = (Vector3D){99.0f, 42.0f, -97.0f};
-        p->body.target_location = (Vector3D){11.0f, 12.0f, 13.0f};
-        p->body.velocity = (Vector3D){0.2f, 0.3f, 0.4f};
-        p->motion.moving = 1;
-        p->motion.running = 1;
-        p->motion.following_target = 1;
-    }
+    PlayerInfo* p = &m->players[15];
+    p->body.location = (Vector3D){2.0f, 4.0f, 3.0f};
+    p->body.orientation = (Vector3D){99.0f, 42.0f, -97.0f};
+    p->body.target_location = (Vector3D){11.0f, 12.0f, 13.0f};
+    run_to_target(m->players, 15, &p->body.target_location);
 
     stop_movement(m->players, 15);
-    stop_target_looking_player(&m->players[16].motion);
     player_location_orientation_and_targets(m, ctx->state->field_positions);
 
-    ASSERT_FLOAT_EQ(99.0f, m->players[15].body.orientation.x, 1e-6f, "a stopped runner keeps its facing lock");
-    ASSERT_FLOAT_EQ(-97.0f, m->players[15].body.orientation.z, 1e-6f, "stopping movement does not stop running mode");
-    ASSERT_FLOAT_EQ(3.0f, m->players[16].body.orientation.x, 1e-6f, "stopping a target walk releases facing");
-    ASSERT_FLOAT_EQ(-4.0f, m->players[16].body.orientation.z, 1e-6f, "the next body step can face the moving ball");
-    for (int i = 15; i <= 16; i++) {
-        PlayerInfo* p = &m->players[i];
-        ASSERT_FLOAT_EQ(2.0f, p->body.location.x, 1e-6f, "a stopped body does not integrate its retained velocity");
-        ASSERT_FLOAT_EQ(3.0f, p->body.location.z, 1e-6f, "neither stop drifts toward the old target");
-        ASSERT_FLOAT_EQ(11.0f, p->body.target_location.x, 1e-6f, "neither stop rewrites the destination");
-        ASSERT_FLOAT_EQ(13.0f, p->body.target_location.z, 1e-6f, "the old destination is ignored, not moved");
-        ASSERT_FLOAT_EQ(
-            p->body.location.x, p->body.previous_location.x, 1e-6f, "the next step catches interpolation up"
-        );
-        ASSERT_FLOAT_EQ(
-            p->body.location.z, p->body.previous_location.z, 1e-6f, "both stops request previous-position sync"
-        );
-        ASSERT_FLOAT_EQ(37.0f, p->body.previous_location.y, 1e-6f, "the interpolation sync is planar");
-        ASSERT_EQ(0, p->motion.sync_previous_location, "the body step consumes the sync request");
-    }
-    ASSERT_FLOAT_EQ(
-        0.0f, m->players[15].body.velocity.x, 1e-6f, "stop_movement clears velocity for fresh acceleration"
-    );
-    ASSERT_FLOAT_EQ(0.0f, m->players[15].body.velocity.z, 1e-6f, "stop_movement clears Z velocity");
+    ASSERT_FLOAT_EQ(3.0f, p->body.orientation.x, 1e-6f, "he faces the ball");
+    ASSERT_FLOAT_EQ(-4.0f, p->body.orientation.z, 1e-6f, "and not where he was going");
+    ASSERT_FLOAT_EQ(2.0f, p->body.location.x, 1e-6f, "a stopped body does not drift");
+    ASSERT_FLOAT_EQ(3.0f, p->body.location.z, 1e-6f, "in either direction");
+    ASSERT_FLOAT_EQ(0.0f, hypotf(p->body.velocity.x, p->body.velocity.z), 1e-6f, "and has no speed left over");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
@@ -102,10 +82,8 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
             m->players[i].path.going_forward = 1;
             m->players[i].fielding.throw_recovery_ticks = 17;
             if (!player_is_batting(m, i)) {
-                m->players[i].fielding.near_home = 0;
-                m->players[i].fielding.replacement = REPLACEMENT_ACTIVE;
-                m->players[i].fielding.replacement_base = BASE_THIRD;
-                m->players[i].fielding.busy_catching = 1;
+                m->players[i].body.location = (Vector3D){3.0f, 0.0f, -50.0f};
+                m->players[i].motion = (PlayerMotion){.moving = 1, .running = 1, .following_target = 1};
             }
         }
         if (recipe == 0) {
@@ -129,11 +107,8 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
             ASSERT_EQ(0, m->players[i].path.going_forward, "every reset clears the old route direction");
             ASSERT_EQ(0, m->players[i].fielding.throw_recovery_ticks, "every slot loses old throw recovery");
             if (!player_is_batting(m, i)) {
-                const FieldingPlayerState* fielding = &m->players[i].fielding;
-                ASSERT_EQ(1, fielding->near_home, "reset catching players start at their home/post");
-                ASSERT_EQ(REPLACEMENT_IDLE, fielding->replacement, "old replacement activity is cancelled");
-                ASSERT_EQ(BASE_NONE, fielding->replacement_base, "the old replacement base is forgotten");
-                ASSERT_EQ(0, fielding->busy_catching, "the old chase does not survive a reset");
+                if (player_is_fielding(m, i)) ASSERT(fielder_at_post(m, i), "every fielder starts at his post");
+                ASSERT_EQ(0, m->players[i].motion.moving, "the old chase does not survive a reset");
             }
         }
         const int bat_begin = team_player_begin(m->batting_team);
@@ -167,140 +142,152 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
     return TEST_PASSED;
 }
 
+// Nothing to do is a job too: a man away from his post goes back to it, at a walk if it is a place in the field.
 int test_idle_fielder_returns_to_its_home_geometry(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
+    give_ball_to_pitcher(ctx);
     PlayerInfo* p = &m->players[17];
-    Vector3D home = p->body.home_location;
+    const Vector3D home = p->body.home_location;
     p->body.location = (Vector3D){home.x - 3.0f, home.y, home.z - 4.0f};
-    p->motion.moving = 0;
-    p->fielding.near_home = 0;
-    p->fielding.replacement = REPLACEMENT_IDLE;
-    p->fielding.busy_catching = 0;
-    p->fielding.throw_recovery_ticks = 0;
-    m->catching.controlled_fielder = -1;
 
-    move_idling_players_to_home_location(m);
+    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
     ASSERT_FLOAT_EQ(home.x, p->body.target_location.x, 1e-6f, "an idle fielder returns to its own formation post");
     ASSERT_FLOAT_EQ(home.z, p->body.target_location.z, 1e-6f, "the return uses home geometry, not the stale target");
     ASSERT_FLOAT_EQ(WALK_SPEED * 3.0f / 5.0f, p->body.velocity.x, 1e-6f, "the homeward walk has the right direction");
     ASSERT_FLOAT_EQ(WALK_SPEED * 4.0f / 5.0f, p->body.velocity.z, 1e-6f, "the homeward walk has walking speed");
-    player_location_orientation_and_targets(m, ctx->state->field_positions);
-    ASSERT(p->body.location.x > home.x - 3.0f && p->body.location.z > home.z - 4.0f, "the next body step walks home");
+    for (int tick = 0; tick < 200; tick++) {
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    }
+    ASSERT(vec3_distance_xz(&home, &p->body.location) <= TARGET_ACHIEVED_THRESHOLD, "and he walks all the way");
+    ASSERT_EQ(0, p->motion.moving, "and stands there");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
 
-int test_change_player_handles_empty_ranking_slots_and_clears_replacement_base(void)
+// A loose ball lying in the open field, everybody else at his post.
+static MatchSession* ball_lies_at(ScenarioContext* ctx, Vector3D at)
 {
-    ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
     initialize_referee_from_physical_state(ctx);
-
-    const int cover = m->fielding_posts.cover[BASE_SECOND];
-    m->ball.pitch_in_flight = 0;
+    m->ball = (BallInfo){.location = at, .holder = -1, .released_by = -1, .thrown_to = BASE_NONE, .visible = 1};
     m->catching.controlled_fielder = -1;
-    m->catching.ranking_cursor = -1;
-    change_player(m);
-    ASSERT_EQ(-1, m->catching.controlled_fielder, "out-of-range ranking_cursor is a safe no-op");
+    return m;
+}
 
-    m->players[cover].fielding.replacement = REPLACEMENT_ACTIVE;
-    m->players[cover].fielding.replacement_base = BASE_SECOND;
-    m->catching.chase_ranking[0] = cover;
-    for (int i = 1; i < RANKED_FIELDERS_COUNT; i++) {
-        m->catching.chase_ranking[i] = -1;
+static float metres_per_tick(const PlayerInfo* player)
+{
+    return hypotf(player->body.velocity.x, player->body.velocity.z);
+}
+
+// One man fetches the ball, whoever can have it first; an emptied base gets the nearest man without one; nobody else
+// runs about.
+int test_one_man_fetches_the_ball_and_another_takes_his_base(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    const Vector3D second = ctx->state->field_positions->second_base_post;
+    MatchSession* m = ball_lies_at(ctx, (Vector3D){second.x - 6.0f, BALL_RADIUS, second.z + 6.0f});
+    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+
+    const int baseman = m->fielding_posts.baseman[BASE_SECOND];
+    ASSERT_EQ(baseman, m->catching.controlled_fielder, "the baseman himself is nearest, and it is his ball");
+    int covering = 0;
+    int running = 0;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        const PlayerInfo* p = &m->players[i];
+        if (!player_is_fielding(m, i) || i == baseman || !p->motion.moving) continue;
+        if (p->motion.running) running++;
+        if (vec3_distance_xz(&p->body.target_location, &second) < 1e-4f) covering++;
     }
-    m->catching.ranking_cursor = 0;
-
-    change_player(m);
-
-    ASSERT_EQ(cover, m->catching.controlled_fielder, "change_player selects the ranked cover fielder");
-    ASSERT_EQ(REPLACEMENT_IDLE, m->players[cover].fielding.replacement, "taking control cancels active replacement");
-    ASSERT_EQ(
-        BASE_NONE, m->players[cover].fielding.replacement_base,
-        "taking control clears replacement_base alongside replacement"
-    );
+    ASSERT_EQ(1, covering, "one man takes the base he has left");
+    ASSERT_EQ(1, running, "and nobody else runs");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
 
-int test_calm_fielder_coordination_limits_chasers_and_releases_stale(void)
+// An order replaces one man's instinct for as long as it is given: the next man fetches the ball meanwhile, and a man
+// let go of does the sensible thing again at once.
+int test_an_order_replaces_the_instinct_while_it_is_given(void)
 {
     ScenarioContext* ctx = create_scenario();
-    MatchSession* m = ctx->state->match;
-    initialize_referee_from_physical_state(ctx);
+    MatchSession* m = ball_lies_at(ctx, (Vector3D){0.0f, BALL_RADIUS, -60.0f});
+    const ArenaGeometry* arena = &ctx->state->field_positions->arena;
+    move_fielders(m, arena, NO_FIELDER_ORDER);
+    const int ordered = m->catching.controlled_fielder;
+    const Vector3D to_the_ball = m->players[ordered].body.velocity;
 
-    // Hit a loose ball deep into left-center outfield where 3-koppari is the primary responder.
-    m->ball.holder = -1;
-    m->ball.moving = 1;
-    m->ball.batted_in_flight = 1;
-    m->ball.pitch_in_flight = 0;
-    m->ball.thrown_to = BASE_NONE;
-    m->ball.reaction_ticks = 0;
-    m->ball.location = (Vector3D){-12.0f, 1.5f, -72.0f};
-    m->ball.previous_location = m->ball.location;
-    m->ball.velocity = (Vector3D){-0.02f, 0.0f, -0.05f};
-    m->catching.controlled_fielder = -1;
-
-    request_chase_replan(m, CHASE_REPLAN_AND_HAND_OVER);
-    rank_players_and_move_them(m, &ctx->state->field_positions->arena);
-
-    const int catch_begin = team_player_begin((m->batting_team + 1) % 2);
-    const int catch_end = team_player_end((m->batting_team + 1) % 2);
-    int busy_count = 0;
-    for (int i = catch_begin; i < catch_end; i++) {
-        if (player_is_fielding(m, i) && m->players[i].fielding.busy_catching == 1) busy_count++;
+    const Vector3D elsewhere = {-15.0f, 0.0f, -10.0f};
+    move_fielders(m, arena, (FielderOrder){ordered, elsewhere});
+    ASSERT_FLOAT_EQ(elsewhere.x, m->players[ordered].body.target_location.x, 1e-6f, "he goes where he is told");
+    int fetching = 0;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (!player_is_fielding(m, i) || i == ordered || !m->players[i].motion.running) continue;
+        if (vec3_distance_xz(&m->players[i].body.target_location, &m->ball.location) < 3.0f) fetching++;
     }
-    // Primary responder gets control; at most one nearby backup is auto-dispatched — never a 5-fielder swarm.
-    ASSERT(m->catching.controlled_fielder >= catch_begin, "primary responder receives control");
-    ASSERT(busy_count <= 1, "at most one nearby backup auto-chases when primary is controlled");
+    ASSERT_EQ(1, fetching, "and the next man goes for the ball");
 
-    // Now move the ball to the front-right bunt pocket and replan: any deep fielder who was busy must be released.
-    const int deep_left = catch_begin + 7; // 3-koppari
-    const int deep_right = catch_begin + 8; // 2-koppari
-    m->players[deep_left].fielding.busy_catching = 1;
-    m->players[deep_right].fielding.busy_catching = 1;
-    m->ball.location = (Vector3D){4.0f, 0.05f, -14.0f};
-    m->ball.previous_location = m->ball.location;
-    m->ball.velocity = (Vector3D){0.0f, 0.0f, -0.02f};
-
-    request_chase_replan(m, CHASE_REPLAN_AND_HAND_OVER);
-    rank_players_and_move_them(m, &ctx->state->field_positions->arena);
-
-    ASSERT_EQ(0, m->players[deep_left].fielding.busy_catching, "irrelevant deep-left outfielder is released");
-    ASSERT_EQ(0, m->players[deep_right].fielding.busy_catching, "irrelevant deep-right outfielder is released");
+    move_fielders(m, arena, NO_FIELDER_ORDER);
+    ASSERT_FLOAT_EQ(to_the_ball.x, m->players[ordered].body.velocity.x, 1e-6f, "let go of, he turns back to the ball");
+    ASSERT_FLOAT_EQ(to_the_ball.z, m->players[ordered].body.velocity.z, 1e-6f, "at full speed and at once");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
 
-int test_running_cut_brakes_crisp_and_faces_velocity(void)
+// Taking another man over names him, so saying it twice changes nothing, and it stops nobody.
+int test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody(void)
 {
     ScenarioContext* ctx = create_scenario();
-    MatchSession* m = ctx->state->match;
-    PlayerInfo* p = &m->players[17];
-    const float top_speed = player_run_speed(p);
+    MatchSession* m = ball_lies_at(ctx, (Vector3D){0.0f, BALL_RADIUS, -60.0f});
+    simulate_frames(ctx, 5);
+    const int first = m->catching.controlled_fielder;
+    const int other = (first == 19) ? 20 : 19;
 
-    // Running east at full speed, then cutting west: braking delta must exceed standing-start acceleration,
-    // and facing must stay aligned with actual movement velocity rather than snapping opposite momentum.
-    p->body.location = (Vector3D){0.0f, 0.0f, -20.0f};
-    p->body.previous_location = p->body.location;
-    p->body.velocity = (Vector3D){top_speed, 0.0f, 0.0f};
-    p->motion.moving = 1;
-    p->motion.running = 1;
-    p->motion.following_target = 1;
-    p->body.target_location = (Vector3D){-15.0f, 0.0f, -20.0f};
+    for (int repeat = 0; repeat < 3; repeat++) {
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_TAKE_FIELDER, .as.take_fielder = {.index = player_slot(other)}}
+        );
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(other, m->catching.controlled_fielder, "the named man is taken over, however often he is named");
+        ASSERT_FLOAT_EQ(player_run_speed(&m->players[first]), metres_per_tick(&m->players[first]), 1e-5f, "he runs on");
+    }
 
-    const float vx_before = p->body.velocity.x;
-    player_location_orientation_and_targets(m, ctx->state->field_positions);
-    const float dv = vx_before - p->body.velocity.x;
-    ASSERT(dv > RUN_ACCEL_PER_TICK * 1.5f, "cutting against momentum brakes faster than standing-start accel");
-    ASSERT(
-        p->body.orientation.x * p->body.velocity.x + p->body.orientation.z * p->body.velocity.z > 0.0f,
-        "a player still carrying speed faces along movement velocity instead of sliding backwards"
+    give_ball_to_pitcher(ctx);
+    const int holder = m->ball.holder;
+    m->catching.controlled_fielder = holder;
+    intent_push(
+        &ctx->state->channels.catching,
+        (IntentMessage){.kind = INTENT_TAKE_FIELDER, .as.take_fielder = {.index = player_slot(other)}}
     );
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(holder, m->catching.controlled_fielder, "whoever has the ball is the one who is played");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// The lukkari cannot be thrown to from his own side: whoever has walked the ball up to him hands it over.
+int test_the_ball_is_handed_to_a_lukkari_within_arms_reach(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ball_lies_at(ctx, (Vector3D){0.0f, BALL_RADIUS, -60.0f});
+    const int lukkari = m->fielding_posts.baseman[BASE_HOME];
+    const int carrier = 17;
+    m->players[lukkari].body.location = m->players[lukkari].body.home_location;
+    m->ball.holder = carrier;
+
+    m->players[carrier].body.location = m->players[lukkari].body.location;
+    m->players[carrier].body.location.x += 4.0f;
+    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+    ASSERT_EQ(carrier, m->ball.holder, "from four metres away it is still his to throw");
+
+    m->players[carrier].body.location.x -= 3.0f;
+    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+    ASSERT_EQ(lukkari, m->ball.holder, "beside him he hands it over");
+    ASSERT_EQ(lukkari, m->catching.controlled_fielder, "and control goes with the ball");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

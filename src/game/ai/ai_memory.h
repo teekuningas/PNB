@@ -13,17 +13,13 @@
 // delivered. The controller wipes it itself, by observing the world; the engine used to reset the
 // judgement at release, which was an engine write into a controller's memory.
 //
-// `style` is memory and not something to recompute, unlike the pre-pitch strategy it is taken from:
-// the moment the ball leaves the hand, runners leave their bases and the situation the strategy
-// reads changes under it. What the swing was decided AS is fixed when it is decided.
-//
 // `wrong_pitch` is a judgement made while the ball is up, and the decision to withdraw outlives the flight.
 typedef struct _AISwingPlan {
     int decided; // the values below are this pitch's swing; nothing else here means anything until then
-    int style; // the batting style it was decided as — 0 bunt, 1 normal, 2 wounding
     float power;
-    float vertical;
+    float loft; // how steeply the hit is to rise; the bat's elevation follows from it once the ball is falling
     float angle;
+    int with_the_pitch; // the base runners leave as the pitch does
     int pitch_judged; // 1 once the airborne pitch trajectory has been evaluated (avoids re-simulating every tick)
     int wrong_pitch; // judged väärä from the ball in the air — the swing is withdrawn, the runners called back
 } AISwingPlan;
@@ -46,16 +42,6 @@ typedef struct _AIControllerState {
     int batter_ready_timer;
 
     AISwingPlan swing;
-
-    // What the catching controller last told the engine about where its fielder is going, and how
-    // long ago. Controller memory, so it lives here and not in the World: a replay from a message
-    // log runs no controller at all, and a peer never runs ours. It is also the reason the
-    // controller never has to read its declaration back — it remembers what it said instead of
-    // asking the engine, which is the no-read-back law made practical rather than merely obeyed.
-    Vector3D last_declared_move_target;
-    int has_declared_move_target;
-    int frames_since_move_declared;
-    int last_steered_fielder; // controlled_fielder when it last spoke; a new fielder needs telling afresh
 } AIControllerState;
 
 #endif /* AI_MEMORY_H */

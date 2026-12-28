@@ -47,6 +47,20 @@ static Permission permit_drop_ball(const MatchSession* match)
     return (Permission){1, RULE_NONE};
 }
 
+static int catching_player(const MatchSession* match, int slot)
+{
+    return team_player_id((match->batting_team + 1) % 2, slot);
+}
+
+static Permission permit_take_fielder(const MatchSession* match, int slot)
+{
+    if (match->ball.holder != -1) return (Permission){0, RULE_TAKE_FIELDER_NEEDS_A_LOOSE_BALL};
+    if (!player_is_fielding(match, catching_player(match, slot))) {
+        return (Permission){0, RULE_TAKE_FIELDER_NOT_ON_THE_FIELD};
+    }
+    return (Permission){1, RULE_NONE};
+}
+
 static Permission permit_select_batter(const MatchSession* match, const GameRulesState* rules, int slot)
 {
     if (match->offers.batter_seat != 1) return (Permission){0, RULE_BATTER_SEAT_NEEDS_AN_OFFER};
@@ -98,9 +112,8 @@ static Permission permit(
     }
 
     switch (message->kind) {
-    case INTENT_CHANGE_PLAYER:
-        return (match->ball.holder != -1) ? (Permission){0, RULE_CHANGE_PLAYER_NEEDS_EMPTY_HANDS}
-                                          : (Permission){1, RULE_NONE};
+    case INTENT_TAKE_FIELDER:
+        return permit_take_fielder(match, message->as.take_fielder.index);
     case INTENT_DROP_BALL:
         return permit_drop_ball(match);
     case INTENT_MOVE_TARGET:
@@ -144,7 +157,7 @@ static int intent_belongs_to_batting_team(IntentKind kind)
 
 static int intent_belongs_to_catching_team(IntentKind kind)
 {
-    return kind == INTENT_CHANGE_PLAYER || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
+    return kind == INTENT_TAKE_FIELDER || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
            kind == INTENT_PITCH_POWER || kind == INTENT_PITCH_AIM || kind == INTENT_THROW_TARGET ||
            kind == INTENT_THROW_POWER || kind == INTENT_SKIP_RETURN;
 }
@@ -226,6 +239,10 @@ static int message_is_malformed(const IntentMessage* message, int is_batting_cha
         (message->as.select_batter.index < 0 || message->as.select_batter.index >= ROSTER_SIZE)) {
         return 1;
     }
+    if (message->kind == INTENT_TAKE_FIELDER &&
+        (message->as.take_fielder.index < 0 || message->as.take_fielder.index >= ROSTER_SIZE)) {
+        return 1;
+    }
     // A command for a base that does not exist, a command that is not a command, or a throw at
     // something that is not a base, is the same class again.
     if (message->kind == INTENT_BASE_RUN &&
@@ -287,8 +304,8 @@ static void
 ingest_message(MatchSession* match, const RefereeState* referee, const IntentMessage* message, IngestedCommands* out)
 {
     switch (message->kind) {
-    case INTENT_CHANGE_PLAYER:
-        out->change_player = 1;
+    case INTENT_TAKE_FIELDER:
+        out->take_fielder = catching_player(match, message->as.take_fielder.index);
         break;
     case INTENT_DROP_BALL:
         out->drop_ball = 1;
@@ -318,7 +335,7 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
         out->swing_pass = 1;
         break;
     case INTENT_SELECT_BATTER:
-        // A per-tick command and not held engine state, unlike the destination below. It can be,
+        // A per-tick command and not held engine state, unlike the swing's values. It can be,
         // because a producer that has chosen restates the choice every frame the decision is
         // open — so "the seat was not free this tick" needs no memory anywhere in the World to
         // survive: the same answer arrives again next tick. The producer's unfinished gesture
@@ -331,14 +348,8 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
         out->base_runner[message->as.base_run.base] = get_base_controller(match, referee, message->as.base_run.base);
         break;
     case INTENT_MOVE_TARGET:
-        // A destination has a lifetime too, so like the swing's values it is written straight into
-        // the engine state that owns it rather than into this tick's command block — and unlike
-        // them it is never consumed: it is held until a producer replaces it. That is what lets
-        // the fielder resume by itself after the engine interrupts its walk, and what makes
-        // re-delivering the same message (a rollback repeating its last input) a no-op.
-        match->catching.controlled_move_target = message->as.move_target.point;
-        match->catching.controlled_move_target_active = 1;
-        match->catching.controlled_move_target_for = match->catching.controlled_fielder;
+        out->fielder_order =
+            (FielderOrder){.fielder = match->catching.controlled_fielder, .point = message->as.move_target.point};
         break;
     case INTENT_PITCH_POWER:
         out->pitch.power_declared = 1;
@@ -374,6 +385,8 @@ IngestedCommands ingest_intents(
 {
     IngestedCommands commands = {0};
     commands.seat_batter_index = -1; // "nobody was named" is not player 0
+    commands.take_fielder = -1;
+    commands.fielder_order = NO_FIELDER_ORDER;
 
     ingest_channel(match, rules, fieldPositions, &channels->batting, 1, &commands);
     ingest_channel(match, rules, fieldPositions, &channels->catching, 0, &commands);

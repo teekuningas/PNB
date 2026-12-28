@@ -12,12 +12,12 @@
 #include "world.h"
 #include "ball_flight.h"
 #include "ball_catch.h"
-#include "fielder_behaviours.h"
+#include "fielding.h"
 #include "body_step.h"
 #include "return_play.h"
 #include "actions/throwing_system.h"
 
-void simulate(MatchSession* match, const FieldPositions* field_positions)
+void simulate(MatchSession* match, const FieldPositions* field_positions, FielderOrder order)
 {
     if (match->return_play.kind != RETURN_NONE) {
         return_play_step(match, field_positions);
@@ -26,10 +26,7 @@ void simulate(MatchSession* match, const FieldPositions* field_positions)
 
     update_ball_status(match, &field_positions->arena); // the loose ball flies one step, meets the arena and ground
     check_if_ball_can_be_caught(match); // a fielder meets the ball
-    check_if_near_home_location(match);
-    basemen_replacements(match);
-    move_idling_players_to_home_location(match);
-    rank_players_and_move_them(match, &field_positions->arena); // its ranked lists are also what control changes walk
+    move_fielders(match, &field_positions->arena, order); // every fielder sets off to where he belongs now
     player_location_orientation_and_targets(match, field_positions); // every body steps; arrivals happen
     base_runner_movements_on_base_arrivals(match); // answered the frame they happen
     update_ball_to_player(match); // the held ball follows its holder's new step

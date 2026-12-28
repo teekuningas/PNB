@@ -233,14 +233,7 @@ static void advance_batter_walk_and_pose(
         match->at_bat.step_in += match->at_bat.step_in_speed;
         match->at_bat.pose_dirty = 1;
     }
-    if (match->at_bat.pose_dirty == 0 && batterIndex != -1) {
-        match->players[batterIndex].motion.sync_previous_location = 1;
-    }
     if (match->at_bat.pose_dirty == 1 && batterIndex != -1) {
-        vec3_set_xz(
-            &(match->players[batterIndex].body.previous_location), match->players[batterIndex].body.location.x,
-            match->players[batterIndex].body.location.z
-        );
         vec3_set_xz(
             &(match->players[batterIndex].body.location),
             (float)(fieldPositions->pitch_plate.x +
@@ -331,6 +324,7 @@ static void resolve_swing_contact(
         hit_speed(match->at_bat.swing.power, match->players[batterIndex].attributes.power)
     );
     launch_batted_ball(&(match->ball), velocity, FIELDERS_REACTION_TICKS);
+    match->catching.controlled_fielder = -1; // whoever can catch it soonest is, at once
     match->events.ball_hit_by_bat = 1;
 
     for (BaseID base = BASE_HOME; base < BASE_COUNT; base++) {
@@ -374,9 +368,6 @@ void update_batting(
         match->at_bat.flight_clock_running = 0;
         match->at_bat.swing_stopped = 0;
         match->at_bat.pose_dirty = 1;
-        if (batterIndex != -1) {
-            match->players[batterIndex].motion.sync_previous_location = 1;
-        }
     }
 
     advance_batter_walk_and_pose(match, fieldPositions, batterIndex, aimDeclared, aim);
@@ -395,5 +386,3 @@ void prepare_batter(MatchSession* match)
         if (!batting_cycle_is_open(&match->at_bat)) match->at_bat.cycle = BATTING_CYCLE_ARRIVED;
     }
 }
-// so here we calculate index and base of the player who is the leadrunner so that
-// we can move him if thats the decision.

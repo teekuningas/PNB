@@ -1,3 +1,5 @@
+#include "intent_channel.h"
+#include "state_validator.h"
 #include "scenario_builder.h"
 #include "ball_flight.h"
 #include "field_layout.h"
@@ -260,5 +262,37 @@ int test_third_strike_over_fence_burns_and_bounced_hit_stays_inside(void)
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+// §35: a batter on his way to first when the next one was pitched to is not sent back by that one's laiton: his place
+// at the plate is taken. He is put on first, and one man stands at the plate.
+int test_foul_puts_a_runner_whose_base_is_taken_on_the_next(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    move_pitcher_away(ctx);
+    place_runner_at_base(ctx, 0, BASE_SECOND, 0.0f);
+    place_runner_at_base(ctx, 1, BASE_HOME, 0.6f);
+    setup_batter_at_home(ctx, 2);
+    initialize_referee_from_physical_state(ctx);
+    r->referee.batting_players[1].current_safety_base = BASE_NONE;
+    snapshot_pitch_start_state(ctx);
+
+    r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    m->ball.location = (Vector3D){200.0f, 0.0f, 200.0f};
+    m->events.ball_hit_ground = 1;
+    simulate_frames(ctx, 1);
+    ASSERT_EQ(FOUL_STATE_DETECTED, (int)r->referee.foul_state, "setup: the hit is illegal");
+    intent_push(&ctx->state->channels.batting, (IntentMessage){.kind = INTENT_SKIP_RETURN});
+    simulate_frames(ctx, 1);
+
+    ASSERT_EQ(BASE_SECOND, (int)m->players[0].batting.presence.base_id, "the runner on second is where he was");
+    ASSERT_EQ(BASE_FIRST, (int)m->players[1].batting.presence.base_id, "the one on his way has got to first");
+    ASSERT_EQ(PLAYER_STATE_ON_BASE, (int)m->players[1].batting.presence.state, "and stands there");
+    ASSERT_EQ(PLAYER_STATE_AT_BAT, (int)m->players[2].batting.presence.state, "the batter bats again");
+    ASSERT_EQ(1, state_validator_check(ctx->state), "one man to a base");
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

@@ -37,8 +37,4 @@ void init_ai_controller(AIControllerState* aiController, unsigned int rngSeed)
     aiController->rng_seed = rngSeed;
     aiController->batter_ready_timer = -1;
     aiController->swing = (AISwingPlan){0};
-    aiController->last_declared_move_target = (Vector3D){0};
-    aiController->has_declared_move_target = 0;
-    aiController->frames_since_move_declared = 0;
-    aiController->last_steered_fielder = -1; // nobody steered yet; 0 is a real player
 }

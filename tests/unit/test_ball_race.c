@@ -20,17 +20,7 @@ static BallInfo moving_ball(Vector3D loc, Vector3D vel)
     return b;
 }
 
-int test_ball_race_distance_from_rest(void)
-{
-    ASSERT_FLOAT_EQ(0.0f, ball_race_distance_from_rest(RUN_SPEED, 0.0f), 1e-6f, "zero ticks covers zero distance");
-    // During acceleration phase: d = 0.5 * a * t^2
-    const float d10 = ball_race_distance_from_rest(RUN_SPEED, 10.0f);
-    ASSERT_FLOAT_EQ(0.5f * RUN_ACCEL_PER_TICK * 100.0f, d10, 1e-5f, "early sprint follows 0.5*a*t^2");
-    // Past top speed: strictly less than v*t by half the ramp time
-    const float d100 = ball_race_distance_from_rest(RUN_SPEED, 100.0f);
-    ASSERT(d100 < RUN_SPEED * 100.0f && d100 > RUN_SPEED * 70.0f, "sustained sprint accounts for startup ramp");
-    return TEST_PASSED;
-}
+static const CatchReach REACH = {.height = 0.95f, .radius = 1.80f};
 
 int test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible(void)
 {
@@ -41,16 +31,16 @@ int test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible(void)
     ball.batted_in_flight = 1;
 
     BallRaceBody bodies[3] = {
-        {.location = {5.0f, 0.0f, -25.0f}, .speed = RUN_SPEED, .eligible = 1},
+        {.location = {3.0f, 0.0f, -12.0f}, .speed = RUN_SPEED, .eligible = 1},
         {.location = {-18.0f, 0.0f, -60.0f}, .speed = RUN_SPEED, .eligible = 1},
         {.location = {0.0f, 0.0f, 15.0f}, .speed = RUN_SPEED, .eligible = 0}, // bench joker
     };
     BallMeeting meetings[3];
-    ball_race_find_meetings(ball, &fp.arena, 2.75f, FENCE_OFFSET, bodies, 3, meetings);
+    ball_race_find_meetings(ball, &fp.arena, REACH, FENCE_OFFSET, bodies, 3, meetings);
 
-    ASSERT(meetings[0].met_in_flight == 1, "nearby fielder intercepts ball in flight");
+    ASSERT(meetings[0].on_the_fly, "nearby fielder intercepts ball in flight");
     ASSERT(meetings[0].ticks < meetings[1].ticks, "closer fielder meets the ball sooner than outfielder");
-    ASSERT(meetings[2].ticks == 0.0f && meetings[2].met_in_flight == 0, "ineligible bench body is skipped");
+    ASSERT(meetings[2].ticks == 0.0f && !meetings[2].on_the_fly, "ineligible bench body is skipped");
     ASSERT(
         arena_point_inside(&fp.arena, meetings[0].point.x, meetings[0].point.z, FENCE_OFFSET - 1e-3f),
         "meeting point stays clamped inside arena fence inset"
@@ -68,13 +58,33 @@ int test_ball_race_waits_for_high_fly_to_descend(void)
 
     BallRaceBody body = {.location = {0.0f, 0.0f, -20.0f}, .speed = RUN_SPEED, .eligible = 1};
     BallMeeting meeting;
-    ball_race_find_meetings(ball, &fp.arena, 2.75f, FENCE_OFFSET, &body, 1, &meeting);
+    ball_race_find_meetings(ball, &fp.arena, REACH, FENCE_OFFSET, &body, 1, &meeting);
 
-    // At tick 1 ball is at y ~ 1.78 <= 2.75, so verify from above catch_top_height (y = 5.0m going up).
+    ASSERT_FLOAT_EQ(1.0f, meeting.ticks, 1e-6f, "a ball leaving through his reach is his at once");
+
+    // From 5 m and still rising it is out of anybody's reach until it comes down.
     BallInfo high = moving_ball((Vector3D){0.0f, 5.0f, -20.0f}, (Vector3D){0.0f, 0.15f, 0.0f});
     high.batted_in_flight = 1;
-    ball_race_find_meetings(high, &fp.arena, 2.75f, FENCE_OFFSET, &body, 1, &meeting);
+    ball_race_find_meetings(high, &fp.arena, REACH, FENCE_OFFSET, &body, 1, &meeting);
     ASSERT(meeting.ticks > 60.0f, "fielder under a high fly cannot meet it until it falls to catch height");
-    ASSERT(meeting.met_in_flight == 1, "caught on descent while still moving");
+    ASSERT(meeting.on_the_fly, "caught on descent while still moving");
+    return TEST_PASSED;
+}
+
+// A steady runner is late by exactly the moment he waits: the race is a distance over a speed.
+int test_ball_race_delay_costs_exactly_the_wait(void)
+{
+    FieldPositions fp;
+    field_init_positions(&fp);
+    const BallInfo dead = {.location = {0.0f, BALL_RADIUS, -30.0f}, .holder = -1}; // lies on the grass
+
+    const BallRaceBody bodies[2] = {
+        {.location = {12.0f, 0.0f, -30.0f}, .speed = RUN_SPEED, .eligible = 1},
+        {.location = {12.0f, 0.0f, -30.0f}, .speed = RUN_SPEED, .delay = 25, .eligible = 1},
+    };
+    BallMeeting meetings[2];
+    ball_race_find_meetings(dead, &fp.arena, REACH, FENCE_OFFSET, bodies, 2, meetings);
+    ASSERT(meetings[0].ticks > 0.0f, "somebody 12 m away has to run to it");
+    ASSERT_FLOAT_EQ(25.0f, meetings[1].ticks - meetings[0].ticks, 1e-4f, "waiting 25 ticks costs 25 ticks");
     return TEST_PASSED;
 }

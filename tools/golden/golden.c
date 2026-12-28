@@ -17,6 +17,7 @@
 // projection.h is the version-specific half: how this tree's structs answer the semantic questions. A
 // commit that reshapes a struct edits it so that it prints the same thing from the new shape, and the
 // traces of the commit before and after can then be compared directly. See record.sh.
+#include "fielding.h"
 #include "scripted_harness.h"
 #include "sim_harness.h"
 #include "fixtures.h" // src/include/fixtures.h — the GameSetup of each mode
@@ -177,14 +178,14 @@ static int situation(const StateInfo* st, int pad)
     int catching = (batting + 1) % 2;
     int p = m->fielding_posts.baseman[0];
     if ((int)sb->teams[catching].control == pad && p != -1 && m->ball.holder == p &&
-        m->catching.controlled_fielder == p && m->players[p].fielding.near_home)
+        m->catching.controlled_fielder == p && fielder_at_post(m, p))
         return 1;
     if ((int)sb->teams[batting].control == pad && batter_stands_ready(&m->at_bat)) return 2;
     if ((int)sb->teams[catching].control == pad && m->catching.controlled_fielder != -1) {
         if (m->ball.holder == m->catching.controlled_fielder) return 3; // holding it away from the plate
         if (m->ball.holder == -1) {
             const Vector3D* at = &m->players[m->catching.controlled_fielder].body.location;
-            const Vector3D* to = &m->catching.meeting_point[0];
+            const Vector3D* to = &m->ball.location;
             float dx = to->x - at->x, dz = to->z - at->z;
             int arrows = 0;
             if (dx > 0.3f) arrows |= 1 << KEY_RIGHT;

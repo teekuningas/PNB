@@ -68,6 +68,9 @@
 // vertical above it lofts the ball and one below drives it down.
 float swing_loft_off_level(float vertical, float ball_vy);
 
+// The declared vertical that lofts it so far: the same law, asked the other way.
+float swing_vertical_for_loft(float off_level, float ball_vy);
+
 // How long the vertical descent may run given the frames remaining until contact: the full sweep
 // where the flight can hold it, clamped by the lead where it cannot. Never zero — a sweep of one
 // frame is still a (very hard) decision, where a sweep of none would be an unrepresentable state.

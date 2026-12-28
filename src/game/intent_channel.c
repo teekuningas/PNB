@@ -37,6 +37,9 @@ void intent_push(IntentChannel* channel, IntentMessage message)
     case INTENT_SWING_VERTICAL:
         dst->as.swing_vertical = message.as.swing_vertical;
         break;
+    case INTENT_TAKE_FIELDER:
+        dst->as.take_fielder = message.as.take_fielder;
+        break;
     case INTENT_MOVE_TARGET:
         dst->as.move_target = message.as.move_target;
         break;
@@ -55,7 +58,6 @@ void intent_push(IntentChannel* channel, IntentMessage message)
     case INTENT_NONE:
     case INTENT_SWING_PASS:
     case INTENT_DROP_BALL:
-    case INTENT_CHANGE_PLAYER:
     default:
         break;
     }

@@ -775,11 +775,11 @@ int test_app_get_ui_context_covers_all_phases(void)
     app.match.fielding_posts.baseman[0] = 5;
     app.match.catching.controlled_fielder = 5;
     app.rules.referee.wounding_evaluation_active = 0;
-    app.match.players[5].fielding.near_home = 1;
+    app.match.players[5].body.location = app.match.players[5].body.home_location;
     ASSERT_EQ(APP_UI_CTX_FIELDING_PITCH, app_get_ui_context(&app), "lukkari at the plate sees Pitch");
-    app.match.players[5].fielding.near_home = 0;
+    app.match.players[5].body.location.x = app.match.players[5].body.home_location.x + 5.0f;
     ASSERT_EQ(APP_UI_CTX_FIELDING_THROW, app_get_ui_context(&app), "lukkari away from the plate sees Throw");
-    app.match.players[5].fielding.near_home = 1;
+    app.match.players[5].body.location = app.match.players[5].body.home_location;
     app.rules.referee.wounding_evaluation_active = 1;
     ASSERT_EQ(
         APP_UI_CTX_FIELDING_DROP, app_get_ui_context(&app), "even the lukkari at the plate sees Drop after a catch"

@@ -136,3 +136,22 @@ int test_swing_difficulty_rises_with_the_toss(void)
     );
     return TEST_PASSED;
 }
+
+// The batter who knows what hit he wants asks the same law the other way round.
+int test_swing_vertical_for_loft_undoes_the_loft(void)
+{
+    const float falls[] = {-0.10f, -0.16f, -0.22f};
+    for (int i = 0; i < 3; i++) {
+        for (float vertical = 0.1f; vertical < 1.0f; vertical += 0.2f) {
+            const float loft = swing_loft_off_level(vertical, falls[i]);
+            ASSERT_FLOAT_EQ(
+                vertical, swing_vertical_for_loft(loft, falls[i]), 1e-4f, "the vertical must come back from its loft"
+            );
+        }
+    }
+    ASSERT_FLOAT_EQ(
+        SWING_VERTICAL_FOCAL, swing_vertical_for_loft(0.3f, 0.0f), 1e-6f, "a ball not falling is met level"
+    );
+    ASSERT(swing_vertical_for_loft(9.0f, -0.1f) <= 1.0f && swing_vertical_for_loft(-9.0f, -0.1f) >= 0.0f, "on the bar");
+    return TEST_PASSED;
+}

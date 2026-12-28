@@ -7,6 +7,7 @@
 #include "world.h"
 #include "actions/batting_system.h" // a pitch waits for a batter standing ready
 #include "rules_pure/rules_strikes.h"
+#include "fielding.h"
 #include "player_motion.h"
 #include "runner_paths.h"
 #include "ball_flight.h"
@@ -52,7 +53,7 @@ Permission pitch_may_begin(
     if (match->offers.free_walk != 0) {
         return (Permission){0, RULE_PITCH_NOT_DURING_FREE_WALK_OFFER};
     }
-    if (match->players[pitcher].fielding.near_home != 1) {
+    if (!fielder_at_post(match, pitcher)) {
         return (Permission){0, RULE_PITCHER_OFF_THE_PLATE};
     }
     if (pitch_rights != PITCH_RIGHTS_GRANTED) {
@@ -80,7 +81,6 @@ static void begin_windup(MatchSession* match, float power)
     // force the pitcher exactly onto the pitching spot (a windup may begin from slightly off)
     match->players[pitcher].body.location.x = match->players[pitcher].body.home_location.x;
     match->players[pitcher].body.location.z = match->players[pitcher].body.home_location.z;
-    match->players[pitcher].motion.sync_previous_location = 1;
     // face the plate
     match->players[pitcher].body.orientation.x = -1.0f;
     match->players[pitcher].body.orientation.z = 0.0f;

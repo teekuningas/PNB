@@ -1,0 +1,68 @@
+#ifndef PLAY_JUDGE_H
+#define PLAY_JUDGE_H
+
+// The judge of a play, one for both teams' controllers: who wins the race between a runner and the ball, and what the
+// answer is worth. It reads the world and works everything out afresh; it remembers nothing and decides nothing. The
+// fielding side asks where to throw, the batting side who should run and which hit to try, and since both ask the same
+// judge, what one side hopes for is exactly what the other fears.
+
+#include <stdbool.h>
+#include "field.h"
+#include "world.h"
+
+// What the players are worth where they stand, in runs. Measured, not chosen: how often a runner who reached each base
+// came home in AI matches (tools/balance prints it as "Worth of a runner"). Play changes little when they are off.
+#define VALUE_AT_FIRST 0.16f
+#define VALUE_AT_SECOND 0.23f
+#define VALUE_AT_THIRD 0.30f
+// What the batter still has at the plate, for each pitch he may yet swing at. Chosen, and as little felt.
+#define VALUE_OF_A_TRY 0.06f
+// The worth of a runner who holds `base`: nothing at home, where he has not set off, and a run once he has scored.
+float value_at_base(BaseID base);
+
+// The soonest the fielding side can hold the ball at a base, and the power a throw there needs.
+typedef struct {
+    float ticks;
+    float power;
+    bool on_foot; // quicker carried there than thrown
+    float receiver_ticks; // when somebody else is there to take a throw
+} BallToBase;
+
+typedef struct {
+    BallToBase to[BASE_COUNT];
+    float koppi_ticks; // until the hit in the air is caught before it lands; 0 when it will not be
+} BallClock;
+
+// How soon a man at `from` with this throwing arm, the ball just taken into his hand, gets it to `base`: the best
+// throw, or the walk when that is quicker, and never before somebody is there to take it.
+BallToBase ball_to_base(
+    const MatchSession* match, const FieldPositions* field, int thrower, Vector3D from, float from_tick, BaseID base
+);
+
+// The same for every base, wherever the ball is now: in a hand, on its way to a base, or loose.
+BallClock read_ball_clock(const MatchSession* match, const FieldPositions* field);
+
+// What the batting side has at stake besides the runners.
+typedef struct {
+    int tries_left; // pitches the batter may still swing at after this play; with none he has to run on a hit
+    bool contest; // the home-run contest: one runner, and nothing counts but his coming home
+} BattingStake;
+
+// Who should run, by player: going on, or staying on (or going back to) the base he has. The answer weighs every set of
+// runners who can go together; its worth is what the batting side has on the bases afterwards, in runs.
+typedef struct {
+    bool goes[TOTAL_PLAYERS];
+    float worth;
+} RunningPlan;
+
+RunningPlan
+judge_running(const MatchSession* match, const FieldPositions* field, const BallClock* clock, BattingStake stake);
+
+// What the batting side has after an illegal hit: everybody is back where he was.
+float worth_after_laiton(const MatchSession* match, const FieldPositions* field, BattingStake stake);
+
+// How many ticks a batting player needs to the base after the one he left, by the way he has to run, and back to it.
+float runner_ticks_forward(const MatchSession* match, const FieldPositions* field, int runner);
+float runner_ticks_back(const MatchSession* match, const FieldPositions* field, int runner);
+
+#endif /* PLAY_JUDGE_H */

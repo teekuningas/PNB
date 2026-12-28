@@ -11,8 +11,7 @@
 
 #include "sim_harness.h"
 #include "sim_observers.h"
-#include "ball_catch.h"
-#include "ball_race.h"
+#include "fielding.h"
 #include "fixtures.h"
 #include "game_record.h"
 #include "player_motion.h"
@@ -174,24 +173,13 @@ static void begin_play_log_entry(ExtraObserver* o, const SimGame* g)
     p->hit_heading_deg = atan2f(v.x, -v.z) * 180.0f / (float)PI;
     p->hit_loft_deg = atan2f(v.y, horiz) * 180.0f / (float)PI;
 
-    // Predict best and 2nd-best active fielder meetings via the pure ball_race solver.
+    // When the best and the second-best placed fielder can catch it.
     const int catch_begin = team_player_begin((m->batting_team + 1) % 2);
-    BallRaceBody bodies[ROSTER_SIZE];
     BallMeeting meetings[ROSTER_SIZE];
-    for (int s = 0; s < ROSTER_SIZE; s++) {
-        const int pid = catch_begin + s;
-        bodies[s] = (BallRaceBody){
-            .location = m->players[pid].body.location,
-            .speed = player_run_speed(&m->players[pid]),
-            .eligible = player_is_fielding(m, pid),
-        };
-    }
-    ball_race_find_meetings(
-        m->ball, &g->state->field_positions->arena, CATCH_TOP_HEIGHT, FENCE_OFFSET, bodies, ROSTER_SIZE, meetings
-    );
+    fielding_meetings(m, &g->state->field_positions->arena, meetings);
     float best_t = 1e9f, second_t = 1e9f;
     for (int s = 0; s < ROSTER_SIZE; s++) {
-        if (!bodies[s].eligible) continue;
+        if (!player_is_fielding(m, catch_begin + s)) continue;
         const float t = meetings[s].ticks;
         if (t < best_t) {
             second_t = best_t;
@@ -795,6 +783,15 @@ static void print_report(const BalanceConfig* cfg, const BalanceStats* s, double
         safe_pct((double)s->out_from_3rd, (double)s->reached_3rd),
         safe_pct((double)s->wound_from_3rd, (double)s->reached_3rd),
         safe_pct(third_stranded > 0.0 ? third_stranded : 0.0, (double)s->reached_3rd)
+    );
+
+    // The judge's own numbers (src/game/ai/play_judge.h), as these matches would have them: a runner on third is worth
+    // how often he scores, one on second how often he gets to third times that, and one on first likewise.
+    const double at_third = safe_div((double)s->scored_from_3rd, (double)s->reached_3rd);
+    const double at_second = at_third * safe_div((double)s->reached_3rd, (double)s->reached_2nd);
+    const double at_first = at_second * safe_div((double)s->reached_2nd, (double)s->reached_1st);
+    printf(
+        "  %-34s %5.2f, %.2f, %.2f   on 1st, 2nd, 3rd\n", "Worth of a runner, in runs", at_first, at_second, at_third
     );
 
     printf("\n  %-34s %14s   %s\n", "Pitching, batting & hits through", "measured", "detail");

@@ -29,7 +29,6 @@ static void stop_ball(BallInfo* ball, BallTouch* touch)
 {
     touch->stopped = true;
     ball->moving = 0;
-    ball->sync_previous_location = 1;
     vec3_set_xyz(&ball->velocity, 0.0f, 0.0f, 0.0f);
 }
 
@@ -143,6 +142,13 @@ static bool throw_reaches(float from_height, float distance, float height, float
     while (location.x < distance && location.y > 0.0f)
         fly(&location, &velocity);
     return location.x >= distance && location.y >= height;
+}
+
+// Drag takes the same share of the speed from every metre, so speed falls off as exp(-DRAG * distance); this is the
+// time that leaves for the way.
+float ball_ticks_to_cover(float distance, float speed)
+{
+    return (speed > 0.0f) ? (expf(BALL_DRAG * distance) - 1.0f) / (BALL_DRAG * speed) : INFINITY;
 }
 
 Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed, float max_loft)

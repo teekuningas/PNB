@@ -6,7 +6,8 @@
 #include "ball_catch.h"
 #include "ball_flight.h"
 #include "field.h"
-#include "fielder_behaviours.h"
+#include "fielding.h"
+#include "player_motion.h"
 #include "intent_channel.h"
 #include "intents.h"
 #include "scenario_builder.h"
@@ -40,7 +41,7 @@ int test_batted_ball_clears_released_by_and_arms_the_reaction(void)
 
     // Give the pitcher the ball at home and deliver a real pitch via intents.
     give_ball_to_pitcher(ctx);
-    m->players[pitcher].fielding.near_home = 1;
+    m->players[pitcher].body.location = m->players[pitcher].body.home_location;
     intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}});
     intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {0.0f}});
 
@@ -99,27 +100,24 @@ int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_ca
             if (!player_is_fielding(m, i) || i == pitcher) continue;
             m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -70.0f};
             m->players[i].body.home_location = m->players[i].body.location;
-            m->players[i].fielding.near_home = 1;
         }
         m->players[pitcher].body.location = (Vector3D){2.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f};
         m->players[pitcher].body.home_location = m->players[pitcher].body.location;
-        m->players[pitcher].fielding.near_home = 1;
 
         // Hang a freshly batted ball right inside the lukkari's catch sphere with the full reaction delay.
         m->ball.location = (Vector3D){2.0f, 1.0f, 0.0f};
         m->ball.previous_location = m->ball.location;
         launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.0f, 0.0f}, FIELDERS_REACTION_TICKS);
         m->ball.moving = 0; // keep stationary in air to isolate the delay clock
-        m->chase_replan = CHASE_REPLAN_NONE;
 
         for (int t = 0; t < FIELDERS_REACTION_TICKS; t++) {
-            simulate(m, ctx->state->field_positions);
+            simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
             ASSERT_EQ(-1, m->ball.holder, "lukkari must not catch during reaction_ticks");
             ASSERT_EQ(0, m->events.catch_made, "no catch event during reaction_ticks");
         }
         ASSERT_EQ(0, m->ball.reaction_ticks, "delay must expire after FIELDERS_REACTION_TICKS ticks");
 
-        simulate(m, ctx->state->field_positions);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
         ASSERT_EQ(pitcher, m->ball.holder, "lukkari catches the batted ball as soon as reaction_ticks expires");
         ASSERT_EQ(1, m->events.catch_made, "catch_made event raised on lukkari's kotipesäkoppi");
 
@@ -131,17 +129,15 @@ int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_ca
         ScenarioContext* ctx = create_scenario();
         MatchSession* m = ctx->state->match;
         int pitcher = m->fielding_posts.baseman[BASE_HOME];
-        int infielder = m->fielding_posts.cover[BASE_HOME]; // bottom_right_catcher
+        int infielder = pitcher + 4;
 
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
             if (!player_is_fielding(m, i)) continue;
             m->players[i].body.location = (Vector3D){40.0f, BALL_HEIGHT_WITH_PLAYER, -70.0f};
             m->players[i].body.home_location = m->players[i].body.location;
-            m->players[i].fielding.near_home = 1;
         }
         m->players[pitcher].body.location = (Vector3D){1.5f, BALL_HEIGHT_WITH_PLAYER, 0.0f};
         m->players[pitcher].body.home_location = m->players[pitcher].body.location;
-        // 8 units from pitcher — strictly inside PLAYER_TOO_CLOSE_TO_CATCH_LIMIT (15.0f).
         m->players[infielder].body.location = (Vector3D){1.5f, BALL_HEIGHT_WITH_PLAYER, -8.0f};
         m->players[infielder].body.home_location = m->players[infielder].body.location;
 
@@ -149,10 +145,9 @@ int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_ca
         m->ball.previous_location = m->ball.location;
         launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.0f, 0.0f}, 0);
         m->ball.moving = 0;
-        m->chase_replan = CHASE_REPLAN_NONE;
 
-        simulate(m, ctx->state->field_positions);
-        ASSERT_EQ(infielder, m->ball.holder, "close infielder (<15u from lukkari) must catch batted fly ball");
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+        ASSERT_EQ(infielder, m->ball.holder, "an infielder close to the lukkari must catch batted fly ball");
         ASSERT_EQ(1, m->events.catch_made, "close infielder catch raises catch_made");
 
         cleanup_scenario(ctx);
@@ -161,23 +156,19 @@ int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_ca
     return TEST_PASSED;
 }
 
-// 3. §25(4): during pitch_in_flight the lukkari stays at their evaded spot even when uncontrolled,
-//    and cover[0] (bottom_right_catcher) stays at his post instead of marching toward home plate;
-//    once the lukkari genuinely leaves HOME_RADIUS after the pitch, cover[0] activates.
-int test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight(void)
+// 3. §25(4): while his pitch is up the lukkari stays where he stepped aside to and nobody comes for his plate; and
+//    having stepped aside is not having left the home base.
+int test_nobody_stirs_while_the_pitch_is_up(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
     int pitcher = m->fielding_posts.baseman[BASE_HOME];
-    int cover0 = m->fielding_posts.cover[BASE_HOME];
 
     setup_batter_at_home(ctx, 0);
     prepare_batter(m);
     initialize_referee_from_physical_state(ctx);
     give_ball_to_pitcher(ctx);
-    m->players[pitcher].fielding.near_home = 1;
-
-    Vector3D cover0_home = m->players[cover0].body.home_location;
+    m->players[pitcher].body.location = m->players[pitcher].body.home_location;
 
     // Throw a high pitch so pitch_in_flight lasts > 100 frames.
     intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.8f}});
@@ -202,45 +193,20 @@ int test_lukkari_stays_evaded_and_cover0_stays_put_during_pitch_in_flight(void)
     float evaded_x = m->players[pitcher].body.location.x;
     ASSERT(evaded_x > m->players[pitcher].body.home_location.x + 1.5f, "lukkari stepped aside from the plate");
 
-    // Drop control off the lukkari so move_idling_players_to_home_location is the only guard tested.
-    m->catching.controlled_fielder = -1;
-
+    Vector3D stood[TOTAL_PLAYERS];
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        stood[i] = m->players[i].body.location;
+    }
     for (int f = 0; f < 30 && m->ball.pitch_in_flight; f++) {
         simulate_frames(ctx, 1);
-        ASSERT_FLOAT_EQ(
-            evaded_x, m->players[pitcher].body.location.x, 1e-4f,
-            "lukkari must remain at evaded spot throughout pitch_in_flight (§25(4))"
-        );
-        ASSERT_EQ(
-            REPLACEMENT_IDLE, m->players[cover0].fielding.replacement,
-            "cover[0] must not be pulled off his post during pitch_in_flight"
-        );
-        ASSERT_FLOAT_EQ(
-            cover0_home.x, m->players[cover0].body.location.x, 1e-4f, "cover[0] stays at his formation post x"
-        );
-        ASSERT_FLOAT_EQ(
-            cover0_home.z, m->players[cover0].body.location.z, 1e-4f, "cover[0] stays at his formation post z"
-        );
+        for (int i = 0; i < TOTAL_PLAYERS; i++) {
+            if (!player_is_fielding(m, i)) continue;
+            ASSERT(vec3_distance_xz(&stood[i], &m->players[i].body.location) < 1e-4f, "everybody watches the pitch");
+        }
     }
-
-    // Now end pitch_in_flight and verify:
-    // (a) evaded spot inside HOME_RADIUS still does not pull cover[0];
-    // (b) genuinely leaving HOME_RADIUS DOES pull cover[0].
-    m->ball.pitch_in_flight = 0;
-    basemen_replacements(m);
-    ASSERT_EQ(
-        REPLACEMENT_IDLE, m->players[cover0].fielding.replacement,
-        "lukkari stepping aside inside HOME_RADIUS must not pull cover[0]"
-    );
-
+    ASSERT(fielder_guards_base(m, pitcher, BASE_HOME), "a lukkari beside the plate still guards the home base");
     m->players[pitcher].body.location.z = -HOME_RADIUS - 3.0f;
-    m->players[pitcher].fielding.near_home = 0;
-    basemen_replacements(m);
-    ASSERT_EQ(
-        REPLACEMENT_ACTIVE, m->players[cover0].fielding.replacement,
-        "cover[0] activates when lukkari genuinely leaves HOME_RADIUS"
-    );
-    ASSERT_EQ(BASE_HOME, m->players[cover0].fielding.replacement_base, "cover[0] targets BASE_HOME");
+    ASSERT(!fielder_guards_base(m, pitcher, BASE_HOME), "one who has run into the field does not");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -281,7 +247,7 @@ int test_bounced_throw_never_unwounds_koppi_while_tactical_drop_within_half_seco
 
         // Fielder launches a low throw that bounces on the ground quickly (within ~15 ticks).
         m->ball.location = outfield;
-        launch_thrown_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.1f}, fielder, BASE_SECOND);
+        launch_thrown_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.5f}, fielder, BASE_SECOND);
         ASSERT_EQ(0, m->ball.dropped_in_flight, "thrown ball must have dropped_in_flight == 0");
 
         int bounced = 0;
@@ -458,7 +424,6 @@ int test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly(void)
     Vector3D outfield = {0.0f, BALL_HEIGHT_WITH_PLAYER, -55.0f};
     m->players[fielder].body.location = outfield;
     m->players[fielder].body.home_location = outfield;
-    m->players[fielder].fielding.near_home = 0;
 
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
@@ -531,36 +496,33 @@ int test_fielders_read_a_hit_and_then_run_after_it(void)
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
     initialize_referee_from_physical_state(ctx);
-    simulate_frames(ctx, 1);
+    simulate_frames(ctx, 100); // everybody settles
     Vector3D stood[TOTAL_PLAYERS];
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         stood[i] = m->players[i].body.location;
     }
     m->ball.holder = -1;
     m->ball.location = (Vector3D){0.0f, 1.0f, -2.0f};
-    launch_batted_ball(&m->ball, (Vector3D){0.05f, 0.25f, -0.55f}, FIELDERS_REACTION_TICKS);
+    launch_batted_ball(&m->ball, (Vector3D){0.15f, 0.02f, -0.45f}, FIELDERS_REACTION_TICKS);
+    m->catching.controlled_fielder = -1; // a hit is nobody's until somebody can reach it
 
     for (int tick = 0; tick < FIELDERS_REACTION_TICKS - 1; tick++) {
-        simulate(m, ctx->state->field_positions);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
     }
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (!player_is_fielding(m, i)) continue;
         ASSERT(vec3_distance_xz(&stood[i], &m->players[i].body.location) < 0.01f, "nobody sets off before reading it");
     }
 
-    int chasers = 0;
-    for (int tick = 0; tick < 40; tick++) {
-        simulate(m, ctx->state->field_positions);
-    }
-    for (int i = 0; i < TOTAL_PLAYERS; i++) {
-        const PlayerInfo* player = &m->players[i];
-        if (!player_is_fielding(m, i) || i == m->catching.controlled_fielder) continue;
-        if (player->fielding.busy_catching == 0 || player->motion.moving == 0) continue;
-        const float speed = hypotf(player->body.velocity.x, player->body.velocity.z);
-        ASSERT(speed > 1.5f * WALK_SPEED, "whoever goes after the ball runs");
-        chasers++;
-    }
-    ASSERT(chasers > 0, "somebody besides the controlled fielder goes after it");
+    ASSERT(m->catching.controlled_fielder != -1, "control is with whoever will have it first");
+    const int chaser = m->catching.controlled_fielder;
+    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    const PlayerInfo* player = &m->players[chaser];
+    ASSERT_EQ(1, player->motion.moving, "and he goes after it without being told");
+    ASSERT_FLOAT_EQ(
+        player_run_speed(player), hypotf(player->body.velocity.x, player->body.velocity.z), 1e-5f, "at a run"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

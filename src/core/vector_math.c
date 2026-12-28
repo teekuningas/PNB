@@ -50,10 +50,3 @@ void vec3_add_xz(Vector3D* vector, float x, float z)
     vector->x += x;
     vector->z += z;
 }
-
-void vec3_add(Vector3D* vector, const Vector3D* change)
-{
-    vector->x += change->x;
-    vector->y += change->y;
-    vector->z += change->z;
-}

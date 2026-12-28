@@ -137,16 +137,6 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ASSERT_EQ(0, malformed, "malformed intent channel must be rejected");
     }
 
-    // 7. Invariant 6: chase_replan must be CHASE_REPLAN_NONE at frame boundary.
-    {
-        ScenarioContext* ctx = make_valid_resting_scenario();
-        ctx->state->match->chase_replan = CHASE_REPLAN;
-        int rejected = state_validator_check(ctx->state);
-        state_validator_set_active(0);
-        cleanup_scenario(ctx);
-        ASSERT_EQ(0, rejected, "pending chase_replan at frame boundary must be rejected");
-    }
-
     // 8. Invariant 7: §24 / §8 pitch_rights bounds and homerun contest exemption.
     {
         ScenarioContext* ctx = make_valid_resting_scenario();

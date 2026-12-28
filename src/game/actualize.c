@@ -1,7 +1,7 @@
 /*
     actualize.c — ACTUALIZE, stage 3 of the tick.
 
-    Run the engine's own fixed order of actualization — throw windup, fielder movement, control changes,
+    Run the engine's own fixed order of actualization — throw windup, control changes,
     drops, the pitch clock, batting, base running — reading the commands the INGEST gate left. The order
     here is the engine's, never the order messages happened to arrive in, so which producer spoke first
     can never change the simulation. The gate has asked every permission; what is left here is physics
@@ -14,11 +14,9 @@
 #include "intents.h"
 #include "world.h"
 #include "runner_paths.h"
-#include "fielder_behaviours.h"
 #include "actions/pitching_system.h"
 #include "actions/batting_system.h"
 #include "actions/throwing_system.h"
-#include "actions/fielder_movement.h"
 
 static void take_free_walk_decision(
     MatchSession* match, const Scoreboard* scoreboard, const FieldPositions* fieldPositions, int accepted
@@ -59,29 +57,13 @@ void actualize(
     // "fire-now" edge. The AI declares both values in one tick; a human declares the power when it lets
     // go of the key, a trusted value from its own charge widget — never a live meter or this clock.
     update_throw_actualization(match, fieldPositions, &commands->throw);
-    // MOVE — the engine walks the controlled fielder toward the destination the gate stored. One
-    // behaviour for every producer: the four per-direction key flags that used to be read here are
-    // gone, and with them the last thing about movement that was shaped like an input device. It
-    // runs after the throw actualizer on purpose — a throw declared this tick has already claimed
-    // the fielder's feet by the time we get here.
-    update_controlled_fielder_movement(match);
     // (No charging-thrower facing pass: the throw windup begins the instant a throw is declared —
     // begin_throw_windup faces the thrower at the target base and movement is suppressed for the whole
     // windup — so there is no pre-windup charge window whose orientation needs a separate writer.)
 
-    // Hand control to the next fielder. The gate has already established that nobody holds the ball,
-    // so this is the move itself and nothing else.
-    if (commands->change_player) {
-        // we go to next element in changePlayerArray.
-        match->catching.ranking_cursor = (match->catching.ranking_cursor + 1) % CHANGE_PLAYER_COUNT;
-        // and try to ensure that there is difference. we dont want to end up in a endless loop
-        // though so we do it only once.
-        if (match->catching.controlled_fielder == match->catching.chase_ranking[match->catching.ranking_cursor]) {
-            match->catching.ranking_cursor = (match->catching.ranking_cursor + 1) % CHANGE_PLAYER_COUNT;
-        }
-        // and hand control to whoever the cursor now names
-        change_player(match);
-    }
+    // Where the controlled man goes is not settled here: his order goes to SIMULATE with the other fielders'
+    // instincts (fielding.c), which it replaces for him.
+    if (commands->take_fielder != -1) match->catching.controlled_fielder = commands->take_fielder;
     // Put the held ball on the ground. Permission (someone is holding it, and no throw or pitch has a
     // claim on it) was settled at the gate; nothing between there and here can have taken the ball
     // away, because a release requires exactly the throw the gate refuses to drop through.

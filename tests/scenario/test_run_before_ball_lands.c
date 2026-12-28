@@ -66,6 +66,7 @@ int test_run_arrival_before_ball_lands(void)
     // 5. Hit a fly ball into the official 42 m fair field (will stay in air for a while)
     Vector3D pitchPlate = ctx->state->field_positions->pitch_plate;
     Vector3D targetInField = {5.0f, 0.0f, -20.0f}; // Strictly inside the official 42 m fair field
+    hold_fielders_still(ctx, 1000);
     hit_fly_ball_to_location(ctx, pitchPlate, targetInField);
 
     int runsAtStart = ctx->state->rules->half_inning.runs_in_inning;

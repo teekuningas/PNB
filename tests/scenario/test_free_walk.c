@@ -403,7 +403,7 @@ static int deliver_pitch_in_free_walk_test(ScenarioContext* ctx, float direction
     }
     if (!pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
         give_ball_to_pitcher(ctx);
-        m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
+        m->players[m->ball.holder].body.location = m->players[m->ball.holder].body.home_location;
         simulate_frames(ctx, 1);
     }
 
@@ -532,7 +532,7 @@ int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void)
     m->players[runner].body.location = st->field_positions->first_base;
     m->players[runner].attributes.speed = 0;
     give_ball_to_pitcher(ctx);
-    m->players[m->fielding_posts.baseman[0]].fielding.near_home = 1;
+    m->players[m->ball.holder].body.location = m->players[m->ball.holder].body.home_location;
     for (int w = 0; w < 400; w++) {
         if (pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
         simulate_frames(ctx, 1);

@@ -32,6 +32,16 @@ static void collect_player_facts(MatchSession* match, PlayerTickFacts* facts)
     }
 }
 
+// Everything remembers where the tick found it, so whatever moves it, at whatever stage, is drawn as one smooth step,
+// and whatever does not move is drawn standing still.
+static void remember_places(MatchSession* match)
+{
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        match->players[i].body.previous_location = match->players[i].body.location;
+    }
+    match->ball.previous_location = match->ball.location;
+}
+
 void engine_enter_field(
     MatchSession* match, GameRulesState* rules, const FieldPositions* field_positions, const TeamData* team_data,
     EntranceFormation formation
@@ -50,6 +60,7 @@ void engine_tick(
 )
 {
     *outputs = (TickOutputs){0};
+    remember_places(match);
 
     // 2. INGEST — every controller's declarations, judged against the settled top-of-tick world.
     IngestedCommands commands = ingest_intents(match, rules, field_positions, channels);
@@ -59,7 +70,7 @@ void engine_tick(
     actualize(match, rules, field_positions, &commands);
 
     // 4. SIMULATE — the physical world takes its step.
-    simulate(match, field_positions);
+    simulate(match, field_positions, commands.fielder_order);
 
     TickFacts facts = {
         .pitch_released = match->events.pitch_released,

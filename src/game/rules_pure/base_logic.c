@@ -12,15 +12,6 @@ BaseID base_get_next(BaseID id)
     return BASE_NONE;
 }
 
-BaseID base_get_prev(BaseID id)
-{
-    if (id == BASE_FIRST) return BASE_HOME;
-    if (id == BASE_SECOND) return BASE_FIRST;
-    if (id == BASE_THIRD) return BASE_SECOND;
-    if (id == BASE_HOME_SCORED) return BASE_THIRD;
-    return BASE_NONE;
-}
-
 bool base_is_safe_haven(BaseID id)
 {
     return (id >= BASE_HOME && id <= BASE_THIRD);
@@ -35,11 +26,6 @@ bool base_can_advance(BaseID id)
 {
     // Logic from legacy code: "base >= 0 &&base < 3" -> HOME, 1st, 2nd.
     return (id >= BASE_HOME && id <= BASE_SECOND);
-}
-
-bool base_is_at_least(BaseID id, BaseID threshold)
-{
-    return id >= threshold;
 }
 
 int base_cmp(BaseID a, BaseID b)

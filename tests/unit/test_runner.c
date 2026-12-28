@@ -146,6 +146,7 @@ int main(int argc, char* argv[])
     // Batting Physics tests
     RUN_TEST(test_hit_speed_follows_power_and_rating);
     RUN_TEST(test_swing_loft_follows_the_declared_vertical);
+    RUN_TEST(test_swing_vertical_for_loft_undoes_the_loft);
     RUN_TEST(test_swing_geometry_stays_inside_its_acceptance_bands);
     RUN_TEST(test_swing_difficulty_rises_with_the_toss);
     RUN_TEST(test_batted_ball_velocity);
@@ -164,33 +165,14 @@ int main(int argc, char* argv[])
     RUN_TEST(test_collision_outer_obstacles_and_fielder_clamping);
 
     // Batting AI Strategy tests
-    RUN_TEST(test_batting_strategy_decision_tree);
     RUN_TEST(test_should_change_batter);
     RUN_TEST(test_batter_seat_verdict_regular_in_turn);
     RUN_TEST(test_batter_seat_verdict_spent_order);
     RUN_TEST(test_batter_seat_verdict_jokers);
     RUN_TEST(test_choose_batter_preference);
-    RUN_TEST(test_should_advance_on_loose_ball);
-    RUN_TEST(test_calculate_ai_batting_angle);
-    RUN_TEST(test_decide_swing_profiles);
     RUN_TEST(test_should_accept_free_walk_contest_last_pair_trailing_by_two);
 
     // Catching AI Strategy tests
-    RUN_TEST(test_chase_point_outside_the_dead_zone_is_the_prediction);
-    RUN_TEST(test_chase_point_inside_the_dead_zone_is_a_stop);
-    RUN_TEST(test_carry_to_throw_point_walks_in_from_far_away);
-    RUN_TEST(test_carry_to_throw_point_backs_out_when_too_close);
-    RUN_TEST(test_carry_to_throw_point_standing_on_the_base_still_yields_a_throwable_spot);
-    RUN_TEST(test_move_declaration_speaks_first_time_and_on_a_real_drift);
-    RUN_TEST(test_move_declaration_heartbeat_restates_an_unchanged_destination);
-    RUN_TEST(test_should_ai_throw_normal);
-    RUN_TEST(test_should_ai_throw_replacer);
-    RUN_TEST(test_should_ai_throw_baseman_to_own_cover);
-    RUN_TEST(test_should_ai_drop_ball_scenario);
-
-    RUN_TEST(test_determine_throw_target_base_advancing);
-    RUN_TEST(test_determine_throw_target_base_retreating_and_pickoff);
-    RUN_TEST(test_ai_throw_power_scales_with_distance);
 
     // Pitching AI Strategy tests
     RUN_TEST(test_decide_pitch_aim);
@@ -220,15 +202,16 @@ int main(int argc, char* argv[])
 
     printf("\n--- Pure physics & geometry utilities ---\n");
     RUN_TEST(test_ball_carries_as_far_as_a_real_one);
+    RUN_TEST(test_ticks_to_cover_agree_with_a_flown_throw);
     RUN_TEST(test_ball_view_drawn_ball_stays_visible);
     RUN_TEST(test_bounce_keeps_the_measured_speed);
     RUN_TEST(test_ball_rolls_as_on_a_hockey_turf);
     RUN_TEST(test_ball_lands_exactly_where_it_touches);
     RUN_TEST(test_a_prediction_is_what_then_happens);
     RUN_TEST(test_throw_comes_to_the_hands);
-    RUN_TEST(test_ball_race_distance_from_rest);
     RUN_TEST(test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible);
     RUN_TEST(test_ball_race_waits_for_high_fly_to_descend);
+    RUN_TEST(test_ball_race_delay_costs_exactly_the_wait);
     RUN_TEST(test_field_init_positions_geometry);
     RUN_TEST(test_field_boundary_point_along_rays_and_clamping);
     RUN_TEST(test_vec3_distances_and_thresholds);

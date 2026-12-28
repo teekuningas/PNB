@@ -9,7 +9,6 @@
 #include "ball_flight.h"
 #include "field.h"
 #include "world.h"
-#include "fielder_behaviours.h"
 #include "ball_physics.h"
 #include "vector_math.h"
 #include <stddef.h>
@@ -17,16 +16,7 @@
 void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
 {
     BallInfo* ball = &match->ball;
-    if (ball->sync_previous_location == 1) {
-        vec3_set_from_vector(&ball->previous_location, &ball->location);
-        ball->sync_previous_location = 0;
-    }
-    if (ball->moving == 0) return;
-    if (ball->holder != -1) {
-        vec3_set_from_vector(&ball->previous_location, &ball->location);
-        vec3_add(&ball->location, &ball->velocity);
-        return;
-    }
+    if (ball->holder != -1 || ball->moving == 0) return;
 
     const BallTouch touch = ball_step(ball, arena, match->return_play.kind != RETURN_NONE);
 
@@ -40,43 +30,18 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
     if (touch.struck_wall) match->events.ball_bounced_wall = 1;
     if (touch.cleared_boards) match->events.ball_left_arena = 1;
     if (touch.splashed) match->events.ball_splashed_lake = 1;
-
-    // What the ball met sent it somewhere new, and a ball at rest is one nobody met on its way: whoever chases it asks
-    // again where to go.
-    if (ball->left_arena == 0 && (touch.bounced || touch.settled || touch.stopped || touch.struck_wall)) {
-        request_chase_replan(match, CHASE_REPLAN);
-    }
 }
 
 void update_ball_to_player(MatchSession* match)
 {
-    if (match->ball.holder != -1) {
-        const PlayerInfo* holder = &match->players[match->ball.holder];
-        // Keep the carried ball locked to its holder's position (except while held over the plate during
-        // a pitch windup) so accelerating or turning carriers never separate from the ball in hand.
-        if (match->catching_action.kind != CATCHING_ACTION_PITCHING) {
-            match->ball.location.x = holder->body.location.x;
-            match->ball.location.y = BALL_HEIGHT_WITH_PLAYER;
-            match->ball.location.z = holder->body.location.z;
-        }
-        // if someone has ball and that someone is moving and ball movement needs updating, give it same v as the player
-        // has
-        if (holder->motion.moving == 1) {
-            if (match->ball.needs_move_update == 1) {
-                match->ball.moving = 1;
-                match->ball.needs_move_update = 0;
-                vec3_set_xyz(&(match->ball.velocity), holder->body.velocity.x, 0.0f, holder->body.velocity.z);
-            }
-        }
-        // if someone has ball and that someone doesn't move but ball still moves, stop the ball
-        else {
-            if (match->ball.moving == 1) {
-                match->ball.moving = 0;
-                match->ball.sync_previous_location = 1;
-                vec3_set_xyz(&(match->ball.velocity), 0.0f, 0.0f, 0.0f);
-            }
-        }
-    }
+    BallInfo* ball = &match->ball;
+    // A pitcher winding up holds it out over the plate, where his windup put it.
+    if (ball->holder == -1 || match->catching_action.kind == CATCHING_ACTION_PITCHING) return;
+    const PlayerInfo* holder = &match->players[ball->holder];
+    ball->location = (Vector3D){holder->body.location.x, BALL_HEIGHT_WITH_PLAYER, holder->body.location.z};
+    ball->moving = holder->motion.moving;
+    ball->velocity = holder->motion.moving ? (Vector3D){holder->body.velocity.x, 0.0f, holder->body.velocity.z}
+                                           : (Vector3D){0.0f, 0.0f, 0.0f};
 }
 
 static void set_ball_in_motion(BallInfo* ball, Vector3D velocity)

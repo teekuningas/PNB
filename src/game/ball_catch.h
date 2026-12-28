@@ -7,12 +7,9 @@
 // with the reaction below: the two of them set how often a hit gets through (tools/balance).
 #define CATCH_DISTANCE 1.80f
 #define CATCH_CENTER_HEIGHT 0.95f
-// The highest a ball can be and still be taken by a fielder standing under it.
-#define CATCH_TOP_HEIGHT (CATCH_CENTER_HEIGHT + CATCH_DISTANCE)
-
-// How long every fielder needs to see where a hit is going (0.4 s): a person reacts in a good 0.2 s and needs about as
-// long again to read the ball. Until then nobody runs after it and nobody catches it.
-#define FIELDERS_REACTION_TICKS 20
+// Half a second, for every fielder and every base runner, to see where a hit is going and to get under way: a person
+// reacts in a good 0.2 s, reads the ball, and is not at full speed at once. Until then nobody runs and nobody catches.
+#define FIELDERS_REACTION_TICKS 25
 
 // If a fielder is within reach of the loose ball and may take it, he catches it; catch_made is raised here.
 void check_if_ball_can_be_caught(MatchSession* match);

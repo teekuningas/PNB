@@ -1,26 +1,22 @@
 #include "test_helpers.h"
 #include "actions/batting_system.h"
-#include "actions/fielder_movement.h"
 #include "scripted_harness.h"
 #include "actions/pitching_system.h"
 #include "field.h"
 #include "key_states.h"
 #include "world.h"
 #include "client_input.h"
+#include "fielding.h"
+#include "vector_math.h"
 #include "player_motion.h"
 #include <math.h>
 
 /*
- * Scripted-human MOVE test — the human input→intent path for fielder movement, driven entirely
- * through the real action_invocations via scripted KeyStates.
+ * Scripted-human MOVE test: the human input→intent path for steering a fielder, driven entirely through the real
+ * action_invocations via scripted KeyStates.
  *
- * What the human sends is a DESTINATION, never a direction and never an edge: holding an arrow
- * declares the far end of that heading, releasing everything declares the point the fielder is
- * standing on (which is what "stop" means to an engine that only knows destinations), and the engine
- * owns the walk. These tests are the proof that the gesture survived the change of shape — the same
- * keys, the same speed, the same immediate stop — plus one thing the key stream could not do at all:
- * a destination declared while the engine is refusing to move the fielder is HELD, and the fielder
- * sets off by itself when the refusal ends.
+ * What the human sends is an ORDER, a destination far along the way he points, for as long as he holds a direction. The
+ * engine owns the run. Let go, and the man goes back to doing the sensible thing by himself.
  */
 
 #define HUMAN_PAD CONTROL_PLAYER_1 /* the catching team is the human */
@@ -34,8 +30,9 @@ static int tick_until_pitch_ready(ScriptedGame* g, int budget)
         scripted_tick(g);
         MatchSession* m = scripted_match(g);
         int p = m->fielding_posts.baseman[0];
-        if (p != -1 && m->ball.holder == p && m->catching.controlled_fielder == p && batter_stands_ready(&m->at_bat) &&
-            m->catching_action.kind == CATCHING_ACTION_NONE && !m->ball.pitch_in_flight) {
+        if (p != -1 && m->ball.holder == p && fielder_at_post(m, p) && m->catching.controlled_fielder == p &&
+            batter_stands_ready(&m->at_bat) && m->catching_action.kind == CATCHING_ACTION_NONE &&
+            !m->ball.pitch_in_flight) {
             return 1;
         }
     }
@@ -58,9 +55,7 @@ static int tick_until_steerable(ScriptedGame* g, int budget)
     return 0;
 }
 
-// 1. Hold UP for N frames and the fielder has run N frames' worth of RUN_SPEED to the north, with no
-//    sideways drift. This is the speed and the heading in one: the destination the widget sends lies
-//    along the same vector the four key flags used to produce, so the velocity is identical.
+// 1. Hold UP for N ticks and the fielder has run N ticks to the north at his own steady speed, with no sideways drift.
 int test_scripted_move_held_key_runs_at_run_speed(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE01u);
@@ -75,33 +70,17 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
     scripted_run(g, MOVE_TEST_FRAMES);
 
     ASSERT_EQ(fielder, m->catching.controlled_fielder, "the same fielder was steered throughout");
-    float dz = m->players[fielder].body.location.z - start.z;
-    float dx = m->players[fielder].body.location.x - start.x;
-
-    // North is -z. Simulate exact discrete ramp from 0 up to run_speed at RUN_ACCEL_PER_TICK.
-    float run_speed = player_run_speed(&m->players[fielder]);
-    float expected = 0.0f;
-    float v = 0.0f;
-    for (int t = 0; t < MOVE_TEST_FRAMES; t++) {
-        v += RUN_ACCEL_PER_TICK;
-        if (v > run_speed) v = run_speed;
-        expected += v;
-    }
-    ASSERT(dz < 0.0f, "holding UP moves the fielder north");
-    ASSERT(
-        fabsf(-dz - expected) <= 2.0f * run_speed,
-        "and it accelerates smoothly to player_run_speed, not a walk and not a stutter"
-    );
-    ASSERT(fabsf(dx) < 0.01f, "with no sideways drift on a single-axis heading");
+    const float north = start.z - m->players[fielder].body.location.z;
+    const float step = player_run_speed(&m->players[fielder]);
+    ASSERT(fabsf(north - step * (float)MOVE_TEST_FRAMES) <= 2.0f * step, "a held key runs at his speed, every tick");
+    ASSERT(fabsf(m->players[fielder].body.location.x - start.x) < 0.01f, "with no sideways drift");
 
     scripted_destroy(g);
     return TEST_PASSED;
 }
 
-// 2. Release and the fielder is stopped on the very next frame. There is no "stop" message: the
-//    widget declares the point under the fielder's feet, and the engine reads a destination it has
-//    already reached as nothing to do.
-int test_scripted_move_release_stops_within_a_frame(void)
+// 2. Let go and he is his own man again on the next tick: this one is the lukkari with the ball, and he takes it home.
+int test_scripted_move_release_gives_him_back_to_his_instinct(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE02u);
     ASSERT_NOT_NULL(g, "scripted_create returned NULL");
@@ -109,34 +88,23 @@ int test_scripted_move_release_stops_within_a_frame(void)
 
     MatchSession* m = scripted_match(g);
     int fielder = m->catching.controlled_fielder;
-
-    scripted_hold(g, HUMAN_PAD, KEY_LEFT);
+    scripted_hold(g, HUMAN_PAD, KEY_UP);
     scripted_run(g, 30);
-    ASSERT_EQ(1, m->players[fielder].motion.moving, "the fielder is under way before the release");
+    const Vector3D home = m->players[fielder].body.home_location;
+    ASSERT(!fielder_at_post(m, fielder), "he has been steered away from the plate");
 
-    scripted_release(g, HUMAN_PAD, KEY_LEFT);
+    scripted_release(g, HUMAN_PAD, KEY_UP);
     scripted_tick(g);
-
-    ASSERT_EQ(0, m->players[fielder].motion.moving, "releasing every direction stops the fielder at once");
-    Vector3D settled = m->players[fielder].body.location;
-    scripted_run(g, 30);
-    float dx = m->players[fielder].body.location.x - settled.x;
-    float dz = m->players[fielder].body.location.z - settled.z;
-    ASSERT(sqrtf(dx * dx + dz * dz) < 1e-4f, "and it stays stopped — a released key does not coast");
+    ASSERT_FLOAT_EQ(home.z, m->players[fielder].body.target_location.z, 1e-6f, "let go of, he turns home at once");
+    scripted_run(g, 60);
+    ASSERT(vec3_distance_xz(&home, &m->players[fielder].body.location) < 0.5f, "and brings the ball to the plate");
 
     scripted_destroy(g);
     return TEST_PASSED;
 }
 
-// 3. The engine refuses to move a fielder while a pitch is in the air, and the destination declared
-//    during the refusal is HELD rather than thrown away: the fielder sets off the moment the pitch is
-//    over, with the key never released.
-//
-//    This is the behaviour the key stream could not have. There, a direction pressed during a pitch
-//    was discarded at the actualization site (fielder_move zeroed the flag), so the human had to let
-//    go and press again — the same missing-resume that the smooth_out_movement re-trigger hack existed
-//    to paper over after a catch.
-int test_scripted_move_declared_during_a_pitch_resumes_after_it(void)
+// 3. While a pitch is on nobody moves, whatever is held down.
+int test_scripted_move_waits_while_the_pitch_is_on(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE03u);
     ASSERT_NOT_NULL(g, "scripted_create returned NULL");
@@ -175,62 +143,51 @@ int test_scripted_move_declared_during_a_pitch_resumes_after_it(void)
         ASSERT(sqrtf(dx * dx + dz * dz) < 1e-4f, "a fielder does not move while a pitch is in progress");
     }
 
-    // The destination was stored all along, so the walk begins by itself once the pitch resolves —
-    // no second press.
-    ASSERT_EQ(
-        1, m->catching.controlled_move_target_active,
-        "the destination declared during the pitch was kept, not discarded"
-    );
-
     scripted_destroy(g);
     return TEST_PASSED;
 }
 
-// 4. A held key survives the engine losing the destination it was told.
-//
-//    Every reset recipe empties the catching team's state — a destination from a play that no longer
-//    exists must not be acted on. But the human's finger is still on the key, and the widget speaks
-//    only when something changes, so from its point of view nothing has: same key, same heading, and
-//    if the reset happened to move the fielder ALONG that heading, the same far end of it. The blind
-//    heartbeat closes that, and closes it without the client ever asking the engine what it holds —
-//    an observation that would be stale under input delay and would make two peers correct
-//    themselves differently.
-//
-//    Only the destination is taken away here. A real recipe empties the whole of the catching team's
-//    state — control too, which the catch that follows a reset hands back to whoever takes the ball —
-//    and stops and repositions the fielder; all of that is the rest of the recipe's job, not this
-//    mechanism's, so it is deliberately left out: what is under test is that the engine ends up holding
-//    a destination again with no new input, and nothing else.
-int test_scripted_move_held_key_survives_a_reset(void)
+// 4. A throw in the air is for the man on its base, and he is in your hands at once. The direction that aimed the throw
+//    does not lead him off his base however long it is held; let go of and pressed again, it does.
+int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE04u);
     ASSERT_NOT_NULL(g, "scripted_create returned NULL");
-    ASSERT(tick_until_steerable(g, 8000), "never reached a steerable state");
-
+    ASSERT(tick_until_pitch_ready(g, 8000), "never reached a human pitch-ready state");
     MatchSession* m = scripted_match(g);
-    int fielder = m->catching.controlled_fielder;
+    const int first = m->fielding_posts.baseman[BASE_FIRST];
 
-    scripted_hold(g, HUMAN_PAD, KEY_UP);
-    scripted_run(g, 20);
-    ASSERT_EQ(1, m->players[fielder].motion.moving, "the fielder is under way");
-    ASSERT_EQ(1, m->catching.controlled_move_target_active, "and the engine is holding a destination");
-
-    // The engine forgets where it was sending him, as every reset recipe does.
-    m->catching.controlled_move_target_active = 0;
-    ASSERT_EQ(0, m->catching.controlled_move_target_active, "the destination really is gone");
-
-    // Nothing about the input changes — the key is still down and the widget has nothing new to
-    // say. The destination comes back anyway, because the heartbeat does not need anything to say.
-    int restored = 0;
-    for (int i = 0; i < MOVE_TEST_FRAMES && !restored; i++) {
+    for (int again = 0; again < 2; again++) {
+        const int thrower = m->ball.holder;
+        const int to_first = (thrower != first);
+        const int key = to_first ? KEY_LEFT : KEY_DOWN;
+        const int receiver = to_first ? first : m->fielding_posts.baseman[BASE_HOME];
+        scripted_hold(g, HUMAN_PAD, KEY_2);
+        scripted_hold(g, HUMAN_PAD, key);
+        scripted_run(g, 25);
+        scripted_release(g, HUMAN_PAD, KEY_2);
+        for (int i = 0; i < 60 && m->ball.holder != -1; i++)
+            scripted_tick(g);
         scripted_tick(g);
-        restored = (m->catching.controlled_move_target_active == 1);
-    }
-    ASSERT(restored, "a still-held key puts the destination back without a second press");
-    ASSERT_EQ(
-        fielder, m->catching.controlled_move_target_for, "and it is bound to the fielder that is actually steered"
-    );
+        ASSERT_EQ(-1, m->ball.holder, "the throw is in the air");
+        ASSERT_EQ(receiver, m->catching.controlled_fielder, "and the man it is thrown to is in your hands");
 
+        const Vector3D stood = m->players[receiver].body.location;
+        if (to_first) {
+            for (int i = 0; i < 200 && m->ball.holder == -1; i++)
+                scripted_tick(g);
+            ASSERT_EQ(receiver, m->ball.holder, "he takes it with the direction still held");
+            ASSERT(vec3_distance_xz(&stood, &m->players[receiver].body.location) < 0.5f, "without leaving his base");
+            scripted_release(g, HUMAN_PAD, key);
+            scripted_run(g, 40);
+        } else {
+            scripted_release(g, HUMAN_PAD, key);
+            scripted_tick(g);
+            scripted_hold(g, HUMAN_PAD, KEY_UP);
+            scripted_run(g, 6);
+            ASSERT(m->players[receiver].body.location.z < stood.z - 0.5f, "a new direction sends him to meet the ball");
+        }
+    }
     scripted_destroy(g);
     return TEST_PASSED;
 }

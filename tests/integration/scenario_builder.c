@@ -15,7 +15,6 @@
 #include "ball_flight.h"
 #include "frame_events.h"
 #include "runner_paths.h"
-#include "fielder_behaviours.h"
 #include "referee.h"
 #include "intent_channel.h"
 #include "action_invocations.h"
@@ -64,6 +63,9 @@ ScenarioContext* create_scenario(void)
     referee_reset_for_new_inning(
         &ctx->state->rules->referee, &ctx->state->rules->half_inning, &ctx->state->rules->between_pitch
     );
+
+    // The ball boy's toss is still in the air, which a scenario that puts the ball somewhere else has no use for.
+    ctx->state->match->ball.thrown_to = BASE_NONE;
 
     ctx->currentFrame = 0;
 
@@ -198,6 +200,14 @@ void move_pitcher_away(ScenarioContext* ctx)
     ctx->state->match->players[12].body.location = away;
 }
 
+void hold_fielders_still(ScenarioContext* ctx, int ticks)
+{
+    MatchSession* match = ctx->state->match;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        if (player_is_fielding(match, i)) match->players[i].fielding.throw_recovery_ticks = ticks;
+    }
+}
+
 void give_ball_to_pitcher(ScenarioContext* ctx)
 {
     if (!ctx || !ctx->state) return;
@@ -207,7 +217,6 @@ void give_ball_to_pitcher(ScenarioContext* ctx)
 
     // Ensure pitcher is at their home location (near home plate)
     game->players[pitcherIdx].body.location = game->players[pitcherIdx].body.home_location;
-    game->players[pitcherIdx].fielding.near_home = 1;
 
     // Give them the ball and snap ball position to match (at carried height)
     game->ball.holder = pitcherIdx;
@@ -228,7 +237,6 @@ void setup_pitcher_ready(ScenarioContext* ctx)
 
     give_ball_to_pitcher(ctx); // ball in hand at the plate
     game->fielding_posts.baseman[0] = pitcherIdx; // the pitcher is the home catcher
-    game->players[pitcherIdx].fielding.near_home = 1; // close enough to pitch
     game->at_bat.cycle = BATTING_CYCLE_AWAITING_PITCH; // a batter is in, standing ready
 }
 
@@ -404,8 +412,6 @@ void scenario_throw_ball_to_base(ScenarioContext* ctx, Vector3D fromLocation, Ba
     game->ball.location = fromLocation;
     game->ball.previous_location = fromLocation;
 
-    // Trigger fielder selection update (same as game does after throws) and launch the throw
-    request_chase_replan(game, CHASE_REPLAN_AND_HAND_OVER);
     launch_thrown_ball(
         &game->ball, (Vector3D){dx * power * THROW_POWER_CONSTANT, dy, dz * power * THROW_POWER_CONSTANT},
         game->ball.holder, targetBase

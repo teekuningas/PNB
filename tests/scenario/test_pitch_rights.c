@@ -1,3 +1,4 @@
+#include "fielding.h"
 #include "scenario_builder.h"
 #include "world.h"
 #include "rules_state.h"
@@ -110,7 +111,7 @@ int test_pitch_rights_requires_home_base_home_round_trip(void)
     for (int f = 0; f < 400; f++) {
         simulate_frames(ctx, 1);
         ASSERT_EQ(1, state_validator_check(ctx->state), "valid state while Batter 1 walks up");
-        if (batter_stands_ready(&m->at_bat) && m->players[12].fielding.near_home == 1) {
+        if (batter_stands_ready(&m->at_bat) && fielder_at_post(m, 12)) {
             batter_ready = 1;
             break;
         }
@@ -143,7 +144,7 @@ int test_pitch_rights_requires_home_base_home_round_trip(void)
     ASSERT_EQ(PITCH_RIGHTS_GRANTED, (int)r->half_inning.pitch_rights, "return to Home grants §24 pitch rights");
 
     // Wait for lukkari to settle on plate if needed, then pitch — MUST succeed!
-    for (int f = 0; f < 100 && m->players[12].fielding.near_home != 1; f++) {
+    for (int f = 0; f < 100 && !fielder_at_post(m, 12); f++) {
         simulate_frames(ctx, 1);
     }
     push_pitch(ctx, 0.5f, 0.0f);
@@ -215,7 +216,7 @@ int test_pitch_rights_earned_during_bunt_putout_survives_next_batter(void)
     for (int f = 0; f < 400; f++) {
         simulate_frames(ctx, 1);
         ASSERT_EQ(1, state_validator_check(ctx->state), "valid state while Batter 1 walks up");
-        if (batter_stands_ready(&m->at_bat) && m->players[12].fielding.near_home == 1) {
+        if (batter_stands_ready(&m->at_bat) && fielder_at_post(m, 12)) {
             batter_ready = 1;
             break;
         }

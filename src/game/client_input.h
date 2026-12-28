@@ -5,6 +5,7 @@
 // World, never on the wire, in no snapshot. The engine includes neither this header nor any that includes
 // it, so no stage can name what a human is in the middle of doing (make guardrails holds that).
 
+#include <stdbool.h>
 #include "foundation.h"
 #include "intents.h"
 #include "key_states.h"
@@ -36,26 +37,6 @@ typedef enum { WIDGET_IDLE = 0, WIDGET_PING_PONG, WIDGET_DESCENT, WIDGET_CHARGE 
 // The same struct serves the pitch (PING_PONG power then DESCENT aim), the throw (CHARGE power) and the
 // swing (PING_PONG power then DESCENT elevation) — one general input widget, per the
 // engine↔client contract.
-// The human's steering memory: which direction keys were held when it last spoke, and for whom.
-// Client-local like the pitch and throw widgets — it never crosses the wire and is in no snapshot.
-//
-// It exists because the engine is told a destination and the human presses directions: something has
-// to notice that the held set CHANGED, and that something is the client, not the engine. Holding a
-// key is not a stream of events, so a producer that re-sent its destination every frame would be
-// spending messages to say what the engine already knows.
-#define MOVE_HELD_UP 1
-#define MOVE_HELD_RIGHT 2
-#define MOVE_HELD_DOWN 4
-#define MOVE_HELD_LEFT 8
-
-typedef struct _MoveWidget {
-    int held; // the held direction set as last declared (MOVE_HELD_* bits)
-    int control_index; // the fielder it was declared for; a different one needs telling afresh
-    int declared; // 0 until the first declaration
-    int frames_since_declared; // drives the blind heartbeat below
-    Vector3D point; // the destination last sent
-} MoveWidget;
-
 typedef struct _InputWidget {
     int counter; // cursor position in [0, counter_max]
     int counter_max; // sweep length (0 = never armed)
@@ -175,9 +156,9 @@ typedef struct _ClientInputState {
     // visible until the throw finishes. Human path only; the AI declares target and power together.
     ThrowWidget throw_widget;
 
-    // The steering widget — held arrows in, a destination out. Human path only; the AI keeps the
-    // same memory on its own side of the boundary, in AIControllerState.
-    MoveWidget move_widget;
+    // The direction held down has aimed a throw, so it steers nobody until it is let go: without this the man waiting
+    // for the throw would be led off his base. Human path only.
+    bool direction_spent_on_throw;
 
     // The batter cursor — a list to scroll and a choice to make. Human path only; the AI needs no
     // widget because it has no gesture, it just picks.

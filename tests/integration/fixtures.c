@@ -87,9 +87,8 @@ StateInfo* setup_test_state()
         state->match->players[ROSTER_SIZE + i].side = TEAM_CATCHING;
         state->match->players[ROSTER_SIZE + i].fielding.post = FIELDING_POST_BENCH;
     }
-    for (int i = 0; i < 4; i++) {
-        state->match->fielding_posts.baseman[i] = -1;
-        state->match->fielding_posts.cover[i] = -1;
+    for (int i = 0; i < BASE_COUNT; i++) {
+        state->match->fielding_posts.baseman[i] = ROSTER_SIZE + i; // the first four posts are the bases' own
     }
     state->match->ball.holder = -1;
     state->match->ball.released_by = -1;

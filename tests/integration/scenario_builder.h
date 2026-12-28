@@ -74,6 +74,14 @@ void place_runner_at_base(ScenarioContext* ctx, int playerIndex, BaseID base, fl
 void move_pitcher_away(ScenarioContext* ctx);
 
 /**
+ * @brief Keep every fielder where he stands for `ticks`, as if each were getting his balance after a throw
+ *
+ * He still catches what comes to him. For a rule about a ball that lands, or one caught by a named man: left to
+ * themselves the fielders would go and get it.
+ */
+void hold_fielders_still(ScenarioContext* ctx, int ticks);
+
+/**
  * @brief Give the ball to the pitcher (Lukkari, idx 12) at home plate
  *
  * In pesäpallo, the pitcher stands at home plate. This helper ensures the

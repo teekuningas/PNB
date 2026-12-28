@@ -171,7 +171,7 @@ typedef struct {
     long abandoned; // windows that ended without a recovery (foul / reset)
 
     long chase_samples; // frames sampled while a batted ball was loose
-    double chase_dist_sum; // sum of |controlled fielder - ball target point| over those frames
+    double chase_dist_sum; // sum of |controlled fielder - ball| over those frames
 
     long step_frames; // frames the controlled fielder moved without control changing
     double step_sum; // sum of its per-frame displacement -> mean = realized speed
