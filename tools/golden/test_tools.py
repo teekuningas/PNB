@@ -235,7 +235,7 @@ class GoldenToolsTest(unittest.TestCase):
                  "-ffunction-sections", "-fdata-sections", "-Wl,--gc-sections",
                  str(TOOLS / "test_hashes.c"), "tests/sim/sim_observers.c",
                  "src/game/game_record.c",
-                 "src/game/rules_pure/base_control.c", "src/game/rules_pure/player_utils.c",
+                 "src/core/field_layout.c", "src/game/rules_pure/base_control.c", "src/game/rules_pure/player_utils.c",
                  "src/game/actions/batting_system.c", "src/game/action_invocations.c",
                  "src/core/vector_math.c", "-lm", "-o", str(binary)],
                 cwd=TOOLS.parents[1], text=True, capture_output=True, timeout=60,

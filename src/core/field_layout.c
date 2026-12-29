@@ -271,6 +271,62 @@ void field_init_positions(FieldPositions* positions)
     field_init_arena(&positions->arena);
 }
 
+// §15: a fielder is in a base when he touches it, and a foot touches this far from the middle of the body.
+#define FOOT_REACH 0.40f
+
+// Is (x, z) on the left of the line from `from` towards `towards`, or within a foot of it?
+static bool on_left_of(Vector3D from, Vector3D towards, float x, float z)
+{
+    const float dx = towards.x - from.x;
+    const float dz = towards.z - from.z;
+    return dx * (z - from.z) - dz * (x - from.x) <= FOOT_REACH * sqrtf(dx * dx + dz * dz);
+}
+
+static bool in_circle(float x, float z, float centre_x, float centre_z, float radius)
+{
+    const float reach = radius + FOOT_REACH;
+    return (x - centre_x) * (x - centre_x) + (z - centre_z) * (z - centre_z) <= reach * reach;
+}
+
+bool base_touched(const FieldPositions* field, BaseID base, float x, float z)
+{
+    switch (base) {
+    case BASE_HOME: // the half circle behind the home line, round the line's middle
+        return in_circle(x, z, field->pitch_plate.x, HOME_LINE_Z, HOME_RADIUS) && z >= HOME_LINE_Z - FOOT_REACH;
+    case BASE_FIRST: // the quarter between the side line and the line to second base
+        return in_circle(x, z, field->first_base.x, field->first_base.z, BASE_RADIUS) &&
+               on_left_of(field->first_base, field->second_base, x, z) &&
+               on_left_of(field->left_point, field->first_base, x, z);
+    case BASE_SECOND: // the halves of their circles inside the field
+        return in_circle(x, z, field->second_base.x, field->second_base.z, BASE_RADIUS) &&
+               x <= field->second_base.x + FOOT_REACH;
+    case BASE_THIRD:
+        return in_circle(x, z, field->third_base.x, field->third_base.z, BASE_RADIUS) &&
+               x >= field->third_base.x - FOOT_REACH;
+    default:
+        return false;
+    }
+}
+
+float metres_to_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside)
+{
+    if (base_touched(field, base, from.x, from.z)) return 0.0f;
+    // Every base is convex, so the straight way crosses its edge once: halve the way until the edge is found.
+    float off = 0.0f;
+    float on = 1.0f;
+    for (int i = 0; i < 10; i++) {
+        const float middle = 0.5f * (off + on);
+        const float x = from.x + middle * (inside.x - from.x);
+        const float z = from.z + middle * (inside.z - from.z);
+        if (base_touched(field, base, x, z)) {
+            on = middle;
+        } else {
+            off = middle;
+        }
+    }
+    return on * hypotf(inside.x - from.x, inside.z - from.z);
+}
+
 int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset)
 {
     if (arena == NULL || arena->wall_count <= 0) return 1;

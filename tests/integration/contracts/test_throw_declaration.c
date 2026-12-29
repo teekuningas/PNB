@@ -227,7 +227,7 @@ static int check_throw_recovery(int animation_profile)
     } else if (animation_profile == 4) {
         m->ball.location = body->location;
         m->ball.flight_has_hit_ground = 1;
-        check_if_ball_can_be_caught(m);
+        check_if_ball_can_be_caught(m, ctx->state->field_positions);
         ASSERT_EQ(15, m->ball.holder, "the recovering thrower can catch a ball after it has bounced");
         TickFacts facts = {0};
         facts.enforced_players[15].activity = m->players[15].events;

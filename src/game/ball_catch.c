@@ -19,12 +19,12 @@
 // A throw goes past the men beside the thrower: nobody this near him takes it, unless it is thrown to his base.
 #define THROW_CLEARS_METRES 12.0f
 
-static bool may_catch_released_ball(const MatchSession* match, int fielder)
+static bool may_catch_released_ball(const MatchSession* match, const FieldPositions* field, int fielder)
 {
     const BallInfo* ball = &match->ball;
     if (ball->released_by == -1 || ball->flight_has_hit_ground == 1) return true;
     if (fielder == ball->released_by) return false;
-    if (ball->thrown_to != BASE_NONE && fielder_guards_base(match, fielder, ball->thrown_to)) return true;
+    if (ball->thrown_to != BASE_NONE && fielder_guards_base(match, field, fielder, ball->thrown_to)) return true;
     return vec3_distance_xz(&match->players[fielder].body.location, &match->players[ball->released_by].body.location) >
            THROW_CLEARS_METRES;
 }
@@ -51,7 +51,7 @@ static void complete_catch(MatchSession* match, int catcher)
     ball->location.y = BALL_HEIGHT_WITH_PLAYER;
 }
 
-void check_if_ball_can_be_caught(MatchSession* match)
+void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field)
 {
     const BallInfo* ball = &match->ball;
     if (ball->holder != -1 || ball->pitch_in_flight || ball->left_arena || ball->reaction_ticks != 0) return;
@@ -60,7 +60,7 @@ void check_if_ball_can_be_caught(MatchSession* match)
     int nearest = -1;
     float nearest_sq = CATCH_DISTANCE * CATCH_DISTANCE;
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
-        if (!player_is_fielding(match, i) || !may_catch_released_ball(match, i)) continue;
+        if (!player_is_fielding(match, i) || !may_catch_released_ball(match, field, i)) continue;
         const Vector3D* body = &match->players[i].body.location;
         const float dx = body->x - ball->location.x;
         const float dy = CATCH_CENTER_HEIGHT - ball->location.y;

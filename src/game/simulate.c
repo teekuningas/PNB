@@ -25,8 +25,8 @@ void simulate(MatchSession* match, const FieldPositions* field_positions, Fielde
     }
 
     update_ball_status(match, &field_positions->arena); // the loose ball flies one step, meets the arena and ground
-    check_if_ball_can_be_caught(match); // a fielder meets the ball
-    move_fielders(match, &field_positions->arena, order); // every fielder sets off to where he belongs now
+    check_if_ball_can_be_caught(match, field_positions); // a fielder meets the ball
+    move_fielders(match, field_positions, order); // every fielder sets off to where he belongs now
     player_location_orientation_and_targets(match, field_positions); // every body steps; arrivals happen
     base_runner_movements_on_base_arrivals(match); // answered the frame they happen
     update_ball_to_player(match); // the held ball follows its holder's new step

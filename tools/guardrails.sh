@@ -167,11 +167,11 @@ ratchet "files awaiting the function-quality audit" "$unaudited" 0 # 100% covera
 # they define the WORDS every other rule is written in. When one of those is not written
 # down as a predicate, each caller improvises a proxy, the proxies disagree, and one of
 # them is wrong somewhere nobody looked. That is bug #8 exactly. This counts the
-# definitions not yet represented as a pure predicate in rules_pure/; it may only fall,
+# definitions not yet represented as a pure predicate; it may only fall,
 # and the way to fall it is to convert a definition while fixing the rule that needs it.
 # ---------------------------------------------------------------------------
 vocab_pending=$(awk -F'\t' '!/^#/ && NF > 1 && $2 != "predicate"' "$VOCAB_LEDGER" 2>/dev/null | wc -l)
-ratchet "rule definitions not yet a predicate" "$vocab_pending" 10
+ratchet "rule definitions not yet a predicate" "$vocab_pending" 9
 
 # ---------------------------------------------------------------------------
 # Text with no role yet, and it is now AT ZERO. Every text is drawn at a UiTextSize from ui_text / ui_text_size

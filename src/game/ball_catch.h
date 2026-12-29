@@ -1,6 +1,7 @@
 #ifndef BALL_CATCH_H
 #define BALL_CATCH_H
 
+#include "field.h"
 #include "world.h"
 
 // A fielder reaches this far around the middle of a 1.80 m body: an arm and a lunging step. A choice, found together
@@ -12,6 +13,6 @@
 #define FIELDERS_REACTION_TICKS 25
 
 // If a fielder is within reach of the loose ball and may take it, he catches it; catch_made is raised here.
-void check_if_ball_can_be_caught(MatchSession* match);
+void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field);
 
 #endif /* BALL_CATCH_H */

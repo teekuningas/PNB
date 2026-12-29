@@ -363,27 +363,48 @@ static int checkThrowGesture(
     return 0;
 }
 
-// Steering: while direction keys are held, the controlled fielder runs to the far end of the heading they describe.
-// With none held nothing is said, and he does what every fielder does by himself. Holding KEY_2 means the throw
-// gesture owns the direction keys, and a direction that has aimed a throw stays the throw's until it is let go.
+static void order_to(IntentChannel* channel, Vector3D point)
+{
+    intent_push(channel, (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target.point = point});
+}
+
+// Whether the man in this human's hands is still the one he took over by steering him, in the same play.
+static bool still_steered(const MatchSession* match, const SteeredFielder* steered)
+{
+    const int fielder = match->catching.controlled_fielder;
+    return steered->fielder != -1 && steered->fielder == fielder &&
+           steered->has_ball == (match->ball.holder == fielder) && !pitch_is_being_delivered(match);
+}
+
+// Steering, in three cases. While direction keys are held, the controlled fielder runs to the far end of the heading
+// they describe. Let go of, he stands where he was left. A man nobody has steered yet is told nothing, and does what
+// every fielder does by himself.
+// Holding KEY_2 means the throw gesture owns the direction keys, and a direction that has aimed a throw stays the
+// throw's until it is let go.
 static void check_move(
     const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
     TeamControlMode control, IntentChannel* channel
 )
 {
-    const int fielder = match->catching.controlled_fielder;
     if (control == CONTROL_AI) return;
     const int right = keys->down[control][KEY_RIGHT] - keys->down[control][KEY_LEFT];
     const int down = keys->down[control][KEY_DOWN] - keys->down[control][KEY_UP];
-    if (right == 0 && down == 0) {
-        input->direction_spent_on_throw = false;
-        return;
+    const bool pointing = right != 0 || down != 0;
+    if (!pointing) input->direction_spent_on_throw = false;
+    if (pointing && match->catching_action.kind == CATCHING_ACTION_THROWING) input->direction_spent_on_throw = true;
+
+    if (!still_steered(match, &input->steered)) input->steered.fielder = -1;
+    const int fielder = match->catching.controlled_fielder;
+    if (fielder == -1 || pitch_is_being_delivered(match)) return;
+
+    if (pointing && !input->direction_spent_on_throw && !keys->down[control][KEY_2]) {
+        const Vector3D here = match->players[fielder].body.location;
+        const bool has_ball = match->ball.holder == fielder;
+        input->steered = (SteeredFielder){.fielder = fielder, .has_ball = has_ball, .place = here};
+        order_to(channel, field_boundary_point_along(arena, &here, (float)right, (float)down));
+    } else if (input->steered.fielder != -1) {
+        order_to(channel, input->steered.place);
     }
-    if (match->catching_action.kind == CATCHING_ACTION_THROWING) input->direction_spent_on_throw = true;
-    if (fielder == -1 || input->direction_spent_on_throw || keys->down[control][KEY_2]) return;
-    const Vector3D point =
-        field_boundary_point_along(arena, &match->players[fielder].body.location, (float)right, (float)down);
-    intent_push(channel, (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target.point = point});
 }
 
 // The next man worth steering: of the three who can catch the loose ball soonest, the one after the man steered now.
@@ -658,6 +679,7 @@ void init_client_input(ClientInputState* clientInput)
         clientInput->run_armed_player[i] = -1;
     }
     clientInput->pitch_was_in_flight = 0;
+    clientInput->steered.fielder = -1;
     memset(clientInput->skip_pressed, 0, sizeof(clientInput->skip_pressed));
     clientInput->pitch_widget.meter.counter = 0;
     clientInput->pitch_widget.meter.counter_max = 0;

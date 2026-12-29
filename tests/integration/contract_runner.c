@@ -211,6 +211,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff);
     RUN_TEST(test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody);
     RUN_TEST(test_one_man_fetches_the_ball_and_another_takes_his_base);
+    RUN_TEST(test_a_base_is_covered_exactly_where_it_is_not_held);
     RUN_TEST(test_an_order_replaces_the_instinct_while_it_is_given);
     RUN_TEST(test_the_ball_is_handed_to_a_lukkari_within_arms_reach);
     RUN_TEST(test_normal_play_free_walk_offer_closes_on_end_of_inning);

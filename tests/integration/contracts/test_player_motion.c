@@ -2,7 +2,9 @@
 #include "body_step.h"
 #include "fielding.h"
 #include "game_reset.h"
+#include "field_layout.h"
 #include "player_motion.h"
+#include "rules_pure/base_control.h"
 #include "rules_pure/player_utils.h"
 #include "scenario_builder.h"
 #include "test_helpers.h"
@@ -152,7 +154,7 @@ int test_idle_fielder_returns_to_its_home_geometry(void)
     const Vector3D home = p->body.home_location;
     p->body.location = (Vector3D){home.x - 3.0f, home.y, home.z - 4.0f};
 
-    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
     ASSERT_FLOAT_EQ(home.x, p->body.target_location.x, 1e-6f, "an idle fielder returns to its own formation post");
     ASSERT_FLOAT_EQ(home.z, p->body.target_location.z, 1e-6f, "the return uses home geometry, not the stale target");
     ASSERT_FLOAT_EQ(WALK_SPEED * 3.0f / 5.0f, p->body.velocity.x, 1e-6f, "the homeward walk has the right direction");
@@ -188,7 +190,7 @@ int test_one_man_fetches_the_ball_and_another_takes_his_base(void)
     ScenarioContext* ctx = create_scenario();
     const Vector3D second = ctx->state->field_positions->second_base_post;
     MatchSession* m = ball_lies_at(ctx, (Vector3D){second.x - 6.0f, BALL_RADIUS, second.z + 6.0f});
-    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
 
     const int baseman = m->fielding_posts.baseman[BASE_SECOND];
     ASSERT_EQ(baseman, m->catching.controlled_fielder, "the baseman himself is nearest, and it is his ball");
@@ -207,19 +209,79 @@ int test_one_man_fetches_the_ball_and_another_takes_his_base(void)
     return TEST_PASSED;
 }
 
+// How many men leave their places to stand in on `base` while its own man is ordered about at (x, z).
+static int stand_ins(BaseID base, float x, float z, bool* on_the_base, int* ball_at)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    const FieldPositions* field = ctx->state->field_positions;
+    const int man = m->fielding_posts.baseman[base];
+    const Vector3D post = m->players[man].body.home_location;
+    m->players[man].body.location = (Vector3D){x, 0.0f, z};
+    m->ball.holder = man;
+    m->ball.location = m->players[man].body.location;
+    m->catching.controlled_fielder = man;
+    // Sent far out into the field: he has not left before he has left.
+    move_fielders(m, field, (FielderOrder){man, {0.0f, 0.0f, -60.0f}});
+    int coming = 0;
+    for (int i = 0; i < TOTAL_PLAYERS; i++) {
+        const PlayerInfo* p = &m->players[i];
+        if (i == man || !player_is_fielding(m, i) || !p->motion.moving) continue;
+        if (vec3_distance_xz(&p->body.target_location, &post) < 1e-4f) coming++;
+    }
+    *on_the_base = base_touched(field, base, x, z);
+    *ball_at = get_ball_at_base_index(m, field);
+    cleanup_scenario(ctx);
+    return coming;
+}
+
+// One shape for every question: wherever a man on his base can burn a runner nobody stands in for him, and wherever
+// he cannot somebody does. The rear of second base is as good as its front.
+int test_a_base_is_covered_exactly_where_it_is_not_held(void)
+{
+    FieldPositions field;
+    field_init_positions(&field);
+    const Vector3D middle[BASE_COUNT] = {
+        {0.0f, 0.0f, HOME_LINE_Z}, field.first_base, field.second_base, field.third_base
+    };
+    for (int base = BASE_HOME; base < BASE_COUNT; base++) {
+        int held = 0;
+        int left = 0;
+        for (float dx = -6.0f; dx <= 6.0f; dx += 1.5f) {
+            for (float dz = -6.0f; dz <= 6.0f; dz += 1.5f) {
+                bool on_the_base;
+                int ball_at;
+                const int coming =
+                    stand_ins((BaseID)base, middle[base].x + dx, middle[base].z + dz, &on_the_base, &ball_at);
+                ASSERT_EQ(on_the_base, ball_at == base, "the law asks the same shape");
+                ASSERT_EQ(!on_the_base, coming, "and so does the man who would stand in");
+                if (on_the_base) held++;
+                if (!on_the_base) left++;
+            }
+        }
+        ASSERT(held > 0 && left > 0, "both sides of the edge were tried");
+    }
+    bool on_the_base;
+    int ball_at;
+    const int coming =
+        stand_ins(BASE_SECOND, field.second_base.x - 0.8f, field.second_base.z - 2.6f, &on_the_base, &ball_at);
+    ASSERT(on_the_base && ball_at == BASE_SECOND && coming == 0, "the rear of second base is second base");
+    return TEST_PASSED;
+}
+
 // An order replaces one man's instinct for as long as it is given: the next man fetches the ball meanwhile, and a man
 // let go of does the sensible thing again at once.
 int test_an_order_replaces_the_instinct_while_it_is_given(void)
 {
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ball_lies_at(ctx, (Vector3D){0.0f, BALL_RADIUS, -60.0f});
-    const ArenaGeometry* arena = &ctx->state->field_positions->arena;
-    move_fielders(m, arena, NO_FIELDER_ORDER);
+    const FieldPositions* field = ctx->state->field_positions;
+    move_fielders(m, field, NO_FIELDER_ORDER);
     const int ordered = m->catching.controlled_fielder;
     const Vector3D to_the_ball = m->players[ordered].body.velocity;
 
     const Vector3D elsewhere = {-15.0f, 0.0f, -10.0f};
-    move_fielders(m, arena, (FielderOrder){ordered, elsewhere});
+    move_fielders(m, field, (FielderOrder){ordered, elsewhere});
     ASSERT_FLOAT_EQ(elsewhere.x, m->players[ordered].body.target_location.x, 1e-6f, "he goes where he is told");
     int fetching = 0;
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
@@ -228,7 +290,7 @@ int test_an_order_replaces_the_instinct_while_it_is_given(void)
     }
     ASSERT_EQ(1, fetching, "and the next man goes for the ball");
 
-    move_fielders(m, arena, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER);
     ASSERT_FLOAT_EQ(to_the_ball.x, m->players[ordered].body.velocity.x, 1e-6f, "let go of, he turns back to the ball");
     ASSERT_FLOAT_EQ(to_the_ball.z, m->players[ordered].body.velocity.z, 1e-6f, "at full speed and at once");
 
@@ -281,11 +343,11 @@ int test_the_ball_is_handed_to_a_lukkari_within_arms_reach(void)
 
     m->players[carrier].body.location = m->players[lukkari].body.location;
     m->players[carrier].body.location.x += 4.0f;
-    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
     ASSERT_EQ(carrier, m->ball.holder, "from four metres away it is still his to throw");
 
     m->players[carrier].body.location.x -= 3.0f;
-    move_fielders(m, &ctx->state->field_positions->arena, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
     ASSERT_EQ(lukkari, m->ball.holder, "beside him he hands it over");
     ASSERT_EQ(lukkari, m->catching.controlled_fielder, "and control goes with the ball");
 

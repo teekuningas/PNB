@@ -41,11 +41,10 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-28 by Slice 3 of 1.7, which moves every play: runners and fielders run at one steady speed, a
-// fielder takes half a second to read a hit, the man soonest at the ball fetches it on his own instinct and bases are
-// covered, and both AIs ask one play judge (the batter by picturing hits, the fielding side by looking for the burn).
-// The man a throw is for is the controlled one from the moment it leaves the hand.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0xdb04f43725d69dcdULL
+// Re-recorded 2026-12-29: a base is one shape for the law, the cover and the judge, where the cover and the judge had
+// circles of their own. So a stand-in comes when a man under orders has left his base and not when he sets out, the
+// judge knows how far a base is on foot, and the lukkari out in the field carries the ball home on the AI's order.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x6b4986d061c06856ULL
 
 int test_ai_vs_ai_determinism(void)
 {

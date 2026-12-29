@@ -20,8 +20,9 @@ typedef struct {
 
 // Whether he stands where his post is, near enough to play from it.
 bool fielder_at_post(const MatchSession* match, int fielder);
-// Whether he stands on this base, ready to take a throw there.
-bool fielder_guards_base(const MatchSession* match, int fielder, BaseID base);
+// Whether he stands on this base, by its drawn shape: where he can burn a runner, and where nobody need stand in for
+// him.
+bool fielder_guards_base(const MatchSession* match, const FieldPositions* field, int fielder, BaseID base);
 
 typedef struct {
     int fielder; // -1 when nobody
@@ -39,6 +40,6 @@ void fielding_meetings(const MatchSession* match, const ArenaGeometry* arena, Ba
 
 // Every fielder sets off to where he belongs now: the soonest man to the loose ball, a man to every
 // empty base, the rest to their posts.
-void move_fielders(MatchSession* match, const ArenaGeometry* arena, FielderOrder order);
+void move_fielders(MatchSession* match, const FieldPositions* field, FielderOrder order);
 
 #endif /* FIELDING_H */

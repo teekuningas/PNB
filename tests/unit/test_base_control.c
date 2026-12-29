@@ -129,19 +129,59 @@ int test_players_stand_inside_their_bases(void)
     const Vector3D centres[] = {fp.first_base, fp.second_base, fp.third_base};
     for (int i = 0; i < 3; i++) {
         const BaseID base = (BaseID)(BASE_FIRST + i);
-        ASSERT(field_base_touched(&fp, base, posts[i].x, posts[i].z), "a baseman stands in his base");
-        ASSERT(field_base_touched(&fp, base, runners[i].x, runners[i].z), "a runner stops in the base");
+        ASSERT(base_touched(&fp, base, posts[i].x, posts[i].z), "a baseman stands in his base");
+        ASSERT(base_touched(&fp, base, runners[i].x, runners[i].z), "a runner stops in the base");
         ASSERT(vec3_distance_xz(&posts[i], &centres[i]) < BASE_RADIUS, "well inside its circle");
         ASSERT(vec3_distance_xz(&runners[i], &centres[i]) < BASE_RADIUS, "well inside its circle");
         ASSERT(vec3_distance_xz(&posts[i], &runners[i]) > 1.2f, "and they do not stand on each other");
         ASSERT(fabsf(posts[i].x) < fabsf(fp.left_point.x) - 0.5f, "a baseman stands in the field, not on its line");
     }
     // First base is only the quarter beyond its corner: a metre towards home of it is not the base.
-    ASSERT(!field_base_touched(&fp, BASE_FIRST, fp.first_base.x + 0.8f, fp.first_base.z + 1.0f), "not towards home");
-    ASSERT(
-        !field_base_touched(&fp, BASE_FIRST, fp.first_base.x - 1.5f, fp.first_base.z - 1.0f), "not over the side line"
+    ASSERT(!base_touched(&fp, BASE_FIRST, fp.first_base.x + 0.8f, fp.first_base.z + 1.0f), "not towards home");
+    ASSERT(!base_touched(&fp, BASE_FIRST, fp.first_base.x - 1.5f, fp.first_base.z - 1.0f), "not over the side line");
+    ASSERT(!base_touched(&fp, BASE_SECOND, fp.second_base.x + 1.0f, fp.second_base.z), "not outside the field");
+    ASSERT(!base_touched(&fp, BASE_THIRD, fp.third_base.x - 1.0f, fp.third_base.z), "not outside the field");
+    return TEST_PASSED;
+}
+
+// The outline the chalk draws, walked round from the drawings' own angles: inside it is the base, and a foot's reach
+// beyond it is not.
+int test_bases_are_the_shapes_that_are_drawn(void)
+{
+    FieldPositions fp;
+    field_init_positions(&fp);
+    const float to_corner = atan2f(fp.left_point.z - fp.first_base.z, fp.left_point.x - fp.first_base.x);
+    const float to_second = atan2f(fp.second_base.z - fp.first_base.z, fp.second_base.x - fp.first_base.x);
+    const struct {
+        BaseID base;
+        Vector3D centre;
+        float radius, from, to;
+    } arcs[] = {
+        {BASE_HOME, {0.0f, 0.0f, HOME_LINE_Z}, HOME_RADIUS, 0.0f, PI},
+        {BASE_FIRST, fp.first_base, BASE_RADIUS, to_corner, to_second},
+        {BASE_SECOND, fp.second_base, BASE_RADIUS, 0.5f * PI, 1.5f * PI},
+        {BASE_THIRD, fp.third_base, BASE_RADIUS, -0.5f * PI, 0.5f * PI},
+    };
+    for (int a = 0; a < 4; a++) {
+        const Vector3D c = arcs[a].centre;
+        for (int i = 0; i <= 20; i++) {
+            const float angle = arcs[a].from + (arcs[a].to - arcs[a].from) * (float)i / 20.0f;
+            for (float r = 0.0f; r <= arcs[a].radius; r += 0.5f) {
+                ASSERT(base_touched(&fp, arcs[a].base, c.x + r * cosf(angle), c.z + r * sinf(angle)), "drawn is base");
+            }
+            const float out = arcs[a].radius + 0.5f;
+            ASSERT(
+                !base_touched(&fp, arcs[a].base, c.x + out * cosf(angle), c.z + out * sinf(angle)), "beyond it is not"
+            );
+        }
+        const float across = 0.5f * (arcs[a].from + arcs[a].to) + PI;
+        ASSERT(!base_touched(&fp, arcs[a].base, c.x + cosf(across), c.z + sinf(across)), "nor is behind its line");
+    }
+
+    const Vector3D straight_in = {fp.second_base.x - 13.0f, 0.0f, fp.second_base.z};
+    ASSERT_FLOAT_EQ(9.6f, metres_to_base(&fp, BASE_SECOND, straight_in, fp.second_base), 0.02f, "ten less a foot");
+    ASSERT_FLOAT_EQ(
+        0.0f, metres_to_base(&fp, BASE_SECOND, fp.second_base, fp.second_base_post), 1e-6f, "already there"
     );
-    ASSERT(!field_base_touched(&fp, BASE_SECOND, fp.second_base.x + 1.0f, fp.second_base.z), "not outside the field");
-    ASSERT(!field_base_touched(&fp, BASE_THIRD, fp.third_base.x - 1.0f, fp.third_base.z), "not outside the field");
     return TEST_PASSED;
 }

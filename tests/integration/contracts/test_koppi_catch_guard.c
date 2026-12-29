@@ -204,9 +204,15 @@ int test_nobody_stirs_while_the_pitch_is_up(void)
             ASSERT(vec3_distance_xz(&stood[i], &m->players[i].body.location) < 1e-4f, "everybody watches the pitch");
         }
     }
-    ASSERT(fielder_guards_base(m, pitcher, BASE_HOME), "a lukkari beside the plate still guards the home base");
+    ASSERT(
+        fielder_guards_base(m, ctx->state->field_positions, pitcher, BASE_HOME),
+        "a lukkari beside the plate still guards the home base"
+    );
     m->players[pitcher].body.location.z = -HOME_RADIUS - 3.0f;
-    ASSERT(!fielder_guards_base(m, pitcher, BASE_HOME), "one who has run into the field does not");
+    ASSERT(
+        !fielder_guards_base(m, ctx->state->field_positions, pitcher, BASE_HOME),
+        "one who has run into the field does not"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

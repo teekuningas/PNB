@@ -16,7 +16,8 @@
  * action_invocations via scripted KeyStates.
  *
  * What the human sends is an ORDER, a destination far along the way he points, for as long as he holds a direction. The
- * engine owns the run. Let go, and the man goes back to doing the sensible thing by himself.
+ * engine owns the run. A man nobody has steered does the sensible thing by himself; once steered he is the human's, and
+ * is told to stand where he was let go of.
  */
 
 #define HUMAN_PAD CONTROL_PLAYER_1 /* the catching team is the human */
@@ -79,25 +80,58 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
     return TEST_PASSED;
 }
 
-// 2. Let go and he is his own man again on the next tick: this one is the lukkari with the ball, and he takes it home.
-int test_scripted_move_release_gives_him_back_to_his_instinct(void)
+// 2. Once steered he is yours: let go of, the lukkari stands with the ball where you left him, on his own base or off
+// it.
+int test_scripted_move_release_leaves_him_where_he_is(void)
 {
-    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE02u);
+    static const int steps[2] = {13, 45}; // still on home base, and well out in the field
+    for (int c = 0; c < 2; c++) {
+        ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE02u);
+        ASSERT_NOT_NULL(g, "scripted_create returned NULL");
+        ASSERT(tick_until_steerable(g, 8000), "never reached a steerable state");
+
+        MatchSession* m = scripted_match(g);
+        const FieldPositions* field = scripted_state(g)->field_positions;
+        const int lukkari = m->catching.controlled_fielder;
+        const int key = (c == 0) ? KEY_RIGHT : KEY_UP;
+        scripted_hold(g, HUMAN_PAD, key);
+        scripted_run(g, steps[c]);
+        scripted_release(g, HUMAN_PAD, key);
+        scripted_tick(g);
+        const Vector3D left_at = m->players[lukkari].body.location;
+        ASSERT(!fielder_at_post(m, lukkari), "he has been steered away from the plate");
+        ASSERT_EQ(c == 0, fielder_guards_base(m, field, lukkari, BASE_HOME), "on his base, and off it");
+        scripted_run(g, 100);
+        ASSERT_EQ(lukkari, m->ball.holder, "he still has the ball");
+        ASSERT(vec3_distance_xz(&left_at, &m->players[lukkari].body.location) < 0.01f, "and has not moved");
+        scripted_destroy(g);
+    }
+    return TEST_PASSED;
+}
+
+// 2b. A man goes for the loose ball by himself until you first steer him; from then on he waits for you.
+int test_scripted_move_a_man_is_yours_from_the_first_touch(void)
+{
+    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE05u);
     ASSERT_NOT_NULL(g, "scripted_create returned NULL");
     ASSERT(tick_until_steerable(g, 8000), "never reached a steerable state");
-
     MatchSession* m = scripted_match(g);
-    int fielder = m->catching.controlled_fielder;
-    scripted_hold(g, HUMAN_PAD, KEY_UP);
-    scripted_run(g, 30);
-    const Vector3D home = m->players[fielder].body.home_location;
-    ASSERT(!fielder_at_post(m, fielder), "he has been steered away from the plate");
+    m->ball = (BallInfo){.location = {0.0f, BALL_RADIUS, -60.0f}, .holder = -1, .released_by = -1, .visible = 1};
+    m->ball.thrown_to = BASE_NONE;
+    m->catching.controlled_fielder = -1;
 
-    scripted_release(g, HUMAN_PAD, KEY_UP);
-    scripted_tick(g);
-    ASSERT_FLOAT_EQ(home.z, m->players[fielder].body.target_location.z, 1e-6f, "let go of, he turns home at once");
-    scripted_run(g, 60);
-    ASSERT(vec3_distance_xz(&home, &m->players[fielder].body.location) < 0.5f, "and brings the ball to the plate");
+    scripted_run(g, 10);
+    const int man = m->catching.controlled_fielder;
+    ASSERT(man != -1 && m->players[man].motion.running, "untouched, the man the ball is for runs to it");
+
+    scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
+    scripted_run(g, 5);
+    scripted_release(g, HUMAN_PAD, KEY_RIGHT);
+    scripted_run(g, 2);
+    const Vector3D left_at = m->players[man].body.location;
+    scripted_run(g, 20);
+    ASSERT_EQ(man, m->catching.controlled_fielder, "he is still the one in your hands");
+    ASSERT(vec3_distance_xz(&left_at, &m->players[man].body.location) < 0.01f, "touched and let go of, he stands");
 
     scripted_destroy(g);
     return TEST_PASSED;

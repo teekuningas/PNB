@@ -24,7 +24,8 @@ int test_scripted_lukkari_can_drop_away_from_plate(void);
 
 // Movement: the human sends a destination, and the engine owns the walk.
 int test_scripted_move_held_key_runs_at_run_speed(void);
-int test_scripted_move_release_gives_him_back_to_his_instinct(void);
+int test_scripted_move_release_leaves_him_where_he_is(void);
+int test_scripted_move_a_man_is_yours_from_the_first_touch(void);
 int test_scripted_move_waits_while_the_pitch_is_on(void);
 int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void);
 

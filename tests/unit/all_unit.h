@@ -18,6 +18,7 @@ int test_official_field_bounds_and_etukaari(void);
 int test_get_base_controller(void);
 int test_get_ball_at_base_index(void);
 int test_players_stand_inside_their_bases(void);
+int test_bases_are_the_shapes_that_are_drawn(void);
 
 // Player utils (rules_pure/player_utils.c)
 int test_get_active_batter_index(void);

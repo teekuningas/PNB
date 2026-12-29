@@ -157,7 +157,11 @@ void update_catching_ai(
         return;
     }
     const BaseID rest = resting_place(rules);
-    // The lukkari brings it home himself, on instinct.
-    if (rest == BASE_HOME && match->ball.holder == match->fielding_posts.baseman[BASE_HOME]) return;
+    const int lukkari = match->fielding_posts.baseman[BASE_HOME];
+    if (rest == BASE_HOME && match->ball.holder == lukkari) {
+        // He carries it to the plate, where the next pitch is given.
+        run_with_the_ball(channel, match->players[lukkari].body.home_location);
+        return;
+    }
     bring_ball_to(match, fieldPositions, rest, channel);
 }

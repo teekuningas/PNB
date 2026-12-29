@@ -308,9 +308,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "syöttöoikeus on aina voimassa.",
                 [STR_HELP_FIELDING_TITLE] = "Ulkopeli",
                 [STR_HELP_FIELDING_BODY] =
-                    "Ulkopelaajat hakevat pallon ja menevät pesille itsestään. Suuntanäppäimillä ohjaat "
-                    "omaa pelaajaasi niin kauan kuin pidät suuntaa painettuna. Kun pallo on irti, vaihda pelaajaa "
-                    "1. toimintanäppäimellä (Vaihda).\n\n"
+                    "Ulkopelaajat hakevat pallon ja menevät pesille itsestään. Suuntanäppäimillä otat "
+                    "oman pelaajasi ohjaukseesi, ja hän jää siihen, mihin hänet jätät. Kun pallo on irti, vaihda "
+                    "pelaajaa 1. toimintanäppäimellä (Vaihda).\n\n"
                     "Pidä pesän suuntaa ja 1. toimintanäppäintä pohjassa. Vapauta toimintanäppäin, niin pelaaja "
                     "heittää pesälle. Alas on kotipesä, vasemmalle ykköspesä, oikealle kakkospesä ja ylös "
                     "kolmospesä.\n\n"
@@ -669,7 +669,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HELP_FIELDING_TITLE] = "Fielding",
             [STR_HELP_FIELDING_BODY] =
                 "Your fielders fetch the ball and cover the bases by themselves. Hold a direction to take "
-                "your fielder where you want. When the ball is loose, "
+                "your fielder over; he then stays where you leave him. When the ball is loose, "
                 "press Action 1 (Switch) to switch fielders.\n\n"
                 "Hold a direction and Action 1 to charge a throw. Release Action 1 to throw to that base. "
                 "Down is home, left is first, right is second, and up is third.\n\n"

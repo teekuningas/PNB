@@ -3,6 +3,7 @@
 #include "actions/throwing_system.h" // throw_target_point
 #include "actions_pure/throwing_physics.h"
 #include "ball_physics.h"
+#include "field_layout.h"
 #include "fielding.h"
 #include "player_motion.h"
 #include "vector_math.h"
@@ -44,8 +45,7 @@ BallToBase ball_to_base(
     }
     best.receiver_ticks = soonest_to_base(match, base, thrower).ticks;
     best.ticks = fmaxf(from_tick + best.ticks, best.receiver_ticks);
-    const float inside = (base == BASE_HOME) ? HOME_RADIUS : BASE_RADIUS;
-    const float walk = from_tick + fmaxf(0.0f, distance - inside) / player_run_speed(player);
+    const float walk = from_tick + metres_to_base(field, base, from, target) / player_run_speed(player);
     if (walk < best.ticks) {
         best.ticks = walk;
         best.on_foot = true;

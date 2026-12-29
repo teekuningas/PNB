@@ -58,7 +58,7 @@ static FielderOrder ingest_and_set_off(ScenarioContext* ctx)
 {
     const IngestedCommands ingested =
         ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
-    move_fielders(ctx->state->match, &ctx->state->field_positions->arena, ingested.fielder_order);
+    move_fielders(ctx->state->match, ctx->state->field_positions, ingested.fielder_order);
     return ingested.fielder_order;
 }
 

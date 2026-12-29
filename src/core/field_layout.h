@@ -1,6 +1,7 @@
 #ifndef FIELD_LAYOUT_H
 #define FIELD_LAYOUT_H
 
+#include <stdbool.h>
 #include "field.h"
 
 /**
@@ -16,6 +17,17 @@ void field_init_arena(ArenaGeometry* arena);
  * It does NOT depend on the global StateInfo, only the pure FieldPositions struct.
  */
 void field_init_positions(FieldPositions* positions);
+
+/**
+ * @brief Does somebody standing at (x, z) touch this base? The one answer to "on the base", for the law, the fielders
+ *        and the controllers alike: the shape that is drawn on the field, and a foot's reach round it.
+ */
+bool base_touched(const FieldPositions* field, BaseID base, float x, float z);
+
+/**
+ * @brief How far somebody at `from` has to walk towards `inside`, a point on the base, before he touches the base.
+ */
+float metres_to_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside);
 
 typedef struct {
     Vector3D position;

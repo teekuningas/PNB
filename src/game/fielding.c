@@ -5,7 +5,7 @@
       - a throw is for the man who will be on its base before it
       - any other loose ball, hit or thrown, is for whoever can catch it soonest, whatever his post
       - a base its own man is away from is for the nearest man with nothing else to do
-      - the lukkari carries the ball home; anyone else who has it stands and waits for a word
+      - whoever has the ball stands and waits for a word; the lukkari, on his own base, steps up to the plate
       - everyone else goes to his post
     These are the team's behaviours, never "AI": the same under a person, a computer, or nobody at all.
 */
@@ -15,6 +15,7 @@
 #include "actions/pitching_system.h" // pitch_is_being_delivered
 #include "ball_catch.h"
 #include "ball_physics.h"
+#include "field_layout.h"
 #include "player_motion.h"
 #include "vector_math.h"
 
@@ -50,15 +51,10 @@ static const Vector3D* base_post(const MatchSession* match, BaseID base)
     return &match->players[match->fielding_posts.baseman[base]].body.home_location;
 }
 
-// The home base is wide: the lukkari who has stepped aside from his own pitch has not left it.
-static float base_reach(BaseID base)
+bool fielder_guards_base(const MatchSession* match, const FieldPositions* field, int fielder, BaseID base)
 {
-    return (base == BASE_HOME) ? HOME_RADIUS : DISTANCE_FROM_HOME_LOCATION_THRESHOLD;
-}
-
-bool fielder_guards_base(const MatchSession* match, int fielder, BaseID base)
-{
-    return near_point(match, fielder, base_post(match, base), base_reach(base));
+    const Vector3D* where = &match->players[fielder].body.location;
+    return base_touched(field, base, where->x, where->z);
 }
 
 static bool has_a_base(const MatchSession* match, int fielder)
@@ -144,21 +140,23 @@ static void send_after_ball(const MatchSession* match, const ArenaGeometry* aren
     plan->of[first] = (FielderTask){JOB_BALL, meetings[first].point};
 }
 
-// Whether a base has nobody on it, or is about to: its own man is away, or sent away.
-static bool base_is_left_empty(const MatchSession* match, const FieldingPlan* plan, BaseID base)
+// Whether a base is without its own man. One who is going to the ball or to his base counts as being there already;
+// anybody else, a man under orders too, holds his base for as long as he stands on it.
+static bool
+base_is_left_empty(const MatchSession* match, const FieldPositions* field, const FieldingPlan* plan, BaseID base)
 {
     const int man = match->fielding_posts.baseman[base];
     const FielderTask* task = &plan->of[player_slot(man)];
-    const Vector3D* where =
-        (task->job == JOB_NONE || task->job == JOB_POST) ? &match->players[man].body.location : &task->spot;
-    return vec3_distance_xz(where, base_post(match, base)) > base_reach(base);
+    const bool as_good_as_there = task->job == JOB_BALL || task->job == JOB_BASE;
+    const Vector3D* where = as_good_as_there ? &task->spot : &match->players[man].body.location;
+    return !base_touched(field, base, where->x, where->z);
 }
 
-static void cover_bases(const MatchSession* match, FieldingPlan* plan)
+static void cover_bases(const MatchSession* match, const FieldPositions* field, FieldingPlan* plan)
 {
     const int begin = team_player_begin((match->batting_team + 1) % 2);
     for (int base = BASE_HOME; base < BASE_COUNT; base++) {
-        if (!base_is_left_empty(match, plan, (BaseID)base)) continue;
+        if (!base_is_left_empty(match, field, plan, (BaseID)base)) continue;
         const Vector3D* post = base_post(match, (BaseID)base);
         float ticks[ROSTER_SIZE];
         for (int s = 0; s < ROSTER_SIZE; s++) {
@@ -170,15 +168,24 @@ static void cover_bases(const MatchSession* match, FieldingPlan* plan)
     }
 }
 
-static FieldingPlan make_plan(const MatchSession* match, const ArenaGeometry* arena, FielderOrder order)
+// Where the man with the ball belongs until he is told otherwise: where he stands. Only the lukkari has a place to go,
+// and only on home base: his own pitch made him step aside from the plate, and he steps back to it.
+static Vector3D holders_place(const MatchSession* match, const FieldPositions* field)
+{
+    const int holder = match->ball.holder;
+    const PlayerBody* body = &match->players[holder].body;
+    const bool is_lukkari = holder == match->fielding_posts.baseman[BASE_HOME];
+    if (is_lukkari && fielder_guards_base(match, field, holder, BASE_HOME)) return body->home_location;
+    return body->location;
+}
+
+static FieldingPlan make_plan(const MatchSession* match, const FieldPositions* field, FielderOrder order)
 {
     FieldingPlan plan = {.whose_ball = -1};
     const int holder = match->ball.holder;
     if (order.fielder != -1) plan.of[player_slot(order.fielder)] = (FielderTask){JOB_ORDERED, order.point};
     if (holder != -1 && holder != order.fielder) {
-        const bool lukkari = holder == match->fielding_posts.baseman[BASE_HOME];
-        const PlayerBody* body = &match->players[holder].body;
-        plan.of[player_slot(holder)] = (FielderTask){JOB_BALL, lukkari ? body->home_location : body->location};
+        plan.of[player_slot(holder)] = (FielderTask){JOB_BALL, holders_place(match, field)};
     }
     const BallInfo* ball = &match->ball;
     const int receiver = throw_receiver(match).fielder;
@@ -187,9 +194,9 @@ static FieldingPlan make_plan(const MatchSession* match, const ArenaGeometry* ar
         FielderTask* task = &plan.of[player_slot(receiver)];
         if (task->job == JOB_NONE) *task = (FielderTask){JOB_BASE, *base_post(match, ball->thrown_to)};
     } else if (holder == -1 && !ball->pitch_in_flight && !ball->left_arena) {
-        send_after_ball(match, arena, &plan);
+        send_after_ball(match, &field->arena, &plan);
     }
-    cover_bases(match, &plan);
+    cover_bases(match, field, &plan);
 
     const int begin = team_player_begin((match->batting_team + 1) % 2);
     for (int s = 0; s < ROSTER_SIZE; s++) {
@@ -230,13 +237,13 @@ static void hand_ball_to_lukkari(MatchSession* match)
     match->catching.controlled_fielder = lukkari;
 }
 
-void move_fielders(MatchSession* match, const ArenaGeometry* arena, FielderOrder order)
+void move_fielders(MatchSession* match, const FieldPositions* field, FielderOrder order)
 {
     // While a pitch is on, everybody watches it: who was walking walks on, and nobody else stirs.
     if (pitch_is_being_delivered(match)) return;
     hand_ball_to_lukkari(match);
 
-    const FieldingPlan plan = make_plan(match, arena, order);
+    const FieldingPlan plan = make_plan(match, field, order);
     if (match->catching.controlled_fielder == -1) match->catching.controlled_fielder = plan.whose_ball;
 
     // A new hit is first read: until the moment that takes has passed nobody sets off, and then everybody does.

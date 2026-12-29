@@ -125,6 +125,15 @@ typedef struct _ThrowWidget {
     float power; // [0,1] bar level where KEY_2 was released
 } ThrowWidget;
 
+// The man this human has taken over by steering him, and where he last had him. Until he is steered a man follows his
+// own instinct; from then on he is the human's, and stands at `place` whenever no direction is held. It ends when he
+// gets or loses the ball, when another man is played, and with every pitch.
+typedef struct {
+    int fielder; // -1 when the man played has not been steered
+    bool has_ball;
+    Vector3D place;
+} SteeredFielder;
+
 typedef struct _BatterSelectWidget {
     int highlight; // cursor position within the current candidate list
     int selected; // 1 once the human has accepted the highlighted candidate
@@ -159,6 +168,7 @@ typedef struct _ClientInputState {
     // The direction held down has aimed a throw, so it steers nobody until it is let go: without this the man waiting
     // for the throw would be led off his base. Human path only.
     bool direction_spent_on_throw;
+    SteeredFielder steered;
 
     // The batter cursor — a list to scroll and a choice to make. Human path only; the AI needs no
     // widget because it has no gesture, it just picks.
