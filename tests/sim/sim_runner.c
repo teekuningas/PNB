@@ -38,6 +38,7 @@ int main(void)
     RUN_TEST(test_world_only_replay_diverges_when_an_intent_is_perturbed);
     RUN_TEST(test_ai_ignores_frame_events);
     RUN_TEST(test_announcements_do_not_depend_on_the_screen);
+    RUN_TEST(test_a_moving_body_is_seen_to_move);
     RUN_TEST(test_the_info_line_holds_its_message_while_paused);
     RUN_TEST(test_a_pause_ends_the_round_the_stands_clap);
     RUN_TEST(test_a_won_match_is_celebrated_to_its_last_tick);

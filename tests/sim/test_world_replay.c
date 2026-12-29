@@ -307,7 +307,7 @@ int test_world_only_replay_matches_live_play_byte_for_byte(void)
         // tuning ever changes its outcome, fall forward over a small seed range until we hit a
         // match that crosses at least 3 boundaries (INTER_PERIOD, SUPER_INNING, HOMERUN_CONTEST).
         int replayed_full_tiebreaker = 0;
-        for (unsigned int s = 0; s < 16 && !replayed_full_tiebreaker; s++) {
+        for (unsigned int s = 0; s < 96 && !replayed_full_tiebreaker; s++) {
             SimGame* live = sim_create(&setup, 0x20260000u + s);
             ASSERT_NOT_NULL(live, "sim_create whole match failed");
 

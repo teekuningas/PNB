@@ -41,10 +41,10 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-29: a base is one shape for the law, the cover and the judge, where the cover and the judge had
-// circles of their own. So a stand-in comes when a man under orders has left his base and not when he sets out, the
-// judge knows how far a base is on foot, and the lukkari out in the field carries the ball home on the AI's order.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x6b4986d061c06856ULL
+// Re-recorded 2026-12-29: everybody gains speed on the run and loses it in a turn, by one law the judge asks too; a hit
+// is read in 0.2 s; a full throw is loaded in 0.7 s; and a man on a base is worth what is
+// measured now.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x296351884495434eULL
 
 int test_ai_vs_ai_determinism(void)
 {

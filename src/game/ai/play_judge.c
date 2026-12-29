@@ -6,6 +6,7 @@
 #include "field_layout.h"
 #include "fielding.h"
 #include "player_motion.h"
+#include "running.h"
 #include "vector_math.h"
 
 // The throws worth weighing: a harder one flies faster and takes longer to gather.
@@ -45,7 +46,11 @@ BallToBase ball_to_base(
     }
     best.receiver_ticks = soonest_to_base(match, base, thrower).ticks;
     best.ticks = fmaxf(from_tick + best.ticks, best.receiver_ticks);
-    const float walk = from_tick + metres_to_base(field, base, from, target) / player_run_speed(player);
+    // He runs with it from where he took it; one who has it already keeps the speed he has.
+    const Vector3D velocity = (match->ball.holder == thrower) ? player->body.velocity : (Vector3D){0};
+    const float speed = running_speed_toward(velocity.x, velocity.z, target.x - from.x, target.z - from.z);
+    const float walk =
+        from_tick + running_ticks(speed, player_run_speed(player), metres_to_base(field, base, from, target));
     if (walk < best.ticks) {
         best.ticks = walk;
         best.on_foot = true;
@@ -90,15 +95,25 @@ BallClock read_ball_clock(const MatchSession* match, const FieldPositions* field
     return clock;
 }
 
+// From point to point, losing at each turn what he loses on the field.
 static float ticks_along(const PlayerInfo* runner, const Vector3D* way, int points)
 {
-    float metres = 0.0f;
+    const float top_speed = player_run_speed(runner);
+    float ticks = 0.0f;
     Vector3D from = runner->body.location;
+    Vector3D velocity = runner->body.velocity;
     for (int i = 0; i < points; i++) {
-        metres += vec3_distance_xz(&from, &way[i]);
+        const float dx = way[i].x - from.x;
+        const float dz = way[i].z - from.z;
+        const float metres = fmaxf(hypotf(dx, dz), EPSILON);
+        const float speed = running_speed_toward(velocity.x, velocity.z, dx, dz);
+        const float leg = running_ticks(speed, top_speed, metres);
+        const float then = fminf(speed + RUN_ACCELERATION * leg, top_speed);
+        velocity = (Vector3D){dx * then / metres, 0.0f, dz * then / metres};
         from = way[i];
+        ticks += leg;
     }
-    return metres / player_run_speed(runner);
+    return ticks;
 }
 
 float runner_ticks_forward(const MatchSession* match, const FieldPositions* field, int runner)

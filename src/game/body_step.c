@@ -7,22 +7,38 @@
 */
 
 #include "body_step.h"
+#include <math.h>
 #include "collision.h"
 #include "field.h"
+#include "fielding.h"
 #include "world.h"
 #include "player_motion.h"
 #include "runner_paths.h"
+#include "running.h"
 #include "actions/batting_system.h"
 #include "vector_math.h"
 #include "base_logic.h"
 #include "rules_pure/player_utils.h"
 
-static void orient_idle_players_to_ball(MatchSession* match, int activeBatterIndex)
+// A man who goes somewhere looks where he goes, and one who stands watches the ball. Two take a few steps without
+// taking their eyes off it: a runner leading off his base, and the lukkari making room on his own.
+static bool watches_the_ball(const MatchSession* match, const FieldPositions* field_positions, int i)
+{
+    const PlayerInfo* player = &match->players[i];
+    if (!player->motion.moving) return true;
+    if (player_is_batting(match, i)) return player->batting.presence.state == PLAYER_STATE_LEADING;
+    return !player->motion.running && i == match->fielding_posts.baseman[BASE_HOME] &&
+           fielder_guards_base(match, field_positions, i, BASE_HOME);
+}
+
+static void turn_to_the_ball(MatchSession* match, const FieldPositions* field_positions, int activeBatterIndex)
 {
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (match->ball.moving != 1 && match->players[i].motion.moving != 1) continue;
-        if (i == match->ball.holder || match->players[i].motion.running != 0 || i == activeBatterIndex) continue;
-        set_orientation(&match->players[i].body, &match->ball.location);
+        if (i == match->ball.holder || i == activeBatterIndex) continue;
+        if (watches_the_ball(match, field_positions, i)) {
+            set_orientation(&match->players[i].body, &match->ball.location);
+        }
     }
 }
 
@@ -102,30 +118,17 @@ static int handle_third_base_arrival(MatchSession* match, const FieldPositions* 
     return 0;
 }
 
-static int
-handle_target_arrival(MatchSession* match, const FieldPositions* field_positions, int i, int* activeBatterIndex)
+// Whether his way ends here or only turns: a man at the end of it is stopped, one at a corner sent on.
+static void settle_arrival(MatchSession* match, const FieldPositions* field_positions, int i)
 {
     PlayerInfo* p = &match->players[i];
-    // A batter who set off toward 1st and retreated safely back to the ready spot arrives in
-    // PLAYER_STATE_RUNNING (so activeBatterIndex was -1). Restore AT_BAT before prepare_batter.
-    if (player_is_batting(match, i) && p->path.going_forward == 0 && p->batting.presence.base_id == BASE_HOME &&
-        p->batting.presence.state == PLAYER_STATE_RUNNING && *activeBatterIndex == -1) {
-        p->batting.presence.state = PLAYER_STATE_AT_BAT;
-        *activeBatterIndex = i;
-    }
-    if (i == *activeBatterIndex && p->path.going_forward == 0) {
-        prepare_batter(match);
-    } else {
-        record_player_activity(&p->events, PLAYER_ACTIVITY_TARGET_REACHED, false);
-    }
-
     int needToStop = 1;
     if (player_is_batting(match, i)) {
         const PlayerUnitState st = p->batting.presence.state;
         if (st == PLAYER_STATE_OUT || st == PLAYER_STATE_SCORED ||
             (st == PLAYER_STATE_WOUNDED && p->motion.running == 0)) {
             handle_exiting_batter_arrival(match, field_positions, i);
-            return 1;
+            return;
         }
         if (base_can_advance(p->batting.presence.base_id) && st != PLAYER_STATE_LEADING) {
             if (p->path.going_forward == 1) {
@@ -149,17 +152,49 @@ handle_target_arrival(MatchSession* match, const FieldPositions* field_positions
         stop_target_looking_player(&p->motion);
         set_orientation(&p->body, &match->ball.location);
     }
-    return 0;
+}
+
+static void
+handle_target_arrival(MatchSession* match, const FieldPositions* field_positions, int i, int* activeBatterIndex)
+{
+    PlayerInfo* p = &match->players[i];
+    // A batter who set off toward 1st and retreated safely back to the ready spot arrives in
+    // PLAYER_STATE_RUNNING (so activeBatterIndex was -1). Restore AT_BAT before prepare_batter.
+    if (player_is_batting(match, i) && p->path.going_forward == 0 && p->batting.presence.base_id == BASE_HOME &&
+        p->batting.presence.state == PLAYER_STATE_RUNNING && *activeBatterIndex == -1) {
+        p->batting.presence.state = PLAYER_STATE_AT_BAT;
+        *activeBatterIndex = i;
+    }
+    const bool takes_his_stance = i == *activeBatterIndex && p->path.going_forward == 0;
+    settle_arrival(match, field_positions, i);
+    if (p->motion.moving) return; // he is seen to walk or run on
+    if (takes_his_stance) {
+        prepare_batter(match);
+    } else {
+        record_player_activity(&p->events, PLAYER_ACTIVITY_TARGET_REACHED, false);
+    }
+}
+
+// A running man gains speed toward the point he runs to.
+static void gain_speed(PlayerInfo* player)
+{
+    PlayerBody* body = &player->body;
+    const float dx = body->target_location.x - body->location.x;
+    const float dz = body->target_location.z - body->location.z;
+    const float way = fmaxf(hypotf(dx, dz), EPSILON);
+    const float speed = running_speed_next(hypotf(body->velocity.x, body->velocity.z), player_run_speed(player));
+    vec3_set_xz(&body->velocity, dx * speed / way, dz * speed / way);
 }
 
 void player_location_orientation_and_targets(MatchSession* match, const FieldPositions* field_positions)
 {
     int activeBatterIndex = get_active_batter_index(match);
-    orient_idle_players_to_ball(match, activeBatterIndex);
+    turn_to_the_ball(match, field_positions, activeBatterIndex);
 
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         PlayerInfo* p = &match->players[i];
         if (p->motion.moving == 1) {
+            if (p->motion.running && p->motion.following_target) gain_speed(p);
             vec3_add_xz(&p->body.location, p->body.velocity.x, p->body.velocity.z);
             if (player_is_fielding(match, i)) {
                 physics_constrain_fielder_to_arena(
@@ -171,7 +206,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
                 const float dx = p->body.location.x - p->body.target_location.x;
                 const float dz = p->body.location.z - p->body.target_location.z;
                 if (vec3_is_small_enough_circle_xz(dx, dz, TARGET_ACHIEVED_THRESHOLD) == 1) {
-                    if (handle_target_arrival(match, field_positions, i, &activeBatterIndex)) continue;
+                    handle_target_arrival(match, field_positions, i, &activeBatterIndex);
                 }
             }
         }

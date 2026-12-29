@@ -526,9 +526,7 @@ int test_fielders_read_a_hit_and_then_run_after_it(void)
     simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
     const PlayerInfo* player = &m->players[chaser];
     ASSERT_EQ(1, player->motion.moving, "and he goes after it without being told");
-    ASSERT_FLOAT_EQ(
-        player_run_speed(player), hypotf(player->body.velocity.x, player->body.velocity.z), 1e-5f, "at a run"
-    );
+    ASSERT_EQ(1, player->motion.running, "at a run");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

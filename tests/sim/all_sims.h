@@ -28,6 +28,7 @@ int test_ai_recalls_third_base_runner_on_vaara(void);
 
 // The tick's announcement is an output: the same game whether or not a screen consumes it.
 int test_announcements_do_not_depend_on_the_screen(void);
+int test_a_moving_body_is_seen_to_move(void);
 int test_the_info_line_holds_its_message_while_paused(void);
 int test_a_pause_ends_the_round_the_stands_clap(void);
 int test_a_won_match_is_celebrated_to_its_last_tick(void);

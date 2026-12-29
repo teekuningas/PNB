@@ -11,10 +11,11 @@
 #define GRAVITY 0.003924f // 9.81 m/s^2 at 50 ticks a second
 #define ZERO_BATTING_ANGLE (19 * PI / 16)
 #define WALK_SPEED 0.055f
-// Everybody runs at one steady speed, his own: 7.0 to 8.4 m/s by the speed rating. It is what a run from a standing
-// start averages over a leg between bases, so a race can be judged by eye: how far, and how fast.
-#define RUN_SPEED 0.154f
-#define RUN_SPEED_ATTR_STEP 0.007f
+// Everybody gains speed alike, 7 m/s every second, up to a top speed of his own: 7.4 to 9.0 m/s by the speed rating.
+// Together they give the 30 m test times of a league player, 4.2 to 3.6 s, with the test's flying start.
+#define RUN_SPEED 0.164f
+#define RUN_SPEED_ATTR_STEP 0.008f
+#define RUN_ACCELERATION 0.0028f
 #define LEAD_STEP 0.05f
 
 // Default Finnish summer ballpark arena dimensions in metres around the official 42 m x 96 m men's

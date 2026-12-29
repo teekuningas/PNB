@@ -73,8 +73,8 @@ BaseArrival soonest_to_base(const MatchSession* match, BaseID base, int thrower)
         if (i == thrower || !player_is_fielding(match, i)) continue;
         if (has_a_base(match, i) && match->fielding_posts.baseman[base] != i) continue;
         const PlayerInfo* player = &match->players[i];
-        const float way = vec3_distance_xz(&player->body.location, base_post(match, base)) - CATCH_DISTANCE;
-        const float ticks = (float)player->fielding.throw_recovery_ticks + fmaxf(way, 0.0f) / player_run_speed(player);
+        const float ticks = (float)player->fielding.throw_recovery_ticks +
+                            player_ticks_to(player, base_post(match, base), CATCH_DISTANCE);
         if (ticks < soonest.ticks) soonest = (BaseArrival){.fielder = i, .ticks = ticks};
     }
     return soonest;
@@ -101,7 +101,8 @@ void fielding_meetings(const MatchSession* match, const ArenaGeometry* arena, Ba
         const int recovering = player->fielding.throw_recovery_ticks;
         bodies[s] = (BallRaceBody){
             .location = player->body.location,
-            .speed = player_run_speed(player),
+            .velocity = player->body.velocity,
+            .top_speed = player_run_speed(player),
             .delay = (recovering > match->ball.reaction_ticks) ? recovering : match->ball.reaction_ticks,
             .eligible = player_is_fielding(match, begin + s),
         };
@@ -160,8 +161,7 @@ static void cover_bases(const MatchSession* match, const FieldPositions* field, 
         const Vector3D* post = base_post(match, (BaseID)base);
         float ticks[ROSTER_SIZE];
         for (int s = 0; s < ROSTER_SIZE; s++) {
-            const PlayerInfo* player = &match->players[begin + s];
-            ticks[s] = vec3_distance_xz(&player->body.location, post) / player_run_speed(player);
+            ticks[s] = player_ticks_to(&match->players[begin + s], post, 0.0f);
         }
         const int cover = soonest_free(match, plan, ticks, false);
         if (cover != -1) plan->of[cover] = (FielderTask){JOB_BASE, *post};

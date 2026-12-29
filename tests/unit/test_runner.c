@@ -210,6 +210,9 @@ int main(int argc, char* argv[])
     RUN_TEST(test_ball_lands_exactly_where_it_touches);
     RUN_TEST(test_a_prediction_is_what_then_happens);
     RUN_TEST(test_throw_comes_to_the_hands);
+    RUN_TEST(test_running_law_foretells_the_steps);
+    RUN_TEST(test_running_gives_the_times_of_a_30_m_test);
+    RUN_TEST(test_running_a_turn_keeps_what_goes_the_new_way);
     RUN_TEST(test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible);
     RUN_TEST(test_ball_race_waits_for_high_fly_to_descend);
     RUN_TEST(test_ball_race_delay_costs_exactly_the_wait);

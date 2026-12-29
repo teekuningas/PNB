@@ -40,7 +40,7 @@
 // at full; a release samples it to a declared power in [THROW_POWER_MIN, 1]. Independent of the AI windup
 // length by design — the engine clock drives only the render gather animation — kept close to
 // THROW_WINDUP_MAX_FRAMES for visual coherence.
-#define THROW_CHARGE_FRAMES 45 // frames to reach full charge on a held throw (~0.9s at 50Hz)
+#define THROW_CHARGE_FRAMES 35 // frames to reach full charge on a held throw (0.7 s at 50 Hz)
 
 static int checkThrowGesture(
     const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,

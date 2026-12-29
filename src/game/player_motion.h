@@ -8,8 +8,10 @@
 // Every mover in the engine — the actualizers, the fielders' behaviours, enforcement — moves a body
 // through these.
 
-// How fast he runs, in metres a tick: RUN_SPEED for the middle rating and for a fixture's player with none.
+// His top speed, in metres a tick: RUN_SPEED for the middle rating and for a fixture's player with none.
 float player_run_speed(const PlayerInfo* player);
+// How many ticks he needs to run to within `short_of` metres of a point, from where he is and at the speed he has.
+float player_ticks_to(const PlayerInfo* player, const Vector3D* point, float short_of);
 
 void stop_movement(PlayerInfo* playerInfo, int index);
 void stop_target_looking_player(PlayerMotion* motion);

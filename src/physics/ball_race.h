@@ -1,8 +1,8 @@
 #ifndef BALL_RACE_H
 #define BALL_RACE_H
 
-// When and where can each body first catch this ball? Every body runs at one steady speed, so a race is a distance
-// over a speed, and the ball flies by its one law (ball_step). Shared by the engine's fielders, by whoever judges a
+// When and where can each body first catch this ball? Every body runs by one law (running.h) and the ball
+// flies by its own (ball_step). Shared by the engine's fielders, by whoever judges a
 // play, and by headless analysis; the tick it names is the tick the engine's own catch happens on.
 
 #include <stdbool.h>
@@ -17,7 +17,8 @@ typedef struct {
 
 typedef struct {
     Vector3D location; // where he stands (XZ)
-    float speed; // how fast he runs (m/tick)
+    Vector3D velocity; // how he moves now (XZ, m/tick)
+    float top_speed; // how fast he can run (m/tick)
     int delay; // ticks before his feet may move or his hands may catch
     int eligible; // 0 = not in this race (a bench joker)
 } BallRaceBody;

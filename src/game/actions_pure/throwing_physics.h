@@ -13,7 +13,7 @@
 // windup (correct, just less snappy). Pure FEEL knobs — tune freely. Changing MIN/MAX re-times the AI, so
 // re-baseline the sim determinism hash.
 #define THROW_WINDUP_MIN_FRAMES 8 // floor-power windup (~0.16s at 50Hz)
-#define THROW_WINDUP_MAX_FRAMES 45 // max-power windup, gather fully wound (~0.9s at 50Hz)
+#define THROW_WINDUP_MAX_FRAMES 35 // max-power windup, 0.7 s: a baseball catcher at full effort needs 0.73
 #define THROW_POWER_MIN 0.2f // floor power (a tap still throws)
 
 // How fast a throw of full power leaves the hand, by the thrower's power rating (1 to 5): 44.5 m/s at the top, the best

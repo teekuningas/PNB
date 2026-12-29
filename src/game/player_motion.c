@@ -8,12 +8,22 @@
 #include <math.h>
 #include "field.h"
 #include "rating.h"
+#include "running.h"
 #include "world.h"
 #include "vector_math.h"
 
 float player_run_speed(const PlayerInfo* player)
 {
     return RUN_SPEED + RUN_SPEED_ATTR_STEP * rating_from_middle(player->attributes.speed);
+}
+
+float player_ticks_to(const PlayerInfo* player, const Vector3D* point, float short_of)
+{
+    const PlayerBody* body = &player->body;
+    const float dx = point->x - body->location.x;
+    const float dz = point->z - body->location.z;
+    const float speed = running_speed_toward(body->velocity.x, body->velocity.z, dx, dz);
+    return running_ticks(speed, player_run_speed(player), hypotf(dx, dz) - short_of);
 }
 
 // Stop a body where it stands. A catch, a throw or a change of plan can leave a man on his way to a place that no
@@ -43,8 +53,8 @@ void set_orientation(PlayerBody* body, const Vector3D* ball_location)
     body->orientation.z = dz;
 }
 
-// Send a body toward `target` at a steady speed. Where he is going may change on the way, as often as every tick: his
-// step carries on, and only a new gait is a fresh start.
+// Send a body toward `target` at `speed`. Where he is going may change on the way, as often as every tick: his step
+// carries on, and only a new gait is a fresh start.
 static void set_off(PlayerInfo* player, const Vector3D* target, float speed, int running, PlayerActivity gait)
 {
     const float dx = target->x - player->body.location.x;
@@ -68,7 +78,13 @@ void move_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
 void run_to_target(PlayerInfo* playerInfo, int index, const Vector3D* target)
 {
     if (index == -1 || playerInfo[index].fielding.throw_recovery_ticks != 0) return;
-    set_off(&playerInfo[index], target, player_run_speed(&playerInfo[index]), 1, PLAYER_ACTIVITY_RUNNING);
+    PlayerInfo* player = &playerInfo[index];
+    const PlayerBody* body = &player->body;
+    // He keeps what speed he has that way; body_step.c lets him gain the rest.
+    const float speed = running_speed_toward(
+        body->velocity.x, body->velocity.z, target->x - body->location.x, target->z - body->location.z
+    );
+    set_off(player, target, speed, 1, PLAYER_ACTIVITY_RUNNING);
 }
 
 // Route an out or wounded batting player off the field and smoothly around the outside of kaari
@@ -78,7 +94,6 @@ void move_player_out(PlayerInfo* playerInfo, const FieldPositions* field_positio
     Vector3D target;
     const Vector3D loc = playerInfo[index].body.location;
     const Vector3D home = playerInfo[index].body.home_location;
-    playerInfo[index].motion.running = 0;
 
     // Already near home (e.g. burned at the plate or just off home): curve directly around the outside of kaari.
     if (loc.z > -10.0f && fabsf(loc.x) < 15.0f) {
@@ -122,7 +137,6 @@ void move_scored_player_home(
     Vector3D target;
     const Vector3D loc = playerInfo[index].body.location;
     const Vector3D home = playerInfo[index].body.home_location;
-    playerInfo[index].motion.running = 0;
     if (scored_from == BASE_HOME_SCORED || scored_from == BASE_HOME) {
         if (home.x > 1.0f && loc.x < 0.0f) {
             playerInfo[index].path.waypoint = 1;

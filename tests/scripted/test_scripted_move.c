@@ -9,6 +9,7 @@
 #include "fielding.h"
 #include "vector_math.h"
 #include "player_motion.h"
+#include "running.h"
 #include <math.h>
 
 /*
@@ -56,7 +57,7 @@ static int tick_until_steerable(ScriptedGame* g, int budget)
     return 0;
 }
 
-// 1. Hold UP for N ticks and the fielder has run N ticks to the north at his own steady speed, with no sideways drift.
+// 1. Hold UP for N ticks and the fielder has run north for N ticks by the law of running, with no sideways drift.
 int test_scripted_move_held_key_runs_at_run_speed(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE01u);
@@ -72,8 +73,9 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
 
     ASSERT_EQ(fielder, m->catching.controlled_fielder, "the same fielder was steered throughout");
     const float north = start.z - m->players[fielder].body.location.z;
-    const float step = player_run_speed(&m->players[fielder]);
-    ASSERT(fabsf(north - step * (float)MOVE_TEST_FRAMES) <= 2.0f * step, "a held key runs at his speed, every tick");
+    const float top_speed = player_run_speed(&m->players[fielder]);
+    const float meant = running_metres(0.0f, top_speed, (float)MOVE_TEST_FRAMES);
+    ASSERT(fabsf(north - meant) <= 2.0f * top_speed, "a held key runs him every tick");
     ASSERT(fabsf(m->players[fielder].body.location.x - start.x) < 0.01f, "with no sideways drift");
 
     scripted_destroy(g);
@@ -84,7 +86,7 @@ int test_scripted_move_held_key_runs_at_run_speed(void)
 // it.
 int test_scripted_move_release_leaves_him_where_he_is(void)
 {
-    static const int steps[2] = {13, 45}; // still on home base, and well out in the field
+    static const int steps[2] = {40, 70}; // still on home base, and well out in the field
     for (int c = 0; c < 2; c++) {
         ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE02u);
         ASSERT_NOT_NULL(g, "scripted_create returned NULL");
@@ -218,7 +220,7 @@ int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void)
             scripted_release(g, HUMAN_PAD, key);
             scripted_tick(g);
             scripted_hold(g, HUMAN_PAD, KEY_UP);
-            scripted_run(g, 6);
+            scripted_run(g, 25);
             ASSERT(m->players[receiver].body.location.z < stood.z - 0.5f, "a new direction sends him to meet the ball");
         }
     }

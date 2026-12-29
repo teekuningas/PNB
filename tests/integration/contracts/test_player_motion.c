@@ -278,7 +278,7 @@ int test_an_order_replaces_the_instinct_while_it_is_given(void)
     const FieldPositions* field = ctx->state->field_positions;
     move_fielders(m, field, NO_FIELDER_ORDER);
     const int ordered = m->catching.controlled_fielder;
-    const Vector3D to_the_ball = m->players[ordered].body.velocity;
+    const Vector3D to_the_ball = m->players[ordered].body.target_location;
 
     const Vector3D elsewhere = {-15.0f, 0.0f, -10.0f};
     move_fielders(m, field, (FielderOrder){ordered, elsewhere});
@@ -291,8 +291,10 @@ int test_an_order_replaces_the_instinct_while_it_is_given(void)
     ASSERT_EQ(1, fetching, "and the next man goes for the ball");
 
     move_fielders(m, field, NO_FIELDER_ORDER);
-    ASSERT_FLOAT_EQ(to_the_ball.x, m->players[ordered].body.velocity.x, 1e-6f, "let go of, he turns back to the ball");
-    ASSERT_FLOAT_EQ(to_the_ball.z, m->players[ordered].body.velocity.z, 1e-6f, "at full speed and at once");
+    ASSERT_FLOAT_EQ(
+        to_the_ball.x, m->players[ordered].body.target_location.x, 1e-6f, "let go of, he turns back to the ball"
+    );
+    ASSERT_FLOAT_EQ(to_the_ball.z, m->players[ordered].body.target_location.z, 1e-6f, "at once");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -306,6 +308,7 @@ int test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody(void)
     simulate_frames(ctx, 5);
     const int first = m->catching.controlled_fielder;
     const int other = (first == 19) ? 20 : 19;
+    float speed = metres_per_tick(&m->players[first]);
 
     for (int repeat = 0; repeat < 3; repeat++) {
         intent_push(
@@ -314,7 +317,8 @@ int test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody(void)
         );
         simulate_frames(ctx, 1);
         ASSERT_EQ(other, m->catching.controlled_fielder, "the named man is taken over, however often he is named");
-        ASSERT_FLOAT_EQ(player_run_speed(&m->players[first]), metres_per_tick(&m->players[first]), 1e-5f, "he runs on");
+        ASSERT(metres_per_tick(&m->players[first]) > speed, "he runs on, faster and faster");
+        speed = metres_per_tick(&m->players[first]);
     }
 
     give_ball_to_pitcher(ctx);

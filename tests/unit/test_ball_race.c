@@ -31,9 +31,9 @@ int test_ball_race_ranks_closer_fielder_sooner_and_skips_ineligible(void)
     ball.batted_in_flight = 1;
 
     BallRaceBody bodies[3] = {
-        {.location = {3.0f, 0.0f, -12.0f}, .speed = RUN_SPEED, .eligible = 1},
-        {.location = {-18.0f, 0.0f, -60.0f}, .speed = RUN_SPEED, .eligible = 1},
-        {.location = {0.0f, 0.0f, 15.0f}, .speed = RUN_SPEED, .eligible = 0}, // bench joker
+        {.location = {2.0f, 0.0f, -12.0f}, .top_speed = RUN_SPEED, .eligible = 1},
+        {.location = {-18.0f, 0.0f, -60.0f}, .top_speed = RUN_SPEED, .eligible = 1},
+        {.location = {0.0f, 0.0f, 15.0f}, .top_speed = RUN_SPEED, .eligible = 0}, // bench joker
     };
     BallMeeting meetings[3];
     ball_race_find_meetings(ball, &fp.arena, REACH, FENCE_OFFSET, bodies, 3, meetings);
@@ -56,7 +56,7 @@ int test_ball_race_waits_for_high_fly_to_descend(void)
     BallInfo ball = moving_ball((Vector3D){0.0f, 1.5f, -20.0f}, (Vector3D){0.0f, 0.28f, 0.0f});
     ball.batted_in_flight = 1;
 
-    BallRaceBody body = {.location = {0.0f, 0.0f, -20.0f}, .speed = RUN_SPEED, .eligible = 1};
+    BallRaceBody body = {.location = {0.0f, 0.0f, -20.0f}, .top_speed = RUN_SPEED, .eligible = 1};
     BallMeeting meeting;
     ball_race_find_meetings(ball, &fp.arena, REACH, FENCE_OFFSET, &body, 1, &meeting);
 
@@ -71,7 +71,7 @@ int test_ball_race_waits_for_high_fly_to_descend(void)
     return TEST_PASSED;
 }
 
-// A steady runner is late by exactly the moment he waits: the race is a distance over a speed.
+// A man is late by exactly the moment he waits.
 int test_ball_race_delay_costs_exactly_the_wait(void)
 {
     FieldPositions fp;
@@ -79,8 +79,8 @@ int test_ball_race_delay_costs_exactly_the_wait(void)
     const BallInfo dead = {.location = {0.0f, BALL_RADIUS, -30.0f}, .holder = -1}; // lies on the grass
 
     const BallRaceBody bodies[2] = {
-        {.location = {12.0f, 0.0f, -30.0f}, .speed = RUN_SPEED, .eligible = 1},
-        {.location = {12.0f, 0.0f, -30.0f}, .speed = RUN_SPEED, .delay = 25, .eligible = 1},
+        {.location = {12.0f, 0.0f, -30.0f}, .top_speed = RUN_SPEED, .eligible = 1},
+        {.location = {12.0f, 0.0f, -30.0f}, .top_speed = RUN_SPEED, .delay = 25, .eligible = 1},
     };
     BallMeeting meetings[2];
     ball_race_find_meetings(dead, &fp.arena, REACH, FENCE_OFFSET, bodies, 2, meetings);

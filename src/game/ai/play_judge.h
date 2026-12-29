@@ -12,9 +12,10 @@
 
 // What the players are worth where they stand, in runs. Measured, not chosen: how often a runner who reached each base
 // came home in AI matches (tools/balance prints it as "Worth of a runner"). Play changes little when they are off.
-#define VALUE_AT_FIRST 0.16f
-#define VALUE_AT_SECOND 0.23f
-#define VALUE_AT_THIRD 0.30f
+// Taken when the game scored as the real one does, and to be taken again once it does so with the formations.
+#define VALUE_AT_FIRST 0.18f
+#define VALUE_AT_SECOND 0.26f
+#define VALUE_AT_THIRD 0.42f
 // What the batter still has at the plate, for each pitch he may yet swing at. Chosen, and as little felt.
 #define VALUE_OF_A_TRY 0.06f
 // The worth of a runner who holds `base`: nothing at home, where he has not set off, and a run once he has scored.

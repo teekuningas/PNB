@@ -18,6 +18,9 @@
 #include "ai/play_judge.h"
 #include "ball_catch.h"
 #include "ball_flight.h"
+#include "running.h"
+#include "vector_math.h"
+#include "player_motion.h"
 #include "runner_paths.h"
 #include "actions/pitching_system.h" // pitch_is_being_delivered — the plan lives exactly as long as the pitch
 #include "rng.h"
@@ -138,8 +141,14 @@ static void run_with_the_pitch(MatchSession* world, const FieldPositions* field,
         }
         PlayerInfo* runner = &world->players[i];
         run_to_next_base(world, field, i, base);
-        runner->body.location.x += runner->body.velocity.x * (float)ticks;
-        runner->body.location.z += runner->body.velocity.z * (float)ticks;
+        const float dx = runner->body.target_location.x - runner->body.location.x;
+        const float dz = runner->body.target_location.z - runner->body.location.z;
+        const float way = fmaxf(hypotf(dx, dz), EPSILON);
+        const float top_speed = player_run_speed(runner);
+        const float metres = running_metres(0.0f, top_speed, (float)ticks);
+        const float speed = fminf(RUN_ACCELERATION * (float)ticks, top_speed);
+        vec3_add_xz(&runner->body.location, dx * metres / way, dz * metres / way);
+        vec3_set_xz(&runner->body.velocity, dx * speed / way, dz * speed / way);
     }
 }
 

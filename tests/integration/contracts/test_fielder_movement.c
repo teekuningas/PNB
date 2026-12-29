@@ -95,21 +95,29 @@ static int worlds_identical(const WorldCapture* a, const WorldCapture* b)
            memcmp(&a->rules, &b->rules, sizeof(GameRulesState)) == 0;
 }
 
-// 1. One message, one tick: the fielder sets off toward the point at once and at a run, and turns at once too.
+// 1. One message, one tick: the fielder sets off toward the point at once and gains speed up to his own. Sent back the
+//    way he came, he turns at once too, and starts from nothing.
 int test_move_target_sets_velocity_toward_the_point(void)
 {
     ScenarioContext* ctx = fielder_scenario();
     MatchSession* m = ctx->state->match;
 
-    declare_move_target(ctx, 0.0f, 25.0f); // straight ahead in +z
-    ingest_and_set_off(ctx);
-    ASSERT_EQ(1, m->players[FIELDER_INDEX].motion.moving, "a declared destination starts the fielder moving");
-    ASSERT_FLOAT_EQ(RUN_SPEED, speed_xz(m, FIELDER_INDEX), 1e-5f, "at his running speed from the first tick");
-    ASSERT_FLOAT_EQ(0.0f, m->players[FIELDER_INDEX].body.velocity.x, 1e-5f, "no sideways drift on a straight line");
+    float gained = 0.0f;
+    for (int i = 0; i < 80; i++) {
+        declare_move_target(ctx, 0.0f, 25.0f); // straight ahead in +z
+        simulate_frames(ctx, 1);
+        gained = fminf(gained + RUN_ACCELERATION, RUN_SPEED);
+        ASSERT_EQ(1, m->players[FIELDER_INDEX].motion.moving, "a declared destination starts the fielder moving");
+        ASSERT_FLOAT_EQ(gained, m->players[FIELDER_INDEX].body.velocity.z, 1e-4f, "a little faster every tick");
+        ASSERT_FLOAT_EQ(0.0f, m->players[FIELDER_INDEX].body.velocity.x, 1e-5f, "no sideways drift");
+    }
+    ASSERT_FLOAT_EQ(RUN_SPEED, gained, 1e-6f, "until he is at his own top speed");
 
     declare_move_target(ctx, 0.0f, -25.0f);
-    ingest_and_set_off(ctx);
-    ASSERT_FLOAT_EQ(-RUN_SPEED, m->players[FIELDER_INDEX].body.velocity.z, 1e-5f, "and turned round on the next");
+    simulate_frames(ctx, 1);
+    ASSERT_FLOAT_EQ(
+        -RUN_ACCELERATION, m->players[FIELDER_INDEX].body.velocity.z, 1e-5f, "turned round, he starts anew"
+    );
     ASSERT(m->players[FIELDER_INDEX].body.orientation.z < 0.0f, "facing where he runs");
 
     cleanup_scenario(ctx);
@@ -229,9 +237,13 @@ int test_fielder_run_speed_scales_with_attributes(void)
     float speeds[6] = {0};
     for (int rating = 0; rating <= 5; rating++) {
         m->players[FIELDER_INDEX].attributes.speed = rating;
-        declare_move_target(ctx, 0.0f, 25.0f);
-        ingest_and_set_off(ctx);
+        for (int i = 0; i < 80; i++) {
+            declare_move_target(ctx, 0.0f, 40.0f);
+            simulate_frames(ctx, 1);
+        }
         speeds[rating] = speed_xz(m, FIELDER_INDEX);
+        m->players[FIELDER_INDEX].body.location = (Vector3D){0.0f, 0.0f, 0.0f};
+        stop_movement(m->players, FIELDER_INDEX);
     }
     ASSERT_FLOAT_EQ(RUN_SPEED, speeds[0], 1e-6f, "an unset rating runs at RUN_SPEED");
     ASSERT_FLOAT_EQ(RUN_SPEED, speeds[3], 1e-6f, "and so does the middle one");
@@ -276,7 +288,7 @@ static int whose_throw(float metres_off, Vector3D* going_to, Vector3D* base_post
 int test_a_throw_nobody_waits_for_is_a_loose_ball(void)
 {
     Vector3D going_to, post;
-    ASSERT(whose_throw(4.0f, &going_to, &post), "a baseman who gets back in time has the throw");
+    ASSERT(whose_throw(3.0f, &going_to, &post), "a baseman who gets back in time has the throw");
     ASSERT(vec3_distance_xz(&going_to, &post) < 0.01f, "and goes to his base for it");
     ASSERT(whose_throw(9.0f, &going_to, &post), "one who does not is still the soonest to the ball");
     ASSERT(vec3_distance_xz(&going_to, &post) > 1.0f, "and goes to meet it, not to an empty base");
