@@ -1,6 +1,7 @@
 #include "all_contracts.h"
 #include "body_step.h"
 #include "fielding.h"
+#include "formations.h"
 #include "game_reset.h"
 #include "field_layout.h"
 #include "player_motion.h"
@@ -65,18 +66,6 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
         FieldPositions positions = *ctx->state->field_positions;
         positions.pitch_plate.x += 13.0f;
         positions.pitch_plate.z -= 17.0f;
-        positions.middle_left_catcher = (Vector3D){21.0f, 2.0f, -31.0f};
-        const Vector3D posts[] = {
-            positions.pitcher,
-            positions.first_base_post,
-            positions.second_base_post,
-            positions.third_base_post,
-            positions.bottom_right_catcher,
-            positions.middle_left_catcher,
-            positions.middle_right_catcher,
-            positions.back_left_catcher,
-            positions.back_right_catcher
-        };
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
             m->players[i].body.home_location = (Vector3D){1000.0f, 1000.0f, 1000.0f};
             m->players[i].path.arrived_at_base = 1;
@@ -131,13 +120,15 @@ int test_player_reset_recipes_rebuild_home_geometry(void)
                 );
             }
         }
+        const FormationPattern expected_pattern = (recipe == 2) ? FORMATION_PATTERN_THIRD : FORMATION_PATTERN_EMPTY;
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
             if (!player_is_fielding(m, i)) continue;
             const int post = m->players[i].fielding.post;
+            const Vector3D expected = formation_post_location(&positions, expected_pattern, post);
             const Vector3D* home = &m->players[i].body.home_location;
-            ASSERT_FLOAT_EQ(posts[post].x, home->x, 1e-6f, "each fielder's home is its current formation post");
-            ASSERT_FLOAT_EQ(posts[post].y, home->y, 1e-6f, "formation height is not discarded");
-            ASSERT_FLOAT_EQ(posts[post].z, home->z, 1e-6f, "all reset recipes rebuild every fielding home");
+            ASSERT_FLOAT_EQ(expected.x, home->x, 1e-6f, "each fielder's home is its current formation post");
+            ASSERT_FLOAT_EQ(expected.y, home->y, 1e-6f, "formation height is not discarded");
+            ASSERT_FLOAT_EQ(expected.z, home->z, 1e-6f, "all reset recipes rebuild every fielding home");
         }
         cleanup_scenario(ctx);
     }
@@ -183,27 +174,33 @@ static float metres_per_tick(const PlayerInfo* player)
     return hypotf(player->body.velocity.x, player->body.velocity.z);
 }
 
-// One man fetches the ball, whoever can have it first; an emptied base gets the nearest man without one; nobody else
-// runs about.
+// One man fetches the ball, whoever can have it first; each open base gets its soonest free man; nobody else runs
+// about.
 int test_one_man_fetches_the_ball_and_another_takes_his_base(void)
 {
     ScenarioContext* ctx = create_scenario();
-    const Vector3D second = ctx->state->field_positions->second_base_post;
+    const FieldPositions* field = ctx->state->field_positions;
+    const Vector3D second = field->second_base_post;
     MatchSession* m = ball_lies_at(ctx, (Vector3D){second.x - 6.0f, BALL_RADIUS, second.z + 6.0f});
-    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER);
 
-    const int baseman = m->fielding_posts.baseman[BASE_SECOND];
-    ASSERT_EQ(baseman, m->catching.controlled_fielder, "the baseman himself is nearest, and it is his ball");
-    int covering = 0;
+    const int chaser = m->catching.controlled_fielder;
+    ASSERT(chaser != -1 && player_is_fielding(m, chaser), "the nearest fielder is sent after the ball");
+    int covering[BASE_COUNT] = {0};
     int running = 0;
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         const PlayerInfo* p = &m->players[i];
-        if (!player_is_fielding(m, i) || i == baseman || !p->motion.moving) continue;
+        if (!player_is_fielding(m, i) || i == chaser || !p->motion.moving) continue;
         if (p->motion.running) running++;
-        if (vec3_distance_xz(&p->body.target_location, &second) < 1e-4f) covering++;
+        for (int b = BASE_FIRST; b < BASE_COUNT; b++) {
+            const Vector3D guard = field_base_guard_point(field, (BaseID)b);
+            if (vec3_distance_xz(&p->body.target_location, &guard) < 1e-4f) covering[b]++;
+        }
     }
-    ASSERT_EQ(1, covering, "one man takes the base he has left");
-    ASSERT_EQ(1, running, "and nobody else runs");
+    ASSERT_EQ(1, covering[BASE_FIRST], "one man covers first base");
+    ASSERT_EQ(1, covering[BASE_SECOND], "one man covers second base");
+    ASSERT_EQ(1, covering[BASE_THIRD], "one man covers third base");
+    ASSERT_EQ(3, running, "and nobody else runs");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -216,7 +213,7 @@ static int stand_ins(BaseID base, float x, float z, bool* on_the_base, int* ball
     MatchSession* m = ctx->state->match;
     const FieldPositions* field = ctx->state->field_positions;
     const int man = m->fielding_posts.baseman[base];
-    const Vector3D post = m->players[man].body.home_location;
+    const Vector3D post = field_base_guard_point(field, base);
     m->players[man].body.location = (Vector3D){x, 0.0f, z};
     m->ball.holder = man;
     m->ball.location = m->players[man].body.location;

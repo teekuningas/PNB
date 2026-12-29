@@ -3,6 +3,7 @@
 #include "world.h"
 #include "test_helpers.h"
 #include "all_contracts.h"
+#include "formations.h"
 
 /**
  * CONTRACT: When catch_made fires and a runner has advanced past their
@@ -34,7 +35,7 @@ int test_referee_starts_wounding_on_catch(void)
     // Place an outfielder in deep left field to hold the ball after "catching" the fly ball
     // (away from any base so holding the ball does not burn a runner at 3rd).
     int fielderIdx = 19;
-    Vector3D fielderLoc = ctx->state->field_positions->back_left_catcher;
+    Vector3D fielderLoc = formation_post_location(ctx->state->field_positions, FORMATION_PATTERN_EMPTY, 7);
     ctx->state->match->players[fielderIdx].body.location = fielderLoc;
 
     // Initialize legal state and snapshot pitch-start positions

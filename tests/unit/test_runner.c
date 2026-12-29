@@ -331,6 +331,9 @@ int main(int argc, char* argv[])
     RUN_TEST(test_body_view_an_ended_match_lets_a_fade_finish);
     RUN_TEST(test_body_view_a_body_carries_what_the_player_holds);
     RUN_TEST(test_body_view_stride_matches_distance_moved);
+    RUN_TEST(test_formations_pattern_follows_base_occupancy_and_edges);
+    RUN_TEST(test_formations_every_post_stands_inside_the_arena);
+    RUN_TEST(test_formations_default_posts_places_arms_and_speed);
 
     printf("\n========================================\n");
     printf("Tests run: %d\n", tests_run);

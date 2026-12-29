@@ -2,12 +2,13 @@
 #define GAME_RESET_H
 
 #include "field.h"
+#include "formations.h"
 #include "team_data.h"
 #include "rules_state.h"
 #include "world.h"
 
 // Shared destination helpers — one source of truth for both dead-ball returns and reset recipes.
-Vector3D reset_fielder_post_location(const FieldPositions* field_positions, int post_index);
+Vector3D reset_fielder_post_location(const FieldPositions* field_positions, FormationPattern pattern, int post_index);
 Vector3D reset_batter_ready_location(const FieldPositions* field_positions);
 Vector3D reset_batter_ready_orientation(const FieldPositions* field_positions);
 Vector3D reset_contest_waiting_location(const FieldPositions* field_positions, int queue_offset);

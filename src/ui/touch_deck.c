@@ -72,6 +72,7 @@ DeckOffer touch_deck_offer(AppUiContext context, int fullscreen_available)
         break;
     case APP_UI_CTX_FIELDING_PITCH:
         action = STR_DECK_PITCH;
+        second = STR_DECK_FORMATION;
         break;
     case APP_UI_CTX_FIELDING_THROW:
         action = STR_DECK_THROW;

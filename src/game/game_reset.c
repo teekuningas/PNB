@@ -19,7 +19,8 @@ static void initialize_inning_permanent_player_information(
 );
 static void initialize_non_critical_player_information(MatchSession* match);
 static void initialize_spatial_player_information(
-    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
+    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, FormationPattern pattern,
+    int roll_kaari
 );
 static void reset_flow_state(MatchSession* match);
 static void setup_homerun_physical_state(
@@ -27,30 +28,9 @@ static void setup_homerun_physical_state(
     const FieldPositions* field_positions, int batterResumesInPlace
 );
 
-Vector3D reset_fielder_post_location(const FieldPositions* field_positions, int post_index)
+Vector3D reset_fielder_post_location(const FieldPositions* field_positions, FormationPattern pattern, int post_index)
 {
-    switch (post_index) {
-    case 0:
-        return field_positions->pitcher;
-    case 1:
-        return field_positions->first_base_post;
-    case 2:
-        return field_positions->second_base_post;
-    case 3:
-        return field_positions->third_base_post;
-    case 4:
-        return field_positions->bottom_right_catcher;
-    case 5:
-        return field_positions->middle_left_catcher;
-    case 6:
-        return field_positions->middle_right_catcher;
-    case 7:
-        return field_positions->back_left_catcher;
-    case 8:
-        return field_positions->back_right_catcher;
-    default:
-        return field_positions->pitch_plate;
-    }
+    return formation_post_location(field_positions, pattern, post_index);
 }
 
 Vector3D reset_batter_ready_location(const FieldPositions* field_positions)
@@ -164,12 +144,13 @@ void reset_compute_kaari_locations(
 }
 
 static void reset_physical_world(
-    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
+    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, FormationPattern pattern,
+    int roll_kaari
 )
 {
     initialize_ball_info(match);
     initialize_action_info(match);
-    initialize_spatial_player_information(match, field_positions, scoreboard, roll_kaari);
+    initialize_spatial_player_information(match, field_positions, scoreboard, pattern, roll_kaari);
     initialize_non_critical_player_information(match);
 }
 
@@ -185,7 +166,9 @@ void reset_for_new_half_inning(
     // so reset_physical_world reads batting_team and fielding.post directly.
     initialize_inning_permanent_player_information(match, &rules->scoreboard, team_data);
 
-    reset_physical_world(match, field_positions, &rules->scoreboard, 1);
+    const FormationPattern opening =
+        (rules->scoreboard.period >= 4) ? FORMATION_PATTERN_THIRD : FORMATION_PATTERN_EMPTY;
+    reset_physical_world(match, field_positions, &rules->scoreboard, opening, 1);
     reset_flow_state(match);
 
     if (rules->scoreboard.period >= 4) {
@@ -201,7 +184,8 @@ void reset_for_new_half_inning(
 // Preserves each batting player's kaari home_location (no musical chairs on fouls).
 void reset_for_foul_play(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
 {
-    reset_physical_world(match, field_positions, &rules->scoreboard, 0);
+    const FormationPattern pattern = formation_pattern_for_foul(match, rules);
+    reset_physical_world(match, field_positions, &rules->scoreboard, pattern, 0);
     reset_flow_state(match);
 
     if (rules->scoreboard.period >= 4) {
@@ -275,7 +259,8 @@ void reset_for_next_pair(
     const HomeRunContestState* hrcs
 )
 {
-    reset_physical_world(match, field_positions, scoreboard, 0);
+    const FormationPattern pattern = formation_pattern_for_bases(false, false, true, match->fielding_posts.formation);
+    reset_physical_world(match, field_positions, scoreboard, pattern, 0);
     reset_flow_state(match);
     setup_homerun_physical_state(match, scoreboard, hrcs, field_positions, 1);
     match->return_play = (ReturnPlayState){0};
@@ -284,7 +269,8 @@ void reset_for_next_pair(
 // ---- the reset building blocks the recipes above compose ----
 
 static void initialize_spatial_player_information(
-    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, int roll_kaari
+    MatchSession* match, const FieldPositions* field_positions, const Scoreboard* scoreboard, FormationPattern pattern,
+    int roll_kaari
 )
 {
     const int bat_team = match->batting_team;
@@ -343,8 +329,9 @@ static void initialize_spatial_player_information(
     for (int slot = 0; slot < ROSTER_SIZE; slot++) {
         const int pid = catch_base + slot;
         const int post = match->players[pid].fielding.post;
-        const Vector3D spot = (post != FIELDING_POST_BENCH) ? reset_fielder_post_location(field_positions, post)
-                                                            : reset_dugout_spot(field_positions, pid);
+        const Vector3D spot = (post != FIELDING_POST_BENCH)
+                                  ? reset_fielder_post_location(field_positions, pattern, post)
+                                  : reset_dugout_spot(field_positions, pid);
         match->players[pid].body.home_location = spot;
         match->players[pid].body.location = spot;
         match->players[pid].body.orientation.x = match->ball.location.x - match->players[pid].body.location.x;
@@ -399,17 +386,21 @@ static void initialize_inning_permanent_player_information(
         match->players[pid].batting.joker = (i < PLAYERS_IN_TEAM) ? JOKER_REGULAR : JOKER_AVAILABLE;
     }
 
-    // Catching team: regulars bat_order[0..8] take defensive posts 0..8; jokers bat_order[9..11] rest on the bench.
+    // Catching team: regulars take defensive posts 0..8 from fielding_order (§7, independent of batting order);
+    // jokers rest on the bench. Each half-inning begins in automatic formations.
     int catch_order[ROSTER_SIZE];
+    int catch_posts[PLAYERS_IN_TEAM];
     extract_clean_order(scoreboard->teams[catch_team].batter_order, catch_order);
+    formations_resolve_posts(&scoreboard->teams[catch_team], catch_posts);
     const int catch_base = team_player_begin(catch_team);
+    match->fielding_posts.formation = FORMATION_AUTO;
     for (int r = 0; r < PLAYERS_IN_TEAM; r++) {
-        const int pid = catch_base + catch_order[r];
+        const int pid = catch_base + catch_posts[r];
         match->players[pid].side = TEAM_CATCHING;
         match->players[pid].fielding.post = r;
         match->players[pid].batting.joker = JOKER_REGULAR;
 
-        if (r < BASE_COUNT) match->fielding_posts.baseman[r] = pid; // the first four posts are the bases' own
+        if (r < BASE_COUNT) match->fielding_posts.baseman[r] = pid;
     }
     for (int j = 0; j < JOKER_COUNT; j++) {
         const int pid = catch_base + catch_order[PLAYERS_IN_TEAM + j];

@@ -46,6 +46,7 @@ int test_a_moving_body_is_seen_to_move(void)
     }
 
     long walked_off = 0;
+    long fielders_moved = 0;
     while (g->frame < BODIES_WATCHED_TICKS && sim_tick(g)) {
         player_view_after_tick(&view, &g->state->tick_facts);
         for (int i = 0; i < TOTAL_PLAYERS; i++) {
@@ -54,13 +55,33 @@ int test_a_moving_body_is_seen_to_move(void)
             const float dz = p->body.location.z - was[i].z;
             const float metres = hypotf(dx, dz);
             was[i] = p->body.location;
+            // The tick he stops in still moved him.
+            if (metres < ON_FOOT || metres > SET_DOWN || !p->motion.moving) continue;
+
+            if (player_is_fielding(m, i)) {
+                // The lukkari steps aside from the plate inside his pitch-release follow-through pose.
+                if (i == m->fielding_posts.baseman[BASE_HOME] && view.players[i].model == PLAYER_ANIM_PITCH_THROW) {
+                    continue;
+                }
+                ASSERT_EQ(
+                    p->motion.running ? GAIT_RUN : GAIT_WALK, gait_drawn(view.players[i].model),
+                    "fielder drawn as he goes"
+                );
+                if (m->return_play.kind == RETURN_NONE &&
+                    !(m->catching_action.kind == CATCHING_ACTION_THROWING && i == m->ball.holder)) {
+                    fielders_moved++;
+                    const Vector3D* faces = &p->body.orientation;
+                    const Vector3D* going = &p->body.velocity;
+                    ASSERT(faces->x * going->x + faces->z * going->z > 0.0f, "fielder looks where he is going");
+                }
+                continue;
+            }
+
             const PlayerUnitState state = p->batting.presence.state;
             const bool off_the_field =
                 state == PLAYER_STATE_OUT || state == PLAYER_STATE_WOUNDED || state == PLAYER_STATE_SCORED;
             const bool runs_the_bases = state == PLAYER_STATE_RUNNING || state == PLAYER_STATE_ADVANCING_FREELY;
             if (i / ROSTER_SIZE != m->batting_team || !(off_the_field || runs_the_bases)) continue;
-            // The tick he stops in still moved him.
-            if (metres < ON_FOOT || metres > SET_DOWN || !p->motion.moving) continue;
             ASSERT_EQ(p->motion.running ? GAIT_RUN : GAIT_WALK, gait_drawn(view.players[i].model), "drawn as he goes");
             if (!off_the_field || m->return_play.kind != RETURN_NONE) continue;
             walked_off++;
@@ -70,6 +91,7 @@ int test_a_moving_body_is_seen_to_move(void)
         }
     }
     ASSERT(walked_off > 1000, "enough men were out, wounded or home for this to mean something");
+    ASSERT(fielders_moved > 10000, "enough fielders shifted posts and chased balls for this to mean something");
     sim_destroy(g);
     return TEST_PASSED;
 }

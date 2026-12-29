@@ -15,6 +15,7 @@
 #include "ball_flight.h"
 #include "frame_events.h"
 #include "runner_paths.h"
+#include "player_motion.h"
 #include "referee.h"
 #include "intent_channel.h"
 #include "action_invocations.h"
@@ -204,7 +205,9 @@ void hold_fielders_still(ScenarioContext* ctx, int ticks)
 {
     MatchSession* match = ctx->state->match;
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
-        if (player_is_fielding(match, i)) match->players[i].fielding.throw_recovery_ticks = ticks;
+        if (!player_is_fielding(match, i)) continue;
+        stop_movement(match->players, i);
+        match->players[i].fielding.throw_recovery_ticks = ticks;
     }
 }
 

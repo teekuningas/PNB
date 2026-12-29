@@ -41,10 +41,10 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-29: everybody gains speed on the run and loses it in a turn, by one law the judge asks too; a hit
-// is read in 0.2 s; a full throw is loaded in 0.7 s; and a man on a base is worth what is
-// measured now.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x296351884495434eULL
+// Re-recorded 2026-12-29: Slice 4 — fielders stand in automatic formations by base occupancy (0/1/2/3-tilanne)
+// rather than glued to bases, §7 default defensive posts are assigned by attributes, open bases go to whoever
+// gets there soonest once a ball is live, and airborne throws to a base pass teammates on the way.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0xeac5e6b4e58abb58ULL
 
 int test_ai_vs_ai_determinism(void)
 {

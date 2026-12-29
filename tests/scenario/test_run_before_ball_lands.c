@@ -53,8 +53,14 @@ int test_run_arrival_before_ball_lands(void)
         "Setup: Runner %d placed close to home at (%.1f, %.1f, %.1f)\n", runnerIndex, startLoc.x, startLoc.y, startLoc.z
     );
 
-    // CRITICAL: Move pitcher and catcher away so they don't catch the ball or tag the runner
+    // CRITICAL: Move fielders away so nobody catches the fly ball before it lands fair
     move_pitcher_away(ctx);
+    Vector3D farAway = {ARENA_RIGHT_WALL_X - 3.0f, 0.0f, ARENA_BACK_BOARD_Z + 3.0f};
+    for (int f = 0; f < TOTAL_PLAYERS; f++) {
+        if (!player_is_fielding(ctx->state->match, f)) continue;
+        ctx->state->match->players[f].body.location = farAway;
+        ctx->state->match->players[f].body.home_location = farAway;
+    }
 
     // 3. Initialize referee from physical state (referee doesn't mind runner is off-base)
     initialize_referee_from_physical_state(ctx);

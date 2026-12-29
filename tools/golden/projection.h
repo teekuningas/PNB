@@ -77,6 +77,8 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
         for (size_t slot = 0; slot < sizeof(t->batter_order) / sizeof(t->batter_order[0]); slot++)
             RULE_VALUE(t->batter_order[slot]);
         RULE_VALUE(t->batter_order_index);
+        for (size_t post = 0; post < sizeof(t->fielding_order) / sizeof(t->fielding_order[0]); post++)
+            RULE_VALUE(t->fielding_order[post]);
     }
     RULE_VALUE(r->scoreboard.half_innings_in_period);
     RULE_VALUE(r->scoreboard.inning);
@@ -94,6 +96,9 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
         for (int side = 0; side < 2; side++)
             for (int place = 0; place < ROSTER_SIZE; place++)
                 RULE_VALUE(phase->batting_order[side][place]);
+        for (int side = 0; side < 2; side++)
+            for (int post = 0; post < PLAYERS_IN_TEAM; post++)
+                RULE_VALUE(phase->fielding_order[side][post]);
         RULE_VALUE(phase->half_innings);
         for (int half = 0; half < GAME_RECORD_MAX_HALF_INNINGS; half++)
             RULE_VALUE(phase->runs[half]);
@@ -188,6 +193,7 @@ static void project(const StateInfo* st, const PlayerView* players)
 
     for (int i = 0; i < 4; i++)
         put(2, "%d;", m->fielding_posts.baseman[i]);
+    put(2, "fm=%d;", (int)m->fielding_posts.formation);
     int jokers[JOKER_COUNT];
     batting_team_jokers(&r->scoreboard, jokers);
     for (int i = 0; i < JOKER_COUNT; i++)

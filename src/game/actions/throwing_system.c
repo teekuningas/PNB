@@ -1,5 +1,6 @@
 #include "throwing_system.h"
 #include "field.h"
+#include "field_layout.h"
 #include "intents.h"
 #include "world.h"
 #include "ball_flight.h"
@@ -15,17 +16,7 @@
 
 Vector3D throw_target_point(const FieldPositions* fieldPositions, BaseID base)
 {
-    switch (base) {
-    case BASE_FIRST:
-        return fieldPositions->first_base_post;
-    case BASE_SECOND:
-        return fieldPositions->second_base_post;
-    case BASE_THIRD:
-        return fieldPositions->third_base_post;
-    case BASE_HOME:
-    default:
-        return fieldPositions->pitcher;
-    }
+    return field_base_guard_point(fieldPositions, base);
 }
 
 // The line from the ball-holder to `base`, unnormalized: what a throw there would travel along.

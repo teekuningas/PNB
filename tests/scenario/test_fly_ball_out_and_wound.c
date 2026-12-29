@@ -67,7 +67,7 @@ int test_fly_ball_out_and_wound(void)
     match->players[fielderIdx].body.home_location = centerField;
 
     int secondBasemanIdx = 18;
-    Vector3D secondBase = ctx->state->field_positions->second_base;
+    Vector3D secondBase = ctx->state->field_positions->second_base_post;
     match->players[secondBasemanIdx].body.location = secondBase;
     match->players[secondBasemanIdx].body.home_location = secondBase;
 

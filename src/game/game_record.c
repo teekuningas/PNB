@@ -42,6 +42,9 @@ void game_record_open_phase(GameRecord* record, const Scoreboard* scoreboard)
     };
     for (int side = 0; side < 2; side++) {
         memcpy(phase->batting_order[side], scoreboard->teams[side].batter_order, sizeof(phase->batting_order[side]));
+        memcpy(
+            phase->fielding_order[side], scoreboard->teams[side].fielding_order, sizeof(phase->fielding_order[side])
+        );
     }
 }
 

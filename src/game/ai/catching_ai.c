@@ -21,8 +21,8 @@
 #define AI_PITCH_DELAY 150
 
 static void update_ai_pitching(
-    const MatchSession* match, const RefereeState* referee, const HalfInningState* halfInningState,
-    AIControllerState* aiController, IntentChannel* channel
+    const MatchSession* match, const FieldPositions* fieldPositions, const RefereeState* referee,
+    const HalfInningState* halfInningState, AIControllerState* aiController, IntentChannel* channel
 )
 {
     int pitcherIndex = match->fielding_posts.baseman[0];
@@ -32,20 +32,19 @@ static void update_ai_pitching(
 
     // Try to pitch when: the pitcher holds the ball at home, play is not stopped for a pending
     // reset, §24 pitch rights are granted, no catching action is in progress, no pitch is already
-    // going, the batter has had a moment to settle, and the fielders are home. The AI then DECLARES
-    // the pitch's two values directly — no meter to puppeteer, no lock machine to mirror. The engine
-    // owns the windup + release.
+    // going, the batter has had a moment to settle, and the fielders are in their formation. The AI
+    // then DECLARES the pitch's two values directly — no meter to puppeteer, no lock machine to mirror.
     if (!playStopped && pitcherIndex != -1 && match->ball.holder == pitcherIndex &&
-        fielder_at_post(match, pitcherIndex) && halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED &&
-        match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
-        aiController->batter_ready_timer > AI_PITCH_DELAY) {
+        fielder_in_formation(match, fieldPositions, pitcherIndex) &&
+        halfInningState->pitch_rights == PITCH_RIGHTS_GRANTED && match->catching_action.kind == CATCHING_ACTION_NONE &&
+        !match->ball.pitch_in_flight && aiController->batter_ready_timer > AI_PITCH_DELAY) {
 
         const int catch_team = (match->batting_team + 1) % 2;
         const int catch_begin = team_player_begin(catch_team);
         const int catch_end = team_player_end(catch_team);
         int fielders_home = 1;
         for (int i = catch_begin; i < catch_end; i++) {
-            if (player_is_fielding(match, i) && !fielder_at_post(match, i)) {
+            if (player_is_fielding(match, i) && !fielder_in_formation(match, fieldPositions, i)) {
                 fielders_home = 0;
             }
         }
@@ -116,15 +115,20 @@ static BaseID best_burn(const MatchSession* match, const FieldPositions* field, 
     return best;
 }
 
-// Where the ball belongs when nobody can be burnt: with the lukkari at home, by way of a field base if the next pitch
-// still needs one (§24).
-static BaseID resting_place(const GameRulesState* rules)
+// Where the ball belongs when nobody can be burnt: with the lukkari at home, by way of whichever field base can be
+// reached soonest if the next pitch still needs one (§24).
+static BaseID resting_place(const GameRulesState* rules, const BallClock* clock)
 {
     const RefereeState* referee = &rules->referee;
     const bool needs_field_base = rules->half_inning.pitch_rights == PITCH_RIGHTS_NEED_FIELD_BASE &&
                                   referee->foul_state == FOUL_STATE_NONE &&
                                   referee->end_of_inning_state == END_INNING_STATE_NONE;
-    return needs_field_base ? BASE_FIRST : BASE_HOME;
+    if (!needs_field_base) return BASE_HOME;
+    BaseID best = BASE_FIRST;
+    for (int base = BASE_SECOND; base <= BASE_THIRD; base++) {
+        if (clock->to[base].ticks < clock->to[best].ticks) best = (BaseID)base;
+    }
+    return best;
 }
 
 static void bring_ball_to(const MatchSession* match, const FieldPositions* field, BaseID base, IntentChannel* channel)
@@ -132,9 +136,9 @@ static void bring_ball_to(const MatchSession* match, const FieldPositions* field
     const int holder = match->ball.holder;
     const Vector3D target = throw_target_point(field, base);
     const BallToBase way = ball_to_base(match, field, holder, match->players[holder].body.location, 0.0f, base);
-    if (way.on_foot) {
+    if (way.on_foot || way.receiver_ticks > way.throw_ticks) {
         run_with_the_ball(channel, target);
-    } else if (way.receiver_ticks <= way.ticks) {
+    } else {
         throw_to(channel, base, way.power);
     }
 }
@@ -144,7 +148,7 @@ void update_catching_ai(
     AIControllerState* aiController, IntentChannel* channel
 )
 {
-    update_ai_pitching(match, &rules->referee, &rules->half_inning, aiController, channel);
+    update_ai_pitching(match, fieldPositions, &rules->referee, &rules->half_inning, aiController, channel);
 
     // The chase is the fielders' own instinct (fielding.c). What takes a decision is what to do with the ball.
     if (match->ball.holder == -1 || match->catching_action.kind != CATCHING_ACTION_NONE) return;
@@ -156,11 +160,11 @@ void update_catching_ai(
         }
         return;
     }
-    const BaseID rest = resting_place(rules);
+    const BaseID rest = resting_place(rules, &clock);
     const int lukkari = match->fielding_posts.baseman[BASE_HOME];
     if (rest == BASE_HOME && match->ball.holder == lukkari) {
         // He carries it to the plate, where the next pitch is given.
-        run_with_the_ball(channel, match->players[lukkari].body.home_location);
+        run_with_the_ball(channel, fieldPositions->pitcher);
         return;
     }
     bring_ball_to(match, fieldPositions, rest, channel);

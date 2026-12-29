@@ -19,6 +19,12 @@ void field_init_arena(ArenaGeometry* arena);
 void field_init_positions(FieldPositions* positions);
 
 /**
+ * @brief Where a fielder stands to guard or receive a throw at `base`: a place on the field, independent of any
+ *        fielder's formation post.
+ */
+Vector3D field_base_guard_point(const FieldPositions* field, BaseID base);
+
+/**
  * @brief Does somebody standing at (x, z) touch this base? The one answer to "on the base", for the law, the fielders
  *        and the controllers alike: the shape that is drawn on the field, and a foot's reach round it.
  */

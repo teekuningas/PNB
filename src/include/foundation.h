@@ -36,4 +36,10 @@ typedef struct _Vector3D {
 } Vector3D;
 typedef enum { CONTROL_PLAYER_1 = 0, CONTROL_PLAYER_2 = 1, CONTROL_AI = 2 } TeamControlMode;
 
+// The catching side's chosen fielding formation: automatic by base occupancy, or an explicit departure.
+typedef enum {
+    FORMATION_AUTO = 0,
+    FORMATION_EDGES = 1,
+} FieldingFormation;
+
 #endif /* FOUNDATION_H */

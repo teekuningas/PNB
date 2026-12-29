@@ -213,7 +213,15 @@ int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void)
             for (int i = 0; i < 200 && m->ball.holder == -1; i++)
                 scripted_tick(g);
             ASSERT_EQ(receiver, m->ball.holder, "he takes it with the direction still held");
-            ASSERT(vec3_distance_xz(&stood, &m->players[receiver].body.location) < 0.5f, "without leaving his base");
+            const Vector3D caught_at = m->players[receiver].body.location;
+            ASSERT(
+                fielder_guards_base(m, g->sim->state->field_positions, receiver, BASE_FIRST), "catches it on 1st base"
+            );
+            scripted_run(g, 15);
+            ASSERT(
+                vec3_distance_xz(&caught_at, &m->players[receiver].body.location) < 0.5f,
+                "without leaving his base while the aim key stays held"
+            );
             scripted_release(g, HUMAN_PAD, key);
             scripted_run(g, 40);
         } else {
@@ -224,6 +232,51 @@ int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void)
             ASSERT(m->players[receiver].body.location.z < stood.z - 0.5f, "a new direction sends him to meet the ball");
         }
     }
+    scripted_destroy(g);
+    return TEST_PASSED;
+}
+
+// 5. Action 2 (KEY_1) while fielding shifts the defence to the edges and back to automatic.
+int test_scripted_formation_toggle_shifts_to_edges_and_back(void)
+{
+    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE05u);
+    ASSERT_NOT_NULL(g, "scripted_create returned NULL");
+    ASSERT(tick_until_pitch_ready(g, 8000), "never reached a human pitch-ready state");
+    MatchSession* m = scripted_match(g);
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "starts automatic");
+
+    const int begin = team_player_begin((m->batting_team + 1) % 2);
+    float width_before = 0.0f;
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (player_is_fielding(m, i) && i != m->fielding_posts.baseman[BASE_HOME]) {
+            width_before += fabsf(m->players[i].body.location.x);
+        }
+    }
+
+    scripted_tap(g, HUMAN_PAD, KEY_1);
+    ASSERT_EQ(FORMATION_EDGES, m->fielding_posts.formation, "first tap shifts to edges");
+    scripted_run(g, 120);
+
+    float width_edges = 0.0f;
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (player_is_fielding(m, i) && i != m->fielding_posts.baseman[BASE_HOME]) {
+            width_edges += fabsf(m->players[i].body.location.x);
+        }
+    }
+    ASSERT(width_edges > width_before + 15.0f, "fielders move out toward the sidelines");
+
+    scripted_tap(g, HUMAN_PAD, KEY_1);
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "second tap returns to automatic");
+    scripted_run(g, 160);
+
+    float width_after = 0.0f;
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (player_is_fielding(m, i) && i != m->fielding_posts.baseman[BASE_HOME]) {
+            width_after += fabsf(m->players[i].body.location.x);
+        }
+    }
+    ASSERT(width_after < width_edges - 10.0f, "fielders walk back inward when returning to automatic");
+
     scripted_destroy(g);
     return TEST_PASSED;
 }

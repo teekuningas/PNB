@@ -16,7 +16,8 @@
 #include "player_motion.h"
 #include "vector_math.h"
 
-// A throw goes past the men beside the thrower: nobody this near him takes it, unless it is thrown to his base.
+// A throw to a base goes past teammates on the way: only a man guarding that base takes it in the air. Any other
+// released ball clears the men right beside the thrower before it bounces.
 #define THROW_CLEARS_METRES 12.0f
 
 static bool may_catch_released_ball(const MatchSession* match, const FieldPositions* field, int fielder)
@@ -24,7 +25,7 @@ static bool may_catch_released_ball(const MatchSession* match, const FieldPositi
     const BallInfo* ball = &match->ball;
     if (ball->released_by == -1 || ball->flight_has_hit_ground == 1) return true;
     if (fielder == ball->released_by) return false;
-    if (ball->thrown_to != BASE_NONE && fielder_guards_base(match, field, fielder, ball->thrown_to)) return true;
+    if (ball->thrown_to != BASE_NONE) return fielder_guards_base(match, field, fielder, ball->thrown_to);
     return vec3_distance_xz(&match->players[fielder].body.location, &match->players[ball->released_by].body.location) >
            THROW_CLEARS_METRES;
 }

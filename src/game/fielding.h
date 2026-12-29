@@ -20,6 +20,8 @@ typedef struct {
 
 // Whether he stands where his post is, near enough to play from it.
 bool fielder_at_post(const MatchSession* match, int fielder);
+// Whether he stands at his place in the active fielding formation.
+bool fielder_in_formation(const MatchSession* match, const FieldPositions* field, int fielder);
 // Whether he stands on this base, by its drawn shape: where he can burn a runner, and where nobody need stand in for
 // him.
 bool fielder_guards_base(const MatchSession* match, const FieldPositions* field, int fielder, BaseID base);
@@ -29,11 +31,11 @@ typedef struct {
     float ticks;
 } BaseArrival;
 
-// Who can soonest stand on a base to take a throw there: its own man or one with no base of his own, never the thrower.
-BaseArrival soonest_to_base(const MatchSession* match, BaseID base, int thrower);
+// Who can soonest stand on a base to take a throw there: any active fielder other than the thrower.
+BaseArrival soonest_to_base(const MatchSession* match, const FieldPositions* field, BaseID base, int thrower);
 // Who takes the throw now in the air, and in how many ticks: the man who will be on its base before it. When nobody
 // will, or no throw is up, there is none, and a throw is a loose ball like a hit.
-BaseArrival throw_receiver(const MatchSession* match);
+BaseArrival throw_receiver(const MatchSession* match, const FieldPositions* field);
 
 // When and where each man of the catching team, by roster slot, can first catch the loose ball.
 void fielding_meetings(const MatchSession* match, const ArenaGeometry* arena, BallMeeting meetings[ROSTER_SIZE]);

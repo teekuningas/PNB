@@ -4,6 +4,7 @@
 #include "session.h"
 #include "rng.h"
 #include "ai/ai_controller.h"
+#include "formations.h"
 #include "sound.h"
 #include <string.h>
 
@@ -75,6 +76,15 @@ void initialize_game_from_menu(StateInfo* stateInfo, const GameSetup* gameSetup,
         memcpy(
             stateInfo->rules->scoreboard.teams[t].batter_order, gameSetup->teams[t].batting_order,
             sizeof(gameSetup->teams[t].batting_order)
+        );
+        const int club = stateInfo->rules->scoreboard.teams[t].value - 1;
+        const PlayerData* roster =
+            (stateInfo->match_rosters != NULL && club >= 0 && club < stateInfo->match_roster_count)
+                ? stateInfo->match_rosters[club].players
+                : NULL;
+        formations_default_posts(
+            stateInfo->rules->scoreboard.teams[t].batter_order, roster,
+            stateInfo->rules->scoreboard.teams[t].fielding_order
         );
     }
 

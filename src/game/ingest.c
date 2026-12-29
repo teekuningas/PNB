@@ -134,6 +134,9 @@ static Permission permit(
         return pitch_may_begin(match, &rules->referee, rules->half_inning.strikes, rules->half_inning.pitch_rights);
     case INTENT_THROW_TARGET:
         return throw_may_begin(match, fieldPositions, message->as.throw_target.base);
+    case INTENT_SET_FORMATION:
+        return pitch_is_being_delivered(match) ? (Permission){0, RULE_FORMATION_NOT_WHILE_PITCHING}
+                                               : (Permission){1, RULE_NONE};
     case INTENT_BASE_RUN:
         return permit_base_run(match, rules, message->as.base_run.base, message->as.base_run.command);
     case INTENT_PITCH_AIM:
@@ -159,7 +162,7 @@ static int intent_belongs_to_catching_team(IntentKind kind)
 {
     return kind == INTENT_TAKE_FIELDER || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
            kind == INTENT_PITCH_POWER || kind == INTENT_PITCH_AIM || kind == INTENT_THROW_TARGET ||
-           kind == INTENT_THROW_POWER || kind == INTENT_SKIP_RETURN;
+           kind == INTENT_THROW_POWER || kind == INTENT_SET_FORMATION || kind == INTENT_SKIP_RETURN;
 }
 
 // The values that add to an action rather than begin one. They are asked last, once everything in the
@@ -252,6 +255,10 @@ static int message_is_malformed(const IntentMessage* message, int is_batting_cha
     }
     if (message->kind == INTENT_THROW_TARGET &&
         (message->as.throw_target.base < BASE_HOME || message->as.throw_target.base >= BASE_COUNT)) {
+        return 1;
+    }
+    if (message->kind == INTENT_SET_FORMATION && message->as.set_formation.formation != FORMATION_AUTO &&
+        message->as.set_formation.formation != FORMATION_EDGES) {
         return 1;
     }
     return 0;
@@ -366,6 +373,10 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
     case INTENT_THROW_POWER:
         out->throw.power_declared = 1;
         out->throw.power = message->as.throw_power.power;
+        break;
+    case INTENT_SET_FORMATION:
+        out->formation_declared = 1;
+        out->formation = message->as.set_formation.formation;
         break;
     case INTENT_SKIP_RETURN:
         out->skip_return = 1;

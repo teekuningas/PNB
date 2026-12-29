@@ -55,6 +55,9 @@ void intent_push(IntentChannel* channel, IntentMessage message)
     case INTENT_THROW_POWER:
         dst->as.throw_power = message.as.throw_power;
         break;
+    case INTENT_SET_FORMATION:
+        dst->as.set_formation = message.as.set_formation;
+        break;
     case INTENT_NONE:
     case INTENT_SWING_PASS:
     case INTENT_DROP_BALL:

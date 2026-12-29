@@ -6,6 +6,7 @@
 #include "intent_channel.h"
 #include "ingest.h"
 #include "fielding.h"
+#include "field_layout.h"
 #include "player_motion.h"
 #include "field.h"
 #include "rules_state.h"
@@ -265,7 +266,7 @@ static int whose_throw(float metres_off, Vector3D* going_to, Vector3D* base_post
     MatchSession* m = ctx->state->match;
     const int first = m->fielding_posts.baseman[BASE_FIRST];
     const int begin = team_player_begin((m->batting_team + 1) % 2);
-    const Vector3D post = m->players[first].body.home_location;
+    const Vector3D post = field_base_guard_point(ctx->state->field_positions, BASE_FIRST);
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
         if (player_is_fielding(m, i)) m->players[i].body.location = (Vector3D){0.0f, 0.0f, -90.0f + (float)(i - begin)};
     }
@@ -292,5 +293,103 @@ int test_a_throw_nobody_waits_for_is_a_loose_ball(void)
     ASSERT(vec3_distance_xz(&going_to, &post) < 0.01f, "and goes to his base for it");
     ASSERT(whose_throw(9.0f, &going_to, &post), "one who does not is still the soonest to the ball");
     ASSERT(vec3_distance_xz(&going_to, &post) > 1.0f, "and goes to meet it, not to an empty base");
+    return TEST_PASSED;
+}
+
+int test_formation_intent_is_repeat_safe_and_refused_during_pitch(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "starts automatic");
+
+    // Declare EDGES twice: repeat-safe value intent.
+    for (int rep = 0; rep < 2; rep++) {
+        IntentChannels ch = {0};
+        intent_push(
+            &ch.catching,
+            (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = FORMATION_EDGES}}
+        );
+        IngestedCommands cmd = ingest_intents(m, r, field, &ch);
+        ASSERT_EQ(0, ch.catching.malformed, "valid formation is not malformed");
+        ASSERT_EQ(0, cmd.refusals.count, "allowed while not pitching");
+        ASSERT_EQ(1, cmd.formation_declared, "command ingested");
+        ASSERT_EQ(FORMATION_EDGES, cmd.formation, "edges value carried");
+        m->fielding_posts.formation = cmd.formation;
+    }
+    ASSERT_EQ(FORMATION_EDGES, m->fielding_posts.formation, "repeated EDGES stays EDGES");
+
+    // Refused during pitch delivery with RULE_FORMATION_NOT_WHILE_PITCHING.
+    m->ball.pitch_in_flight = 1;
+    {
+        IntentChannels ch = {0};
+        intent_push(
+            &ch.catching,
+            (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = FORMATION_AUTO}}
+        );
+        IngestedCommands cmd = ingest_intents(m, r, field, &ch);
+        ASSERT_EQ(0, cmd.formation_declared, "refused during pitch");
+        ASSERT_EQ(1, cmd.refusals.count, "one refusal recorded");
+        ASSERT_EQ(RULE_FORMATION_NOT_WHILE_PITCHING, cmd.refusals.items[0].rule, "names pitch refusal rule");
+    }
+    m->ball.pitch_in_flight = 0;
+
+    // Malformed enum value is flagged on the channel, not silently refused.
+    {
+        IntentChannels ch = {0};
+        intent_push(
+            &ch.catching,
+            (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = (FieldingFormation)99}}
+        );
+        IngestedCommands cmd = ingest_intents(m, r, field, &ch);
+        ASSERT_EQ(1, ch.catching.malformed, "out-of-range formation is malformed");
+        ASSERT_EQ(0, cmd.formation_declared, "malformed formation not applied");
+    }
+
+    // Preserved across foul reset, reset to AUTO on side change.
+    reset_for_foul_play(m, field, r);
+    ASSERT_EQ(FORMATION_EDGES, m->fielding_posts.formation, "formation choice survives a foul reset");
+    reset_for_new_half_inning(m, field, ctx->state->match_rosters, r);
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "new half-inning resets formation to automatic");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_men_hold_posts_before_pitch_and_cover_open_bases_on_hit(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    // At rest with the ball at home, fielders hold their formation posts rather than standing on bases.
+    give_ball_to_pitcher(ctx);
+    const int begin = team_player_begin((m->batting_team + 1) % 2);
+    move_fielders(m, field, NO_FIELDER_ORDER);
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (!player_is_fielding(m, i) || i == m->fielding_posts.baseman[BASE_HOME]) continue;
+        ASSERT_EQ(0, m->players[i].motion.moving, "fielders at their 0-tilanne posts stand still before the pitch");
+    }
+
+    // Once a batted ball is in flight (after reaction ticks), open bases are covered immediately by the soonest free
+    // men.
+    m->ball.location = (Vector3D){0.0f, 1.0f, -5.0f};
+    launch_batted_ball(&m->ball, (Vector3D){0.15f, 0.12f, -0.45f}, 0);
+    move_fielders(m, field, NO_FIELDER_ORDER);
+    int covered[BASE_COUNT] = {0};
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (!player_is_fielding(m, i) || !m->players[i].motion.moving) continue;
+        for (int b = BASE_FIRST; b < BASE_COUNT; b++) {
+            const Vector3D guard = field_base_guard_point(field, (BaseID)b);
+            if (vec3_distance_xz(&m->players[i].body.target_location, &guard) < 1e-4f) covered[b]++;
+        }
+    }
+    ASSERT_EQ(1, covered[BASE_FIRST], "1st base gets a coverer immediately on contact");
+    ASSERT_EQ(1, covered[BASE_SECOND], "2nd base gets a coverer immediately on contact");
+    ASSERT_EQ(1, covered[BASE_THIRD], "3rd base gets a coverer immediately on contact");
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

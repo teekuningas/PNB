@@ -63,6 +63,7 @@ typedef enum {
     INTENT_PITCH_AIM, // catching: {direction} — where this pitch goes; held until release
     INTENT_THROW_TARGET, // catching: {base} — the base to throw to; begins the gather
     INTENT_THROW_POWER, // catching: {power} — how hard; the throw leaves once its windup allows
+    INTENT_SET_FORMATION, // catching: {formation} — automatic by base state, or edges
     INTENT_SKIP_RETURN // either team: finish an active dead-ball return immediately (repeat-safe)
 } IntentKind;
 
@@ -159,6 +160,12 @@ typedef struct _ThrowPowerIntent {
     float power; // [THROW_POWER_MIN, 1]
 } ThrowPowerIntent;
 
+// Which fielding formation the catching side wants. A complete value ("edges" or "auto"), never a
+// toggle edge, so re-delivering it is a no-op.
+typedef struct _SetFormationIntent {
+    FieldingFormation formation;
+} SetFormationIntent;
+
 typedef struct _IntentMessage {
     IntentKind kind;
     union {
@@ -174,6 +181,7 @@ typedef struct _IntentMessage {
         PitchAimIntent pitch_aim;
         ThrowTargetIntent throw_target;
         ThrowPowerIntent throw_power;
+        SetFormationIntent set_formation;
     } as;
 } IntentMessage;
 
@@ -234,7 +242,8 @@ typedef enum {
     RULE_BASE_RUN_NEEDS_A_RUNNER, // nobody holds that base to run from it
     RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, // §32: batter may not leave home before the turn's first pitch
     RULE_PLAY_STOPPED_FOR_RETURN, // dead-ball return is in progress; play intents are refused until it finishes
-    RULE_SKIP_NEEDS_A_RETURN // there is no active dead-ball return to skip
+    RULE_SKIP_NEEDS_A_RETURN, // there is no active dead-ball return to skip
+    RULE_FORMATION_NOT_WHILE_PITCHING // formation shifts wait while a pitch is being delivered
 } RuleId;
 
 typedef struct _Permission {

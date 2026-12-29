@@ -120,6 +120,7 @@ typedef struct _TeamInfo {
     int batter_runner_indices[2][5];
     int batter_order[12]; // this teams' batting order, used in many innings
     int batter_order_index; // what player is next
+    int fielding_order[PLAYERS_IN_TEAM]; // §7: roster slot holding each defensive post 0..8, independent of batting
 } TeamInfo;
 
 // §12 Vuoronvaihto — the designation that decides when a batting turn is spent.
@@ -232,9 +233,10 @@ typedef struct _RecordPhase {
     int period; // the Scoreboard's period: 0 and 1 the regular periods, 2 the super inning, 4 on the contest's rounds
     int first_inning; // the Scoreboard's half-inning count as the phase began
     int first_batting_side; // the side that batted its first half-inning; the sides then alternate
-    // Each side's line-up as played, its roster slots by place: places 0-8 are the regulars, who hold fielding posts
-    // 0-8 in that order, and places 9-11 the jokers. A contest round's pairs are not yet recorded here.
+    // Each side's line-up as played: batting_order[0..8] are the regulars, [9..11] the jokers; fielding_order[0..8]
+    // names which regular holds each defensive post 0..8 (§7). A contest round's pairs are not yet recorded here.
     int batting_order[2][ROSTER_SIZE];
+    int fielding_order[2][PLAYERS_IN_TEAM];
     int half_innings; // how many of its half-innings have been played to their end
     int runs[GAME_RECORD_MAX_HALF_INNINGS]; // the runs of each half-inning, scored by the side that batted it
     int complete;

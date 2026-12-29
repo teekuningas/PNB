@@ -26,6 +26,7 @@ typedef struct {
     float ticks;
     float power;
     bool on_foot; // quicker carried there than thrown
+    float throw_ticks; // windup + flight for the chosen throw (from `from_tick`)
     float receiver_ticks; // when somebody else is there to take a throw
 } BallToBase;
 

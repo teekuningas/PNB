@@ -36,16 +36,16 @@ BallToBase ball_to_base(
     const PlayerInfo* player = &match->players[thrower];
     const Vector3D target = throw_target_point(field, base);
     const float distance = vec3_distance_xz(&from, &target);
-    BallToBase best = {.ticks = INFINITY, .power = 1.0f};
+    BallToBase best = {.ticks = INFINITY, .power = 1.0f, .throw_ticks = INFINITY};
     for (int i = 0; i < THROWS_WEIGHED; i++) {
         const float power =
             SOFTEST_THROW_WEIGHED + (1.0f - SOFTEST_THROW_WEIGHED) * (float)i / (float)(THROWS_WEIGHED - 1);
         const float ticks = (float)throw_windup_total_frames(power) +
                             ball_ticks_to_cover(distance, throw_speed(power, player->attributes.power));
-        if (ticks < best.ticks) best = (BallToBase){.ticks = ticks, .power = power};
+        if (ticks < best.throw_ticks) best = (BallToBase){.ticks = ticks, .power = power, .throw_ticks = ticks};
     }
-    best.receiver_ticks = soonest_to_base(match, base, thrower).ticks;
-    best.ticks = fmaxf(from_tick + best.ticks, best.receiver_ticks);
+    best.receiver_ticks = soonest_to_base(match, field, base, thrower).ticks;
+    best.ticks = fmaxf(from_tick + best.throw_ticks, best.receiver_ticks);
     // He runs with it from where he took it; one who has it already keeps the speed he has.
     const Vector3D velocity = (match->ball.holder == thrower) ? player->body.velocity : (Vector3D){0};
     const float speed = running_speed_toward(velocity.x, velocity.z, target.x - from.x, target.z - from.z);
@@ -73,7 +73,7 @@ BallClock read_ball_clock(const MatchSession* match, const FieldPositions* field
     if (ball->holder != -1) {
         return clock_from(match, field, ball->holder, match->players[ball->holder].body.location, 0.0f);
     }
-    const BaseArrival receiver = throw_receiver(match);
+    const BaseArrival receiver = throw_receiver(match, field);
     if (receiver.fielder != -1) {
         const Vector3D target = throw_target_point(field, ball->thrown_to);
         BallClock clock = clock_from(match, field, receiver.fielder, target, receiver.ticks);

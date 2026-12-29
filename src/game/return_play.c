@@ -122,7 +122,8 @@ static void assign_bench_exchange_target(
     plan_leg_detour(rp, player_index, start, bench_stall, field_positions, clamp_to_arena);
 }
 
-static void plan_catching_team_hold_targets(MatchSession* match, const FieldPositions* field_positions)
+static void
+plan_catching_team_hold_targets(MatchSession* match, const FieldPositions* field_positions, FormationPattern pattern)
 {
     ReturnPlayState* rp = &match->return_play;
     const int catch_team = (match->batting_team + 1) % 2;
@@ -131,7 +132,7 @@ static void plan_catching_team_hold_targets(MatchSession* match, const FieldPosi
 
     for (int pid = catch_begin; pid < catch_end; pid++) {
         if (player_is_fielding(match, pid)) {
-            Vector3D post = reset_fielder_post_location(field_positions, match->players[pid].fielding.post);
+            Vector3D post = reset_fielder_post_location(field_positions, pattern, match->players[pid].fielding.post);
             assign_target(rp, pid, match->players[pid].body.location, post, field_positions, 1, RETURN_ARRIVAL_DEFAULT);
         } else {
             assign_target(
@@ -217,14 +218,16 @@ static void plan_foul_targets(MatchSession* match, const FieldPositions* field_p
         }
     }
 
-    plan_catching_team_hold_targets(match, field_positions);
+    plan_catching_team_hold_targets(match, field_positions, formation_pattern_for_foul(match, rules));
 }
 
 static void
 plan_contest_pair_targets(MatchSession* match, const FieldPositions* field_positions, const GameRulesState* rules)
 {
     plan_contest_batting_targets(match, field_positions, rules);
-    plan_catching_team_hold_targets(match, field_positions);
+    plan_catching_team_hold_targets(
+        match, field_positions, formation_pattern_for_bases(false, false, true, match->fielding_posts.formation)
+    );
 }
 
 static void extract_clean_order(const int raw_order[ROSTER_SIZE], int out[ROSTER_SIZE])
@@ -264,10 +267,14 @@ plan_side_change_targets(MatchSession* match, const FieldPositions* field_positi
     rp->has_next_home_locations = 1;
 
     // 1. Departing batting team: 9 regulars pass by their own dugout spots to pick up gloves before
-    // jogging out to their defensive posts; 3 jokers head straight to their dugout spots.
+    // jogging out to their defensive posts (from fielding_order, §7); 3 jokers head straight to their dugout spots.
+    int cur_posts[PLAYERS_IN_TEAM];
+    formations_resolve_posts(&rules->scoreboard.teams[cur_bat_team], cur_posts);
+    const FormationPattern opening =
+        (rules->scoreboard.period >= 4) ? FORMATION_PATTERN_THIRD : FORMATION_PATTERN_EMPTY;
     for (int r = 0; r < PLAYERS_IN_TEAM; r++) {
-        const int pid = team_player_id(cur_bat_team, cur_order[r]);
-        Vector3D post = reset_fielder_post_location(field_positions, r);
+        const int pid = team_player_id(cur_bat_team, cur_posts[r]);
+        Vector3D post = reset_fielder_post_location(field_positions, opening, r);
         assign_bench_exchange_target(
             rp, pid, match->players[pid].body.location, reset_dugout_spot(field_positions, pid), post, field_positions,
             0, RETURN_ARRIVAL_DEFAULT

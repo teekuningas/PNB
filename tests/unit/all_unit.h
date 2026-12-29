@@ -248,6 +248,11 @@ int test_crowd_hushes_for_a_pitch(void);
 // The ball's marks: a trail by the flight's kind, sand only on the field, a soft shadow only under a high batted ball.
 int test_ball_view_marks_a_flight_by_its_kind(void);
 int test_ball_view_trail_retracts_behind_a_caught_ball_and_a_reset_cuts(void);
+
+// Defensive formations & default posts (game/formations.c).
+int test_formations_pattern_follows_base_occupancy_and_edges(void);
+int test_formations_every_post_stands_inside_the_arena(void);
+int test_formations_default_posts_places_arms_and_speed(void);
 int test_ball_view_throws_sand_only_where_the_ball_lands_on_the_field(void);
 int test_ball_view_soft_shadow_lies_under_a_high_batted_ball_along_the_sun(void);
 int test_body_skin_matches_blender_at_every_reference_frame(void);

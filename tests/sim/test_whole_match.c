@@ -272,12 +272,12 @@ static void record_observer_hook(const SimGame* g, void* ctx)
         return;
     }
     const int catching = 1 - match->batting_team;
-    for (int place = 0; place < PLAYERS_IN_TEAM; place++) {
-        const int id = team_player_id(catching, phase->batting_order[catching][place]);
-        if (match->players[id].fielding.post != place) {
+    for (int post = 0; post < PLAYERS_IN_TEAM; post++) {
+        const int id = team_player_id(catching, phase->fielding_order[catching][post]);
+        if (match->players[id].fielding.post != post) {
             snprintf(
-                o->failure, sizeof(o->failure), "frame %ld: place %d of the record's line-up does not hold post %d",
-                g->frame, place, place
+                o->failure, sizeof(o->failure), "frame %ld: post %d of the record's fielding line-up does not match",
+                g->frame, post
             );
             return;
         }

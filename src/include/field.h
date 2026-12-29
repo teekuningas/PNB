@@ -155,11 +155,6 @@ typedef struct _FieldPositions {
     Vector3D back_left_point;
     Vector3D back_right_point;
     Vector3D right_point;
-    Vector3D bottom_right_catcher;
-    Vector3D middle_left_catcher;
-    Vector3D middle_right_catcher;
-    Vector3D back_left_catcher;
-    Vector3D back_right_catcher;
     Vector3D home_bench; // Team 0 dugout/bench anchor behind home-left
     Vector3D away_bench; // Team 1 dugout/bench anchor behind home-right
     ArenaGeometry arena;

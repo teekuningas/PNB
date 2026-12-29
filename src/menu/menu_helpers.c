@@ -1,4 +1,5 @@
 #include "menu_helpers.h"
+#include "formations.h"
 #include <stdio.h>
 #include <string.h>
 #include "display.h"
@@ -48,6 +49,15 @@ static void apply_batting_orders(StateInfo* stateInfo, const GameSetup* gameSetu
             sizeof(gameSetup->teams[t].batting_order)
         );
         stateInfo->rules->scoreboard.teams[t].batter_order_index = 0;
+        const int club = stateInfo->rules->scoreboard.teams[t].value - 1;
+        const PlayerData* roster =
+            (stateInfo->match_rosters != NULL && club >= 0 && club < stateInfo->match_roster_count)
+                ? stateInfo->match_rosters[club].players
+                : NULL;
+        formations_default_posts(
+            stateInfo->rules->scoreboard.teams[t].batter_order, roster,
+            stateInfo->rules->scoreboard.teams[t].fielding_order
+        );
     }
 }
 

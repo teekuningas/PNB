@@ -139,10 +139,11 @@ typedef struct _PlayerInfo {
 
 } PlayerInfo;
 
-// Which fielder keeps which base. Set when a half-inning is set up and unchanged through it — the catching team's
-// formation, not something a play moves.
+// The catching side's half-inning fielding setup: who holds the base posts (baseman[0] is always the lukkari at the
+// pitching plate) and the chosen formation override (reset to FORMATION_AUTO on side change, kept across fouls).
 typedef struct _FieldingPosts {
     int baseman[BASE_COUNT];
+    FieldingFormation formation;
 } FieldingPosts;
 
 // One-tick physical facts, drained by CLEAR. Read by the referee and the tick's output assembly, never by

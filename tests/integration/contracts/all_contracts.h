@@ -138,6 +138,8 @@ int test_duplicate_messages_in_one_frame_equal_one(void);
 int test_move_target_refused_without_a_controlled_fielder(void);
 int test_reset_recipes_leave_no_throw_recovery(void);
 int test_fielder_run_speed_scales_with_attributes(void);
+int test_formation_intent_is_repeat_safe_and_refused_during_pitch(void);
+int test_men_hold_posts_before_pitch_and_cover_open_bases_on_hit(void);
 
 // §12 batter-offer contract — only a joker may be seated once the order has come round
 // §27/§12/§7 — who may take the bat, refused at the INGEST gate (tests/.../test_batter_selection.c)

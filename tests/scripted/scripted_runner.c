@@ -35,6 +35,7 @@ int main(void)
     RUN_TEST(test_scripted_move_a_man_is_yours_from_the_first_touch);
     RUN_TEST(test_scripted_move_waits_while_the_pitch_is_on);
     RUN_TEST(test_scripted_the_receiver_of_a_throw_is_in_your_hands);
+    RUN_TEST(test_scripted_formation_toggle_shifts_to_edges_and_back);
     RUN_TEST(test_scripted_aim_key_walks_the_batter_and_release_stops_him);
     RUN_TEST(test_scripted_swing_power_meter_arms_on_the_windup);
     RUN_TEST(test_scripted_swing_elevation_meter_fits_inside_the_flight);

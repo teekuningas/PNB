@@ -64,6 +64,7 @@ void actualize(
     // Where the controlled man goes is not settled here: his order goes to SIMULATE with the other fielders'
     // instincts (fielding.c), which it replaces for him.
     if (commands->take_fielder != -1) match->catching.controlled_fielder = commands->take_fielder;
+    if (commands->formation_declared) match->fielding_posts.formation = commands->formation;
     // Put the held ball on the ground. Permission (someone is holding it, and no throw or pitch has a
     // claim on it) was settled at the gate; nothing between there and here can have taken the ball
     // away, because a release requires exactly the throw the gate refuses to drop through.

@@ -28,6 +28,7 @@ int test_scripted_move_release_leaves_him_where_he_is(void);
 int test_scripted_move_a_man_is_yours_from_the_first_touch(void);
 int test_scripted_move_waits_while_the_pitch_is_on(void);
 int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void);
+int test_scripted_formation_toggle_shifts_to_edges_and_back(void);
 
 // Batting: the human's cursor over the legal batters, and held keys that become an aim.
 int test_scripted_aim_key_walks_the_batter_and_release_stops_him(void);

@@ -231,29 +231,6 @@ void field_init_positions(FieldPositions* positions)
     positions->back_right_point.y = 0.0f;
     positions->back_right_point.z = HOME_LINE_Z - 96.0f;
 
-    // Basic pesäpallo fielding posts (sieppari, polttajat, kopparit).
-    // Sieppari and the two polttajat shade toward the middle so lazy grounders straight up the centre
-    // are contested while leaving the real kakkos- and kolmossauma seams open to aimed hits.
-    positions->bottom_right_catcher.x = 4.20f;
-    positions->bottom_right_catcher.y = 0.0f;
-    positions->bottom_right_catcher.z = HOME_LINE_Z - 14.50f;
-
-    positions->middle_left_catcher.x = -5.50f;
-    positions->middle_left_catcher.y = 0.0f;
-    positions->middle_left_catcher.z = HOME_LINE_Z - 31.00f;
-
-    positions->middle_right_catcher.x = 6.00f;
-    positions->middle_right_catcher.y = 0.0f;
-    positions->middle_right_catcher.z = HOME_LINE_Z - 39.00f;
-
-    positions->back_left_catcher.x = -10.50f;
-    positions->back_left_catcher.y = 0.0f;
-    positions->back_left_catcher.z = HOME_LINE_Z - 73.00f;
-
-    positions->back_right_catcher.x = 10.50f;
-    positions->back_right_catcher.y = 0.0f;
-    positions->back_right_catcher.z = HOME_LINE_Z - 73.00f;
-
     // Kotipolku meets kotiraja 6.0 m left of the field centreline.
     positions->home_run_point.x = -6.0f;
     positions->home_run_point.y = 0.0f;
@@ -269,6 +246,21 @@ void field_init_positions(FieldPositions* positions)
     positions->away_bench.z = ARENA_BENCH_Z;
 
     field_init_arena(&positions->arena);
+}
+
+Vector3D field_base_guard_point(const FieldPositions* field, BaseID base)
+{
+    switch (base) {
+    case BASE_FIRST:
+        return field->first_base_post;
+    case BASE_SECOND:
+        return field->second_base_post;
+    case BASE_THIRD:
+        return field->third_base_post;
+    case BASE_HOME:
+    default:
+        return field->pitcher;
+    }
 }
 
 // §15: a fielder is in a base when he touches it, and a foot touches this far from the middle of the body.

@@ -98,6 +98,16 @@ int fielding_primary_pitches(const MatchSession* match, const RefereeState* refe
            referee->wounding_evaluation_active != 1;
 }
 
+static void check_formation_toggle(
+    const MatchSession* match, const KeyStates* keys, TeamControlMode control, IntentChannel* channel
+)
+{
+    if (team_is_ai(control) || !keys->released[control][KEY_1]) return;
+    const FieldingFormation next =
+        (match->fielding_posts.formation == FORMATION_AUTO) ? FORMATION_EDGES : FORMATION_AUTO;
+    intent_push(channel, (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = next}});
+}
+
 static void check_fielding_primary(
     const MatchSession* match, const ArenaGeometry* arena, const RefereeState* referee,
     const HalfInningState* half_inning, ClientInputState* input, const KeyStates* keys, TeamControlMode control,
@@ -266,6 +276,7 @@ void action_invocations(
         match, arena, referee, halfInningState, clientInput, key_states, catchingControl, primary_pitches,
         &channels->catching
     );
+    check_formation_toggle(match, key_states, catchingControl, &channels->catching);
     check_move(match, arena, clientInput, key_states, catchingControl, &channels->catching);
 
     // check these only if necessary. also if it happened to be so that
