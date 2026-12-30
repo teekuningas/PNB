@@ -285,7 +285,7 @@ int test_ai_offense_breakdown(void)
     band_add(
         bands, &band_count,
         (Band){"low-pitch share %", percent(T_pitch_h[0], T_pitches), 85, 100, "100.0",
-               "tactical pitching silently drifting away from low pitches before Slice 6 earns a tolppa"}
+               "tactical pitching silently drifting away from low pitches before Slice 8 earns a tolppa"}
     );
     band_add(
         bands, &band_count,
@@ -318,7 +318,7 @@ int test_ai_offense_breakdown(void)
         bands, &band_count,
         SCORING_AWAITS_FORMATIONS
             ? (Band){"runs scored (WAITING, should be 22-65)", (double)T_runs, 6, 21, "17",
-                     "Slices 6-7 bringing scoring back into real pesäpallo: see awaits_formations.h"}
+                     "Slices 6 & 8 bringing scoring back into real pesäpallo: see awaits_formations.h"}
             : (Band){"runs scored", (double)T_runs, 22, 65, "43",
                      "offense collapsing back to near-zero scoring across 72 half-innings"}
     );

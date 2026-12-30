@@ -488,6 +488,10 @@ int main(int argc, char* argv[])
         }
     }
 
+    if (glfwWindowShouldClose(window)) {
+        app_on_suspend(&app_context);
+    }
+
     int shutdown_result = app_shutdown(&app_context);
     render_shutdown();
     glfwDestroyWindow(window);

@@ -297,6 +297,7 @@ int test_app_get_ui_context_covers_all_phases(void);
 int test_multi_controller_routing_kb_gamepad_and_pointer_together(void);
 int test_hud_stacks_simultaneous_referee_verdicts(void);
 int test_app_suspends_and_resumes_a_paused_match(void);
+int test_app_resumes_a_season_fixture_and_returns_to_season_hub(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

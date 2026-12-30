@@ -296,6 +296,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_multi_controller_routing_kb_gamepad_and_pointer_together);
     RUN_TEST(test_hud_stacks_simultaneous_referee_verdicts);
     RUN_TEST(test_app_suspends_and_resumes_a_paused_match);
+    RUN_TEST(test_app_resumes_a_season_fixture_and_returns_to_season_hub);
 }
 
 int main(int argc, char* argv[])

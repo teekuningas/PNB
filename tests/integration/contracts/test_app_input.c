@@ -8,7 +8,9 @@
 #include "clubs_menu.h"
 #include "controls_menu.h"
 #include "font.h"
+#include "platform.h"
 #include "pointer.h"
+#include "season.h"
 #include "state_validator.h"
 #include "test_helpers.h"
 #include "ui_draw.h"
@@ -281,6 +283,43 @@ int test_app_suspends_and_resumes_a_paused_match(void)
 
     ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "second reboot");
     ASSERT_STR_EQ("PNB: front", hand_screen(&hand), "snapshot was cleared on quit");
+    hand_close(&hand);
+    return TEST_PASSED;
+}
+
+// Suspending an active Season fixture persists both match state and season reference so rebooting
+// restores the paused match with its Season attached, and leaving via the pause card opens the Season Hub.
+int test_app_resumes_a_season_fixture_and_returns_to_season_hub(void)
+{
+    const ScreenSurface phone = {2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}};
+    ASSERT(hand_open_match(&hand, "season-final-super-inning", phone), "opens a Season final fixture");
+    ASSERT_NOT_NULL(hand.app.state_info.season, "fixture carries an active Season");
+    ASSERT_EQ(1, hand.app.state_info.season_fixture.active, "fixture marks season_fixture active");
+
+    char seasons_dir[PATH_MAX], season_path[PATH_MAX];
+    ASSERT_EQ(0, platform_get_profile_seasons_dir(seasons_dir, sizeof(seasons_dir)), "seasons dir resolved");
+    ASSERT_EQ(0, platform_ensure_dir(seasons_dir), "seasons dir created");
+    ASSERT_EQ(
+        0, season_record_path(season_path, sizeof(season_path), hand.app.state_info.season->id), "season path resolved"
+    );
+    ASSERT_EQ(0, season_save(hand.app.state_info.season, season_path), "season saved to profile");
+
+    hand.app.resume_enabled = 1;
+    app_on_suspend(&hand.app);
+    hand_close(&hand);
+
+    const AppConfig boot = {.seed = 99u, .deck_use = DECK_ALWAYS, .has_language = 1, .language = LANG_FI};
+    ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "app reboots into paused Season match");
+    ASSERT_STR_EQ("PNB: pause", hand_screen(&hand), "lands directly on pause card");
+    ASSERT_NOT_NULL(hand.app.state_info.season, "reloads the Season from disk");
+    ASSERT_EQ(1, hand.app.state_info.season_fixture.active, "restores season_fixture flag");
+
+    ASSERT(hand_tap(&hand, "Sarja"), "tap Season on pause card");
+    ASSERT_STR_EQ("PNB: season-hub", hand_screen(&hand), "opens Season Hub cleanly");
+    hand_close(&hand);
+
+    ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "next boot after leaving");
+    ASSERT_STR_EQ("PNB: front", hand_screen(&hand), "resume snapshot cleared on return to Season");
     hand_close(&hand);
     return TEST_PASSED;
 }
