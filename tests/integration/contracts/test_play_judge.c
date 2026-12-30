@@ -454,3 +454,41 @@ int test_position_captain_shifts_against_hit_habit(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// Named position 6: throw ahead of a runner actively running forward, not on a retreat or lead.
+// On strike 1/2 a batter running toward 1st still holds home, so back < ball_to_1st < forward in the
+// first half of the leg. The fielder still throws to 1st (not home) while he runs forward, and holds
+// off once he turns back toward home.
+int test_position_throw_ahead_of_forward_runner(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, 0, BASE_HOME, 0.2f);
+    initialize_referee_from_physical_state(ctx);
+    r->referee.batting_players[0].current_safety_base = BASE_HOME;
+    m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+    m->players[0].path.going_forward = 1;
+
+    const float back = runner_ticks_back(m, field, 0);
+    const float fwd = runner_ticks_forward(m, field, 0);
+    ASSERT(back + 20.0f < fwd, "runner is still in the first half of the leg to 1st");
+
+    BallClock clock = ball_at_every_base_after(1000.0f);
+    clock.to[BASE_FIRST].ticks = 0.5f * (back + fwd); // slower than retreat, faster than reaching 1st
+    ASSERT_EQ(
+        BASE_FIRST, judge_best_burn(m, r, field, &clock, false),
+        "throw to 1st when batter is actively running forward toward 1st"
+    );
+
+    m->players[0].path.going_forward = 0;
+    ASSERT_EQ(
+        BASE_NONE, judge_best_burn(m, r, field, &clock, false),
+        "do not waste a throw to 1st once batter is already retreating back to home"
+    );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

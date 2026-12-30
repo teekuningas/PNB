@@ -440,12 +440,14 @@ BaseID judge_best_burn(
         const BaseID next = (at->base_id == BASE_THIRD) ? BASE_HOME : base_get_next(at->base_id);
         const float forward = runner_ticks_forward(match, field, i);
         const float back = runner_ticks_back(match, field, i);
+        const bool running_forward = at->state == PLAYER_STATE_RUNNING && match->players[i].path.going_forward;
 
-        // How soon this runner can avoid an OUT: only a runner who still holds his base (§20) or a
-        // tuplahaava runner (§36) can escape by going back; a koppi-doomed, strike-3, or displaced
-        // runner has no safe base behind him.
+        // How soon this runner can avoid an OUT: a runner actively running toward `next` is challenged
+        // directly at `next` (`forward`); one who is merely leading or retreating — and still holds his
+        // base (§20) or is tuplahaava (§36) — can step back to `from`, whereas doomed/displaced/strike-3
+        // runners have no safe retreat.
         float safe_in = forward;
-        if (holds || legal->status == PLAYER_STATUS_WOUND_PENDING_DOUBLE) {
+        if (!running_forward && (holds || legal->status == PLAYER_STATUS_WOUND_PENDING_DOUBLE)) {
             safe_in = fminf(forward, back);
         } else if (legal->status == PLAYER_STATUS_WOUND_MARKED) {
             const float mark_rem = (float)((int)WOUNDING_CATCH_THRESHOLD - rules->referee.wounding_evaluation_timer);

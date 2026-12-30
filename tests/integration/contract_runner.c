@@ -154,6 +154,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_position_two_outs_burns_fastest_third_out_to_stop_run);
     RUN_TEST(test_position_pickoff_leading_runner_and_pitch_timing_law);
     RUN_TEST(test_position_captain_shifts_against_hit_habit);
+    RUN_TEST(test_position_throw_ahead_of_forward_runner);
     RUN_TEST(test_move_target_sets_velocity_toward_the_point);
     RUN_TEST(test_move_target_at_the_fielder_is_a_no_op);
     RUN_TEST(test_move_target_stops_on_arrival);
