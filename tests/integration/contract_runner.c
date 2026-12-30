@@ -110,6 +110,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_a_swing_never_declared_is_not_a_miss);
     RUN_TEST(test_a_withdrawn_swing_does_not_reach_the_ball);
     RUN_TEST(test_a_swing_declared_with_no_pitch_is_refused);
+    RUN_TEST(test_swing_aim_launches_at_the_angle_walked);
     RUN_TEST(test_batting_motion_and_recovery_follow_physical_time);
     RUN_TEST(test_drop_refused_during_a_later_windup);
     RUN_TEST(test_controlled_fielder_holds_during_a_later_windup);
@@ -207,8 +208,10 @@ static void run_contract_tests(void)
     printf("\n--- Engine, Referee, AI, Reset & Screen Hardening ---\n");
     RUN_TEST(test_the_nearest_fielder_takes_the_ball);
     RUN_TEST(test_run_back_preserves_advancing_freely);
+    RUN_TEST(test_lead_from_first_and_second_clears_the_base_arc);
     RUN_TEST(test_invalid_intent_kind_on_catching_channel_is_malformed);
     RUN_TEST(test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff);
+    RUN_TEST(test_ai_minds_are_isolated_per_team);
     RUN_TEST(test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody);
     RUN_TEST(test_one_man_fetches_the_ball_and_another_takes_his_base);
     RUN_TEST(test_a_base_is_covered_exactly_where_it_is_not_held);

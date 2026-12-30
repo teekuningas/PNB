@@ -8,8 +8,8 @@
 #include "ai/ai_memory.h"
 
 void update_catching_ai(
-    const MatchSession* match, const GameRulesState* rules, const FieldPositions* fieldPositions,
-    AIControllerState* aiController, IntentChannel* channel
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind,
+    IntentChannel* channel
 );
 
 #endif

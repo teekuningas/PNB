@@ -32,7 +32,7 @@
 #define SWING_LEVEL_LOFT 0.25f
 
 // How steeply the loft grows as the declared vertical leaves the sweet spot, in radians per m/tick of the ball's fall.
-#define SWING_LOFT_GAIN 31.5f
+#define SWING_LOFT_GAIN 26.0f
 
 // How far from level a swing's loft may be and still be a hit, in radians. It is the swing's real difficulty knob: the
 // timing tolerance is LIMIT / (GAIN * ball_vy), so it scales every hit window alike and leaves the difference between
@@ -41,27 +41,20 @@
 #define SWING_LOFT_LIMIT 0.8f
 
 // The power ping-pong's half-length, in frames: the marker rises for this many frames and falls for
-// the same, ONCE, and that is the whole power decision — exactly the pitch's gesture. Sized so a full
-// there-and-back fits inside the SHORTEST windup any pitcher can throw, so the beat always completes
-// before the ball is released whatever the toss. It alone decides how freely a power can be picked.
-//
-// A looping sweep was tried first and is wrong: it gives the batter unlimited time to pick a level,
-// which is not a decision, and it leaves a meter oscillating on screen with nothing at stake.
+// the same, ONCE, and that is the whole power decision — shared by pitch power and swing power alike.
+// Sized so a full there-and-back fits inside the SHORTEST windup any pitcher can throw, so the beat
+// always completes before the ball is released whatever the toss.
 #define SWING_POWER_SWEEP_FRAMES 36
 
-// The vertical descent's length, in frames, when the flight is long enough to hold it. It sets how
-// fast the marker travels — but NOT, mostly, how hard the swing is, and that surprise is worth
-// recording. Because the sweep clamps to the flight, stretching it past about 100 stops widening the
-// hit window (52 -> 120 buys only 154ms -> 304ms at the hard end) and flattens the difficulty
-// gradient on the way, since a sweep proportional to the flight cancels the ball speed out of the
-// tolerance. If the swing needs to be MORE FORGIVING, SWING_LOFT_LIMIT is the knob; this one is
-// for how the meter reads.
-#define SWING_VERTICAL_SWEEP_FRAMES 70
+// The vertical descent's steady length, in frames: sized to fit inside the SHORTEST legal pitch flight
+// minus SWING_LEAD_FRAMES (62 - 10 = 52), so the marker moves at ONE constant speed on every pitch,
+// low or tolppa. Both the swing timing descent and the pitch aim descent share this speed, so the
+// target zone's visual width directly equals its timing window (about twice as large for the lowest
+// legal pitch as for a full tolppa).
+#define SWING_VERTICAL_SWEEP_FRAMES 52
 
-// How many frames before contact the descent must be finished. Two jobs: it guarantees the value is
-// in the world BEFORE the frame that consumes it (the margin a late message will one day need), and
-// it clamps the sweep on the shortest flights, which is what stops the lowest toss being far easier
-// than every other pitch.
+// How many frames before contact the descent must be finished. Guarantees the value is in the world
+// BEFORE the frame that consumes it (the margin a late message will one day need).
 #define SWING_LEAD_FRAMES 10
 
 // How far from level a declared vertical lofts a ball falling at `ball_vy`, in radians. Zero at the sweet spot; a
@@ -71,9 +64,12 @@ float swing_loft_off_level(float vertical, float ball_vy);
 // The declared vertical that lofts it so far: the same law, asked the other way.
 float swing_vertical_for_loft(float off_level, float ball_vy);
 
-// How long the vertical descent may run given the frames remaining until contact: the full sweep
-// where the flight can hold it, clamped by the lead where it cannot. Never zero — a sweep of one
-// frame is still a (very hard) decision, where a sweep of none would be an unrepresentable state.
+// Half-width of the contact zone on the [0, 1] vertical bar around SWING_VERTICAL_FOCAL for a ball
+// falling at `ball_vy` (negative): |vertical - SWING_VERTICAL_FOCAL| <= this meets the ball.
+float swing_contact_half_width(float ball_vy);
+
+// How long the vertical descent runs given the frames remaining until contact: the steady full sweep
+// for every legal pitch, clamped by the lead only if an abnormal flight is shorter. Never zero.
 int swing_vertical_sweep_frames(int frames_to_contact);
 
 #endif /* SWING_GEOMETRY_H */

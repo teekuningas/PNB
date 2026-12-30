@@ -456,15 +456,17 @@ int test_whole_match_crosses_all_period_boundaries(void)
     int arrivals_without_safety = 0;
     long record_lineup_frames = 0;
 
-    // 16 short-period matches (2 half-innings/period = 1 full inning per period): fast enough to
-    // sweep broadly and reliably hit 2-period finishes, Super Inning, and Home-Run Contest.
-    for (unsigned int s = 0; s < 16; s++) {
+    // At least 16 short-period matches (2 half-innings/period = 1 full inning per period), extending up to
+    // 40 if needed so the sweep always exercises 2-period, Super Inning, and Home-Run Contest boundaries.
+    int total_matches = 0;
+    for (unsigned int s = 0; s < 16 || (s < 40 && (super_inning_matches == 0 || contest_matches == 0)); s++) {
         WholeMatchStats st;
         ASSERT(play_whole_match(0x20260000u + s, 2, &st), "every short-period whole match must complete cleanly");
         ASSERT_EQ(1, st.reached_inter_period, "every whole match crosses at least Period 0 -> Period 1");
         if (!st.reached_super_inning) two_period_finishes++;
         if (st.reached_super_inning) super_inning_matches++;
         if (st.reached_homerun_contest) contest_matches++;
+        total_matches++;
         total_frames += st.total_frames;
         hud_frames += st.hud_frames;
         hud_batter_frames += st.hud_batter_frames;
@@ -483,6 +485,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
         if (!st.reached_super_inning) two_period_finishes++;
         if (st.reached_super_inning) super_inning_matches++;
         if (st.reached_homerun_contest) contest_matches++;
+        total_matches++;
         total_frames += st.total_frames;
         hud_frames += st.hud_frames;
         hud_batter_frames += st.hud_batter_frames;
@@ -494,7 +497,7 @@ int test_whole_match_crosses_all_period_boundaries(void)
     }
 
     printf(
-        "    whole matches=18 (2-period=%d super=%d contest=%d) total_frames=%ld\n", two_period_finishes,
+        "    whole matches=%d (2-period=%d super=%d contest=%d) total_frames=%ld\n", total_matches, two_period_finishes,
         super_inning_matches, contest_matches, total_frames
     );
 

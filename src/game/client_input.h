@@ -94,6 +94,7 @@ typedef enum {
 typedef struct _SwingWidget {
     InputWidget meter;
     int flight_frames; // -1 while no ball is in the air; solved once at release, from the launch
+    float contact_vy; // ball's falling vertical velocity at contact height, solved alongside flight_frames
     SwingBeat beat; // where this gesture has got to, remembered here and nowhere else
     float power; // the power this gesture declared; only meaningful once one has been
 } SwingWidget;

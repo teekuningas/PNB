@@ -298,8 +298,8 @@ int test_seat_refuses_when_no_decision_is_open(void)
  * INTENT_SWING_ANGLE is the batting-side mirror of the fielder's destination: a producer says where
  * on the arc it wants to stand, and an engine behaviour walks the body there, identically for every
  * producer. These knight the walk's three properties — it converges, it arrives EXACTLY, and it is
- * idempotent — because all three are what the key-driven version got wrong, and the error is doubled
- * on its way to the launch heading (theta = -arc_angle*2).
+ * idempotent — because all three are what the key-driven version got wrong, and the ball leaves at
+ * that angle (theta = -arc_angle).
  */
 
 // A batter mid-at-bat with the batting phase running, which is when aim is live.

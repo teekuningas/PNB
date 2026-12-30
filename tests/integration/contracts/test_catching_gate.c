@@ -511,8 +511,8 @@ int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void)
     m->fielding_posts.baseman[0] = -1;
     m->ball.holder = -1;
     IntentChannel ch = {0};
-    update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
-    ASSERT_EQ(-1, ai.batter_ready_timer, "missing pitcher post never starts batter_ready_timer");
+    update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+    ASSERT_EQ(-1, ai.minds[1].batter_ready_timer, "missing pitcher post never starts batter_ready_timer");
 
     // 2. Restore pitcher with ball: timer counts up, then a pickoff throw (ball leaves hand) resets it
     // so the return throw cannot quick-pitch on arrival.
@@ -521,24 +521,70 @@ int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void)
     r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
     for (int t = 0; t < 100; t++) {
         ch = (IntentChannel){0};
-        update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
+        update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
     }
-    ASSERT_EQ(100, ai.batter_ready_timer, "settle timer counts up while pitcher holds the ball");
+    ASSERT_EQ(100, ai.minds[1].batter_ready_timer, "settle timer counts up while pitcher holds the ball");
 
     // Simulate pickoff throw in flight while batter remains ready and pitch rights stay granted.
     m->ball.holder = -1;
     ch = (IntentChannel){0};
-    update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
-    ASSERT_EQ(-1, ai.batter_ready_timer, "ball leaving pitcher's hand resets batter_ready_timer");
+    update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+    ASSERT_EQ(-1, ai.minds[1].batter_ready_timer, "ball leaving pitcher's hand resets batter_ready_timer");
 
     // Return throw arrives in pitcher's hand: settle window restarts at 1 (no quick-pitch).
     m->ball.holder = real_pitcher;
     ch = (IntentChannel){0};
-    update_catching_ai(m, r, ctx->state->field_positions, &ai, &ch);
-    ASSERT_EQ(1, ai.batter_ready_timer, "return throw restarts settle window from 1");
+    update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+    ASSERT_EQ(1, ai.minds[1].batter_ready_timer, "return throw restarts settle window from 1");
     for (int i = 0; i < ch.count; i++) {
         ASSERT(ch.message[i].kind != INTENT_PITCH_POWER, "no quick-pitch on the frame a return throw lands");
     }
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_ai_minds_are_isolated_per_team(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    setup_pitcher_ready(ctx);
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    r->scoreboard.teams[0].control = CONTROL_AI;
+    r->scoreboard.teams[1].control = CONTROL_AI;
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 0x51C5EEDu);
+    ASSERT(ai.minds[0].rng_seed != ai.minds[1].rng_seed, "each team starts with its own independent RNG seed");
+    ASSERT_EQ(AI_DEFAULT_IMAGINATION, ai.minds[0].dials.imagination, "team 0 defaults to standard imagination");
+    ASSERT_EQ(AI_DEFAULT_IMAGINATION, ai.minds[1].dials.imagination, "team 1 defaults to standard imagination");
+
+    // Running only the catching team (team 1) leaves team 0's mind untouched.
+    r->scoreboard.teams[0].control = CONTROL_PLAYER_1;
+    const AIMind team0_before = ai.minds[0];
+    ai.minds[1].batter_ready_timer = 200; // past AI_PITCH_DELAY so team 1 draws from its RNG to pitch
+    IntentChannels channels = {0};
+    ai_update(m, r, ctx->state->field_positions, &ai, &channels);
+    ASSERT(ai.minds[1].rng_seed != team0_before.rng_seed, "catching mind advances its own RNG stream");
+    ASSERT(
+        memcmp(&ai.minds[0], &team0_before, sizeof(AIMind)) == 0, "team 0's mind is byte-identical after team 1 acts"
+    );
+
+    // Now start a windup with sight_error set only on team 0: team 0 draws sight_scale, team 1 stays exact.
+    r->scoreboard.teams[0].control = CONTROL_AI;
+    m->players[0].batting.presence.base_id = BASE_HOME;
+    m->players[0].batting.presence.state = PLAYER_STATE_AT_BAT;
+    m->at_bat.cycle = BATTING_CYCLE_AWAITING_PITCH;
+    m->catching_action.kind = CATCHING_ACTION_PITCHING;
+    ai.minds[0].dials.sight_error = 0.25f;
+    ai.minds[1].dials.sight_error = 0.0f;
+    channels = (IntentChannels){0};
+    ai_update(m, r, ctx->state->field_positions, &ai, &channels);
+    ASSERT_EQ(1, ai.minds[0].sight_drawn, "team 0 draws its per-play sight factor when sight_error > 0");
+    ASSERT_EQ(0, ai.minds[1].sight_drawn, "team 1 with exact sight does not draw");
+    ASSERT_FLOAT_EQ(1.0f, ai.minds[1].sight_scale, 1e-6f, "team 1 stays at exact sight scale 1.0");
+    ASSERT_EQ(1, ai.minds[0].swing.decided, "batting team 0 stores its swing plan on mind 0");
+    ASSERT_EQ(0, ai.minds[1].swing.decided, "catching team 1's swing plan stays empty");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

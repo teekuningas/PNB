@@ -39,7 +39,7 @@ static float hit_window_frames(float pitch_power)
         ball_step(&ball, NULL, false);
     }
 
-    float tolerance = SWING_LOFT_LIMIT / (SWING_LOFT_GAIN * -ball.velocity.y); // in declared units
+    float tolerance = swing_contact_half_width(ball.velocity.y); // in declared units
     float per_frame = 1.0f / (float)sweep; // the whole bar, every time
     float half = tolerance / per_frame;
     float crossing = (float)sweep * (1.0f - SWING_VERTICAL_FOCAL); // the same fraction of every sweep
@@ -121,19 +121,22 @@ int test_swing_geometry_stays_inside_its_acceptance_bands(void)
     return TEST_PASSED;
 }
 
-// The one difficulty axis is real and points the right way — stated separately from the bands, because a band that
-// merely holds does not say WHICH direction the game gets harder in. The higher the toss the faster the ball falls and
-// the tighter the timing. The lowest tosses are the other way hard: they are down again so soon that the marker has to
-// hurry, so they give no more time than a somewhat higher one. A pitcher has a reason to throw both.
+// The one difficulty axis is real and strictly monotonic: because the descent marker always travels at
+// one steady speed across every legal pitch, the lowest legal pitch has the widest contact zone (about
+// twice a full tolppa's) and every step higher tightens the timing window smoothly.
 int test_swing_difficulty_rises_with_the_toss(void)
 {
+    ASSERT_EQ(
+        SWING_VERTICAL_SWEEP_FRAMES,
+        swing_vertical_sweep_frames(ball_ticks_to_fall_to(pitched_ball(0.0f), BAT_CONTACT_HEIGHT)),
+        "even the lowest legal pitch must run at the steady full sweep speed"
+    );
     ASSERT(hit_window_frames(1.0f) < hit_window_frames(0.75f), "a full tolppa is harder to time than a 3/4 toss");
     ASSERT(hit_window_frames(0.75f) < hit_window_frames(0.5f), "a 3/4 toss is harder to time than half power");
     ASSERT(hit_window_frames(0.5f) < hit_window_frames(0.25f), "half power is harder to time than a quarter");
-    ASSERT(
-        hit_window_frames(0.0f) < hit_window_frames(0.2f),
-        "and the lowest pitch is harder to time than one a bit higher"
-    );
+    ASSERT(hit_window_frames(0.25f) < hit_window_frames(0.0f), "a quarter toss is harder to time than the lowest");
+    const float ratio = hit_window_frames(0.0f) / hit_window_frames(1.0f);
+    ASSERT(ratio >= 1.85f && ratio <= 2.25f, "lowest pitch hit window must be about twice as wide as a tolppa's");
     return TEST_PASSED;
 }
 

@@ -44,6 +44,17 @@ BallToBase ball_to_base(
 // The same for every base, wherever the ball is now: in a hand, on its way to a base, or loose.
 BallClock read_ball_clock(const MatchSession* match, const FieldPositions* field);
 
+// Scale a ball clock by a mind's per-play sight factor (1.0f = exact reading).
+static inline BallClock ball_clock_with_sight(BallClock clock, float scale)
+{
+    if (scale <= 0.0f || scale == 1.0f) return clock;
+    for (int base = BASE_HOME; base < BASE_COUNT; base++) {
+        clock.to[base].ticks *= scale;
+    }
+    clock.koppi_ticks *= scale;
+    return clock;
+}
+
 // What the batting side has at stake besides the runners.
 typedef struct {
     int tries_left; // pitches the batter may still swing at after this play; with none he has to run on a hit

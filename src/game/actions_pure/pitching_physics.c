@@ -1,4 +1,8 @@
 #include "pitching_physics.h"
+#include <math.h>
+#include <stddef.h>
+#include "ball_physics.h"
+#include "field.h"
 #include "foundation.h"
 
 Vector3D pitch_velocity_from_aim(float power, float direction)
@@ -24,4 +28,20 @@ int pitch_windup_crouch_frames(float power)
 int pitch_windup_total_frames(float power)
 {
     return pitch_windup_crouch_frames(power) + PITCH_WINDUP_UP_FRAMES;
+}
+
+float pitch_plate_direction_half_width(float power)
+{
+    // For small horizontal launch speeds (|vx| << |vy|), lateral drift is linear in direction to a few
+    // parts per million, so one `ball_landing_point` flight solves the exact on-plate half-width.
+    const float probe = 0.05f;
+    const BallInfo ball = {
+        .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
+        .velocity = pitch_velocity_from_aim(power, probe),
+        .moving = 1,
+    };
+    const float landed_x = fabsf(ball_landing_point(ball, NULL).x);
+    if (landed_x <= EPSILON) return 1.0f;
+    const float half = probe * (PLATE_WIDTH * 0.5f) / landed_x;
+    return (half > 1.0f) ? 1.0f : half;
 }

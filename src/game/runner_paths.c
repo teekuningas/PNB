@@ -130,28 +130,35 @@ void lead_from_base(PlayerInfo* playerInfo, const FieldPositions* field_position
         // now to lead off we must be either on first base or second base, as it doesnt make much sense in
         // third base nor in homebase.
         if (playerInfo[index].batting.presence.base_id == BASE_FIRST) {
-            // the lead target is selected by adding a small step to current location to next bases' direction
-            // using first_base instead of location in the difference is because we want the step size to stay
-            // same
-            target.x = playerInfo[index].body.location.x +
-                       LEAD_STEP * (field_positions->second_base_run.x - field_positions->first_base_run.x);
-            target.z = playerInfo[index].body.location.z +
-                       LEAD_STEP * (field_positions->second_base_run.z - field_positions->first_base_run.z);
+            // Step out along the 1st->2nd line, clearing 1st base's 3 m arc by ~1 m (matching 2nd base's lead)
+            // so a leading runner is visually as well as legally off the base.
+            const float dx = field_positions->second_base_run.x - field_positions->first_base_run.x;
+            const float dz = field_positions->second_base_run.z - field_positions->first_base_run.z;
+            const float len = fmaxf(hypotf(dx, dz), EPSILON);
+            const float clear_x = field_positions->first_base.x + (BASE_RADIUS + 1.0f) * dx / len;
+            const float clear_z = field_positions->first_base.z + (BASE_RADIUS + 1.0f) * dz / len;
+            target.x = playerInfo[index].body.location.x + LEAD_STEP * dx;
+            target.z = playerInfo[index].body.location.z + LEAD_STEP * dz;
+            if (target.x < clear_x) {
+                target.x = clear_x;
+                target.z = clear_z;
+            }
             // if we go over half way, we disallow any leading, you should just run from there.
-            if (playerInfo[index].body.location.x >
-                field_positions->first_base_run.x +
-                    0.5f * (field_positions->second_base_run.x - field_positions->first_base_run.x))
-                done = 1;
+            if (playerInfo[index].body.location.x > field_positions->first_base_run.x + 0.5f * dx) done = 1;
         } else if (playerInfo[index].batting.presence.base_id == BASE_SECOND) {
-            // same as in previous but from second to third base
-            target.x = playerInfo[index].body.location.x +
-                       LEAD_STEP * (field_positions->third_base_run.x - field_positions->second_base_run.x);
-            target.z = playerInfo[index].body.location.z +
-                       LEAD_STEP * (field_positions->third_base_run.z - field_positions->second_base_run.z);
-            if (playerInfo[index].body.location.x <
-                field_positions->second_base_run.x +
-                    0.5f * (field_positions->third_base_run.x - field_positions->second_base_run.x))
-                done = 1;
+            // Step out along the 2nd->3rd line, clearing 2nd base's 3 m arc by ~1 m.
+            const float dx = field_positions->third_base_run.x - field_positions->second_base_run.x;
+            const float dz = field_positions->third_base_run.z - field_positions->second_base_run.z;
+            const float len = fmaxf(hypotf(dx, dz), EPSILON);
+            const float clear_x = field_positions->second_base.x + (BASE_RADIUS + 1.0f) * dx / len;
+            const float clear_z = field_positions->second_base.z + (BASE_RADIUS + 1.0f) * dz / len;
+            target.x = playerInfo[index].body.location.x + LEAD_STEP * dx;
+            target.z = playerInfo[index].body.location.z + LEAD_STEP * dz;
+            if (target.x > clear_x) {
+                target.x = clear_x;
+                target.z = clear_z;
+            }
+            if (playerInfo[index].body.location.x < field_positions->second_base_run.x + 0.5f * dx) done = 1;
         } else {
             done = 1;
         }

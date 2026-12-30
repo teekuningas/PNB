@@ -35,27 +35,27 @@
 
 // The menu a period's end opens, from why it ended. The session's routing, not the engine's: ENFORCE only says
 // that the game screen is done and which transition finished it.
-static void route_menu(MenuInfo* menuInfo, PeriodTransitionType transition)
+static void route_menu(MenuInfo* menu, PeriodTransitionType transition)
 {
     switch (transition) {
     case PERIOD_TRANSITION_INTER_PERIOD:
-        menuInfo->mode = MENU_ENTRY_INTER_PERIOD;
+        menu->mode = MENU_ENTRY_INTER_PERIOD;
         break;
     case PERIOD_TRANSITION_SUPER_INNING:
-        menuInfo->mode = MENU_ENTRY_SUPER_INNING;
+        menu->mode = MENU_ENTRY_SUPER_INNING;
         break;
     case PERIOD_TRANSITION_HOMERUN_CONTEST:
-        menuInfo->mode = MENU_ENTRY_HOMERUN_CONTEST;
+        menu->mode = MENU_ENTRY_HOMERUN_CONTEST;
         break;
     case PERIOD_TRANSITION_GAME_OVER:
-        menuInfo->mode = MENU_ENTRY_GAME_OVER;
+        menu->mode = MENU_ENTRY_GAME_OVER;
         break;
     default:
         break;
     }
 }
 
-int init_game_frame(StateInfo* stateInfo, ResourceManager* rm)
+int init_game_frame(StateInfo* state, ResourceManager* rm)
 {
     int result;
 
@@ -65,72 +65,57 @@ int init_game_frame(StateInfo* stateInfo, ResourceManager* rm)
         return -1;
     }
 
-    init_actualization(stateInfo->match);
-    init_client_input(stateInfo->client_input);
+    init_actualization(state->match);
+    init_client_input(state->client_input);
 
-    stateInfo->tick_facts = (TickFacts){0};
-    stateInfo->tick_refusals = (TickRefusals){0};
+    state->tick_facts = (TickFacts){0};
+    state->tick_refusals = (TickRefusals){0};
 
     return 0;
 }
 
-int update_game_frame(StateInfo* stateInfo, MenuInfo* menuInfo)
+int update_game_frame(StateInfo* state, MenuInfo* menu)
 {
-    if (stateInfo->paused) return 0;
-    MatchSession* game = stateInfo->match;
-    GameRulesState* rules = stateInfo->rules;
+    if (state->paused) return 0;
+    MatchSession* match = state->match;
+    GameRulesState* rules = state->rules;
 
-    // 1. CONTROL — every producer, one stage, one settled world.
-    // Both controllers run here at the frame top and read the SAME end-of-previous-tick world:
-    // the human's keys through action_invocations, the AI through ai_update. Their intents are
-    // then consumed by the SAME frame's execution, so neither producer is privileged and the AI
-    // has no 1-frame input buffer (that buffer was an accident of call placement, not a design).
-    // This is controller symmetry: the engine cannot tell the producers apart by when they ran.
-    //
-    // Order within the stage is free, and deliberately so: every check* in action_invocations
-    // returns early on CONTROL_AI and ai_update dispatches per team on team_is_ai(), so the two
-    // producers write disjoint per-team channels and cannot see each other's writes. Human first
-    // only because that is the order that held before this stage existed.
-    //
-    // Frame-top placement also makes one-frame transients structurally invisible: events is
-    // drained by the tick that produced it (stage 9), so a controller here can only ever read
-    // DURABLE world state. tests/sim/test_ai_ignores_frame_events.c holds that mechanically.
+    // 1. CONTROL — every producer runs at the frame top against the same settled end-of-previous-tick world,
+    // writing only value messages into its own team's intent channel.
     action_invocations(
-        game, &stateInfo->field_positions->arena, stateInfo->client_input, stateInfo->key_states, &rules->scoreboard,
-        &rules->referee, &rules->half_inning, &stateInfo->channels
+        match, &state->field_positions->arena, state->client_input, state->key_states, &rules->scoreboard,
+        &rules->referee, &rules->half_inning, &state->channels
     );
-    ai_update(game, rules, stateInfo->field_positions, stateInfo->ai_controller, &stateInfo->channels);
+    ai_update(match, rules, state->field_positions, state->ai_controller, &state->channels);
 
     // StateInfo is destructured here (the assembly point): engine_tick receives only the worlds,
     // config, channels, and per-tick outputs — never controller memory, keys, pause, or menus.
     TickOutputs outputs;
     engine_tick(
-        game, rules, stateInfo->field_positions, stateInfo->match_rosters, &stateInfo->channels,
-        stateInfo->game_conclusion, &outputs
+        match, rules, state->field_positions, state->match_rosters, &state->channels, state->game_conclusion, &outputs
     );
-    stateInfo->announcement = outputs.announcement;
-    stateInfo->tick_facts = outputs.facts;
-    stateInfo->tick_refusals = outputs.refusals;
+    state->announcement = outputs.announcement;
+    state->tick_facts = outputs.facts;
+    state->tick_refusals = outputs.refusals;
 
     // Handle screen transition requests from consolidation
     if (outputs.consolidation.request_screen_change) {
-        route_menu(menuInfo, outputs.consolidation.period_transition);
-        menuInfo->period_break_skipped = outputs.consolidation.period_break_skipped;
-        stateInfo->screen = outputs.consolidation.target_screen;
-        stateInfo->change_screen = 1;
-        stateInfo->updated = 0;
+        route_menu(menu, outputs.consolidation.period_transition);
+        menu->period_break_skipped = outputs.consolidation.period_break_skipped;
+        state->screen = outputs.consolidation.target_screen;
+        state->change_screen = 1;
+        state->updated = 0;
     }
 
     // 8. VALIDATE — capture a snapshot when a pitch is released, then check the state's invariants.
     if (outputs.facts.pitch_released) {
-        state_validator_capture_snapshot(stateInfo, "PITCH_START");
+        state_validator_capture_snapshot(state, "PITCH_START");
     }
 
-    // A failed check is dumped and logged, and play goes on. One report until the field is next entered: what follows a
-    // broken state is mostly its echo, fifty times a second.
-    if (!stateInfo->state_fault && !state_validator_check(stateInfo)) {
-        stateInfo->state_fault = 1;
-        state_validator_dump(stateInfo, "State Consistency Check Failed");
+    // A failed check is dumped and logged, and play goes on. One report until the field is next entered.
+    if (!state->state_fault && !state_validator_check(state)) {
+        state->state_fault = 1;
+        state_validator_dump(state, "State Consistency Check Failed");
     }
 
     return 1;

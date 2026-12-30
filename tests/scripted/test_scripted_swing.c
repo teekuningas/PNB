@@ -529,9 +529,10 @@ int test_scripted_swing_committed_power_stays_on_the_bar_until_the_ball_is_up(vo
     ClientInputState* ci = scripted_state(g)->client_input;
     MatchSession* m = scripted_match(g);
 
-    // While the power sweeps: a live cursor, and nothing committed yet.
+    // While the power sweeps: a live cursor on the power face, and nothing committed yet.
     scripted_run(g, 6);
-    SwingMeterView sweeping = swing_widget_view(&ci->swing_widget);
+    MeterView sweeping = swing_widget_view(&ci->swing_widget);
+    ASSERT_EQ((int)METER_FACE_POWER, (int)sweeping.face, "power sweep wears the power face");
     ASSERT(sweeping.cursor_live, "the power sweep must be a live cursor");
     ASSERT(!sweeping.power_committed, "nothing is committed before the press");
 
@@ -544,7 +545,8 @@ int test_scripted_swing_committed_power_stays_on_the_bar_until_the_ball_is_up(vo
     int waited = 0;
     for (int i = 0; i < 900; i++) {
         if (m->ball.pitch_in_flight) break;
-        SwingMeterView v = swing_widget_view(&ci->swing_widget);
+        MeterView v = swing_widget_view(&ci->swing_widget);
+        ASSERT_EQ((int)METER_FACE_POWER, (int)v.face, "the wait keeps the power face behind the committed mark");
         ASSERT(v.power_committed, "the committed power must stay on the bar for the whole wait");
         ASSERT(fabsf(v.power - declared) < 0.0001f, "...and it must stay at the value that was committed, not drift");
         ASSERT(!v.cursor_live, "there is no moving cursor while the batter waits for the ball");
@@ -553,9 +555,11 @@ int test_scripted_swing_committed_power_stays_on_the_bar_until_the_ball_is_up(vo
     }
     ASSERT(waited > 2, "the wait must actually have lasted some frames, or this proves nothing");
 
-    // And once the ball is up, BOTH marks: the committed one still, and the descent moving.
+    // And once the ball is up, BOTH marks: the committed one still, and the descent moving on the target face.
     scripted_tick(g);
-    SwingMeterView falling = swing_widget_view(&ci->swing_widget);
+    MeterView falling = swing_widget_view(&ci->swing_widget);
+    ASSERT_EQ((int)METER_FACE_TARGET, (int)falling.face, "the elevation descent wears the target face");
+    ASSERT(falling.target_half > 0.0f, "the elevation descent carries a truthful contact zone");
     ASSERT(falling.power_committed, "the committed mark must survive into the second beat");
     ASSERT(falling.cursor_live, "the elevation marker must be live once the ball is up");
     ASSERT(fabsf(falling.power - declared) < 0.0001f, "and still at the committed value");

@@ -10,6 +10,9 @@
 #define TAU (2.0f * PI)
 #define EPSILON 0.005f
 #define UPDATE_INTERVAL 20
+// Match simulation pace in real milliseconds per tick (20 ms = 50 Hz). Moving this slows or speeds
+// live play alone while menus, reels, and the referee's tick-counted rule windows stay unchanged.
+#define MATCH_TICK_MS 20
 typedef enum {
     BASE_HOME = 0,
     BASE_FIRST = 1,

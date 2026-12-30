@@ -240,14 +240,22 @@ static void project(const StateInfo* st, const PlayerView* players)
     project_widget("sw", &c->swing_widget.meter);
     put(9, "swf=%d,%d,%a;", c->swing_widget.flight_frames, (int)c->swing_widget.beat, (double)c->swing_widget.power);
     put(9, "aim=%a;", (double)c->batter_aim);
-    put(9, "cview=%a;", (double)catching_widget_view(c));
-    SwingMeterView sv = swing_widget_view(&c->swing_widget);
-    put(9, "sview=%d,%a,%d,%a", sv.cursor_live, (double)sv.cursor, sv.power_committed, (double)sv.power);
+    MeterView cv = catching_widget_view(c);
+    put(9, "cview=%d,%d,%a,%d,%a;", (int)cv.face, cv.cursor_live, (double)cv.cursor, cv.power_committed,
+        (double)cv.power);
+    MeterView sv = swing_widget_view(&c->swing_widget);
+    put(9, "sview=%d,%d,%a,%d,%a", (int)sv.face, sv.cursor_live, (double)sv.cursor, sv.power_committed,
+        (double)sv.power);
 
     const AIControllerState* ai = st->ai_controller;
-    put(10, "seed=%u brt=%d;", ai->rng_seed, ai->batter_ready_timer);
-    put(10, "sw=%d,%d,%a,%a,%a,%d;", ai->swing.decided, ai->swing.with_the_pitch, (double)ai->swing.power,
-        (double)ai->swing.loft, (double)ai->swing.angle, ai->swing.wrong_pitch);
+    for (int team = 0; team < 2; team++) {
+        const AIMind* mind = &ai->minds[team];
+        put(10, "m%d:seed=%u brt=%d d=%a,%d,%a s=%d,%a ", team, mind->rng_seed, mind->batter_ready_timer,
+            (double)mind->dials.sight_error, mind->dials.imagination, (double)mind->dials.memory_decay,
+            mind->sight_drawn, (double)mind->sight_scale);
+        put(10, "sw=%d,%d,%a,%a,%a,%d;", mind->swing.decided, mind->swing.with_the_pitch, (double)mind->swing.power,
+            (double)mind->swing.loft, (double)mind->swing.angle, mind->swing.wrong_pitch);
+    }
 
     // The two facts the client chooses sounds from (the engine names no sound).
     put(11, "ann=%d bat=%d caught=%d splash=%d stop=%d rng=%u", (int)st->announcement, (int)st->tick_facts.bat_met_ball,

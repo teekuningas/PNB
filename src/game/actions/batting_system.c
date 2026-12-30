@@ -318,9 +318,9 @@ static void resolve_swing_contact(
     }
     if (batterIndex == -1) return;
 
-    // The arc is walked in half the angle the ball leaves at, covering the whole field and a bit over.
+    // The ball leaves at the angle the batter walked along the arc.
     const Vector3D velocity = batted_ball_velocity(
-        -2.0f * match->at_bat.arc_angle, SWING_LEVEL_LOFT + off_level,
+        -match->at_bat.arc_angle, SWING_LEVEL_LOFT + off_level,
         hit_speed(match->at_bat.swing.power, match->players[batterIndex].attributes.power)
     );
     launch_batted_ball(&(match->ball), velocity, FIELDERS_REACTION_TICKS);

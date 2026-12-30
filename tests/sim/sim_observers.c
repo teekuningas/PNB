@@ -231,17 +231,19 @@ void trace_observer_hook(const SimGame* g, void* ctx)
     const MatchSession* m = g->state->match;
     const GameRulesState* r = g->state->rules;
     const AIControllerState* ai = g->state->ai_controller;
+    const AIMind* bat_mind = &ai->minds[m->batting_team];
+    const AIMind* catch_mind = &ai->minds[(m->batting_team + 1) % 2];
     fprintf(
         o->f, "%ld,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", g->frame,
         r->scoreboard.period, r->scoreboard.inning, r->half_inning.outs, r->half_inning.balls, r->half_inning.strikes,
         game_record_current_runs(&r->record, &r->scoreboard, 0),
         game_record_current_runs(&r->record, &r->scoreboard, 1), sim_runners_on_base(g),
         ball_is_home(m, g->state->field_positions), m->ball.pitch_in_flight, (int)m->catching_action.kind,
-        m->ball.holder, m->offers.batter_seat, m->offers.free_walk, batter_stands_ready(&m->at_bat), ai->swing.decided,
-        m->catching_action.as.pitch.aimed, m->catching_action.timer, ai->batter_ready_timer,
-        m->at_bat.swing.contact_frame, m->at_bat.swing.power_active, m->at_bat.swing.vertical_active,
-        ai->swing.wrong_pitch, ai->swing.with_the_pitch, (int)r->between_pitch.bat_outcome,
-        batting_cycle_is_open(&m->at_bat)
+        m->ball.holder, m->offers.batter_seat, m->offers.free_walk, batter_stands_ready(&m->at_bat),
+        bat_mind->swing.decided, m->catching_action.as.pitch.aimed, m->catching_action.timer,
+        catch_mind->batter_ready_timer, m->at_bat.swing.contact_frame, m->at_bat.swing.power_active,
+        m->at_bat.swing.vertical_active, bat_mind->swing.wrong_pitch, bat_mind->swing.with_the_pitch,
+        (int)r->between_pitch.bat_outcome, batting_cycle_is_open(&m->at_bat)
     );
 }
 
@@ -441,9 +443,9 @@ void box_score_observer_hook(const SimGame* g, void* ctx)
             // World state (swing power >= SWING_BUNT_MAX_POWER and actual ball velocity) so this
             // observer never depends on any controller's internal strategy representation.
             // atan2(vx, -vz) is the true flight heading (0 = straight to centre) and is constant
-            // after launch. dir_bins splits ±(2 * BATTER_ANGLE_LIMIT) into 5 equal buckets (right→left).
+            // after launch. dir_bins splits ±BATTER_ANGLE_LIMIT into 5 equal buckets (right→left).
             if (m->at_bat.swing.power >= SWING_BUNT_MAX_POWER) {
-                const float half_fan = 2.0f * BATTER_ANGLE_LIMIT;
+                const float half_fan = BATTER_ANGLE_LIMIT;
                 float heading = atan2f(m->ball.velocity.x, -m->ball.velocity.z);
                 int bin = (int)((heading + half_fan) / (2.0f * half_fan) * 5.0f);
                 if (bin < 0) bin = 0;

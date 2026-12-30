@@ -117,8 +117,8 @@ typedef struct {
     // two tuning questions directly: "are hits powerful enough?" and "is the direction a uniform
     // spread that lands fair most of the time?". Power is the DECLARED power in the batted-ball
     // velocity's own units (0..36) — the same scale the meter count used to arrive on.
-    // Direction is the realized horizontal launch angle (= -arc_angle*2, the production formula);
-    // dir_bins splits the reachable span [-1.0, +1.0] rad into 5 equal buckets (right→left) so a
+    // Direction is the realized horizontal launch angle (= -arc_angle, the production formula);
+    // dir_bins splits ±BATTER_ANGLE_LIMIT into 5 equal buckets (right→left) so a
     // collapse-to-center or a lopsided pull is visible at a glance.
     long contact_power_sum;
     long contact_power_n;

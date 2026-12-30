@@ -188,6 +188,7 @@ check:
 	@$(MAKE) --no-print-directory dead_exports
 	@$(MAKE) --no-print-directory golden_tool_test
 	@$(MAKE) --no-print-directory balance_report
+	@$(MAKE) --no-print-directory arena_report
 	@$(MAKE) --no-print-directory screen_matrix
 	@$(MAKE) --no-print-directory matrix_tool_test
 	@$(MAKE) --no-print-directory naming_tool_test
@@ -210,6 +211,12 @@ golden_harness: $(OBJ_SCRIPTED)
 balance_report: $(OBJ_SIM)
 	@mkdir -p $(ODIR)
 	@$(CC) tools/balance/balance.c $(OBJ_SIM) -o $(ODIR)/balance_report $(CFLAGS) $(SRC_WARNFLAGS) $(LFLAGS)
+
+# The swapped-seed head-to-head AI arena, compiled alongside balance_report so it never drifts.
+.PHONY: arena_report
+arena_report: $(OBJ_SIM)
+	@mkdir -p $(ODIR)
+	@$(CC) tools/balance/arena.c $(OBJ_SIM) -o $(ODIR)/arena_report $(CFLAGS) $(SRC_WARNFLAGS) $(LFLAGS)
 
 # The screen matrix is a tool too (tools/visual/matrix.sh runs it), compiled here for the same reason: it is a host,
 # and a change to the host contract should fail now.

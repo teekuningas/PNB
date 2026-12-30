@@ -116,21 +116,27 @@ int test_scripted_throw_committed_power_stays_on_bar(void)
     scripted_hold(g, HUMAN_PAD, KEY_LEFT);
     scripted_run(g, 21); // 1 tick to arm + 20 ticks charging
 
-    float level_before_release = catching_widget_view(ci);
-    ASSERT(level_before_release > 0.3f, "bar must show the rising throw charge while held");
+    MeterView before_release = catching_widget_view(ci);
+    ASSERT_EQ((int)METER_FACE_POWER, (int)before_release.face, "charging throw uses the power bar face");
+    ASSERT(
+        before_release.cursor_live && before_release.cursor > 0.3f, "bar must show the rising throw charge while held"
+    );
 
     // Release KEY_2: the live charge meter retires, but the committed power stays visible on the bar.
     scripted_release(g, HUMAN_PAD, KEY_2);
     scripted_release(g, HUMAN_PAD, KEY_LEFT);
     scripted_tick(g);
 
-    float committed_level = catching_widget_view(ci);
+    MeterView after_release = catching_widget_view(ci);
     ASSERT_EQ(WIDGET_IDLE, (int)ci->throw_widget.meter.mode, "charge meter retires on KEY_2 release");
     ASSERT_EQ(1, ci->throw_widget.power_committed, "committed throw power flag must arm on release");
-    ASSERT(committed_level >= level_before_release, "committed bar level must not drop back to 0 on release");
+    ASSERT_EQ(1, after_release.power_committed, "bar view carries the committed throw mark");
+    ASSERT_EQ(0, after_release.cursor_live, "live needle retires on release");
+    ASSERT(after_release.power >= before_release.cursor, "committed bar level must not drop back to 0 on release");
+    const float committed_level = after_release.power;
 
     // Watch every frame through windup and clean airborne flight: the bar must hold the committed mark,
-    // and then return to 0 once the throw is caught or touches the ground.
+    // and then return to rest once the throw is caught or touches the ground.
     int airborne_frames_held = 0;
     int bar_dropped_early = 0;
     int returned_to_rest = 0;
@@ -138,11 +144,11 @@ int test_scripted_throw_committed_power_stays_on_bar(void)
         scripted_tick(g);
         const int in_flight = (m->catching_action.kind == CATCHING_ACTION_THROWING) ||
                               (m->ball.thrown_to != BASE_NONE && !m->ball.flight_has_hit_ground);
-        const float view = catching_widget_view(ci);
+        const MeterView view = catching_widget_view(ci);
         if (in_flight) {
             if (m->ball.holder == -1) airborne_frames_held++;
-            if (fabsf(view - committed_level) > 1e-6f) bar_dropped_early = 1;
-        } else if (!ci->throw_widget.power_committed && fabsf(view) < 1e-6f) {
+            if (!view.power_committed || fabsf(view.power - committed_level) > 1e-6f) bar_dropped_early = 1;
+        } else if (!ci->throw_widget.power_committed && view.face == METER_FACE_IDLE && !view.power_committed) {
             returned_to_rest = 1;
             break;
         }

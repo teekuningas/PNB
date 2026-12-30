@@ -155,6 +155,7 @@ int main(int argc, char* argv[])
     // Pitching Physics tests
     RUN_TEST(test_pitch_velocity_from_aim);
     RUN_TEST(test_pitch_minimum_height_meets_rule_23_floor);
+    RUN_TEST(test_pitch_plate_direction_half_width_matches_landing_and_halves_on_tolppa);
     RUN_TEST(test_throw_windup_frames_scale_with_power);
 
     // Collision Physics tests

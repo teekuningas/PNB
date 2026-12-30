@@ -50,3 +50,40 @@ int test_pitch_minimum_height_meets_rule_23_floor(void)
     ASSERT(peak < 2.95f, "and the rule, not we, says how low a pitch may be");
     return TEST_PASSED;
 }
+
+// The on-plate strike zone in direction units agrees with actual `ball_step` landings and halves from
+// the lowest legal pitch to a full tolppa because a higher toss spends twice as long drifting sideways.
+int test_pitch_plate_direction_half_width_matches_landing_and_halves_on_tolppa(void)
+{
+    const float powers[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+    float widths[5];
+    for (int i = 0; i < 5; i++) {
+        widths[i] = pitch_plate_direction_half_width(powers[i]);
+        ASSERT(widths[i] > 0.0f && widths[i] < 1.0f, "strike half-width must sit strictly inside (0, 1)");
+
+        const BallInfo inside = {
+            .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
+            .velocity = pitch_velocity_from_aim(powers[i], widths[i] * 0.98f),
+            .moving = 1,
+        };
+        const BallInfo outside = {
+            .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
+            .velocity = pitch_velocity_from_aim(powers[i], widths[i] * 1.02f),
+            .moving = 1,
+        };
+        ASSERT(
+            fabsf(ball_landing_point(inside, NULL).x) <= PLATE_WIDTH * 0.5f,
+            "just inside the reported half-width must land on the plate"
+        );
+        ASSERT(
+            fabsf(ball_landing_point(outside, NULL).x) > PLATE_WIDTH * 0.5f,
+            "just outside the reported half-width must miss the plate"
+        );
+        if (i > 0) {
+            ASSERT(widths[i] < widths[i - 1], "a higher toss must have a narrower strike zone in direction");
+        }
+    }
+    const float ratio = widths[0] / widths[4];
+    ASSERT(ratio >= 1.85f && ratio <= 2.15f, "lowest pitch strike zone must be about twice as wide as a tolppa's");
+    return TEST_PASSED;
+}

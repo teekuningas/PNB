@@ -43,8 +43,8 @@ typedef struct {
 static void plan_lifecycle_hook(const SimGame* g, void* ctx)
 {
     PlanLifecycleObserver* o = (PlanLifecycleObserver*)ctx;
-    const AISwingPlan* plan = &g->state->ai_controller->swing;
     const MatchSession* m = g->state->match;
+    const AISwingPlan* plan = &g->state->ai_controller->minds[m->batting_team].swing;
 
     if (plan->decided && !o->prevDecided) {
         o->plansMade++;
@@ -154,7 +154,7 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
 
         sim_tick(g); // the windup begins
         // The batter makes up his mind during it: this swing goes with the runner.
-        st->ai_controller->swing =
+        st->ai_controller->minds[m->batting_team].swing =
             (AISwingPlan){.decided = 1, .power = 0.8f, .loft = SWING_LEVEL_LOFT, .with_the_pitch = 1};
 
         int sawBall = 0, r3LeftBase = 0, r3Returned = 0, pitcherRecoveredHome = 0;

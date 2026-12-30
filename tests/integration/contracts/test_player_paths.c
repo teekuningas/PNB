@@ -1,6 +1,7 @@
 #include "all_contracts.h"
 #include "actions/batting_system.h"
 #include "body_step.h"
+#include "field_layout.h"
 #include "frame_events.h"
 #include "player_motion.h"
 #include "rules_pure/player_utils.h"
@@ -293,6 +294,35 @@ int test_run_back_preserves_advancing_freely(void)
         "RUN_BACK must never downgrade ADVANCING_FREELY to vulnerable RUNNING"
     );
     ASSERT_EQ(0, m->players[1].path.going_forward, "direction still switches backward");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+int test_lead_from_first_and_second_clears_the_base_arc(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    place_runner_at_base(ctx, 2, BASE_SECOND, 0.0f);
+    m->players[1].body.location = field->first_base_run;
+    m->players[2].body.location = field->second_base_run;
+
+    lead_from_base(m->players, field, 1);
+    lead_from_base(m->players, field, 2);
+
+    ASSERT_EQ(PLAYER_STATE_LEADING, m->players[1].batting.presence.state, "1st-base runner enters leading");
+    ASSERT_EQ(PLAYER_STATE_LEADING, m->players[2].batting.presence.state, "2nd-base runner enters leading");
+    ASSERT(
+        !base_touched(field, BASE_FIRST, m->players[1].body.target_location.x, m->players[1].body.target_location.z),
+        "leading from 1st must step outside 1st base's 3 m arc"
+    );
+    ASSERT(
+        !base_touched(field, BASE_SECOND, m->players[2].body.target_location.x, m->players[2].body.target_location.z),
+        "leading from 2nd must step outside 2nd base's 3 m arc"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

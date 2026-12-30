@@ -8,14 +8,14 @@
 #include "ai/ai_memory.h"
 
 // The AI half of the CONTROL stage (pipeline stage 1, at the frame top — game_frame.c), the mirror of
-// action_invocations. Reads the settled World const, writes its own private memory and each AI team's
-// intent channel, and nothing else: the signature is the whole of what a controller may touch.
+// action_invocations. Reads the settled World const, writes each AI team's own mind and intent
+// channel, and nothing else: the signature is the whole of what a controller may touch.
 void ai_update(
-    const MatchSession* match, const GameRulesState* rules, const FieldPositions* fieldPositions,
-    AIControllerState* aiController, IntentChannels* channels
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIControllerState* ai,
+    IntentChannels* channels
 );
 
-// A fresh controller for a new match, drawing from its own random stream.
-void init_ai_controller(AIControllerState* aiController, unsigned int rngSeed);
+// Fresh, independent minds for both sides of a new match, split from one seed.
+void init_ai_controller(AIControllerState* ai, unsigned int rng_seed);
 
 #endif /* AI_CONTROLLER_H */

@@ -5,12 +5,12 @@
 // bases. Client-side: derived from the worlds each frame, with a little memory of its own for what must last a moment.
 // Where each thing stands is hud_layout.h's to say.
 
+#include "action_invocations.h"
 #include "client_input.h"
 #include "field.h"
 #include "hud_layout.h"
 #include "i18n.h"
 #include "pointer_state.h"
-#include "resource_manager.h"
 #include "rules_pure/match_phase.h"
 #include "rules_state.h"
 #include "session.h"
@@ -23,13 +23,14 @@
 // menu cursor. Client-local render memory, owned by whoever runs the screen — never in the World,
 // never on the wire, never reached by the engine.
 typedef struct _HudState {
-    float prev_catching_meter; // catching marker [0, 1] at previous tick
-    float curr_catching_meter; // catching marker [0, 1] at current tick
-    // Batting marker [0, 1] at previous/current ticks. NEGATIVE means no live cursor on that tick —
-    // the batter's bar legitimately has no cursor between his two beats — so a marker that has just
-    // appeared snaps instead of streaking across the bar from wherever the last one ended.
+    // Catching and batting marker [0, 1] at previous/current ticks. NEGATIVE means no live cursor on
+    // that tick, so a marker that has just appeared (or switched meter face) snaps instead of streaking.
+    float prev_catching_meter;
+    float curr_catching_meter;
+    MeterFaceKind catching_meter_face;
     float prev_swing_meter;
     float curr_swing_meter;
+    MeterFaceKind swing_meter_face;
     GameEventType info_event; // the message on the info line
     int info_event_timer; // frames it has been up; -1 when the line is empty
     RuleId hint_rule; // active refusal hint shown on the top broadcast pill (RULE_NONE when empty)
@@ -74,7 +75,6 @@ typedef struct {
 
 HudFigures hud_figures(const SceneView* scene);
 
-void hud_load_assets(ResourceManager* rm);
 void hud_init(HudState* hud);
 // The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
 // is shown and consumed.

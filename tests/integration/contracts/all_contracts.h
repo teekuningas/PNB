@@ -161,6 +161,7 @@ int test_swing_declarations_are_repeat_safe(void);
 int test_a_swing_never_declared_is_not_a_miss(void);
 int test_a_withdrawn_swing_does_not_reach_the_ball(void);
 int test_a_swing_declared_with_no_pitch_is_refused(void);
+int test_swing_aim_launches_at_the_angle_walked(void);
 int test_batting_motion_and_recovery_follow_physical_time(void);
 
 // A pitch is in progress for its whole windup, on every pitch of a half-inning, not only the first.
@@ -211,8 +212,10 @@ int test_early_foul_reset_restores_batter_order_index_after_premature_first_arri
 // Engine, referee, AI, setup, reset & screen hardening contracts
 int test_the_nearest_fielder_takes_the_ball(void);
 int test_run_back_preserves_advancing_freely(void);
+int test_lead_from_first_and_second_clears_the_base_arc(void);
 int test_invalid_intent_kind_on_catching_channel_is_malformed(void);
 int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void);
+int test_ai_minds_are_isolated_per_team(void);
 int test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody(void);
 int test_one_man_fetches_the_ball_and_another_takes_his_base(void);
 int test_a_base_is_covered_exactly_where_it_is_not_held(void);

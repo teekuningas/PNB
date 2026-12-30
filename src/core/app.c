@@ -546,6 +546,12 @@ void app_frame_to_point(const AppContext* app, float x, float y, float* out_norm
     screen_frame_to_point(&layout.screen, x, y, out_norm_x, out_norm_y);
 }
 
+static unsigned int app_tick_interval_ms(const AppContext* app)
+{
+    return (app->state_info.screen == SCREEN_GAME && !app->state_info.paused) ? (unsigned int)MATCH_TICK_MS
+                                                                              : (unsigned int)UPDATE_INTERVAL;
+}
+
 int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_input, void* user_data, int* out_rendered)
 {
     if (out_rendered != NULL) {
@@ -556,7 +562,7 @@ int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_inp
         app->current_time_ms = now_ms;
         app->time_initialized = 1;
         // Run one initial tick on the very first frame so menus/screens initialize immediately.
-        app->accumulator_ms = UPDATE_INTERVAL;
+        app->accumulator_ms = app_tick_interval_ms(app);
     } else {
         unsigned int frame_time = (now_ms >= app->current_time_ms) ? (now_ms - app->current_time_ms) : 0u;
         if (frame_time > APP_MAX_FRAME_TIME_MS) {
@@ -567,16 +573,17 @@ int app_step_frame(AppContext* app, unsigned int now_ms, AppInputPollFn poll_inp
     }
 
     int running = 1;
-    while (app->accumulator_ms >= UPDATE_INTERVAL) {
+    while (app->accumulator_ms >= app_tick_interval_ms(app)) {
+        const unsigned int step_ms = app_tick_interval_ms(app);
         if (app_update_tick(app, poll_input, user_data) != 0) {
             running = 0;
             break;
         }
-        app->accumulator_ms -= UPDATE_INTERVAL;
+        app->accumulator_ms -= step_ms;
     }
 
     if (running && app->state_info.updated == 1) {
-        double alpha = (double)app->accumulator_ms / (double)UPDATE_INTERVAL;
+        double alpha = (double)app->accumulator_ms / (double)app_tick_interval_ms(app);
         app_draw(app, alpha);
         if (out_rendered != NULL) {
             *out_rendered = 1;

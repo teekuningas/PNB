@@ -17,20 +17,9 @@
 #include "text_layout.h"
 #include "ui_draw.h"
 
-#define EVENT_TIMER_THRESHOLD (1.5 * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
+#define EVENT_TIMER_THRESHOLD 75
 #define HINT_DURATION_TICKS 95
 #define HINT_COOLDOWN_TICKS 100
-
-typedef struct {
-    RenderTexture meter;
-} HudAssets;
-
-static HudAssets hud_assets;
-
-void hud_load_assets(ResourceManager* rm)
-{
-    hud_assets.meter = resource_manager_get_texture(rm, "data/textures/meter.png");
-}
 
 // Put what the referee pronounced this tick on the info line, and consume it. Called once per tick, after
 // it — never from the draw code, which runs at its own rate and used to clear the referee's copy.
@@ -720,7 +709,7 @@ draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int 
 }
 
 // High-contrast player-colored meter needle so P1 (Cobalt Blue) and P2 (Amber-Gold) markers stay
-// unmistakable against every part of meter.png (green, bright yellow sweet-spot, and red right half).
+// unmistakable against every part of the procedural bar (evening track, emerald zone, gold core, clay-red).
 static void draw_meter_needle_colored(
     TeamControlMode control, float x, float y, float w, float h, float border, float overhang, int is_moving
 )
@@ -743,6 +732,76 @@ static void draw_meter_needle_colored(
     render_draw_rect_2d(x, y, w, h, c[0], c[1], c[2], 1.0f);
 }
 
+static float clamp01(float v)
+{
+    return (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
+}
+
+static void draw_meter_bar_face(UiRect bar, const MeterView* view)
+{
+    const float frame = 2.0f;
+    render_draw_rect_2d(
+        bar.x - frame, bar.y - frame, bar.w + 2.0f * frame, bar.h + 2.0f * frame, 0.06f, 0.09f, 0.04f, 0.94f
+    );
+
+    if (view->face == METER_FACE_IDLE) {
+        render_draw_rect_2d(bar.x, bar.y, bar.w, bar.h, 0.09f, 0.13f, 0.07f, 0.90f);
+        render_draw_rect_2d(bar.x, bar.y, bar.w, 2.5f, 0.03f, 0.05f, 0.02f, 0.48f);
+        render_draw_rect_2d(bar.x, bar.y + bar.h - 1.5f, bar.w, 1.5f, 0.72f, 0.93f, 0.32f, 0.14f);
+        return;
+    }
+
+    if (view->face == METER_FACE_POWER) {
+        // Smooth calm emerald -> warm ochre -> clay crimson gradient, with no misleading sweet-spot stripe.
+        enum { STEPS = 24 };
+        for (int i = 0; i < STEPS; i++) {
+            const float x0 = bar.x + bar.w * (float)i / (float)STEPS;
+            const float x1 = bar.x + bar.w * (float)(i + 1) / (float)STEPS;
+            const float t = ((float)i + 0.5f) / (float)STEPS;
+            float r, g, b;
+            if (t < 0.5f) {
+                const float u = t * 2.0f;
+                r = 0.24f + (0.80f - 0.24f) * u;
+                g = 0.58f + (0.65f - 0.58f) * u;
+                b = 0.27f + (0.22f - 0.27f) * u;
+            } else {
+                const float u = (t - 0.5f) * 2.0f;
+                r = 0.80f + (0.76f - 0.80f) * u;
+                g = 0.65f + (0.24f - 0.65f) * u;
+                b = 0.22f + (0.17f - 0.22f) * u;
+            }
+            render_draw_rect_2d(x0, bar.y, x1 - x0, bar.h, r, g, b, 0.94f);
+        }
+        if (view->mark > 0.0f && view->mark < 1.0f) {
+            const float mx = bar.x + view->mark * bar.w;
+            render_draw_rect_2d(mx - 1.0f, bar.y, 2.0f, bar.h, 0.06f, 0.09f, 0.04f, 0.52f);
+        }
+    } else {
+        // METER_FACE_TARGET: muted clay-red outside the zone, truthful meadow-emerald inside, sunlit center line.
+        render_draw_rect_2d(bar.x, bar.y, bar.w, bar.h, 0.52f, 0.18f, 0.14f, 0.92f);
+        const float lo = clamp01(view->target_center - view->target_half);
+        const float hi = clamp01(view->target_center + view->target_half);
+        if (hi > lo) {
+            const float zx = bar.x + lo * bar.w;
+            const float zw = (hi - lo) * bar.w;
+            render_draw_rect_2d(zx, bar.y, zw, bar.h, 0.23f, 0.58f, 0.25f, 0.96f);
+            const float core_lo = clamp01(view->target_center - 0.28f * view->target_half);
+            const float core_hi = clamp01(view->target_center + 0.28f * view->target_half);
+            render_draw_rect_2d(
+                bar.x + core_lo * bar.w, bar.y, (core_hi - core_lo) * bar.w, bar.h, 0.62f, 0.78f, 0.26f, 0.55f
+            );
+            render_draw_rect_2d(zx - 0.75f, bar.y, 1.5f, bar.h, 0.06f, 0.09f, 0.04f, 0.72f);
+            render_draw_rect_2d(zx + zw - 0.75f, bar.y, 1.5f, bar.h, 0.06f, 0.09f, 0.04f, 0.72f);
+        }
+        const float cx = bar.x + clamp01(view->target_center) * bar.w;
+        render_draw_rect_2d(cx - 1.25f, bar.y, 2.5f, bar.h, 0.99f, 0.97f, 0.84f, 0.96f);
+    }
+
+    // Subtle top sheen and bottom grounding shade across active bars.
+    render_draw_rect_2d(bar.x, bar.y, bar.w, bar.h * 0.24f, 1.0f, 1.0f, 0.94f, 0.12f);
+    render_draw_rect_2d(bar.x, bar.y + bar.h * 0.74f, bar.w, bar.h * 0.26f, 0.04f, 0.06f, 0.02f, 0.20f);
+}
+
 static void draw_meter_ribbon(
     const SceneView* scene, const HudState* hud, double alpha, UiRect card, TeamControlMode control, int is_batting,
     const UiMetrics* m
@@ -757,25 +816,20 @@ static void draw_meter_ribbon(
     const UiRect badge = {card.x + pad_x, card.y + 0.5f * (card.h - badge_h), badge_w, badge_h};
     ui_draw_player_badge(badge, control, ui_text_size(m, UI_TEXT_CAPTION, 15.0f), scene->language);
 
+    const MeterView view =
+        is_batting ? swing_widget_view(&scene->input->swing_widget) : catching_widget_view(scene->input);
     const char* role_lbl = NULL;
-    int role_live = 0;
+    const int role_live = (view.face != METER_FACE_IDLE);
     if (is_batting) {
         role_lbl = i18n_get(scene->language, STR_HUD_METER_SWING);
-        role_live =
-            (hud->curr_swing_meter >= 0.0f || scene->input->swing_widget.beat == SWING_BEAT_LOADED ||
-             scene->input->swing_widget.beat == SWING_BEAT_COMMITTED);
+    } else if (scene->input->pitch_widget.meter.mode != WIDGET_IDLE) {
+        role_lbl = i18n_get(scene->language, STR_HUD_METER_PITCH);
+    } else if (scene->input->throw_widget.meter.mode != WIDGET_IDLE || scene->input->throw_widget.power_committed) {
+        role_lbl = i18n_get(scene->language, STR_HUD_METER_THROW);
+    } else if (fielding_primary_pitches(scene->match, &scene->rules->referee)) {
+        role_lbl = i18n_get(scene->language, STR_HUD_METER_PITCH);
     } else {
-        if (scene->input->pitch_widget.meter.mode != WIDGET_IDLE) {
-            role_lbl = i18n_get(scene->language, STR_HUD_METER_PITCH);
-            role_live = 1;
-        } else if (scene->input->throw_widget.meter.mode != WIDGET_IDLE || scene->input->throw_widget.power_committed) {
-            role_lbl = i18n_get(scene->language, STR_HUD_METER_THROW);
-            role_live = 1;
-        } else if (fielding_primary_pitches(scene->match, &scene->rules->referee)) {
-            role_lbl = i18n_get(scene->language, STR_HUD_METER_PITCH);
-        } else {
-            role_lbl = i18n_get(scene->language, STR_HUD_METER_THROW);
-        }
+        role_lbl = i18n_get(scene->language, STR_HUD_METER_THROW);
     }
 
     const float lbl_w = 68.0f;
@@ -809,53 +863,32 @@ static void draw_meter_ribbon(
     const float meter_h = card.h - 14.0f;
     const float meter_y = card.y + 0.5f * (card.h - meter_h);
     const float marker_w = 8.0f;
-    const float frame = 2.0f;
-    render_draw_rect_2d(
-        meter_x - frame, meter_y - frame, meter_w + 2.0f * frame, meter_h + 2.0f * frame, 0.06f, 0.09f, 0.04f, 0.92f
-    );
-    draw_texture_2d(hud_assets.meter, meter_x, meter_y, meter_w, meter_h);
+    draw_meter_bar_face((UiRect){meter_x, meter_y, meter_w, meter_h}, &view);
 
     const float travel = meter_w - marker_w;
-    if (is_batting) {
-        SwingMeterView swing = swing_widget_view(&scene->input->swing_widget);
-        if (swing.power_committed) {
-            draw_meter_needle_colored(
-                control, meter_x + swing.power * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 0
-            );
-        }
-        if (hud->curr_swing_meter >= 0.0f) {
-            const float prev = (hud->prev_swing_meter < 0.0f) ? hud->curr_swing_meter : hud->prev_swing_meter;
-            const float pos = (float)(alpha * hud->curr_swing_meter + (1.0 - alpha) * prev);
-            draw_meter_needle_colored(control, meter_x + pos * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 1);
-        }
-    } else {
-        if (scene->input->pitch_widget.meter.mode == WIDGET_DESCENT) {
-            draw_meter_needle_colored(
-                control, meter_x + scene->input->pitch_widget.power * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 0
-            );
-        }
-        const int catching_live = (scene->input->pitch_widget.meter.mode != WIDGET_IDLE) ||
-                                  (scene->input->throw_widget.meter.mode != WIDGET_IDLE) ||
-                                  scene->input->throw_widget.power_committed;
-        if (catching_live) {
-            const float pos = (float)(alpha * hud->curr_catching_meter + (1.0 - alpha) * hud->prev_catching_meter);
-            const int live =
-                (scene->input->pitch_widget.meter.mode != WIDGET_IDLE ||
-                 scene->input->throw_widget.meter.mode != WIDGET_IDLE);
-            draw_meter_needle_colored(control, meter_x + pos * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, live);
-        }
+    if (view.power_committed) {
+        draw_meter_needle_colored(control, meter_x + view.power * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 0);
+    }
+    const float curr = is_batting ? hud->curr_swing_meter : hud->curr_catching_meter;
+    const float prev_raw = is_batting ? hud->prev_swing_meter : hud->prev_catching_meter;
+    if (view.cursor_live && curr >= 0.0f) {
+        const float prev = (prev_raw < 0.0f) ? curr : prev_raw;
+        const float pos = (float)(alpha * curr + (1.0 - alpha) * prev);
+        draw_meter_needle_colored(control, meter_x + pos * travel, meter_y, marker_w, meter_h, 2.5f, 5.0f, 1);
     }
 }
 
 static void draw_meters(const SceneView* scene, const HudState* hud, double alpha, UiRect zone, const UiMetrics* m)
 {
-    if (scene->match->offers.batter_seat == 1 || scene->match->return_play.kind != RETURN_NONE) return;
+    if (scene->match->return_play.kind != RETURN_NONE) return;
     const Scoreboard* sb = &scene->rules->scoreboard;
     const int bat_idx = get_batting_team_index(sb);
     const int catch_idx = (bat_idx + 1) % 2;
-    const int p1_bat = (sb->teams[bat_idx].control == CONTROL_PLAYER_1);
+    // Choosing the next batter hides the batting side's swing bar, never the catching side's throw/pitch bar.
+    const int hide_bat = (scene->match->offers.batter_seat == 1);
+    const int p1_bat = !hide_bat && (sb->teams[bat_idx].control == CONTROL_PLAYER_1);
     const int p1_catch = (sb->teams[catch_idx].control == CONTROL_PLAYER_1);
-    const int p2_bat = (sb->teams[bat_idx].control == CONTROL_PLAYER_2);
+    const int p2_bat = !hide_bat && (sb->teams[bat_idx].control == CONTROL_PLAYER_2);
     const int p2_catch = (sb->teams[catch_idx].control == CONTROL_PLAYER_2);
     const int has_p1 = p1_bat || p1_catch;
     const int has_p2 = p2_bat || p2_catch;
@@ -877,11 +910,6 @@ static void draw_meters(const SceneView* scene, const HudState* hud, double alph
     const UiRect bot = {zone.x, zone.y + h + gap, zone.w, h};
     draw_meter_ribbon(scene, hud, alpha, top, CONTROL_PLAYER_1, p1_bat, m);
     draw_meter_ribbon(scene, hud, alpha, bot, CONTROL_PLAYER_2, p2_bat, m);
-}
-
-static float clamp01(float v)
-{
-    return (v < 0.0f) ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
 static void draw_base_card(const SceneView* scene, double alpha, UiRect area, const UiMetrics* m)
@@ -1025,10 +1053,12 @@ static void draw_pad_direction_hints(const SceneView* scene, UiRect pad, const U
 
 void hud_init(HudState* hud)
 {
-    hud->prev_catching_meter = 0.0f;
-    hud->curr_catching_meter = 0.0f;
+    hud->prev_catching_meter = -1.0f;
+    hud->curr_catching_meter = -1.0f;
+    hud->catching_meter_face = METER_FACE_IDLE;
     hud->prev_swing_meter = -1.0f;
     hud->curr_swing_meter = -1.0f;
+    hud->swing_meter_face = METER_FACE_IDLE;
     hud->info_event = EVENT_NONE;
     hud->info_event_timer = -1;
     hud->hint_rule = RULE_NONE;
@@ -1038,19 +1068,26 @@ void hud_init(HudState* hud)
     hud->pause_focus = 0;
 }
 
+static void sample_meter_cursor(float* prev, float* curr, MeterFaceKind* prev_face, const MeterView* view)
+{
+    if (view->cursor_live) {
+        const int snap = (*curr < 0.0f) || (*prev_face != view->face);
+        *prev = snap ? view->cursor : *curr;
+        *curr = view->cursor;
+    } else {
+        *prev = -1.0f;
+        *curr = -1.0f;
+    }
+    *prev_face = view->face;
+}
+
 void hud_sample_meters(HudState* hud, const ClientInputState* input)
 {
-    hud->prev_catching_meter = hud->curr_catching_meter;
-    hud->curr_catching_meter = catching_widget_view(input);
+    const MeterView catching = catching_widget_view(input);
+    sample_meter_cursor(&hud->prev_catching_meter, &hud->curr_catching_meter, &hud->catching_meter_face, &catching);
 
-    SwingMeterView swing = swing_widget_view(&input->swing_widget);
-    if (swing.cursor_live) {
-        hud->prev_swing_meter = (hud->curr_swing_meter < 0.0f) ? swing.cursor : hud->curr_swing_meter;
-        hud->curr_swing_meter = swing.cursor;
-    } else {
-        hud->prev_swing_meter = -1.0f;
-        hud->curr_swing_meter = -1.0f;
-    }
+    const MeterView swing = swing_widget_view(&input->swing_widget);
+    sample_meter_cursor(&hud->prev_swing_meter, &hud->curr_swing_meter, &hud->swing_meter_face, &swing);
 }
 
 void draw_hud(

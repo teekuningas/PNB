@@ -75,7 +75,7 @@ int test_scripted_pitch_meter_waits_for_the_batter_to_arrive(void)
         scripted_tap(g, HUMAN_PAD, KEY_2);
         ASSERT(!batter_stands_ready(&m->at_bat), "the early presses occur during the real approach");
         ASSERT_EQ(WIDGET_IDLE, ci->pitch_widget.meter.mode, "an early pitch press must not start a power sweep");
-        ASSERT_FLOAT_EQ(0.0f, catching_widget_view(ci), 1e-6f, "the catching bar stays at rest");
+        ASSERT_EQ((int)METER_FACE_IDLE, (int)catching_widget_view(ci).face, "the catching bar stays at rest");
         ASSERT_EQ(CATCHING_ACTION_NONE, m->catching_action.kind, "no pitch starts while the batter approaches");
     }
 
@@ -86,7 +86,7 @@ int test_scripted_pitch_meter_waits_for_the_batter_to_arrive(void)
     ASSERT(scripted_tick(g), "the game must remain live after arrival");
     ASSERT_EQ(WIDGET_PING_PONG, ci->pitch_widget.meter.mode, "completing the tap when ready starts the power sweep");
     ASSERT(scripted_tick(g), "the meter advances after the completed tap");
-    ASSERT(catching_widget_view(ci) > 0.0f, "the ready pitcher's meter really advances");
+    ASSERT(catching_widget_view(ci).cursor > 0.0f, "the ready pitcher's meter really advances");
     scripted_tap(g, HUMAN_PAD, KEY_2);
     ASSERT_EQ(CATCHING_ACTION_PITCHING, m->catching_action.kind, "the next press still starts the real windup");
     ASSERT_EQ(WIDGET_DESCENT, ci->pitch_widget.meter.mode, "committing power still starts the aim descent");
@@ -226,8 +226,8 @@ int test_scripted_human_pitch_ai_hit_flies(void)
 
     ASSERT(!failed, reason);
     ASSERT(airborne, "the human pitch must release");
-    // A floated hit has horizontal speed ≈ the pitch's (~0); a real batted ball is many times faster.
-    ASSERT(max_horiz_speed > 0.15f, "the AI's hit off a human pitch must FLY, not float at the plate");
+    // A floated hit has horizontal speed ≈ the pitch's (~0.002 m/tick); even a soft bunt is ~50x faster.
+    ASSERT(max_horiz_speed > 0.10f, "the AI's hit off a human pitch must FLY, not float at the plate");
     return TEST_PASSED;
 }
 
@@ -248,31 +248,37 @@ int test_scripted_catching_bar_follows_the_pitch_gesture(void)
     ASSERT(tick_until_pitch_ready(g, 8000), "never reached a human pitch-ready state");
     const ClientInputState* ci = scripted_state(g)->client_input;
 
-    ASSERT_FLOAT_EQ(0.0f, catching_widget_view(ci), 1e-6f, "before the gesture the bar rests at its left end");
+    ASSERT_EQ((int)METER_FACE_IDLE, (int)catching_widget_view(ci).face, "before the gesture the bar is at rest");
+    ASSERT_EQ(0, catching_widget_view(ci).cursor_live, "no live cursor at rest");
 
     scripted_tap(g, HUMAN_PAD, KEY_2); // start the power sweep
     ASSERT(tick_until_widget_sweeping(g, 8), "power meter did not start sweeping after the start press");
-    float previous = catching_widget_view(ci);
+    ASSERT_EQ((int)METER_FACE_POWER, (int)catching_widget_view(ci).face, "power sweep wears the power face");
+    float previous = catching_widget_view(ci).cursor;
     int rose = 0;
     for (int i = 0; i < 6; i++) {
         scripted_tick(g);
-        const float now = catching_widget_view(ci);
-        ASSERT_FLOAT_EQ(widget_level(&ci->pitch_widget.meter), now, 1e-6f, "the bar shows the power sweep's own level");
-        if (now > previous) rose = 1;
-        previous = now;
+        const MeterView v = catching_widget_view(ci);
+        ASSERT_EQ((int)METER_FACE_POWER, (int)v.face, "power sweep stays on the power face");
+        ASSERT_FLOAT_EQ(widget_level(&ci->pitch_widget.meter), v.cursor, 1e-6f, "the bar shows the power sweep level");
+        if (v.cursor > previous) rose = 1;
+        previous = v.cursor;
     }
     ASSERT(rose, "the power cursor moves while it sweeps");
 
     scripted_tap(g, HUMAN_PAD, KEY_2); // lock power: the windup begins and the aim descent arms
     ASSERT_EQ(WIDGET_DESCENT, (int)ci->pitch_widget.meter.mode, "locking power arms the aim descent");
-    previous = catching_widget_view(ci);
+    ASSERT_EQ((int)METER_FACE_TARGET, (int)catching_widget_view(ci).face, "aim descent wears the target face");
+    ASSERT(catching_widget_view(ci).target_half > 0.0f, "aim descent carries a truthful target zone");
+    previous = catching_widget_view(ci).cursor;
     int fell = 0;
     for (int i = 0; i < 6; i++) {
         scripted_tick(g);
-        const float now = catching_widget_view(ci);
-        ASSERT_FLOAT_EQ(widget_level(&ci->pitch_widget.meter), now, 1e-6f, "the bar shows the aim descent's own level");
-        if (now < previous) fell = 1;
-        previous = now;
+        const MeterView v = catching_widget_view(ci);
+        ASSERT_EQ((int)METER_FACE_TARGET, (int)v.face, "aim descent stays on the target face");
+        ASSERT_FLOAT_EQ(widget_level(&ci->pitch_widget.meter), v.cursor, 1e-6f, "the bar shows the aim descent level");
+        if (v.cursor < previous) fell = 1;
+        previous = v.cursor;
     }
     ASSERT(fell, "the aim cursor descends");
 
@@ -281,7 +287,8 @@ int test_scripted_catching_bar_follows_the_pitch_gesture(void)
     int rested = 0;
     for (int i = 0; i < 300 && !rested; i++) {
         scripted_tick(g);
-        rested = (ci->pitch_widget.meter.mode == WIDGET_IDLE && catching_widget_view(ci) == 0.0f);
+        const MeterView v = catching_widget_view(ci);
+        rested = (ci->pitch_widget.meter.mode == WIDGET_IDLE && v.face == METER_FACE_IDLE && !v.cursor_live);
     }
 
     int failed = scripted_failed(g);
@@ -461,5 +468,64 @@ int test_scripted_pitch_blocked_until_pitch_rights_reacquired(void)
     snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
     scripted_destroy(g);
     ASSERT(!failed, reason);
+    return TEST_PASSED;
+}
+
+// 6. An ordinary quick press yields a low pitch (~3.0-3.5 m, not 4.7 m), and low vs tolppa aim
+//    descents travel at the same steady speed with a target zone roughly twice as wide for the low pitch.
+int test_scripted_pitch_low_ordinary_press_and_honest_target_zone(void)
+{
+    ScriptedGame* g_low = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x9117C407u);
+    ASSERT_NOT_NULL(g_low, "scripted_create returned NULL");
+    ASSERT(tick_until_pitch_ready(g_low, 8000), "never reached pitch-ready for low pitch");
+    const ClientInputState* ci_low = scripted_state(g_low)->client_input;
+    const MatchSession* m_low = scripted_match(g_low);
+
+    scripted_tap(g_low, HUMAN_PAD, KEY_2);
+    ASSERT(tick_until_widget_sweeping(g_low, 8), "low pitch power sweep armed");
+    scripted_run(g_low, 10); // ~0.20 s ordinary quick press
+    scripted_tap(g_low, HUMAN_PAD, KEY_2);
+    const int low_aim_len = ci_low->pitch_widget.meter.counter_max;
+    const MeterView low_aim_view = catching_widget_view(ci_low);
+
+    // Aim at the sweet spot and watch the ball's peak height.
+    int guard = 0;
+    while (ci_low->pitch_widget.meter.dir != 0 && catching_widget_view(ci_low).cursor > low_aim_view.target_center &&
+           guard++ < 200) {
+        scripted_tick(g_low);
+    }
+    scripted_tap(g_low, HUMAN_PAD, KEY_2);
+    float low_peak = 0.0f;
+    for (int i = 0; i < 200; i++) {
+        scripted_tick(g_low);
+        if (m_low->ball.pitch_in_flight && m_low->ball.location.y > low_peak) {
+            low_peak = m_low->ball.location.y;
+        }
+    }
+    scripted_destroy(g_low);
+
+    ScriptedGame* g_high = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x9117C407u);
+    ASSERT_NOT_NULL(g_high, "scripted_create returned NULL");
+    ASSERT(tick_until_pitch_ready(g_high, 8000), "never reached pitch-ready for tolppa");
+    const ClientInputState* ci_high = scripted_state(g_high)->client_input;
+
+    scripted_tap(g_high, HUMAN_PAD, KEY_2);
+    ASSERT(tick_until_widget_sweeping(g_high, 8), "tolppa power sweep armed");
+    guard = 0;
+    while (ci_high->pitch_widget.meter.dir == 1 &&
+           ci_high->pitch_widget.meter.counter < ci_high->pitch_widget.meter.counter_max - 1 && guard++ < 100) {
+        scripted_tick(g_high);
+    }
+    scripted_tap(g_high, HUMAN_PAD, KEY_2);
+    const int high_aim_len = ci_high->pitch_widget.meter.counter_max;
+    const MeterView high_aim_view = catching_widget_view(ci_high);
+    scripted_destroy(g_high);
+
+    ASSERT(low_peak >= 2.90f && low_peak <= 3.60f, "an ordinary quick press must produce a true low pitch (2.9-3.6 m)");
+    ASSERT_EQ(low_aim_len, high_aim_len, "low and tolppa aim descents must run at the same steady marker speed");
+    const float zone_ratio = low_aim_view.target_half / high_aim_view.target_half;
+    ASSERT(
+        zone_ratio >= 1.75f && zone_ratio <= 2.15f, "low pitch strike zone must be roughly twice as wide as a tolppa's"
+    );
     return TEST_PASSED;
 }

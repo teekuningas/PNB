@@ -92,10 +92,7 @@ int resource_manager_load_all_menu_assets(ResourceManager* rm)
 
 int resource_manager_load_all_game_assets(ResourceManager* rm)
 {
-    // Game screen and HUD textures
-    add_texture_resource(rm, "data/textures/meter.png");
-
-    // Ball texture (stadium ground, lines, plate, boards, and landscape are synthesized in src/stadium/).
+    // Ball texture (HUD meters, stadium ground, lines, plate, boards, and landscape are procedural).
     add_texture_resource(rm, "data/textures/pallo.png");
 
     // Core 3D models

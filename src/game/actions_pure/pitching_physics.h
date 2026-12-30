@@ -20,13 +20,11 @@
 #define PITCH_WINDUP_HOLD_MAX 25
 
 // The crouch for a declared toss power: DOWN plus the power-scaled HOLD — everything before the rise.
-// The human's aim meter runs exactly this long, so its cursor reaches the left as the rise begins, and
-// the renderer splits the windup at it.
+// The renderer splits the windup animation at it.
 int pitch_windup_crouch_frames(float power);
 
 // Total windup frames for a declared toss power: the crouch, then the rise. Pure arithmetic over the
-// segments above, so the engine's clock, the client's aim meter and the geometry test all size
-// themselves from ONE definition rather than three copies of the same sum.
+// segments above, so the engine's clock and the animation share ONE definition.
 int pitch_windup_total_frames(float power);
 
 // Convert a pitch's two declared values into the ball's launch velocity.
@@ -34,5 +32,11 @@ int pitch_windup_total_frames(float power);
 // (oikea / strike); dz is always 0. The result is a pure function of the DECLARED aim — never a live
 // meter — which is the whole point of the pitch slice. Inputs are clamped to their ranges.
 Vector3D pitch_velocity_from_aim(float power, float direction);
+
+// Half-width of the legal strike zone in declared `direction` units [-1, 1] for a toss of `power`:
+// any aim with |direction| <= this lands within PLATE_WIDTH/2 of the plate centre under `ball_step`.
+// Shrinks by roughly half from the lowest legal pitch to a full tolppa because a higher toss stays
+// airborne twice as long to drift sideways.
+float pitch_plate_direction_half_width(float power);
 
 #endif

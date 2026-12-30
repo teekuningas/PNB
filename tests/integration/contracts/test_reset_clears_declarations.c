@@ -170,7 +170,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     ASSERT_EQ(EVENT_NONE, hud.info_event, "screen entry clears stale HUD announcement");
     ASSERT_EQ(-1, hud.info_event_timer, "screen entry resets HUD announcement timer");
     ASSERT_EQ(0, hud.pause_focus, "screen entry resets pause pointer");
-    ASSERT_FLOAT_EQ(0.0f, hud.curr_catching_meter, 1e-5f, "screen entry resets catching meter");
+    ASSERT_FLOAT_EQ(-1.0f, hud.curr_catching_meter, 1e-5f, "screen entry clears catching meter sentinel");
     ASSERT_FLOAT_EQ(-1.0f, hud.curr_swing_meter, 1e-5f, "screen entry clears swing meter sentinel");
     // Camera must have snapped on entry rather than interpolating from origin (0,0,0) on Frame 1.
     ASSERT(fabsf(view.camera.last_pose.eye.z) > 5.0f, "entry frame snaps the previous pose to the ball, not origin");
@@ -184,7 +184,7 @@ int test_game_screen_entry_resets_client_input_hud_and_snaps_camera(void)
     st->match->catching_action.as.throw.target = BASE_FIRST;
     st->client_input->throw_widget.meter = (InputWidget){.mode = WIDGET_CHARGE, .counter = 25, .counter_max = 100};
     update_game_screen(st, &hud, &view, test_bodies(), &menu, NULL, NULL);
-    ASSERT_FLOAT_EQ(0.0f, hud.prev_catching_meter, 1e-5f, "prev_catching_meter holds prior tick value");
+    ASSERT_FLOAT_EQ(0.25f, hud.prev_catching_meter, 1e-5f, "first live tick snaps prev to curr (no streak from 0)");
     ASSERT_FLOAT_EQ(0.25f, hud.curr_catching_meter, 1e-5f, "curr_catching_meter captures current tick value");
 
     st->client_input->throw_widget.meter.counter = 50;

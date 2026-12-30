@@ -79,6 +79,7 @@ int test_batted_ball_velocity(void);
 // Pitching physics (actions_pure/pitching_physics.c)
 int test_pitch_velocity_from_aim(void);
 int test_pitch_minimum_height_meets_rule_23_floor(void);
+int test_pitch_plate_direction_half_width_matches_landing_and_halves_on_tolppa(void);
 
 // Throwing physics (actions_pure/throwing_physics.c)
 int test_throw_windup_frames_scale_with_power(void);

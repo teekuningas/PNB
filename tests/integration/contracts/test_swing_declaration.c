@@ -276,3 +276,31 @@ int test_a_swing_declared_with_no_pitch_is_refused(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// 6. The ball leaves at the angle the batter walked (1x), not at twice it.
+int test_swing_aim_launches_at_the_angle_walked(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    ASSERT(reach_a_live_pitch(ctx), "never reached a live pitch to swing at");
+    MatchSession* match = ctx->state->match;
+
+    const float aim = 0.28f;
+    match->at_bat.arc_angle = aim;
+    declare_swing(ctx, 0.8f, SWING_VERTICAL_FOCAL);
+    tick(ctx);
+
+    int hit = 0;
+    float heading = 0.0f;
+    for (int i = 0; i < 400; i++) {
+        tick(ctx);
+        if (ctx->state->tick_facts.bat_met_ball) {
+            heading = atan2f(match->ball.velocity.x, -match->ball.velocity.z);
+            hit = 1;
+            break;
+        }
+    }
+    ASSERT(hit, "the swing must make contact");
+    ASSERT_FLOAT_EQ(-aim, heading, 0.01f, "launch heading must equal -arc_angle (1x, not 2x)");
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

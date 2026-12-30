@@ -46,7 +46,6 @@ int init_game_screen(
 
     resource_manager_load_all_game_assets(rm);
 
-    hud_load_assets(rm);
     hud_init(hud);
     field_init_positions(stateInfo->field_positions);
 

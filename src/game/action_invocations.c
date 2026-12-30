@@ -1,5 +1,6 @@
 // The human controller: key states and client-local widgets in, value messages on the team's channel out.
 
+#include <math.h>
 #include <string.h>
 #include "ball_physics.h"
 #include "field.h"
@@ -26,15 +27,14 @@
 #define RUN_DOUBLE_PRESS_WINDOW 20
 
 // Human pitch meter feel knobs (client-local; the engine windup clock is separate and authoritative).
-#define PITCH_POWER_WIDGET_MAX 30 // power ping-pong half-length (frames); pre-windup & untimed — right peak = max power
-#define PITCH_AIM_FOCAL                                                                                                \
-    0.31f // cursor fraction of the on-the-plate strike (the meter's warm spot ≈ legacy
-          // 4/13); direction is 0 here
-#define PITCH_AIM_SCALE 1.45f // maps the [0,1] cursor to direction [-1,1] about FOCAL (≈ 1/(1-FOCAL))
-// The aim meter is a one-way right→left descent whose length matches the pre-throw windup (crouch DOWN +
-// power-scaled HOLD), so the cursor reaches the left exactly as the throw (UP) begins — an honest aim lands
-// in time, a missed one rests at the left (valesyöttö). Sized from the windup CONSTANTS (client-side, not the
-// live engine clock), so it stays in sync.
+// Power sweeps match SWING_POWER_SWEEP_FRAMES (36 frames) and aim descents match SWING_VERTICAL_SWEEP_FRAMES
+// (52 frames), so both meters carry one steady marker speed regardless of toss height.
+#define PITCH_POWER_WIDGET_MAX SWING_POWER_SWEEP_FRAMES
+#define PITCH_AIM_SWEEP_FRAMES SWING_VERTICAL_SWEEP_FRAMES
+#define PITCH_AIM_FOCAL SWING_VERTICAL_FOCAL // on-the-plate strike mark (4/13), shared with the swing bar
+// Maps the [0,1] cursor to direction about FOCAL: reaches clear off-plate väärä at both ends while
+// keeping the low-pitch strike zone comfortably wide and a tolppa's strike zone half as wide.
+#define PITCH_AIM_SCALE 0.42f
 
 // Human throw charge meter feel knob (client-local). The charge widget rises for CHARGE_FRAMES then holds
 // at full; a release samples it to a declared power in [THROW_POWER_MIN, 1]. Independent of the AI windup
@@ -42,9 +42,9 @@
 // THROW_WINDUP_MAX_FRAMES for visual coherence.
 #define THROW_CHARGE_FRAMES 35 // frames to reach full charge on a held throw (0.7 s at 50 Hz)
 
-static int checkThrowGesture(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
-    BaseID target, IntentChannel* channel
+static int check_throw_gesture(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, TeamControlMode control, BaseID target,
+    IntentChannel* channel
 );
 static void check_move(
     const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
@@ -53,29 +53,29 @@ static void check_move(
 static int next_fielder(const MatchSession* match, const ArenaGeometry* arena);
 static void advance_widget(InputWidget* w);
 static float charge_to_power(int counter, int counter_max);
-static void checkPitch(
+static void check_pitch(
     const MatchSession* match, const RefereeState* referee, int correct_pitches_received, PitchRightsState pitch_rights,
-    ClientInputState* clientInput, int open_meter, int sample_meter, IntentChannel* channel
+    ClientInputState* input, int open_meter, int sample_meter, IntentChannel* channel
 );
-static void checkBatterSelection(
-    const MatchSession* match, const Scoreboard* scoreboard, const HalfInningState* halfInningState,
-    ClientInputState* clientInput, const KeyStates* key_states, int change, int select, TeamControlMode control,
+static void check_batter_selection(
+    const MatchSession* match, const Scoreboard* scoreboard, const HalfInningState* half_inning,
+    ClientInputState* input, const KeyStates* keys, int change, int select, TeamControlMode control,
     IntentChannel* channel
 );
-static void checkFreeWalkDecision(
-    const KeyStates* key_states, int accept, int reject, TeamControlMode control, IntentChannel* channel
+static void check_free_walk_decision(
+    const KeyStates* keys, int accept, int reject, TeamControlMode control, IntentChannel* channel
 );
-static void checkBatterAngle(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int increase, int decrease,
+static void check_batter_angle(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, int increase, int decrease,
     TeamControlMode control, IntentChannel* channel
 );
-static void checkSwing(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int swingKey,
-    int withdrawKey, TeamControlMode control, IntentChannel* channel
+static void check_swing(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, int swing_key, int withdraw_key,
+    TeamControlMode control, IntentChannel* channel
 );
-static void checkBattingTeamRun(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int key,
-    TeamControlMode control, BaseID base, const RefereeState* referee, IntentChannel* channel
+static void check_batting_team_run(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, int key, TeamControlMode control,
+    BaseID base, const RefereeState* referee, IntentChannel* channel
 );
 
 // Skip is a whole tap of Action 1 made during the walk. A press that began in the play before it, a throw or a swing
@@ -145,7 +145,7 @@ static void check_fielding_primary(
     // spend the hold too, but do not name a target.
     const int throw_chord = can_start && held && has_ball && directions > 0;
     const int throw_engaged =
-        checkThrowGesture(match, input, keys, control, throw_chord && directions == 1 ? target : BASE_NONE, channel);
+        check_throw_gesture(match, input, keys, control, throw_chord && directions == 1 ? target : BASE_NONE, channel);
     if (throw_chord || throw_engaged) {
         *press = FIELDING_PRESS_THROW_CHORD;
         if (pitch_meter->mode == WIDGET_PING_PONG) *pitch_meter = (InputWidget){0};
@@ -156,7 +156,7 @@ static void check_fielding_primary(
     if (*press != FIELDING_PRESS_THROW_CHORD && primary_pitches) {
         // A direction on the release tick could be a missed chord. Never start a pitch on that
         // ambiguity; outside the pitch context an unclaimed release can still drop while moving.
-        checkPitch(
+        check_pitch(
             match, referee, half_inning->strikes, half_inning->pitch_rights, input,
             released && *press == FIELDING_PRESS_PITCH_TAP && directions == 0,
             pressed && *press == FIELDING_PRESS_UNCLAIMED, channel
@@ -173,52 +173,42 @@ static void check_fielding_primary(
 }
 
 void action_invocations(
-    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* clientInput, const KeyStates* key_states,
-    const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* halfInningState,
+    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
+    const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* half_inning,
     IntentChannels* channels
 )
 {
-    int battingTeamIndex = get_batting_team_index(scoreboard);
-    TeamControlMode battingControl = scoreboard->teams[battingTeamIndex].control;
-    TeamControlMode catchingControl = scoreboard->teams[(battingTeamIndex + 1) % 2].control;
-    clientInput->pitch_denied_rule = RULE_NONE;
+    int batting_team = get_batting_team_index(scoreboard);
+    TeamControlMode batting_control = scoreboard->teams[batting_team].control;
+    TeamControlMode catching_control = scoreboard->teams[(batting_team + 1) % 2].control;
+    input->pitch_denied_rule = RULE_NONE;
 
     // Tick down base-run double-press windows and self-retire client-local arming memory
     // whenever the physical runner leaves the base or a play reset clears commitments.
     const int play_resetting = (referee->foul_state != FOUL_STATE_NONE) ||
                                (referee->end_of_inning_state != END_INNING_STATE_NONE) ||
                                (referee->next_pair_state != HR_PAIR_STATE_NONE);
-    const int flight_ended = clientInput->pitch_was_in_flight && !match->ball.pitch_in_flight;
-    clientInput->pitch_was_in_flight = match->ball.pitch_in_flight;
+    const int flight_ended = input->pitch_was_in_flight && !match->ball.pitch_in_flight;
+    input->pitch_was_in_flight = match->ball.pitch_in_flight;
     for (int b = 0; b < BASE_COUNT; b++) {
-        if (clientInput->run_press_window[b] > 0) clientInput->run_press_window[b]--;
-        if (clientInput->run_armed_player[b] != -1) {
+        if (input->run_press_window[b] > 0) input->run_press_window[b]--;
+        if (input->run_armed_player[b] != -1) {
             int ctrl = get_base_controller(match, referee, (BaseID)b);
             PlayerUnitState st = (ctrl != -1) ? match->players[ctrl].batting.presence.state : PLAYER_STATE_OUT;
             // A pitch that ends has settled every base runner's order; the batter's waits for the hit.
             const int order_settled = b != BASE_HOME && flight_ended;
-            if (play_resetting || order_settled || ctrl != clientInput->run_armed_player[b] ||
+            if (play_resetting || order_settled || ctrl != input->run_armed_player[b] ||
                 (st != PLAYER_STATE_ON_BASE && st != PLAYER_STATE_AT_BAT)) {
-                clientInput->run_armed_player[b] = -1;
+                input->run_armed_player[b] = -1;
             }
         }
     }
 
-    // Retire a finished pitch widget EVERY frame, not only inside checkPitch (which stops being called the
-    // instant the ball leaves the pitcher's hand). A power ping-pong that ran out cancels; an aim widget
-    // whose windup is over (released or faked) resets. Without this the widget stays "active" forever
-    // after a pitch (bug #4, which starved the batter's meter back when one display value was shared
-    // between the two sides; the sides have their own now, but a widget stuck active is still a widget
-    // drawn over a gesture that is over).
-    //
-    // What these read is the catching action in progress — a windup running, a throw gathering — which is
-    // the actualized physical world, the same thing a second peer would see the pitcher's body doing.
-    // Never what the engine stored from this controller: there is no declaration left to read.
+    // Retire finished pitch and throw widgets every frame by observing physical world state.
     const CatchingActionKind catching = match->catching_action.kind;
     const int primary_pitches = fielding_primary_pitches(match, referee);
     {
-        InputWidget* w = &clientInput->pitch_widget.meter;
-        // A pre-windup sweep has no declaration to undo when the pitch context ends.
+        InputWidget* w = &input->pitch_widget.meter;
         if (w->mode == WIDGET_PING_PONG && (catching == CATCHING_ACTION_THROWING || !primary_pitches)) {
             w->mode = WIDGET_IDLE;
             w->counter_max = 0;
@@ -232,13 +222,8 @@ void action_invocations(
             w->dir = 0;
         }
     }
-
-    // Retire the throw charge widget whenever no throw is gathering, whatever ended it. The committed
-    // bar mark stays visible across the remaining windup and airborne throw flight until the ball is
-    // caught, hits the ground, or a reset clears it. Must run here rather than inside checkThrowGesture,
-    // which stops firing once the ball leaves the hand. An AI throw arms none of this.
     {
-        ThrowWidget* tw = &clientInput->throw_widget;
+        ThrowWidget* tw = &input->throw_widget;
         if (tw->meter.mode != WIDGET_IDLE && catching != CATCHING_ACTION_THROWING) {
             tw->meter.mode = WIDGET_IDLE;
             tw->meter.counter_max = 0;
@@ -253,107 +238,72 @@ void action_invocations(
 
     // During a dead-ball return, retire client-local gestures cleanly and offer only Action 1 skip.
     if (match->return_play.kind != RETURN_NONE) {
-        clientInput->fielding_press = FIELDING_PRESS_UNCLAIMED;
-        clientInput->pitch_widget.meter.mode = WIDGET_IDLE;
-        clientInput->pitch_widget.meter.counter_max = 0;
-        clientInput->pitch_widget.meter.dir = 0;
-        clientInput->throw_widget.meter.mode = WIDGET_IDLE;
-        clientInput->throw_widget.meter.counter_max = 0;
-        clientInput->throw_widget.meter.dir = 0;
-        clientInput->throw_widget.power_committed = 0;
-        clientInput->throw_widget.power = 0.0f;
-        clientInput->swing_widget = (SwingWidget){.flight_frames = -1};
-        clientInput->batter_widget.selected = 0;
-        clientInput->batter_widget.highlight = 0;
+        input->fielding_press = FIELDING_PRESS_UNCLAIMED;
+        input->pitch_widget.meter.mode = WIDGET_IDLE;
+        input->pitch_widget.meter.counter_max = 0;
+        input->pitch_widget.meter.dir = 0;
+        input->throw_widget.meter.mode = WIDGET_IDLE;
+        input->throw_widget.meter.counter_max = 0;
+        input->throw_widget.meter.dir = 0;
+        input->throw_widget.power_committed = 0;
+        input->throw_widget.power = 0.0f;
+        input->swing_widget = (SwingWidget){.flight_frames = -1};
+        input->batter_widget.selected = 0;
+        input->batter_widget.highlight = 0;
 
-        check_skip(clientInput, key_states, battingControl, &channels->batting);
-        check_skip(clientInput, key_states, catchingControl, &channels->catching);
+        check_skip(input, keys, batting_control, &channels->batting);
+        check_skip(input, keys, catching_control, &channels->catching);
         return;
     }
-    memset(clientInput->skip_pressed, 0, sizeof(clientInput->skip_pressed));
+    memset(input->skip_pressed, 0, sizeof(input->skip_pressed));
 
     check_fielding_primary(
-        match, arena, referee, halfInningState, clientInput, key_states, catchingControl, primary_pitches,
-        &channels->catching
+        match, arena, referee, half_inning, input, keys, catching_control, primary_pitches, &channels->catching
     );
-    check_formation_toggle(match, key_states, catchingControl, &channels->catching);
-    check_move(match, arena, clientInput, key_states, catchingControl, &channels->catching);
+    check_formation_toggle(match, keys, catching_control, &channels->catching);
+    check_move(match, arena, input, keys, catching_control, &channels->catching);
 
-    // check these only if necessary. also if it happened to be so that
-    // they are both asked the same time, choose the free walk first
+    // If both offers are open simultaneously, resolve the free walk first.
     if (match->offers.free_walk == 1) {
-        checkFreeWalkDecision(key_states, KEY_2, KEY_1, battingControl, &channels->batting);
+        check_free_walk_decision(keys, KEY_2, KEY_1, batting_control, &channels->batting);
     } else if (match->offers.batter_seat == 1) {
-        checkBatterSelection(
-            match, scoreboard, halfInningState, clientInput, key_states, KEY_1, KEY_2, battingControl,
-            &channels->batting
+        check_batter_selection(
+            match, scoreboard, half_inning, input, keys, KEY_1, KEY_2, batting_control, &channels->batting
         );
     }
-    // No batter question on the table, so no answer is being held. Keyed on the QUESTION and not on
-    // which branch above ran: a free walk offered in the same frame must not leave a stale choice
-    // behind it. The widget self-clears the way every other client-local gesture does, which is why
-    // a physical-world reset never has to reach in here.
     if (match->offers.batter_seat != 1) {
-        clientInput->batter_widget.selected = 0;
-        clientInput->batter_widget.highlight = 0;
+        input->batter_widget.selected = 0;
+        input->batter_widget.highlight = 0;
     }
-    checkBatterAngle(match, clientInput, key_states, KEY_PLUS, KEY_MINUS, battingControl, &channels->batting);
-    checkSwing(match, clientInput, key_states, KEY_2, KEY_1, battingControl, &channels->batting);
+    check_batter_angle(match, input, keys, KEY_PLUS, KEY_MINUS, batting_control, &channels->batting);
+    check_swing(match, input, keys, KEY_2, KEY_1, batting_control, &channels->batting);
 
-    checkBattingTeamRun(
-        match, clientInput, key_states, KEY_DOWN, battingControl, BASE_HOME, referee, &channels->batting
-    );
-    checkBattingTeamRun(
-        match, clientInput, key_states, KEY_LEFT, battingControl, BASE_FIRST, referee, &channels->batting
-    );
-    checkBattingTeamRun(
-        match, clientInput, key_states, KEY_RIGHT, battingControl, BASE_SECOND, referee, &channels->batting
-    );
-    checkBattingTeamRun(
-        match, clientInput, key_states, KEY_UP, battingControl, BASE_THIRD, referee, &channels->batting
-    );
+    check_batting_team_run(match, input, keys, KEY_DOWN, batting_control, BASE_HOME, referee, &channels->batting);
+    check_batting_team_run(match, input, keys, KEY_LEFT, batting_control, BASE_FIRST, referee, &channels->batting);
+    check_batting_team_run(match, input, keys, KEY_RIGHT, batting_control, BASE_SECOND, referee, &channels->batting);
+    check_batting_team_run(match, input, keys, KEY_UP, batting_control, BASE_THIRD, referee, &channels->batting);
 }
 
-// Human throw gesture (hold-release) → a target, then a power, each a declared VALUE; the power is sampled
-// from a client-local CHARGE widget (the engine↔client contract — input NEVER reads the engine windup clock;
-// that clock drives only the render gather animation). Returns 1 if a throw gesture owns the action key
-// (KEY_2) this frame — the caller then suppresses pitch/drop/change so one key edge is not consumed twice.
-//
-//   KEY_2 held + exactly one direction (and a throw can begin) → declare THROW_TARGET and START the charge
-//     widget: the engine begins the gather (its clock drives the animation) and the widget starts rising.
-//     The direction is latched — the body has turned to face it, there is no redirect.
-//   KEY_2 released while the widget charges → SAMPLE it and declare THROW_POWER: a longer hold charged it
-//     further = a harder throw, and a bare tap still throws, at floor power. The widget is retired here
-//     (its value has been said). The engine — not the client — decides WHEN the ball leaves.
-// The AI never uses this — it declares both values directly in catching_ai.c — so AI control returns early.
-//
-// Where the gesture has got to is the widget's own account (a charge running means a power is still owed)
-// plus what the world shows (a throw is gathering). It never asks the engine what it stored from us.
-static int checkThrowGesture(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, TeamControlMode control,
-    BaseID target, IntentChannel* channel
+static int check_throw_gesture(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, TeamControlMode control, BaseID target,
+    IntentChannel* channel
 )
 {
     const CatchingActionKind catching = match->catching_action.kind;
-    ThrowWidget* gesture = &clientInput->throw_widget;
+    ThrowWidget* gesture = &input->throw_widget;
     InputWidget* w = &gesture->meter;
 
-    // A throw is gathering and our power is still owed: keep charging while KEY_2 stays held; a KEY_2
-    // release — or losing the held key without a release edge (e.g. window focus loss / Alt-Tab) —
-    // samples the widget and declares power so the thrower can never freeze waiting for a lost edge.
-    // The gesture owns KEY_2 for the whole hold, so a lone arrow release does not cancel and the KEY_2
-    // release does not also drop.
     if (catching == CATCHING_ACTION_THROWING && w->mode == WIDGET_CHARGE) {
-        advance_widget(w); // client-local charge; independent of the engine clock
-        if (key_states->released[control][KEY_2] || !key_states->down[control][KEY_2]) {
+        advance_widget(w);
+        if (keys->released[control][KEY_2] || !keys->down[control][KEY_2]) {
             float bar_level = (w->counter_max > 0) ? (float)w->counter / (float)w->counter_max : 0.0f;
             if (bar_level < 0.0f) bar_level = 0.0f;
             if (bar_level > 1.0f) bar_level = 1.0f;
             float power = charge_to_power(w->counter, w->counter_max);
             intent_push(channel, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = power}});
-            gesture->power_committed = 1; // keep the committed level visible on the bar until the throw finishes
+            gesture->power_committed = 1;
             gesture->power = bar_level;
-            w->mode = WIDGET_IDLE; // said — retire the live charge cursor
+            w->mode = WIDGET_IDLE;
             w->counter_max = 0;
             w->dir = 0;
         }
@@ -362,7 +312,6 @@ static int checkThrowGesture(
 
     if (target != BASE_NONE) {
         intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = target}});
-        // Start the charge widget: rise from 0 and hold at max (sampled on release).
         gesture->power_committed = 0;
         gesture->power = 0.0f;
         w->mode = WIDGET_CHARGE;
@@ -491,97 +440,73 @@ static float charge_to_power(int counter, int counter_max)
 //
 // What it reads of the world is the windup itself — physical, the pitcher's body — and never the values
 // it sent: those it keeps for itself, in the widget. The AI declares values directly and never touches it.
-static void checkPitch(
+static void check_pitch(
     const MatchSession* match, const RefereeState* referee, int correct_pitches_received, PitchRightsState pitch_rights,
-    ClientInputState* clientInput, int open_meter, int sample_meter, IntentChannel* channel
+    ClientInputState* input, int open_meter, int sample_meter, IntentChannel* channel
 )
 {
-    PitchWidget* gesture = &clientInput->pitch_widget;
+    PitchWidget* gesture = &input->pitch_widget;
     InputWidget* w = &gesture->meter;
     const CatchingActionKind catching = match->catching_action.kind;
 
-    // (The widget is retired in action_invocations every frame — see the top of that function — so it
-    // stops being drawn even after the ball leaves the pitcher's hand and checkPitch goes quiet.)
-    advance_widget(w); // move the cursor (if running) before reading a click
+    advance_widget(w);
 
     if (!open_meter && !sample_meter) {
-        return; // a meter is sampled on the PRESS edge — see above
+        return;
     }
 
     if (catching != CATCHING_ACTION_PITCHING) {
         if (open_meter && w->mode == WIDGET_IDLE) {
-            // this click STARTS the power meter (client-local; nothing is declared until power is
-            // locked). Only when a pitch could legally begin.
             Permission p = pitch_may_begin(match, referee, correct_pitches_received, pitch_rights);
             if (p.allowed) {
                 w->mode = WIDGET_PING_PONG;
                 w->counter = 0;
                 w->counter_max = PITCH_POWER_WIDGET_MAX;
-                w->dir = 1; // ping-pong: rise first
+                w->dir = 1;
             } else {
-                clientInput->pitch_denied_rule = p.denied_by;
+                input->pitch_denied_rule = p.denied_by;
             }
         } else if (sample_meter && w->mode == WIDGET_PING_PONG) {
-            // click while the power meter sweeps → declare the power (right peak = max), which STARTS
-            // the windup.
-            float power = (float)w->counter / (float)w->counter_max; // [0,1]
+            // Squaring the bar fraction makes an ordinary press a true low pitch while reaching a 10 m tolppa at peak.
+            float level = (float)w->counter / (float)w->counter_max;
+            float power = level * level;
             intent_push(channel, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {.power = power}});
-            gesture->power = power; // our own copy, for the bar's committed mark
-            // start the aim meter: a one-way descent from the right, as long as the crouch, so the
-            // cursor reaches the left as the rise begins.
-            int aim_len = pitch_windup_crouch_frames(power);
-            if (aim_len < 1) aim_len = 1;
+            gesture->power = power;
             w->mode = WIDGET_DESCENT;
-            w->counter = aim_len; // start fully to the right
-            w->counter_max = aim_len; // meter reads 1.0 and descends to 0.0
-            w->dir = -1; // one-way right → left
+            w->counter = PITCH_AIM_SWEEP_FRAMES;
+            w->counter_max = PITCH_AIM_SWEEP_FRAMES;
+            w->dir = -1;
         }
     } else if (sample_meter && w->mode == WIDGET_DESCENT && w->dir != 0) {
-        // click while the aim meter descends → declare the aim (FOCAL = on the plate → strike).
         float f = (float)w->counter / (float)w->counter_max;
         float dir = (f - PITCH_AIM_FOCAL) * PITCH_AIM_SCALE;
         if (dir < -1.0f) dir = -1.0f;
         if (dir > 1.0f) dir = 1.0f;
         intent_push(channel, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {.direction = dir}});
-        w->dir = 0; // stop the meter at the locked position; the engine releases at the windup end
+        w->dir = 0;
     }
 }
 
-// §27's choice, made by a human: a cursor over the legal candidates, and a key that accepts one.
-//
-// The candidate list is rebuilt from the world every frame rather than remembered, which is what
-// makes the cursor unable to go stale — and it is the same function the INGEST gate will judge the
-// answer with, so the client can be helpful without owning a second copy of the rule. If a run
-// scored mid-decision takes the regular out of the list, the list shortens and the cursor comes with
-// it; there is nothing to withdraw, because nothing was stored. Consolidation used to carry that
-// withdrawal, because the cursor was engine state.
-//
-// Once accepted, the choice is restated every frame the decision is open. That is not a retry: the
-// seat may not be free yet — the previous batter can hold safety at home for some frames after
-// leaving the plate — and a producer that says the same true thing every tick never has to know it.
-static void checkBatterSelection(
-    const MatchSession* match, const Scoreboard* scoreboard, const HalfInningState* halfInningState,
-    ClientInputState* clientInput, const KeyStates* key_states, int change, int select, TeamControlMode control,
+static void check_batter_selection(
+    const MatchSession* match, const Scoreboard* scoreboard, const HalfInningState* half_inning,
+    ClientInputState* input, const KeyStates* keys, int change, int select, TeamControlMode control,
     IntentChannel* channel
 )
 {
-    if (control == CONTROL_AI) return; // the AI declares its choice in batting_ai.c
+    if (control == CONTROL_AI) return;
 
-    BatterSelectWidget* w = &clientInput->batter_widget;
+    BatterSelectWidget* w = &input->batter_widget;
 
     int candidates[BATTER_CANDIDATE_MAX];
-    const int count = list_batter_candidates(match, scoreboard, halfInningState, candidates);
-    if (count <= 0) return; // §12: nobody may bat — the half-inning is ending, not waiting
+    const int count = list_batter_candidates(match, scoreboard, half_inning, candidates);
+    if (count <= 0) return;
 
     if (w->highlight < 0 || w->highlight >= count) w->highlight = 0;
 
-    if (key_states->released[control][change] == 1) {
-        // Cycling is now purely a change of view. It used to be an engine action — a flag that moved
-        // the engine's offer — so a human merely browsing the list was mutating state the rules then
-        // had to be kept true of.
+    if (keys->released[control][change] == 1) {
         w->highlight = (w->highlight + 1) % count;
         w->selected = 0;
-    } else if (key_states->released[control][select] == 1) {
+    } else if (keys->released[control][select] == 1) {
         w->selected = 1;
     }
 
@@ -593,128 +518,144 @@ static void checkBatterSelection(
     }
 }
 
-// One answer per tick: if both keys are released on the same frame, accepting wins. That was implicit
-// before — the second writer found the flag already set and left it alone — and is said outright here.
-static void checkFreeWalkDecision(
-    const KeyStates* key_states, int accept, int reject, TeamControlMode control, IntentChannel* channel
-)
+static void
+check_free_walk_decision(const KeyStates* keys, int accept, int reject, TeamControlMode control, IntentChannel* channel)
 {
-    if (control != CONTROL_AI) {
-        if (key_states->released[control][accept] == 1) {
-            intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
-        } else if (key_states->released[control][reject] == 1) {
-            intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 0}});
-        }
-    } else {
-        // The AI declares this on its own channel in batting_ai.c
+    if (control == CONTROL_AI) return;
+    if (keys->released[control][accept] == 1) {
+        intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}});
+    } else if (keys->released[control][reject] == 1) {
+        intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 0}});
     }
 }
 
-// The human's aim: held keys in, an ANGLE out.
-//
-// The cursor moves at the same rate the engine walks the body, so the batter tracks the keys exactly
-// as before — the difference is what crosses the boundary. A key edge used to be the message, which
-// meant the engine had to be told when the human started AND stopped pressing, and a lost "stop"
-// left the batter walking. An angle is a complete value: the worst a lost message can do is leave
-// the aim where it was.
-//
-// The cursor lives here rather than in the World because it is a gesture, and it self-clears when
-// there is no batting to aim — the same rule every other client-local widget follows, and the reason
-// a physical-world reset never has to reach into this file.
-static void checkBatterAngle(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int increase, int decrease,
+static void check_batter_angle(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, int increase, int decrease,
     TeamControlMode control, IntentChannel* channel
 )
 {
-    if (control == CONTROL_AI) return; // the AI declares its aim in batting_ai.c
+    if (control == CONTROL_AI) return;
 
     if (!batting_cycle_is_open(&match->at_bat)) {
-        // Between cycles the engine puts the batter back at zero (when the next one opens), so the cursor goes
-        // with it. Without this the next batter would start walking toward the last one's aim.
-        clientInput->batter_aim = 0.0f;
+        input->batter_aim = 0.0f;
         return;
     }
 
-    if (key_states->down[control][increase] == 1) {
-        clientInput->batter_aim += BATTER_ANGLE_SPEED_CONSTANT;
-    } else if (key_states->down[control][decrease] == 1) {
-        clientInput->batter_aim -= BATTER_ANGLE_SPEED_CONSTANT;
+    if (keys->down[control][increase] == 1) {
+        input->batter_aim += BATTER_ANGLE_SPEED_CONSTANT;
+    } else if (keys->down[control][decrease] == 1) {
+        input->batter_aim -= BATTER_ANGLE_SPEED_CONSTANT;
     }
-    if (clientInput->batter_aim > BATTER_ANGLE_LIMIT) clientInput->batter_aim = BATTER_ANGLE_LIMIT;
-    if (clientInput->batter_aim < -BATTER_ANGLE_LIMIT) clientInput->batter_aim = -BATTER_ANGLE_LIMIT;
+    if (input->batter_aim > BATTER_ANGLE_LIMIT) input->batter_aim = BATTER_ANGLE_LIMIT;
+    if (input->batter_aim < -BATTER_ANGLE_LIMIT) input->batter_aim = -BATTER_ANGLE_LIMIT;
 
-    intent_push(
-        channel, (IntentMessage){.kind = INTENT_SWING_ANGLE, .as.swing_angle = {.angle = clientInput->batter_aim}}
-    );
+    intent_push(channel, (IntentMessage){.kind = INTENT_SWING_ANGLE, .as.swing_angle = {.angle = input->batter_aim}});
 }
 
-// What the batter's bar shows — see SwingMeterView. Render-only, and the only thing outside this file
+// What the batter's bar shows — see MeterView. Render-only, and the only thing outside this file
 // that looks at the widget.
 //
 // The cursor is the bar's raw level, and on the descent that level IS the value the press would
 // declare: the batter aims at the mark he can see and declares exactly it, with nothing in between.
 // The committed mark is the client's own copy of what it said, so it appears the instant the human
-// presses rather than a wire's delay later — and it survives the WAIT between the two beats, which is
-// the whole reason this is a view over the gesture's `beat` and not over its meter's mode.
-SwingMeterView swing_widget_view(const SwingWidget* w)
+// presses rather than a wire's delay later — and it survives the WAIT between the two beats.
+MeterView swing_widget_view(const SwingWidget* w)
 {
-    SwingMeterView view = {0};
+    MeterView view = {0};
     view.cursor_live = (w->meter.mode != WIDGET_IDLE && w->meter.counter_max > 0);
     if (view.cursor_live) view.cursor = (float)w->meter.counter / (float)w->meter.counter_max;
     view.power_committed = (w->beat == SWING_BEAT_LOADED || w->beat == SWING_BEAT_COMMITTED);
     if (view.power_committed) view.power = w->power;
+
+    if (w->meter.mode == WIDGET_DESCENT && w->meter.counter_max > 0) {
+        view.face = METER_FACE_TARGET;
+        view.target_center = SWING_VERTICAL_FOCAL;
+        view.target_half = swing_contact_half_width(w->contact_vy);
+    } else if (w->meter.mode == WIDGET_PING_PONG || view.power_committed) {
+        view.face = METER_FACE_POWER;
+        view.mark = SWING_BUNT_MAX_POWER;
+    } else {
+        view.face = METER_FACE_IDLE;
+    }
     return view;
 }
 
-// What the catching side's bar shows: the live cursor of whichever of the pitcher's or thrower's
-// widgets is sweeping, or a throw's committed power held until the throw finishes, or the bar's left
-// end at rest. Render-only, answered here for the same reason the batter's bar is — the bar IS the
-// gesture, and the engine has no business carrying a copy of it.
-float catching_widget_view(const ClientInputState* clientInput)
+// What the catching side's bar shows: pitch power/aim or throw charge/committed power, or IDLE at rest.
+// Render-only, answered here for the same reason the batter's bar is — the bar IS the gesture.
+MeterView catching_widget_view(const ClientInputState* clientInput)
 {
+    MeterView view = {0};
     const InputWidget* pitch = &clientInput->pitch_widget.meter;
     const ThrowWidget* throwing = &clientInput->throw_widget;
-    if (pitch->mode != WIDGET_IDLE && pitch->counter_max > 0) return (float)pitch->counter / pitch->counter_max;
-    if (throwing->meter.mode != WIDGET_IDLE && throwing->meter.counter_max > 0)
-        return (float)throwing->meter.counter / throwing->meter.counter_max;
-    if (throwing->power_committed) return throwing->power;
-    return 0.0f;
+
+    if (pitch->mode == WIDGET_PING_PONG && pitch->counter_max > 0) {
+        view.face = METER_FACE_POWER;
+        view.cursor_live = 1;
+        view.cursor = (float)pitch->counter / (float)pitch->counter_max;
+        return view;
+    }
+    if (pitch->mode == WIDGET_DESCENT && pitch->counter_max > 0) {
+        const float power = clientInput->pitch_widget.power;
+        view.face = METER_FACE_TARGET;
+        view.cursor_live = 1;
+        view.cursor = (float)pitch->counter / (float)pitch->counter_max;
+        view.power_committed = 1;
+        view.power = (power > 0.0f) ? sqrtf(power) : 0.0f;
+        view.target_center = PITCH_AIM_FOCAL;
+        view.target_half = pitch_plate_direction_half_width(power) / PITCH_AIM_SCALE;
+        return view;
+    }
+    if (throwing->meter.mode != WIDGET_IDLE && throwing->meter.counter_max > 0) {
+        view.face = METER_FACE_POWER;
+        view.cursor_live = 1;
+        view.cursor = (float)throwing->meter.counter / (float)throwing->meter.counter_max;
+        return view;
+    }
+    if (throwing->power_committed) {
+        view.face = METER_FACE_POWER;
+        view.power_committed = 1;
+        view.power = throwing->power;
+        return view;
+    }
+    view.face = METER_FACE_IDLE;
+    return view;
 }
 
 // The client's input memory, fresh. Initialized once; after that every gesture clears itself when its
 // preconditions fail, which is why no physical-world reset ever has to reach in here.
-void init_client_input(ClientInputState* clientInput)
+void init_client_input(ClientInputState* input)
 {
     for (int i = 0; i < BASE_COUNT; i++) {
-        clientInput->run_press_window[i] = 0;
-        clientInput->run_armed_player[i] = -1;
+        input->run_press_window[i] = 0;
+        input->run_armed_player[i] = -1;
     }
-    clientInput->pitch_was_in_flight = 0;
-    clientInput->steered.fielder = -1;
-    memset(clientInput->skip_pressed, 0, sizeof(clientInput->skip_pressed));
-    clientInput->pitch_widget.meter.counter = 0;
-    clientInput->pitch_widget.meter.counter_max = 0;
-    clientInput->pitch_widget.meter.dir = 0;
-    clientInput->pitch_widget.meter.mode = WIDGET_IDLE;
-    clientInput->pitch_widget.power = 0.0f;
-    clientInput->fielding_press = FIELDING_PRESS_UNCLAIMED;
-    clientInput->throw_widget.meter.counter = 0;
-    clientInput->throw_widget.meter.counter_max = 0;
-    clientInput->throw_widget.meter.dir = 0;
-    clientInput->throw_widget.meter.mode = WIDGET_IDLE;
-    clientInput->throw_widget.power_committed = 0;
-    clientInput->throw_widget.power = 0.0f;
-    clientInput->batter_widget.highlight = 0;
-    clientInput->batter_widget.selected = 0;
-    clientInput->batter_aim = 0.0f;
-    clientInput->pitch_denied_rule = RULE_NONE;
-    clientInput->swing_widget.meter.counter = 0;
-    clientInput->swing_widget.meter.counter_max = 0;
-    clientInput->swing_widget.meter.dir = 0;
-    clientInput->swing_widget.meter.mode = WIDGET_IDLE;
-    clientInput->swing_widget.flight_frames = -1;
-    clientInput->swing_widget.beat = SWING_BEAT_POWER;
-    clientInput->swing_widget.power = 0.0f;
+    input->pitch_was_in_flight = 0;
+    input->steered.fielder = -1;
+    memset(input->skip_pressed, 0, sizeof(input->skip_pressed));
+    input->pitch_widget.meter.counter = 0;
+    input->pitch_widget.meter.counter_max = 0;
+    input->pitch_widget.meter.dir = 0;
+    input->pitch_widget.meter.mode = WIDGET_IDLE;
+    input->pitch_widget.power = 0.0f;
+    input->fielding_press = FIELDING_PRESS_UNCLAIMED;
+    input->throw_widget.meter.counter = 0;
+    input->throw_widget.meter.counter_max = 0;
+    input->throw_widget.meter.dir = 0;
+    input->throw_widget.meter.mode = WIDGET_IDLE;
+    input->throw_widget.power_committed = 0;
+    input->throw_widget.power = 0.0f;
+    input->batter_widget.highlight = 0;
+    input->batter_widget.selected = 0;
+    input->batter_aim = 0.0f;
+    input->pitch_denied_rule = RULE_NONE;
+    input->swing_widget.meter.counter = 0;
+    input->swing_widget.meter.counter_max = 0;
+    input->swing_widget.meter.dir = 0;
+    input->swing_widget.meter.mode = WIDGET_IDLE;
+    input->swing_widget.flight_frames = -1;
+    input->swing_widget.contact_vy = 0.0f;
+    input->swing_widget.beat = SWING_BEAT_POWER;
+    input->swing_widget.power = 0.0f;
 }
 
 // The human's swing — a looping power ping-pong while the pitcher winds up, then a one-way descent
@@ -741,147 +682,114 @@ void init_client_input(ClientInputState* clientInput)
 // the declaration takes ticks to arrive instead of landing inside the tick that made it. And the descent is sized from
 // the ball the client can see, through the same pure solution the engine uses, rather than from the engine's contact
 // frame — the pitch's aim meter sizes itself from the windup constants for the same reason.
-static void checkSwing(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int swingKey,
-    int withdrawKey, TeamControlMode control, IntentChannel* channel
+static void check_swing(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, int swing_key, int withdraw_key,
+    TeamControlMode control, IntentChannel* channel
 )
 {
-    if (control == CONTROL_AI) return; // the AI decides two numbers and says them; it has no gesture
+    if (control == CONTROL_AI) return;
 
-    SwingWidget* w = &clientInput->swing_widget;
+    SwingWidget* w = &input->swing_widget;
     const int airborne = (match->ball.pitch_in_flight);
 
-    // The gesture is over when there is no swing to declare into. Asked of the physical world, never
-    // of what the engine has stored from us — so a swing cut short by a batter forced to run, a foul
-    // reset or the end of an at-bat retires this widget without anything having to reach into it.
     if (!swing_may_be_declared(match)) {
         w->meter.mode = WIDGET_IDLE;
         w->meter.counter_max = 0;
         w->meter.dir = 0;
         w->flight_frames = -1;
+        w->contact_vy = 0.0f;
         w->beat = SWING_BEAT_POWER;
         w->power = 0.0f;
         return;
     }
 
-    // Solve the flight ONCE, on the frame the ball leaves the hand, from the launch velocity — see
-    // SwingWidget. Recomputing it later reads a vertical speed that has been decaying since release.
+    // Solve flight time and contact fall speed once at release from the physical ball.
     if (airborne && w->flight_frames < 0) {
-        w->flight_frames = ball_ticks_to_fall_to(match->ball, BAT_CONTACT_HEIGHT);
+        BallInfo probe = match->ball;
+        int ticks = 0;
+        while (probe.moving && !probe.on_ground &&
+               !(probe.velocity.y < 0.0f && probe.location.y <= BAT_CONTACT_HEIGHT)) {
+            ticks++;
+            const BallTouch touch = ball_step(&probe, NULL, false);
+            if (touch.bounced || touch.settled) break;
+        }
+        w->flight_frames = ticks;
+        w->contact_vy = probe.velocity.y;
     }
 
-    // Move the cursor before anything reads it, and BEFORE the arm chain below — the same order
-    // checkPitch uses, and for the same reason. Advancing after arming spent the first frame of every
-    // meter the moment it appeared, so the marker was never once drawn at the end it starts from and
-    // each sweep was a frame shorter than the length it declares.
     advance_widget(&w->meter);
 
-    // Arm the meter for the beat we are on. Power sweeps ONCE, during the windup, and is then spent:
-    // that is what makes it a decision and what puts the batter's commitment before the release,
-    // where the four beats need it. The descent arms when the ball is up and a power has been chosen.
     if (w->beat == SWING_BEAT_POWER && w->meter.mode != WIDGET_PING_PONG) {
         w->meter.mode = WIDGET_PING_PONG;
         w->meter.counter = 0;
         w->meter.counter_max = SWING_POWER_SWEEP_FRAMES;
         w->meter.dir = 1;
     } else if (w->beat == SWING_BEAT_POWER && w->meter.mode == WIDGET_PING_PONG && w->meter.dir == 0) {
-        // The sweep ran out unpressed. There is not another: this batter is not swinging, and the
-        // engine needs no message to know it.
         w->beat = SWING_BEAT_DECLINED;
         w->meter.mode = WIDGET_IDLE;
         w->meter.counter_max = 0;
     } else if (w->beat == SWING_BEAT_LOADED && airborne && w->meter.mode != WIDGET_DESCENT) {
         int sweep = swing_vertical_sweep_frames(w->flight_frames);
         w->meter.mode = WIDGET_DESCENT;
-        w->meter.counter = sweep; // starts at the marker's top and falls
+        w->meter.counter = sweep;
         w->meter.counter_max = sweep;
         w->meter.dir = -1;
     }
 
-    // Withdrawing is only meaningful once something has been committed. A batter who let the sweep
-    // run out said nothing, so there is nothing of his to take back — the engine's own backstop at
-    // contact already gives that batter the same outcome, without a message.
-    if (key_states->pressed[control][withdrawKey] == 1 &&
+    if (keys->pressed[control][withdraw_key] == 1 &&
         (w->beat == SWING_BEAT_LOADED || w->beat == SWING_BEAT_COMMITTED)) {
         intent_push(channel, (IntentMessage){.kind = INTENT_SWING_PASS});
         return;
     }
 
-    if (key_states->pressed[control][swingKey] != 1) return;
+    if (keys->pressed[control][swing_key] != 1) return;
 
     if (w->beat == SWING_BEAT_POWER) {
         float power = (float)w->meter.counter / (float)w->meter.counter_max;
-        // Our own copy of what we said, kept so the meter can go on SHOWING it while the second beat
-        // runs — the pitcher's locked-power marker, on the batting side. Client-local on purpose: it
-        // is instant, where the engine's copy of our own declaration is a wire's delay away.
         w->power = power;
         w->beat = SWING_BEAT_LOADED;
         intent_push(channel, (IntentMessage){.kind = INTENT_SWING_POWER, .as.swing_power = {.power = power}});
-        // The descent is not armed here. It is armed above, on a frame where the ball is actually in
-        // the air — which may be this one or may be several beats away, and the widget does not care.
         w->meter.mode = WIDGET_IDLE;
         w->meter.counter_max = 0;
         w->meter.dir = 0;
     } else if (w->beat == SWING_BEAT_LOADED && w->meter.mode == WIDGET_DESCENT) {
-        // The declared value IS the marker's position on the meter the human is watching — the bar
-        // maps to [0,1] and nothing is applied on top of it. The descent starts at the extreme
-        // whatever power was declared, so the sweet spot passes at the same fraction of every sweep
-        // and one learned rhythm works for a bunt and for a full swing alike. Scaling this by the
-        // power was the last thing coupling the batter's two decisions, and it made the moment to
-        // press depend on a choice already made.
         float vertical = (float)w->meter.counter / (float)w->meter.counter_max;
         w->beat = SWING_BEAT_COMMITTED;
         intent_push(
             channel, (IntentMessage){.kind = INTENT_SWING_VERTICAL, .as.swing_vertical = {.vertical = vertical}}
         );
-        w->meter.dir = 0; // stop where it was read; the engine owns what happens at contact
+        w->meter.dir = 0;
     }
 }
 
-static void checkBattingTeamRun(
-    const MatchSession* match, ClientInputState* clientInput, const KeyStates* key_states, int key,
-    TeamControlMode control, BaseID base, const RefereeState* referee, IntentChannel* channel
+static void check_batting_team_run(
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, int key, TeamControlMode control,
+    BaseID base, const RefereeState* referee, IntentChannel* channel
 )
 {
-    if (control != CONTROL_AI) {
-        // One key per base, mapping the human's single/double press to the explicit RunIntent
-        // (intents.h): a SINGLE tap = RUN_FORWARD ("arm / lead") on a settled runner, or RUN_BACK
-        // ("come back") on a runner who has stepped off / is mid-run; a DOUBLE tap (a second release
-        // within run_press_window frames) = RUN_COMMIT ("run now" — the steal / leg it to the next
-        // base). The engine actualizes for the runner's exact state (see base_run in actualize.c).
-        // This is honest input→intent interpretation in the input layer — not game logic, not an AI
-        // click-sim (the AI declares RUN_COMMIT directly in batting_ai.c).
-        if (key_states->released[control][key]) {
-            int index = get_base_controller(match, referee, base);
-            if (index != -1) {
-                RunIntent command;
-                if (clientInput->run_press_window[base] > 0) {
-                    // Second press inside the window → deliberate "run now".
-                    command = RUN_COMMIT;
-                    clientInput->run_press_window[base] = 0;
-                    clientInput->run_armed_player[base] = -1;
-                } else {
-                    // First press → arm (settled & unarmed) or disarm / come back (already armed or off the base);
-                    // open the double-press window so a fast second tap still commits RUN_COMMIT ("go now").
-                    PlayerUnitState state = match->players[index].batting.presence.state;
-                    if ((state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) &&
-                        clientInput->run_armed_player[base] != index) {
-                        command = RUN_FORWARD;
-                        if (match->players[index].motion.moving == 0) {
-                            clientInput->run_armed_player[base] = index;
-                        }
-                    } else {
-                        command = RUN_BACK;
-                        clientInput->run_armed_player[base] = -1;
-                    }
-                    clientInput->run_press_window[base] = RUN_DOUBLE_PRESS_WINDOW;
-                }
-                intent_push(
-                    channel, (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = base, .command = command}}
-                );
-            }
-        }
+    if (control == CONTROL_AI) return;
+    if (!keys->released[control][key]) return;
+
+    int index = get_base_controller(match, referee, base);
+    if (index == -1) return;
+
+    RunIntent command;
+    if (input->run_press_window[base] > 0) {
+        command = RUN_COMMIT;
+        input->run_press_window[base] = 0;
+        input->run_armed_player[base] = -1;
     } else {
-        // The AI declares the run command on its own channel in batting_ai.c
+        PlayerUnitState state = match->players[index].batting.presence.state;
+        if ((state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) && input->run_armed_player[base] != index) {
+            command = RUN_FORWARD;
+            if (match->players[index].motion.moving == 0) {
+                input->run_armed_player[base] = index;
+            }
+        } else {
+            command = RUN_BACK;
+            input->run_armed_player[base] = -1;
+        }
+        input->run_press_window[base] = RUN_DOUBLE_PRESS_WINDOW;
     }
+    intent_push(channel, (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = base, .command = command}});
 }

@@ -237,6 +237,8 @@ class GoldenToolsTest(unittest.TestCase):
                  "src/game/game_record.c",
                  "src/core/field_layout.c", "src/game/rules_pure/base_control.c", "src/game/rules_pure/player_utils.c",
                  "src/game/actions/batting_system.c", "src/game/action_invocations.c",
+                 "src/game/actions_pure/swing_geometry.c", "src/game/actions_pure/pitching_physics.c",
+                 "src/physics/ball_physics.c", "src/physics/collision.c", "src/physics/surface.c",
                  "src/core/vector_math.c", "-lm", "-o", str(binary)],
                 cwd=TOOLS.parents[1], text=True, capture_output=True, timeout=60,
             )

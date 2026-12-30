@@ -5,19 +5,19 @@
 #include "rules_state.h"
 #include "world.h"
 
-// The batter's arc around the pitching plate. `arc_angle` is where on it he stands, and the
-// batting physics doubles it into the launch heading (theta = -arc_angle*2), so this is AIM and
-// not a stance: it is the batting side's answer to the same question the fielder's destination
-// answers on the other side of the field.
+// The batter's arc around the pitching plate. `arc_angle` is where on it he stands, and the ball
+// leaves at that same angle (theta = -arc_angle), so this is AIM and not merely a stance: it is the
+// batting side's answer to the same question the fielder's destination answers on the other side of
+// the field.
 //
 // Public because the human's aim widget nudges a target across the same arc at the same rate, so the
 // body tracks the cursor exactly. The LIMIT is a physical property of the arc, enforced by the
 // engine's walk — a producer may declare anything and simply walks to the end and stands there, the
 // same bounded failure a destination on the field boundary gives a fielder.
-// Narrowed for the official 42 m field's ±31.8° (0.555 rad) front sidelines: ±0.33 rad arc gives
-// ±0.66 rad (±37.8°) launch heading, covering the full field with ~6° of natural pull-foul margin.
+// Sized for the official 42 m field's ±31.8° (0.555 rad) front sidelines: ±0.66 rad (±37.8°) covers
+// the full field with ~6° of natural pull-foul margin.
 #define BATTER_ANGLE_SPEED_CONSTANT 0.02f
-#define BATTER_ANGLE_LIMIT 0.33f
+#define BATTER_ANGLE_LIMIT 0.66f
 
 // How far off the centre of the 0.60 m plate the ball may be and still be reachable by the bat. A swing at
 // a ball outside this is a miss whatever the timing was — which is why it is the OTHER miss cause,

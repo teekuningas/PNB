@@ -16,13 +16,12 @@
 #include "rules_pitch_rights.h"
 #include "game_record.h"
 
-// Referee-specific timing thresholds (in frames)
-// BASE_RADIUS, HOME_RADIUS, HOME_LINE_Z come from field.h
-// §30: 0.5 s (25 ticks) after a fly catch to initiate a tactical drop; if a drop is in flight
-// (dropped_in_flight == 1), allow up to 1.0 s (50 ticks) for the ~36-tick drop fall to hit ground.
-#define WOUNDING_CATCH_THRESHOLD (0.5f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
-#define WOUNDING_DROP_FALL_MARGIN (1.0f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
-#define OUT_OF_BOUNDS_THRESHOLD (2.0f * (1 / (UPDATE_INTERVAL * 1.0f / 1000)))
+// Referee-specific timing thresholds, in simulation ticks (independent of real-time playback pace).
+// §30: 25 ticks (0.5 s at 50 Hz) after a fly catch to initiate a tactical drop; if a drop is in flight
+// (dropped_in_flight == 1), allow up to 50 extra ticks for the ~36-tick drop fall to hit ground.
+#define WOUNDING_CATCH_THRESHOLD 25
+#define WOUNDING_DROP_FALL_MARGIN 50
+#define OUT_OF_BOUNDS_THRESHOLD 100
 
 // Has the current half-inning or home-run-contest pair already ended?
 // Once either transition state machine has fired, the remaining timer is a display/reset pause
