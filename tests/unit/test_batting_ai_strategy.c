@@ -2,23 +2,6 @@
 #include "rules_state.h"
 #include "batting_ai_strategy.h"
 
-int test_should_change_batter(void)
-{
-    // Empty field: prefer fast leadoff runner
-    ASSERT_EQ(0, should_change_batter(AI_FIELD_EMPTY, 0, 3), "Empty, Fast -> keep");
-    ASSERT_EQ(1, should_change_batter(AI_FIELD_EMPTY, 0, 2), "Empty, Slow -> change");
-
-    // Scoring position: prefer power hitter
-    ASSERT_EQ(0, should_change_batter(AI_FIELD_SCORING, 3, 0), "Scoring, Power -> keep");
-    ASSERT_EQ(1, should_change_batter(AI_FIELD_SCORING, 2, 0), "Scoring, LowPower -> change");
-
-    // Runner on 1st: prefer power hitter
-    ASSERT_EQ(0, should_change_batter(AI_FIELD_FIRST_OCCUPIED, 3, 0), "First, Power -> keep");
-    ASSERT_EQ(1, should_change_batter(AI_FIELD_FIRST_OCCUPIED, 2, 0), "First, LowPower -> change");
-
-    return TEST_PASSED;
-}
-
 int test_should_accept_free_walk_contest_last_pair_trailing_by_two(void)
 {
     // Normal play and super inning always accept.

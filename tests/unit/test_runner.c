@@ -166,18 +166,11 @@ int main(int argc, char* argv[])
     RUN_TEST(test_collision_resolve_boundaries_x_left);
     RUN_TEST(test_collision_outer_obstacles_and_fielder_clamping);
 
-    // Batting AI Strategy tests
-    RUN_TEST(test_should_change_batter);
+    // Batting order & AI free-walk policy tests
     RUN_TEST(test_batter_seat_verdict_regular_in_turn);
     RUN_TEST(test_batter_seat_verdict_spent_order);
     RUN_TEST(test_batter_seat_verdict_jokers);
-    RUN_TEST(test_choose_batter_preference);
     RUN_TEST(test_should_accept_free_walk_contest_last_pair_trailing_by_two);
-
-    // Catching AI Strategy tests
-
-    // Pitching AI Strategy tests
-    RUN_TEST(test_decide_pitch_aim);
 
     // Rules Outs tests
     RUN_TEST(test_forced_out_at_first_base);

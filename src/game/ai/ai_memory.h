@@ -1,7 +1,8 @@
 #ifndef AI_MEMORY_H
 #define AI_MEMORY_H
 
-// The AI controllers' private memory — AIControllerState, holding one independent AIMind per team.
+// The AI controllers' private memory — AIControllerState, holding one independent AIMind per team,
+// plus the plain plan structs that separate the captain (pelinjohto) from the hands.
 // The mirror of the human's ClientInputState: outside the World, never on the wire, in no snapshot,
 // and invisible to the engine, which includes neither this header nor any that includes it.
 
@@ -9,33 +10,122 @@
 
 #define AI_DEFAULT_IMAGINATION 18
 
-// The three dials that shape a mind's strength while keeping physical execution identical:
+// Named AI difficulty levels: Easy and Hard are for play (selectable at build time until Slice 8's
+// menus), while Master is our Arena evaluator, never offered in the game.
+typedef enum {
+    AI_LEVEL_EASY = 0,
+    AI_LEVEL_HARD = 1,
+    AI_LEVEL_MASTER = 2,
+} AILevel;
+
+#ifndef PNB_AI_LEVEL
+#define PNB_AI_LEVEL AI_LEVEL_HARD
+#endif
+
+// Fixed-plan exploit robots: a captain who never changes his mind, handed to the ordinary hands.
+// Used by the Arena to verify that no one-trick strategy beats Hard or Master.
+typedef enum {
+    AI_ROBOT_NONE = 0,
+    AI_ROBOT_SPAM_LEFT = 1, // always hits flat and hard down the 3rd-base side
+    AI_ROBOT_SPAM_RIGHT = 2, // always hits flat and hard down the 2nd-base side
+    AI_ROBOT_ALWAYS_BUNT = 3, // always bunts softly into the front field
+    AI_ROBOT_SPAM_DEEP = 4, // always drives deep into the outfield gaps
+    AI_ROBOT_ALWAYS_LOW = 5, // always pitches low strikes in FORMATION_AUTO
+    AI_ROBOT_ALWAYS_TOLPPA = 6, // always pitches a high tolppa in FORMATION_AUTO
+    AI_ROBOT_ALWAYS_EDGES = 7, // always defends in FORMATION_EDGES
+} AIRobotMode;
+
+// The dials that shape a mind's strength while keeping physical execution (the hand) identical:
 //   - sight_error:  fractional race-reading error drawn once per play and kept (0.0f = exact).
-//   - imagination:  candidate hits pictured before choosing (defaults to AI_DEFAULT_IMAGINATION).
-//   - memory_decay: decay rate for the captain's opponent memory across a match.
+//   - imagination:  candidate hits pictured before choosing.
+//   - memory_decay: per-hit decay rate for opponent hit-zone memory (0.0f = memory off).
+//   - use_tactics:  1 = pre-pitch tactics enabled (counter-shifts, purposeful tolppa/väärä, pickoffs);
+//                   0 = basic Easy captain (FORMATION_AUTO, simple low pitches).
+//   - robot:        AI_ROBOT_NONE for a real captain, or a fixed-plan robot override.
 typedef struct _AIMindDials {
     float sight_error;
     int imagination;
     float memory_decay;
+    int use_tactics;
+    AIRobotMode robot;
 } AIMindDials;
+
+static inline AIMindDials ai_dials_for_level(AILevel level)
+{
+    switch (level) {
+    case AI_LEVEL_EASY:
+        return (AIMindDials){
+            .sight_error = 0.25f,
+            .imagination = 6,
+            .memory_decay = 0.0f,
+            .use_tactics = 0,
+            .robot = AI_ROBOT_NONE,
+        };
+    case AI_LEVEL_MASTER:
+        return (AIMindDials){
+            .sight_error = 0.0f,
+            .imagination = AI_DEFAULT_IMAGINATION,
+            .memory_decay = 0.14f,
+            .use_tactics = 1,
+            .robot = AI_ROBOT_NONE,
+        };
+    case AI_LEVEL_HARD:
+    default:
+        return (AIMindDials){
+            .sight_error = 0.10f,
+            .imagination = 10,
+            .memory_decay = 0.14f,
+            .use_tactics = 1,
+            .robot = AI_ROBOT_NONE,
+        };
+    }
+}
 
 static inline AIMindDials ai_default_dials(void)
 {
-    return (AIMindDials){
-        .sight_error = 0.0f,
-        .imagination = AI_DEFAULT_IMAGINATION,
-        .memory_decay = 0.0f,
-    };
+    return ai_dials_for_level((AILevel)PNB_AI_LEVEL);
 }
 
-// The batting controller's plan for the pitch under way: what it decided to swing, and whether it
+// Plain plan handed from the catching captain (pelinjohto) to the catching hands.
+// The hands read this plan and the World, never the captain's hit memory or robot mode.
+typedef struct _AICatchingPlan {
+    FieldingFormation formation;
+    float pitch_power; // intended toss height [0, 1]
+    float pitch_direction; // intended placement: 0.0 = strike centre, ±offset = deliberate väärä
+    int pickoff_leads; // 1 = attack leading runners at their own base (§20(3))
+} AICatchingPlan;
+
+// Plain plan handed from the batting captain (pelinjohto) to the batting hands.
+typedef struct _AIBattingPlan {
+    int batter_slot; // chosen roster slot 0..11 when batter_seat offer is open (-1 if none)
+    int fixed_hit; // 1 = robot override: execute the fixed hit below without imagining alternatives
+    float fixed_heading;
+    float fixed_loft;
+    float fixed_power;
+    int fixed_with_pitch;
+} AIBattingPlan;
+
+// Per-match decaying counts of where the opponent hits (direction and landing depth).
+// Owned and read solely by the captain; faded on every recorded hit so both habits and adaptations show.
+typedef struct _AIHitMemory {
+    float left;
+    float center;
+    float right;
+    float short_hit;
+    float mid_hit;
+    float deep_hit;
+    int hit_observed; // 1 once the current BAT_OUTCOME_HIT flight has been logged
+} AIHitMemory;
+
+// The batting hands' execution plan for the pitch under way: what it decided to swing, and whether it
 // has judged the pitch väärä. One struct because it is one lifetime — made during the windup,
 // used through the flight, and wiped whole the first tick the controller sees no pitch being
 // delivered. `wrong_pitch` is judged while the ball is up and outlives the flight.
 typedef struct _AISwingPlan {
     int decided; // the values below are this pitch's swing; nothing else here means anything until then
     float power;
-    float loft; // how steeply the hit is to rise; the bat's elevation follows from it once the ball is falling
+    float loft; // intended hit loft; the bat's elevation follows from it once the ball is falling
+    float vertical_tick_error; // hand timing error in ticks on the 52-frame vertical bar (same at every level)
     float angle;
     int with_the_pitch; // the base runners leave as the pitch does
     int pitch_judged; // 1 once the airborne pitch trajectory has been evaluated
@@ -43,7 +133,7 @@ typedef struct _AISwingPlan {
 } AISwingPlan;
 
 // One team's private AI memory. ai_update hands each AI team only its own AIMind, so neither side
-// can read or perturb the other's random stream, swing plan, settle timer, sight error, or dials.
+// can read or perturb the other's random stream, swing plan, hit memory, settle timer, sight error, or dials.
 typedef struct _AIMind {
     unsigned int rng_seed;
     AIMindDials dials;
@@ -57,6 +147,7 @@ typedef struct _AIMind {
     int sight_drawn;
     float sight_scale;
 
+    AIHitMemory memory;
     AISwingPlan swing;
 } AIMind;
 

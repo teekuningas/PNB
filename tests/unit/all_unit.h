@@ -92,16 +92,11 @@ int test_collision_resolve_boundaries_x_right(void);
 int test_collision_resolve_boundaries_x_left(void);
 int test_collision_outer_obstacles_and_fielder_clamping(void);
 
-// Batting AI strategy (ai_pure/batting_ai_strategy.c)
-int test_should_change_batter(void);
+// Batting order & AI free-walk policy
 int test_batter_seat_verdict_regular_in_turn(void);
 int test_batter_seat_verdict_spent_order(void);
 int test_batter_seat_verdict_jokers(void);
-int test_choose_batter_preference(void);
 int test_should_accept_free_walk_contest_last_pair_trailing_by_two(void);
-
-// Pitching AI strategy (ai_pure/pitching_ai_strategy.c)
-int test_decide_pitch_aim(void);
 
 // Rules: outs (rules_pure/rules_outs.c — §33)
 int test_forced_out_at_first_base(void);

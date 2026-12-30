@@ -273,32 +273,29 @@ int test_ai_offense_breakdown(void)
         if (dir_min < 0 || T_dir[b] < dir_min) dir_min = T_dir[b];
         if (T_dir[b] > dir_max) dir_max = T_dir[b];
     }
-    long pitch_h_min = T_pitch_h[0];
-    if (T_pitch_h[1] < pitch_h_min) pitch_h_min = T_pitch_h[1];
-    if (T_pitch_h[2] < pitch_h_min) pitch_h_min = T_pitch_h[2];
 
     Band bands[BAND_MAX];
     int band_count = 0;
 
     band_add(
         bands, &band_count,
-        (Band){"pitches thrown", (double)T_pitches, 850, 1400, "1128",
+        (Band){"pitches thrown", (double)T_pitches, 750, 1400, "898",
                "the pitcher stops pitching, or at-bats never end"}
     );
     band_add(
         bands, &band_count,
-        (Band){"pitch height variety: smallest tier %", percent(pitch_h_min, T_pitches), 15, 45, "25.0",
-               "pitching collapsing back to a single fixed toss height (measured purely from launch vy)"}
+        (Band){"low-pitch share %", percent(T_pitch_h[0], T_pitches), 85, 100, "100.0",
+               "tactical pitching silently drifting away from low pitches before Slice 6 earns a tolppa"}
     );
     band_add(
         bands, &band_count,
-        (Band){"contact rate %", percent(T_contacts, T_pitches), 85, 97, "90.8",
+        (Band){"contact rate %", percent(T_contacts, T_pitches), 85, 99, "96.7",
                "the batter stops meeting the ball (a swing that no longer connects)"}
     );
     band_add(
         bands, &band_count,
-        (Band){"balls called", (double)T_balls, 60, 150, "104",
-               "pitch aim collapsing onto the plate — every pitch a called strike"}
+        (Band){"balls called", (double)T_balls, 12, 65, "30",
+               "pitch aim hand scatter collapsing to zero accidental misses or drifting wild"}
     );
     band_add(
         bands, &band_count,
@@ -309,20 +306,21 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"batters reaching first", (double)T_reached_base, 230, 385, "307",
+        (Band){"batters reaching first", (double)T_reached_base, 150, 275, "204",
                "contact that never turns into a runner"}
     );
     band_add(
         bands, &band_count,
-        (Band){"runners reaching third", (double)T_reached_third, 120, 205, "162",
+        (Band){"runners reaching third", (double)T_reached_third, 28, 90, "47",
                "base advancement stalling after first base (strategy-independent funnel check)"}
     );
     band_add(
         bands, &band_count,
-        SCORING_AWAITS_FORMATIONS ? (Band){"runs scored (WAITING, should be 22-65)", (double)T_runs, 66, 130, "99",
-                                           "the formations bringing the runs back: see awaits_formations.h"}
-                                  : (Band){"runs scored", (double)T_runs, 22, 65, "43",
-                                           "offense collapsing back to near-zero scoring across 72 half-innings"}
+        SCORING_AWAITS_FORMATIONS
+            ? (Band){"runs scored (WAITING, should be 22-65)", (double)T_runs, 6, 21, "17",
+                     "Slices 6-7 bringing scoring back into real pesäpallo: see awaits_formations.h"}
+            : (Band){"runs scored", (double)T_runs, 22, 65, "43",
+                     "offense collapsing back to near-zero scoring across 72 half-innings"}
     );
     band_add(
         bands, &band_count,
@@ -419,13 +417,13 @@ int test_ai_offense_breakdown(void)
     // wire one day, how much a late message could eat.
     band_add(
         bands, &band_count,
-        (Band){"declaration lead frames, mean", T_sw_lead_n ? (double)T_sw_lead_sum / (double)T_sw_lead_n : 0.0, 80,
-               120, "97.7", "a producer drifting back toward declaring at the last possible moment"}
+        (Band){"declaration lead frames, mean", T_sw_lead_n ? (double)T_sw_lead_sum / (double)T_sw_lead_n : 0.0, 60,
+               100, "71.8", "a producer drifting back toward declaring at the last possible moment"}
     );
     band_add(
         bands, &band_count,
-        (Band){"declined swings %", percent(T_sw_passes, T_sw_swings + T_sw_passes), 4, 16, "9.6",
-               "the batter swinging at everything, or refusing to swing at all"}
+        (Band){"declined swings %", percent(T_sw_passes, T_sw_swings + T_sw_passes), 1.2, 8, "3.3",
+               "the batter swinging at accidental balls, or refusing to swing at strikes"}
     );
 
     // ---- the batting-selection bands -------------------------------------------------

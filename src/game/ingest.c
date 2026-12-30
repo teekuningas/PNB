@@ -257,8 +257,8 @@ static int message_is_malformed(const IntentMessage* message, int is_batting_cha
         (message->as.throw_target.base < BASE_HOME || message->as.throw_target.base >= BASE_COUNT)) {
         return 1;
     }
-    if (message->kind == INTENT_SET_FORMATION && message->as.set_formation.formation != FORMATION_AUTO &&
-        message->as.set_formation.formation != FORMATION_EDGES) {
+    if (message->kind == INTENT_SET_FORMATION && (message->as.set_formation.formation < FORMATION_AUTO ||
+                                                  message->as.set_formation.formation >= FORMATION_COUNT)) {
         return 1;
     }
     return 0;

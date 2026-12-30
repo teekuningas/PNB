@@ -1,5 +1,6 @@
 #include "ai/ai_controller.h"
 #include "actions/pitching_system.h"
+#include "ai/ai_captain.h"
 #include "ai/ai_memory.h"
 #include "ai/batting_ai.h"
 #include "ai/catching_ai.h"
@@ -55,15 +56,21 @@ void ai_update(
     const int play_active = pitch_is_being_delivered(match) || rules->between_pitch.bat_outcome != BAT_OUTCOME_NONE ||
                             !ball_is_home(match, field);
 
-    // Each side is handed ONLY its own mind and its own channel. A controller that cannot name the
-    // other side's mind or channel cannot read or write either, whatever it intends.
+    // Each side is handed ONLY its own mind and its own channel. The captain plans from the World,
+    // law, and its own hit memory; the hands carry out the plain plan without seeing the memory.
     if (team_is_ai(catching_control)) {
-        update_mind_sight(&ai->minds[catching_team], play_active);
-        update_catching_ai(match, rules, field, &ai->minds[catching_team], &channels->catching);
+        AIMind* mind = &ai->minds[catching_team];
+        update_mind_sight(mind, play_active);
+        ai_captain_observe_hit(match, rules, field, mind);
+        const bool ready = catching_ai_ready_to_pitch(match, field, &rules->referee, &rules->half_inning, mind);
+        const AICatchingPlan plan = ai_captain_plan_catching(mind, ready);
+        update_catching_ai(match, rules, field, &plan, mind, &channels->catching);
     }
     if (team_is_ai(batting_control)) {
-        update_mind_sight(&ai->minds[batting_team], play_active);
-        update_batting_ai(match, rules, field, &ai->minds[batting_team], &channels->batting);
+        AIMind* mind = &ai->minds[batting_team];
+        update_mind_sight(mind, play_active);
+        const AIBattingPlan plan = ai_captain_plan_batting(match, rules, mind);
+        update_batting_ai(match, rules, field, &plan, mind, &channels->batting);
     }
 }
 
@@ -77,6 +84,7 @@ void init_ai_controller(AIControllerState* ai, unsigned int rng_seed)
             .batter_ready_timer = -1,
             .sight_drawn = 0,
             .sight_scale = 1.0f,
+            .memory = {0},
             .swing = {0},
         };
     }

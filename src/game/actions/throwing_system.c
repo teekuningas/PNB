@@ -10,9 +10,6 @@
 
 // A dropped ball leaves the hand at 1.2 m/s forward and as much up: just enough to be seen let go.
 #define DROP_SPEED 0.024f
-// Steepest rise-per-metre for an athletic field throw (~14.0 deg): carries crisply across the infield and mid-outfield,
-// while weak or very deep throws cap here and arrive naturally on a bounce (pomppuheitto) instead of lobbing sky-high.
-#define THROW_ATHLETIC_LOFT 0.25f
 
 Vector3D throw_target_point(const FieldPositions* fieldPositions, BaseID base)
 {

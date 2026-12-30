@@ -41,9 +41,10 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-30: Slice 5A — independent per-team AI minds (split RNG streams + dials) and
-// 1st-base lead stepping outside the 3 m base arc.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x514ee9ba6ae8cff5ULL
+// Re-recorded 2026-12-30: Slice 5B — lawful judge (§20/§36, 2-out priority), ball_step throw/hit
+// trajectories, tick-based swing/pitch hand scatter, captain/hands split with hit memory, and Hard
+// default level.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x4f85818e461f6485ULL
 
 int test_ai_vs_ai_determinism(void)
 {

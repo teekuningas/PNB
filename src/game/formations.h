@@ -29,7 +29,11 @@ FormationPattern formation_pattern_for_bases(bool on_first, bool on_second, bool
 // Which concrete pattern applies after a foul restores runners to `base_at_pitch_start`.
 FormationPattern formation_pattern_for_foul(const MatchSession* match, const GameRulesState* rules);
 
-// Where defensive `post` (0..PLAYERS_IN_TEAM-1) stands in `pattern`, clamped strictly inside the arena.
+// Where defensive `post` (0..PLAYERS_IN_TEAM-1) stands in `pattern` under `choice` (applying any
+// tactical shift on top of the base pattern and keeping every post strictly inside the playing field).
+Vector3D formation_post_spot(const FieldPositions* field, FormationPattern pattern, FieldingFormation choice, int post);
+
+// Where defensive `post` (0..PLAYERS_IN_TEAM-1) stands in unshifted `pattern`.
 Vector3D formation_post_location(const FieldPositions* field, FormationPattern pattern, int post);
 
 // Where active fielder `fielder` (PlayerId) stands in the current formation.

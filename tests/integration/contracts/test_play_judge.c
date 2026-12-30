@@ -1,10 +1,20 @@
 #include "scenario_builder.h"
 #include "test_helpers.h"
 #include "all_contracts.h"
+#include "ai/ai_captain.h"
+#include "ai/ai_controller.h"
+#include "ai/ai_memory.h"
+#include "ai/catching_ai.h"
 #include "ai/play_judge.h"
+#include "actions_pure/batting_physics.h"
+#include "actions_pure/pitching_physics.h"
+#include "actions_pure/swing_geometry.h"
 #include "ball_catch.h"
 #include "ball_flight.h"
+#include "ball_physics.h"
 #include "fielding.h"
+#include "formations.h"
+#include "intent_channel.h"
 #include "simulate.h"
 #include "rules_state.h"
 #include "world.h"
@@ -30,7 +40,8 @@ static RunningPlan plan_with(const ScenarioContext* ctx, float ball_ticks, float
     BallClock clock = ball_at_every_base_after(ball_ticks);
     clock.koppi_ticks = koppi_ticks;
     return judge_running(
-        ctx->state->match, ctx->state->field_positions, &clock, (BattingStake){.tries_left = tries_left}
+        ctx->state->match, ctx->state->rules, ctx->state->field_positions, &clock,
+        (BattingStake){.tries_left = tries_left}
     );
 }
 
@@ -79,6 +90,7 @@ int test_a_runner_goes_when_he_is_there_before_the_ball(void)
 {
     ScenarioContext* ctx = create_scenario();
     place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
+    initialize_referee_from_physical_state(ctx);
     const float needs = runner_ticks_forward(ctx->state->match, ctx->state->field_positions, ON_FIRST);
     ASSERT(plan_with(ctx, needs + 1.0f, 0.0f, 3).goes[ON_FIRST], "he goes when he beats the ball by a tick");
     ASSERT(!plan_with(ctx, needs - 1.0f, 0.0f, 3).goes[ON_FIRST], "and stays when the ball beats him by one");
@@ -90,8 +102,10 @@ int test_a_koppi_keeps_runners_on_and_calls_them_back(void)
 {
     ScenarioContext* ctx = create_scenario();
     place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
+    initialize_referee_from_physical_state(ctx);
     ASSERT(!plan_with(ctx, 1000.0f, 60.0f, 3).goes[ON_FIRST], "nobody leaves his base under a ball to be caught");
     place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.1f);
+    ctx->state->rules->referee.batting_players[ON_FIRST].current_safety_base = BASE_FIRST;
     ASSERT(!plan_with(ctx, 1000.0f, 60.0f, 3).goes[ON_FIRST], "and one already off it goes back");
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -105,14 +119,338 @@ int test_runners_are_weighed_together(void)
     const FieldPositions* field = ctx->state->field_positions;
     place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
     place_runner_at_base(ctx, ON_SECOND, BASE_SECOND, 0.0f);
+    initialize_referee_from_physical_state(ctx);
     RunningPlan both = plan_with(ctx, 1000.0f, 0.0f, 3);
     ASSERT(both.goes[ON_FIRST] && both.goes[ON_SECOND], "with time for both, both go");
 
     BallClock clock = ball_at_every_base_after(1000.0f);
     clock.to[BASE_THIRD].ticks = runner_ticks_forward(m, field, ON_SECOND) - 1.0f;
-    const RunningPlan plan = judge_running(m, field, &clock, (BattingStake){.tries_left = 3});
+    const RunningPlan plan = judge_running(m, ctx->state->rules, field, &clock, (BattingStake){.tries_left = 3});
     ASSERT(!plan.goes[ON_SECOND], "the lead man stays when the ball would beat him");
     ASSERT(!plan.goes[ON_FIRST], "and the man behind has nowhere to go");
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 1: burning a doomed runner after a koppi (§36).
+// Even when the runner is much closer to his old base (1st) than to 2nd, WOUND_PENDING means he has
+// no safe base behind him — the defence must burn him at 2nd rather than thinking he can retreat and
+// throwing home past him.
+int test_position_burn_doomed_runner_after_koppi(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.2f);
+    initialize_referee_from_physical_state(ctx);
+    r->referee.batting_players[ON_FIRST].status = PLAYER_STATUS_WOUND_PENDING;
+    r->referee.batting_players[ON_FIRST].current_safety_base = BASE_NONE;
+
+    // Fielder in deep mid-field holds the ball; 2nd baseman stands ready on 2nd base.
+    const int catch_begin = team_player_begin((m->batting_team + 1) % 2);
+    const int holder = catch_begin + 6; // 2-polttaja
+    const int second_man = m->fielding_posts.baseman[BASE_SECOND];
+    m->players[holder].body.location = (Vector3D){0.0f, 0.0f, -45.0f};
+    m->players[second_man].body.location = field->second_base_post;
+    m->ball.holder = holder;
+    m->ball.location = m->players[holder].body.location;
+    m->ball.location.y = BALL_HEIGHT_WITH_PLAYER;
+
+    const BallClock clock = read_ball_clock(m, field);
+    ASSERT_EQ(
+        BASE_SECOND, judge_best_burn(m, r, field, &clock, true),
+        "judge burns the koppi-doomed runner at 2nd even though he is near 1st"
+    );
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 1u);
+    const AICatchingPlan plan = {.formation = FORMATION_AUTO, .pitch_power = 0.2f, .pickoff_leads = 1};
+    IntentChannel ch = {0};
+    update_catching_ai(m, r, field, &plan, &ai.minds[1], &ch);
+    BaseID thrown = BASE_NONE;
+    for (int i = 0; i < ch.count; i++) {
+        if (ch.message[i].kind == INTENT_THROW_TARGET) thrown = ch.message[i].as.throw_target.base;
+    }
+    ASSERT_EQ(BASE_SECOND, thrown, "catching AI throws to 2nd to burn the doomed runner, not home");
+
+    // Batting judge also sees he cannot retreat safely to 1st.
+    const RunningPlan bat_plan = judge_running(m, r, field, &clock, (BattingStake){.tries_left = 2});
+    ASSERT(bat_plan.goes[ON_FIRST], "batting judge knows a WOUND_PENDING runner has no retreat");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 2: do not throw to an empty base.
+// When nobody else can reach the target base before the throw arrives, the carrier runs with the ball
+// instead of firing a throw to an empty base.
+int test_position_do_not_throw_to_empty_base(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.4f);
+    initialize_referee_from_physical_state(ctx);
+    r->referee.batting_players[ON_FIRST].status = PLAYER_STATUS_WOUND_PENDING;
+    r->referee.batting_players[ON_FIRST].current_safety_base = BASE_NONE;
+
+    // Put the ball holder near 2nd base and move every other fielder far away (deep left outfield).
+    const int catch_begin = team_player_begin((m->batting_team + 1) % 2);
+    const int holder = catch_begin + 5;
+    for (int i = catch_begin; i < catch_begin + ROSTER_SIZE; i++) {
+        m->players[i].body.location = (Vector3D){-18.0f, 0.0f, -85.0f};
+    }
+    m->players[holder].body.location = (Vector3D){field->second_base.x - 12.0f, 0.0f, field->second_base.z};
+    m->ball.holder = holder;
+    m->ball.location = m->players[holder].body.location;
+    m->ball.location.y = BALL_HEIGHT_WITH_PLAYER;
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 2u);
+    const AICatchingPlan plan = {.formation = FORMATION_AUTO, .pitch_power = 0.2f, .pickoff_leads = 1};
+    IntentChannel ch = {0};
+    update_catching_ai(m, r, field, &plan, &ai.minds[1], &ch);
+    bool threw = false;
+    bool moved = false;
+    for (int i = 0; i < ch.count; i++) {
+        if (ch.message[i].kind == INTENT_THROW_TARGET) threw = true;
+        if (ch.message[i].kind == INTENT_MOVE_TARGET) moved = true;
+    }
+    ASSERT(!threw, "catching AI must not throw to an empty base when no receiver can beat the ball");
+    ASSERT(moved, "carrier runs the ball in instead");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 3: two-out priority (§12(1)).
+// With two outs, a fast 3rd out at 2nd base ends the half-inning before a runner from 3rd touches home,
+// beating a slower or losing throw home; and the batting judge holds any runner who would make the 3rd out.
+int test_position_two_outs_burns_fastest_third_out_to_stop_run(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    // 3rd-base runner almost home; 1st-base runner doomed and far from 2nd.
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.25f);
+    place_runner_at_base(ctx, 3, BASE_THIRD, 0.75f);
+    initialize_referee_from_physical_state(ctx);
+    r->half_inning.outs = 2;
+    r->referee.batting_players[ON_FIRST].status = PLAYER_STATUS_WOUND_PENDING;
+    r->referee.batting_players[ON_FIRST].current_safety_base = BASE_NONE;
+    r->referee.batting_players[3].current_safety_base = BASE_THIRD;
+    m->players[3].path.waypoint = 1;
+    m->players[3].path.going_forward = 1;
+
+    const float home_arrives = runner_ticks_forward(m, field, 3);
+    BallClock clock = ball_at_every_base_after(1000.0f);
+    clock.to[BASE_HOME].ticks = home_arrives + 10.0f; // cannot beat runner home
+    clock.to[BASE_SECOND].ticks = home_arrives - 10.0f; // easy 3rd out before runner crosses home
+
+    ASSERT_EQ(
+        BASE_SECOND, judge_best_burn(m, r, field, &clock, true),
+        "with two outs, burn the runner at 2nd before 3rd scores to end the half-inning"
+    );
+
+    // Even if home is barely burnable later, a much quicker 3rd out at 2nd still takes priority.
+    clock.to[BASE_HOME].ticks = home_arrives - 2.0f;
+    clock.to[BASE_SECOND].ticks = home_arrives - 15.0f;
+    ASSERT_EQ(
+        BASE_SECOND, judge_best_burn(m, r, field, &clock, true),
+        "with two outs, the quicker guaranteed 3rd out beats a tighter throw home"
+    );
+
+    // Batting judge with 2 outs: a 3rd-strike foul ends the half-inning (worth 0), and an active runner on
+    // 1st stays rather than running into a 3rd out that would erase 3rd's run.
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
+    place_runner_at_base(ctx, 3, BASE_THIRD, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+    r->half_inning.outs = 2;
+    ASSERT_FLOAT_EQ(
+        0.0f, worth_after_laiton(m, r, field, (BattingStake){.tries_left = 0}), 1e-5f,
+        "2-out 3rd-strike laiton ends the half-inning (worth 0)"
+    );
+    const float first_fwd = runner_ticks_forward(m, field, ON_FIRST);
+    const float third_fwd = runner_ticks_forward(m, field, 3);
+    BallClock bat_clock = ball_at_every_base_after(1000.0f);
+    bat_clock.to[BASE_SECOND].ticks = first_fwd - 10.0f; // would burn 1st before 3rd scores
+    bat_clock.to[BASE_HOME].ticks = third_fwd + 20.0f; // 3rd scores safely
+    const RunningPlan bat_plan = judge_running(m, r, field, &bat_clock, (BattingStake){.tries_left = 2});
+    ASSERT(bat_plan.goes[3], "3rd goes to score");
+    ASSERT(!bat_plan.goes[ON_FIRST], "1st holds so he does not trigger a 3rd out that wipes out the run");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 4: §20(3) pickoff at a runner's own base, and shared tick-error scaling on tolppa vs low pitch.
+int test_position_pickoff_leading_runner_and_pitch_timing_law(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+    // Runner strayed far off 1st base (still holding 1st legally, retreating/leading).
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.35f);
+    r->referee.batting_players[ON_FIRST].current_safety_base = BASE_FIRST;
+    m->players[ON_FIRST].batting.presence.state = PLAYER_STATE_LEADING;
+
+    const float back_ticks = runner_ticks_back(m, field, ON_FIRST);
+    BallClock clock = ball_at_every_base_after(1000.0f);
+    clock.to[BASE_FIRST].ticks = back_ticks - 10.0f; // beats runner back to 1st; cannot beat him to 2nd
+    ASSERT_EQ(BASE_FIRST, judge_best_burn(m, r, field, &clock, true), "attack leading runner at his own base (§20(3))");
+    ASSERT_EQ(BASE_NONE, judge_best_burn(m, r, field, &clock, false), "Easy plan with pickoff disabled ignores lead");
+
+    // Shared meter timing law: the same tick error on the 52-frame bar shifts loft roughly twice as much
+    // on a tolppa as on a low pitch, and the pitch aim strike window shrinks by roughly half.
+    BallInfo low_p = {
+        .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f}, .velocity = pitch_velocity_from_aim(0.05f, 0.0f), .moving = 1
+    };
+    BallInfo hi_p = {
+        .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f}, .velocity = pitch_velocity_from_aim(0.95f, 0.0f), .moving = 1
+    };
+    for (int t = ball_ticks_to_fall_to(low_p, BAT_CONTACT_HEIGHT); t > 0; t--)
+        ball_step(&low_p, NULL, false);
+    for (int t = ball_ticks_to_fall_to(hi_p, BAT_CONTACT_HEIGHT); t > 0; t--)
+        ball_step(&hi_p, NULL, false);
+    const float dv = 3.0f / (float)SWING_VERTICAL_SWEEP_FRAMES;
+    const float low_loft_err = fabsf(swing_loft_off_level(SWING_VERTICAL_FOCAL + dv, low_p.velocity.y));
+    const float hi_loft_err = fabsf(swing_loft_off_level(SWING_VERTICAL_FOCAL + dv, hi_p.velocity.y));
+    ASSERT(hi_loft_err > 1.7f * low_loft_err, "same swing tick error causes ~2x loft error on a tolppa");
+
+    const float low_ticks_window =
+        pitch_plate_direction_half_width(0.05f) / pitch_direction_per_tick(SWING_VERTICAL_SWEEP_FRAMES);
+    const float hi_ticks_window =
+        pitch_plate_direction_half_width(0.95f) / pitch_direction_per_tick(SWING_VERTICAL_SWEEP_FRAMES);
+    ASSERT(
+        low_ticks_window > 1.7f * hi_ticks_window, "pitch aim window in ticks is ~2x wider on low pitch than tolppa"
+    );
+
+    // Verify AI pitcher actually misses the plate occasionally on low pitches and far more often on tolppas.
+    const int pitcher = m->fielding_posts.baseman[0];
+    m->ball.holder = pitcher;
+    m->players[pitcher].body.location = m->players[pitcher].body.home_location;
+    m->at_bat.cycle = BATTING_CYCLE_AWAITING_PITCH;
+    r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+    const int catch_begin = team_player_begin((m->batting_team + 1) % 2);
+    for (int i = catch_begin; i < catch_begin + ROSTER_SIZE; i++) {
+        if (player_is_fielding(m, i)) m->players[i].body.location = fielder_formation_spot(m, field, i);
+    }
+    AIControllerState ai;
+    init_ai_controller(&ai, 42u);
+    int low_balls = 0;
+    int hi_balls = 0;
+    const float low_half = pitch_plate_direction_half_width(0.15f);
+    const float hi_half = pitch_plate_direction_half_width(0.92f);
+    for (int k = 0; k < 400; k++) {
+        ai.minds[1].batter_ready_timer = 200;
+        const AICatchingPlan p_lo = {.formation = FORMATION_AUTO, .pitch_power = 0.15f, .pitch_direction = 0.0f};
+        IntentChannel ch = {0};
+        update_catching_ai(m, r, field, &p_lo, &ai.minds[1], &ch);
+        for (int j = 0; j < ch.count; j++) {
+            if (ch.message[j].kind == INTENT_PITCH_AIM && fabsf(ch.message[j].as.pitch_aim.direction) > low_half) {
+                low_balls++;
+            }
+        }
+        ai.minds[1].batter_ready_timer = 200;
+        const AICatchingPlan p_hi = {.formation = FORMATION_AUTO, .pitch_power = 0.92f, .pitch_direction = 0.0f};
+        ch = (IntentChannel){0};
+        update_catching_ai(m, r, field, &p_hi, &ai.minds[1], &ch);
+        for (int j = 0; j < ch.count; j++) {
+            if (ch.message[j].kind == INTENT_PITCH_AIM && fabsf(ch.message[j].as.pitch_aim.direction) > hi_half) {
+                hi_balls++;
+            }
+        }
+    }
+    ASSERT(low_balls > 0 && low_balls < 60, "low pitches miss the plate occasionally (~2-6%)");
+    ASSERT(hi_balls > 3 * low_balls, "tolppas miss the plate far more often than low pitches");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 5: captain hit memory shifts against a repeated batting habit, fades when the batter
+// adapts, and stays calm under Easy (memory off).
+int test_position_captain_shifts_against_hit_habit(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 7u);
+    AIMind* hard = &ai.minds[1];
+    hard->dials = ai_dials_for_level(AI_LEVEL_HARD);
+
+    ASSERT_EQ(FORMATION_AUTO, ai_captain_choose_formation(hard), "neutral memory starts in FORMATION_AUTO");
+
+    // Opponent repeatedly pulls flat medium drives down the 3rd-base (left) side.
+    for (int k = 0; k < 8; k++) {
+        r->between_pitch.bat_outcome = BAT_OUTCOME_NONE;
+        ai_captain_observe_hit(m, r, field, hard);
+
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        m->ball.location = (Vector3D){0.0f, BAT_CONTACT_HEIGHT, 0.0f};
+        launch_batted_ball(&m->ball, batted_ball_velocity(-0.35f, 0.14f, 0.72f), FIELDERS_REACTION_TICKS);
+        ai_captain_observe_hit(m, r, field, hard);
+    }
+    ASSERT_EQ(
+        FORMATION_SHIFT_LEFT, ai_captain_choose_formation(hard), "Hard captain counter-shifts left against pull habit"
+    );
+
+    // Hands emit INTENT_SET_FORMATION with the captain's shift when not pitching.
+    m->ball.pitch_in_flight = 0;
+    m->catching_action.kind = CATCHING_ACTION_NONE;
+    m->fielding_posts.formation = FORMATION_AUTO;
+    const AICatchingPlan shift_plan = ai_captain_plan_catching(hard, false);
+    IntentChannel ch = {0};
+    update_catching_ai(m, r, field, &shift_plan, hard, &ch);
+    bool sent_shift = false;
+    for (int i = 0; i < ch.count; i++) {
+        if (ch.message[i].kind == INTENT_SET_FORMATION &&
+            ch.message[i].as.set_formation.formation == FORMATION_SHIFT_LEFT) {
+            sent_shift = true;
+        }
+    }
+    ASSERT(sent_shift, "catching hands declare the captain's counter-shift via INTENT_SET_FORMATION");
+
+    // Opponent adapts and starts hitting right: memory decays and shifts to the right side.
+    for (int k = 0; k < 12; k++) {
+        r->between_pitch.bat_outcome = BAT_OUTCOME_NONE;
+        ai_captain_observe_hit(m, r, field, hard);
+
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        m->ball.location = (Vector3D){0.0f, BAT_CONTACT_HEIGHT, 0.0f};
+        launch_batted_ball(&m->ball, batted_ball_velocity(0.35f, 0.14f, 0.72f), FIELDERS_REACTION_TICKS);
+        ai_captain_observe_hit(m, r, field, hard);
+    }
+    ASSERT_EQ(
+        FORMATION_SHIFT_RIGHT, ai_captain_choose_formation(hard), "decaying memory follows when the batter adapts"
+    );
+
+    // Easy captain (tactics/memory off) stays in FORMATION_AUTO even against the same habit.
+    AIMind* easy = &ai.minds[0];
+    easy->dials = ai_dials_for_level(AI_LEVEL_EASY);
+    for (int k = 0; k < 6; k++) {
+        r->between_pitch.bat_outcome = BAT_OUTCOME_NONE;
+        ai_captain_observe_hit(m, r, field, easy);
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        m->ball.location = (Vector3D){0.0f, BAT_CONTACT_HEIGHT, 0.0f};
+        launch_batted_ball(&m->ball, batted_ball_velocity(-0.35f, 0.14f, 0.72f), FIELDERS_REACTION_TICKS);
+        ai_captain_observe_hit(m, r, field, easy);
+    }
+    ASSERT_EQ(FORMATION_AUTO, ai_captain_choose_formation(easy), "Easy captain holds basic FORMATION_AUTO");
+
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

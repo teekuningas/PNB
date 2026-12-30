@@ -1,9 +1,15 @@
 #ifndef BASE_CONTROL_H
 #define BASE_CONTROL_H
 
+#include <stdbool.h>
 #include "field.h"
 #include "rules_state.h"
 #include "world.h"
+
+// §20 / §36: whether a runner with legal state `legal` still holds safety at `base` — i.e., may
+// stand safely on `base` or retreat back to it. False once safety has been lost (strike 3,
+// displacement, ball-at-base pickoff) or once a fly catch has marked or doomed him (§36).
+bool runner_holds_base(const RefereePlayerState* legal, BaseID base);
 
 /**
  * @brief Determines which player currently "controls" (is safe at) a given base.

@@ -166,9 +166,10 @@ typedef struct _ClientInputState {
     // visible until the throw finishes. Human path only; the AI declares target and power together.
     ThrowWidget throw_widget;
 
-    // The direction held down has aimed a throw, so it steers nobody until it is let go: without this the man waiting
-    // for the throw would be led off his base. Human path only.
-    bool direction_spent_on_throw;
+    // The direction held down has aimed a throw or a formation shift, so it steers nobody until it is let go:
+    // without this a throw would lead the baseman off his base and a shift would walk the pitcher off the plate.
+    bool direction_spent_on_chord;
+    bool formation_chord_used; // 1 once a direction + KEY_1 shift fired during the current KEY_1 hold
     SteeredFielder steered;
 
     // The batter cursor — a list to scroll and a choice to make. Human path only; the AI needs no

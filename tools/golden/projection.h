@@ -235,7 +235,7 @@ static void project(const StateInfo* st, const PlayerView* players)
     project_widget("pw", &c->pitch_widget.meter);
     project_widget("tw", &c->throw_widget.meter);
     put(9, "twp=%d,%a;", c->throw_widget.power_committed, (double)c->throw_widget.power);
-    put(9, "ds=%d;", c->direction_spent_on_throw);
+    put(9, "ds=%d,%d;", c->direction_spent_on_chord, c->formation_chord_used);
     put(9, "bs=%d,%d;", c->batter_widget.highlight, c->batter_widget.selected);
     project_widget("sw", &c->swing_widget.meter);
     put(9, "swf=%d,%d,%a;", c->swing_widget.flight_frames, (int)c->swing_widget.beat, (double)c->swing_widget.power);

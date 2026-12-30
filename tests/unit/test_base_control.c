@@ -75,6 +75,21 @@ int test_get_base_controller(void)
         "Team 1 base controller returns permanent PlayerId 15"
     );
 
+    // §20 / §36 pure predicate: runner_holds_base
+    RefereePlayerState legal = {.status = PLAYER_STATUS_ACTIVE, .current_safety_base = BASE_FIRST};
+    ASSERT(runner_holds_base(&legal, BASE_FIRST), "active runner with safety holds his base");
+    ASSERT(!runner_holds_base(&legal, BASE_SECOND), "does not hold a different base");
+    ASSERT(!runner_holds_base(&legal, BASE_NONE), "never holds BASE_NONE");
+    legal.current_safety_base = BASE_NONE;
+    ASSERT(!runner_holds_base(&legal, BASE_FIRST), "safety stripped -> no longer holds base");
+    legal.current_safety_base = BASE_FIRST;
+    legal.status = PLAYER_STATUS_WOUND_PENDING;
+    ASSERT(!runner_holds_base(&legal, BASE_FIRST), "koppi-doomed runner does not hold base");
+    legal.status = PLAYER_STATUS_WOUND_MARKED;
+    ASSERT(!runner_holds_base(&legal, BASE_FIRST), "koppi-marked runner does not hold base");
+    legal.status = PLAYER_STATUS_WOUND_PENDING_DOUBLE;
+    ASSERT(!runner_holds_base(&legal, BASE_FIRST), "tuplahaava runner does not hold safe base");
+
     return TEST_PASSED;
 }
 

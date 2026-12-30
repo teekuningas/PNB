@@ -280,3 +280,72 @@ int test_scripted_formation_toggle_shifts_to_edges_and_back(void)
     scripted_destroy(g);
     return TEST_PASSED;
 }
+
+// 6. Holding Action 2 (KEY_1) + a direction shifts the defence left/right/short/deep without steering
+// the pitcher off the plate, and a plain tap of Action 2 returns from any shift to automatic.
+int test_scripted_formation_directional_shifts_keep_pitcher_still(void)
+{
+    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE06u);
+    ASSERT_NOT_NULL(g, "scripted_create returned NULL");
+    ASSERT(tick_until_pitch_ready(g, 8000), "never reached a human pitch-ready state");
+    MatchSession* m = scripted_match(g);
+    const int lukkari = m->fielding_posts.baseman[BASE_HOME];
+    const Vector3D pitcher_start = m->players[lukkari].body.location;
+
+    // Hold KEY_1 + KEY_LEFT, then release KEY_1 BEFORE releasing KEY_LEFT: pitcher must not drift.
+    scripted_hold(g, HUMAN_PAD, KEY_1);
+    scripted_tick(g);
+    scripted_hold(g, HUMAN_PAD, KEY_LEFT);
+    scripted_run(g, 3);
+    ASSERT_EQ(FORMATION_SHIFT_LEFT, m->fielding_posts.formation, "KEY_1 + LEFT shifts left");
+    scripted_release(g, HUMAN_PAD, KEY_1);
+    scripted_run(g, 8);
+    scripted_release(g, HUMAN_PAD, KEY_LEFT);
+    scripted_run(g, 10);
+    ASSERT_EQ(FORMATION_SHIFT_LEFT, m->fielding_posts.formation, "releasing KEY_1 after chord does not toggle edges");
+    ASSERT(
+        vec3_distance_xz(&m->players[lukkari].body.location, &pitcher_start) < 0.05f,
+        "pitcher stays on the plate even when direction outlives KEY_1"
+    );
+
+    // Hold KEY_1 and step through RIGHT, SHORT (DOWN), and DEEP (UP) without releasing KEY_1.
+    scripted_hold(g, HUMAN_PAD, KEY_1);
+    scripted_tap(g, HUMAN_PAD, KEY_RIGHT);
+    ASSERT_EQ(FORMATION_SHIFT_RIGHT, m->fielding_posts.formation, "KEY_1 + RIGHT shifts right");
+    scripted_tap(g, HUMAN_PAD, KEY_DOWN);
+    ASSERT_EQ(FORMATION_SHIFT_SHORT, m->fielding_posts.formation, "KEY_1 + DOWN shifts short");
+    scripted_tap(g, HUMAN_PAD, KEY_UP);
+    ASSERT_EQ(FORMATION_SHIFT_DEEP, m->fielding_posts.formation, "KEY_1 + UP shifts deep");
+    // Same direction again toggles back to automatic.
+    scripted_tap(g, HUMAN_PAD, KEY_UP);
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "repeating same chord returns to automatic");
+    scripted_release(g, HUMAN_PAD, KEY_1);
+    scripted_tick(g);
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "releasing KEY_1 after chord stays automatic");
+
+    // Enter SHIFT_LEFT, let fielders walk left, then plain tap KEY_1 returns directly to automatic.
+    const int begin = team_player_begin((m->batting_team + 1) % 2);
+    float sum_x_auto = 0.0f;
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (player_is_fielding(m, i) && i != lukkari) sum_x_auto += m->players[i].body.location.x;
+    }
+    scripted_hold(g, HUMAN_PAD, KEY_1);
+    scripted_tap(g, HUMAN_PAD, KEY_LEFT);
+    scripted_release(g, HUMAN_PAD, KEY_1);
+    scripted_run(g, 120);
+    float sum_x_left = 0.0f;
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (player_is_fielding(m, i) && i != lukkari) sum_x_left += m->players[i].body.location.x;
+    }
+    ASSERT(sum_x_left < sum_x_auto - 20.0f, "fielders actually shift toward the 3rd-base side");
+    ASSERT(
+        vec3_distance_xz(&m->players[lukkari].body.location, &pitcher_start) < 0.05f,
+        "pitcher never moved off the plate across all formation shifts"
+    );
+
+    scripted_tap(g, HUMAN_PAD, KEY_1);
+    ASSERT_EQ(FORMATION_AUTO, m->fielding_posts.formation, "plain tap from a shift returns directly to automatic");
+
+    scripted_destroy(g);
+    return TEST_PASSED;
+}

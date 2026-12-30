@@ -1,5 +1,6 @@
 #include "test_helpers.h"
 #include "all_unit.h"
+#include "base_logic.h"
 #include "field_layout.h"
 #include "formations.h"
 #include "vector_math.h"
@@ -42,6 +43,23 @@ int test_formations_every_post_stands_inside_the_arena(void)
             const Vector3D clamped = arena_clamp_point(&field.arena, spot, FENCE_OFFSET);
             ASSERT(vec3_distance_xz(&spot, &clamped) < 1e-3f, "post stays strictly inside the arena fence");
             ASSERT(spot.z < HOME_LINE_Z, "non-lukkari posts stand out in the field");
+            const BallInfo probe = {.location = spot};
+            ASSERT_EQ(0, is_ball_out_of_bounds(&probe, &field), "every base pattern post stays inside the field lines");
+        }
+    }
+
+    // Every tactical shift summed onto every base-occupancy pattern must also stay strictly inside the
+    // legal playing field lines (never pushing a lineman or etumies into foul territory).
+    for (int pi = 0; pi < 4; pi++) {
+        for (int f = FORMATION_AUTO; f < FORMATION_COUNT; f++) {
+            const FormationPattern pat = (f == FORMATION_EDGES) ? FORMATION_PATTERN_EDGES : patterns[pi];
+            for (int post = 1; post < PLAYERS_IN_TEAM; post++) {
+                const Vector3D spot = formation_post_spot(&field, pat, (FieldingFormation)f, post);
+                const BallInfo probe = {.location = spot};
+                ASSERT_EQ(
+                    0, is_ball_out_of_bounds(&probe, &field), "every shifted formation post stays inside field lines"
+                );
+            }
         }
     }
 

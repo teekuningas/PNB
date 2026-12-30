@@ -33,6 +33,17 @@ int pitch_windup_total_frames(float power);
 // meter — which is the whole point of the pitch slice. Inputs are clamped to their ranges.
 Vector3D pitch_velocity_from_aim(float power, float direction);
 
+// Shared pitch-aim bar geometry (used by both the human aim descent and the AI pitcher's hand error):
+// one tick on the 52-frame aim bar shifts declared `direction` by PITCH_AIM_SCALE / sweep_frames.
+// Because a tolppa stays airborne twice as long as a low pitch, the same tick error drifts twice as far
+// off the plate on a tolppa as on a low pitch.
+#define PITCH_AIM_SCALE 0.42f
+
+static inline float pitch_direction_per_tick(int sweep_frames)
+{
+    return (sweep_frames > 0) ? (PITCH_AIM_SCALE / (float)sweep_frames) : 0.0f;
+}
+
 // Half-width of the legal strike zone in declared `direction` units [-1, 1] for a toss of `power`:
 // any aim with |direction| <= this lands within PLATE_WIDTH/2 of the plate centre under `ball_step`.
 // Shrinks by roughly half from the lowest legal pitch to a full tolppa because a higher toss stays

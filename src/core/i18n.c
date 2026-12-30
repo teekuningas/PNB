@@ -319,8 +319,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "Heti ilmasta kiinnioton jälkeen kaikilla ulkopelaajilla, myös lukkarilla lautasen vieressä, "
                     "on puoli sekuntia aikaa tehdä taktinen pudotus (Pudota). Silloin kiinniottoa ei lasketa "
                     "kopiksi.\n\n"
-                    "Ulkokenttä ryhmittyy automaattisesti pesätilanteen mukaan. 2. toimintanäppäin (Kuvio) siirtää "
-                    "miehet rajoille (Reunat) ja takaisin automaattiseen.",
+                    "Ulkokenttä ryhmittyy automaattisesti pesätilanteen mukaan. Napauta 2. toimintanäppäintä (Kuvio) "
+                    "siirtääksesi miehet rajoille (Reunat) tai palataksesi automaattiseen. Pidä 2. toimintanäppäintä "
+                    "ja suuntaa pohjassa painottaaksesi kenttää vasemmalle (Vasen), oikealle (Oikea), eteen (Lyhyt) "
+                    "tai taakse (Syvä).",
                 [STR_HELP_ABOUT_TITLE] = "Tietoja",
                 [STR_HELP_ABOUT_BODY] =
                     "PNB (Not Baseball) on videopeli suomalaisesta pesäpallosta. Vuoden 2012 ensiversioiden "
@@ -361,6 +363,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HUD_METER_PITCH] = "Syöttö",
                 [STR_HUD_METER_THROW] = "Heitto",
                 [STR_HUD_FORMATION_EDGES] = "Reunat",
+                [STR_HUD_FORMATION_LEFT] = "Vasen",
+                [STR_HUD_FORMATION_RIGHT] = "Oikea",
+                [STR_HUD_FORMATION_SHORT] = "Lyhyt",
+                [STR_HUD_FORMATION_DEEP] = "Syvä",
                 [STR_HUD_OFFER_TAKE] = "Ota",
                 [STR_HUD_OFFER_DECLINE] = "Ei",
                 [STR_HUD_OFFER_SELECT] = "Valitse",
@@ -682,8 +688,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "that button is normally reserved for pitching.\n\n"
                 "After catching a hit in the air, any fielder, including the pitcher at the plate, has "
                 "half a second to make a tactical drop (Drop). The play then doesn't count as a fly catch.\n\n"
-                "Your defence shifts automatically by who is on base. Press Action 2 (Shift) to guard the "
-                "sidelines and back line (Edges), and again to return to automatic.",
+                "Your defence shifts automatically by who is on base. Tap Action 2 (Shift) to guard the "
+                "sidelines and back line (Edges), or to return to automatic. Hold Action 2 and a direction "
+                "to lean left, right, short (down), or deep (up).",
             [STR_HELP_ABOUT_TITLE] = "About",
             [STR_HELP_ABOUT_BODY] =
                 "PNB (Not Baseball) is a video game about pesäpallo, also known as Finnish baseball. The first "
@@ -724,6 +731,10 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HUD_METER_PITCH] = "Pitch",
             [STR_HUD_METER_THROW] = "Throw",
             [STR_HUD_FORMATION_EDGES] = "Edges",
+            [STR_HUD_FORMATION_LEFT] = "Left",
+            [STR_HUD_FORMATION_RIGHT] = "Right",
+            [STR_HUD_FORMATION_SHORT] = "Short",
+            [STR_HUD_FORMATION_DEEP] = "Deep",
             [STR_HUD_OFFER_TAKE] = "Take",
             [STR_HUD_OFFER_DECLINE] = "No",
             [STR_HUD_OFFER_SELECT] = "Pick",

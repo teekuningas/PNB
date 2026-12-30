@@ -76,12 +76,75 @@ static void print_usage(const char* prog)
         "  --with-walks        Play opening walk-outs instead of skipping them\n"
         "  --a-name STR        Display label for side A (default: A)\n"
         "  --b-name STR        Display label for side B (default: B)\n"
+        "  --a-level LVL       Side A preset: easy, hard, master\n"
+        "  --b-level LVL       Side B preset: easy, hard, master\n"
+        "  --a-robot BOT       Side A fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges\n"
+        "  --b-robot BOT       Side B fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges\n"
         "  --a-imagination N   Side A candidate hits pictured (default: %d)\n"
         "  --a-sight F         Side A per-play sight error >= 0 (default: 0.0)\n"
+        "  --a-memory F        Side A hit-memory decay rate >= 0 (0 = off)\n"
         "  --b-imagination N   Side B candidate hits pictured (default: %d)\n"
-        "  --b-sight F         Side B per-play sight error >= 0 (default: 0.0)\n",
+        "  --b-sight F         Side B per-play sight error >= 0 (default: 0.0)\n"
+        "  --b-memory F        Side B hit-memory decay rate >= 0 (0 = off)\n",
         prog, ARENA_DEFAULT_PAIRS, ARENA_DEFAULT_MAX_TICKS, AI_DEFAULT_IMAGINATION, AI_DEFAULT_IMAGINATION
     );
+}
+
+static int parse_level(const char* val, AIMindDials* out, const char** name)
+{
+    if (strcmp(val, "easy") == 0) {
+        *out = ai_dials_for_level(AI_LEVEL_EASY);
+        *name = "Easy";
+        return 1;
+    }
+    if (strcmp(val, "hard") == 0) {
+        *out = ai_dials_for_level(AI_LEVEL_HARD);
+        *name = "Hard";
+        return 1;
+    }
+    if (strcmp(val, "master") == 0) {
+        *out = ai_dials_for_level(AI_LEVEL_MASTER);
+        *name = "Master";
+        return 1;
+    }
+    return 0;
+}
+
+static int parse_robot(const char* val, AIRobotMode* out)
+{
+    if (strcmp(val, "none") == 0) {
+        *out = AI_ROBOT_NONE;
+        return 1;
+    }
+    if (strcmp(val, "spam-left") == 0) {
+        *out = AI_ROBOT_SPAM_LEFT;
+        return 1;
+    }
+    if (strcmp(val, "spam-right") == 0) {
+        *out = AI_ROBOT_SPAM_RIGHT;
+        return 1;
+    }
+    if (strcmp(val, "bunt") == 0) {
+        *out = AI_ROBOT_ALWAYS_BUNT;
+        return 1;
+    }
+    if (strcmp(val, "deep") == 0) {
+        *out = AI_ROBOT_SPAM_DEEP;
+        return 1;
+    }
+    if (strcmp(val, "low") == 0) {
+        *out = AI_ROBOT_ALWAYS_LOW;
+        return 1;
+    }
+    if (strcmp(val, "tolppa") == 0) {
+        *out = AI_ROBOT_ALWAYS_TOLPPA;
+        return 1;
+    }
+    if (strcmp(val, "edges") == 0) {
+        *out = AI_ROBOT_ALWAYS_EDGES;
+        return 1;
+    }
+    return 0;
 }
 
 static int parse_nonneg_float(const char* val, float* out)
@@ -156,6 +219,26 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
             cfg->name_a = argv[++i];
         } else if (strcmp(argv[i], "--b-name") == 0 && i + 1 < argc) {
             cfg->name_b = argv[++i];
+        } else if (strcmp(argv[i], "--a-level") == 0 && i + 1 < argc) {
+            if (!parse_level(argv[++i], &cfg->side_a, &cfg->name_a)) {
+                fprintf(stderr, "error: --a-level expects easy, hard, or master\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--b-level") == 0 && i + 1 < argc) {
+            if (!parse_level(argv[++i], &cfg->side_b, &cfg->name_b)) {
+                fprintf(stderr, "error: --b-level expects easy, hard, or master\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--a-robot") == 0 && i + 1 < argc) {
+            if (!parse_robot(argv[++i], &cfg->side_a.robot)) {
+                fprintf(stderr, "error: unknown --a-robot value\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--b-robot") == 0 && i + 1 < argc) {
+            if (!parse_robot(argv[++i], &cfg->side_b.robot)) {
+                fprintf(stderr, "error: unknown --b-robot value\n");
+                return 0;
+            }
         } else if (strcmp(argv[i], "--a-imagination") == 0 && i + 1 < argc) {
             if (!parse_pos_int(argv[++i], &cfg->side_a.imagination)) {
                 fprintf(stderr, "error: --a-imagination must be >= 1\n");
@@ -166,6 +249,11 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
                 fprintf(stderr, "error: --a-sight must be >= 0\n");
                 return 0;
             }
+        } else if (strcmp(argv[i], "--a-memory") == 0 && i + 1 < argc) {
+            if (!parse_nonneg_float(argv[++i], &cfg->side_a.memory_decay)) {
+                fprintf(stderr, "error: --a-memory must be >= 0\n");
+                return 0;
+            }
         } else if (strcmp(argv[i], "--b-imagination") == 0 && i + 1 < argc) {
             if (!parse_pos_int(argv[++i], &cfg->side_b.imagination)) {
                 fprintf(stderr, "error: --b-imagination must be >= 1\n");
@@ -174,6 +262,11 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
         } else if (strcmp(argv[i], "--b-sight") == 0 && i + 1 < argc) {
             if (!parse_nonneg_float(argv[++i], &cfg->side_b.sight_error)) {
                 fprintf(stderr, "error: --b-sight must be >= 0\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--b-memory") == 0 && i + 1 < argc) {
+            if (!parse_nonneg_float(argv[++i], &cfg->side_b.memory_decay)) {
+                fprintf(stderr, "error: --b-memory must be >= 0\n");
                 return 0;
             }
         } else {
@@ -335,8 +428,10 @@ int main(int argc, char** argv)
         s.pairs_done * 2, cfg.innings_per_period, cfg.seed, elapsed_s
     );
     printf(
-        "  %s: imagination=%d sight=%.2f  vs  %s: imagination=%d sight=%.2f\n\n", cfg.name_a, cfg.side_a.imagination,
-        (double)cfg.side_a.sight_error, cfg.name_b, cfg.side_b.imagination, (double)cfg.side_b.sight_error
+        "  %s: imag=%d sight=%.2f mem=%.2f tac=%d bot=%d  vs  %s: imag=%d sight=%.2f mem=%.2f tac=%d bot=%d\n\n",
+        cfg.name_a, cfg.side_a.imagination, (double)cfg.side_a.sight_error, (double)cfg.side_a.memory_decay,
+        cfg.side_a.use_tactics, (int)cfg.side_a.robot, cfg.name_b, cfg.side_b.imagination,
+        (double)cfg.side_b.sight_error, (double)cfg.side_b.memory_decay, cfg.side_b.use_tactics, (int)cfg.side_b.robot
     );
     printf("  %-34s %+6.2f ± %-5.2f  (95%% CI ±%.2f)\n", "Paired reg run delta (A - B)", s.diff_mean, se, ci95);
     printf(

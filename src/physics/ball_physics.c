@@ -11,9 +11,6 @@
 
 static const Vector3D UP = {0.0f, 1.0f, 0.0f};
 
-// Bisecting a throw's loft this many times places it within a centimetre or two at any distance.
-#define THROW_LOFT_HALVINGS 12
-
 // One tick of free flight. Moving at the tick's mean velocity puts a ball under gravity exactly on its parabola.
 static void fly(Vector3D* location, Vector3D* velocity)
 {
@@ -133,22 +130,30 @@ Vector3D ball_landing_point(BallInfo ball, const ArenaGeometry* arena)
     return ball.location;
 }
 
-// Does a throw of this loft pass `distance` metres away at `height` or above?
-static bool throw_reaches(float from_height, float distance, float height, float speed, float loft)
+// Fly a throw in the 2D launch plane to `distance` metres and return its height there (or -1 if it hits ground short).
+static float throw_height_at(float from_height, float distance, float speed, float loft)
 {
     const float forward = speed / sqrtf(1.0f + loft * loft);
     Vector3D location = {0.0f, from_height, 0.0f};
     Vector3D velocity = {forward, forward * loft, 0.0f};
     while (location.x < distance && location.y > 0.0f)
         fly(&location, &velocity);
-    return location.x >= distance && location.y >= height;
+    if (location.x < distance) return -1.0f;
+    return location.y;
 }
 
-// Drag takes the same share of the speed from every metre, so speed falls off as exp(-DRAG * distance); this is the
-// time that leaves for the way.
-float ball_ticks_to_cover(float distance, float speed)
+float ball_ticks_to_reach(BallInfo ball, const ArenaGeometry* arena, Vector3D center, float radius, int max_ticks)
 {
-    return (speed > 0.0f) ? (expf(BALL_DRAG * distance) - 1.0f) / (BALL_DRAG * speed) : INFINITY;
+    const float r_sq = radius * radius;
+    for (int tick = 0; tick <= max_ticks; tick++) {
+        const float dx = ball.location.x - center.x;
+        const float dy = ball.location.y - center.y;
+        const float dz = ball.location.z - center.z;
+        if (dx * dx + dy * dy + dz * dz <= r_sq) return (float)tick;
+        if (!ball.moving) break;
+        ball_step(&ball, arena, false);
+    }
+    return INFINITY;
 }
 
 Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed, float max_loft)
@@ -159,16 +164,27 @@ Vector3D ball_throw_velocity(Vector3D from, Vector3D target, float speed, float 
     if (distance < EPSILON) return (Vector3D){0.0f, 0.0f, 0.0f};
     if (max_loft < 0.0f) max_loft = 0.0f;
 
-    float low = -max_loft;
-    float high = max_loft;
-    for (int i = 0; i < THROW_LOFT_HALVINGS; i++) {
-        const float loft = 0.5f * (low + high);
-        if (throw_reaches(from.y, distance, target.y, speed, loft)) {
-            high = loft;
-        } else {
-            low = loft;
+    // Closed-form gravity+drag estimate of the required loft, refined against `fly` in 1-2 passes.
+    const float drag_avg = fmaxf(1.0f - 0.5f * BALL_DRAG * distance, 0.35f);
+    const float vx_est = fmaxf(speed * drag_avg, EPSILON);
+    float loft = (target.y - from.y) / distance + 0.5f * GRAVITY * distance / (vx_est * vx_est);
+    if (loft > max_loft) loft = max_loft;
+    if (loft < -max_loft) loft = -max_loft;
+
+    for (int i = 0; i < 3; i++) {
+        const float y = throw_height_at(from.y, distance, speed, loft);
+        if (y < 0.0f) {
+            if (loft >= max_loft - 1e-4f) break; // too weak to carry: cap at max_loft for a bounce throw
+            loft = 0.5f * (loft + max_loft);
+            continue;
         }
+        const float err = target.y - y;
+        if (fabsf(err) < 0.04f) break;
+        if (err > 0.0f && loft >= max_loft - 1e-4f) break;
+        loft += err / distance;
+        if (loft > max_loft) loft = max_loft;
+        if (loft < -max_loft) loft = -max_loft;
     }
-    const float forward = speed / sqrtf(1.0f + high * high);
-    return (Vector3D){forward * dx / distance, forward * high, forward * dz / distance};
+    const float forward = speed / sqrtf(1.0f + loft * loft);
+    return (Vector3D){forward * dx / distance, forward * loft, forward * dz / distance};
 }

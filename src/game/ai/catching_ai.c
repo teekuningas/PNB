@@ -8,9 +8,11 @@
 #include "intent_channel.h"
 #include "actions/throwing_system.h"
 #include "actions/batting_system.h"
+#include "actions/pitching_system.h"
+#include "actions_pure/pitching_physics.h"
+#include "actions_pure/swing_geometry.h"
 #include "ai/play_judge.h"
 #include "fielding.h"
-#include "pitching_ai_strategy.h"
 #include "rng.h"
 #include "base_logic.h"
 #include "base_control.h"
@@ -18,10 +20,22 @@
 // Frames after the batter is ready that the AI waits before pitching — a deliberate pause so a
 // human batter can settle and fielders reach their posts.
 #define AI_PITCH_DELAY 150
+// Common pitch-aim hand scatter in ticks on the 52-frame aim bar (triangular half-width, identical at
+// every AI level; std dev ~4.0 ticks ≈ 80 ms). Low pitches (~±7.9-tick plate window) land on the plate
+// ~96% of the time with ~4% genuine accidental balls, while full tolppas (~±4.5 ticks) drift off the
+// plate ~29% of the time — the exact same meter law a human feels.
+#define AI_PITCH_HAND_TICKS 9.8f
 
-static void update_ai_pitching(
+static float draw_pitch_hand_ticks(unsigned int* seed)
+{
+    const float u1 = (float)seeded_rand(seed, 1001) / 1000.0f;
+    const float u2 = (float)seeded_rand(seed, 1001) / 1000.0f;
+    return (u1 + u2 - 1.0f) * AI_PITCH_HAND_TICKS;
+}
+
+bool catching_ai_ready_to_pitch(
     const MatchSession* match, const FieldPositions* field, const RefereeState* referee,
-    const HalfInningState* half_inning, AIMind* mind, IntentChannel* channel
+    const HalfInningState* half_inning, const AIMind* mind
 )
 {
     const int pitcher = match->fielding_posts.baseman[0];
@@ -29,37 +43,44 @@ static void update_ai_pitching(
         (referee->foul_state != FOUL_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE ||
          referee->next_pair_state != HR_PAIR_STATE_NONE);
 
-    // Pitch when the pitcher holds the ball at home, play is not stopped for a pending reset, §24
-    // pitch rights are granted, no catching action or pitch is running, the batter has settled, and
-    // every fielder is in formation.
-    if (!play_stopped && pitcher != -1 && match->ball.holder == pitcher &&
-        fielder_in_formation(match, field, pitcher) && half_inning->pitch_rights == PITCH_RIGHTS_GRANTED &&
-        match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
-        mind->batter_ready_timer > AI_PITCH_DELAY) {
+    if (play_stopped || pitcher == -1 || match->ball.holder != pitcher ||
+        !fielder_in_formation(match, field, pitcher) || half_inning->pitch_rights != PITCH_RIGHTS_GRANTED ||
+        match->catching_action.kind != CATCHING_ACTION_NONE || match->ball.pitch_in_flight ||
+        mind->batter_ready_timer <= AI_PITCH_DELAY) {
+        return false;
+    }
 
-        const int catch_team = (match->batting_team + 1) % 2;
-        const int catch_begin = team_player_begin(catch_team);
-        const int catch_end = team_player_end(catch_team);
-        int fielders_home = 1;
-        for (int i = catch_begin; i < catch_end; i++) {
-            if (player_is_fielding(match, i) && !fielder_in_formation(match, field, i)) {
-                fielders_home = 0;
-            }
+    const int catch_team = (match->batting_team + 1) % 2;
+    const int catch_begin = team_player_begin(catch_team);
+    const int catch_end = team_player_end(catch_team);
+    for (int i = catch_begin; i < catch_end; i++) {
+        if (player_is_fielding(match, i) && !fielder_in_formation(match, field, i)) {
+            return false;
         }
+    }
+    return true;
+}
 
-        if (fielders_home) {
-            int rand_power = seeded_rand(&mind->rng_seed, 5);
-            int rand_dir = seeded_rand(&mind->rng_seed, 7);
-            int rand_choice = seeded_rand(&mind->rng_seed, 10);
-            PitchAim aim = decide_pitch_aim(
-                count_active_batting_players(match), half_inning->strikes, half_inning->balls, rand_power, rand_dir,
-                rand_choice
-            );
-            intent_push(channel, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {.power = aim.power}});
-            intent_push(
-                channel, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {.direction = aim.direction}}
-            );
-        }
+static void update_ai_pitching(
+    const MatchSession* match, const FieldPositions* field, const RefereeState* referee,
+    const HalfInningState* half_inning, const AICatchingPlan* plan, AIMind* mind, IntentChannel* channel
+)
+{
+    const int pitcher = match->fielding_posts.baseman[0];
+    const int play_stopped =
+        (referee->foul_state != FOUL_STATE_NONE || referee->end_of_inning_state != END_INNING_STATE_NONE ||
+         referee->next_pair_state != HR_PAIR_STATE_NONE);
+
+    if (catching_ai_ready_to_pitch(match, field, referee, half_inning, mind)) {
+        // Apply the pitcher's hand timing error in ticks through the shared 52-frame aim bar law.
+        float declared_dir = plan->pitch_direction + draw_pitch_hand_ticks(&mind->rng_seed) *
+                                                         pitch_direction_per_tick(SWING_VERTICAL_SWEEP_FRAMES);
+        if (declared_dir < -1.0f) declared_dir = -1.0f;
+        if (declared_dir > 1.0f) declared_dir = 1.0f;
+        intent_push(
+            channel, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {.power = plan->pitch_power}}
+        );
+        intent_push(channel, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {.direction = declared_dir}});
     }
 
     // Pre-pitch pause clock: counts up while the pitcher holds the ball with pitch rights granted and
@@ -86,28 +107,6 @@ static void throw_to(IntentChannel* channel, BaseID base, float power)
 {
     intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = base}});
     intent_push(channel, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = power}});
-}
-
-// The burn to go for: the most valuable runner the ball can beat to the next base, before he is safe there or back
-// where he came from. BASE_NONE when nobody can be had.
-static BaseID best_burn(const MatchSession* match, const FieldPositions* field, const BallClock* clock)
-{
-    BaseID best = BASE_NONE;
-    float best_worth = 0.0f;
-    const int begin = team_player_begin(match->batting_team);
-    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
-        const BattingPresence* at = &match->players[i].batting.presence;
-        if (at->state != PLAYER_STATE_RUNNING && at->state != PLAYER_STATE_LEADING) continue;
-        if (!base_can_advance(at->base_id) && at->base_id != BASE_THIRD) continue;
-        const BaseID next = (at->base_id == BASE_THIRD) ? BASE_HOME : base_get_next(at->base_id);
-        const float safe_in = fminf(runner_ticks_forward(match, field, i), runner_ticks_back(match, field, i));
-        const float worth = value_at_base(base_get_next(at->base_id));
-        if (clock->to[next].ticks < safe_in && worth > best_worth) {
-            best_worth = worth;
-            best = next;
-        }
-    }
-    return best;
 }
 
 // Where the ball belongs when nobody can be burnt: with the lukkari at home, by way of whichever field base can be
@@ -139,16 +138,22 @@ static void bring_ball_to(const MatchSession* match, const FieldPositions* field
 }
 
 void update_catching_ai(
-    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind,
-    IntentChannel* channel
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AICatchingPlan* plan,
+    AIMind* mind, IntentChannel* channel
 )
 {
-    update_ai_pitching(match, field, &rules->referee, &rules->half_inning, mind, channel);
+    if (!pitch_is_being_delivered(match) && match->fielding_posts.formation != plan->formation) {
+        intent_push(
+            channel, (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = plan->formation}}
+        );
+    }
+
+    update_ai_pitching(match, field, &rules->referee, &rules->half_inning, plan, mind, channel);
 
     // The chase is the fielders' own instinct (fielding.c). What takes a decision is what to do with the ball.
     if (match->ball.holder == -1 || match->catching_action.kind != CATCHING_ACTION_NONE) return;
     const BallClock clock = ball_clock_with_sight(read_ball_clock(match, field), mind->sight_scale);
-    const BaseID burn = best_burn(match, field, &clock);
+    const BaseID burn = judge_best_burn(match, rules, field, &clock, plan->pickoff_leads != 0);
     if (burn != BASE_NONE) {
         if (get_ball_at_base_index(match, field) != (int)burn) {
             bring_ball_to(match, field, burn, channel);

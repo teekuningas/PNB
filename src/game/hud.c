@@ -842,19 +842,40 @@ static void draw_meter_ribbon(
     }
 
     const float meter_x = badge.x + badge.w + lbl_w + 10.0f;
-    const int show_edges_tag = (!is_batting && scene->match->fielding_posts.formation == FORMATION_EDGES);
+    StringId formation_tag = STR_COUNT;
+    if (!is_batting) {
+        switch (scene->match->fielding_posts.formation) {
+        case FORMATION_EDGES:
+            formation_tag = STR_HUD_FORMATION_EDGES;
+            break;
+        case FORMATION_SHIFT_LEFT:
+            formation_tag = STR_HUD_FORMATION_LEFT;
+            break;
+        case FORMATION_SHIFT_RIGHT:
+            formation_tag = STR_HUD_FORMATION_RIGHT;
+            break;
+        case FORMATION_SHIFT_SHORT:
+            formation_tag = STR_HUD_FORMATION_SHORT;
+            break;
+        case FORMATION_SHIFT_DEEP:
+            formation_tag = STR_HUD_FORMATION_DEEP;
+            break;
+        default:
+            break;
+        }
+    }
     float right_edge = card.x + card.w - pad_x;
     const float tag_w = 84.0f;
     const float tag_gap = 8.0f;
-    if (show_edges_tag && (right_edge - meter_x) >= 160.0f + tag_w + tag_gap) {
+    if (formation_tag != STR_COUNT && (right_edge - meter_x) >= 160.0f + tag_w + tag_gap) {
         const float tag_h = card.h - 12.0f;
         const UiRect tag = {right_edge - tag_w, card.y + 0.5f * (card.h - tag_h), tag_w, tag_h};
         render_draw_rect_2d(tag.x, tag.y, tag.w, tag.h, 0.14f, 0.12f, 0.04f, 0.88f);
         ui_draw_border_2d(tag, 1.4f, 0.96f, 0.78f, 0.28f, 0.84f);
         const UiTextSize tag_sz = ui_text_size(m, UI_TEXT_CAPTION, 17.0f);
         draw_hud_text_center_rgba(
-            i18n_get(scene->language, STR_HUD_FORMATION_EDGES), tag.x + 0.5f * tag.w,
-            tag.y + 0.5f * (tag.h - tag_sz.units), tag.w - 10.0f, tag_sz, 0.99f, 0.92f, 0.62f, 1.0f
+            i18n_get(scene->language, formation_tag), tag.x + 0.5f * tag.w, tag.y + 0.5f * (tag.h - tag_sz.units),
+            tag.w - 10.0f, tag_sz, 0.99f, 0.92f, 0.62f, 1.0f
         );
         right_edge = tag.x - tag_gap;
     }

@@ -1,8 +1,16 @@
 #include "base_control.h"
+#include "base_logic.h"
 #include "field.h"
 #include "field_layout.h"
 #include "rules_state.h"
 #include "world.h"
+
+bool runner_holds_base(const RefereePlayerState* legal, BaseID base)
+{
+    if (!base_is_safe_haven(base)) return false;
+    if (legal->current_safety_base != base) return false;
+    return legal->status == PLAYER_STATUS_ACTIVE;
+}
 
 int get_base_controller(const MatchSession* game, const RefereeState* referee, BaseID base)
 {

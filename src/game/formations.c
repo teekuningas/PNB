@@ -117,19 +117,81 @@ FormationPattern formation_pattern_for_foul(const MatchSession* match, const Gam
     return formation_pattern_for_bases(on_first, on_second, on_third, match->fielding_posts.formation);
 }
 
-Vector3D formation_post_location(const FieldPositions* field, FormationPattern pattern, int post)
+// Bounded tactical lean applied on top of a base-state pattern for posts 1..8 (never moves the lukkari).
+// Every shift closes one lane and opens its mirror, so an opponent who varies his play beats it.
+static PostCoord formation_shift_delta(FieldingFormation choice, int post)
+{
+    if (post <= 0 || post >= PLAYERS_IN_TEAM) return (PostCoord){0.0f, 0.0f};
+    const bool is_koppari = (post == 7 || post == 8);
+    const bool is_etumies = (post == 1 || post == 4);
+    switch (choice) {
+    case FORMATION_SHIFT_LEFT:
+        return (PostCoord){is_koppari ? -6.5f : -5.0f, 0.0f};
+    case FORMATION_SHIFT_RIGHT:
+        return (PostCoord){is_koppari ? 6.5f : 5.0f, 0.0f};
+    case FORMATION_SHIFT_SHORT:
+        return (PostCoord){0.0f, is_etumies ? -4.0f : (is_koppari ? -6.0f : -6.5f)};
+    case FORMATION_SHIFT_DEEP:
+        // Close the 55-75 m välilyönti gap: drop linja/polttajat deep and pinch kopparit slightly in.
+        return (PostCoord){0.0f, is_etumies ? 3.5f : (is_koppari ? -4.5f : 9.0f)};
+    default:
+        return (PostCoord){0.0f, 0.0f};
+    }
+}
+
+// Keep every shifted formation post strictly inside the legal playing field lines:
+// at least 6 m past kotiraja (clear of the 2.7 m etukaari), at least 1.5 m inside takaraja (96 m),
+// and at least 1.5 m inside both the diagonal front sidelines (opening from SIDELINE_APEX_Z to
+// ±FIELD_HALF_WIDTH at depth 32 m) and the parallel sidelines (±FIELD_HALF_WIDTH beyond 32 m).
+#define FORMATION_MIN_DEPTH_M 6.0f
+#define FORMATION_MAX_DEPTH_M 94.5f
+#define FORMATION_FRONT_CORNER_DEPTH_M 32.0f
+#define FORMATION_LINE_INSET_M 1.5f
+
+static PostCoord clamp_to_playing_field(PostCoord coord)
+{
+    if (coord.depth < FORMATION_MIN_DEPTH_M) coord.depth = FORMATION_MIN_DEPTH_M;
+    if (coord.depth > FORMATION_MAX_DEPTH_M) coord.depth = FORMATION_MAX_DEPTH_M;
+
+    float half_w = FIELD_HALF_WIDTH;
+    if (coord.depth < FORMATION_FRONT_CORNER_DEPTH_M) {
+        const float apex_behind_home = SIDELINE_APEX_Z - HOME_LINE_Z;
+        half_w =
+            FIELD_HALF_WIDTH * (coord.depth + apex_behind_home) / (FORMATION_FRONT_CORNER_DEPTH_M + apex_behind_home);
+    }
+    const float max_across = half_w - FORMATION_LINE_INSET_M;
+    if (coord.across < -max_across) coord.across = -max_across;
+    if (coord.across > max_across) coord.across = max_across;
+    return coord;
+}
+
+Vector3D formation_post_spot(const FieldPositions* field, FormationPattern pattern, FieldingFormation choice, int post)
 {
     if (post <= 0 || post >= PLAYERS_IN_TEAM) return field->pitcher;
     const int p = (pattern >= 0 && pattern <= FORMATION_PATTERN_EDGES) ? (int)pattern : 0;
-    const PostCoord coord = PATTERNS[p][post];
-    const Vector3D raw = {field->pitch_plate.x + coord.across, 0.0f, field->pitch_plate.z + HOME_LINE_Z - coord.depth};
+    const PostCoord base = PATTERNS[p][post];
+    const PostCoord shift =
+        (p == FORMATION_PATTERN_EDGES) ? (PostCoord){0.0f, 0.0f} : formation_shift_delta(choice, post);
+    const PostCoord coord = clamp_to_playing_field((PostCoord){base.across + shift.across, base.depth + shift.depth});
+    const Vector3D raw = {
+        field->pitch_plate.x + coord.across,
+        0.0f,
+        field->pitch_plate.z + HOME_LINE_Z - coord.depth,
+    };
     return arena_clamp_point(&field->arena, raw, FENCE_OFFSET);
+}
+
+Vector3D formation_post_location(const FieldPositions* field, FormationPattern pattern, int post)
+{
+    return formation_post_spot(field, pattern, FORMATION_AUTO, post);
 }
 
 Vector3D fielder_formation_spot(const MatchSession* match, const FieldPositions* field, int fielder)
 {
     const int post = match->players[fielder].fielding.post;
-    return formation_post_location(field, formation_pattern_for_match(match), post);
+    if (post <= 0 || post >= PLAYERS_IN_TEAM) return field->pitcher;
+    const FormationPattern pattern = formation_pattern_for_match(match);
+    return formation_post_spot(field, pattern, match->fielding_posts.formation, post);
 }
 
 static void clean_batting_order(const int raw_order[ROSTER_SIZE], int out[ROSTER_SIZE])

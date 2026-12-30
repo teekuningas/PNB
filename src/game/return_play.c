@@ -132,7 +132,9 @@ plan_catching_team_hold_targets(MatchSession* match, const FieldPositions* field
 
     for (int pid = catch_begin; pid < catch_end; pid++) {
         if (player_is_fielding(match, pid)) {
-            Vector3D post = reset_fielder_post_location(field_positions, pattern, match->players[pid].fielding.post);
+            Vector3D post = formation_post_spot(
+                field_positions, pattern, match->fielding_posts.formation, match->players[pid].fielding.post
+            );
             assign_target(rp, pid, match->players[pid].body.location, post, field_positions, 1, RETURN_ARRIVAL_DEFAULT);
         } else {
             assign_target(

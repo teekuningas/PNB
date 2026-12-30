@@ -36,38 +36,15 @@ static void declare_run(IntentChannel* channel, BaseID base, RunIntent command)
     intent_push(channel, (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = base, .command = command}});
 }
 
-// How crowded the bases are, in the three grades the batting strategy distinguishes.
-static AIFieldOccupancy field_status(const MatchSession* match, const RefereeState* referee)
+// §27 gives the list, the captain chooses from it, and the hands declare the chosen slot as a value.
+// Restated every frame the decision is open rather than sent once: the value means the same thing
+// however often it arrives, so the AI never has to track when the seat becomes free.
+static void declare_batter_choice(const AIBattingPlan* plan, IntentChannel* channel)
 {
-    if (get_base_controller(match, referee, BASE_FIRST) != -1) return AI_FIELD_FIRST_OCCUPIED;
-    if (get_base_controller(match, referee, BASE_SECOND) != -1 ||
-        get_base_controller(match, referee, BASE_THIRD) != -1) {
-        return AI_FIELD_SCORING;
-    }
-    return AI_FIELD_EMPTY;
-}
-
-// §27 gives the list, the strategy picks from it, and the pick is declared as a value. Restated every
-// frame the decision is open rather than sent once: the value means the same thing however often it
-// arrives, so the AI never has to track when the seat becomes free.
-static void declare_batter_choice(const MatchSession* match, const GameRulesState* rules, IntentChannel* channel)
-{
-    int candidates[BATTER_CANDIDATE_MAX];
-    const int count = list_batter_candidates(match, &rules->scoreboard, &rules->half_inning, candidates);
-    if (count == 0) return;
-
-    const int bat_base = team_player_begin(match->batting_team);
-    BatterCandidate scored[BATTER_CANDIDATE_MAX];
-    for (int c = 0; c < count; c++) {
-        const int pid = bat_base + candidates[c];
-        scored[c].index = candidates[c];
-        scored[c].power = match->players[pid].attributes.power;
-        scored[c].speed = match->players[pid].attributes.speed;
-    }
-
-    const int choice = choose_batter(scored, count, field_status(match, &rules->referee));
-    if (choice != -1) {
-        intent_push(channel, (IntentMessage){.kind = INTENT_SELECT_BATTER, .as.select_batter = {.index = choice}});
+    if (plan->batter_slot != -1) {
+        intent_push(
+            channel, (IntentMessage){.kind = INTENT_SELECT_BATTER, .as.select_batter = {.index = plan->batter_slot}}
+        );
     }
 }
 
@@ -91,9 +68,15 @@ static BattingStake stake_now(const GameRulesState* rules)
 #define FLATTEST_LOFT (-0.20f)
 #define STEEPEST_LOFT 0.75f
 #define SOFTEST_HIT 0.15f
-// How far a hit comes off from what was meant, at most, in radians.
-#define HEADING_ERROR 0.05f
-#define LOFT_ERROR 0.09f
+// Common batter hand error (same at every AI level), expressed in ticks on the real input laws:
+//   - heading: ±2.0 ticks of arc walk (BATTER_ANGLE_SPEED_CONSTANT = 0.02 rad/tick -> ±0.04 rad).
+//   - vertical: triangular half-width in ticks on the 52-frame descent (SWING_VERTICAL_SWEEP_FRAMES),
+//     applied through swing_geometry.h so a fast-falling tolppa turns the same tick error into twice
+//     the loft error (more pop-ups and occasional timing whiffs past SWING_LOFT_LIMIT).
+#define AI_SWING_HEADING_TICKS 2.0f
+#define AI_SWING_HAND_TICKS 1.8f
+// Typical falling speed used when picturing hit robustness during the windup (before the pitch exists).
+#define TYPICAL_PITCH_CONTACT_VY (-0.13f)
 
 typedef struct {
     float heading;
@@ -104,6 +87,13 @@ typedef struct {
 static float draw_between(unsigned int* seed, float low, float high)
 {
     return low + (high - low) * (float)seeded_rand(seed, 1001) / 1000.0f;
+}
+
+static float draw_hand_ticks(unsigned int* seed, float half_width)
+{
+    const float u1 = (float)seeded_rand(seed, 1001) / 1000.0f;
+    const float u2 = (float)seeded_rand(seed, 1001) / 1000.0f;
+    return (u1 + u2 - 1.0f) * half_width;
 }
 
 static PicturedHit draw_hit(unsigned int* seed)
@@ -117,9 +107,54 @@ static PicturedHit draw_hit(unsigned int* seed)
 
 static PicturedHit struck_a_little_off(PicturedHit hit, unsigned int* seed)
 {
-    hit.heading += draw_between(seed, -HEADING_ERROR, HEADING_ERROR);
-    hit.loft += draw_between(seed, -LOFT_ERROR, LOFT_ERROR);
+    hit.heading += draw_between(seed, -AI_SWING_HEADING_TICKS, AI_SWING_HEADING_TICKS) * BATTER_ANGLE_SPEED_CONSTANT;
+    const float tick_err = draw_hand_ticks(seed, AI_SWING_HAND_TICKS);
+    const float v_err = tick_err / (float)SWING_VERTICAL_SWEEP_FRAMES;
+    hit.loft += SWING_LOFT_GAIN * (-TYPICAL_PITCH_CONTACT_VY) * v_err;
     return hit;
+}
+
+// Advance `runner` along `way[0..points-1]` for `ticks` under the real acceleration and corner-turn law,
+// updating its waypoint index when it rounds 3rd base's turn marker (`run_left_point`).
+static void advance_runner_along(PlayerInfo* runner, const Vector3D* way, int points, float ticks)
+{
+    const float top_speed = player_run_speed(runner);
+    Vector3D from = runner->body.location;
+    Vector3D velocity = runner->body.velocity;
+    float remaining = ticks;
+    for (int i = 0; i < points && remaining > 0.0f; i++) {
+        const float dx = way[i].x - from.x;
+        const float dz = way[i].z - from.z;
+        const float dist = hypotf(dx, dz);
+        if (dist < EPSILON) {
+            if (i + 1 < points) {
+                runner->path.waypoint = i + 1;
+                runner->body.target_location = way[i + 1];
+            }
+            continue;
+        }
+        const float speed = running_speed_toward(velocity.x, velocity.z, dx, dz);
+        const float leg = running_ticks(speed, top_speed, dist);
+        if (remaining < leg) {
+            const float metres = running_metres(speed, top_speed, remaining);
+            const float end_speed = fminf(speed + RUN_ACCELERATION * remaining, top_speed);
+            from.x += dx * metres / dist;
+            from.z += dz * metres / dist;
+            velocity = (Vector3D){dx * end_speed / dist, 0.0f, dz * end_speed / dist};
+            remaining = 0.0f;
+        } else {
+            const float end_speed = fminf(speed + RUN_ACCELERATION * leg, top_speed);
+            from = way[i];
+            velocity = (Vector3D){dx * end_speed / dist, 0.0f, dz * end_speed / dist};
+            remaining -= leg;
+            if (i + 1 < points) {
+                runner->path.waypoint = i + 1;
+                runner->body.target_location = way[i + 1];
+            }
+        }
+    }
+    runner->body.location = from;
+    runner->body.velocity = velocity;
 }
 
 // The base runners as they will be when the bat meets the ball, if they leave with the pitch.
@@ -134,73 +169,142 @@ static void run_with_the_pitch(MatchSession* world, const FieldPositions* field,
         }
         PlayerInfo* runner = &world->players[i];
         run_to_next_base(world, field, i, base);
-        const float dx = runner->body.target_location.x - runner->body.location.x;
-        const float dz = runner->body.target_location.z - runner->body.location.z;
-        const float way = fmaxf(hypotf(dx, dz), EPSILON);
-        const float top_speed = player_run_speed(runner);
-        const float metres = running_metres(0.0f, top_speed, (float)ticks);
-        const float speed = fminf(RUN_ACCELERATION * (float)ticks, top_speed);
-        vec3_add_xz(&runner->body.location, dx * metres / way, dz * metres / way);
-        vec3_set_xz(&runner->body.velocity, dx * speed / way, dz * speed / way);
+        if (base == BASE_THIRD) {
+            const Vector3D way[2] = {field->run_left_point, field->home_run_point};
+            advance_runner_along(runner, way, 2, (float)ticks);
+        } else {
+            const Vector3D target = runner->body.target_location;
+            advance_runner_along(runner, &target, 1, (float)ticks);
+        }
     }
 }
 
-// What the batting side has once a hit off this bat has been played out, in runs.
-static float worth_of_hit(
-    const MatchSession* match, const FieldPositions* field, PicturedHit hit, BattingStake stake, float sight_scale
+// Bitmask of bases that matter to runners currently in play (each runner's own base and next base).
+static unsigned active_runner_base_mask(const MatchSession* match)
+{
+    unsigned mask = 0u;
+    const int begin = team_player_begin(match->batting_team);
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        const BattingPresence* at = &match->players[i].batting.presence;
+        const bool in_play = at->state == PLAYER_STATE_AT_BAT || at->state == PLAYER_STATE_ON_BASE ||
+                             at->state == PLAYER_STATE_LEADING || at->state == PLAYER_STATE_RUNNING;
+        if (in_play && at->base_id >= BASE_HOME && at->base_id <= BASE_THIRD) {
+            mask |= (1u << at->base_id) | (1u << ((at->base_id + 1) % BASE_COUNT));
+        }
+    }
+    return mask;
+}
+
+// Fly one pictured hit once and weigh it against both staying (`worlds[0]`) and leaving with the pitch
+// (`worlds[1]`, when base runners exist). Fielders and ball flight are identical in both worlds, so the
+// ball clock is computed once per hit.
+static void weigh_hit_both_worlds(
+    const MatchSession worlds[2], bool has_base_runners, const GameRulesState* rules, const FieldPositions* field,
+    PicturedHit hit, BattingStake stake, float sight_scale, unsigned base_mask, float out_worth[2]
 )
 {
-    MatchSession world = *match;
-    const int batter = get_active_batter_index(match);
-    world.ball.location = (Vector3D){0.0f, BAT_CONTACT_HEIGHT, 0.0f};
+    // A perturbed loft past the bat's contact limit is a timing whiff (everybody stays put).
+    if (fabsf(hit.loft - SWING_LEVEL_LOFT) > SWING_LOFT_LIMIT) {
+        const float w = worth_after_laiton(&worlds[0], rules, field, stake);
+        out_worth[0] += w;
+        if (has_base_runners) out_worth[1] += w;
+        return;
+    }
+
+    MatchSession ball_world = worlds[0];
+    const int batter = get_active_batter_index(&worlds[0]);
+    ball_world.ball.location = (Vector3D){0.0f, BAT_CONTACT_HEIGHT, 0.0f};
     launch_batted_ball(
-        &world.ball,
-        batted_ball_velocity(hit.heading, hit.loft, hit_speed(hit.power, match->players[batter].attributes.power)),
+        &ball_world.ball,
+        batted_ball_velocity(hit.heading, hit.loft, hit_speed(hit.power, worlds[0].players[batter].attributes.power)),
         FIELDERS_REACTION_TICKS
     );
-    world.catching_action = (CatchingAction){0};
+    ball_world.catching_action = (CatchingAction){0};
 
-    BallInfo lands = world.ball;
-    lands.location = ball_landing_point(world.ball, &field->arena);
-    if (is_ball_out_of_bounds(&lands, field)) {
-        return worth_after_laiton(match, field, stake);
+    // Fly catches happen in the air before a ball can land out of bounds (§30 before §29).
+    const BallClock clock = ball_clock_with_sight(read_ball_clock_for(&ball_world, field, base_mask), sight_scale);
+    if (clock.koppi_ticks <= 0.0f) {
+        BallInfo lands = ball_world.ball;
+        lands.location = ball_landing_point(ball_world.ball, &field->arena);
+        if (is_ball_out_of_bounds(&lands, field)) {
+            const float w = worth_after_laiton(&worlds[0], rules, field, stake);
+            out_worth[0] += w;
+            if (has_base_runners) out_worth[1] += w;
+            return;
+        }
     }
-    const BallClock clock = ball_clock_with_sight(read_ball_clock(&world, field), sight_scale);
-    return judge_running(&world, field, &clock, stake).worth;
+
+    out_worth[0] += judge_running(&ball_world, rules, field, &clock, stake).worth;
+    if (has_base_runners) {
+        MatchSession running_world = worlds[1];
+        running_world.ball = ball_world.ball;
+        running_world.catching_action = (CatchingAction){0};
+        out_worth[1] += judge_running(&running_world, rules, field, &clock, stake).worth;
+    }
+}
+
+static bool any_runner_on_field_bases(const MatchSession* match)
+{
+    const int begin = team_player_begin(match->batting_team);
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        const BattingPresence* at = &match->players[i].batting.presence;
+        if (at->state == PLAYER_STATE_ON_BASE && at->base_id >= BASE_FIRST && at->base_id <= BASE_THIRD) {
+            return true;
+        }
+    }
+    return false;
 }
 
 // Look at the field once with the runners staying for the hit and once with them leaving as the pitch does, and picture
 // hits into both.
-static void picture_the_swing(const MatchSession* match, const FieldPositions* field, BattingStake stake, AIMind* mind)
+static void picture_the_swing(
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, BattingStake stake,
+    AIMind* mind
+)
 {
     const int hits_pictured = (mind->dials.imagination > 0) ? mind->dials.imagination : AI_DEFAULT_IMAGINATION;
-    const float typical_pitch = pitch_velocity_from_aim(0.5f, 0.0f).y;
-    const int flight = (int)(2.0f * typical_pitch / GRAVITY);
+    const bool has_base_runners = any_runner_on_field_bases(match);
     MatchSession worlds[2] = {*match, *match};
-    run_with_the_pitch(&worlds[1], field, flight);
+    if (has_base_runners) {
+        const BallInfo typical_pitch = {
+            .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
+            .velocity = pitch_velocity_from_aim(0.25f, 0.0f),
+            .moving = 1,
+        };
+        const int flight = ball_ticks_to_fall_to(typical_pitch, BAT_CONTACT_HEIGHT);
+        run_with_the_pitch(&worlds[1], field, flight);
+    }
+    const unsigned base_mask = active_runner_base_mask(match);
 
     AISwingPlan* plan = &mind->swing;
     PicturedHit best = {.loft = SWING_LEVEL_LOFT, .power = 1.0f};
     float best_worth = -INFINITY;
+    plan->with_the_pitch = 0;
+    const int options = has_base_runners ? 2 : 1;
     for (int i = 0; i < hits_pictured; i++) {
         const PicturedHit meant = draw_hit(&mind->rng_seed);
         float worth[2] = {0.0f, 0.0f};
         for (int n = 0; n < TIMES_PICTURED; n++) {
             const PicturedHit struck = struck_a_little_off(meant, &mind->rng_seed);
-            worth[0] += worth_of_hit(&worlds[0], field, struck, stake, mind->sight_scale);
-            worth[1] += worth_of_hit(&worlds[1], field, struck, stake, mind->sight_scale);
+            weigh_hit_both_worlds(
+                worlds, has_base_runners, rules, field, struck, stake, mind->sight_scale, base_mask, worth
+            );
         }
-        for (int with_pitch = 0; with_pitch < 2; with_pitch++) {
+        for (int with_pitch = 0; with_pitch < options; with_pitch++) {
             if (worth[with_pitch] <= best_worth) continue;
             best_worth = worth[with_pitch];
             best = meant;
             plan->with_the_pitch = with_pitch;
         }
     }
-    const PicturedHit struck = struck_a_little_off(best, &mind->rng_seed);
-    plan->power = struck.power;
-    plan->loft = struck.loft;
-    plan->angle = -struck.heading;
+    // Commit the intended hit plus the hand's execution error in ticks: heading walks slightly off target,
+    // and vertical timing error is applied on the actual falling pitch through swing_geometry.h.
+    const float heading_err =
+        draw_between(&mind->rng_seed, -AI_SWING_HEADING_TICKS, AI_SWING_HEADING_TICKS) * BATTER_ANGLE_SPEED_CONSTANT;
+    plan->power = best.power;
+    plan->loft = best.loft;
+    plan->vertical_tick_error = draw_hand_ticks(&mind->rng_seed, AI_SWING_HAND_TICKS);
+    plan->angle = -(best.heading + heading_err);
     plan->decided = 1;
 }
 
@@ -236,7 +340,7 @@ static void run_the_bases(
     if (match->ball.reaction_ticks > 0) return;
 
     const BallClock clock = ball_clock_with_sight(read_ball_clock(match, field), mind->sight_scale);
-    const RunningPlan plan = judge_running(match, field, &clock, stake_now(rules));
+    const RunningPlan plan = judge_running(match, rules, field, &clock, stake_now(rules));
     const int begin = team_player_begin(match->batting_team);
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
         const PlayerInfo* player = &match->players[i];
@@ -253,14 +357,19 @@ static void run_the_bases(
     }
 }
 
-// The bat's elevation that gives the hit its loft, for this ball as it will be falling when the bat meets it.
+// The bat's elevation that gives the hit its loft, for this ball as it will be falling when the bat meets it,
+// plus the hand's execution error in ticks on the 52-frame vertical bar.
 static float vertical_for(const MatchSession* match, const AISwingPlan* plan)
 {
     BallInfo ball = match->ball;
     for (int ticks = ball_ticks_to_fall_to(ball, BAT_CONTACT_HEIGHT); ticks > 0; ticks--) {
         ball_step(&ball, NULL, false);
     }
-    return swing_vertical_for_loft(plan->loft - SWING_LEVEL_LOFT, ball.velocity.y);
+    float vertical = swing_vertical_for_loft(plan->loft - SWING_LEVEL_LOFT, ball.velocity.y);
+    vertical += plan->vertical_tick_error / (float)SWING_VERTICAL_SWEEP_FRAMES;
+    if (vertical < 0.0f) vertical = 0.0f;
+    if (vertical > 1.0f) vertical = 1.0f;
+    return vertical;
 }
 
 // The flight: judge the pitch, and restate the swing for as long as the ball is up.
@@ -313,16 +422,28 @@ play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingP
 // something to cost the batter. The whole swing is pictured here, once per pitch. "As early as it legally can" rather
 // than "only during the windup": a windup can begin while the previous swing is still following through.
 static void commit_swing(
-    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind,
-    IntentChannel* channel
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIBattingPlan* cap_plan,
+    AIMind* mind, IntentChannel* channel
 )
 {
     AISwingPlan* plan = &mind->swing;
     if (plan->decided == 0) {
         if (get_active_batter_index(match) == -1) return;
-        BattingStake stake = stake_now(rules);
-        stake.tries_left = (stake.tries_left > 0) ? stake.tries_left - 1 : 0; // this swing spends one
-        picture_the_swing(match, field, stake, mind);
+        if (cap_plan->fixed_hit) {
+            // Fixed-plan robot: carry out the captain's constant hit through the exact same hand scatter.
+            const float heading_err = draw_between(&mind->rng_seed, -AI_SWING_HEADING_TICKS, AI_SWING_HEADING_TICKS) *
+                                      BATTER_ANGLE_SPEED_CONSTANT;
+            plan->power = cap_plan->fixed_power;
+            plan->loft = cap_plan->fixed_loft;
+            plan->vertical_tick_error = draw_hand_ticks(&mind->rng_seed, AI_SWING_HAND_TICKS);
+            plan->angle = -(cap_plan->fixed_heading + heading_err);
+            plan->with_the_pitch = cap_plan->fixed_with_pitch;
+            plan->decided = 1;
+        } else {
+            BattingStake stake = stake_now(rules);
+            stake.tries_left = (stake.tries_left > 0) ? stake.tries_left - 1 : 0; // this swing spends one
+            picture_the_swing(match, rules, field, stake, mind);
+        }
     }
     intent_push(channel, (IntentMessage){.kind = INTENT_SWING_POWER, .as.swing_power = {.power = plan->power}});
     // Start walking to the chosen aim angle during the windup (just as a human strafes before release).
@@ -334,8 +455,8 @@ static void commit_swing(
 
 // The batting controller, one tick: the dance's beats in the order they can arise.
 void update_batting_ai(
-    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind,
-    IntentChannel* channel
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIBattingPlan* plan,
+    AIMind* mind, IntentChannel* channel
 )
 {
     const int airborne = match->ball.pitch_in_flight;
@@ -353,16 +474,16 @@ void update_batting_ai(
         intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = accept}});
     }
 
-    // Choose the batter once the ball is home, so the strategy sees the settled bases.
+    // Choose the batter once the ball is home, so the captain sees the settled bases.
     const int ball_home = ball_is_home(match, field);
     if (match->offers.batter_seat == 1 && ball_home) {
-        declare_batter_choice(match, rules, channel);
+        declare_batter_choice(plan, channel);
     } else if (airborne) {
         play_the_flight(match, rules, &mind->swing, channel);
     }
 
     if (!mind->swing.wrong_pitch && swing_may_be_declared(match)) {
-        commit_swing(match, rules, field, mind, channel);
+        commit_swing(match, rules, field, plan, mind, channel);
     }
 
     // The swing plan lives exactly as long as one pitch (windup through flight) and is wiped by the

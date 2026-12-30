@@ -330,7 +330,7 @@ static void initialize_spatial_player_information(
         const int pid = catch_base + slot;
         const int post = match->players[pid].fielding.post;
         const Vector3D spot = (post != FIELDING_POST_BENCH)
-                                  ? reset_fielder_post_location(field_positions, pattern, post)
+                                  ? formation_post_spot(field_positions, pattern, match->fielding_posts.formation, post)
                                   : reset_dugout_spot(field_positions, pid);
         match->players[pid].body.home_location = spot;
         match->players[pid].body.location = spot;

@@ -1,6 +1,7 @@
 #include "test_helpers.h"
 #include "all_unit.h"
 #include <math.h>
+#include "ball_catch.h"
 #include "ball_physics.h"
 #include "field.h"
 #include "field_layout.h"
@@ -36,7 +37,8 @@ int test_ball_carries_as_far_as_a_real_one(void)
     return TEST_PASSED;
 }
 
-// What a throw takes is asked far too often to be flown each time; the answer has to be the flight's own.
+// Thrown-ball reach uses ball_step directly: its ticks match the real flight whether carried on the air
+// or arriving on a bounce (pomppuheitto), and return INFINITY when a weak throw stops short.
 int test_ticks_to_cover_agree_with_a_flown_throw(void)
 {
     const float speeds[] = {20.0f, 33.7f, 44.5f};
@@ -46,17 +48,27 @@ int test_ticks_to_cover_agree_with_a_flown_throw(void)
             const float speed = METRES_PER_SECOND(speeds[s]);
             const Vector3D from = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f};
             const Vector3D to = {0.0f, BALL_HEIGHT_WITH_PLAYER, -distances[d]};
+            const Vector3D center = {to.x, CATCH_CENTER_HEIGHT, to.z};
             BallInfo ball = loose_ball(from, ball_throw_velocity(from, to, speed, 0.25f));
+            const float predicted = ball_ticks_to_reach(ball, NULL, center, CATCH_DISTANCE, 300);
             int ticks = 0;
-            while (-ball.location.z < distances[d] && !ball.flight_has_hit_ground) {
+            bool reached = false;
+            for (; ticks <= 300; ticks++) {
+                const float dx = ball.location.x - center.x;
+                const float dy = ball.location.y - center.y;
+                const float dz = ball.location.z - center.z;
+                if (dx * dx + dy * dy + dz * dz <= CATCH_DISTANCE * CATCH_DISTANCE) {
+                    reached = true;
+                    break;
+                }
+                if (!ball.moving) break;
                 ball_step(&ball, NULL, false);
-                ticks++;
             }
-            if (ball.flight_has_hit_ground) continue; // too weak to carry: it arrives on a bounce
-            ASSERT(
-                fabsf((float)ticks - ball_ticks_to_cover(distances[d], speed)) <= 2.0f + 0.04f * (float)ticks,
-                "the formula must give the flown throw's time"
-            );
+            if (reached) {
+                ASSERT_FLOAT_EQ((float)ticks, predicted, 1e-4f, "ball_ticks_to_reach must match ball_step exactly");
+            } else {
+                ASSERT(!isfinite(predicted), "a throw that stops short reports INFINITY");
+            }
         }
     }
     return TEST_PASSED;

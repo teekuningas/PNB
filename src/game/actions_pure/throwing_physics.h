@@ -16,6 +16,10 @@
 #define THROW_WINDUP_MAX_FRAMES 35 // max-power windup, 0.7 s: a baseball catcher at full effort needs 0.73
 #define THROW_POWER_MIN 0.2f // floor power (a tap still throws)
 
+// Steepest rise-per-metre for an athletic field throw (~14.0 deg): carries crisply across the infield and mid-outfield,
+// while weak or very deep throws cap here and arrive naturally on a bounce (pomppuheitto) instead of lobbing sky-high.
+#define THROW_ATHLETIC_LOFT 0.25f
+
 // How fast a throw of full power leaves the hand, by the thrower's power rating (1 to 5): 44.5 m/s at the top, the best
 // of an all-star contest, and an arm keeps the same share of a bat's speed at every rating.
 #define THROW_SPEED 0.782f

@@ -17,9 +17,8 @@
 #include "game_record.h"
 
 // Referee-specific timing thresholds, in simulation ticks (independent of real-time playback pace).
-// §30: 25 ticks (0.5 s at 50 Hz) after a fly catch to initiate a tactical drop; if a drop is in flight
-// (dropped_in_flight == 1), allow up to 50 extra ticks for the ~36-tick drop fall to hit ground.
-#define WOUNDING_CATCH_THRESHOLD 25
+// §30: WOUNDING_CATCH_THRESHOLD (referee.h) after a fly catch to initiate a tactical drop; if a drop
+// is in flight (dropped_in_flight == 1), allow up to 50 extra ticks for the ~36-tick drop fall.
 #define WOUNDING_DROP_FALL_MARGIN 50
 #define OUT_OF_BOUNDS_THRESHOLD 100
 

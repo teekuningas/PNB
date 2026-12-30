@@ -505,13 +505,15 @@ int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void)
     AIControllerState ai;
     init_ai_controller(&ai, 0x12345u);
 
+    const AICatchingPlan plan = {.formation = FORMATION_AUTO, .pitch_power = 0.2f, .pickoff_leads = 1};
+
     // 1. Missing pitcher post (baseman[0] == -1) with loose ball (-1) must not read players[-1].
     setup_pitcher_ready(ctx);
     int real_pitcher = m->fielding_posts.baseman[0];
     m->fielding_posts.baseman[0] = -1;
     m->ball.holder = -1;
     IntentChannel ch = {0};
-    update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+    update_catching_ai(m, r, ctx->state->field_positions, &plan, &ai.minds[1], &ch);
     ASSERT_EQ(-1, ai.minds[1].batter_ready_timer, "missing pitcher post never starts batter_ready_timer");
 
     // 2. Restore pitcher with ball: timer counts up, then a pickoff throw (ball leaves hand) resets it
@@ -521,20 +523,20 @@ int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void)
     r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
     for (int t = 0; t < 100; t++) {
         ch = (IntentChannel){0};
-        update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+        update_catching_ai(m, r, ctx->state->field_positions, &plan, &ai.minds[1], &ch);
     }
     ASSERT_EQ(100, ai.minds[1].batter_ready_timer, "settle timer counts up while pitcher holds the ball");
 
     // Simulate pickoff throw in flight while batter remains ready and pitch rights stay granted.
     m->ball.holder = -1;
     ch = (IntentChannel){0};
-    update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+    update_catching_ai(m, r, ctx->state->field_positions, &plan, &ai.minds[1], &ch);
     ASSERT_EQ(-1, ai.minds[1].batter_ready_timer, "ball leaving pitcher's hand resets batter_ready_timer");
 
     // Return throw arrives in pitcher's hand: settle window restarts at 1 (no quick-pitch).
     m->ball.holder = real_pitcher;
     ch = (IntentChannel){0};
-    update_catching_ai(m, r, ctx->state->field_positions, &ai.minds[1], &ch);
+    update_catching_ai(m, r, ctx->state->field_positions, &plan, &ai.minds[1], &ch);
     ASSERT_EQ(1, ai.minds[1].batter_ready_timer, "return throw restarts settle window from 1");
     for (int i = 0; i < ch.count; i++) {
         ASSERT(ch.message[i].kind != INTENT_PITCH_POWER, "no quick-pitch on the frame a return throw lands");
@@ -556,8 +558,8 @@ int test_ai_minds_are_isolated_per_team(void)
     AIControllerState ai;
     init_ai_controller(&ai, 0x51C5EEDu);
     ASSERT(ai.minds[0].rng_seed != ai.minds[1].rng_seed, "each team starts with its own independent RNG seed");
-    ASSERT_EQ(AI_DEFAULT_IMAGINATION, ai.minds[0].dials.imagination, "team 0 defaults to standard imagination");
-    ASSERT_EQ(AI_DEFAULT_IMAGINATION, ai.minds[1].dials.imagination, "team 1 defaults to standard imagination");
+    ASSERT_EQ(ai_default_dials().imagination, ai.minds[0].dials.imagination, "team 0 starts with default level dials");
+    ASSERT_EQ(ai_default_dials().imagination, ai.minds[1].dials.imagination, "team 1 starts with default level dials");
 
     // Running only the catching team (team 1) leaves team 0's mind untouched.
     r->scoreboard.teams[0].control = CONTROL_PLAYER_1;

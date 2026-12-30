@@ -32,9 +32,6 @@
 #define PITCH_POWER_WIDGET_MAX SWING_POWER_SWEEP_FRAMES
 #define PITCH_AIM_SWEEP_FRAMES SWING_VERTICAL_SWEEP_FRAMES
 #define PITCH_AIM_FOCAL SWING_VERTICAL_FOCAL // on-the-plate strike mark (4/13), shared with the swing bar
-// Maps the [0,1] cursor to direction about FOCAL: reaches clear off-plate väärä at both ends while
-// keeping the low-pitch strike zone comfortably wide and a tolppa's strike zone half as wide.
-#define PITCH_AIM_SCALE 0.42f
 
 // Human throw charge meter feel knob (client-local). The charge widget rises for CHARGE_FRAMES then holds
 // at full; a release samples it to a declared power in [THROW_POWER_MIN, 1]. Independent of the AI windup
@@ -99,13 +96,53 @@ int fielding_primary_pitches(const MatchSession* match, const RefereeState* refe
 }
 
 static void check_formation_toggle(
-    const MatchSession* match, const KeyStates* keys, TeamControlMode control, IntentChannel* channel
+    const MatchSession* match, ClientInputState* input, const KeyStates* keys, TeamControlMode control,
+    IntentChannel* channel
 )
 {
-    if (team_is_ai(control) || !keys->released[control][KEY_1]) return;
-    const FieldingFormation next =
-        (match->fielding_posts.formation == FORMATION_AUTO) ? FORMATION_EDGES : FORMATION_AUTO;
-    intent_push(channel, (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = next}});
+    if (team_is_ai(control)) {
+        input->formation_chord_used = false;
+        return;
+    }
+    const int held = keys->down[control][KEY_1];
+    const int released = keys->released[control][KEY_1];
+
+    static const int shift_keys[4] = {KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP};
+    static const FieldingFormation shift_formations[4] = {
+        FORMATION_SHIFT_LEFT,
+        FORMATION_SHIFT_RIGHT,
+        FORMATION_SHIFT_SHORT,
+        FORMATION_SHIFT_DEEP,
+    };
+
+    int dirs = 0;
+    int dir_pressed = 0;
+    FieldingFormation dir_target = FORMATION_AUTO;
+    for (int i = 0; i < 4; i++) {
+        if (keys->down[control][shift_keys[i]]) {
+            dirs++;
+            dir_target = shift_formations[i];
+            if (keys->pressed[control][shift_keys[i]]) dir_pressed = 1;
+        }
+    }
+
+    if (held && dirs > 0) {
+        input->direction_spent_on_chord = true;
+        if (dirs == 1 && (!input->formation_chord_used || dir_pressed)) {
+            const FieldingFormation next =
+                (match->fielding_posts.formation == dir_target) ? FORMATION_AUTO : dir_target;
+            intent_push(
+                channel, (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = next}}
+            );
+            input->formation_chord_used = true;
+        }
+    } else if (released && !input->formation_chord_used) {
+        const FieldingFormation next =
+            (match->fielding_posts.formation == FORMATION_AUTO) ? FORMATION_EDGES : FORMATION_AUTO;
+        intent_push(channel, (IntentMessage){.kind = INTENT_SET_FORMATION, .as.set_formation = {.formation = next}});
+    }
+
+    if (!held) input->formation_chord_used = false;
 }
 
 static void check_fielding_primary(
@@ -239,6 +276,8 @@ void action_invocations(
     // During a dead-ball return, retire client-local gestures cleanly and offer only Action 1 skip.
     if (match->return_play.kind != RETURN_NONE) {
         input->fielding_press = FIELDING_PRESS_UNCLAIMED;
+        input->formation_chord_used = false;
+        input->direction_spent_on_chord = false;
         input->pitch_widget.meter.mode = WIDGET_IDLE;
         input->pitch_widget.meter.counter_max = 0;
         input->pitch_widget.meter.dir = 0;
@@ -260,7 +299,7 @@ void action_invocations(
     check_fielding_primary(
         match, arena, referee, half_inning, input, keys, catching_control, primary_pitches, &channels->catching
     );
-    check_formation_toggle(match, keys, catching_control, &channels->catching);
+    check_formation_toggle(match, input, keys, catching_control, &channels->catching);
     check_move(match, arena, input, keys, catching_control, &channels->catching);
 
     // If both offers are open simultaneously, resolve the free walk first.
@@ -339,8 +378,8 @@ static bool still_steered(const MatchSession* match, const SteeredFielder* steer
 // Steering, in three cases. While direction keys are held, the controlled fielder runs to the far end of the heading
 // they describe. Let go of, he stands where he was left. A man nobody has steered yet is told nothing, and does what
 // every fielder does by himself.
-// Holding KEY_2 means the throw gesture owns the direction keys, and a direction that has aimed a throw stays the
-// throw's until it is let go.
+// Holding KEY_2 (throw) or KEY_1 (formation shift) means the chord owns the direction keys, and a direction that
+// has aimed a chord stays spent until it is let go.
 static void check_move(
     const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
     TeamControlMode control, IntentChannel* channel
@@ -350,14 +389,14 @@ static void check_move(
     const int right = keys->down[control][KEY_RIGHT] - keys->down[control][KEY_LEFT];
     const int down = keys->down[control][KEY_DOWN] - keys->down[control][KEY_UP];
     const bool pointing = right != 0 || down != 0;
-    if (!pointing) input->direction_spent_on_throw = false;
-    if (pointing && match->catching_action.kind == CATCHING_ACTION_THROWING) input->direction_spent_on_throw = true;
+    if (!pointing) input->direction_spent_on_chord = false;
+    if (pointing && match->catching_action.kind == CATCHING_ACTION_THROWING) input->direction_spent_on_chord = true;
 
     if (!still_steered(match, &input->steered)) input->steered.fielder = -1;
     const int fielder = match->catching.controlled_fielder;
     if (fielder == -1 || pitch_is_being_delivered(match)) return;
 
-    if (pointing && !input->direction_spent_on_throw && !keys->down[control][KEY_2]) {
+    if (pointing && !input->direction_spent_on_chord && !keys->down[control][KEY_2] && !keys->down[control][KEY_1]) {
         const Vector3D here = match->players[fielder].body.location;
         const bool has_ball = match->ball.holder == fielder;
         input->steered = (SteeredFielder){.fielder = fielder, .has_ball = has_ball, .place = here};

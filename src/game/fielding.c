@@ -96,9 +96,11 @@ BaseArrival throw_receiver(const MatchSession* match, const FieldPositions* fiel
     if (ball->holder != -1 || ball->thrown_to == BASE_NONE || ball->flight_has_hit_ground) return nobody;
     const BaseArrival man = soonest_to_base(match, field, ball->thrown_to, ball->released_by);
     const Vector3D guard = field_base_guard_point(field, ball->thrown_to);
-    const float ball_ticks =
-        ball_ticks_to_cover(vec3_distance_xz(&ball->location, &guard), hypotf(ball->velocity.x, ball->velocity.z));
-    return (man.ticks <= ball_ticks) ? (BaseArrival){.fielder = man.fielder, .ticks = ball_ticks} : nobody;
+    const Vector3D catch_center = {guard.x, CATCH_CENTER_HEIGHT, guard.z};
+    const float ball_ticks = ball_ticks_to_reach(*ball, &field->arena, catch_center, CATCH_DISTANCE, 300);
+    return (isfinite(ball_ticks) && man.ticks <= ball_ticks)
+               ? (BaseArrival){.fielder = man.fielder, .ticks = ball_ticks}
+               : nobody;
 }
 
 void fielding_meetings(const MatchSession* match, const ArenaGeometry* arena, BallMeeting meetings[ROSTER_SIZE])

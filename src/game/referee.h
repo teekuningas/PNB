@@ -6,6 +6,9 @@
 #include "rules_state.h"
 #include "world.h"
 
+// §30: ticks a caught fly ball must be held (0.5 s at 50 Hz) before the koppi is confirmed.
+#define WOUNDING_CATCH_THRESHOLD 25
+
 /**
  * @brief Initialize referee by scanning the physical world.
  *

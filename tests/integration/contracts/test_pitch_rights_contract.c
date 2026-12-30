@@ -218,15 +218,16 @@ int test_ai_walks_the_ball_in_from_beside_the_base(void)
     m->ball.location = m->players[carrier].body.location;
     r->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
 
+    const AICatchingPlan plan = {.formation = FORMATION_AUTO, .pitch_power = 0.2f, .pickoff_leads = 1};
     IntentChannel ch = {0};
-    update_catching_ai(m, r, fp, &ai.minds[1], &ch);
+    update_catching_ai(m, r, fp, &plan, &ai.minds[1], &ch);
     ASSERT_EQ(1, ch.count, "one decision");
     ASSERT_EQ(INTENT_MOVE_TARGET, (int)ch.message[0].kind, "beside the base the ball is walked in");
 
     m->players[carrier].body.location = (Vector3D){fp->first_base.x + 15.0f, 0.0f, fp->first_base.z - 5.0f};
     m->ball.location = m->players[carrier].body.location;
     ch = (IntentChannel){0};
-    update_catching_ai(m, r, fp, &ai.minds[1], &ch);
+    update_catching_ai(m, r, fp, &plan, &ai.minds[1], &ch);
     ASSERT_EQ(INTENT_THROW_TARGET, (int)ch.message[0].kind, "from across the field it is thrown");
     ASSERT_EQ(BASE_FIRST, (int)ch.message[0].as.throw_target.base, "to the base it is needed at");
 
@@ -239,7 +240,8 @@ static BaseID ai_throw_target(const ScenarioContext* ctx, AIControllerState* ai)
     const StateInfo* st = ctx->state;
     IntentChannel channel = {0};
     const int catching_team = (st->match->batting_team + 1) % 2;
-    update_catching_ai(st->match, st->rules, st->field_positions, &ai->minds[catching_team], &channel);
+    const AICatchingPlan plan = {.formation = FORMATION_AUTO, .pitch_power = 0.2f, .pickoff_leads = 1};
+    update_catching_ai(st->match, st->rules, st->field_positions, &plan, &ai->minds[catching_team], &channel);
     for (int i = 0; i < channel.count; i++) {
         const IntentMessage* msg = &channel.message[i];
         if (msg->kind == INTENT_THROW_TARGET) return msg->as.throw_target.base;
@@ -259,8 +261,9 @@ int test_ai_targets_an_advance_but_not_a_retreat(void)
         PlayerBody* baseman = &match->players[match->fielding_posts.baseman[base]].body;
         baseman->location = baseman->home_location;
     }
-    place_runner_at_base(ctx, 1, BASE_SECOND, 0.1f);
+    place_runner_at_base(ctx, 1, BASE_SECOND, 0.0f);
     initialize_referee_from_physical_state(ctx);
+    place_runner_at_base(ctx, 1, BASE_SECOND, 0.1f);
     trigger_player_run_to_previous_base(ctx, 1, BASE_SECOND);
     ASSERT_EQ(BASE_NONE, ai_throw_target(ctx, &ai), "the pitcher holds the ball while the runner returns to second");
 
