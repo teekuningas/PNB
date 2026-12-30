@@ -312,6 +312,11 @@
                 pressedFullscreen.clear();
             }
             window.addEventListener("blur", clearPointers);
+            window.addEventListener("pagehide", function () {
+                if (wasmReady && window.Module && window.Module._pnb_wasm_suspend) {
+                    window.Module._pnb_wasm_suspend();
+                }
+            });
             document.addEventListener("visibilitychange", function () {
                 if (document.hidden) clearPointers();
             });
@@ -382,7 +387,7 @@
                 }
             };
 
-            if ("serviceWorker" in navigator) {
+            if (__PNB_REGISTER_SW__ && "serviceWorker" in navigator) {
                 window.addEventListener("load", function () {
                     navigator.serviceWorker.register("../sw.js", { scope: "../", updateViaCache: "none" }).catch(function () {});
                 });

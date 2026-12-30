@@ -16,27 +16,70 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  check-tag:
+  classify:
     runs-on: ubuntu-latest
     outputs:
       should_deploy: ${{ steps.check.outputs.should_deploy }}
+      is_prerelease: ${{ steps.check.outputs.is_prerelease }}
     steps:
-      - name: Gate tag deploys to versioned tags
+      - name: Classify release vs prerelease deploy
         id: check
         run: |
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ] || [[ "${GITHUB_REF_NAME}" =~ ^v?[0-9] ]]; then
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
             echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            if [ "${GITHUB_REF_NAME}" = "main" ]; then
+              echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            fi
+          elif [[ "${GITHUB_REF_NAME}" =~ ^v?[0-9]+(\.[0-9]+)*$ ]]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF_NAME}" =~ ^v?[0-9] ]]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
           else
             echo "Skipping Pages deploy for non-version tag '${GITHUB_REF_NAME}'."
             echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
-  build:
-    needs: check-tag
-    if: needs.check-tag.outputs.should_deploy == 'true'
+  build-stable:
+    needs: classify
+    if: needs.classify.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
+      - name: Checkout stable ref (main for prereleases, triggered ref for releases)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.classify.outputs.is_prerelease == 'true' && 'main' || github.ref }}
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Setup Nix Cache
+        uses: DeterminateSystems/magic-nix-cache-action@main
+        with:
+          use-flakehub: false
+
+      - name: Build and verify stable WebAssembly outputs (/ and /play/)
+        run: |
+          nix develop .#wasm --command make -f Makefile.release.wasm -j"$(nproc)" verify
+          ls -lh dist/web/ dist/web/play/
+
+      - name: Upload stable site artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: stable-site
+          path: dist/web
+          retention-days: 1
+
+  build-beta:
+    needs: classify
+    if: needs.classify.outputs.should_deploy == 'true' && needs.classify.outputs.is_prerelease == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout prerelease ref
         uses: actions/checkout@v4
 
       - name: Install Nix
@@ -47,10 +90,35 @@ jobs:
         with:
           use-flakehub: false
 
-      - name: Build and verify WebAssembly outputs
+      - name: Build and verify beta WebAssembly outputs (/beta/)
         run: |
-          nix develop .#wasm --command make -f Makefile.release.wasm -j"$(nproc)" verify
-          ls -lh dist/web/ dist/web/play/
+          nix develop .#wasm --command make -f Makefile.release.wasm BETA_BUILD=1 -j"$(nproc)" verify-beta
+          ls -lh dist/web/beta/
+
+      - name: Upload beta bundle artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta-site
+          path: dist/web/beta
+          retention-days: 1
+
+  package:
+    needs: [classify, build-stable, build-beta]
+    if: always() && needs.classify.outputs.should_deploy == 'true' && needs.build-stable.result == 'success' && (needs.build-beta.result == 'success' || needs.build-beta.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download stable site
+        uses: actions/download-artifact@v4
+        with:
+          name: stable-site
+          path: pages-site
+
+      - name: Download beta bundle into /beta/
+        if: needs.classify.outputs.is_prerelease == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: beta-site
+          path: pages-site/beta
 
       - name: Setup Pages
         uses: actions/configure-pages@v5
@@ -58,14 +126,14 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: dist/web
+          path: pages-site
 
   deploy:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    needs: build
+    needs: package
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

@@ -492,3 +492,53 @@ int test_position_throw_ahead_of_forward_runner(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// Easy's throw_delay_ticks holds a brief, human-like decision beat after catching before firing
+// a throw, without slowing any body or throw speed once released.
+int test_catching_ai_throw_delay_pauses_before_throwing(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    place_runner_at_base(ctx, 0, BASE_HOME, 0.25f);
+    initialize_referee_from_physical_state(ctx);
+    m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+    m->players[0].path.going_forward = 1;
+
+    const int fielder = m->fielding_posts.baseman[BASE_FIRST];
+    m->players[fielder].body.location = (Vector3D){-4.0f, 0.0f, -14.0f};
+    m->ball.holder = fielder;
+    m->ball.location = m->players[fielder].body.location;
+    m->catching_action.kind = CATCHING_ACTION_NONE;
+    // Place a second fielder guarding 1st base so the throw has a ready receiver.
+    const int cover = m->fielding_posts.baseman[BASE_SECOND];
+    m->players[cover].body.location = field->first_base_post;
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 19u);
+    AIMind* easy = &ai.minds[1];
+    easy->dials = ai_dials_for_level(AI_LEVEL_EASY);
+    easy->dials.throw_delay_ticks = 6;
+    const AICatchingPlan plan = {.formation = FORMATION_AUTO, .pitch_power = 0.4f, .pickoff_leads = 0};
+
+    for (int t = 0; t < 6; t++) {
+        IntentChannel ch = {0};
+        update_catching_ai(m, r, field, &plan, easy, &ch);
+        for (int i = 0; i < ch.count; i++) {
+            ASSERT(ch.message[i].kind != INTENT_THROW_TARGET, "must wait during throw_delay_ticks");
+        }
+    }
+
+    IntentChannel ch = {0};
+    update_catching_ai(m, r, field, &plan, easy, &ch);
+    bool threw = false;
+    for (int i = 0; i < ch.count; i++) {
+        if (ch.message[i].kind == INTENT_THROW_TARGET) threw = true;
+    }
+    ASSERT(threw, "fires throw cleanly once throw_delay_ticks has elapsed");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

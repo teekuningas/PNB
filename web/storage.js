@@ -31,7 +31,8 @@ Module.pnbCommitFile = function (path, source, complete, pending, failed) {
     // its startup reader expects. A successful request is not yet a commit.
     let tx;
     try {
-        const db = IDBFS.dbs["/saves"];
+        const root = Module.pnbSaveRoot || "/saves";
+        const db = IDBFS.dbs[root];
         tx = db.transaction(IDBFS.DB_STORE_NAME, "readwrite");
         tx.onabort = () => fail(tx.error || "Transaction aborted");
         tx.oncomplete = () => {
@@ -54,7 +55,7 @@ Module.pnbCommitFile = function (path, source, complete, pending, failed) {
         if (!source) {
             store.delete(path);
         } else {
-            let idx = "/saves".length;
+            let idx = root.length;
             while (true) {
                 const slash = path.indexOf("/", idx + 1);
                 if (slash < 0) break;

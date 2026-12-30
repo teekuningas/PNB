@@ -45,6 +45,7 @@ static int wasm_kb_present;
 static WasmBootPhase wasm_phase = WASM_PHASE_LOAD_GAME;
 
 void pnb_wasm_start(void);
+void pnb_wasm_suspend(void);
 int pnb_wasm_get_ui_context(void);
 void pnb_wasm_publish_controls(void);
 void pnb_wasm_set_unsafe(float left, float top, float right, float bottom);
@@ -267,9 +268,16 @@ static EM_BOOL on_visibility_change(int event_type, const EmscriptenVisibilityCh
     (void)event_type;
     (void)user_data;
     if (e->hidden) {
+        if (wasm_phase == WASM_PHASE_RUNNING) app_on_suspend(&app_context);
         clear_focus_state();
     }
     return EM_FALSE;
+}
+
+EMSCRIPTEN_KEEPALIVE
+void pnb_wasm_suspend(void)
+{
+    if (wasm_phase == WASM_PHASE_RUNNING) app_on_suspend(&app_context);
 }
 
 static void sync_canvas_size(int notify_app)
@@ -724,8 +732,15 @@ int main(int argc, char* argv[])
     // Mount IndexedDB-backed /saves for persistent profile storage. If IndexedDB is blocked
     // (e.g. strict private browsing), the game still boots and plays, while saves honestly
     // report unavailable storage instead of pretending to persist.
+#ifdef PNB_BETA_STORAGE
+    const char* save_root = "/saves_beta";
+#else
+    const char* save_root = "/saves";
+#endif
     /* clang-format off */
     EM_ASM({
+        var root = UTF8ToString($0);
+        Module.pnbSaveRoot = root;
         Module._pnb_idbfs_ready = false;
         var started = false;
         var boot = function() {
@@ -735,11 +750,11 @@ int main(int argc, char* argv[])
         };
         try {
             try {
-                FS.mkdir("/saves");
+                FS.mkdir(root);
             } catch (e) {
             }
             if (typeof IDBFS !== "undefined") {
-                FS.mount(IDBFS, {}, "/saves");
+                FS.mount(IDBFS, {}, root);
                 var fallbackTimer = setTimeout(function() {
                     console.warn("PNB: IndexedDB save sync timed out, continuing with session memory.");
                     boot();
@@ -760,7 +775,7 @@ int main(int argc, char* argv[])
             console.warn("PNB: IDBFS mount unavailable, using session memory:", e);
         }
         boot();
-    });
+    }, save_root);
     /* clang-format on */
 
     return 0;

@@ -249,3 +249,38 @@ int test_app_a_broken_state_is_reported_once_and_play_goes_on(void)
     state_validator_init(NULL);
     return TEST_PASSED;
 }
+
+// Suspending an active human match writes a local recovery snapshot so rebooting the app lands
+// straight back on the paused match, and quitting to Main Menu discards the snapshot cleanly.
+int test_app_suspends_and_resumes_a_paused_match(void)
+{
+    const ScreenSurface phone = {2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}};
+    ASSERT(hand_open_match(&hand, "super-inning", phone), "the app opens on a human match");
+    // Enable resume as production does (fixture disabled it) and advance into play.
+    hand.app.resume_enabled = 1;
+    hand.app.rules.half_inning.strikes = 2;
+    hand.app.rules.half_inning.balls = 1;
+    app_on_suspend(&hand.app);
+    ASSERT_EQ(1, hand.app.state_info.paused, "suspending pauses the active match");
+    const MatchSession saved_match = hand.app.match;
+    const GameRulesState saved_rules = hand.app.rules;
+    hand_close(&hand);
+
+    // Rebooting the app with no fixture restores the paused match directly.
+    const AppConfig boot = {.seed = 99u, .deck_use = DECK_ALWAYS, .has_language = 1, .language = LANG_FI};
+    ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "app reboots cleanly");
+    ASSERT_STR_EQ("PNB: pause", hand_screen(&hand), "resumes straight into the paused match");
+    ASSERT_EQ(1, hand.app.state_info.paused, "starts paused so nothing moves before the player taps Resume");
+    ASSERT(memcmp(&saved_match, &hand.app.match, sizeof(saved_match)) == 0, "MatchSession restored byte-for-byte");
+    ASSERT(memcmp(&saved_rules, &hand.app.rules, sizeof(saved_rules)) == 0, "GameRulesState restored byte-for-byte");
+
+    // Quitting to Main Menu clears the snapshot so the next boot opens the Front Menu.
+    ASSERT(hand_tap(&hand, "Päävalikko"), "tap Main Menu on pause card");
+    ASSERT_STR_EQ("PNB: front", hand_screen(&hand), "returned to front menu");
+    hand_close(&hand);
+
+    ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "second reboot");
+    ASSERT_STR_EQ("PNB: front", hand_screen(&hand), "snapshot was cleared on quit");
+    hand_close(&hand);
+    return TEST_PASSED;
+}

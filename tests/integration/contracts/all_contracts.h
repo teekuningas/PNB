@@ -137,6 +137,7 @@ int test_position_two_outs_burns_fastest_third_out_to_stop_run(void);
 int test_position_pickoff_leading_runner_and_pitch_timing_law(void);
 int test_position_captain_shifts_against_hit_habit(void);
 int test_position_throw_ahead_of_forward_runner(void);
+int test_catching_ai_throw_delay_pauses_before_throwing(void);
 int test_move_target_sets_velocity_toward_the_point(void);
 int test_move_target_at_the_fielder_is_a_no_op(void);
 int test_move_target_stops_on_arrival(void);
@@ -294,6 +295,8 @@ int test_standalone_homerun_contest_full_menu_and_match_flow(void);
 int test_back_button_is_shown_exactly_where_back_leads_and_leaves_the_screen(void);
 int test_app_get_ui_context_covers_all_phases(void);
 int test_multi_controller_routing_kb_gamepad_and_pointer_together(void);
+int test_hud_stacks_simultaneous_referee_verdicts(void);
+int test_app_suspends_and_resumes_a_paused_match(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

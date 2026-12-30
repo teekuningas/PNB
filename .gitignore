@@ -24,6 +24,7 @@ result
 debug.log
 obj_asan/
 obj_wasm/
+obj_wasm_beta/
 dist/
 
 # Blender's backup of a saved .blend

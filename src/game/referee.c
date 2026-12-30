@@ -345,7 +345,7 @@ static void update_foul_play_logic(
 
             // The hit is illegal, and on the third strike it burns the batter; the screen shows what it costs.
             calls->verdicts.illegal_hit = true;
-            calls->verdicts.burn = (referee->strikes_at_pitch_start == 2);
+            if (referee->strikes_at_pitch_start == 2) calls->verdicts.burn = true;
             if (calls->announcement == EVENT_NONE) {
                 if (referee->strikes_at_pitch_start == 2) {
                     calls->announcement = EVENT_OUT;
@@ -454,6 +454,7 @@ static void update_wounding_logic(
                     // Normal wound: WOUND_MARKED -> WOUNDED (if at base) or WOUND_PENDING (if running)
                     if (referee->batting_players[slot].status == PLAYER_STATUS_WOUND_MARKED) {
                         // Trigger global event
+                        calls->verdicts.wound = true;
                         calls->announcement = EVENT_WOUNDED;
                         referee->batting_players[slot].current_safety_base = BASE_NONE;
 
@@ -469,6 +470,7 @@ static void update_wounding_logic(
                     // Tuplahaava wound: WOUND_MARKED_DOUBLE -> WOUND_PENDING_DOUBLE (keep safety for now)
                     else if (referee->batting_players[slot].status == PLAYER_STATUS_WOUND_MARKED_DOUBLE) {
                         // Trigger global event
+                        calls->verdicts.wound = true;
                         calls->announcement = EVENT_WOUNDED;
 
                         // Tuplahaava: Keep safety, set to PENDING_DOUBLE (resolved later)
@@ -831,6 +833,7 @@ static void award_run(
 {
     const int battingTeamIndex = get_batting_team_index(scoreboard);
     halfInningState->runs_in_inning += 1;
+    calls->verdicts.run_scored = true;
     calls->announcement = EVENT_RUN_SCORED;
     const int batted_in_by = (betweenPitchState->bat_outcome == BAT_OUTCOME_HIT) ? betweenPitchState->batter : -1;
     game_record_credit_run(record, scoreboard, team_player_id(battingTeamIndex, slot), kind, batted_in_by);
@@ -1001,9 +1004,11 @@ static void update_pitch_resolution(
             if (!play_has_ended(referee)) {
                 if (result == PITCH_RESULT_STRIKE) {
                     halfInningState->strikes += 1;
+                    calls->verdicts.strike = true;
                     calls->announcement = EVENT_STRIKE;
                 } else if (result == PITCH_RESULT_BALL) {
                     halfInningState->balls += 1;
+                    calls->verdicts.ball = true;
                     calls->announcement = EVENT_BALL;
                 }
             }
@@ -1061,6 +1066,7 @@ static int update_contest_three_wrong_pitches(
         award_run(scoreboard, halfInningState, record, betweenPitchState, batterIndex, RUN_KIND_REGULAR, calls);
     }
 
+    calls->verdicts.two_runs_scored = true;
     calls->announcement = EVENT_TWO_RUNS_SCORED;
     end_period_if_decided(halfInningState, scoreboard, record);
     halfInningState->balls = 0;
@@ -1785,6 +1791,7 @@ void update_referee(
 
                 if (refereeState->end_of_inning_state == END_INNING_STATE_NONE &&
                     calls->announcement != EVENT_RUN_SCORED && calls->announcement != EVENT_TWO_RUNS_SCORED) {
+                    calls->verdicts.next_pair = true;
                     calls->announcement = EVENT_NEXT_PAIR;
                 }
             }
@@ -1820,6 +1827,7 @@ void update_referee(
             calls->verdicts.half_inning_over = true;
             calls->verdicts.match_over = match_over;
             if (run_announced && halfInningState->end_period == 1) {
+                calls->verdicts.decisive_run = true;
                 calls->announcement = EVENT_DECISIVE_RUN;
             } else if (!run_announced) {
                 calls->announcement = match_over ? EVENT_MATCH_ENDING : EVENT_INNING_ENDING;

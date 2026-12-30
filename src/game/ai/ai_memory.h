@@ -39,14 +39,17 @@ typedef enum {
 //   - sight_error:  fractional race-reading error drawn once per play and kept (0.0f = exact).
 //   - imagination:  candidate hits pictured before choosing.
 //   - memory_decay: per-hit decay rate for opponent hit-zone memory (0.0f = memory off).
-//   - use_tactics:  1 = pre-pitch tactics enabled (counter-shifts, purposeful tolppa/väärä, pickoffs);
-//                   0 = basic Easy captain (FORMATION_AUTO, simple low pitches).
-//   - robot:        AI_ROBOT_NONE for a real captain, or a fixed-plan robot override.
+//   - use_tactics:       1 = pre-pitch tactics enabled (counter-shifts, purposeful tolppa/väärä, pickoffs);
+//                        0 = basic Easy captain (FORMATION_AUTO, simple low pitches).
+//   - throw_delay_ticks: calm decision beat in ticks after catching a ball before initiating a throw
+//                        (0 = immediate). Pure controller thinking time; never slows a body or throw.
+//   - robot:             AI_ROBOT_NONE for a real captain, or a fixed-plan robot override.
 typedef struct _AIMindDials {
     float sight_error;
     int imagination;
     float memory_decay;
     int use_tactics;
+    int throw_delay_ticks;
     AIRobotMode robot;
 } AIMindDials;
 
@@ -59,6 +62,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
             .imagination = 6,
             .memory_decay = 0.0f,
             .use_tactics = 0,
+            .throw_delay_ticks = 25,
             .robot = AI_ROBOT_NONE,
         };
     case AI_LEVEL_MASTER:
@@ -67,6 +71,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
             .imagination = AI_DEFAULT_IMAGINATION,
             .memory_decay = 0.14f,
             .use_tactics = 1,
+            .throw_delay_ticks = 0,
             .robot = AI_ROBOT_NONE,
         };
     case AI_LEVEL_HARD:
@@ -76,6 +81,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
             .imagination = 10,
             .memory_decay = 0.14f,
             .use_tactics = 1,
+            .throw_delay_ticks = 0,
             .robot = AI_ROBOT_NONE,
         };
     }
@@ -146,6 +152,11 @@ typedef struct _AIMind {
     // Drawn once when a play begins and kept until the play settles, so the mind never flickers.
     int sight_drawn;
     float sight_scale;
+
+    // Catching controller's decision pause: who currently holds the ball and for how many ticks,
+    // reset whenever possession changes or a catching action starts.
+    int ball_holder_id;
+    int ball_held_ticks;
 
     AIHitMemory memory;
     AISwingPlan swing;

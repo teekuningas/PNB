@@ -41,10 +41,9 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-30: Slice 5B — lawful judge (§20/§36, 2-out priority), ball_step throw/hit
-// trajectories, tick-based swing/pitch hand scatter, captain/hands split with hit memory, and Hard
-// default level.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x4f85818e461f6485ULL
+// Re-recorded 2026-12-30: 1.7rc1 polish — visible 1st/2nd base pre-pitch leads
+// (FIRST_BASE_LEAD_CLEAR / SECOND_BASE_LEAD_CLEAR in runner_paths.c).
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x58c6c962a27affb3ULL
 
 int test_ai_vs_ai_determinism(void)
 {

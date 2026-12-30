@@ -83,9 +83,11 @@ static void print_usage(const char* prog)
         "  --a-imagination N   Side A candidate hits pictured (default: %d)\n"
         "  --a-sight F         Side A per-play sight error >= 0 (default: 0.0)\n"
         "  --a-memory F        Side A hit-memory decay rate >= 0 (0 = off)\n"
+        "  --a-throw-delay N   Side A post-catch throw decision pause in ticks (default: 0)\n"
         "  --b-imagination N   Side B candidate hits pictured (default: %d)\n"
         "  --b-sight F         Side B per-play sight error >= 0 (default: 0.0)\n"
-        "  --b-memory F        Side B hit-memory decay rate >= 0 (0 = off)\n",
+        "  --b-memory F        Side B hit-memory decay rate >= 0 (0 = off)\n"
+        "  --b-throw-delay N   Side B post-catch throw decision pause in ticks (default: 0)\n",
         prog, ARENA_DEFAULT_PAIRS, ARENA_DEFAULT_MAX_TICKS, AI_DEFAULT_IMAGINATION, AI_DEFAULT_IMAGINATION
     );
 }
@@ -153,6 +155,15 @@ static int parse_nonneg_float(const char* val, float* out)
     float v = strtof(val, &end);
     if (!end || *end != '\0' || v < 0.0f) return 0;
     *out = v;
+    return 1;
+}
+
+static int parse_nonneg_int(const char* val, int* out)
+{
+    char* end = NULL;
+    long v = strtol(val, &end, 10);
+    if (!end || *end != '\0' || v < 0) return 0;
+    *out = (int)v;
     return 1;
 }
 
@@ -254,6 +265,11 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
                 fprintf(stderr, "error: --a-memory must be >= 0\n");
                 return 0;
             }
+        } else if (strcmp(argv[i], "--a-throw-delay") == 0 && i + 1 < argc) {
+            if (!parse_nonneg_int(argv[++i], &cfg->side_a.throw_delay_ticks)) {
+                fprintf(stderr, "error: --a-throw-delay must be >= 0\n");
+                return 0;
+            }
         } else if (strcmp(argv[i], "--b-imagination") == 0 && i + 1 < argc) {
             if (!parse_pos_int(argv[++i], &cfg->side_b.imagination)) {
                 fprintf(stderr, "error: --b-imagination must be >= 1\n");
@@ -267,6 +283,11 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
         } else if (strcmp(argv[i], "--b-memory") == 0 && i + 1 < argc) {
             if (!parse_nonneg_float(argv[++i], &cfg->side_b.memory_decay)) {
                 fprintf(stderr, "error: --b-memory must be >= 0\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--b-throw-delay") == 0 && i + 1 < argc) {
+            if (!parse_nonneg_int(argv[++i], &cfg->side_b.throw_delay_ticks)) {
+                fprintf(stderr, "error: --b-throw-delay must be >= 0\n");
                 return 0;
             }
         } else {
@@ -428,10 +449,12 @@ int main(int argc, char** argv)
         s.pairs_done * 2, cfg.innings_per_period, cfg.seed, elapsed_s
     );
     printf(
-        "  %s: imag=%d sight=%.2f mem=%.2f tac=%d bot=%d  vs  %s: imag=%d sight=%.2f mem=%.2f tac=%d bot=%d\n\n",
+        "  %s: imag=%d sight=%.2f mem=%.2f tac=%d delay=%d bot=%d  vs  %s: imag=%d sight=%.2f mem=%.2f tac=%d delay=%d "
+        "bot=%d\n\n",
         cfg.name_a, cfg.side_a.imagination, (double)cfg.side_a.sight_error, (double)cfg.side_a.memory_decay,
-        cfg.side_a.use_tactics, (int)cfg.side_a.robot, cfg.name_b, cfg.side_b.imagination,
-        (double)cfg.side_b.sight_error, (double)cfg.side_b.memory_decay, cfg.side_b.use_tactics, (int)cfg.side_b.robot
+        cfg.side_a.use_tactics, cfg.side_a.throw_delay_ticks, (int)cfg.side_a.robot, cfg.name_b,
+        cfg.side_b.imagination, (double)cfg.side_b.sight_error, (double)cfg.side_b.memory_decay,
+        cfg.side_b.use_tactics, cfg.side_b.throw_delay_ticks, (int)cfg.side_b.robot
     );
     printf("  %-34s %+6.2f ± %-5.2f  (95%% CI ±%.2f)\n", "Paired reg run delta (A - B)", s.diff_mean, se, ci95);
     printf(

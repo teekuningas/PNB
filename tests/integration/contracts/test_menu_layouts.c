@@ -1047,3 +1047,36 @@ int test_every_referee_word_is_read_whole(void)
     clean_font();
     return TEST_PASSED;
 }
+
+// Simultaneous referee verdicts (e.g. haava + palo, or 3rd-strike laiton + palo) must both survive
+// on HudState.verdict_stack instead of overwriting one scalar, and fade out cleanly over game ticks.
+int test_hud_stacks_simultaneous_referee_verdicts(void)
+{
+    HudState hud;
+    hud_init(&hud);
+
+    const RefereeVerdicts both = {.wound = true, .burn = true};
+    GameEventType ann = EVENT_OUT;
+    hud_after_tick(&hud, &both, &ann);
+    ASSERT_EQ(EVENT_NONE, (int)ann, "announcement is consumed");
+    ASSERT_EQ(2, hud.verdict_count, "both simultaneous verdicts are kept");
+    ASSERT_EQ(EVENT_OUT, (int)hud.verdict_stack[0].event, "burn stands as the headline verdict");
+    ASSERT_EQ(EVENT_WOUNDED, (int)hud.verdict_stack[1].event, "wound stays visible beneath it");
+    ASSERT_EQ(EVENT_OUT, (int)hud.info_event, "info_event mirrors the headline slot");
+    ASSERT_EQ(0, hud.info_event_timer, "clock starts at 0");
+
+    // A fresh pitch verdict replaces stale play verdicts cleanly.
+    const RefereeVerdicts ball = {.ball = true};
+    hud_after_tick(&hud, &ball, &ann);
+    ASSERT_EQ(1, hud.verdict_count, "a fresh ball replaces older play verdicts");
+    ASSERT_EQ(EVENT_BALL, (int)hud.verdict_stack[0].event, "shows the ball verdict");
+
+    // Empty ticks age and clear the stack.
+    const RefereeVerdicts none = {0};
+    for (int t = 0; t < 100; t++) {
+        hud_after_tick(&hud, &none, &ann);
+    }
+    ASSERT_EQ(0, hud.verdict_count, "stack empties after verdict duration");
+    ASSERT_EQ(-1, hud.info_event_timer, "info_event_timer resets to -1");
+    return TEST_PASSED;
+}

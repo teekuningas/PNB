@@ -41,14 +41,21 @@ typedef struct _PlayerTickFacts {
 // or play resuming after a break.
 typedef enum { FIELD_ENTRY_NONE = 0, FIELD_ENTRY_MATCH_BEGINS = 1, FIELD_ENTRY_PLAY_RESUMES = 2 } FieldEntry;
 
-// The verdicts the referee reached this tick that it signals, by whistle (§48) or by hand, each true at most once a
-// verdict, on the tick it is reached. What the screen announces is chosen apart from these: a tick may reach a verdict
-// and announce another, or none at all.
+// The verdicts the referee reached this tick, by whistle (§48), hand, or banner, each true at most once a
+// verdict on the tick it is reached. Every simultaneous verdict is preserved independently so the HUD can
+// show them all and the whistle can apply §48's priority without overwriting one ruling with another.
 typedef struct _RefereeVerdicts {
     bool reached_base_safely; // ehtiminen: a runner reached a field base and holds it (shown by hand, not whistled)
     bool catch_confirmed; // koppi: a batted ball's catch stands, whether or not it wounded anybody
     bool illegal_hit; // laiton: a batted ball was ruled illegal
     bool burn; // palo: a batter or a runner was burnt
+    bool wound; // haava: a runner was wounded by a confirmed catch
+    bool run_scored; // juoksu: a regular or run-of-honor run scored
+    bool two_runs_scored; // kaksi juoksua: 3-wrong contest walk scored both runner and batter
+    bool decisive_run; // ratkaisujuoksu: a walk-off / period-clinching run scored
+    bool strike; // suora: unswung pitch landed on the plate
+    bool ball; // väärä: unswung pitch missed the plate
+    bool next_pair; // seuraava pari: home-run contest pair concluded
     bool half_inning_over; // vuoronvaihto: the half-inning is over
     bool match_over; // peli päättyy: the half-inning that is over ends the match
 } RefereeVerdicts;

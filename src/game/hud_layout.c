@@ -46,12 +46,12 @@ static float below(UiRect r)
 
 // The referee's word under `card`: a band of its own width, whatever the cards above it are cut to. Where the base
 // diamond would reach into it, it stands beneath the diamond instead, and where the thumbs would, between them.
-static UiRect word_under(UiRect card, UiRect diamond, UiRect safe, const DeckLayout* deck)
+static UiRect word_under(UiRect card, UiRect diamond, UiRect safe, const DeckLayout* deck, float edge, float stack_gap)
 {
-    float x = safe.x + EDGE;
-    float w = least(HUD_WORD_W, safe.w - 2.0f * EDGE);
-    float y = below(card) + STACK;
-    if (x + w > diamond.x && y + WORD_STACK_H > diamond.y && y < below(diamond)) y = below(diamond) + STACK;
+    float x = safe.x + edge;
+    float w = least(HUD_WORD_W, safe.w - 2.0f * edge);
+    float y = below(card) + stack_gap;
+    if (x + w > diamond.x && y + WORD_STACK_H > diamond.y && y < below(diamond)) y = below(diamond) + stack_gap;
     if (deck != NULL && touch_deck_leaves_middle(deck) && y + WORD_STACK_H > deck->left.y) {
         x = right_of(deck->left) + deck->gap;
         w = least(w, deck->right.x - deck->gap - x);
@@ -87,9 +87,22 @@ HudLayout hud_layout(const HudSpace* space)
     const UiRect safe = ui->safe;
     HudLayout at = {0};
 
-    const float left_x = safe.x + EDGE;
-    const float top_y = safe.y + TOP;
-    float corner_x = right_of(safe) - EDGE;
+    // Landscape touch phones have short skies above 2nd and 3rd base: compact the top-left cards and tuck
+    // the base diamond into the top-right sky beside the corner buttons so the field corners stay open.
+    const int compact = (deck != NULL && touch_deck_leaves_middle(deck));
+    const float edge = compact ? 10.0f : EDGE;
+    const float top = compact ? 8.0f : TOP;
+    const float stack_gap = compact ? 4.0f : STACK;
+    const float score_base_w = compact ? 384.0f : SCORE_BASE_W;
+    const float score_h_two = compact ? 62.0f : SCORE_H_TWO_ROW;
+    const float score_h_three = compact ? 90.0f : SCORE_H_THREE_ROW;
+    const float batter_h = compact ? 30.0f : BATTER_H;
+    const float bases_w = compact ? 124.0f : BASES_W;
+    const float bases_h = compact ? 78.0f : BASES_H;
+
+    const float left_x = safe.x + edge;
+    const float top_y = safe.y + top;
+    float corner_x = right_of(safe) - edge;
     float corner_bottom = top_y;
     if (deck != NULL) {
         corner_x = deck->corner.x - deck->gap;
@@ -99,16 +112,22 @@ HudLayout hud_layout(const HudSpace* space)
         corner_x = fs.control[DECK_FULLSCREEN].x - fs.gap;
         corner_bottom = below(fs.control[DECK_FULLSCREEN]);
     }
-    // 1. Independent compact Base Diamond: top-right beneath the corner buttons on touch (stepping left beside them
-    // when a short landscape phone leaves no vertical room above the thumb cluster), bottom-right on desktop.
+    // 1. Independent compact Base Diamond: inline beside the corner buttons in the top-right sky on
+    // landscape touch (keeping 2nd base clear), beneath the corner buttons on upright touch, bottom-right on desktop.
     const int skip_walk = offer != NULL && offer->shown[DECK_SKIP];
-    UiRect diamond = {right_of(safe) - EDGE - BASES_W, below(safe) - EDGE - BASES_H, BASES_W, BASES_H};
+    UiRect diamond = {right_of(safe) - edge - bases_w, below(safe) - edge - bases_h, bases_w, bases_h};
     if (deck != NULL) {
-        diamond.y = corner_bottom + 10.0f;
-        if (below(diamond) + 10.0f > deck->right.y) {
-            diamond.x = corner_x - BASES_W;
+        if (compact) {
+            diamond.x = corner_x - bases_w;
             diamond.y = top_y;
-            if (!skip_walk) corner_x = diamond.x - EDGE;
+            if (!skip_walk) corner_x = diamond.x - edge;
+        } else {
+            diamond.y = corner_bottom + 10.0f;
+            if (below(diamond) + 10.0f > deck->right.y) {
+                diamond.x = corner_x - bases_w;
+                diamond.y = top_y;
+                if (!skip_walk) corner_x = diamond.x - edge;
+            }
         }
     }
     if (!skip_walk) at.bases = diamond;
@@ -116,8 +135,8 @@ HudLayout hud_layout(const HudSpace* space)
 
     // 2. Universal Evening-Glass Scorebug: two rows by default, widening up to SCORE_MAX_WIDE_W when sky permits, and
     // wrapping cleanly to three rows (Team 1 / Team 2 / Meta) whenever long team names will not fit side-by-side.
-    float score_w = least(SCORE_BASE_W, top_avail);
-    float score_h = SCORE_H_TWO_ROW;
+    float score_w = least(score_base_w, top_avail);
+    float score_h = score_h_two;
     int stacked = 0;
     if (space->score_team_need > 0.0f) {
         // Side by side, a name may shrink a tenth to fit, but never under its floor: where the floor leaves less room
@@ -125,15 +144,15 @@ HudLayout hud_layout(const HudSpace* space)
         const UiTextSize name = ui_text_size(&space->frame.metrics, UI_TEXT_LABEL, HUD_TEAM_NAME_SIZE);
         const float squeeze = most(0.90f, ui_text_least(name, name.units) / name.units);
         const float need_side = 2.0f * space->score_team_need * squeeze;
-        const float wide_cap = (top_avail >= SCORE_MAX_WIDE_W + BETWEEN + HUD_WORD_W) ? SCORE_MAX_WIDE_W : SCORE_BASE_W;
+        const float wide_cap = (top_avail >= SCORE_MAX_WIDE_W + BETWEEN + HUD_WORD_W) ? SCORE_MAX_WIDE_W : score_base_w;
         const float max_side_w = least(wide_cap, top_avail);
         if (need_side <= max_side_w) {
             score_w = most(score_w, least(2.0f * space->score_team_need, max_side_w));
         } else {
             stacked = 1;
-            score_h = SCORE_H_THREE_ROW;
+            score_h = score_h_three;
             const float stack_cap = least(SCORE_MAX_STACKED_W, top_avail);
-            score_w = least(most(SCORE_BASE_W, space->score_team_need + 12.0f), stack_cap);
+            score_w = least(most(score_base_w, space->score_team_need + 12.0f), stack_cap);
         }
     }
     score_w = clear_of_bases(left_x, top_y, score_h, score_w, at.bases);
@@ -142,11 +161,11 @@ HudLayout hud_layout(const HudSpace* space)
 
     // 3. Shared Batter / Decision slot directly beneath the scorebug, matching its exact width (clamped only if the
     // base diamond reaches into that band).
-    const float slot_y = below(at.score) + STACK;
-    const float batter_w = clear_of_bases(left_x, slot_y, BATTER_H, at.score.w, at.bases);
+    const float slot_y = below(at.score) + stack_gap;
+    const float batter_w = clear_of_bases(left_x, slot_y, batter_h, at.score.w, at.bases);
     const float choice_line_w = clear_of_bases(left_x, slot_y, CHOICE_LINE_H, at.score.w, at.bases);
     const float choice_w = clear_of_bases(left_x, slot_y, CHOICE_H, at.score.w, at.bases);
-    at.batter = (UiRect){left_x, slot_y, batter_w, BATTER_H};
+    at.batter = (UiRect){left_x, slot_y, batter_w, batter_h};
     at.banner_line = (UiRect){left_x, slot_y, choice_line_w, CHOICE_LINE_H};
     at.banner = (UiRect){left_x, slot_y, choice_w, CHOICE_H};
 
@@ -162,8 +181,10 @@ HudLayout hud_layout(const HudSpace* space)
         at.word = (UiRect){wx, top_y, ww, WORD_SKY_H};
         at.word_beside = at.word;
     } else {
-        at.word = word_under(at.batter, diamond, safe, deck);
-        at.word_beside = word_under(hud_deck_carries_choice(space) ? at.banner_line : at.banner, diamond, safe, deck);
+        at.word = word_under(at.batter, diamond, safe, deck, edge, stack_gap);
+        at.word_beside = word_under(
+            hud_deck_carries_choice(space) ? at.banner_line : at.banner, diamond, safe, deck, edge, stack_gap
+        );
     }
 
     // 5. Bottom timing meters zone (1 ribbon for 1 human, 2 stacked ribbons for 2 humans; empty on a walk in the hand).

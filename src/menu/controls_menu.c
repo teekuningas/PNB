@@ -658,12 +658,14 @@ static void draw_diagnostics_tab(
         snprintf(input_buf, sizeof(input_buf), "-");
     }
 
-    char storage_buf[PATH_MAX];
+    char storage_buf[PATH_MAX + 64];
     char raw_root[PATH_MAX];
     if (platform_get_root_dir(raw_root, sizeof(raw_root)) != 0) {
         snprintf(storage_buf, sizeof(storage_buf), "-");
     } else if (!platform_path_for_people(raw_root, storage_buf, sizeof(storage_buf))) {
-        snprintf(storage_buf, sizeof(storage_buf), "%s", i18n_get(lang, STR_CONTROLS_DIAG_BROWSER_STORAGE));
+        snprintf(
+            storage_buf, sizeof(storage_buf), "%s (%.48s)", i18n_get(lang, STR_CONTROLS_DIAG_BROWSER_STORAGE), raw_root
+        );
     }
 
     render_set_scissor_2d(screen, vp.x, vp.y, vp.w, vp.h);

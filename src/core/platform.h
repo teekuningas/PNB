@@ -42,6 +42,7 @@ int platform_get_profile_champions_dir(char* result, size_t max_len);
 int platform_get_device_dir(char* result, size_t max_len);
 int platform_get_controls_path(char* result, size_t max_len);
 int platform_get_settings_path(char* result, size_t max_len);
+int platform_get_resume_path(char* result, size_t max_len);
 int platform_get_diagnostics_dir(char* result, size_t max_len);
 int platform_get_diagnostics_log_path(char* result, size_t max_len);
 int platform_get_invariant_dump_path(char* result, size_t max_len);

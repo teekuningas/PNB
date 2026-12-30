@@ -84,6 +84,8 @@ void init_ai_controller(AIControllerState* ai, unsigned int rng_seed)
             .batter_ready_timer = -1,
             .sight_drawn = 0,
             .sight_scale = 1.0f,
+            .ball_holder_id = -1,
+            .ball_held_ticks = 0,
             .memory = {0},
             .swing = {0},
         };

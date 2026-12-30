@@ -329,6 +329,7 @@ int main(int argc, char* argv[])
     AppConfig config;
     app_parse_args(game_argc, game_argv, &config);
     config.deck_use = touch ? DECK_ALWAYS : DECK_NEVER;
+    config.disable_resume = 1;
 
     if (!glfwInit()) return 1;
     glfwWindowHint(GLFW_STENCIL_BITS, 8);

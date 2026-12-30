@@ -21,29 +21,93 @@
 #define HINT_DURATION_TICKS 95
 #define HINT_COOLDOWN_TICKS 100
 
-// Put what the referee pronounced this tick on the info line, and consume it. Called once per tick, after
-// it — never from the draw code, which runs at its own rate and used to clear the referee's copy.
-static void hud_take_announcement(HudState* hud, GameEventType* announcement)
+static void hud_push_verdict(HudState* hud, GameEventType event)
 {
-    if (*announcement == EVENT_NONE) return;
-    hud->info_event = *announcement;
-    hud->info_event_timer = 0;
-    *announcement = EVENT_NONE;
-}
-
-// The screen's side of one tick that ran. The info line's clock counts TICKS — game time — so a message
-// stays up while the game is paused rather than running out underneath the pause; it is advanced here,
-// once per tick, and not in the draw code, which does not run in step with the tick. Then whatever the
-// referee announced this tick goes up on the line, starting the clock at 0, and is consumed.
-void hud_after_tick(HudState* hud, GameEventType* announcement)
-{
-    if (hud->info_event_timer != -1) {
-        hud->info_event_timer += 1;
-        if (hud->info_event_timer > (int)EVENT_TIMER_THRESHOLD) {
-            hud->info_event_timer = -1;
+    if (event == EVENT_NONE) return;
+    // A fresh pitch verdict (strike/ball) replaces any older play verdicts so it stands cleanly alone.
+    if (event == EVENT_STRIKE || event == EVENT_BALL) {
+        hud->verdict_count = 0;
+    }
+    for (int i = 0; i < hud->verdict_count; i++) {
+        if (hud->verdict_stack[i].event == event) {
+            for (int j = i; j > 0; j--) {
+                hud->verdict_stack[j] = hud->verdict_stack[j - 1];
+            }
+            hud->verdict_stack[0] = (HudVerdictEntry){.event = event, .timer = 0};
+            return;
         }
     }
-    hud_take_announcement(hud, announcement);
+    const int keep = (hud->verdict_count < HUD_VERDICT_SLOTS) ? hud->verdict_count : (HUD_VERDICT_SLOTS - 1);
+    for (int i = keep; i > 0; i--) {
+        hud->verdict_stack[i] = hud->verdict_stack[i - 1];
+    }
+    hud->verdict_stack[0] = (HudVerdictEntry){.event = event, .timer = 0};
+    hud->verdict_count = keep + 1;
+}
+
+static void hud_sync_info_event(HudState* hud)
+{
+    if (hud->verdict_count > 0) {
+        hud->info_event = hud->verdict_stack[0].event;
+        hud->info_event_timer = hud->verdict_stack[0].timer;
+    } else {
+        hud->info_event = EVENT_NONE;
+        hud->info_event_timer = -1;
+    }
+}
+
+// The screen's side of one tick that ran. Verdict clocks count TICKS — game time — so messages stay up
+// while paused rather than running out underneath the pause. Every simultaneous verdict reached in
+// `verdicts` is pushed onto the stack so e.g. haava + palo or laiton + palo never overwrite each other.
+void hud_after_tick(HudState* hud, const RefereeVerdicts* verdicts, GameEventType* announcement)
+{
+    // Sync from legacy single-field init in tests that zero-init HudState without hud_init().
+    if (hud->verdict_count == 0 && hud->info_event != EVENT_NONE && hud->info_event_timer >= 0) {
+        hud->verdict_stack[0] = (HudVerdictEntry){.event = hud->info_event, .timer = hud->info_event_timer};
+        hud->verdict_count = 1;
+    }
+
+    int kept = 0;
+    for (int i = 0; i < hud->verdict_count; i++) {
+        hud->verdict_stack[i].timer += 1;
+        if (hud->verdict_stack[i].timer <= (int)EVENT_TIMER_THRESHOLD) {
+            hud->verdict_stack[kept++] = hud->verdict_stack[i];
+        }
+    }
+    hud->verdict_count = kept;
+
+    if (verdicts != NULL) {
+        // Push lower-priority play rulings before higher-priority end rulings so the newest/headline
+        // verdict sits at slot 0 (newest first) while simultaneous rulings stay visible beneath it.
+        if (verdicts->strike) hud_push_verdict(hud, EVENT_STRIKE);
+        if (verdicts->ball) hud_push_verdict(hud, EVENT_BALL);
+        if (verdicts->illegal_hit) hud_push_verdict(hud, EVENT_OUT_OF_BOUNDS);
+        if (verdicts->wound) hud_push_verdict(hud, EVENT_WOUNDED);
+        if (verdicts->burn) hud_push_verdict(hud, EVENT_OUT);
+        if (verdicts->two_runs_scored) {
+            hud_push_verdict(hud, EVENT_TWO_RUNS_SCORED);
+        } else if (verdicts->run_scored && !verdicts->decisive_run) {
+            hud_push_verdict(hud, EVENT_RUN_SCORED);
+        }
+        if (verdicts->decisive_run) {
+            hud_push_verdict(hud, EVENT_DECISIVE_RUN);
+        }
+        if (verdicts->next_pair && !verdicts->half_inning_over && !verdicts->run_scored && !verdicts->two_runs_scored) {
+            hud_push_verdict(hud, EVENT_NEXT_PAIR);
+        }
+        if (verdicts->match_over && !verdicts->decisive_run && !verdicts->run_scored && !verdicts->two_runs_scored) {
+            hud_push_verdict(hud, EVENT_MATCH_ENDING);
+        } else if (verdicts->half_inning_over && !verdicts->decisive_run && !verdicts->run_scored &&
+                   !verdicts->two_runs_scored) {
+            hud_push_verdict(hud, EVENT_INNING_ENDING);
+        }
+        if (announcement != NULL) *announcement = EVENT_NONE;
+    } else if (announcement != NULL && *announcement != EVENT_NONE) {
+        hud_push_verdict(hud, *announcement);
+        *announcement = EVENT_NONE;
+    }
+
+    hud_sync_info_event(hud);
 }
 
 static StringId pitch_hint_string_for_rule(RuleId rule)
@@ -415,7 +479,7 @@ draw_scorebug(const SceneView* scene, const HudFigures* figures, UiRect card, in
     // Unified evening-forest glass base (outer rim drawn last so interior washes never bleed over it).
     render_draw_rect_2d(card.x, card.y, card.w, card.h, 0.07f, 0.10f, 0.05f, 0.76f);
 
-    const float meta_h = 34.0f;
+    const float meta_h = (card.h <= 66.0f || (stacked && card.h <= 94.0f)) ? 26.0f : 34.0f;
     const float teams_h = card.h - meta_h;
     if (stacked) {
         const float row_h = teams_h * 0.5f;
@@ -663,31 +727,41 @@ draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int 
         return;
     }
 
-    if (hud->info_event != EVENT_NONE && hud->info_event_timer != -1) {
-        const char* text = hud_info_event_text(hud->info_event, lang);
-        if (text[0] != '\0') {
-            const UiRect pill = stacked ? room : word_pill(room, HUD_WORD_W, 56.0f);
+    const int shown_count = (hud->verdict_count > 0)
+                                ? hud->verdict_count
+                                : ((hud->info_event != EVENT_NONE && hud->info_event_timer != -1) ? 1 : 0);
+    if (shown_count > 0) {
+        const float pill_h = (shown_count > 1) ? 44.0f : 56.0f;
+        const float pill_gap = 4.0f;
+        const UiTextSize sz = (shown_count > 1) ? ui_text_size(m, UI_TEXT_HEADING, 24.0f) : hud_word_size(m);
+        int drawn = 0;
+        for (int i = 0; i < shown_count; i++) {
+            const GameEventType ev = (hud->verdict_count > 0) ? hud->verdict_stack[i].event : hud->info_event;
+            const char* text = hud_info_event_text(ev, lang);
+            if (text[0] == '\0') continue;
+            UiRect pill = stacked ? (UiRect){room.x, room.y + (float)drawn * (pill_h + pill_gap), room.w, pill_h}
+                                  : word_pill(room, HUD_WORD_W, pill_h);
+            if (!stacked) pill.y = room.y + (float)drawn * (pill_h + pill_gap);
             float br = 0.72f, bg = 0.93f, bb = 0.32f;
-            if (hud->info_event == EVENT_OUT || hud->info_event == EVENT_OUT_OF_BOUNDS ||
-                hud->info_event == EVENT_WOUNDED) {
+            if (ev == EVENT_OUT || ev == EVENT_OUT_OF_BOUNDS || ev == EVENT_WOUNDED) {
                 br = 0.94f;
                 bg = 0.44f;
                 bb = 0.32f;
-            } else if (hud->info_event == EVENT_RUN_SCORED || hud->info_event == EVENT_TWO_RUNS_SCORED ||
-                       hud->info_event == EVENT_DECISIVE_RUN || hud->info_event == EVENT_MATCH_ENDING) {
+            } else if (ev == EVENT_RUN_SCORED || ev == EVENT_TWO_RUNS_SCORED || ev == EVENT_DECISIVE_RUN ||
+                       ev == EVENT_MATCH_ENDING) {
                 br = 0.98f;
                 bg = 0.84f;
                 bb = 0.32f;
             }
             render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.07f, 0.10f, 0.05f, 0.76f);
             ui_draw_border_2d(pill, 1.8f, br, bg, bb, 0.74f);
-            const UiTextSize sz = hud_word_size(m);
             draw_hud_text_center_rgba(
                 text, pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units), hud_word_room(pill), sz, 0.96f,
                 0.99f, 0.86f, 1.0f
             );
-            return;
+            drawn++;
         }
+        if (drawn > 0) return;
     }
 
     StringId hint = STR_COUNT;
@@ -940,9 +1014,10 @@ static void draw_base_card(const SceneView* scene, double alpha, UiRect area, co
 
     const float cx = area.x + area.w * 0.5f;
     const float cy = area.y + area.h * 0.5f;
-    const float node_x = 36.0f;
-    const float node_y = 18.0f;
-    const float size = 0.86f;
+    const float scale = area.h / 96.0f;
+    const float node_x = 36.0f * (area.w / 152.0f);
+    const float node_y = 18.0f * scale;
+    const float size = 0.86f * scale;
     const float ink[3] = {0.93f, 0.97f, 0.86f};
 
     // Base node coordinates indexed by BaseID (0=Home/Down, 1=First/Left, 2=Second/Right, 3=Third/Up).
@@ -1082,6 +1157,8 @@ void hud_init(HudState* hud)
     hud->swing_meter_face = METER_FACE_IDLE;
     hud->info_event = EVENT_NONE;
     hud->info_event_timer = -1;
+    memset(hud->verdict_stack, 0, sizeof(hud->verdict_stack));
+    hud->verdict_count = 0;
     hud->hint_rule = RULE_NONE;
     hud->hint_timer = -1;
     hud->last_hint_rule = RULE_NONE;

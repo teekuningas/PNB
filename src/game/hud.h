@@ -22,6 +22,13 @@
 // interpolation, the info line's current message and how long it has been up, and the pause-overlay
 // menu cursor. Client-local render memory, owned by whoever runs the screen — never in the World,
 // never on the wire, never reached by the engine.
+#define HUD_VERDICT_SLOTS 3
+
+typedef struct {
+    GameEventType event;
+    int timer; // ticks shown; -1 when empty
+} HudVerdictEntry;
+
 typedef struct _HudState {
     // Catching and batting marker [0, 1] at previous/current ticks. NEGATIVE means no live cursor on
     // that tick, so a marker that has just appeared (or switched meter face) snaps instead of streaking.
@@ -31,8 +38,10 @@ typedef struct _HudState {
     float prev_swing_meter;
     float curr_swing_meter;
     MeterFaceKind swing_meter_face;
-    GameEventType info_event; // the message on the info line
+    GameEventType info_event; // latest verdict on the info line (mirrors verdict_stack[0])
     int info_event_timer; // frames it has been up; -1 when the line is empty
+    HudVerdictEntry verdict_stack[HUD_VERDICT_SLOTS]; // simultaneous / recent verdicts, newest first
+    int verdict_count;
     RuleId hint_rule; // active refusal hint shown on the top broadcast pill (RULE_NONE when empty)
     int hint_timer; // frames hint has been shown; -1 when empty
     RuleId last_hint_rule; // most recent rule shown, used with hint_cooldown to prevent spam
@@ -76,9 +85,10 @@ typedef struct {
 HudFigures hud_figures(const SceneView* scene);
 
 void hud_init(HudState* hud);
-// The screen's side of one tick that ran: the info line's clock advances, then the referee's announcement
-// is shown and consumed.
-void hud_after_tick(HudState* hud, GameEventType* announcement);
+// The screen's side of one tick that ran: advance active verdict clocks, then record every verdict
+// reached this tick from RefereeVerdicts (falling back to `*announcement` when `verdicts` is NULL)
+// and consume `*announcement`.
+void hud_after_tick(HudState* hud, const RefereeVerdicts* verdicts, GameEventType* announcement);
 // Advance refusal-hint timers and promote any player-actionable human refusal into HudState.
 void hud_ingest_refusals(
     HudState* hud, const TickRefusals* refusals, RuleId pitch_denied_rule, const Scoreboard* scoreboard

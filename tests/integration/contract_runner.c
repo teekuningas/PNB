@@ -155,6 +155,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_position_pickoff_leading_runner_and_pitch_timing_law);
     RUN_TEST(test_position_captain_shifts_against_hit_habit);
     RUN_TEST(test_position_throw_ahead_of_forward_runner);
+    RUN_TEST(test_catching_ai_throw_delay_pauses_before_throwing);
     RUN_TEST(test_move_target_sets_velocity_toward_the_point);
     RUN_TEST(test_move_target_at_the_fielder_is_a_no_op);
     RUN_TEST(test_move_target_stops_on_arrival);
@@ -293,6 +294,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_back_button_is_shown_exactly_where_back_leads_and_leaves_the_screen);
     RUN_TEST(test_app_get_ui_context_covers_all_phases);
     RUN_TEST(test_multi_controller_routing_kb_gamepad_and_pointer_together);
+    RUN_TEST(test_hud_stacks_simultaneous_referee_verdicts);
+    RUN_TEST(test_app_suspends_and_resumes_a_paused_match);
 }
 
 int main(int argc, char* argv[])

@@ -45,6 +45,7 @@ typedef struct {
     const char* debug_state_path;
     int has_language;
     Language language;
+    int disable_resume; // 1 for tests/tools so local resume.bin never redirects boot
     FixtureRequest fixture;
 } AppConfig;
 
@@ -87,6 +88,8 @@ typedef struct {
     unsigned int accumulator_ms;
     int time_initialized;
     float menu_backdrop_seconds;
+    int resume_enabled; // 1 unless fixture or disable_resume suppressed local match recovery
+    int resume_settled_saved; // 1 while the current quiet between-pitch moment is already saved
 } AppContext;
 
 // A host's side of one tick: fill `input` with what its devices say. The app does the rest.
@@ -113,6 +116,8 @@ int app_init_game(AppContext* app, const AppConfig* config);
 // The host's screen changed: its size, or how many of its pixels make a reference pixel.
 void app_on_resize(AppContext* app, ScreenSurface surface);
 void app_on_focus_lost(AppContext* app);
+// Called when the browser tab or app is backgrounded/hidden: pauses and checkpoints an active human match.
+void app_on_suspend(AppContext* app);
 AppUiContext app_get_ui_context(const AppContext* app);
 int app_pad_prefers_cardinal(const AppContext* app, int pad_index);
 AppHostView app_host_view(const AppContext* app);

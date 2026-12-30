@@ -41,7 +41,7 @@ static void announcement_hook(const SimGame* g, void* ctx)
         log->event[log->count] = *announcement;
         log->count++;
     }
-    if (log->consume) hud_after_tick(&log->hud, announcement);
+    if (log->consume) hud_after_tick(&log->hud, &g->state->tick_facts.verdicts, announcement);
 }
 
 static int three_half_innings_done(const SimGame* g)
@@ -111,11 +111,11 @@ int test_announcements_do_not_depend_on_the_screen(void)
     // consumed, so the next tick starts with nothing standing.
     HudState hud = {.info_event = EVENT_NONE, .info_event_timer = -1};
     GameEventType announcement = EVENT_STRIKE;
-    hud_after_tick(&hud, &announcement);
+    hud_after_tick(&hud, NULL, &announcement);
     ASSERT_EQ(EVENT_STRIKE, (int)hud.info_event, "the info line shows what was announced");
     ASSERT_EQ(0, hud.info_event_timer, "and starts its clock");
     ASSERT_EQ(EVENT_NONE, (int)announcement, "and the announcement is consumed");
-    hud_after_tick(&hud, &announcement);
+    hud_after_tick(&hud, NULL, &announcement);
     ASSERT_EQ(EVENT_STRIKE, (int)hud.info_event, "an empty tick leaves the line as it was");
     ASSERT_EQ(1, hud.info_event_timer, "but one tick older");
     return TEST_PASSED;

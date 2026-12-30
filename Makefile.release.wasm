@@ -8,14 +8,26 @@
 EMCC ?= emcc
 EM_CACHE ?= /tmp/pnb-emscripten-cache
 export EM_CACHE
+WASM_AI_LEVEL ?= AI_LEVEL_EASY
+BETA_BUILD ?= 0
+
+ifeq ($(BETA_BUILD),1)
+PLAY_SUBDIR ?= beta
+BETA_CFLAGS = -DPNB_BETA_STORAGE
+REGISTER_SW = 0
+else
+PLAY_SUBDIR ?= play
+BETA_CFLAGS =
+REGISTER_SW = 1
+endif
 
 IDIR = $(SRC_IDIR)
-CFLAGS = $(IDIR) -O2 -Wall -Wextra -Wmissing-prototypes
+CFLAGS = $(IDIR) -O2 -Wall -Wextra -Wmissing-prototypes -DPNB_AI_LEVEL=$(WASM_AI_LEVEL) $(BETA_CFLAGS)
 DEPFLAGS = -MMD -MP
 
-ODIR = obj_wasm
+ODIR = $(if $(filter 1,$(BETA_BUILD)),obj_wasm_beta,obj_wasm)
 DISTDIR = dist/web
-PLAYDIR = $(DISTDIR)/play
+PLAYDIR = $(DISTDIR)/$(PLAY_SUBDIR)
 BUNDLEDIR = $(ODIR)/bundle
 
 include objects.mk
@@ -38,9 +50,11 @@ EM_LDFLAGS = -O2 \
 LANDING_FILES = web/index.html web/landing.css web/favicon.svg web/manifest.json web/robots.txt web/screenshot.png
 BUNDLE_FILES = $(addprefix $(BUNDLEDIR)/,index.html index.js index.wasm index.data)
 
-.PHONY: all verify clean serve
+.PHONY: all beta verify verify-beta clean serve
 
 all: $(addprefix $(DISTDIR)/,$(notdir $(LANDING_FILES))) $(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js
+
+beta: $(PLAYDIR)/index.html $(PLAYDIR)/build-id
 
 $(ODIR)/web/%.o: web/%.c
 	@mkdir -p $(@D)
@@ -61,17 +75,21 @@ $(DISTDIR)/%: web/%
 	cp $< $@
 
 # An older service worker must never answer a new page's asset requests with its cached bundle.
-$(PLAYDIR)/index.html $(PLAYDIR)/build-id $(DISTDIR)/sw.js &: $(BUNDLE_FILES) $(LANDING_FILES) web/sw.js Makefile.release.wasm
+$(PLAYDIR)/index.html $(PLAYDIR)/build-id &: $(BUNDLE_FILES) $(LANDING_FILES) web/sw.js Makefile.release.wasm
 	@set -eu; \
 	build_id=$$(sha256sum $(BUNDLE_FILES) $(LANDING_FILES) web/sw.js | sha256sum | cut -c1-12); \
 	bundle="build-$$build_id"; \
 	if [ -d "$(PLAYDIR)" ]; then find "$(PLAYDIR)" -mindepth 1 -maxdepth 1 -type d -name 'build-*' ! -name "$$bundle" -exec rm -rf {} +; fi; \
 	mkdir -p "$(PLAYDIR)/$$bundle"; \
 	cp $(filter-out $(BUNDLEDIR)/index.html,$(BUNDLE_FILES)) "$(PLAYDIR)/$$bundle/"; \
-	sed -e "s|__PNB_PLAY_BUNDLE__|$$bundle|g" -e "s|src=\"index.js\"|src=\"$$bundle/index.js\"|" $(BUNDLEDIR)/index.html > "$(PLAYDIR)/index.html"; \
+	sed -e "s|__PNB_PLAY_BUNDLE__|$$bundle|g" -e "s|__PNB_REGISTER_SW__|$(REGISTER_SW)|g" -e "s|src=\"index.js\"|src=\"$$bundle/index.js\"|" $(BUNDLEDIR)/index.html > "$(PLAYDIR)/index.html"; \
 	grep -Fq "src=\"$$bundle/index.js\"" "$(PLAYDIR)/index.html"; \
-	sed "s/__PNB_BUILD_ID__/$$build_id/g" web/sw.js > "$(DISTDIR)/sw.js"; \
 	printf '%s\n' "$$build_id" > "$(PLAYDIR)/build-id"
+
+$(DISTDIR)/sw.js: $(PLAYDIR)/build-id web/sw.js
+	@set -eu; \
+	build_id=$$(cat "$(PLAYDIR)/build-id"); \
+	sed "s/__PNB_BUILD_ID__/$$build_id/g" web/sw.js > "$(DISTDIR)/sw.js"
 
 verify: all
 	@set -eu; \
@@ -83,10 +101,19 @@ verify: all
 		test -s "$$f" || { echo "Missing WebAssembly output: $$f" >&2; exit 1; }; \
 	done
 
+verify-beta: beta
+	@set -eu; \
+	build_id=$$(cat "$(PLAYDIR)/build-id"); \
+	printf '%s\n' "$$build_id" | grep -Eq '^[0-9a-f]{12}$$'; \
+	bundle="$(PLAYDIR)/build-$$build_id"; \
+	for f in "$(PLAYDIR)/index.html" "$$bundle/index.js" "$$bundle/index.wasm" "$$bundle/index.data"; do \
+		test -s "$$f" || { echo "Missing beta WebAssembly output: $$f" >&2; exit 1; }; \
+	done
+
 serve: all
 	python3 -m http.server 7777 --directory $(DISTDIR)
 
 clean:
-	rm -rf $(ODIR) $(DISTDIR)
+	rm -rf obj_wasm obj_wasm_beta $(DISTDIR)
 
 -include $(OBJ_WASM:.o=.d)

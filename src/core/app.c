@@ -21,11 +21,13 @@
 #include "loading_screen_menu.h"
 #include "log.h"
 #include "main_menu.h"
+#include "match_resume.h"
 #include "menu_helpers.h"
 #include "platform.h"
 #include "pointer.h"
 #include "profile_migrate.h"
 #include "rng.h"
+#include "rules_pure/base_control.h"
 #include "rules_pure/player_utils.h"
 #include "season.h"
 #include "season_ceremony_menu.h"
@@ -220,13 +222,44 @@ int app_init_game(AppContext* app, const AppConfig* config)
     app->state_info.screen = SCREEN_MAIN_MENU;
     app->state_info.change_screen = 1;
     app->state_info.updated = 0;
+    app->resume_enabled = (!config->fixture.enabled && !config->disable_resume) ? 1 : 0;
+    app->resume_settled_saved = 0;
 
     if (config->fixture.enabled) {
         if (apply_fixture(&config->fixture, app) != 0) {
             return -1;
         }
+    } else if (app->resume_enabled && match_resume_load(&app->state_info, &app->input_router, &app->rng_seed)) {
+        game_screen_sync_views(&app->state_info, &app->hud, &app->match_scene);
+        app->state_info.screen = SCREEN_GAME;
+        app->state_info.change_screen = 0;
+        app->state_info.updated = 1;
+        app->state_info.paused = 1;
+        app->hud.pause_focus = 0;
     }
     return 0;
+}
+
+static int app_match_is_resumable(const AppContext* app)
+{
+    if (app == NULL || !app->resume_enabled || app->state_info.screen != SCREEN_GAME) return 0;
+    if (app->state_info.change_screen == 1) return 0;
+    const Scoreboard* sb = &app->rules.scoreboard;
+    if (team_is_ai(sb->teams[0].control) && team_is_ai(sb->teams[1].control)) return 0;
+    if (app->match.return_play.kind == RETURN_MATCH_END) return 0;
+    return 1;
+}
+
+void app_on_suspend(AppContext* app)
+{
+    if (!app_match_is_resumable(app)) return;
+    if (!app->state_info.paused) {
+        app->state_info.paused = 1;
+        app->hud.pause_focus = 0;
+        app->match_scene.crowd_mood.applause = (CrowdApplause){0};
+    }
+    match_resume_save(&app->state_info, &app->input_router, app->rng_seed);
+    app->resume_settled_saved = 1;
 }
 
 void app_on_resize(AppContext* app, ScreenSurface surface)
@@ -794,6 +827,8 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
     update_sound(app->state_info.sound_enabled, &app->state_info.play_sound_effect, &app->state_info.stop_sound_effect);
 
     const int entering_match = (app->state_info.screen == SCREEN_GAME && app->state_info.change_screen == 1);
+    const int was_in_game = (app->state_info.screen == SCREEN_GAME);
+    const int was_paused = (app->state_info.paused != 0);
     const int in_hutunkeitto =
         (app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO);
     const int prev_hutunkeitto_turns = in_hutunkeitto ? app->menu_data.hutunkeitto.turn_count : -1;
@@ -833,6 +868,33 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
 
     if (entering_match) {
         soundscape_reset_match(&app->soundscape);
+        app->resume_settled_saved = 0;
+        if (app->resume_enabled) match_resume_clear();
+    }
+    if (app->resume_enabled) {
+        if (app->state_info.screen == SCREEN_GAME) {
+            if (app->match.return_play.kind == RETURN_MATCH_END) {
+                match_resume_clear();
+                app->resume_settled_saved = 0;
+            } else if (app_match_is_resumable(app)) {
+                const int just_paused = (!was_paused && app->state_info.paused != 0);
+                const int quiet_home =
+                    (app->match.return_play.kind == RETURN_NONE && !app->match.ball.pitch_in_flight &&
+                     app->match.catching_action.kind == CATCHING_ACTION_NONE &&
+                     app->rules.between_pitch.bat_outcome == BAT_OUTCOME_NONE &&
+                     ball_is_home(&app->match, &app->field_positions));
+                if (just_paused || (quiet_home && !app->resume_settled_saved)) {
+                    match_resume_save(&app->state_info, &app->input_router, app->rng_seed);
+                    app->resume_settled_saved = 1;
+                } else if (!quiet_home) {
+                    app->resume_settled_saved = 0;
+                }
+            }
+        } else if (was_in_game &&
+                   (app->menu_info.mode == MENU_ENTRY_GAME_OVER || app->menu_info.mode == MENU_ENTRY_NORMAL)) {
+            match_resume_clear();
+            app->resume_settled_saved = 0;
+        }
     }
     const bool in_match = (app->state_info.screen == SCREEN_GAME);
     const bool paused = (app->state_info.paused != 0);

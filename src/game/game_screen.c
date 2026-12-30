@@ -245,7 +245,7 @@ void update_game_screen(
             view->trophy_ticks = 0;
         }
         view->sky_ticks++;
-        hud_after_tick(hud, &stateInfo->announcement);
+        hud_after_tick(hud, &stateInfo->tick_facts.verdicts, &stateInfo->announcement);
         hud_ingest_refusals(
             hud, &stateInfo->tick_refusals, stateInfo->client_input->pitch_denied_rule, &stateInfo->rules->scoreboard
         );
@@ -391,6 +391,13 @@ static void init_match_scene(MatchSceneState* view, const MatchSession* match)
     view->presented_camera = camera_director_pose_at(&view->director, &view->camera, 0.0);
     player_view_init(&view->players, match);
     body_view_init(&view->body_view, &view->players, match);
+}
+
+void game_screen_sync_views(StateInfo* stateInfo, HudState* hud, MatchSceneState* view)
+{
+    init_client_input(stateInfo->client_input);
+    hud_init(hud);
+    init_match_scene(view, stateInfo->match);
 }
 
 static void load_game_screen_settings(StateInfo* stateInfo, HudState* hud, MatchSceneState* view)

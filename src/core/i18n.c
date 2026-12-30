@@ -193,7 +193,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_CONTROLS_DIAG_DISPLAY] = "Näyttö",
                 [STR_CONTROLS_DIAG_INPUT] = "Aktiivinen ohjain",
                 [STR_CONTROLS_DIAG_STORAGE] = "Tallennuskansio",
-                [STR_CONTROLS_DIAG_BROWSER_STORAGE] = "Selaimen muisti (/saves)",
+                [STR_CONTROLS_DIAG_BROWSER_STORAGE] = "Selaimen muisti",
                 [STR_DIAGNOSTICS_EXPORT] = "Vie diagnostiikka",
                 [STR_DIAGNOSTICS_SAVED_FMT] = "Diagnostiikka viety: %s",
                 [STR_CONTROLS_REBIND_HINT] = "Valitse rivi ja paina uutta näppäintä",
@@ -278,7 +278,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "(Lyö), kun mittari näyttää haluamaasi voimaa. Pienellä voimalla lyöt näpyn, suurella "
                     "kovemman lyönnin. Jos et paina ajoissa, lyöjä ei lyö.\n\n"
                     "Kun pallo on ilmassa, merkki liikkuu mittarissa takaisin vasemmalle. Aseta lyönnin "
-                    "korkeuskulma painamalla uudelleen keltaisella alueella.\n\n"
+                    "korkeuskulma painamalla uudelleen vihreällä alueella.\n\n"
                     "Suuntaa lyöntiä sivuaskelilla (< ja >). Voit perua lyönnin ennen osumaa painamalla "
                     "2. toimintanäppäintä (Peru).\n\n"
                     "Kun lyöntipaikka on vapaa, selaa lyöjiä ja jokereita 2. toimintanäppäimellä (Vaihda). "
@@ -287,10 +287,11 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HELP_RUNNING_BODY] =
                     "Jokainen suunta vastaa yhtä pesää: alas on kotipesä, vasemmalle ykköspesä, "
                     "oikealle kakkospesä ja ylös kolmospesä.\n\n"
-                    "Paina etenijän lähtöpesän suuntaa kerran. Pesällä odottava etenijä lähtee, kun pallo "
-                    "irtoaa lukkarin kädestä, ja lyöjä vasta lyönnin jälkeen. Jos painat vasta syötön ollessa ilmassa, "
-                    "myös pesällä odottava etenijä lähtee lyönnistä. Kaksi nopeaa painallusta lähettää "
-                    "etenijän heti. Lyöjä voi lähteä aikaisintaan, kun vuoron ensimmäinen syöttö on ilmassa.\n\n"
+                    "Paina etenijän lähtöpesän suuntaa kerran. Pesällä odottava etenijä kärkkyy irti ykkös- ja "
+                    "kakkospesältä ja lähtee, kun pallo irtoaa lukkarin kädestä; lyöjä lähtee vasta lyönnin jälkeen. "
+                    "Jos painat vasta syötön ollessa ilmassa, myös pesällä odottava etenijä lähtee lyönnistä. "
+                    "Kaksi nopeaa painallusta lähettää etenijän heti. Lyöjä voi lähteä aikaisintaan, kun vuoron "
+                    "ensimmäinen syöttö on ilmassa.\n\n"
                     "Kutsu liikkeellä oleva etenijä takaisin painamalla lähtöpesän suuntaa kerran. "
                     "Etenijä kääntyy, jos hänellä on vielä turva lähtöpesällä.\n\n"
                     "Kun vapaataival tarjotaan, hyväksy se 1. toimintanäppäimellä (Ota) tai hylkää se "
@@ -298,10 +299,12 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HELP_PITCHING_TITLE] = "Syöttäminen",
                 [STR_HELP_PITCHING_BODY] =
                     "Napauta 1. toimintanäppäintä (Syötä) lautasen vieressä: voimamittari käynnistyy, kun vapautat "
-                    "näppäimen. Seuraava painallus asettaa syötön korkeuden ja aloittaa syöttöliikkeen. Jos et "
-                    "valitse korkeutta ajoissa, syöttö peruuntuu.\n\n"
+                    "näppäimen. Seuraava painallus asettaa syötön korkeuden ja aloittaa syöttöliikkeen: matala syöttö "
+                    "lähtee mittarin alkupäästä ja korkea tolppa oikeasta reunasta. Jos et valitse korkeutta ajoissa, "
+                    "syöttö peruuntuu.\n\n"
                     "Syöttöliikkeen aikana tähtäysmerkki liikkuu oikealta vasemmalle. Paina kolmannen kerran "
-                    "keltaisella alueella, niin pallo putoaa lautaselle. Pysäytyskohta määrää syötön sivusuunnan.\n\n"
+                    "vihreällä alueella, niin pallo putoaa lautaselle. Korkea tolppa on vaikeampi lyödä ja vaikeampi "
+                    "pitää lautasella.\n\n"
                     "Jos et pysäytä tähtäysmerkkiä, syöttö peruuntuu ja pallo jää lukkarille.\n\n"
                     "Kun lyöjästä on tullut etenijä, saat syöttöoikeuden takaisin kierrättämällä pallon "
                     "kotipesästä minkä tahansa kenttäpesän kautta takaisin kotipesään. Kotiutuskilpailussa "
@@ -567,7 +570,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_CONTROLS_DIAG_DISPLAY] = "Display",
             [STR_CONTROLS_DIAG_INPUT] = "Active input",
             [STR_CONTROLS_DIAG_STORAGE] = "Data folder",
-            [STR_CONTROLS_DIAG_BROWSER_STORAGE] = "Browser storage (/saves)",
+            [STR_CONTROLS_DIAG_BROWSER_STORAGE] = "Browser storage",
             [STR_DIAGNOSTICS_EXPORT] = "Export diagnostics",
             [STR_DIAGNOSTICS_SAVED_FMT] = "Diagnostics exported: %s",
             [STR_CONTROLS_REBIND_HINT] = "Choose a row, then press the new key",
@@ -648,8 +651,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "The power meter starts as the pitcher winds up. Press Action 1 (Swing) at the power you want. "
                 "Low power produces a bunt; higher power hits the ball harder. If you don't press in time, "
                 "the batter won't swing.\n\n"
-                "Once the ball is in the air, the marker moves back to the left. Press again in the yellow "
-                "area to set the angle of the hit.\n\n"
+                "Once the ball is in the air, the marker moves back to the left. Press again in the green "
+                "target zone to set the angle of the hit.\n\n"
                 "Use Strafe (< and >) to aim left or right. Press Action 2 (Cancel) to stop the swing "
                 "before contact.\n\n"
                 "When the batting spot is empty, browse batters and jokers with Action 2 (Next). "
@@ -659,9 +662,9 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "Each direction corresponds to a base: down is home, left is first, right is second, "
                 "and up is third.\n\n"
                 "Press the direction for a runner's starting base once. A runner waiting on base leaves "
-                "when the pitch leaves the pitcher's hand; the batter waits until they hit the ball. "
-                "If you press while the pitch is in the air, a runner on base goes on the hit too. "
-                "Press twice quickly to send a runner immediately. The batter can't leave before the "
+                "when the pitch leaves the pitcher's hand (taking a lead off first or second); the batter "
+                "waits until they hit the ball. If you press while the pitch is in the air, a runner on base "
+                "hit too. Press twice quickly to send a runner immediately. The batter can't leave before the "
                 "first pitch of their turn is in the air.\n\n"
                 "To call a runner back, press the direction for their starting base once. The runner "
                 "turns back if they are still entitled to that base.\n\n"
@@ -669,10 +672,12 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HELP_PITCHING_TITLE] = "Pitching",
             [STR_HELP_PITCHING_BODY] =
                 "Tap Action 1 (Pitch) beside the plate. The power meter starts when you release. "
-                "The next press sets the pitch height and starts the windup. If you don't set the height "
-                "in time, the pitch is cancelled.\n\n"
+                "The next press sets the pitch height and starts the windup: early for a low pitch, "
+                "or toward the right for a high tolppa. If you don't set the height in time, the pitch is "
+                "cancelled.\n\n"
                 "During the windup, the aim marker moves from right to left. Press a third time in the "
-                "yellow area to land the ball on the plate. Where you stop the marker sets the direction.\n\n"
+                "green target zone to land the ball on the plate. A high tolppa is harder to hit and harder "
+                "to place on the plate.\n\n"
                 "If you don't stop the aim marker, the pitch is cancelled and the pitcher keeps the ball.\n\n"
                 "After a batter becomes a runner, regain the right to pitch by taking the ball from "
                 "home to any field base and back to home. In the home-run contest, you always have "

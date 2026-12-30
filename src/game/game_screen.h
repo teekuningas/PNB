@@ -65,6 +65,8 @@ void draw_match_scene(
 // stands where the closing walk led him, but the camera keeps telling it, the clouds drift on, and once the match is
 // won its winners and their supporters keep cheering.
 void update_closed_phase_scene(MatchSceneState* view, const BodyData* bodies, const MatchSession* match);
+// Rebuild all client-side views (camera, bodies, ball marks, HUD, input widgets) from a restored World.
+void game_screen_sync_views(StateInfo* stateInfo, HudState* hud, MatchSceneState* view);
 // Pure state-machine step for the in-game pause overlay (0 = Resume, 1 = Main menu).
 PauseAction update_pause_menu(int* focus, const KeyStates* keyStates, const PointerState* mouse, const UiFrame* ui);
 

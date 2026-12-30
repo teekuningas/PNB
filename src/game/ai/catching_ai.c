@@ -151,7 +151,19 @@ void update_catching_ai(
     update_ai_pitching(match, field, &rules->referee, &rules->half_inning, plan, mind, channel);
 
     // The chase is the fielders' own instinct (fielding.c). What takes a decision is what to do with the ball.
-    if (match->ball.holder == -1 || match->catching_action.kind != CATCHING_ACTION_NONE) return;
+    if (match->ball.holder == -1 || match->catching_action.kind != CATCHING_ACTION_NONE) {
+        mind->ball_holder_id = -1;
+        mind->ball_held_ticks = 0;
+        return;
+    }
+    if (match->ball.holder != mind->ball_holder_id) {
+        mind->ball_holder_id = match->ball.holder;
+        mind->ball_held_ticks = 0;
+    } else if (mind->ball_held_ticks < mind->dials.throw_delay_ticks) {
+        mind->ball_held_ticks++;
+    }
+    if (mind->ball_held_ticks < mind->dials.throw_delay_ticks) return;
+
     const BallClock clock = ball_clock_with_sight(read_ball_clock(match, field), mind->sight_scale);
     const BaseID burn = judge_best_burn(match, rules, field, &clock, plan->pickoff_leads != 0);
     if (burn != BASE_NONE) {

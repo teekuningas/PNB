@@ -51,7 +51,11 @@ int platform_get_root_dir(char* result, size_t max_len)
     if (homedir == NULL || homedir[0] == '\0') return 1;
     n = snprintf(result, max_len, "%s%sAppData%sLocal%sPNB", homedir, SEPARATOR, SEPARATOR, SEPARATOR);
 #elif defined(__EMSCRIPTEN__)
+#ifdef PNB_BETA_STORAGE
+    n = snprintf(result, max_len, "/saves_beta");
+#else
     n = snprintf(result, max_len, "/saves");
+#endif
 #else
     const char* homedir = getenv("HOME");
     if (homedir == NULL || homedir[0] == '\0') return 1;
@@ -159,6 +163,11 @@ int platform_get_controls_path(char* result, size_t max_len)
 int platform_get_settings_path(char* result, size_t max_len)
 {
     return join_root_subpath(result, max_len, "device" SEPARATOR "settings.cfg");
+}
+
+int platform_get_resume_path(char* result, size_t max_len)
+{
+    return join_root_subpath(result, max_len, "device" SEPARATOR "resume.bin");
 }
 
 int platform_get_diagnostics_dir(char* result, size_t max_len)

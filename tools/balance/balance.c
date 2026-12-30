@@ -9,6 +9,7 @@
     Changes nothing in the game; compiled by `make check` so it stays in sync with the engine.
 */
 
+#include "ai/ai_memory.h"
 #include "sim_harness.h"
 #include "sim_observers.h"
 #include "fielding.h"
@@ -42,6 +43,8 @@ typedef struct {
     int skip_walks; // 1 = skip dead-ball walk-out on period start for faster sweeps
     int regulation_only; // 1 = stop after regulation periods 0 and 1 (no super inning / contest)
     int contest_matches; // >0 = also run N standalone 5-pair home-run contests for kotiuttaminen rate
+    int has_level;
+    AILevel level;
     const char* out_path;
     const char* play_log_path;
 } BalanceConfig;
@@ -499,6 +502,7 @@ static void print_usage(const char* prog)
         "  --skip-walks        Skip opening walk-outs for faster sweeps\n"
         "  --regulation-only   Stop after regulation periods 0 and 1 (skip tiebreaks)\n"
         "  --contest N         Also run N standalone 5-pair home-run contests (kotiuttaminen rate)\n"
+        "  --level LVL         AI level for both sides: easy, hard, master (default: build default)\n"
         "  --out FILE          Write machine-readable TSV report for tools/balance/compare.py\n"
         "  --play-log FILE     Write one TSV row per batted ball for tools/balance/play_summary.py\n",
         prog
@@ -593,6 +597,19 @@ static int parse_args(int argc, char** argv, BalanceConfig* cfg)
                 fprintf(stderr, "error: --contest must be >= 0\n");
                 return 0;
             }
+        } else if (strcmp(argv[i], "--level") == 0 && i + 1 < argc) {
+            const char* lv = argv[++i];
+            if (strcmp(lv, "easy") == 0) {
+                cfg->level = AI_LEVEL_EASY;
+            } else if (strcmp(lv, "hard") == 0) {
+                cfg->level = AI_LEVEL_HARD;
+            } else if (strcmp(lv, "master") == 0) {
+                cfg->level = AI_LEVEL_MASTER;
+            } else {
+                fprintf(stderr, "error: --level expects easy, hard, or master\n");
+                return 0;
+            }
+            cfg->has_level = 1;
         } else if (strcmp(argv[i], "--out") == 0 && i + 1 < argc) {
             cfg->out_path = argv[++i];
         } else if (strcmp(argv[i], "--play-log") == 0 && i + 1 < argc) {
@@ -903,6 +920,11 @@ int main(int argc, char** argv)
             fprintf(stderr, "error: sim_create failed at match %d (seed %u)\n", m, match_seed);
             return 1;
         }
+        if (cfg.has_level) {
+            const AIMindDials d = ai_dials_for_level(cfg.level);
+            g->state->ai_controller->minds[0].dials = d;
+            g->state->ai_controller->minds[1].dials = d;
+        }
 
         TeamData override_rosters[2];
         PlayerData override_players[2][ROSTER_SIZE];
@@ -1060,6 +1082,11 @@ int main(int argc, char** argv)
             fprintf(stderr, "error: contest sim_create failed at %d\n", c);
             if (play_log) fclose(play_log);
             return 1;
+        }
+        if (cfg.has_level) {
+            const AIMindDials d = ai_dials_for_level(cfg.level);
+            g->state->ai_controller->minds[0].dials = d;
+            g->state->ai_controller->minds[1].dials = d;
         }
         TeamData override_rosters[2];
         PlayerData override_players[2][ROSTER_SIZE];
