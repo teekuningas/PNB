@@ -290,8 +290,12 @@ void action_invocations(
         input->batter_widget.selected = 0;
         input->batter_widget.highlight = 0;
 
-        check_skip(input, keys, batting_control, &channels->batting);
-        check_skip(input, keys, catching_control, &channels->catching);
+        if (team_is_ai(batting_control) && team_is_ai(catching_control)) {
+            check_skip(input, keys, CONTROL_PLAYER_1, &channels->batting);
+        } else {
+            check_skip(input, keys, batting_control, &channels->batting);
+            check_skip(input, keys, catching_control, &channels->catching);
+        }
         return;
     }
     memset(input->skip_pressed, 0, sizeof(input->skip_pressed));

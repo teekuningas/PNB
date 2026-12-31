@@ -312,11 +312,11 @@ AppUiContext app_get_ui_context(const AppContext* app)
         const int bat_human = !team_is_ai(sb->teams[bat_idx].control);
         const int catch_human = !team_is_ai(sb->teams[catch_idx].control);
 
-        if (!bat_human && !catch_human) {
-            return APP_UI_CTX_WATCHING;
-        }
         if (app->match.return_play.kind != RETURN_NONE) {
             return APP_UI_CTX_RETURN;
+        }
+        if (!bat_human && !catch_human) {
+            return APP_UI_CTX_WATCHING;
         }
         const InputRouter* router = &app->input_router;
         const int touch_fields = catch_human && router->routing_active &&
@@ -443,8 +443,9 @@ static DeckOffer app_deck_offer(const AppContext* app)
     const int in_hutunkeitto =
         app->state_info.screen == SCREEN_MAIN_MENU && app->menu_data.stage == MENU_STAGE_HUTUNKEITTO;
     // In a match the deck may be nobody's: a gamepad plays, and the hand on the screen only watches.
+    // During a dead-ball return, any watcher may still tap Skip.
     const int nobodys = app->state_info.screen == SCREEN_GAME && context != APP_UI_CTX_PAUSED &&
-                        app->input_router.routing_active && !touch_is_seated(app);
+                        context != APP_UI_CTX_RETURN && app->input_router.routing_active && !touch_is_seated(app);
     if (nobodys || (in_hutunkeitto && context != APP_UI_CTX_PAUSED)) context = APP_UI_CTX_WATCHING;
     DeckOffer offer = touch_deck_offer(context, app->fullscreen != FULLSCREEN_NONE);
     if ((app->state_info.screen == SCREEN_GAME || in_hutunkeitto) && context == APP_UI_CTX_PAUSED &&

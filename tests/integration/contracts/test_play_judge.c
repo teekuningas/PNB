@@ -285,6 +285,14 @@ int test_position_two_outs_burns_fastest_third_out_to_stop_run(void)
     ASSERT(bat_plan.goes[3], "3rd goes to score");
     ASSERT(!bat_plan.goes[ON_FIRST], "1st holds so he does not trigger a 3rd out that wipes out the run");
 
+    // On the last hit of a home-run contest pair, staying on 3rd ends the pair for 0 runs, so a
+    // runner with nothing to lose keeps going home rather than retreating on a 0-vs-0 tie.
+    BallClock doomed_home = ball_at_every_base_after(1000.0f);
+    doomed_home.to[BASE_HOME].ticks = third_fwd - 10.0f;
+    const RunningPlan last_try =
+        judge_running(m, r, field, &doomed_home, (BattingStake){.tries_left = 0, .contest = true});
+    ASSERT(last_try.goes[3], "contest runner on 3rd with no tries left runs home instead of turning back");
+
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

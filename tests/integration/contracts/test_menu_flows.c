@@ -764,7 +764,7 @@ int test_app_get_ui_context_covers_all_phases(void)
     ASSERT_EQ(APP_UI_CTX_PAUSED, (int)app_get_ui_context(&app), "Pause takes priority even during a return");
     app.state_info.paused = 0;
     app.rules.scoreboard.teams[0].control = CONTROL_AI;
-    ASSERT_EQ(APP_UI_CTX_WATCHING, (int)app_get_ui_context(&app), "spectators cannot skip a return");
+    ASSERT_EQ(APP_UI_CTX_RETURN, (int)app_get_ui_context(&app), "spectators can skip a dead-ball return");
     app.rules.scoreboard.teams[0].control = CONTROL_PLAYER_1;
     app.match.return_play.kind = RETURN_NONE;
 

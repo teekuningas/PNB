@@ -79,7 +79,12 @@ const MatchFlowSpec* match_flow_spec(MatchFlow flow)
 
 int match_flow_step_is_played(MatchFlowStep step, const GameSetup* setup)
 {
-    if (step.team == SHARED || setup == NULL) return 1;
+    if (setup == NULL) return 1;
+    if (step.screen == MENU_STAGE_PERIOD_SUMMARY && team_is_ai(setup->teams[0].control) &&
+        team_is_ai(setup->teams[1].control)) {
+        return 0;
+    }
+    if (step.team == SHARED) return 1;
     return !team_is_ai(setup->teams[step.team].control);
 }
 

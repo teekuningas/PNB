@@ -58,7 +58,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
     case AI_LEVEL_EASY:
         return (AIMindDials){
             .sight_error = 0.25f,
-            .thought_ticks = 30,
+            .thought_ticks = 15,
             .memory_decay = 0.0f,
             .use_tactics = 0,
             .throw_delay_ticks = 25,
@@ -77,7 +77,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
     default:
         return (AIMindDials){
             .sight_error = 0.10f,
-            .thought_ticks = 8,
+            .thought_ticks = 3,
             .memory_decay = 0.14f,
             .use_tactics = 1,
             .throw_delay_ticks = 0,

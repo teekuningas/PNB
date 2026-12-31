@@ -57,17 +57,9 @@ static BattingStake stake_now(const GameRulesState* rules)
 
 // ---- The hit ----------------------------------------------------------------------------------------------------
 //
-// From the moment he stands ready until the ball comes down the batter pictures hits, one thought at a time, and keeps
-// the best (hit_picture.h). Until the pitcher crouches everything is open. Then the power is given, and what he still
-// sees may change where he aims and how he meets the ball.
-
-// Too late to change a swing that is already on its way.
-#define LAST_LOOK_TICKS 8
-
-static float within(float value, float low, float high)
-{
-    return fminf(fmaxf(value, low), high);
-}
+// While standing ready before the pitch, the batter pictures hits one thought at a time and keeps the best
+// (hit_picture.h). When the pitcher crouches he commits to that hit — power, aim, loft, and whether runners leave
+// with the pitch — and does not re-search the field while the ball is in the air.
 
 static void take_the_swing(AISwingPlan* plan, PicturedHit hit)
 {
@@ -76,7 +68,7 @@ static void take_the_swing(AISwingPlan* plan, PicturedHit hit)
     plan->angle = -(hit.heading + plan->heading_error);
 }
 
-// One thought before the power is given.
+// One thought before the pitch is let go.
 static void
 look_at_the_field(const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind)
 {
@@ -86,25 +78,6 @@ look_at_the_field(const MatchSession* match, const GameRulesState* rules, const 
     think_of_a_hit(&mind->idea, &fresh, &moment, rules, field, mind->sight_scale, &mind->rng_seed);
 }
 
-// One thought with the ball in the air: the power is spent, and he aims only where he can still walk to.
-static void
-look_at_the_pitch(const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind)
-{
-    const int left = ball_ticks_to_fall_to(match->ball, BAT_CONTACT_HEIGHT);
-    if (left < LAST_LOOK_TICKS) return;
-    SwingMoment moment;
-    foresee_the_flight(&moment, match, rules, field);
-    PicturedHit fresh = mind->idea.hit; // what he meant to do is the first thing to weigh again
-    if (mind->idea.weighed > 0) {
-        const float reach = (float)left * BATTER_ANGLE_SPEED_CONSTANT;
-        fresh = draw_a_hit(&mind->rng_seed);
-        fresh.power = mind->swing.power;
-        fresh.heading = within(fresh.heading, -match->at_bat.arc_angle - reach, -match->at_bat.arc_angle + reach);
-    }
-    think_of_a_hit(&mind->idea, &fresh, &moment, rules, field, mind->sight_scale, &mind->rng_seed);
-    take_the_swing(&mind->swing, mind->idea.hit);
-}
-
 static void think_ahead(
     const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIBattingPlan* plan,
     AIMind* mind
@@ -112,18 +85,13 @@ static void think_ahead(
 {
     if (plan->fixed_hit || get_active_batter_index(match) == -1) return;
     const bool waiting = !mind->swing.decided && batter_stands_ready(&match->at_bat) && ball_is_home(match, field);
-    const bool watching = match->ball.pitch_in_flight && mind->swing.decided && !mind->swing.wrong_pitch;
-    if (!waiting && !watching) return;
+    if (!waiting) return;
     if (mind->thought_wait > 0) {
         mind->thought_wait--;
         return;
     }
     mind->thought_wait = mind->dials.thought_ticks - 1;
-    if (watching) {
-        look_at_the_pitch(match, rules, field, mind);
-    } else {
-        look_at_the_field(match, rules, field, mind);
-    }
+    look_at_the_field(match, rules, field, mind);
 }
 
 // ---- The runners
@@ -257,7 +225,6 @@ static void commit_swing(
         plan->with_the_pitch = mind->idea.with_the_pitch;
         take_the_swing(plan, mind->idea.hit);
         plan->decided = 1;
-        mind->idea.weighed = 0; // seen again with the ball in the air, it is to be weighed anew
         mind->thought_wait = 0;
     }
     intent_push(channel, (IntentMessage){.kind = INTENT_SWING_POWER, .as.swing_power = {.power = plan->power}});

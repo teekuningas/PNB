@@ -23,12 +23,8 @@ typedef struct {
     BattingStake stake;
 } SwingMoment;
 
-// Before the pitch is let go: an ordinary one is expected.
+// Before the pitch is let go: an ordinary low pitch is expected.
 void foresee_the_windup(
-    SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field
-);
-// With the pitch in the air, the ball's fall is known and every runner is where he is.
-void foresee_the_flight(
     SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field
 );
 

@@ -315,12 +315,12 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"runs scored", (double)T_runs, 22, 65, "33",
+        (Band){"runs scored", (double)T_runs, 12, 55, "19",
                "offense collapsing back to near-zero scoring across 72 half-innings"}
     );
     band_add(
         bands, &band_count,
-        (Band){"batted-ball power mean %", T_power_n ? (double)T_power_sum / T_power_n : 0.0, 45, 70, "56.7",
+        (Band){"batted-ball power mean %", T_power_n ? (double)T_power_sum / T_power_n : 0.0, 55, 85, "71.8",
                "the swing going soft, or every hit being struck as hard as it can be"}
     );
     band_add(
@@ -330,7 +330,7 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"out-of-bounds rate %", percent(T_fouls, T_contacts), 1.5, 9, "4.1",
+        (Band){"out-of-bounds rate %", percent(T_fouls, T_contacts), 4, 18, "10.7",
                "direction drifting foul, or every ball dumped safely into the field"}
     );
     band_add(

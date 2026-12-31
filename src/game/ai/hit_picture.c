@@ -27,7 +27,7 @@
 #define SOFTEST_HIT 0.15f
 #define HAND_HEADING_TICKS 2.0f
 #define HAND_VERTICAL_TICKS 1.8f
-#define ORDINARY_PITCH 0.25f
+#define ORDINARY_PITCH 0.10f
 
 static float draw_between(unsigned int* seed, float low, float high)
 {
@@ -187,20 +187,6 @@ void foresee_the_windup(
     moment->world[1] = *match;
     moment->choices = send_the_runners(&moment->world[1], field) ? 2 : 1;
     advance_the_runners(&moment->world[1], field, flight);
-    moment->base_mask = active_runner_base_mask(match);
-    moment->falling = pitch.velocity.y;
-    moment->stake = stake_after_the_swing(rules);
-}
-
-void foresee_the_flight(
-    SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field
-)
-{
-    BallInfo pitch = match->ball;
-    const int flight = fall_to_the_bat(&pitch);
-    moment->world[0] = *match;
-    moment->choices = 1;
-    advance_the_runners(&moment->world[0], field, flight);
     moment->base_mask = active_runner_base_mask(match);
     moment->falling = pitch.velocity.y;
     moment->stake = stake_after_the_swing(rules);

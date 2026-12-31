@@ -21,7 +21,7 @@
 // the Arena prior to Slice 6's pitching mechanics); Easy throws forgiving medium-high pitches so
 // runners can move and Easy-vs-Easy plays like pesäpallo.
 #define PITCH_LOW_MIN 0.08f
-#define PITCH_LOW_SPAN 0.14f
+#define PITCH_LOW_SPAN 0.04f
 #define PITCH_EASY_MIN 0.32f
 #define PITCH_EASY_SPAN 0.20f
 #define PITCH_TOLPPA_MIN 0.82f

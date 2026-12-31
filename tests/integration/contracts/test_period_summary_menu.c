@@ -154,6 +154,20 @@ int test_period_summary_menu_transitions(void)
         test_record_completed_score(&ctx->state->rules->record, contest_periods[c], 2, 2);
     }
 
+    // 4. Two AIs do not stall at the between-periods summary: the flow advances directly into the next period.
+    memset(&menuData, 0, sizeof(menuData));
+    memset(&keys, 0, sizeof(keys));
+    sb->teams[0].control = CONTROL_AI;
+    sb->teams[1].control = CONTROL_AI;
+    sb->period = 1;
+    menuInfo = (MenuInfo){.mode = MENU_ENTRY_INTER_PERIOD};
+    st->change_screen = 1;
+    st->screen = SCREEN_MAIN_MENU;
+    update_main_menu(
+        st, &menuData, &menuInfo, &keys, NULL, test_desktop_frame(), NULL, NULL, &bindings, &lang, &rng_seed
+    );
+    ASSERT_EQ(SCREEN_GAME, (int)st->screen, "AI vs AI resumes directly into the next period without pausing");
+
     cleanup_scenario(ctx);
 
     ctx = create_scenario();

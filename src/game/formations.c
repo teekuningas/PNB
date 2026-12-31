@@ -53,14 +53,14 @@ static const PostCoord PATTERNS[5][PLAYERS_IN_TEAM] = {
     [FORMATION_PATTERN_THIRD] =
         {
             {0.0f, 0.0f}, // 0: lukkari
-            {-5.0f, 13.0f}, // 1: 1-vahti (tight etumies choking front-left/center bunts)
-            {16.0f, 38.0f}, // 2: 2-vahti
-            {-17.5f, 35.0f}, // 3: 3-vahti
-            {5.5f, 13.5f}, // 4: sieppari (tight etumies choking front-right/center bunts)
-            {-9.0f, 44.0f}, // 5: 3-polttaja (kolmossauma)
-            {7.0f, 46.0f}, // 6: 2-polttaja (kakkossauma)
-            {-11.0f, 75.0f}, // 7: 3-koppari
-            {9.5f, 77.0f}, // 8: 2-koppari
+            {-4.5f, 14.0f}, // 1: 1-vahti (front-left bunt guard)
+            {18.0f, 36.5f}, // 2: 2-vahti (guards right line, symmetric to 3-vahti)
+            {-18.0f, 35.5f}, // 3: 3-vahti (guards left line)
+            {4.5f, 14.0f}, // 4: sieppari (front-right bunt guard)
+            {-6.0f, 44.0f}, // 5: 3-polttaja (even 12 m seams across the 42 m field)
+            {6.0f, 45.0f}, // 6: 2-polttaja (even 12 m seams across the 42 m field)
+            {-9.5f, 74.0f}, // 7: 3-koppari
+            {9.5f, 75.0f}, // 8: 2-koppari
         },
     [FORMATION_PATTERN_EDGES] = {
         {0.0f, 0.0f}, // 0: lukkari

@@ -264,6 +264,7 @@ static bool can_go_together(const RunnerAtStake* runners, int count, unsigned go
         const bool goes = (going >> i) & 1u;
         if (!runners[i].can_retreat && !goes) return false;
         if (runners[i].from == BASE_HOME && stake.tries_left == 0 && !goes) return false;
+        if (stake.contest && stake.tries_left == 0 && !goes) return false;
         for (int j = 0; j < count && !goes; j++) {
             if (((going >> j) & 1u) && runners[j].from + 1 == (int)runners[i].from) return false;
         }
