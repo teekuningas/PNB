@@ -5,9 +5,12 @@
 
       values   what the half-inning is still worth from every situation, solved from the play
       races    what the judge foresaw for each runner as a hit was read, against what became of him
+      hits     where the ordinary batter hits, how hard, and what comes of it: has he a favourite?
       batter   a batter who tries his hits in copies of the World, against the ordinary fielding
       fielder  a fielding captain who tries his shapes and heights so, against the ordinary batting
       map      the worth of every hit on a grid against each shape: where the field is open
+      pitch    four pitches against runners who stay or leave with the ball, solved as a table: is there a choice to
+   mix?
 
     A copy is played on to the next pitch and the situation it leaves is worth what `values` found, so a trial costs one
     play and not a half-inning. What `batter` and `fielder` win over the ordinary mind is what that mind leaves on the
@@ -45,14 +48,21 @@
 #define PLAY_TICK_LIMIT 20000L
 #define MAX_WORKERS 64
 
-typedef enum { MODE_VALUES, MODE_RACES, MODE_BATTER, MODE_FIELDER, MODE_MAP } Mode;
+typedef enum { MODE_VALUES, MODE_RACES, MODE_HITS, MODE_BATTER, MODE_FIELDER, MODE_MAP, MODE_PITCH } Mode;
 
-static const char* const MODE_NAMES[] = {"values", "races", "batter", "fielder", "map"};
+static const char* const MODE_NAMES[] = {"values", "races", "hits", "batter", "fielder", "map", "pitch"};
 static const char* const BASES[] = {"nobody", "1st", "2nd", "1st 2nd", "3rd", "1st 3rd", "2nd 3rd", "all"};
 static const char* const SHAPES[] = {"automatic", "left", "right", "short", "deep"};
 static const char* const HEIGHTS[] = {"low", "half-high", "tolppa"};
 static const float HEIGHT_POWER[] = {0.10f, 0.42f, 0.90f};
 
+static const char* const PITCHES[] = {
+    "low", "half-high", "tolppa", "low, wrong"
+}; // the heights, and one beside the plate
+
+#define PITCH_COUNT 4
+#define WRONG_PITCH 3
+#define WRONG_BY 1.6f // half-widths of the plate
 #define SHAPE_COUNT 5
 #define HEIGHT_COUNT 3
 #define PLAN_COUNT (SHAPE_COUNT * HEIGHT_COUNT)
@@ -72,7 +82,9 @@ typedef struct {
 typedef enum {
     RECORD_HALF_INNING, // x = runs
     RECORD_STEP, // a = situation, b = the next one, x = runs between
+    RECORD_HIT, // a = situation, b = direction, c = HIT_* + 3 x how hard, x = metres to where it is taken, y = runs
     RECORD_CHOICE, // a = situation, b = the plan chosen (fielder), x = ordinary worth, y = worth of the best
+    RECORD_PITCH, // a = situation, b = the pitch, c = they leave with it, x = worth
     RECORD_CELL, // a = shape, b = grid cell, c = leaves with the pitch, x = worth gained
     RECORD_RUNNER, // a = foreseen (RACE_*), b = what became of him (FATE_*)
 } RecordKind;
@@ -198,20 +210,47 @@ static void choose_shape(SimGame* g, int shape)
     if (habit[shape]) *habit[shape] = 1000.0f;
 }
 
-// Play on until the next pitch is waited for: the runs, and what the situation left is worth. `plan` (-1: the
-// captain's own) gives the pitch its height, and `hit` (NULL: the batter's own) the swing.
-static double play_on(SimGame* g, const Moment* from, int plan, const TriedHit* hit)
+// What is laid down for the next pitch; whatever is not is each side's own choice.
+typedef struct {
+    int pitch; // PITCHES, -1 = the captain's own
+    int leaves; // the runners leave with it: 1, 0, or -1 = the batter's own
+    const TriedHit* hit; // NULL = the batter's own
+} LaidDown;
+
+static const LaidDown NOTHING_LAID_DOWN = {-1, -1, NULL};
+
+static void give_the_pitch(MatchSession* match, int pitch)
+{
+    const float power = HEIGHT_POWER[pitch % HEIGHT_COUNT];
+    match->catching_action.as.pitch.power = power;
+    if (pitch == WRONG_PITCH) {
+        match->catching_action.as.pitch.direction = WRONG_BY * pitch_plate_direction_half_width(power);
+    }
+}
+
+// The height counts from the crouch, the direction from the moment it is aimed.
+static bool pitch_may_be_given(const MatchSession* match, int pitch)
+{
+    return match->catching_action.kind == CATCHING_ACTION_PITCHING &&
+           (pitch != WRONG_PITCH || match->catching_action.as.pitch.aimed);
+}
+
+// Play on until the next pitch is waited for: the runs, and what the situation left is worth.
+static double play_on(SimGame* g, const Moment* from, LaidDown laid)
 {
     int runs = from->runs;
-    bool pitched = false, height_given = plan < 0;
+    bool pitched = false, given = laid.pitch < 0;
     for (long tick = 0; tick < PLAY_TICK_LIMIT; tick++) {
-        if (hit && !pitched && swing_is_open(g)) choose_swing(g, *hit);
+        if (!pitched && swing_is_open(g)) {
+            if (laid.hit) choose_swing(g, *laid.hit);
+            if (laid.leaves >= 0) batting_mind(g)->idea.with_the_pitch = laid.leaves;
+        }
         sim_tick(g);
         if (half_inning_is_over(g, from->inning, from->period)) return runs - from->runs;
         MatchSession* match = g->state->match;
-        if (!height_given && match->catching_action.kind == CATCHING_ACTION_PITCHING) {
-            match->catching_action.as.pitch.power = HEIGHT_POWER[plan % HEIGHT_COUNT];
-            height_given = true;
+        if (!given && pitch_may_be_given(match, laid.pitch)) {
+            give_the_pitch(match, laid.pitch);
+            given = true;
         }
         if (g->state->rules->half_inning.runs_in_inning > runs) runs = g->state->rules->half_inning.runs_in_inning;
         if (match->ball.pitch_in_flight) pitched = true;
@@ -260,15 +299,16 @@ static double worth_of_hit(int choice, void* ctx)
 {
     Trial* trial = ctx;
     another_future(&trial->moment, trial->game);
-    return play_on(trial->game, &trial->moment, -1, &trial->hits[choice]);
+    return play_on(trial->game, &trial->moment, (LaidDown){-1, -1, &trial->hits[choice]});
 }
 
 static double worth_of_plan(int choice, void* ctx)
 {
     Trial* trial = ctx;
     another_future(&trial->moment, trial->game);
-    if (choice >= 0) choose_shape(trial->game, choice / HEIGHT_COUNT);
-    return play_on(trial->game, &trial->moment, choice, NULL);
+    if (choice < 0) return play_on(trial->game, &trial->moment, NOTHING_LAID_DOWN);
+    choose_shape(trial->game, choice / HEIGHT_COUNT);
+    return play_on(trial->game, &trial->moment, (LaidDown){choice % HEIGHT_COUNT, -1, NULL});
 }
 
 // The gain is taken from plays of its own: the plays that made a choice look best flatter it.
@@ -322,6 +362,25 @@ static int try_the_plan(Trial* trial, const ForkConfig* cfg, FILE* out)
     return best;
 }
 
+// ---- The pitch as a table ---------------------------------------------------------------------------------------
+
+static void play_the_table(Trial* trial, const ForkConfig* cfg, FILE* out)
+{
+    take_moment(&trial->moment, trial->game);
+    const int situation = situation_of(trial->game);
+    for (int pitch = 0; pitch < PITCH_COUNT; pitch++) {
+        for (int leaves = 0; leaves < 2; leaves++) {
+            double sum = 0.0;
+            for (int n = 0; n < cfg->repeats; n++) {
+                another_future(&trial->moment, trial->game);
+                sum += play_on(trial->game, &trial->moment, (LaidDown){pitch, leaves, NULL});
+            }
+            write_record(out, (Record){RECORD_PITCH, situation, pitch, leaves, (float)(sum / cfg->repeats), 0});
+        }
+    }
+    return_to(&trial->moment, trial->game);
+}
+
 // ---- The map ----------------------------------------------------------------------------------------------------
 
 #define MAP_HEADINGS 12
@@ -351,7 +410,7 @@ static void draw_the_map(Trial* trial, FILE* out)
             hit.with_the_pitch = (situation >= 9) ? seeded_rand(&own_seed, 2) : 0;
             another_future(&trial->moment, g);
             choose_shape(g, shape);
-            const double gain = play_on(g, &trial->moment, -1, &hit) - values[situation];
+            const double gain = play_on(g, &trial->moment, (LaidDown){-1, -1, &hit}) - values[situation];
             write_record(out, (Record){RECORD_CELL, shape, cell, hit.with_the_pitch, (float)gain, 0.0f});
         }
     }
@@ -417,13 +476,64 @@ static void tell_the_fates(const SimGame* g, Foreseen* seen, FILE* out)
 
 // ---- A worker plays ---------------------------------------------------------------------------------------------
 
+// ---- The hits ---------------------------------------------------------------------------------------------------
+
+#define DIRECTIONS 8 // from the left line to the right, 8 degrees each
+#define DIRECTION_RAD (8.0f * (float)M_PI / 180.0f)
+#define HARDNESSES 3 // under 16 m/s, under 32, over
+enum { HIT_FAIR, HIT_OUTSIDE, HIT_CAUGHT, HIT_ENDS };
+
+typedef struct {
+    bool live, taken, grounded;
+    int direction, hardness, end;
+    float metres;
+} WatchedHit;
+
+static void see_the_hit(const SimGame* g, WatchedHit* hit)
+{
+    const BallInfo* ball = &g->state->match->ball;
+    const Vector3D v = ball->velocity;
+    const float speed = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z) * 50.0f;
+    int direction = (int)floorf(atan2f(v.x, -v.z) / DIRECTION_RAD) + DIRECTIONS / 2;
+    if (direction < 0) direction = 0;
+    if (direction >= DIRECTIONS) direction = DIRECTIONS - 1;
+    *hit = (WatchedHit){.live = true, .direction = direction, .hardness = (speed >= 16.0f) + (speed >= 32.0f)};
+}
+
+static void follow_the_hit(const SimGame* g, WatchedHit* hit)
+{
+    const BallInfo* ball = &g->state->match->ball;
+    if (!hit->live) return;
+    if (g->state->rules->referee.foul_state != FOUL_STATE_NONE) hit->end = HIT_OUTSIDE;
+    if (hit->taken) return;
+    hit->metres = hypotf(ball->location.x, ball->location.z - HOME_LINE_Z);
+    if (ball->holder == -1) {
+        hit->grounded = ball->flight_has_hit_ground; // the catch itself wipes this
+        return;
+    }
+    hit->taken = true;
+    if (!hit->grounded && hit->end == HIT_FAIR) hit->end = HIT_CAUGHT;
+}
+
 typedef struct {
     int inning; // the half-inning under way, -1 between two
     int situation; // where the last pitch was waited for
     int runs, runs_then;
     int plan; // the fielder's choice for the pitch to come, -1 none
     Foreseen seen;
+    WatchedHit hit;
 } Watch;
+
+static void write_the_hit(Watch* watch, FILE* out)
+{
+    const WatchedHit* hit = &watch->hit;
+    if (hit->live) {
+        const int kind = hit->hardness * HIT_ENDS + hit->end;
+        const float runs = (float)(watch->runs - watch->runs_then);
+        write_record(out, (Record){RECORD_HIT, watch->situation, hit->direction, kind, hit->metres, runs});
+    }
+    watch->hit.live = false;
+}
 
 // One tick of an ordinary match, with the choices of whoever is trying put in as they fall due.
 static void watch_a_tick(Trial* trial, const ForkConfig* cfg, Mode mode, Watch* watch, FILE* out)
@@ -432,14 +542,20 @@ static void watch_a_tick(Trial* trial, const ForkConfig* cfg, Mode mode, Watch* 
     MatchSession* match = g->state->match;
     if (mode == MODE_BATTER && swing_is_open(g)) try_the_swing(trial, cfg, out);
     const int reading = match->ball.reaction_ticks;
+    const bool was_batted = match->ball.batted_in_flight;
     sim_tick(g);
     if (g->failed) return;
+    if (mode == MODE_HITS && watch->inning >= 0) {
+        if (!was_batted && match->ball.batted_in_flight) see_the_hit(g, &watch->hit);
+        follow_the_hit(g, &watch->hit);
+    }
 
     if (watch->inning >= 0 && half_inning_is_over(g, watch->inning, 0)) {
         write_record(
             out, (Record){RECORD_STEP, watch->situation, HALF_INNING_OVER, 0, watch->runs - watch->runs_then, 0}
         );
         write_record(out, (Record){RECORD_HALF_INNING, 0, 0, 0, watch->runs, 0});
+        write_the_hit(watch, out);
         watch->inning = -1;
         watch->seen.count = 0;
     }
@@ -464,11 +580,13 @@ static void watch_a_tick(Trial* trial, const ForkConfig* cfg, Mode mode, Watch* 
     } else {
         write_record(out, (Record){RECORD_STEP, watch->situation, situation, 0, watch->runs - watch->runs_then, 0});
     }
+    write_the_hit(watch, out);
     watch->situation = situation;
     watch->runs_then = watch->runs;
     if (mode == MODE_RACES) tell_the_fates(g, &watch->seen, out);
     if (mode == MODE_FIELDER) watch->plan = try_the_plan(trial, cfg, out);
     if (mode == MODE_MAP && situation / 9 == cfg->bases) draw_the_map(trial, out);
+    if (mode == MODE_PITCH && situation / 9 != 0) play_the_table(trial, cfg, out);
 }
 
 static int play_games(const ForkConfig* cfg, Mode mode, int worker, int games, FILE* out)
@@ -627,6 +745,60 @@ static void print_choices(const Record* records, long count, Mode mode)
     }
 }
 
+static void print_hits(const Record* records, long count)
+{
+    static const char* const HARD[HARDNESSES] = {"soft", "middling", "hard"};
+    printf("\n  Where the hits go, %% of all from that situation, from the left line to the right (8 degrees each)\n");
+    printf(
+        "  %-10s %6s  %-39s %-17s %-23s %7s %6s\n", "on base", "hits", "direction", "soft/mid/hard",
+        "fair/outside/caught", "metres", "runs"
+    );
+    for (int men = -1; men < 8; men++) {
+        double all = 0.0, metres = 0.0, runs = 0.0, where[DIRECTIONS] = {0}, how[HARDNESSES] = {0}, end[HIT_ENDS] = {0};
+        for (long i = 0; i < count; i++) {
+            const Record* r = &records[i];
+            if (r->kind != RECORD_HIT || (men >= 0 && r->a / 9 != men)) continue;
+            all += 1.0;
+            where[r->b] += 1.0;
+            how[r->c / HIT_ENDS] += 1.0;
+            end[r->c % HIT_ENDS] += 1.0;
+            metres += (double)r->x;
+            runs += (double)r->y;
+        }
+        if (all == 0.0) continue;
+        printf("  %-10s %6.0f ", (men < 0) ? "any" : BASES[men], all);
+        for (int d = 0; d < DIRECTIONS; d++)
+            printf("%5.0f", 100.0 * where[d] / all);
+        printf(
+            "    %3.0f/%3.0f/%3.0f       %3.0f/%3.0f/%3.0f          %7.1f %6.3f\n", 100.0 * how[0] / all,
+            100.0 * how[1] / all, 100.0 * how[2] / all, 100.0 * end[0] / all, 100.0 * end[1] / all,
+            100.0 * end[2] / all, metres / all, runs / all
+        );
+    }
+    printf(
+        "\n  By how hard and which way: hits, %% fair, metres to where a fair one is taken, runs a fair one brings\n"
+    );
+    for (int h = 0; h < HARDNESSES; h++) {
+        for (int d = 0; d < DIRECTIONS; d++) {
+            double all = 0.0, fair = 0.0, metres = 0.0, runs = 0.0;
+            for (long i = 0; i < count; i++) {
+                const Record* r = &records[i];
+                if (r->kind != RECORD_HIT || r->b != d || r->c / HIT_ENDS != h) continue;
+                all += 1.0;
+                if (r->c % HIT_ENDS != HIT_FAIR) continue;
+                fair += 1.0;
+                metres += (double)r->x;
+                runs += (double)r->y;
+            }
+            if (fair == 0.0) continue;
+            printf(
+                "  %-9s %+3.0f deg %6.0f %4.0f%% %6.1f m %6.3f\n", HARD[h], (double)(d - DIRECTIONS / 2) * 8.0 + 4.0,
+                all, 100.0 * fair / all, metres / fair, runs / fair
+            );
+        }
+    }
+}
+
 static void print_races(const Record* records, long count)
 {
     long fates[RACE_COUNT][FATE_COUNT] = {{0}};
@@ -643,6 +815,80 @@ static void print_races(const Record* records, long count)
         for (int fate = 0; fate < FATE_COUNT; fate++)
             printf(" %7.0f%%", 100.0 * (double)fates[race][fate] / (double)all);
         printf("\n");
+    }
+}
+
+// Both sides play the table many times, each time the best answer to what the other has done so far. How often each
+// choice was made tends to the balanced mixture: one choice at all but 100% means there is nothing to mix.
+static void balance_the_table(double cell[PITCH_COUNT][2], double pitched[PITCH_COUNT], double* left)
+{
+    enum { ROUNDS = 40000 };
+    double against_pitch[PITCH_COUNT] = {0}, against_leaving[2] = {0};
+    int leaves = 0;
+    *left = 0.0;
+    memset(pitched, 0, PITCH_COUNT * sizeof(pitched[0]));
+    for (int round = 0; round < ROUNDS; round++) {
+        int pitch = 0;
+        for (int p = 0; p < PITCH_COUNT; p++) {
+            against_pitch[p] += cell[p][leaves];
+            if (against_pitch[p] < against_pitch[pitch]) pitch = p;
+        }
+        for (int l = 0; l < 2; l++)
+            against_leaving[l] += cell[pitch][l];
+        leaves = against_leaving[1] > against_leaving[0];
+        pitched[pitch] += 1.0 / ROUNDS;
+        *left += (double)leaves / ROUNDS;
+    }
+}
+
+// The standard error of the noisiest cell, when what the position itself was worth is taken out. A table's eight cells
+// come one after another from the same position.
+static double
+noise_of_the_table(const Record* records, long count, int men, double cell[PITCH_COUNT][2], long positions)
+{
+    enum { CELLS = PITCH_COUNT * 2 };
+    double squares[CELLS] = {0}, middle = 0.0, most = 0.0;
+    for (int c = 0; c < CELLS; c++)
+        middle += cell[c / 2][c % 2] / CELLS;
+    for (long i = 0; i + CELLS <= count; i++) {
+        const Record* r = &records[i];
+        if (r->kind != RECORD_PITCH || r->b != 0 || r->c != 0 || r->a / 9 != men) continue;
+        double here = 0.0;
+        for (int c = 0; c < CELLS; c++)
+            here += (double)r[c].x / CELLS;
+        for (int c = 0; c < CELLS; c++) {
+            const double off = ((double)r[c].x - here) - (cell[c / 2][c % 2] - middle);
+            squares[c] += off * off;
+        }
+    }
+    for (int c = 0; c < CELLS; c++)
+        most = fmax(most, squares[c]);
+    return (positions > 1) ? sqrt(most / (double)(positions - 1) / (double)positions) : INFINITY;
+}
+
+static void print_table(const Record* records, long count)
+{
+    printf("\n  What is worth what when the runners stay / leave with the pitch, and the balanced mixture.\n");
+    printf("  Cells closer than two or three standard errors are the same, and a mixture of them says nothing.\n");
+    for (int men = 1; men < 8; men++) {
+        double cell[PITCH_COUNT][2] = {{0}}, pitched[PITCH_COUNT], left;
+        long positions = 0;
+        for (long i = 0; i < count; i++) {
+            const Record* r = &records[i];
+            if (r->kind != RECORD_PITCH || r->a / 9 != men) continue;
+            cell[r->b][r->c] += (double)r->x;
+            if (r->b == 0 && r->c == 0) positions++;
+        }
+        if (positions == 0) continue;
+        for (int p = 0; p < PITCH_COUNT; p++) {
+            for (int l = 0; l < 2; l++)
+                cell[p][l] /= (double)positions;
+        }
+        balance_the_table(cell, pitched, &left);
+        const double noise = noise_of_the_table(records, count, men, cell, positions);
+        printf("  %-10s %4ld positions (se %.3f); they leave %.0f%%\n", BASES[men], positions, noise, 100.0 * left);
+        for (int p = 0; p < PITCH_COUNT; p++)
+            printf("    %-10s %6.3f / %6.3f  %4.0f%%\n", PITCHES[p], cell[p][0], cell[p][1], 100.0 * pitched[p]);
     }
 }
 
@@ -688,11 +934,11 @@ static void print_usage(const char* prog)
 {
     fprintf(
         stderr,
-        "Usage: %s values|races|batter|fielder|map [options]\n"
+        "Usage: %s values|races|hits|batter|fielder|map|pitch [options]\n"
         "  --level LVL        easy, hard, master, for both sides (default: master)\n"
         "  --thought N        ticks between two hits the ordinary batter pictures (default: the level's own)\n"
         "  --workers N        processes at once (default: the machine's cores)\n"
-        "  --games N          half-matches for each worker (default: 1; values and races: 8)\n"
+        "  --games N          half-matches for each worker (default: 1; values, races and hits: 8)\n"
         "  --value-games N    the same, for solving the values first (default: 8)\n"
         "  --hits N           hits the trying batter draws (default: 16)\n"
         "  --repeats N        plays of a choice in the first round (default: 3)\n"
@@ -717,7 +963,7 @@ static bool parse_level(const char* name, AILevel* level)
 static bool parse_args(int argc, char** argv, ForkConfig* cfg)
 {
     if (argc < 2) return false;
-    int mode = MODE_MAP;
+    int mode = MODE_PITCH;
     while (mode >= 0 && strcmp(argv[1], MODE_NAMES[mode]) != 0)
         mode--;
     if (mode < 0) return false;
@@ -754,7 +1000,7 @@ static bool parse_args(int argc, char** argv, ForkConfig* cfg)
     if (cfg->workers > MAX_WORKERS) cfg->workers = MAX_WORKERS;
     if (cfg->repeats < 1) cfg->repeats = 1;
     if (cfg->value_games < 1) cfg->value_games = 1;
-    if (cfg->games < 1) cfg->games = (cfg->mode == MODE_VALUES || cfg->mode == MODE_RACES) ? 8 : 1;
+    if (cfg->games < 1) cfg->games = (cfg->mode <= MODE_HITS) ? 8 : 1;
     cfg->seed = (unsigned int)seed;
     cfg->dials = ai_dials_for_level(level);
     if (thought > 0) cfg->dials.thought_ticks = thought;
@@ -771,13 +1017,15 @@ int main(int argc, char** argv)
     printf("\nPNB fork — %s, a hit every %d ticks, seed %u\n", MODE_NAMES[cfg.mode], cfg.dials.thought_ticks, cfg.seed);
 
     long count = 0, seen[SITUATIONS];
-    if (cfg.mode != MODE_VALUES && cfg.mode != MODE_RACES) {
+    if (cfg.mode > MODE_HITS) {
         Record* steps = play_everywhere(&cfg, MODE_VALUES, cfg.value_games, &count);
         if (!steps) return 1;
         solve_values(steps, count, seen);
         printf("  Both sides ordinary:\n");
         print_runs(steps, count);
-        printf("  With the %s:\n", (cfg.mode == MODE_MAP) ? "map drawn beside" : "one who tries");
+        printf(
+            "  With the %s:\n", (cfg.mode == MODE_MAP || cfg.mode == MODE_PITCH) ? "trials beside" : "one who tries"
+        );
         free(steps);
     }
     Record* records = play_everywhere(&cfg, cfg.mode, cfg.games, &count);
@@ -788,8 +1036,10 @@ int main(int argc, char** argv)
         print_values(seen);
     }
     if (cfg.mode == MODE_RACES) print_races(records, count);
+    if (cfg.mode == MODE_HITS) print_hits(records, count);
     if (cfg.mode == MODE_BATTER || cfg.mode == MODE_FIELDER) print_choices(records, count, cfg.mode);
     if (cfg.mode == MODE_MAP) print_map(records, count, cfg.bases);
+    if (cfg.mode == MODE_PITCH) print_table(records, count);
     free(records);
     return 0;
 }
