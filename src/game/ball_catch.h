@@ -12,7 +12,15 @@
 // flight on the run.
 #define FIELDERS_REACTION_TICKS 10
 
+// Whether the loose ball is an unbounced batted fly ball that the defence may deliberately let drop ("Leave it!").
+static inline int ball_may_be_left(const MatchSession* match)
+{
+    const BallInfo* ball = &match->ball;
+    return ball->holder == -1 && ball->batted_in_flight && !ball->flight_has_hit_ground && !ball->left_arena;
+}
+
 // If a fielder is within reach of the loose ball and may take it, he catches it; catch_made is raised here.
-void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field);
+// When `leave_ball` is non-zero, unbounced batted flies are left alone until after their first ground contact.
+void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field, int leave_ball);
 
 #endif /* BALL_CATCH_H */

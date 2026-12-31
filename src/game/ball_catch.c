@@ -52,10 +52,15 @@ static void complete_catch(MatchSession* match, int catcher)
     ball->location.y = BALL_HEIGHT_WITH_PLAYER;
 }
 
-void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field)
+void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field, int leave_ball)
 {
     const BallInfo* ball = &match->ball;
     if (ball->holder != -1 || ball->pitch_in_flight || ball->left_arena || ball->reaction_ticks != 0) return;
+    // "Leave it!" suppresses catching an unbounced batted fly ball — including the exact tick it first touches the
+    // ground, so the referee judges foul vs fair at the true landing point before any fielder scoops a fair bounce.
+    if (leave_ball && ball->batted_in_flight && (!ball->flight_has_hit_ground || match->events.ball_hit_ground)) {
+        return;
+    }
 
     const int begin = team_player_begin((match->batting_team + 1) % 2);
     int nearest = -1;

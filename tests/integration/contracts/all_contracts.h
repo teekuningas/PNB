@@ -223,7 +223,7 @@ int test_lead_from_first_and_second_clears_the_base_arc(void);
 int test_invalid_intent_kind_on_catching_channel_is_malformed(void);
 int test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff(void);
 int test_ai_minds_are_isolated_per_team(void);
-int test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody(void);
+int test_leave_ball_lets_foul_drop_and_wakes_on_fair_bounce(void);
 int test_one_man_fetches_the_ball_and_another_takes_his_base(void);
 int test_a_base_is_covered_exactly_where_it_is_not_held(void);
 int test_an_order_replaces_the_instinct_while_it_is_given(void);

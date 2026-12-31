@@ -27,8 +27,8 @@
 
 #define FIELDER_INDEX 15
 
-// A world containing exactly one thing worth watching: a controlled fielder standing in the field
-// with nobody holding the ball, no pitch, no throw.
+// A world containing exactly one thing worth watching: a ball-holding fielder standing in the field
+// with no pitch and no throw.
 static ScenarioContext* fielder_scenario(void)
 {
     ScenarioContext* ctx = create_scenario();
@@ -36,11 +36,11 @@ static ScenarioContext* fielder_scenario(void)
 
     MatchSession* m = ctx->state->match;
     m->catching.controlled_fielder = FIELDER_INDEX;
-    m->ball.holder = -1;
+    m->ball.holder = FIELDER_INDEX;
     m->ball.moving = 0;
-    m->ball.location = (Vector3D){0.0f, 100.0f, 0.0f}; // out of everybody's reach
     m->players[FIELDER_INDEX].body.location.x = 0.0f;
     m->players[FIELDER_INDEX].body.location.z = 5.0f;
+    m->ball.location = (Vector3D){0.0f, BALL_HEIGHT_WITH_PLAYER, 5.0f};
 
     initialize_referee_from_physical_state(ctx);
     return ctx;
@@ -196,15 +196,18 @@ int test_duplicate_messages_in_one_frame_equal_one(void)
     return TEST_PASSED;
 }
 
-// 5. With nobody controlled there is nobody to send anywhere, and the gate says so.
+// 5. Without the ball in hand there is nobody to steer, and the gate says so.
 int test_move_target_refused_without_a_controlled_fielder(void)
 {
     ScenarioContext* ctx = fielder_scenario();
-    ctx->state->match->catching.controlled_fielder = -1;
+    ctx->state->match->ball.holder = -1;
 
     declare_move_target(ctx, 0.0f, 25.0f);
-    const FielderOrder order = ingest_and_set_off(ctx);
-    ASSERT_EQ(-1, order.fielder, "a refused message orders nobody");
+    const IngestedCommands ingested =
+        ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
+    ASSERT_EQ(-1, ingested.fielder_order.fielder, "a refused message orders nobody");
+    ASSERT_EQ(1, ingested.refusals.count, "one refusal recorded");
+    ASSERT_EQ(RULE_MOVE_NEEDS_BALL_IN_HAND, ingested.refusals.items[0].rule, "names ball-in-hand rule");
     ASSERT_EQ(0, ctx->state->channels.catching.count, "and the gate still drained it: a refusal is not a leak");
 
     cleanup_scenario(ctx);
@@ -275,7 +278,7 @@ static int whose_throw(float metres_off, Vector3D* going_to, Vector3D* base_post
     launch_thrown_ball(&m->ball, (Vector3D){-0.60f, 0.06f, -0.15f}, begin, BASE_FIRST);
     m->ball.holder = -1;
     m->catching.controlled_fielder = -1;
-    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
     const int whose = m->catching.controlled_fielder;
     *base_post = post;
     *going_to = (whose == -1) ? post : m->players[whose].body.target_location;

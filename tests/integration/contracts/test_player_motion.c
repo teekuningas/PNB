@@ -1,9 +1,11 @@
 #include "all_contracts.h"
+#include "ball_flight.h"
 #include "body_step.h"
 #include "fielding.h"
 #include "formations.h"
 #include "game_reset.h"
 #include "field_layout.h"
+#include "ingest.h"
 #include "player_motion.h"
 #include "rules_pure/base_control.h"
 #include "rules_pure/player_utils.h"
@@ -151,7 +153,7 @@ int test_idle_fielder_returns_to_its_home_geometry(void)
     ASSERT_FLOAT_EQ(WALK_SPEED * 3.0f / 5.0f, p->body.velocity.x, 1e-6f, "the homeward walk has the right direction");
     ASSERT_FLOAT_EQ(WALK_SPEED * 4.0f / 5.0f, p->body.velocity.z, 1e-6f, "the homeward walk has walking speed");
     for (int tick = 0; tick < 200; tick++) {
-        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
     }
     ASSERT(vec3_distance_xz(&home, &p->body.location) <= TARGET_ACHIEVED_THRESHOLD, "and he walks all the way");
     ASSERT_EQ(0, p->motion.moving, "and stands there");
@@ -167,11 +169,6 @@ static MatchSession* ball_lies_at(ScenarioContext* ctx, Vector3D at)
     m->ball = (BallInfo){.location = at, .holder = -1, .released_by = -1, .thrown_to = BASE_NONE, .visible = 1};
     m->catching.controlled_fielder = -1;
     return m;
-}
-
-static float metres_per_tick(const PlayerInfo* player)
-{
-    return hypotf(player->body.velocity.x, player->body.velocity.z);
 }
 
 // One man fetches the ball, whoever can have it first; each open base gets its soonest free man; nobody else runs
@@ -297,38 +294,71 @@ int test_an_order_replaces_the_instinct_while_it_is_given(void)
     return TEST_PASSED;
 }
 
-// Taking another man over names him, so saying it twice changes nothing, and it stops nobody.
-int test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody(void)
+// "Leave it!" suppresses catching an unbounced batted fly ball so a foul fly lands laiton,
+// and lets fielders wake up immediately after a fair bounce without raising a koppi.
+int test_leave_ball_lets_foul_drop_and_wakes_on_fair_bounce(void)
 {
-    ScenarioContext* ctx = create_scenario();
-    MatchSession* m = ball_lies_at(ctx, (Vector3D){0.0f, BALL_RADIUS, -60.0f});
-    simulate_frames(ctx, 5);
-    const int first = m->catching.controlled_fielder;
-    const int other = (first == 19) ? 20 : 19;
-    float speed = metres_per_tick(&m->players[first]);
-
-    for (int repeat = 0; repeat < 3; repeat++) {
-        intent_push(
-            &ctx->state->channels.catching,
-            (IntentMessage){.kind = INTENT_TAKE_FIELDER, .as.take_fielder = {.index = player_slot(other)}}
-        );
-        simulate_frames(ctx, 1);
-        ASSERT_EQ(other, m->catching.controlled_fielder, "the named man is taken over, however often he is named");
-        ASSERT(metres_per_tick(&m->players[first]) > speed, "he runs on, faster and faster");
-        speed = metres_per_tick(&m->players[first]);
+    // Part A: Gate permission — refused when held or already bounced; allowed on an airborne batted hit.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        give_ball_to_pitcher(ctx);
+        IntentChannels ch = {0};
+        intent_push(&ch.catching, (IntentMessage){.kind = INTENT_LEAVE_BALL});
+        IngestedCommands cmd = ingest_intents(m, ctx->state->rules, ctx->state->field_positions, &ch);
+        ASSERT_EQ(0, cmd.leave_ball, "refused while ball is held");
+        ASSERT_EQ(1, cmd.refusals.count, "records refusal");
+        ASSERT_EQ(RULE_LEAVE_BALL_NEEDS_FLY_BALL, cmd.refusals.items[0].rule, "names fly-ball rule");
+        cleanup_scenario(ctx);
     }
 
-    give_ball_to_pitcher(ctx);
-    const int holder = m->ball.holder;
-    m->catching.controlled_fielder = holder;
-    intent_push(
-        &ctx->state->channels.catching,
-        (IntentMessage){.kind = INTENT_TAKE_FIELDER, .as.take_fielder = {.index = player_slot(other)}}
-    );
-    simulate_frames(ctx, 1);
-    ASSERT_EQ(holder, m->catching.controlled_fielder, "whoever has the ball is the one who is played");
+    // Part B: Foul fly ball right over a fielder — with INTENT_LEAVE_BALL it drops outside and calls LAITON.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        initialize_referee_from_physical_state(ctx);
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        const int fielder = 14;
+        m->players[fielder].body.location = (Vector3D){24.0f, 0.0f, -45.0f};
+        m->ball.location = (Vector3D){24.0f, 1.5f, -45.0f};
+        launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.0f}, 0);
 
-    cleanup_scenario(ctx);
+        for (int t = 0; t < 40 && r->referee.foul_state == FOUL_STATE_NONE; t++) {
+            intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_LEAVE_BALL});
+            simulate_frames(ctx, 1);
+        }
+        ASSERT_EQ(0, r->between_pitch.catch_has_been_made, "foul fly was left alone in the air");
+        ASSERT(r->referee.foul_state != FOUL_STATE_NONE, "referee called laiton at the true foul landing spot");
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: Fair fly ball right over a fielder — left alone in the air, then scooped right after the fair bounce.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        initialize_referee_from_physical_state(ctx);
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        const int fielder = 14;
+        m->players[fielder].body.location = (Vector3D){0.0f, 0.0f, -45.0f};
+        m->ball.location = (Vector3D){0.0f, 1.5f, -45.0f};
+        launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.0f}, 0);
+
+        int bounced = 0;
+        for (int t = 0; t < 60 && m->ball.holder == -1; t++) {
+            if (!m->ball.flight_has_hit_ground) {
+                intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_LEAVE_BALL});
+            }
+            simulate_frames(ctx, 1);
+            if (r->between_pitch.has_ball_hit_ground) bounced = 1;
+        }
+        ASSERT_EQ(1, bounced, "fair fly ball touched the ground first");
+        ASSERT_EQ(0, r->referee.wounding_evaluation_active, "no koppi wounding after a fair bounce");
+        ASSERT(m->ball.holder != -1, "fielder woke up and caught the fair ball off the bounce");
+        cleanup_scenario(ctx);
+    }
+
     return TEST_PASSED;
 }
 

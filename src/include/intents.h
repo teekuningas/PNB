@@ -57,8 +57,8 @@ typedef enum {
     INTENT_SWING_VERTICAL, // batting: {vertical} — the swing's elevation, [0,1] about the sweet spot
     INTENT_SWING_PASS, // batting: this batter declines to swing at the pitch
     INTENT_DROP_BALL, // catching: put the held ball on the ground deliberately
-    INTENT_TAKE_FIELDER, // catching: {index} — this player is the controlled fielder from now on
-    INTENT_MOVE_TARGET, // catching: {point} — where the controlled fielder runs this tick
+    INTENT_LEAVE_BALL, // catching: let an unbounced batted fly ball drop instead of catching it in the air
+    INTENT_MOVE_TARGET, // catching: {point} — where the ball-holding fielder runs this tick
     INTENT_PITCH_POWER, // catching: {power} — the toss height; begins the windup
     INTENT_PITCH_AIM, // catching: {direction} — where this pitch goes; held until release
     INTENT_THROW_TARGET, // catching: {base} — the base to throw to; begins the gather
@@ -124,15 +124,10 @@ typedef struct _SwingVerticalIntent {
     float vertical; // [0,1]; SWING_VERTICAL_FOCAL is a level hit, away from it lofts or drives down
 } SwingVerticalIntent;
 
-// Whom to steer: a player, named, for the reason SelectBatterIntent names one. "The next man" would mean another man
-// each time it arrived.
-typedef struct _TakeFielderIntent {
-    int index; // roster slot 0..ROSTER_SIZE-1 within the catching team
-} TakeFielderIntent;
-
-// Where the controlled fielder runs: an absolute point on the field, for this tick. While he is told, he goes there;
-// when he is told nothing, he does what every fielder does on his own (fielding.h). A producer says it every tick it
-// means it, so there is nothing to take back and no destination that could outlive its reason.
+// Where the ball-holding fielder runs: an absolute point on the field, for this tick. While he is told, he goes there;
+// when he is told nothing, he stands where he is (or, for the lukkari on home base, steps back to the plate).
+// A producer says it every tick it means it, so there is nothing to take back and no destination that could outlive its
+// reason.
 typedef struct _MoveTargetIntent {
     Vector3D point;
 } MoveTargetIntent;
@@ -175,7 +170,6 @@ typedef struct _IntentMessage {
         SwingAngleIntent swing_angle;
         SwingPowerIntent swing_power;
         SwingVerticalIntent swing_vertical;
-        TakeFielderIntent take_fielder;
         MoveTargetIntent move_target;
         PitchPowerIntent pitch_power;
         PitchAimIntent pitch_aim;
@@ -213,13 +207,12 @@ typedef struct _IntentChannels {
 // still makes — has to re-derive the rule somewhere else, which is two homes for one rule.
 typedef enum {
     RULE_NONE = 0,
-    RULE_TAKE_FIELDER_NEEDS_A_LOOSE_BALL, // control passes only while nobody holds the ball
-    RULE_TAKE_FIELDER_NOT_ON_THE_FIELD, // a joker on the bench fields nothing
+    RULE_LEAVE_BALL_NEEDS_FLY_BALL, // only an unbounced batted fly ball can be left alone
     RULE_DROP_NEEDS_BALL_IN_HAND, // you cannot drop what you are not holding
     RULE_DROP_NOT_WHILE_THROWING, // a gathered throw owns the ball until it is released
     RULE_DROP_NOT_WHILE_PITCHING, // likewise a pitch in progress
     RULE_FREE_WALK_NEEDS_AN_OFFER, // §26: there is nothing to answer unless one was offered
-    RULE_MOVE_NEEDS_A_CONTROLLED_FIELDER, // there is nobody to send anywhere
+    RULE_MOVE_NEEDS_BALL_IN_HAND, // only the fielder holding the ball can be steered
     RULE_BATTER_SEAT_NEEDS_AN_OFFER, // §27: nobody was asked to take the bat
     RULE_BATTER_NOT_IN_BATTING_TURN, // §27: a regular whose turn in the order it is not
     RULE_BATTER_ORDER_SPENT, // §12: the order has come round; only a joker may extend the turn

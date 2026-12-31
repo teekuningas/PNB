@@ -22,8 +22,8 @@ static const ScreenSurface HANDS[] = {
 #define HAND_COUNT (int)(sizeof(HANDS) / sizeof(HANDS[0]))
 
 static const AppUiContext PLAY[] = {
-    APP_UI_CTX_BATTING,        APP_UI_CTX_BATTING_SELECT, APP_UI_CTX_BATTING_WALK,  APP_UI_CTX_FIELDING_PITCH,
-    APP_UI_CTX_FIELDING_THROW, APP_UI_CTX_FIELDING_CHASE, APP_UI_CTX_FIELDING_DROP,
+    APP_UI_CTX_BATTING,        APP_UI_CTX_BATTING_SELECT, APP_UI_CTX_BATTING_WALK,
+    APP_UI_CTX_FIELDING_PITCH, APP_UI_CTX_FIELDING_THROW, APP_UI_CTX_FIELDING_DROP,
 };
 #define PLAY_COUNT (int)(sizeof(PLAY) / sizeof(PLAY[0]))
 
@@ -107,6 +107,17 @@ int test_deck_offers_what_the_moment_allows(void)
         ASSERT_EQ(PLAY[i] == APP_UI_CTX_BATTING, offer.shown[DECK_AIM_LEFT], "only a batter at the plate aims");
         ASSERT_EQ(0, offer.shown[DECK_FULLSCREEN], "a host with no fullscreen gets no button");
     }
+    const DeckOffer leave = touch_deck_offer(APP_UI_CTX_FIELDING_LEAVE, 1);
+    ASSERT(
+        !leave.shown[DECK_PAD] && leave.pad_rests && leave.shown[DECK_ACTION] &&
+            leave.label[DECK_ACTION] == STR_DECK_LEAVE,
+        "airborne hit offers Leave action with resting pad"
+    );
+    const DeckOffer chase = touch_deck_offer(APP_UI_CTX_FIELDING_CHASE, 1);
+    ASSERT(
+        !chase.shown[DECK_PAD] && chase.pad_rests && !chase.shown[DECK_ACTION],
+        "bounced/thrown loose ball rests the pad with no switch action"
+    );
     const DeckOffer walk = touch_deck_offer(APP_UI_CTX_RETURN, 1);
     ASSERT(walk.shown[DECK_SKIP] && !walk.shown[DECK_PAD] && !walk.shown[DECK_ACTION], "a walk has its skip alone");
     const DeckOffer watching = touch_deck_offer(APP_UI_CTX_WATCHING, 1);
@@ -256,16 +267,16 @@ int test_deck_pad_points_at_bases_and_runs_eight_ways(void)
     for (size_t i = 0; i < sizeof(AT) / sizeof(AT[0]); i++) {
         press(&h, 1, DECK_PAD, AT[i].x, AT[i].y);
         ASSERT(only(tick(&h, APP_UI_CTX_BATTING).down, AT[i].four), "a batter's pad names one base");
-        ASSERT(only(tick(&h, APP_UI_CTX_FIELDING_CHASE).down, AT[i].eight), "a chasing fielder's pad has diagonals");
+        ASSERT(only(tick(&h, APP_UI_CTX_FIELDING_THROW).down, AT[i].eight), "a ball-holder's pad has diagonals");
         lift(&h, 1);
-        tick(&h, APP_UI_CTX_FIELDING_CHASE);
+        tick(&h, APP_UI_CTX_FIELDING_THROW);
     }
 
     // Sliding round the pad lets go of one way as it takes the next, and that is a release.
     press(&h, 1, DECK_PAD, 0.0f, -0.7f);
-    tick(&h, APP_UI_CTX_FIELDING_CHASE);
+    tick(&h, APP_UI_CTX_FIELDING_THROW);
     slide(&h, 1, DECK_PAD, 0.7f, 0.0f);
-    DeckKeys keys = tick(&h, APP_UI_CTX_FIELDING_CHASE);
+    DeckKeys keys = tick(&h, APP_UI_CTX_FIELDING_THROW);
     ASSERT(only(keys.down, BIT(KEY_RIGHT)) && only(keys.cancelled, 0u), "a slide turns without cancelling");
 
     // While the action is held the pad names one base, up to and on the tick the throw is let go.

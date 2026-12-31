@@ -10,6 +10,7 @@
 #include "world.h"
 #include "client_input.h"
 #include "action_invocations.h"
+#include "ball_catch.h"
 #include "fielding.h"
 #include "intent_channel.h"
 #include "actions/throwing_system.h"
@@ -47,7 +48,6 @@ static void check_move(
     const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
     TeamControlMode control, IntentChannel* channel
 );
-static int next_fielder(const MatchSession* match, const ArenaGeometry* arena);
 static void advance_widget(InputWidget* w);
 static float charge_to_power(int counter, int counter_max);
 static void check_pitch(
@@ -146,14 +146,14 @@ static void check_formation_toggle(
 }
 
 static void check_fielding_primary(
-    const MatchSession* match, const ArenaGeometry* arena, const RefereeState* referee,
-    const HalfInningState* half_inning, ClientInputState* input, const KeyStates* keys, TeamControlMode control,
-    int primary_pitches, IntentChannel* channel
+    const MatchSession* match, const RefereeState* referee, const HalfInningState* half_inning, ClientInputState* input,
+    const KeyStates* keys, TeamControlMode control, int primary_pitches, IntentChannel* channel
 )
 {
     FieldingPress* press = &input->fielding_press;
     if (team_is_ai(control)) {
         *press = FIELDING_PRESS_UNCLAIMED;
+        input->leave_ball_armed = 0;
         return;
     }
 
@@ -162,6 +162,9 @@ static void check_fielding_primary(
     const int held = keys->down[control][KEY_2];
     const int can_start = match->catching_action.kind == CATCHING_ACTION_NONE;
     const int has_ball = match->ball.holder != -1;
+    const int can_leave = ball_may_be_left(match);
+    if (!can_leave) input->leave_ball_armed = 0;
+
     InputWidget* pitch_meter = &input->pitch_widget.meter;
     static const int direction_keys[BASE_COUNT] = {KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_UP};
     int directions = 0;
@@ -174,8 +177,20 @@ static void check_fielding_primary(
     }
 
     if (pressed) {
-        *press = primary_pitches && can_start && pitch_meter->mode == WIDGET_IDLE ? FIELDING_PRESS_PITCH_TAP
-                                                                                  : FIELDING_PRESS_UNCLAIMED;
+        if (can_leave) {
+            input->leave_ball_armed = !input->leave_ball_armed;
+            *press = FIELDING_PRESS_LEAVE;
+        } else if (!has_ball) {
+            // A press begun while nobody holds the ball never turns into a drop on release after a catch.
+            *press = FIELDING_PRESS_LEAVE;
+        } else {
+            *press = primary_pitches && can_start && pitch_meter->mode == WIDGET_IDLE ? FIELDING_PRESS_PITCH_TAP
+                                                                                      : FIELDING_PRESS_UNCLAIMED;
+        }
+    }
+
+    if (can_leave && input->leave_ball_armed) {
+        intent_push(channel, (IntentMessage){.kind = INTENT_LEAVE_BALL});
     }
 
     // A direction only claims the hold if both inputs were down together. Multiple directions
@@ -198,13 +213,8 @@ static void check_fielding_primary(
             released && *press == FIELDING_PRESS_PITCH_TAP && directions == 0,
             pressed && *press == FIELDING_PRESS_UNCLAIMED, channel
         );
-    } else if (released && can_start && *press == FIELDING_PRESS_UNCLAIMED) {
-        if (has_ball) {
-            intent_push(channel, (IntentMessage){.kind = INTENT_DROP_BALL});
-        } else {
-            const int next = next_fielder(match, arena);
-            intent_push(channel, (IntentMessage){.kind = INTENT_TAKE_FIELDER, .as.take_fielder = {.index = next}});
-        }
+    } else if (released && can_start && *press == FIELDING_PRESS_UNCLAIMED && has_ball) {
+        intent_push(channel, (IntentMessage){.kind = INTENT_DROP_BALL});
     }
     if (!held) *press = FIELDING_PRESS_UNCLAIMED;
 }
@@ -276,6 +286,7 @@ void action_invocations(
     // During a dead-ball return, retire client-local gestures cleanly and offer only Action 1 skip.
     if (match->return_play.kind != RETURN_NONE) {
         input->fielding_press = FIELDING_PRESS_UNCLAIMED;
+        input->leave_ball_armed = 0;
         input->formation_chord_used = false;
         input->direction_spent_on_chord = false;
         input->pitch_widget.meter.mode = WIDGET_IDLE;
@@ -301,7 +312,7 @@ void action_invocations(
     memset(input->skip_pressed, 0, sizeof(input->skip_pressed));
 
     check_fielding_primary(
-        match, arena, referee, half_inning, input, keys, catching_control, primary_pitches, &channels->catching
+        match, referee, half_inning, input, keys, catching_control, primary_pitches, &channels->catching
     );
     check_formation_toggle(match, input, keys, catching_control, &channels->catching);
     check_move(match, arena, input, keys, catching_control, &channels->catching);
@@ -371,17 +382,16 @@ static void order_to(IntentChannel* channel, Vector3D point)
     intent_push(channel, (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target.point = point});
 }
 
-// Whether the man in this human's hands is still the one he took over by steering him, in the same play.
+// Whether the ball-holder is still the one this human steered, in the same possession.
 static bool still_steered(const MatchSession* match, const SteeredFielder* steered)
 {
-    const int fielder = match->catching.controlled_fielder;
-    return steered->fielder != -1 && steered->fielder == fielder &&
-           steered->has_ball == (match->ball.holder == fielder) && !pitch_is_being_delivered(match);
+    const int holder = match->ball.holder;
+    return steered->fielder != -1 && holder != -1 && steered->fielder == holder && !pitch_is_being_delivered(match);
 }
 
-// Steering, in three cases. While direction keys are held, the controlled fielder runs to the far end of the heading
-// they describe. Let go of, he stands where he was left. A man nobody has steered yet is told nothing, and does what
-// every fielder does by himself.
+// Steering the ball-holder: fielders without the ball follow their instinct uninterrupted so touching a direction
+// while the ball is loose never hijacks a chaser. Once a fielder holds the ball, holding direction keys runs him
+// that way and releasing leaves him standing there.
 // Holding KEY_2 (throw) or KEY_1 (formation shift) means the chord owns the direction keys, and a direction that
 // has aimed a chord stays spent until it is let go.
 static void check_move(
@@ -397,44 +407,16 @@ static void check_move(
     if (pointing && match->catching_action.kind == CATCHING_ACTION_THROWING) input->direction_spent_on_chord = true;
 
     if (!still_steered(match, &input->steered)) input->steered.fielder = -1;
-    const int fielder = match->catching.controlled_fielder;
-    if (fielder == -1 || pitch_is_being_delivered(match)) return;
+    const int holder = match->ball.holder;
+    if (holder == -1 || pitch_is_being_delivered(match)) return;
 
     if (pointing && !input->direction_spent_on_chord && !keys->down[control][KEY_2] && !keys->down[control][KEY_1]) {
-        const Vector3D here = match->players[fielder].body.location;
-        const bool has_ball = match->ball.holder == fielder;
-        input->steered = (SteeredFielder){.fielder = fielder, .has_ball = has_ball, .place = here};
+        const Vector3D here = match->players[holder].body.location;
+        input->steered = (SteeredFielder){.fielder = holder, .place = here};
         order_to(channel, field_boundary_point_along(arena, &here, (float)right, (float)down));
     } else if (input->steered.fielder != -1) {
         order_to(channel, input->steered.place);
     }
-}
-
-// The next man worth steering: of the three who can catch the loose ball soonest, the one after the man steered now.
-#define MEN_WORTH_STEERING 3
-
-static int next_fielder(const MatchSession* match, const ArenaGeometry* arena)
-{
-    const int begin = team_player_begin((match->batting_team + 1) % 2);
-    BallMeeting meetings[ROSTER_SIZE];
-    fielding_meetings(match, arena, meetings);
-
-    int soonest[MEN_WORTH_STEERING];
-    int count = 0;
-    for (int s = 0; s < ROSTER_SIZE; s++) {
-        if (!player_is_fielding(match, begin + s)) continue;
-        int at = count;
-        while (at > 0 && meetings[s].ticks < meetings[soonest[at - 1]].ticks) {
-            if (at < MEN_WORTH_STEERING) soonest[at] = soonest[at - 1];
-            at--;
-        }
-        if (at < MEN_WORTH_STEERING) soonest[at] = s;
-        if (count < MEN_WORTH_STEERING) count++;
-    }
-    for (int i = 0; i < count; i++) {
-        if (begin + soonest[i] == match->catching.controlled_fielder) return soonest[(i + 1) % count];
-    }
-    return soonest[0];
 }
 
 // Advance a sampling widget's cursor one frame, per its mode (client-local input interpretation only; never
@@ -673,6 +655,7 @@ void init_client_input(ClientInputState* input)
         input->run_armed_player[i] = -1;
     }
     input->pitch_was_in_flight = 0;
+    input->leave_ball_armed = 0;
     input->steered.fielder = -1;
     memset(input->skip_pressed, 0, sizeof(input->skip_pressed));
     input->pitch_widget.meter.counter = 0;

@@ -17,8 +17,8 @@
 // into the engine state that owns it instead; the pitch's and the throw's values come through here because what they
 // contribute to — a windup — may not exist until the actualizer begins it this very tick.
 typedef struct _IngestedCommands {
-    int take_fielder; // whose turn it is to be controlled; -1 when nobody was named this tick
-    FielderOrder fielder_order; // where the controlled fielder is sent this tick
+    FielderOrder fielder_order; // where the ball-holding fielder is sent this tick
+    int leave_ball; // let an unbounced batted fly ball drop instead of catching it in the air
     int drop_ball; // put the held ball down
     FreeWalkAction take_free_walk; // FREE_WALK_IDLE when no answer was given this tick
     RunIntent base_run[BASE_COUNT]; // per base, RUN_NONE where nothing was commanded

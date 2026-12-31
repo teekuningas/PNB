@@ -33,7 +33,7 @@ int main(void)
     RUN_TEST(test_scripted_lukkari_can_drop_away_from_plate);
     RUN_TEST(test_scripted_move_held_key_runs_at_run_speed);
     RUN_TEST(test_scripted_move_release_leaves_him_where_he_is);
-    RUN_TEST(test_scripted_move_a_man_is_yours_from_the_first_touch);
+    RUN_TEST(test_scripted_move_loose_ball_ignores_direction_and_leave_works);
     RUN_TEST(test_scripted_move_waits_while_the_pitch_is_on);
     RUN_TEST(test_scripted_the_receiver_of_a_throw_is_in_your_hands);
     RUN_TEST(test_scripted_formation_toggle_shifts_to_edges_and_back);

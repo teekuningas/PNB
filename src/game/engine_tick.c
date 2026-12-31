@@ -70,7 +70,7 @@ void engine_tick(
     actualize(match, rules, field_positions, &commands);
 
     // 4. SIMULATE — the physical world takes its step.
-    simulate(match, field_positions, commands.fielder_order);
+    simulate(match, field_positions, commands.fielder_order, commands.leave_ball);
 
     TickFacts facts = {
         .pitch_released = match->events.pitch_released,

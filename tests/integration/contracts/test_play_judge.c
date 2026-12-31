@@ -72,7 +72,7 @@ int test_the_race_foretells_the_catch(void)
         int ticks = 0;
         bool landed = false;
         while (m->ball.holder == -1 && ticks < 1000) {
-            simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+            simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
             if (m->ball.holder == -1) landed = m->ball.flight_has_hit_ground;
             ticks++;
         }

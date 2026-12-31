@@ -770,7 +770,14 @@ int test_app_get_ui_context_covers_all_phases(void)
 
     app.rules.scoreboard.inning = 1;
     app.match.ball.holder = -1;
-    ASSERT_EQ(APP_UI_CTX_FIELDING_CHASE, (int)app_get_ui_context(&app), "loose ball fielding yields FIELDING_CHASE");
+    app.match.ball.batted_in_flight = 0;
+    app.match.ball.flight_has_hit_ground = 1;
+    ASSERT_EQ(APP_UI_CTX_FIELDING_CHASE, (int)app_get_ui_context(&app), "bounced loose ball yields FIELDING_CHASE");
+    app.match.ball.batted_in_flight = 1;
+    app.match.ball.flight_has_hit_ground = 0;
+    app.match.ball.left_arena = 0;
+    ASSERT_EQ(APP_UI_CTX_FIELDING_LEAVE, (int)app_get_ui_context(&app), "airborne batted ball yields FIELDING_LEAVE");
+    app.match.ball.batted_in_flight = 0;
     app.match.ball.holder = 5;
     app.match.fielding_posts.baseman[0] = 5;
     app.match.catching.controlled_fielder = 5;

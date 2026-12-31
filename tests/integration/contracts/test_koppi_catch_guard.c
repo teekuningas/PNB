@@ -111,13 +111,13 @@ int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_ca
         m->ball.moving = 0; // keep stationary in air to isolate the delay clock
 
         for (int t = 0; t < FIELDERS_REACTION_TICKS; t++) {
-            simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+            simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
             ASSERT_EQ(-1, m->ball.holder, "lukkari must not catch during reaction_ticks");
             ASSERT_EQ(0, m->events.catch_made, "no catch event during reaction_ticks");
         }
         ASSERT_EQ(0, m->ball.reaction_ticks, "delay must expire after FIELDERS_REACTION_TICKS ticks");
 
-        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
         ASSERT_EQ(pitcher, m->ball.holder, "lukkari catches the batted ball as soon as reaction_ticks expires");
         ASSERT_EQ(1, m->events.catch_made, "catch_made event raised on lukkari's kotipesäkoppi");
 
@@ -146,7 +146,7 @@ int test_reaction_blocks_immediate_clip_then_allows_lukkari_and_close_infield_ca
         launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.0f, 0.0f}, 0);
         m->ball.moving = 0;
 
-        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
         ASSERT_EQ(infielder, m->ball.holder, "an infielder close to the lukkari must catch batted fly ball");
         ASSERT_EQ(1, m->events.catch_made, "close infielder catch raises catch_made");
 
@@ -513,7 +513,7 @@ int test_fielders_read_a_hit_and_then_run_after_it(void)
     m->catching.controlled_fielder = -1; // a hit is nobody's until somebody can reach it
 
     for (int tick = 0; tick < FIELDERS_REACTION_TICKS - 1; tick++) {
-        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
     }
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         if (!player_is_fielding(m, i)) continue;
@@ -522,8 +522,8 @@ int test_fielders_read_a_hit_and_then_run_after_it(void)
 
     ASSERT(m->catching.controlled_fielder != -1, "control is with whoever will have it first");
     const int chaser = m->catching.controlled_fielder;
-    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
-    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
+    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
     const PlayerInfo* player = &m->players[chaser];
     ASSERT_EQ(1, player->motion.moving, "and he goes after it without being told");
     ASSERT_EQ(1, player->motion.running, "at a run");

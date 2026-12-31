@@ -1,5 +1,6 @@
 #include "test_helpers.h"
 #include "actions/batting_system.h"
+#include "ball_flight.h"
 #include "scripted_harness.h"
 #include "actions/pitching_system.h"
 #include "field.h"
@@ -111,8 +112,9 @@ int test_scripted_move_release_leaves_him_where_he_is(void)
     return TEST_PASSED;
 }
 
-// 2b. A man goes for the loose ball by himself until you first steer him; from then on he waits for you.
-int test_scripted_move_a_man_is_yours_from_the_first_touch(void)
+// 2b. Direction keys never hijack a chaser while the ball is loose; pressing Action 1 during an airborne hit
+//     arms "Leave it!" so fielders let the ball drop and wake up right after a fair bounce.
+int test_scripted_move_loose_ball_ignores_direction_and_leave_works(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x30FFEE05u);
     ASSERT_NOT_NULL(g, "scripted_create returned NULL");
@@ -124,16 +126,42 @@ int test_scripted_move_a_man_is_yours_from_the_first_touch(void)
 
     scripted_run(g, 10);
     const int man = m->catching.controlled_fielder;
-    ASSERT(man != -1 && m->players[man].motion.running, "untouched, the man the ball is for runs to it");
+    ASSERT(man != -1 && m->players[man].motion.running, "the man the ball is for runs to it automatically");
 
+    // Grazing direction while chasing must not hijack or freeze the fielder, and an Action 1 press begun while
+    // the ball is rolling must not accidentally drop it on release after the catch.
     scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
     scripted_run(g, 5);
     scripted_release(g, HUMAN_PAD, KEY_RIGHT);
-    scripted_run(g, 2);
-    const Vector3D left_at = m->players[man].body.location;
-    scripted_run(g, 20);
-    ASSERT_EQ(man, m->catching.controlled_fielder, "he is still the one in your hands");
-    ASSERT(vec3_distance_xz(&left_at, &m->players[man].body.location) < 0.01f, "touched and let go of, he stands");
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    for (int i = 0; i < 120 && m->ball.holder == -1; i++)
+        scripted_tick(g);
+    ASSERT_EQ(man, m->ball.holder, "grazing direction never hijacked the chaser; he fetched the ball cleanly");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_tick(g);
+    ASSERT_EQ(man, m->ball.holder, "releasing an Action 1 press begun before the catch never drops the ball");
+
+    // Airborne batted fly ball over a fielder: pressing KEY_2 arms Leave, lets it bounce without a koppi,
+    // and wakes the fielder on the bounce (without releasing KEY_2 triggering a drop!).
+    m->ball.holder = -1;
+    m->ball.location = (Vector3D){0.0f, 2.0f, -45.0f};
+    m->players[man].body.location = (Vector3D){0.0f, 0.0f, -45.0f};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.0f}, 0);
+    scripted_state(g)->rules->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    scripted_state(g)->rules->between_pitch.has_ball_hit_ground = 0;
+    scripted_state(g)->rules->between_pitch.catch_has_been_made = 0;
+
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    scripted_tick(g);
+    ASSERT_EQ(1, scripted_state(g)->client_input->leave_ball_armed, "pressing Action 1 arms Leave it");
+    for (int i = 0; i < 80 && m->ball.holder == -1; i++)
+        scripted_tick(g);
+    ASSERT_EQ(1, scripted_state(g)->rules->between_pitch.has_ball_hit_ground, "ball hit the ground first");
+    ASSERT_EQ(0, scripted_state(g)->rules->referee.wounding_evaluation_active, "no koppi after fair bounce");
+    ASSERT_EQ(man, m->ball.holder, "fielder woke up and fielded the bounce");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_tick(g);
+    ASSERT_EQ(man, m->ball.holder, "releasing Action 1 after Leave never accidentally drops the caught ball");
 
     scripted_destroy(g);
     return TEST_PASSED;
@@ -227,9 +255,16 @@ int test_scripted_the_receiver_of_a_throw_is_in_your_hands(void)
         } else {
             scripted_release(g, HUMAN_PAD, key);
             scripted_tick(g);
+            // Steering while the throw is still in the air does not pull the receiver off his base.
             scripted_hold(g, HUMAN_PAD, KEY_UP);
+            for (int i = 0; i < 200 && m->ball.holder == -1; i++)
+                scripted_tick(g);
+            ASSERT_EQ(receiver, m->ball.holder, "he waits on base and takes the throw");
             scripted_run(g, 25);
-            ASSERT(m->players[receiver].body.location.z < stood.z - 0.5f, "a new direction sends him to meet the ball");
+            ASSERT(
+                m->players[receiver].body.location.z < stood.z - 0.5f, "once holding the ball, the direction runs him"
+            );
+            scripted_release(g, HUMAN_PAD, KEY_UP);
         }
     }
     scripted_destroy(g);

@@ -227,7 +227,7 @@ static int check_throw_recovery(int animation_profile)
     } else if (animation_profile == 4) {
         m->ball.location = body->location;
         m->ball.flight_has_hit_ground = 1;
-        check_if_ball_can_be_caught(m, ctx->state->field_positions);
+        check_if_ball_can_be_caught(m, ctx->state->field_positions, 0);
         ASSERT_EQ(15, m->ball.holder, "the recovering thrower can catch a ball after it has bounced");
         TickFacts facts = {0};
         facts.enforced_players[15].activity = m->players[15].events;
@@ -245,13 +245,13 @@ static int check_throw_recovery(int animation_profile)
         // Neither an order nor his own instinct moves him before he has his balance back.
         const Vector3D ordered_to = {25.0f, 0.0f, 25.0f};
         const FielderOrder order = {.fielder = (tick_index % 2) ? 15 : -1, .point = ordered_to};
-        simulate(m, ctx->state->field_positions, order);
+        simulate(m, ctx->state->field_positions, order, 0);
         ASSERT_EQ(tick_index < 41, fielding->throw_recovery_ticks != 0, "recovery lasts exactly 42 SIMULATE steps");
         ASSERT_FLOAT_EQ(release_position.x, body->location.x, 1e-6f, "recovery stays active through body movement");
         ASSERT_FLOAT_EQ(release_position.z, body->location.z, 1e-6f, "the last recovery tick cannot move the body");
     }
 
-    simulate(m, ctx->state->field_positions, (FielderOrder){.fielder = 15, .point = {25.0f, 0.0f, 25.0f}});
+    simulate(m, ctx->state->field_positions, (FielderOrder){.fielder = 15, .point = {25.0f, 0.0f, 25.0f}}, 0);
     ASSERT_EQ(1, activity->moving, "and on the next tick he is off again");
     cleanup_scenario(ctx);
     return TEST_PASSED;

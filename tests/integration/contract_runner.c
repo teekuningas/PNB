@@ -219,7 +219,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_invalid_intent_kind_on_catching_channel_is_malformed);
     RUN_TEST(test_catching_ai_handles_missing_pitcher_and_resets_timer_on_pickoff);
     RUN_TEST(test_ai_minds_are_isolated_per_team);
-    RUN_TEST(test_taking_a_fielder_over_is_repeat_safe_and_stops_nobody);
+    RUN_TEST(test_leave_ball_lets_foul_drop_and_wakes_on_fair_bounce);
     RUN_TEST(test_one_man_fetches_the_ball_and_another_takes_his_base);
     RUN_TEST(test_a_base_is_covered_exactly_where_it_is_not_held);
     RUN_TEST(test_an_order_replaces_the_instinct_while_it_is_given);

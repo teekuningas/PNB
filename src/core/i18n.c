@@ -311,9 +311,11 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "syöttöoikeus on aina voimassa.",
                 [STR_HELP_FIELDING_TITLE] = "Ulkopeli",
                 [STR_HELP_FIELDING_BODY] =
-                    "Ulkopelaajat hakevat pallon ja menevät pesille itsestään. Suuntanäppäimillä otat "
-                    "oman pelaajasi ohjaukseesi, ja hän jää siihen, mihin hänet jätät. Kun pallo on irti, vaihda "
-                    "pelaajaa 1. toimintanäppäimellä (Vaihda).\n\n"
+                    "Ulkopelaajat hakevat pallon ja menevät pesille itsestään. Kun pallo on kiinniottajalla, voit "
+                    "liikuttaa häntä suuntanäppäimillä.\n\n"
+                    "Kun lyönti on vielä ilmassa, paina 1. toimintanäppäintä (Jätä) antaaksesi pallon pudota maahan, "
+                    "esimerkiksi laittomaksi. Jos pallo putoaa kenttään, ulkopelaajat hakevat sen heti pompusta. "
+                    "Uusi painallus ennen osumaa peruu komennon.\n\n"
                     "Pidä pesän suuntaa ja 1. toimintanäppäintä pohjassa. Vapauta toimintanäppäin, niin pelaaja "
                     "heittää pesälle. Alas on kotipesä, vasemmalle ykköspesä, oikealle kakkospesä ja ylös "
                     "kolmospesä.\n\n"
@@ -380,7 +382,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_DECK_PITCH] = "Syötä",
                 [STR_DECK_THROW] = "Heitä",
                 [STR_DECK_DROP] = "Pudota",
-                [STR_DECK_SWITCH] = "Vaihda",
+                [STR_DECK_LEAVE] = "Jätä",
                 [STR_DECK_FORMATION] = "Kuvio",
                 [STR_DECK_AIM] = "Suuntaus",
                 [STR_HINT_PITCH_RIGHTS] = "Käytä pallo pesällä",
@@ -390,6 +392,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HINT_BATTER_FIRST_PITCH] = "Lyöjä ei voi edetä ennen ensisyöttöä",
                 [STR_HINT_THROW_TOO_CLOSE] = "Olet jo sillä pesällä",
                 [STR_HINT_DROP_KOPPI] = "Pudota koppi?",
+                [STR_HINT_LEAVE_BALL] = "Anna mennä!",
             },
         [LANG_EN] = {
             [STR_LOADING_TITLE] = "Loading resources...",
@@ -684,9 +687,11 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "the right to pitch.",
             [STR_HELP_FIELDING_TITLE] = "Fielding",
             [STR_HELP_FIELDING_BODY] =
-                "Your fielders fetch the ball and cover the bases by themselves. Hold a direction to take "
-                "your fielder over; he then stays where you leave him. When the ball is loose, "
-                "press Action 1 (Switch) to switch fielders.\n\n"
+                "Your fielders fetch the ball and cover the bases by themselves. Once a fielder has the ball, "
+                "hold a direction to move him.\n\n"
+                "While a hit is still in the air, press Action 1 (Leave) to let it drop, for example to let a "
+                "foul ball land outside. If it lands fair, your fielders wake up and field the bounce at once. "
+                "Press again before it lands to cancel.\n\n"
                 "Hold a direction and Action 1 to charge a throw. Release Action 1 to throw to that base. "
                 "Down is home, left is first, right is second, and up is third.\n\n"
                 "Tap Action 1 without a direction to drop the ball. For the pitcher next to the plate, "
@@ -750,7 +755,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_DECK_PITCH] = "Pitch",
             [STR_DECK_THROW] = "Throw",
             [STR_DECK_DROP] = "Drop",
-            [STR_DECK_SWITCH] = "Switch",
+            [STR_DECK_LEAVE] = "Leave",
             [STR_DECK_FORMATION] = "Shift",
             [STR_DECK_AIM] = "Aim",
             [STR_HINT_PITCH_RIGHTS] = "Throw to a base first",
@@ -760,6 +765,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
             [STR_HINT_BATTER_FIRST_PITCH] = "Batter cannot leave before first pitch",
             [STR_HINT_THROW_TOO_CLOSE] = "Already on that base",
             [STR_HINT_DROP_KOPPI] = "Drop the fly ball?",
+            [STR_HINT_LEAVE_BALL] = "Leave it!",
         },
 };
 

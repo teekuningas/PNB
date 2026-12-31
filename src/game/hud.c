@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "action_invocations.h" // swing_widget_view — the batter's bar is a client widget, never engine state
+#include "ball_catch.h"
 #include "base_control.h"
 #include "field.h"
 #include "font.h"
@@ -713,16 +714,18 @@ draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int 
     const UiRect room = choice_open ? at->word_beside : at->word;
     const int stacked = (room.y > at->score.y);
 
-    if (!team_is_ai(sb->teams[catch_idx].control) && scene->match->ball.holder != -1 &&
-        scene->rules->referee.wounding_evaluation_active == 1) {
+    if (!team_is_ai(sb->teams[catch_idx].control) &&
+        ((scene->match->ball.holder != -1 && scene->rules->referee.wounding_evaluation_active == 1) ||
+         (scene->input && scene->input->leave_ball_armed && ball_may_be_left(scene->match)))) {
+        const StringId prompt = (scene->match->ball.holder != -1) ? STR_HINT_DROP_KOPPI : STR_HINT_LEAVE_BALL;
         const UiRect pill = stacked ? room : word_pill(room, 460.0f, 54.0f);
         render_draw_rect_2d(pill.x, pill.y, pill.w, pill.h, 0.10f, 0.13f, 0.05f, 0.80f);
         render_draw_rect_2d(pill.x, pill.y, pill.w, 3.0f, 0.98f, 0.84f, 0.34f, 0.96f);
         ui_draw_border_2d(pill, 1.8f, 0.98f, 0.84f, 0.34f, 0.78f);
         const UiTextSize sz = ui_text_size(m, UI_TEXT_HEADING, 26.0f);
         draw_hud_text_center_rgba(
-            i18n_get(lang, STR_HINT_DROP_KOPPI), pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units),
-            pill.w - 28.0f, sz, 0.99f, 0.94f, 0.68f, 1.0f
+            i18n_get(lang, prompt), pill.x + 0.5f * pill.w, pill.y + 0.5f * (pill.h - sz.units), pill.w - 28.0f, sz,
+            0.99f, 0.94f, 0.68f, 1.0f
         );
         return;
     }

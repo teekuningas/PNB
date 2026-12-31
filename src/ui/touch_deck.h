@@ -30,6 +30,7 @@ typedef enum {
     APP_UI_CTX_PAUSED = 10,
     APP_UI_CTX_FIELDING_DROP = 11,
     APP_UI_CTX_RETURN = 12,
+    APP_UI_CTX_FIELDING_LEAVE = 13,
 } AppUiContext;
 
 typedef enum {

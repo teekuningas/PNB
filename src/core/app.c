@@ -6,6 +6,7 @@
 #include <time.h>
 
 #include "action_invocations.h"
+#include "ball_catch.h"
 #include "body_load.h"
 #include "clubs_menu.h"
 #include "controls_menu.h"
@@ -331,7 +332,7 @@ AppUiContext app_get_ui_context(const AppContext* app)
             return APP_UI_CTX_BATTING;
         }
         if (app->match.ball.holder == -1) {
-            return APP_UI_CTX_FIELDING_CHASE;
+            return ball_may_be_left(&app->match) ? APP_UI_CTX_FIELDING_LEAVE : APP_UI_CTX_FIELDING_CHASE;
         }
         if (app->rules.referee.wounding_evaluation_active == 1) {
             return APP_UI_CTX_FIELDING_DROP;
@@ -452,7 +453,7 @@ static DeckOffer app_deck_offer(const AppContext* app)
         app->fullscreen != FULLSCREEN_NONE) {
         offer.shown[DECK_FULLSCREEN] = 1;
     }
-    offer.pad_rests = context == APP_UI_CTX_RETURN && return_resumes_play(app->match.return_play.kind);
+    if (context == APP_UI_CTX_RETURN && return_resumes_play(app->match.return_play.kind)) offer.pad_rests = 1;
     return offer;
 }
 

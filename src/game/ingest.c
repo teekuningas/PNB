@@ -15,6 +15,7 @@
 #include "intents.h"
 #include "world.h"
 #include "actions/batting_system.h"
+#include "ball_catch.h"
 #include "base_control.h"
 #include "rules_pure/player_utils.h"
 #include "rules_pure/rules_batting_order.h"
@@ -47,18 +48,9 @@ static Permission permit_drop_ball(const MatchSession* match)
     return (Permission){1, RULE_NONE};
 }
 
-static int catching_player(const MatchSession* match, int slot)
+static Permission permit_leave_ball(const MatchSession* match)
 {
-    return team_player_id((match->batting_team + 1) % 2, slot);
-}
-
-static Permission permit_take_fielder(const MatchSession* match, int slot)
-{
-    if (match->ball.holder != -1) return (Permission){0, RULE_TAKE_FIELDER_NEEDS_A_LOOSE_BALL};
-    if (!player_is_fielding(match, catching_player(match, slot))) {
-        return (Permission){0, RULE_TAKE_FIELDER_NOT_ON_THE_FIELD};
-    }
-    return (Permission){1, RULE_NONE};
+    return ball_may_be_left(match) ? (Permission){1, RULE_NONE} : (Permission){0, RULE_LEAVE_BALL_NEEDS_FLY_BALL};
 }
 
 static Permission permit_select_batter(const MatchSession* match, const GameRulesState* rules, int slot)
@@ -112,13 +104,12 @@ static Permission permit(
     }
 
     switch (message->kind) {
-    case INTENT_TAKE_FIELDER:
-        return permit_take_fielder(match, message->as.take_fielder.index);
+    case INTENT_LEAVE_BALL:
+        return permit_leave_ball(match);
     case INTENT_DROP_BALL:
         return permit_drop_ball(match);
     case INTENT_MOVE_TARGET:
-        return (match->catching.controlled_fielder == -1) ? (Permission){0, RULE_MOVE_NEEDS_A_CONTROLLED_FIELDER}
-                                                          : (Permission){1, RULE_NONE};
+        return (match->ball.holder == -1) ? (Permission){0, RULE_MOVE_NEEDS_BALL_IN_HAND} : (Permission){1, RULE_NONE};
     case INTENT_TAKE_FREE_WALK:
         return (match->offers.free_walk != 1) ? (Permission){0, RULE_FREE_WALK_NEEDS_AN_OFFER}
                                               : (Permission){1, RULE_NONE};
@@ -160,7 +151,7 @@ static int intent_belongs_to_batting_team(IntentKind kind)
 
 static int intent_belongs_to_catching_team(IntentKind kind)
 {
-    return kind == INTENT_TAKE_FIELDER || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
+    return kind == INTENT_LEAVE_BALL || kind == INTENT_DROP_BALL || kind == INTENT_MOVE_TARGET ||
            kind == INTENT_PITCH_POWER || kind == INTENT_PITCH_AIM || kind == INTENT_THROW_TARGET ||
            kind == INTENT_THROW_POWER || kind == INTENT_SET_FORMATION || kind == INTENT_SKIP_RETURN;
 }
@@ -242,10 +233,6 @@ static int message_is_malformed(const IntentMessage* message, int is_batting_cha
         (message->as.select_batter.index < 0 || message->as.select_batter.index >= ROSTER_SIZE)) {
         return 1;
     }
-    if (message->kind == INTENT_TAKE_FIELDER &&
-        (message->as.take_fielder.index < 0 || message->as.take_fielder.index >= ROSTER_SIZE)) {
-        return 1;
-    }
     // A command for a base that does not exist, a command that is not a command, or a throw at
     // something that is not a base, is the same class again.
     if (message->kind == INTENT_BASE_RUN &&
@@ -311,8 +298,8 @@ static void
 ingest_message(MatchSession* match, const RefereeState* referee, const IntentMessage* message, IngestedCommands* out)
 {
     switch (message->kind) {
-    case INTENT_TAKE_FIELDER:
-        out->take_fielder = catching_player(match, message->as.take_fielder.index);
+    case INTENT_LEAVE_BALL:
+        out->leave_ball = 1;
         break;
     case INTENT_DROP_BALL:
         out->drop_ball = 1;
@@ -355,8 +342,7 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
         out->base_runner[message->as.base_run.base] = get_base_controller(match, referee, message->as.base_run.base);
         break;
     case INTENT_MOVE_TARGET:
-        out->fielder_order =
-            (FielderOrder){.fielder = match->catching.controlled_fielder, .point = message->as.move_target.point};
+        out->fielder_order = (FielderOrder){.fielder = match->ball.holder, .point = message->as.move_target.point};
         break;
     case INTENT_PITCH_POWER:
         out->pitch.power_declared = 1;
@@ -396,7 +382,6 @@ IngestedCommands ingest_intents(
 {
     IngestedCommands commands = {0};
     commands.seat_batter_index = -1; // "nobody was named" is not player 0
-    commands.take_fielder = -1;
     commands.fielder_order = NO_FIELDER_ORDER;
 
     ingest_channel(match, rules, fieldPositions, &channels->batting, 1, &commands);

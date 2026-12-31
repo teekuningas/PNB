@@ -114,6 +114,7 @@ typedef enum {
     FIELDING_PRESS_PITCH_TAP,
     FIELDING_PRESS_THROW_CHORD,
     FIELDING_PRESS_CANCELLED_PITCH,
+    FIELDING_PRESS_LEAVE,
 } FieldingPress;
 
 // The human's throw gesture: a CHARGE meter while KEY_2 is held, and the committed bar level held
@@ -126,12 +127,10 @@ typedef struct _ThrowWidget {
     float power; // [0,1] bar level where KEY_2 was released
 } ThrowWidget;
 
-// The man this human has taken over by steering him, and where he last had him. Until he is steered a man follows his
-// own instinct; from then on he is the human's, and stands at `place` whenever no direction is held. It ends when he
-// gets or loses the ball, when another man is played, and with every pitch.
+// The ball-holder this human has steered, and where he last left him. Only the fielder holding the ball can be
+// steered; once left at `place`, even the lukkari on home base stays put until the ball changes hands or a pitch runs.
 typedef struct {
-    int fielder; // -1 when the man played has not been steered
-    bool has_ball;
+    int fielder; // -1 when the ball-holder has not been steered
     Vector3D place;
 } SteeredFielder;
 
@@ -170,6 +169,7 @@ typedef struct _ClientInputState {
     // without this a throw would lead the baseman off his base and a shift would walk the pitcher off the plate.
     bool direction_spent_on_chord;
     bool formation_chord_used; // 1 once a direction + KEY_1 shift fired during the current KEY_1 hold
+    int leave_ball_armed; // 1 while the human has told fielders to let the current airborne hit drop
     SteeredFielder steered;
 
     // The batter cursor — a list to scroll and a choice to make. Human path only; the AI needs no
