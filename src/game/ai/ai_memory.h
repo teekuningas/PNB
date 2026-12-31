@@ -7,8 +7,7 @@
 // and invisible to the engine, which includes neither this header nor any that includes it.
 
 #include "foundation.h"
-
-#define AI_DEFAULT_IMAGINATION 18
+#include "world.h"
 
 // Named AI difficulty levels: Easy and Hard are for play (selectable at build time until Slice 8's
 // menus), while Master is our Arena evaluator, never offered in the game.
@@ -37,7 +36,7 @@ typedef enum {
 
 // The dials that shape a mind's strength while keeping physical execution (the hand) identical:
 //   - sight_error:  fractional race-reading error drawn once per play and kept (0.0f = exact).
-//   - imagination:  candidate hits pictured before choosing.
+//   - thought_ticks: ticks between two pictured hits (1 = a new one every tick).
 //   - memory_decay: per-hit decay rate for opponent hit-zone memory (0.0f = memory off).
 //   - use_tactics:       1 = pre-pitch tactics enabled (counter-shifts, purposeful tolppa/väärä, pickoffs);
 //                        0 = basic Easy captain (FORMATION_AUTO, simple low pitches).
@@ -46,7 +45,7 @@ typedef enum {
 //   - robot:             AI_ROBOT_NONE for a real captain, or a fixed-plan robot override.
 typedef struct _AIMindDials {
     float sight_error;
-    int imagination;
+    int thought_ticks;
     float memory_decay;
     int use_tactics;
     int throw_delay_ticks;
@@ -59,7 +58,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
     case AI_LEVEL_EASY:
         return (AIMindDials){
             .sight_error = 0.25f,
-            .imagination = 6,
+            .thought_ticks = 30,
             .memory_decay = 0.0f,
             .use_tactics = 0,
             .throw_delay_ticks = 25,
@@ -68,7 +67,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
     case AI_LEVEL_MASTER:
         return (AIMindDials){
             .sight_error = 0.0f,
-            .imagination = AI_DEFAULT_IMAGINATION,
+            .thought_ticks = 1,
             .memory_decay = 0.14f,
             .use_tactics = 1,
             .throw_delay_ticks = 0,
@@ -78,7 +77,7 @@ static inline AIMindDials ai_dials_for_level(AILevel level)
     default:
         return (AIMindDials){
             .sight_error = 0.10f,
-            .imagination = 10,
+            .thought_ticks = 8,
             .memory_decay = 0.14f,
             .use_tactics = 1,
             .throw_delay_ticks = 0,
@@ -91,6 +90,20 @@ static inline AIMindDials ai_default_dials(void)
 {
     return ai_dials_for_level((AILevel)PNB_AI_LEVEL);
 }
+
+// A hit as a batter means it, and the best one a mind has thought of so far (ai/hit_picture.h).
+typedef struct {
+    float heading; // radians from the middle of the field, right is plus
+    float loft;
+    float power;
+} PicturedHit;
+
+typedef struct {
+    PicturedHit hit;
+    int with_the_pitch; // the base runners leave as the pitch does
+    float worth; // the mean of its weighings
+    int weighed; // how many times, 0 = nothing thought of yet
+} HitIdea;
 
 // Plain plan handed from the catching captain (pelinjohto) to the catching hands.
 // The hands read this plan and the World, never the captain's hit memory or robot mode.
@@ -105,9 +118,7 @@ typedef struct _AICatchingPlan {
 typedef struct _AIBattingPlan {
     int batter_slot; // chosen roster slot 0..11 when batter_seat offer is open (-1 if none)
     int fixed_hit; // 1 = robot override: execute the fixed hit below without imagining alternatives
-    float fixed_heading;
-    float fixed_loft;
-    float fixed_power;
+    PicturedHit hit;
     int fixed_with_pitch;
 } AIBattingPlan;
 
@@ -132,6 +143,7 @@ typedef struct _AISwingPlan {
     float power;
     float loft; // intended hit loft; the bat's elevation follows from it once the ball is falling
     float vertical_tick_error; // hand timing error in ticks on the 52-frame vertical bar (same at every level)
+    float heading_error; // the hand's error along the arc, drawn once a pitch
     float angle;
     int with_the_pitch; // the base runners leave as the pitch does
     int pitch_judged; // 1 once the airborne pitch trajectory has been evaluated
@@ -149,7 +161,9 @@ typedef struct _AIMind {
     int batter_ready_timer;
 
     // Per-play sight perception: a scalar near 1.0f applied to ball-vs-runner arrival races.
-    // Drawn once when a play begins and kept until the play settles, so the mind never flickers.
+    // Drawn anew when a play has settled and kept until the next one has, so the mind never flickers and the batter
+    // pictures his hits with the eyes he will run by.
+    int sight_used; // a play has begun since it was drawn
     int sight_drawn;
     float sight_scale;
 
@@ -159,6 +173,8 @@ typedef struct _AIMind {
     int ball_held_ticks;
 
     AIHitMemory memory;
+    HitIdea idea; // the batter's best hit so far, from standing ready until the ball comes down
+    int thought_wait; // ticks until his next thought
     AISwingPlan swing;
 } AIMind;
 

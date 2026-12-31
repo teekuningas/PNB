@@ -225,30 +225,22 @@ AIBattingPlan ai_captain_plan_batting(const MatchSession* match, const GameRules
     switch (mind->dials.robot) {
     case AI_ROBOT_SPAM_LEFT:
         plan.fixed_hit = 1;
-        plan.fixed_heading = -0.34f;
-        plan.fixed_loft = 0.16f;
-        plan.fixed_power = 0.95f;
+        plan.hit = (PicturedHit){.heading = -0.34f, .loft = 0.16f, .power = 0.95f};
         plan.fixed_with_pitch = 1;
         break;
     case AI_ROBOT_SPAM_RIGHT:
         plan.fixed_hit = 1;
-        plan.fixed_heading = 0.34f;
-        plan.fixed_loft = 0.16f;
-        plan.fixed_power = 0.95f;
+        plan.hit = (PicturedHit){.heading = 0.34f, .loft = 0.16f, .power = 0.95f};
         plan.fixed_with_pitch = 1;
         break;
     case AI_ROBOT_ALWAYS_BUNT:
         plan.fixed_hit = 1;
-        plan.fixed_heading = -0.28f;
-        plan.fixed_loft = -0.10f;
-        plan.fixed_power = 0.22f;
+        plan.hit = (PicturedHit){.heading = -0.28f, .loft = -0.10f, .power = 0.22f};
         plan.fixed_with_pitch = 1;
         break;
     case AI_ROBOT_SPAM_DEEP:
         plan.fixed_hit = 1;
-        plan.fixed_heading = 0.05f;
-        plan.fixed_loft = 0.22f;
-        plan.fixed_power = 1.0f;
+        plan.hit = (PicturedHit){.heading = 0.05f, .loft = 0.22f, .power = 1.0f};
         plan.fixed_with_pitch = 1;
         break;
     default:

@@ -80,15 +80,15 @@ static void print_usage(const char* prog)
         "  --b-level LVL       Side B preset: easy, hard, master\n"
         "  --a-robot BOT       Side A fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges\n"
         "  --b-robot BOT       Side B fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges\n"
-        "  --a-imagination N   Side A candidate hits pictured (default: %d)\n"
+        "  --a-thought N       Side A ticks between two pictured hits (default: the level's)\n"
         "  --a-sight F         Side A per-play sight error >= 0 (default: 0.0)\n"
         "  --a-memory F        Side A hit-memory decay rate >= 0 (0 = off)\n"
         "  --a-throw-delay N   Side A post-catch throw decision pause in ticks (default: 0)\n"
-        "  --b-imagination N   Side B candidate hits pictured (default: %d)\n"
+        "  --b-thought N       Side B ticks between two pictured hits (default: the level's)\n"
         "  --b-sight F         Side B per-play sight error >= 0 (default: 0.0)\n"
         "  --b-memory F        Side B hit-memory decay rate >= 0 (0 = off)\n"
         "  --b-throw-delay N   Side B post-catch throw decision pause in ticks (default: 0)\n",
-        prog, ARENA_DEFAULT_PAIRS, ARENA_DEFAULT_MAX_TICKS, AI_DEFAULT_IMAGINATION, AI_DEFAULT_IMAGINATION
+        prog, ARENA_DEFAULT_PAIRS, ARENA_DEFAULT_MAX_TICKS
     );
 }
 
@@ -250,9 +250,9 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
                 fprintf(stderr, "error: unknown --b-robot value\n");
                 return 0;
             }
-        } else if (strcmp(argv[i], "--a-imagination") == 0 && i + 1 < argc) {
-            if (!parse_pos_int(argv[++i], &cfg->side_a.imagination)) {
-                fprintf(stderr, "error: --a-imagination must be >= 1\n");
+        } else if (strcmp(argv[i], "--a-thought") == 0 && i + 1 < argc) {
+            if (!parse_pos_int(argv[++i], &cfg->side_a.thought_ticks)) {
+                fprintf(stderr, "error: --a-thought must be >= 1\n");
                 return 0;
             }
         } else if (strcmp(argv[i], "--a-sight") == 0 && i + 1 < argc) {
@@ -270,9 +270,9 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
                 fprintf(stderr, "error: --a-throw-delay must be >= 0\n");
                 return 0;
             }
-        } else if (strcmp(argv[i], "--b-imagination") == 0 && i + 1 < argc) {
-            if (!parse_pos_int(argv[++i], &cfg->side_b.imagination)) {
-                fprintf(stderr, "error: --b-imagination must be >= 1\n");
+        } else if (strcmp(argv[i], "--b-thought") == 0 && i + 1 < argc) {
+            if (!parse_pos_int(argv[++i], &cfg->side_b.thought_ticks)) {
+                fprintf(stderr, "error: --b-thought must be >= 1\n");
                 return 0;
             }
         } else if (strcmp(argv[i], "--b-sight") == 0 && i + 1 < argc) {
@@ -449,11 +449,12 @@ int main(int argc, char** argv)
         s.pairs_done * 2, cfg.innings_per_period, cfg.seed, elapsed_s
     );
     printf(
-        "  %s: imag=%d sight=%.2f mem=%.2f tac=%d delay=%d bot=%d  vs  %s: imag=%d sight=%.2f mem=%.2f tac=%d delay=%d "
+        "  %s: thought=%d sight=%.2f mem=%.2f tac=%d delay=%d bot=%d  vs  %s: thought=%d sight=%.2f mem=%.2f tac=%d "
+        "delay=%d "
         "bot=%d\n\n",
-        cfg.name_a, cfg.side_a.imagination, (double)cfg.side_a.sight_error, (double)cfg.side_a.memory_decay,
+        cfg.name_a, cfg.side_a.thought_ticks, (double)cfg.side_a.sight_error, (double)cfg.side_a.memory_decay,
         cfg.side_a.use_tactics, cfg.side_a.throw_delay_ticks, (int)cfg.side_a.robot, cfg.name_b,
-        cfg.side_b.imagination, (double)cfg.side_b.sight_error, (double)cfg.side_b.memory_decay,
+        cfg.side_b.thought_ticks, (double)cfg.side_b.sight_error, (double)cfg.side_b.memory_decay,
         cfg.side_b.use_tactics, cfg.side_b.throw_delay_ticks, (int)cfg.side_b.robot
     );
     printf("  %-34s %+6.2f ± %-5.2f  (95%% CI ±%.2f)\n", "Paired reg run delta (A - B)", s.diff_mean, se, ci95);

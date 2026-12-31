@@ -178,6 +178,7 @@ static float draw(float low, float high)
 // The hand is the game's own (batting_ai.c): up to 2 ticks off in the aim, a triangular 1.8 in the swing.
 static void choose_swing(SimGame* g, TriedHit hit)
 {
+    batting_mind(g)->thought_wait = PLAY_TICK_LIMIT; // or he would think of something better on the way
     batting_mind(g)->swing = (AISwingPlan){
         .decided = 1,
         .power = hit.power,
@@ -689,7 +690,7 @@ static void print_usage(const char* prog)
         stderr,
         "Usage: %s values|races|batter|fielder|map [options]\n"
         "  --level LVL        easy, hard, master, for both sides (default: master)\n"
-        "  --imagination N    hits the ordinary batter pictures (default: the level's own)\n"
+        "  --thought N        ticks between two hits the ordinary batter pictures (default: the level's own)\n"
         "  --workers N        processes at once (default: the machine's cores)\n"
         "  --games N          half-matches for each worker (default: 1; values and races: 8)\n"
         "  --value-games N    the same, for solving the values first (default: 8)\n"
@@ -723,14 +724,14 @@ static bool parse_args(int argc, char** argv, ForkConfig* cfg)
 
     const long cores = sysconf(_SC_NPROCESSORS_ONLN);
     AILevel level = AI_LEVEL_MASTER;
-    int imagination = 0, seed = 1;
+    int thought = 0, seed = 1;
     *cfg = (ForkConfig){.mode = (Mode)mode, .workers = (int)cores, .value_games = 8, .hits = 16, .repeats = 3};
     const struct {
         const char* name;
         int* value;
         int most;
     } numbers[] = {
-        {"--imagination", &imagination, 1000},
+        {"--thought", &thought, 1000},
         {"--workers", &cfg->workers, MAX_WORKERS},
         {"--games", &cfg->games, 10000},
         {"--value-games", &cfg->value_games, 10000},
@@ -756,7 +757,7 @@ static bool parse_args(int argc, char** argv, ForkConfig* cfg)
     if (cfg->games < 1) cfg->games = (cfg->mode == MODE_VALUES || cfg->mode == MODE_RACES) ? 8 : 1;
     cfg->seed = (unsigned int)seed;
     cfg->dials = ai_dials_for_level(level);
-    if (imagination > 0) cfg->dials.imagination = imagination;
+    if (thought > 0) cfg->dials.thought_ticks = thought;
     return true;
 }
 
@@ -767,7 +768,7 @@ int main(int argc, char** argv)
         print_usage(argv[0]);
         return 1;
     }
-    printf("\nPNB fork — %s, imagination %d, seed %u\n", MODE_NAMES[cfg.mode], cfg.dials.imagination, cfg.seed);
+    printf("\nPNB fork — %s, a hit every %d ticks, seed %u\n", MODE_NAMES[cfg.mode], cfg.dials.thought_ticks, cfg.seed);
 
     long count = 0, seen[SITUATIONS];
     if (cfg.mode != MODE_VALUES && cfg.mode != MODE_RACES) {

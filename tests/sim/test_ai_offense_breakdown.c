@@ -3,7 +3,6 @@
 #include <stdio.h>
 #include "sim_harness.h"
 #include "sim_observers.h"
-#include "awaits_formations.h"
 #include <stdlib.h>
 
 // Characterise AI offense across many seeds × a full first period, and then hold the
@@ -306,21 +305,18 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"batters reaching first", (double)T_reached_base, 150, 275, "204",
+        (Band){"batters reaching first", (double)T_reached_base, 205, 345, "275",
                "contact that never turns into a runner"}
     );
     band_add(
         bands, &band_count,
-        (Band){"runners reaching third", (double)T_reached_third, 28, 90, "47",
+        (Band){"runners reaching third", (double)T_reached_third, 70, 125, "99",
                "base advancement stalling after first base (strategy-independent funnel check)"}
     );
     band_add(
         bands, &band_count,
-        SCORING_AWAITS_FORMATIONS
-            ? (Band){"runs scored (WAITING, should be 22-65)", (double)T_runs, 6, 21, "17",
-                     "Slices 6 & 8 bringing scoring back into real pesäpallo: see awaits_formations.h"}
-            : (Band){"runs scored", (double)T_runs, 22, 65, "43",
-                     "offense collapsing back to near-zero scoring across 72 half-innings"}
+        (Band){"runs scored", (double)T_runs, 22, 65, "33",
+               "offense collapsing back to near-zero scoring across 72 half-innings"}
     );
     band_add(
         bands, &band_count,
@@ -373,7 +369,7 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 16, 27.5, "21.9",
+        (Band){"mean chase distance", T_chase_samples ? T_chase_dist / (double)T_chase_samples : 0.0, 20, 34, "27.4",
                "the fielder an order is for not going after the ball"}
     );
     // The floor is the load-bearing one: WALK_SPEED is 0.055 m a tick and a fielder runs at 0.140 to 0.168, so one

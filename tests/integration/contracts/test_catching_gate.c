@@ -558,8 +558,12 @@ int test_ai_minds_are_isolated_per_team(void)
     AIControllerState ai;
     init_ai_controller(&ai, 0x51C5EEDu);
     ASSERT(ai.minds[0].rng_seed != ai.minds[1].rng_seed, "each team starts with its own independent RNG seed");
-    ASSERT_EQ(ai_default_dials().imagination, ai.minds[0].dials.imagination, "team 0 starts with default level dials");
-    ASSERT_EQ(ai_default_dials().imagination, ai.minds[1].dials.imagination, "team 1 starts with default level dials");
+    ASSERT_EQ(
+        ai_default_dials().thought_ticks, ai.minds[0].dials.thought_ticks, "team 0 starts with default level dials"
+    );
+    ASSERT_EQ(
+        ai_default_dials().thought_ticks, ai.minds[1].dials.thought_ticks, "team 1 starts with default level dials"
+    );
 
     // Running only the catching team (team 1) leaves team 0's mind untouched.
     r->scoreboard.teams[0].control = CONTROL_PLAYER_1;

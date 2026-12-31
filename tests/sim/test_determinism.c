@@ -41,9 +41,9 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-30: 1.7rc1 polish — visible 1st/2nd base pre-pitch leads
-// (FIRST_BASE_LEAD_CLEAR / SECOND_BASE_LEAD_CLEAR in runner_paths.c).
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x58c6c962a27affb3ULL
+// Re-recorded 2026-12-31: the AI batter pictures one hit a tick from standing ready until the ball comes down, instead
+// of a batch at the windup (src/game/ai/hit_picture.c), and an AI's sight is drawn when a play has settled.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x881fdd545eedf105ULL
 
 int test_ai_vs_ai_determinism(void)
 {

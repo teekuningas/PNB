@@ -1,4 +1,6 @@
 #include "ai/ai_controller.h"
+#include <math.h>
+#include <stdbool.h>
 #include "actions/pitching_system.h"
 #include "ai/ai_captain.h"
 #include "ai/ai_memory.h"
@@ -16,27 +18,25 @@
 #define SIGHT_SCALE_MIN 0.4f
 #define SIGHT_SCALE_MAX 1.8f
 
-// Update a mind's per-play sight bias from durable play state: drawn once when a play begins and
-// kept until the play settles, with no RNG draws at all when sight_error == 0.0f.
-static void update_mind_sight(AIMind* mind, int play_active)
+// One reading for each play, drawn once the play before it has settled. No draws at all with exact sight.
+static void update_mind_sight(AIMind* mind, bool play_active)
 {
-    if (!play_active) {
-        mind->sight_drawn = 0;
-        mind->sight_scale = 1.0f;
-        return;
-    }
     if (mind->dials.sight_error <= 0.0f) {
         mind->sight_scale = 1.0f;
+        mind->sight_drawn = 0;
         return;
     }
-    if (!mind->sight_drawn) {
-        const float u = (float)seeded_rand(&mind->rng_seed, 1001) / 1000.0f;
-        float scale = 1.0f + (2.0f * u - 1.0f) * mind->dials.sight_error;
-        if (scale < SIGHT_SCALE_MIN) scale = SIGHT_SCALE_MIN;
-        if (scale > SIGHT_SCALE_MAX) scale = SIGHT_SCALE_MAX;
-        mind->sight_scale = scale;
-        mind->sight_drawn = 1;
+    if (play_active) {
+        mind->sight_used = 1;
+    } else if (mind->sight_used) {
+        mind->sight_used = 0;
+        mind->sight_drawn = 0;
     }
+    if (mind->sight_drawn) return;
+    const float u = (float)seeded_rand(&mind->rng_seed, 1001) / 1000.0f;
+    const float scale = 1.0f + (2.0f * u - 1.0f) * mind->dials.sight_error;
+    mind->sight_scale = fminf(fmaxf(scale, SIGHT_SCALE_MIN), SIGHT_SCALE_MAX);
+    mind->sight_drawn = 1;
 }
 
 void ai_update(
@@ -53,8 +53,8 @@ void ai_update(
     const int catching_team = (batting_team + 1) % 2;
     const TeamControlMode batting_control = rules->scoreboard.teams[batting_team].control;
     const TeamControlMode catching_control = rules->scoreboard.teams[catching_team].control;
-    const int play_active = pitch_is_being_delivered(match) || rules->between_pitch.bat_outcome != BAT_OUTCOME_NONE ||
-                            !ball_is_home(match, field);
+    const bool play_active = pitch_is_being_delivered(match) || rules->between_pitch.bat_outcome != BAT_OUTCOME_NONE ||
+                             !ball_is_home(match, field);
 
     // Each side is handed ONLY its own mind and its own channel. The captain plans from the World,
     // law, and its own hit memory; the hands carry out the plain plan without seeing the memory.

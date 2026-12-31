@@ -251,7 +251,7 @@ static void project(const StateInfo* st, const PlayerView* players)
     for (int team = 0; team < 2; team++) {
         const AIMind* mind = &ai->minds[team];
         put(10, "m%d:seed=%u brt=%d d=%a,%d,%a s=%d,%a ", team, mind->rng_seed, mind->batter_ready_timer,
-            (double)mind->dials.sight_error, mind->dials.imagination, (double)mind->dials.memory_decay,
+            (double)mind->dials.sight_error, mind->dials.thought_ticks, (double)mind->dials.memory_decay,
             mind->sight_drawn, (double)mind->sight_scale);
         put(10, "sw=%d,%d,%a,%a,%a,%d;", mind->swing.decided, mind->swing.with_the_pitch, (double)mind->swing.power,
             (double)mind->swing.loft, (double)mind->swing.angle, mind->swing.wrong_pitch);
