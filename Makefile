@@ -192,6 +192,7 @@ check:
 	@$(MAKE) --no-print-directory golden_tool_test
 	@$(MAKE) --no-print-directory balance_report
 	@$(MAKE) --no-print-directory arena_report
+	@$(MAKE) --no-print-directory fork_report
 	@$(MAKE) --no-print-directory screen_matrix
 	@$(MAKE) --no-print-directory matrix_tool_test
 	@$(MAKE) --no-print-directory naming_tool_test
@@ -220,6 +221,12 @@ balance_report: $(OBJ_SIM)
 arena_report: $(OBJ_SIM)
 	@mkdir -p $(ODIR)
 	@$(CC) tools/balance/arena.c $(OBJ_SIM) -o $(ODIR)/arena_report $(CFLAGS) $(SRC_WARNFLAGS) $(LFLAGS)
+
+# What a choice is worth, tried in copies of the World. Run ./$(ODIR)/fork_report for its questions.
+.PHONY: fork_report
+fork_report: $(OBJ_SIM)
+	@mkdir -p $(ODIR)
+	@$(CC) tools/balance/fork.c $(OBJ_SIM) -o $(ODIR)/fork_report $(CFLAGS) $(SRC_WARNFLAGS) $(LFLAGS)
 
 # The screen matrix is a tool too (tools/visual/matrix.sh runs it), compiled here for the same reason: it is a host,
 # and a change to the host contract should fail now.
