@@ -5,7 +5,6 @@
 
       values   what the half-inning is still worth from every situation, solved from the play
       races    what the judge foresaw for each runner as a hit was read, against what became of him
-      hits     where the ordinary batter hits, how hard, and what comes of it: has he a favourite?
       batter   a batter who tries his hits in copies of the World, against the ordinary fielding
       fielder  a fielding captain who tries his shapes and heights so, against the ordinary batting
       map      the worth of every hit on a grid against each shape: where the field is open
@@ -26,6 +25,7 @@
 #include "actions/pitching_system.h"
 #include "actions_pure/pitching_physics.h"
 #include "ai/ai_memory.h"
+#include "ai/hit_picture.h"
 #include "ai/play_judge.h"
 #include "base_control.h"
 #include "base_logic.h"
@@ -48,9 +48,9 @@
 #define PLAY_TICK_LIMIT 20000L
 #define MAX_WORKERS 64
 
-typedef enum { MODE_VALUES, MODE_RACES, MODE_HITS, MODE_BATTER, MODE_FIELDER, MODE_MAP, MODE_PITCH } Mode;
+typedef enum { MODE_VALUES, MODE_RACES, MODE_BATTER, MODE_FIELDER, MODE_MAP, MODE_PITCH } Mode;
 
-static const char* const MODE_NAMES[] = {"values", "races", "hits", "batter", "fielder", "map", "pitch"};
+static const char* const MODE_NAMES[] = {"values", "races", "batter", "fielder", "map", "pitch"};
 static const char* const BASES[] = {"nobody", "1st", "2nd", "1st 2nd", "3rd", "1st 3rd", "2nd 3rd", "all"};
 static const char* const SHAPES[] = {"automatic", "left", "right", "short", "deep"};
 static const char* const HEIGHTS[] = {"low", "half-high", "tolppa"};
@@ -82,7 +82,6 @@ typedef struct {
 typedef enum {
     RECORD_HALF_INNING, // x = runs
     RECORD_STEP, // a = situation, b = the next one, x = runs between
-    RECORD_HIT, // a = situation, b = direction, c = HIT_* + 3 x how hard, x = metres to where it is taken, y = runs
     RECORD_CHOICE, // a = situation, b = the plan chosen (fielder), x = ordinary worth, y = worth of the best
     RECORD_PITCH, // a = situation, b = the pitch, c = they leave with it, x = worth
     RECORD_CELL, // a = shape, b = grid cell, c = leaves with the pitch, x = worth gained
@@ -187,17 +186,19 @@ static float draw(float low, float high)
     return low + (high - low) * (float)seeded_rand(&own_seed, 10001) / 10000.0f;
 }
 
-// The hand is the game's own (batting_ai.c): up to 2 ticks off in the aim, a triangular 1.8 in the swing.
+// The hand is the game's own (hit_picture.h): same heading and vertical scatter as live AI.
 static void choose_swing(SimGame* g, TriedHit hit)
 {
     batting_mind(g)->thought_wait = PLAY_TICK_LIMIT; // or he would think of something better on the way
+    const float heading_err = hand_heading_error(&own_seed);
     batting_mind(g)->swing = (AISwingPlan){
         .decided = 1,
         .power = hit.power,
         .loft = hit.loft,
         .with_the_pitch = hit.with_the_pitch,
-        .angle = -(hit.heading + draw(-2.0f, 2.0f) * BATTER_ANGLE_SPEED_CONSTANT),
-        .vertical_tick_error = draw(-0.9f, 0.9f) + draw(-0.9f, 0.9f),
+        .heading_error = heading_err,
+        .angle = -(hit.heading + heading_err),
+        .vertical_tick_error = hand_vertical_ticks(&own_seed),
     };
 }
 
@@ -243,7 +244,11 @@ static double play_on(SimGame* g, const Moment* from, LaidDown laid)
     for (long tick = 0; tick < PLAY_TICK_LIMIT; tick++) {
         if (!pitched && swing_is_open(g)) {
             if (laid.hit) choose_swing(g, *laid.hit);
-            if (laid.leaves >= 0) batting_mind(g)->idea.with_the_pitch = laid.leaves;
+            if (laid.leaves >= 0) {
+                batting_mind(g)->idea.with_the_pitch = laid.leaves;
+                // Skip this tick's pre-windup think_ahead so it cannot overwrite `with_the_pitch` before commit_swing.
+                if (batting_mind(g)->thought_wait == 0) batting_mind(g)->thought_wait = 1;
+            }
         }
         sim_tick(g);
         if (half_inning_is_over(g, from->inning, from->period)) return runs - from->runs;
@@ -334,10 +339,10 @@ static void try_the_swing(Trial* trial, const ForkConfig* cfg, FILE* out)
     take_moment(&trial->moment, g);
     const int situation = situation_of(g);
 
-    sim_tick(g); // the ordinary batter's own choice comes first among them
+    sim_tick(g); // the ordinary batter's own choice comes first among them (without its baked-in heading error)
     const AISwingPlan own = batting_mind(g)->swing;
     int count = 0;
-    trial->hits[count++] = (TriedHit){-own.angle, own.loft, own.power, own.with_the_pitch};
+    trial->hits[count++] = (TriedHit){batting_mind(g)->idea.hit.heading, own.loft, own.power, own.with_the_pitch};
     for (int i = 0; i < cfg->hits; i++) {
         TriedHit hit = {draw(-0.55f, 0.55f), draw(-0.20f, 0.75f), draw(0.15f, 1.0f), 0};
         trial->hits[count++] = hit;
@@ -476,64 +481,13 @@ static void tell_the_fates(const SimGame* g, Foreseen* seen, FILE* out)
 
 // ---- A worker plays ---------------------------------------------------------------------------------------------
 
-// ---- The hits ---------------------------------------------------------------------------------------------------
-
-#define DIRECTIONS 8 // from the left line to the right, 8 degrees each
-#define DIRECTION_RAD (8.0f * (float)M_PI / 180.0f)
-#define HARDNESSES 3 // under 16 m/s, under 32, over
-enum { HIT_FAIR, HIT_OUTSIDE, HIT_CAUGHT, HIT_ENDS };
-
-typedef struct {
-    bool live, taken, grounded;
-    int direction, hardness, end;
-    float metres;
-} WatchedHit;
-
-static void see_the_hit(const SimGame* g, WatchedHit* hit)
-{
-    const BallInfo* ball = &g->state->match->ball;
-    const Vector3D v = ball->velocity;
-    const float speed = sqrtf(v.x * v.x + v.y * v.y + v.z * v.z) * 50.0f;
-    int direction = (int)floorf(atan2f(v.x, -v.z) / DIRECTION_RAD) + DIRECTIONS / 2;
-    if (direction < 0) direction = 0;
-    if (direction >= DIRECTIONS) direction = DIRECTIONS - 1;
-    *hit = (WatchedHit){.live = true, .direction = direction, .hardness = (speed >= 16.0f) + (speed >= 32.0f)};
-}
-
-static void follow_the_hit(const SimGame* g, WatchedHit* hit)
-{
-    const BallInfo* ball = &g->state->match->ball;
-    if (!hit->live) return;
-    if (g->state->rules->referee.foul_state != FOUL_STATE_NONE) hit->end = HIT_OUTSIDE;
-    if (hit->taken) return;
-    hit->metres = hypotf(ball->location.x, ball->location.z - HOME_LINE_Z);
-    if (ball->holder == -1) {
-        hit->grounded = ball->flight_has_hit_ground; // the catch itself wipes this
-        return;
-    }
-    hit->taken = true;
-    if (!hit->grounded && hit->end == HIT_FAIR) hit->end = HIT_CAUGHT;
-}
-
 typedef struct {
     int inning; // the half-inning under way, -1 between two
     int situation; // where the last pitch was waited for
     int runs, runs_then;
     int plan; // the fielder's choice for the pitch to come, -1 none
     Foreseen seen;
-    WatchedHit hit;
 } Watch;
-
-static void write_the_hit(Watch* watch, FILE* out)
-{
-    const WatchedHit* hit = &watch->hit;
-    if (hit->live) {
-        const int kind = hit->hardness * HIT_ENDS + hit->end;
-        const float runs = (float)(watch->runs - watch->runs_then);
-        write_record(out, (Record){RECORD_HIT, watch->situation, hit->direction, kind, hit->metres, runs});
-    }
-    watch->hit.live = false;
-}
 
 // One tick of an ordinary match, with the choices of whoever is trying put in as they fall due.
 static void watch_a_tick(Trial* trial, const ForkConfig* cfg, Mode mode, Watch* watch, FILE* out)
@@ -542,20 +496,14 @@ static void watch_a_tick(Trial* trial, const ForkConfig* cfg, Mode mode, Watch* 
     MatchSession* match = g->state->match;
     if (mode == MODE_BATTER && swing_is_open(g)) try_the_swing(trial, cfg, out);
     const int reading = match->ball.reaction_ticks;
-    const bool was_batted = match->ball.batted_in_flight;
     sim_tick(g);
     if (g->failed) return;
-    if (mode == MODE_HITS && watch->inning >= 0) {
-        if (!was_batted && match->ball.batted_in_flight) see_the_hit(g, &watch->hit);
-        follow_the_hit(g, &watch->hit);
-    }
 
     if (watch->inning >= 0 && half_inning_is_over(g, watch->inning, 0)) {
         write_record(
             out, (Record){RECORD_STEP, watch->situation, HALF_INNING_OVER, 0, watch->runs - watch->runs_then, 0}
         );
         write_record(out, (Record){RECORD_HALF_INNING, 0, 0, 0, watch->runs, 0});
-        write_the_hit(watch, out);
         watch->inning = -1;
         watch->seen.count = 0;
     }
@@ -580,7 +528,6 @@ static void watch_a_tick(Trial* trial, const ForkConfig* cfg, Mode mode, Watch* 
     } else {
         write_record(out, (Record){RECORD_STEP, watch->situation, situation, 0, watch->runs - watch->runs_then, 0});
     }
-    write_the_hit(watch, out);
     watch->situation = situation;
     watch->runs_then = watch->runs;
     if (mode == MODE_RACES) tell_the_fates(g, &watch->seen, out);
@@ -745,60 +692,6 @@ static void print_choices(const Record* records, long count, Mode mode)
     }
 }
 
-static void print_hits(const Record* records, long count)
-{
-    static const char* const HARD[HARDNESSES] = {"soft", "middling", "hard"};
-    printf("\n  Where the hits go, %% of all from that situation, from the left line to the right (8 degrees each)\n");
-    printf(
-        "  %-10s %6s  %-39s %-17s %-23s %7s %6s\n", "on base", "hits", "direction", "soft/mid/hard",
-        "fair/outside/caught", "metres", "runs"
-    );
-    for (int men = -1; men < 8; men++) {
-        double all = 0.0, metres = 0.0, runs = 0.0, where[DIRECTIONS] = {0}, how[HARDNESSES] = {0}, end[HIT_ENDS] = {0};
-        for (long i = 0; i < count; i++) {
-            const Record* r = &records[i];
-            if (r->kind != RECORD_HIT || (men >= 0 && r->a / 9 != men)) continue;
-            all += 1.0;
-            where[r->b] += 1.0;
-            how[r->c / HIT_ENDS] += 1.0;
-            end[r->c % HIT_ENDS] += 1.0;
-            metres += (double)r->x;
-            runs += (double)r->y;
-        }
-        if (all == 0.0) continue;
-        printf("  %-10s %6.0f ", (men < 0) ? "any" : BASES[men], all);
-        for (int d = 0; d < DIRECTIONS; d++)
-            printf("%5.0f", 100.0 * where[d] / all);
-        printf(
-            "    %3.0f/%3.0f/%3.0f       %3.0f/%3.0f/%3.0f          %7.1f %6.3f\n", 100.0 * how[0] / all,
-            100.0 * how[1] / all, 100.0 * how[2] / all, 100.0 * end[0] / all, 100.0 * end[1] / all,
-            100.0 * end[2] / all, metres / all, runs / all
-        );
-    }
-    printf(
-        "\n  By how hard and which way: hits, %% fair, metres to where a fair one is taken, runs a fair one brings\n"
-    );
-    for (int h = 0; h < HARDNESSES; h++) {
-        for (int d = 0; d < DIRECTIONS; d++) {
-            double all = 0.0, fair = 0.0, metres = 0.0, runs = 0.0;
-            for (long i = 0; i < count; i++) {
-                const Record* r = &records[i];
-                if (r->kind != RECORD_HIT || r->b != d || r->c / HIT_ENDS != h) continue;
-                all += 1.0;
-                if (r->c % HIT_ENDS != HIT_FAIR) continue;
-                fair += 1.0;
-                metres += (double)r->x;
-                runs += (double)r->y;
-            }
-            if (fair == 0.0) continue;
-            printf(
-                "  %-9s %+3.0f deg %6.0f %4.0f%% %6.1f m %6.3f\n", HARD[h], (double)(d - DIRECTIONS / 2) * 8.0 + 4.0,
-                all, 100.0 * fair / all, metres / fair, runs / fair
-            );
-        }
-    }
-}
-
 static void print_races(const Record* records, long count)
 {
     long fates[RACE_COUNT][FATE_COUNT] = {{0}};
@@ -934,11 +827,11 @@ static void print_usage(const char* prog)
 {
     fprintf(
         stderr,
-        "Usage: %s values|races|hits|batter|fielder|map|pitch [options]\n"
+        "Usage: %s values|races|batter|fielder|map|pitch [options]\n"
         "  --level LVL        easy, hard, master, for both sides (default: master)\n"
         "  --thought N        ticks between two hits the ordinary batter pictures (default: the level's own)\n"
         "  --workers N        processes at once (default: the machine's cores)\n"
-        "  --games N          half-matches for each worker (default: 1; values, races and hits: 8)\n"
+        "  --games N          half-matches for each worker (default: 1; values and races: 8)\n"
         "  --value-games N    the same, for solving the values first (default: 8)\n"
         "  --hits N           hits the trying batter draws (default: 16)\n"
         "  --repeats N        plays of a choice in the first round (default: 3)\n"
@@ -1000,7 +893,7 @@ static bool parse_args(int argc, char** argv, ForkConfig* cfg)
     if (cfg->workers > MAX_WORKERS) cfg->workers = MAX_WORKERS;
     if (cfg->repeats < 1) cfg->repeats = 1;
     if (cfg->value_games < 1) cfg->value_games = 1;
-    if (cfg->games < 1) cfg->games = (cfg->mode <= MODE_HITS) ? 8 : 1;
+    if (cfg->games < 1) cfg->games = (cfg->mode <= MODE_RACES) ? 8 : 1;
     cfg->seed = (unsigned int)seed;
     cfg->dials = ai_dials_for_level(level);
     if (thought > 0) cfg->dials.thought_ticks = thought;
@@ -1017,7 +910,7 @@ int main(int argc, char** argv)
     printf("\nPNB fork — %s, a hit every %d ticks, seed %u\n", MODE_NAMES[cfg.mode], cfg.dials.thought_ticks, cfg.seed);
 
     long count = 0, seen[SITUATIONS];
-    if (cfg.mode > MODE_HITS) {
+    if (cfg.mode > MODE_RACES) {
         Record* steps = play_everywhere(&cfg, MODE_VALUES, cfg.value_games, &count);
         if (!steps) return 1;
         solve_values(steps, count, seen);
@@ -1036,7 +929,6 @@ int main(int argc, char** argv)
         print_values(seen);
     }
     if (cfg.mode == MODE_RACES) print_races(records, count);
-    if (cfg.mode == MODE_HITS) print_hits(records, count);
     if (cfg.mode == MODE_BATTER || cfg.mode == MODE_FIELDER) print_choices(records, count, cfg.mode);
     if (cfg.mode == MODE_MAP) print_map(records, count, cfg.bases);
     if (cfg.mode == MODE_PITCH) print_table(records, count);

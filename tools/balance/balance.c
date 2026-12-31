@@ -10,6 +10,7 @@
 */
 
 #include "ai/ai_memory.h"
+#include "parallel.h"
 #include "sim_harness.h"
 #include "sim_observers.h"
 #include "fielding.h"
@@ -34,6 +35,7 @@
 
 typedef struct {
     int matches;
+    int workers;
     unsigned int seed;
     int team0; // -1 = rotate across all 12 clubs
     int team1;
@@ -138,8 +140,7 @@ static void flush_play_log_entry(ExtraObserver* o, const GameRulesState* r)
     if (wounds_gained < 0) wounds_gained = 0;
 
     fprintf(
-        o->play_log,
-        "%d\t%d\t%d\t%d\t%d\t%.2f\t%.1f\t%.1f\t%.2f\t%.2f\t%d\t%.2f\t%.2f\t%d\t%.2f\t%d\t%d\t%d\t%d\t%d\n",
+        o->play_log, "%d\t%d\t%d\t%d\t%d\t%.2f\t%.1f\t%.1f\t%.2f\t%.2f\t%d\t%.2f\t%.2f\t%d\t%.2f\t%d\t%d\t%d\t%d\t%d\n",
         p->match_id, p->period, p->inning, p->outs_start, p->runners_mask, p->hit_speed_mps, p->hit_heading_deg,
         p->hit_loft_deg, p->bounce_x, p->bounce_z, p->best_post, p->best_meet_s, p->margin_2nd_s, p->throw_target,
         p->throw_peak_m, p->koppi, p->laiton, outs_gained, wounds_gained, runs_gained
@@ -244,7 +245,8 @@ static void extra_observer_hook(const SimGame* g, void* ctx)
             o->hit_bounced_fair = 1;
             o->fair_hits++;
         }
-        if (!o->hit_broke_through && m->ball.holder == -1 && is_ball_out_of_bounds(&m->ball, g->state->field_positions)) {
+        if (!o->hit_broke_through && m->ball.holder == -1 &&
+            is_ball_out_of_bounds(&m->ball, g->state->field_positions)) {
             o->hit_broke_through = 1;
             o->breakthroughs++;
         }
@@ -275,9 +277,11 @@ static void extra_observer_hook(const SimGame* g, void* ctx)
             const PlayerInfo* pl = &m->players[i];
             if (!pl->motion.moving || !pl->motion.running) continue;
             o->run_ticks++;
-            const float vlen = sqrtf(pl->body.velocity.x * pl->body.velocity.x + pl->body.velocity.z * pl->body.velocity.z);
-            const float olen =
-                sqrtf(pl->body.orientation.x * pl->body.orientation.x + pl->body.orientation.z * pl->body.orientation.z);
+            const float vlen =
+                sqrtf(pl->body.velocity.x * pl->body.velocity.x + pl->body.velocity.z * pl->body.velocity.z);
+            const float olen = sqrtf(
+                pl->body.orientation.x * pl->body.orientation.x + pl->body.orientation.z * pl->body.orientation.z
+            );
             if (vlen > 0.02f && olen > 0.01f) {
                 const float cos_a =
                     (pl->body.velocity.x * pl->body.orientation.x + pl->body.velocity.z * pl->body.orientation.z) /
@@ -490,6 +494,7 @@ static void print_usage(const char* prog)
         stderr,
         "Usage: %s [options]\n"
         "  --matches N         Number of full matches to simulate (default: 160)\n"
+        "  --workers N         Parallel worker processes (default: CPU cores)\n"
         "  --seed S            First RNG seed (default: 1)\n"
         "  --teams A,B         Fixed club indices 0..11 (default: rotate all 12 clubs)\n"
         "  --innings N         Innings per period (default: 4)\n"
@@ -522,6 +527,7 @@ static int parse_args(int argc, char** argv, BalanceConfig* cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
     cfg->matches = 160;
+    cfg->workers = balance_default_workers();
     cfg->seed = 1u;
     cfg->team0 = -1;
     cfg->team1 = -1;
@@ -535,6 +541,12 @@ static int parse_args(int argc, char** argv, BalanceConfig* cfg)
             cfg->matches = atoi(argv[++i]);
             if (cfg->matches < 1) {
                 fprintf(stderr, "error: --matches must be >= 1\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--workers") == 0 && i + 1 < argc) {
+            cfg->workers = atoi(argv[++i]);
+            if (cfg->workers < 1 || cfg->workers > BALANCE_MAX_WORKERS) {
+                fprintf(stderr, "error: --workers must be 1..%d\n", BALANCE_MAX_WORKERS);
                 return 0;
             }
         } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
@@ -657,13 +669,23 @@ static void write_tsv_report(const char* path, const BalanceConfig* cfg, const B
     fprintf(f, "metric\tkunnarit_per_match\t%.4f\t0\t\n", safe_div((double)s->kunnarit_sum, m));
     fprintf(f, "metric\tteam0_reg_runs\t%.4f\t0\t\n", safe_div((double)s->reg_team0_runs, m));
     fprintf(f, "metric\tteam1_reg_runs\t%.4f\t0\t\n", safe_div((double)s->reg_team1_runs, m));
-    fprintf(f, "metric\tteam0_period_win_pct\t%.2f\t0\t\n", safe_pct((double)s->team0_periods_won, (double)s->reg_periods_total));
-    fprintf(f, "metric\tteam1_period_win_pct\t%.2f\t0\t\n", safe_pct((double)s->team1_periods_won, (double)s->reg_periods_total));
+    fprintf(
+        f, "metric\tteam0_period_win_pct\t%.2f\t0\t\n",
+        safe_pct((double)s->team0_periods_won, (double)s->reg_periods_total)
+    );
+    fprintf(
+        f, "metric\tteam1_period_win_pct\t%.2f\t0\t\n",
+        safe_pct((double)s->team1_periods_won, (double)s->reg_periods_total)
+    );
     fprintf(f, "metric\tperiod_tie_pct\t%.2f\t0\t\n", safe_pct((double)s->periods_tied, (double)s->reg_periods_total));
     fprintf(
-        f, "metric\tteam0_match_win_pct\t%.2f\t0\t\n", safe_pct((double)s->team0_matches_won, (double)s->matches_decided)
+        f, "metric\tteam0_match_win_pct\t%.2f\t0\t\n",
+        safe_pct((double)s->team0_matches_won, (double)s->matches_decided)
     );
-    fprintf(f, "metric\tscoreless_period_pct\t%.2f\t0\t\n", safe_pct((double)s->reg_periods_scoreless, (double)s->reg_periods_total));
+    fprintf(
+        f, "metric\tscoreless_period_pct\t%.2f\t0\t\n",
+        safe_pct((double)s->reg_periods_scoreless, (double)s->reg_periods_total)
+    );
     fprintf(f, "metric\tsuper_inning_pct\t%.2f\t0\t\n", safe_pct((double)s->super_innings_reached, m));
     fprintf(f, "metric\tcontest_pct\t%.2f\t0\t\n", safe_pct((double)s->contests_reached, m));
 
@@ -671,13 +693,22 @@ static void write_tsv_report(const char* path, const BalanceConfig* cfg, const B
     fprintf(f, "metric\treached_1st_per_match\t%.2f\t0\t\n", safe_div((double)s->reached_1st, m));
     fprintf(f, "metric\treached_1st_per_ab_pct\t%.2f\t0\t\n", safe_pct((double)s->reached_1st, (double)s->at_bats));
     fprintf(f, "metric\treached_2nd_per_match\t%.2f\t0\t\n", safe_div((double)s->reached_2nd, m));
-    fprintf(f, "metric\treached_2nd_per_1st_pct\t%.2f\t0\t\n", safe_pct((double)s->reached_2nd, (double)s->reached_1st));
+    fprintf(
+        f, "metric\treached_2nd_per_1st_pct\t%.2f\t0\t\n", safe_pct((double)s->reached_2nd, (double)s->reached_1st)
+    );
     fprintf(f, "metric\treached_3rd_per_match\t%.2f\t0\t\n", safe_div((double)s->reached_3rd, m));
-    fprintf(f, "metric\treached_3rd_per_2nd_pct\t%.2f\t0\t\n", safe_pct((double)s->reached_3rd, (double)s->reached_2nd));
-    fprintf(f, "metric\tscored_from_3rd_pct\t%.2f\t0\t\n", safe_pct((double)s->scored_from_3rd, (double)s->reached_3rd));
+    fprintf(
+        f, "metric\treached_3rd_per_2nd_pct\t%.2f\t0\t\n", safe_pct((double)s->reached_3rd, (double)s->reached_2nd)
+    );
+    fprintf(
+        f, "metric\tscored_from_3rd_pct\t%.2f\t0\t\n", safe_pct((double)s->scored_from_3rd, (double)s->reached_3rd)
+    );
     fprintf(f, "metric\tout_from_3rd_pct\t%.2f\t0\t\n", safe_pct((double)s->out_from_3rd, (double)s->reached_3rd));
     fprintf(f, "metric\twound_from_3rd_pct\t%.2f\t0\t\n", safe_pct((double)s->wound_from_3rd, (double)s->reached_3rd));
-    fprintf(f, "metric\tstranded_3rd_pct\t%.2f\t0\t\n", safe_pct(third_stranded > 0.0 ? third_stranded : 0.0, (double)s->reached_3rd));
+    fprintf(
+        f, "metric\tstranded_3rd_pct\t%.2f\t0\t\n",
+        safe_pct(third_stranded > 0.0 ? third_stranded : 0.0, (double)s->reached_3rd)
+    );
 
     fprintf(f, "metric\tpitches_per_match\t%.2f\t0\t\n", safe_div((double)s->pitches, m));
     fprintf(f, "metric\tballs_per_match\t%.2f\t0\t\n", safe_div((double)s->balls_called, m));
@@ -688,7 +719,9 @@ static void write_tsv_report(const char* path, const BalanceConfig* cfg, const B
     fprintf(f, "metric\tkoppi_per_contact_pct\t%.2f\t0\t\n", safe_pct((double)s->koppi_catches, (double)s->contacts));
     fprintf(f, "metric\twounds_per_match\t%.2f\t0\t\n", safe_div((double)s->wounds, m));
     fprintf(f, "metric\tbreakthroughs_per_match\t%.2f\t0\t\n", safe_div((double)s->breakthroughs, m));
-    fprintf(f, "metric\tbreakthrough_per_fair_pct\t%.2f\t0\t\n", safe_pct((double)s->breakthroughs, (double)s->fair_hits));
+    fprintf(
+        f, "metric\tbreakthrough_per_fair_pct\t%.2f\t0\t\n", safe_pct((double)s->breakthroughs, (double)s->fair_hits)
+    );
 
     fprintf(f, "metric\touts_per_match\t%.2f\t0\t\n", safe_div((double)s->outs, m));
     fprintf(f, "metric\tthrows_per_match\t%.2f\t0\t\n", safe_div((double)s->throws, m));
@@ -701,11 +734,17 @@ static void write_tsv_report(const char* path, const BalanceConfig* cfg, const B
     fprintf(f, "metric\tfielder_speed\t%.3f\t0\t\n", safe_div(s->step_sum, (double)s->step_frames) * TICKS_PER_SECOND);
     fprintf(f, "metric\tthrow_peak_mean_m\t%.3f\t0\t\n", safe_div(s->throw_peak_sum, (double)s->throws_tracked));
     fprintf(f, "metric\tthrow_peak_max_m\t%.2f\t0\t\n", (double)s->throw_peak_max);
-    fprintf(f, "metric\tthrows_over_6m_pct\t%.2f\t0\t\n", safe_pct((double)s->throws_over_6m, (double)s->throws_tracked));
-    fprintf(f, "metric\trun_backwards_pct\t%.3f\t0\t\n", safe_pct((double)s->run_backwards_ticks, (double)s->run_ticks));
+    fprintf(
+        f, "metric\tthrows_over_6m_pct\t%.2f\t0\t\n", safe_pct((double)s->throws_over_6m, (double)s->throws_tracked)
+    );
+    fprintf(
+        f, "metric\trun_backwards_pct\t%.3f\t0\t\n", safe_pct((double)s->run_backwards_ticks, (double)s->run_ticks)
+    );
     fprintf(f, "metric\trun_sideways_pct\t%.3f\t0\t\n", safe_pct((double)s->run_sideways_ticks, (double)s->run_ticks));
     if (s->contest_pairs > 0) {
-        fprintf(f, "metric\tcontest_kotiutus_pct\t%.2f\t0\t\n", safe_pct((double)s->contest_runs, (double)s->contest_pairs));
+        fprintf(
+            f, "metric\tcontest_kotiutus_pct\t%.2f\t0\t\n", safe_pct((double)s->contest_runs, (double)s->contest_pairs)
+        );
     }
     fprintf(f, "metric\tticks_per_match\t%.1f\t0\t\n", safe_div((double)s->total_frames, m));
 
@@ -722,7 +761,10 @@ static void print_report(const BalanceConfig* cfg, const BalanceStats* s, double
     const double third_resolved = (double)(s->scored_from_3rd + s->out_from_3rd + s->wound_from_3rd);
     const double third_stranded = (double)s->reached_3rd - third_resolved;
 
-    printf("\nPNB balance report — %ld matches (%d-inning periods, seed %u, %.1fs)\n", s->matches, cfg->innings_per_period, cfg->seed, elapsed_s);
+    printf(
+        "\nPNB balance report — %ld matches (%d-inning periods, seed %u, %.1fs)\n", s->matches, cfg->innings_per_period,
+        cfg->seed, elapsed_s
+    );
     if (cfg->team0 >= 0) {
         printf("  sides: club %d vs club %d", cfg->team0, cfg->team1);
     } else {
@@ -776,7 +818,10 @@ static void print_report(const BalanceConfig* cfg, const BalanceStats* s, double
         s->contests_capped > 0 ? " (some capped)" : ""
     );
     if (s->contests_capped > 0) {
-        printf("  %-34s %14ld   hit %d-step tiebreak cap\n", "  Uncapped-tie contests stopped", s->contests_capped, BALANCE_MAX_STEPS);
+        printf(
+            "  %-34s %14ld   hit %d-step tiebreak cap\n", "  Uncapped-tie contests stopped", s->contests_capped,
+            BALANCE_MAX_STEPS
+        );
     }
 
     printf("\n  %-34s %14s   %s\n", "Base reaching & advancement", "measured", "detail");
@@ -822,8 +867,8 @@ static void print_report(const BalanceConfig* cfg, const BalanceStats* s, double
         safe_pct((double)s->contacts, swings)
     );
     printf(
-        "  %-34s %13.1f%%   %.1f / match\n", "Laiton (foul) / contact",
-        safe_pct((double)s->fouls, (double)s->contacts), safe_div((double)s->fouls, m)
+        "  %-34s %13.1f%%   %.1f / match\n", "Laiton (foul) / contact", safe_pct((double)s->fouls, (double)s->contacts),
+        safe_div((double)s->fouls, m)
     );
     printf(
         "  %-34s %13.1f%%   %.1f / match, %.1f wounds / match\n", "Koppi (fly catch) / contact",
@@ -875,14 +920,298 @@ static void print_report(const BalanceConfig* cfg, const BalanceStats* s, double
     printf("\n");
 }
 
+static void stats_merge_match(BalanceStats* dst, const BalanceStats* src)
+{
+    stats_record_reg_runs(dst, src->reg_runs_sum);
+    dst->reg_team_innings += src->reg_team_innings;
+    dst->total_team_innings += src->total_team_innings;
+    dst->total_runs_sum += src->total_runs_sum;
+    dst->reg_team0_runs += src->reg_team0_runs;
+    dst->reg_team1_runs += src->reg_team1_runs;
+    dst->kunnarit_sum += src->kunnarit_sum;
+    dst->reg_periods_total += src->reg_periods_total;
+    dst->reg_periods_scoreless += src->reg_periods_scoreless;
+    dst->team0_periods_won += src->team0_periods_won;
+    dst->team1_periods_won += src->team1_periods_won;
+    dst->periods_tied += src->periods_tied;
+    dst->team0_matches_won += src->team0_matches_won;
+    dst->matches_decided += src->matches_decided;
+    dst->super_innings_reached += src->super_innings_reached;
+    dst->contests_reached += src->contests_reached;
+    dst->contests_capped += src->contests_capped;
+    dst->pitches += src->pitches;
+    for (int b = 0; b < 3; b++)
+        dst->pitch_height_bins[b] += src->pitch_height_bins[b];
+    dst->balls_called += src->balls_called;
+    dst->strikes_called += src->strikes_called;
+    dst->contacts += src->contacts;
+    dst->whiffs += src->whiffs;
+    dst->koppi_catches += src->koppi_catches;
+    dst->fouls += src->fouls;
+    dst->wounds += src->wounds;
+    dst->outs += src->outs;
+    dst->throws += src->throws;
+    dst->reached_1st += src->reached_1st;
+    dst->reached_2nd += src->reached_2nd;
+    dst->reached_3rd += src->reached_3rd;
+    dst->ran_from_3rd += src->ran_from_3rd;
+    dst->scored_from_3rd += src->scored_from_3rd;
+    dst->out_from_3rd += src->out_from_3rd;
+    dst->wound_from_3rd += src->wound_from_3rd;
+    dst->at_bats += src->at_bats;
+    dst->fair_hits += src->fair_hits;
+    dst->breakthroughs += src->breakthroughs;
+    dst->walk_offers += src->walk_offers;
+    dst->recoveries += src->recoveries;
+    dst->recovery_frames_sum += src->recovery_frames_sum;
+    if (src->recovery_frames_max > dst->recovery_frames_max) dst->recovery_frames_max = src->recovery_frames_max;
+    dst->chase_samples += src->chase_samples;
+    dst->chase_dist_sum += src->chase_dist_sum;
+    dst->step_frames += src->step_frames;
+    dst->step_sum += src->step_sum;
+    dst->throws_tracked += src->throws_tracked;
+    dst->throws_over_6m += src->throws_over_6m;
+    dst->throw_peak_sum += src->throw_peak_sum;
+    if (src->throw_peak_max > dst->throw_peak_max) dst->throw_peak_max = src->throw_peak_max;
+    dst->run_ticks += src->run_ticks;
+    dst->run_backwards_ticks += src->run_backwards_ticks;
+    dst->run_sideways_ticks += src->run_sideways_ticks;
+    dst->total_frames += src->total_frames;
+}
+
+static int run_match_job(int m, void* out_item, FILE* play_log, void* ctx)
+{
+    const BalanceConfig* cfg = (const BalanceConfig*)ctx;
+    const int has_overrides = cfg->speed[0] || cfg->speed[1] || cfg->power[0] || cfg->power[1];
+    BalanceStats* s = (BalanceStats*)out_item;
+    stats_init(s);
+
+    const int club0 = (cfg->team0 >= 0) ? cfg->team0 : (m % 12);
+    const int club1 = (cfg->team1 >= 0) ? cfg->team1 : ((club0 + 1 + (m * 5) % 11) % 12);
+    const unsigned int match_seed = cfg->seed + (unsigned int)m * 7919u;
+
+    GameSetup setup;
+    sim_make_normal_setup(&setup, club0, club1, CONTROL_AI, CONTROL_AI);
+    setup.half_innings_in_period = 2 * cfg->innings_per_period;
+    setup.plays_first = m & 1;
+
+    SimGame* g = sim_create(&setup, match_seed);
+    if (!g) {
+        fprintf(stderr, "error: sim_create failed at match %d (seed %u)\n", m, match_seed);
+        return 1;
+    }
+    if (cfg->has_level) {
+        const AIMindDials d = ai_dials_for_level(cfg->level);
+        g->state->ai_controller->minds[0].dials = d;
+        g->state->ai_controller->minds[1].dials = d;
+    }
+
+    TeamData override_rosters[2];
+    PlayerData override_players[2][ROSTER_SIZE];
+    if (has_overrides) {
+        apply_rating_overrides(g, cfg, club0, club1, override_rosters, override_players);
+    }
+
+    InvariantObserver inv;
+    RegulationObservers reg;
+    invariant_observer_init(&inv, BALANCE_STALL_LIMIT);
+    regulation_observers_init(&reg, play_log, m);
+    sim_attach(g, invariant_observer_hook, &inv);
+    sim_attach(g, regulation_observers_hook, &reg);
+
+    const MatchPlayResult res = play_match_to_end(g, cfg->skip_walks, cfg->regulation_only);
+    if (res == MATCH_PLAY_FAILED || g->failed) {
+        fprintf(
+            stderr, "error: match %d (clubs %d vs %d, seed %u, period %d) failed at frame %ld: %s\n", m, club0, club1,
+            match_seed, g->state->rules->scoreboard.period, g->frame,
+            g->failed ? g->fail_reason : "did not finish within budget"
+        );
+        if (has_overrides) {
+            g->state->match_rosters = g->state->catalog.teams;
+            g->state->match_roster_count = g->state->catalog.count;
+        }
+        sim_destroy(g);
+        return 1;
+    }
+
+    const GameRecord* rec =
+        (res == MATCH_PLAY_FINISHED) ? &g->state->game_conclusion->record : &g->state->rules->record;
+
+    const int p0_t0 = game_record_completed_runs(rec, 0, 0);
+    const int p0_t1 = game_record_completed_runs(rec, 0, 1);
+    const int p1_t0 = game_record_completed_runs(rec, 1, 0);
+    const int p1_t1 = game_record_completed_runs(rec, 1, 1);
+    const long reg_t0 = (long)p0_t0 + (long)p1_t0;
+    const long reg_t1 = (long)p0_t1 + (long)p1_t1;
+    const long reg_runs = reg_t0 + reg_t1;
+
+    stats_record_reg_runs(s, reg_runs);
+    s->reg_team0_runs += reg_t0;
+    s->reg_team1_runs += reg_t1;
+    s->reg_team_innings += 4L * cfg->innings_per_period;
+    s->total_team_innings += 4L * cfg->innings_per_period;
+
+    long match_total_runs = reg_runs;
+    const int reached_super = (res == MATCH_PLAY_FINISHED) ? (g->state->game_conclusion->final_period >= 2)
+                                                           : (g->state->rules->scoreboard.period >= 2);
+    const int reached_contest = (res == MATCH_PLAY_FINISHED) ? (g->state->game_conclusion->final_period >= 3)
+                                                             : (g->state->rules->scoreboard.period >= 4);
+    if (reached_super) {
+        s->super_innings_reached++;
+        match_total_runs += game_record_completed_runs(rec, 2, 0) + game_record_completed_runs(rec, 2, 1);
+        s->total_team_innings += 2;
+    }
+    if (reached_contest) {
+        s->contests_reached++;
+        match_total_runs += game_record_completed_runs(rec, 3, 0) + game_record_completed_runs(rec, 3, 1);
+    }
+    if (res == MATCH_PLAY_CONTEST_CAPPED) s->contests_capped++;
+    s->total_runs_sum += match_total_runs;
+
+    const int p_t0[2] = {p0_t0, p1_t0};
+    const int p_t1[2] = {p0_t1, p1_t1};
+    for (int p = 0; p < 2; p++) {
+        s->reg_periods_total++;
+        if (p_t0[p] == 0 && p_t1[p] == 0) s->reg_periods_scoreless++;
+        if (p_t0[p] > p_t1[p]) {
+            s->team0_periods_won++;
+        } else if (p_t1[p] > p_t0[p]) {
+            s->team1_periods_won++;
+        } else {
+            s->periods_tied++;
+        }
+    }
+    if (res == MATCH_PLAY_FINISHED) {
+        s->matches_decided++;
+        if (g->state->game_conclusion->winner == 0) s->team0_matches_won++;
+    }
+
+    for (int t = 0; t < 2; t++) {
+        for (int p = 0; p < ROSTER_SIZE; p++) {
+            s->kunnarit_sum += rec->lines[t][p].kunnarit;
+        }
+    }
+
+    s->pitches += reg.box.pitches;
+    for (int b = 0; b < 3; b++)
+        s->pitch_height_bins[b] += reg.box.pitch_height_bins[b];
+    s->balls_called += reg.box.balls_called;
+    s->strikes_called += reg.box.strikes_called;
+    s->contacts += reg.box.contacts;
+    s->whiffs += reg.box.whiffs;
+    s->koppi_catches += reg.box.koppi_catches;
+    s->fouls += reg.box.fouls;
+    s->wounds += reg.box.wounds;
+    s->outs += reg.box.outs_made;
+    s->throws += reg.box.throws;
+    s->reached_1st += reg.box.reached_base;
+    s->reached_2nd += reg.box.reached_second;
+    s->reached_3rd += reg.box.reached_third;
+    s->ran_from_3rd += reg.box.ran_from_third;
+    s->scored_from_3rd += reg.box.scored_from_third;
+    s->out_from_3rd += reg.box.out_from_third;
+    s->wound_from_3rd += reg.box.wound_from_third;
+    s->at_bats += reg.sel.at_bats;
+    s->fair_hits += reg.extra.fair_hits;
+    s->breakthroughs += reg.extra.breakthroughs;
+    s->walk_offers += reg.extra.walk_offers;
+
+    s->recoveries += reg.fld.recoveries;
+    s->recovery_frames_sum += reg.fld.recovery_frames_sum;
+    if (reg.fld.recovery_frames_max > s->recovery_frames_max) s->recovery_frames_max = reg.fld.recovery_frames_max;
+    s->chase_samples += reg.fld.chase_samples;
+    s->chase_dist_sum += reg.fld.chase_dist_sum;
+    flush_play_log_entry(&reg.extra, g->state->rules);
+    s->step_frames += reg.fld.step_frames;
+    s->step_sum += reg.fld.step_sum;
+    s->throws_tracked += reg.extra.throws_tracked;
+    s->throws_over_6m += reg.extra.throws_over_6m;
+    s->throw_peak_sum += reg.extra.throw_peak_sum;
+    if (reg.extra.throw_peak_max > s->throw_peak_max) s->throw_peak_max = reg.extra.throw_peak_max;
+    s->run_ticks += reg.extra.run_ticks;
+    s->run_backwards_ticks += reg.extra.run_backwards_ticks;
+    s->run_sideways_ticks += reg.extra.run_sideways_ticks;
+    s->total_frames += g->frame;
+
+    if (has_overrides) {
+        g->state->match_rosters = g->state->catalog.teams;
+        g->state->match_roster_count = g->state->catalog.count;
+    }
+    sim_destroy(g);
+    return 0;
+}
+
+typedef struct {
+    long runs;
+    long pairs;
+} ContestOutcome;
+
+static int run_contest_job(int c, void* out_item, FILE* log_out, void* ctx)
+{
+    (void)log_out;
+    const BalanceConfig* cfg = (const BalanceConfig*)ctx;
+    const int has_overrides = cfg->speed[0] || cfg->speed[1] || cfg->power[0] || cfg->power[1];
+    ContestOutcome* out = (ContestOutcome*)out_item;
+    *out = (ContestOutcome){0, 0};
+
+    const int club0 = (cfg->team0 >= 0) ? cfg->team0 : (c % 12);
+    const int club1 = (cfg->team1 >= 0) ? cfg->team1 : ((club0 + 1 + (c * 5) % 11) % 12);
+    const unsigned int c_seed = cfg->seed + 500000u + (unsigned int)c * 7919u;
+
+    GameSetup setup;
+    fixture_create_homerun_contest(&setup, club0, club1, CONTROL_AI, CONTROL_AI);
+    setup.plays_first = c & 1;
+
+    SimGame* g = sim_create(&setup, c_seed);
+    if (!g) {
+        fprintf(stderr, "error: contest sim_create failed at %d\n", c);
+        return 1;
+    }
+    if (cfg->has_level) {
+        const AIMindDials d = ai_dials_for_level(cfg->level);
+        g->state->ai_controller->minds[0].dials = d;
+        g->state->ai_controller->minds[1].dials = d;
+    }
+    TeamData override_rosters[2];
+    PlayerData override_players[2][ROSTER_SIZE];
+    if (has_overrides) {
+        apply_rating_overrides(g, cfg, club0, club1, override_rosters, override_players);
+    }
+    InvariantObserver inv;
+    invariant_observer_init(&inv, BALANCE_STALL_LIMIT);
+    sim_attach(g, invariant_observer_hook, &inv);
+
+    if (cfg->skip_walks && g->state->match->return_play.kind == RETURN_ENTRANCE) {
+        if (!sim_skip_walk_out(g)) {
+            sim_destroy(g);
+            return 1;
+        }
+    }
+    if (sim_run_until(g, sim_pred_left_game_screen, BALANCE_FRAME_BUDGET) < 0 || g->failed) {
+        fprintf(stderr, "error: contest %d failed at frame %ld\n", c, g->frame);
+        sim_destroy(g);
+        return 1;
+    }
+    const GameRecord* rec =
+        (g->menu.mode == MENU_ENTRY_GAME_OVER) ? &g->state->game_conclusion->record : &g->state->rules->record;
+    if (rec->phase_count > 0) {
+        out->runs = game_record_phase_runs(&rec->phases[0], 0) + game_record_phase_runs(&rec->phases[0], 1);
+        out->pairs = 10;
+    }
+    if (has_overrides) {
+        g->state->match_rosters = g->state->catalog.teams;
+        g->state->match_roster_count = g->state->catalog.count;
+    }
+    sim_destroy(g);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     BalanceConfig cfg;
     const int parsed = parse_args(argc, argv, &cfg);
     if (parsed == 2) return 0;
     if (parsed == 0) return 2;
-
-    const int has_overrides = cfg.speed[0] || cfg.speed[1] || cfg.power[0] || cfg.power[1];
 
     BalanceStats stats;
     stats_init(&stats);
@@ -895,233 +1224,50 @@ int main(int argc, char** argv)
             return 1;
         }
         fprintf(
-            play_log,
-            "match\tperiod\tinning\touts\trunners\tspeed_mps\theading_deg\tloft_deg\tbounce_x\tbounce_z\t"
-            "best_post\tbest_meet_s\tmargin_2nd_s\tthrow_target\tthrow_peak_m\tkoppi\tlaiton\touts_gained\t"
-            "wounds_gained\truns_scored\n"
+            play_log, "match\tperiod\tinning\touts\trunners\tspeed_mps\theading_deg\tloft_deg\tbounce_x\tbounce_z\t"
+                      "best_post\tbest_meet_s\tmargin_2nd_s\tthrow_target\tthrow_peak_m\tkoppi\tlaiton\touts_gained\t"
+                      "wounds_gained\truns_scored\n"
         );
     }
 
     struct timespec t0, t1;
     clock_gettime(CLOCK_MONOTONIC, &t0);
 
-    for (int m = 0; m < cfg.matches; m++) {
-        const int club0 = (cfg.team0 >= 0) ? cfg.team0 : (m % 12);
-        const int club1 = (cfg.team1 >= 0) ? cfg.team1 : ((club0 + 1 + (m * 5) % 11) % 12);
-        const unsigned int match_seed = cfg.seed + (unsigned int)m * 7919u;
-
-        GameSetup setup;
-        sim_make_normal_setup(&setup, club0, club1, CONTROL_AI, CONTROL_AI);
-        setup.half_innings_in_period = 2 * cfg.innings_per_period;
-        setup.plays_first = m & 1;
-
-        SimGame* g = sim_create(&setup, match_seed);
-        if (!g) {
-            fprintf(stderr, "error: sim_create failed at match %d (seed %u)\n", m, match_seed);
-            return 1;
-        }
-        if (cfg.has_level) {
-            const AIMindDials d = ai_dials_for_level(cfg.level);
-            g->state->ai_controller->minds[0].dials = d;
-            g->state->ai_controller->minds[1].dials = d;
-        }
-
-        TeamData override_rosters[2];
-        PlayerData override_players[2][ROSTER_SIZE];
-        if (has_overrides) {
-            apply_rating_overrides(g, &cfg, club0, club1, override_rosters, override_players);
-        }
-
-        InvariantObserver inv;
-        RegulationObservers reg;
-
-        invariant_observer_init(&inv, BALANCE_STALL_LIMIT);
-        regulation_observers_init(&reg, play_log, m);
-
-        sim_attach(g, invariant_observer_hook, &inv);
-        sim_attach(g, regulation_observers_hook, &reg);
-
-        const MatchPlayResult res = play_match_to_end(g, cfg.skip_walks, cfg.regulation_only);
-        if (res == MATCH_PLAY_FAILED || g->failed) {
-            fprintf(
-                stderr, "error: match %d (clubs %d vs %d, seed %u, period %d) failed at frame %ld: %s\n", m, club0,
-                club1, match_seed, g->state->rules->scoreboard.period, g->frame,
-                g->failed ? g->fail_reason : "did not finish within budget"
-            );
-            if (has_overrides) {
-                g->state->match_rosters = g->state->catalog.teams;
-                g->state->match_roster_count = g->state->catalog.count;
-            }
-            sim_destroy(g);
-            return 1;
-        }
-
-        const GameRecord* rec =
-            (res == MATCH_PLAY_FINISHED) ? &g->state->game_conclusion->record : &g->state->rules->record;
-
-        const int p0_t0 = game_record_completed_runs(rec, 0, 0);
-        const int p0_t1 = game_record_completed_runs(rec, 0, 1);
-        const int p1_t0 = game_record_completed_runs(rec, 1, 0);
-        const int p1_t1 = game_record_completed_runs(rec, 1, 1);
-        const long reg_t0 = (long)p0_t0 + (long)p1_t0;
-        const long reg_t1 = (long)p0_t1 + (long)p1_t1;
-        const long reg_runs = reg_t0 + reg_t1;
-
-        stats_record_reg_runs(&stats, reg_runs);
-        stats.reg_team0_runs += reg_t0;
-        stats.reg_team1_runs += reg_t1;
-        stats.reg_team_innings += 4L * cfg.innings_per_period;
-        stats.total_team_innings += 4L * cfg.innings_per_period;
-
-        long match_total_runs = reg_runs;
-        const int reached_super =
-            (res == MATCH_PLAY_FINISHED) ? (g->state->game_conclusion->final_period >= 2)
-                                         : (g->state->rules->scoreboard.period >= 2);
-        const int reached_contest =
-            (res == MATCH_PLAY_FINISHED) ? (g->state->game_conclusion->final_period >= 3)
-                                         : (g->state->rules->scoreboard.period >= 4);
-        if (reached_super) {
-            stats.super_innings_reached++;
-            match_total_runs += game_record_completed_runs(rec, 2, 0) + game_record_completed_runs(rec, 2, 1);
-            stats.total_team_innings += 2;
-        }
-        if (reached_contest) {
-            stats.contests_reached++;
-            match_total_runs += game_record_completed_runs(rec, 3, 0) + game_record_completed_runs(rec, 3, 1);
-        }
-        if (res == MATCH_PLAY_CONTEST_CAPPED) {
-            stats.contests_capped++;
-        }
-        stats.total_runs_sum += match_total_runs;
-
-        const int p_t0[2] = {p0_t0, p1_t0};
-        const int p_t1[2] = {p0_t1, p1_t1};
-        for (int p = 0; p < 2; p++) {
-            stats.reg_periods_total++;
-            if (p_t0[p] == 0 && p_t1[p] == 0) stats.reg_periods_scoreless++;
-            if (p_t0[p] > p_t1[p]) {
-                stats.team0_periods_won++;
-            } else if (p_t1[p] > p_t0[p]) {
-                stats.team1_periods_won++;
-            } else {
-                stats.periods_tied++;
-            }
-        }
-        if (res == MATCH_PLAY_FINISHED) {
-            stats.matches_decided++;
-            if (g->state->game_conclusion->winner == 0) stats.team0_matches_won++;
-        }
-
-        for (int t = 0; t < 2; t++) {
-            for (int p = 0; p < ROSTER_SIZE; p++) {
-                stats.kunnarit_sum += rec->lines[t][p].kunnarit;
-            }
-        }
-
-        stats.pitches += reg.box.pitches;
-        for (int b = 0; b < 3; b++) stats.pitch_height_bins[b] += reg.box.pitch_height_bins[b];
-        stats.balls_called += reg.box.balls_called;
-        stats.strikes_called += reg.box.strikes_called;
-        stats.contacts += reg.box.contacts;
-        stats.whiffs += reg.box.whiffs;
-        stats.koppi_catches += reg.box.koppi_catches;
-        stats.fouls += reg.box.fouls;
-        stats.wounds += reg.box.wounds;
-        stats.outs += reg.box.outs_made;
-        stats.throws += reg.box.throws;
-        stats.reached_1st += reg.box.reached_base;
-        stats.reached_2nd += reg.box.reached_second;
-        stats.reached_3rd += reg.box.reached_third;
-        stats.ran_from_3rd += reg.box.ran_from_third;
-        stats.scored_from_3rd += reg.box.scored_from_third;
-        stats.out_from_3rd += reg.box.out_from_third;
-        stats.wound_from_3rd += reg.box.wound_from_third;
-        stats.at_bats += reg.sel.at_bats;
-        stats.fair_hits += reg.extra.fair_hits;
-        stats.breakthroughs += reg.extra.breakthroughs;
-        stats.walk_offers += reg.extra.walk_offers;
-
-        stats.recoveries += reg.fld.recoveries;
-        stats.recovery_frames_sum += reg.fld.recovery_frames_sum;
-        if (reg.fld.recovery_frames_max > stats.recovery_frames_max) {
-            stats.recovery_frames_max = reg.fld.recovery_frames_max;
-        }
-        stats.chase_samples += reg.fld.chase_samples;
-        stats.chase_dist_sum += reg.fld.chase_dist_sum;
-        flush_play_log_entry(&reg.extra, g->state->rules);
-        stats.step_frames += reg.fld.step_frames;
-        stats.step_sum += reg.fld.step_sum;
-        stats.throws_tracked += reg.extra.throws_tracked;
-        stats.throws_over_6m += reg.extra.throws_over_6m;
-        stats.throw_peak_sum += reg.extra.throw_peak_sum;
-        if (reg.extra.throw_peak_max > stats.throw_peak_max) stats.throw_peak_max = reg.extra.throw_peak_max;
-        stats.run_ticks += reg.extra.run_ticks;
-        stats.run_backwards_ticks += reg.extra.run_backwards_ticks;
-        stats.run_sideways_ticks += reg.extra.run_sideways_ticks;
-        stats.total_frames += g->frame;
-
-        if (has_overrides) {
-            g->state->match_rosters = g->state->catalog.teams;
-            g->state->match_roster_count = g->state->catalog.count;
-        }
-        sim_destroy(g);
+    BalanceStats* per_match = (BalanceStats*)calloc((size_t)cfg.matches, sizeof(BalanceStats));
+    if (!per_match) {
+        if (play_log) fclose(play_log);
+        return 1;
     }
+    if (!balance_run_parallel(
+            cfg.matches, cfg.workers, sizeof(BalanceStats), per_match, play_log, run_match_job, &cfg
+        )) {
+        free(per_match);
+        if (play_log) fclose(play_log);
+        return 1;
+    }
+    for (int m = 0; m < cfg.matches; m++) {
+        stats_merge_match(&stats, &per_match[m]);
+    }
+    free(per_match);
 
-    // Optional standalone 5-pair home-run contest benchmark (pure kotiuttaminen yardstick).
-    for (int c = 0; c < cfg.contest_matches; c++) {
-        const int club0 = (cfg.team0 >= 0) ? cfg.team0 : (c % 12);
-        const int club1 = (cfg.team1 >= 0) ? cfg.team1 : ((club0 + 1 + (c * 5) % 11) % 12);
-        const unsigned int c_seed = cfg.seed + 500000u + (unsigned int)c * 7919u;
-
-        GameSetup setup;
-        fixture_create_homerun_contest(&setup, club0, club1, CONTROL_AI, CONTROL_AI);
-        setup.plays_first = c & 1;
-
-        SimGame* g = sim_create(&setup, c_seed);
-        if (!g) {
-            fprintf(stderr, "error: contest sim_create failed at %d\n", c);
+    if (cfg.contest_matches > 0) {
+        ContestOutcome* contests = (ContestOutcome*)calloc((size_t)cfg.contest_matches, sizeof(ContestOutcome));
+        if (!contests) {
             if (play_log) fclose(play_log);
             return 1;
         }
-        if (cfg.has_level) {
-            const AIMindDials d = ai_dials_for_level(cfg.level);
-            g->state->ai_controller->minds[0].dials = d;
-            g->state->ai_controller->minds[1].dials = d;
-        }
-        TeamData override_rosters[2];
-        PlayerData override_players[2][ROSTER_SIZE];
-        if (has_overrides) {
-            apply_rating_overrides(g, &cfg, club0, club1, override_rosters, override_players);
-        }
-        InvariantObserver inv;
-        invariant_observer_init(&inv, BALANCE_STALL_LIMIT);
-        sim_attach(g, invariant_observer_hook, &inv);
-
-        if (cfg.skip_walks && g->state->match->return_play.kind == RETURN_ENTRANCE) {
-            if (!sim_skip_walk_out(g)) {
-                sim_destroy(g);
-                if (play_log) fclose(play_log);
-                return 1;
-            }
-        }
-        // Run exactly Round 1 (5 pairs per team = 10 pairs total).
-        if (sim_run_until(g, sim_pred_left_game_screen, BALANCE_FRAME_BUDGET) < 0 || g->failed) {
-            fprintf(stderr, "error: contest %d failed at frame %ld\n", c, g->frame);
-            sim_destroy(g);
+        if (!balance_run_parallel(
+                cfg.contest_matches, cfg.workers, sizeof(ContestOutcome), contests, NULL, run_contest_job, &cfg
+            )) {
+            free(contests);
             if (play_log) fclose(play_log);
             return 1;
         }
-        const GameRecord* rec = (g->menu.mode == MENU_ENTRY_GAME_OVER) ? &g->state->game_conclusion->record
-                                                                       : &g->state->rules->record;
-        if (rec->phase_count > 0) {
-            stats.contest_runs += game_record_phase_runs(&rec->phases[0], 0) + game_record_phase_runs(&rec->phases[0], 1);
-            stats.contest_pairs += 10;
+        for (int c = 0; c < cfg.contest_matches; c++) {
+            stats.contest_runs += contests[c].runs;
+            stats.contest_pairs += contests[c].pairs;
         }
-        if (has_overrides) {
-            g->state->match_rosters = g->state->catalog.teams;
-            g->state->match_roster_count = g->state->catalog.count;
-        }
-        sim_destroy(g);
+        free(contests);
     }
 
     if (play_log) fclose(play_log);

@@ -10,6 +10,7 @@
 
 #include "ai/ai_memory.h"
 #include "game_record.h"
+#include "parallel.h"
 #include "sim_harness.h"
 #include "sim_observers.h"
 
@@ -26,6 +27,7 @@
 
 typedef struct {
     int pairs;
+    int workers;
     unsigned int seed;
     int team0; // -1 = rotate across all 12 clubs
     int team1;
@@ -68,6 +70,7 @@ static void print_usage(const char* prog)
         stderr,
         "Usage: %s [options]\n"
         "  --pairs N           Swapped-seed pairs to play (2*N matches; default: %d)\n"
+        "  --workers N         Parallel worker processes (default: CPU cores)\n"
         "  --seed S            First pair RNG seed (default: 1)\n"
         "  --teams C0,C1       Fixed club indices 0..11 (default: rotate all 12 clubs)\n"
         "  --innings N         Innings per period (1..4; default: 4)\n"
@@ -180,6 +183,7 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
 {
     memset(cfg, 0, sizeof(*cfg));
     cfg->pairs = ARENA_DEFAULT_PAIRS;
+    cfg->workers = balance_default_workers();
     cfg->seed = 1u;
     cfg->team0 = -1;
     cfg->team1 = -1;
@@ -197,6 +201,11 @@ static int parse_args(int argc, char** argv, ArenaConfig* cfg)
         } else if (strcmp(argv[i], "--pairs") == 0 && i + 1 < argc) {
             if (!parse_pos_int(argv[++i], &cfg->pairs)) {
                 fprintf(stderr, "error: --pairs must be >= 1\n");
+                return 0;
+            }
+        } else if (strcmp(argv[i], "--workers") == 0 && i + 1 < argc) {
+            if (!parse_pos_int(argv[++i], &cfg->workers) || cfg->workers > BALANCE_MAX_WORKERS) {
+                fprintf(stderr, "error: --workers must be 1..%d\n", BALANCE_MAX_WORKERS);
                 return 0;
             }
         } else if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
@@ -373,6 +382,25 @@ static void record_pair_diff(ArenaStats* s, double diff)
     s->diff_m2 += delta * delta2;
 }
 
+typedef struct {
+    LegResult leg1;
+    LegResult leg2;
+    unsigned int seed;
+} PairResult;
+
+static int run_pair_job(int p, void* out_item, FILE* log_out, void* ctx)
+{
+    (void)log_out;
+    const ArenaConfig* cfg = (const ArenaConfig*)ctx;
+    PairResult* pr = (PairResult*)out_item;
+    pr->seed = cfg->seed + (unsigned int)p;
+    const int c0 = (cfg->team0 >= 0) ? cfg->team0 : (p % 12);
+    const int c1 = (cfg->team1 >= 0) ? cfg->team1 : ((c0 + 1 + (p / 12) % 11) % 12);
+    pr->leg1 = play_leg(pr->seed, c0, c1, cfg, cfg->side_a, cfg->side_b);
+    pr->leg2 = play_leg(pr->seed, c0, c1, cfg, cfg->side_b, cfg->side_a);
+    return 0;
+}
+
 int main(int argc, char** argv)
 {
     ArenaConfig cfg;
@@ -382,17 +410,21 @@ int main(int argc, char** argv)
 
     ArenaStats s;
     memset(&s, 0, sizeof(s));
-    const clock_t t0 = clock();
+    struct timespec t0, t1;
+    clock_gettime(CLOCK_MONOTONIC, &t0);
+
+    PairResult* results = (PairResult*)calloc((size_t)cfg.pairs, sizeof(PairResult));
+    if (!results) return 1;
+    if (!balance_run_parallel(cfg.pairs, cfg.workers, sizeof(PairResult), results, NULL, run_pair_job, &cfg)) {
+        fprintf(stderr, "error: arena worker failed\n");
+        free(results);
+        return 1;
+    }
 
     for (int p = 0; p < cfg.pairs; p++) {
-        const unsigned int seed = cfg.seed + (unsigned int)p;
-        const int c0 = (cfg.team0 >= 0) ? cfg.team0 : (p % 12);
-        const int c1 = (cfg.team1 >= 0) ? cfg.team1 : ((c0 + 1 + (p / 12) % 11) % 12);
-
-        // Leg 1: A plays team 0 (club c0), B plays team 1 (club c1).
-        const LegResult leg1 = play_leg(seed, c0, c1, &cfg, cfg.side_a, cfg.side_b);
-        // Leg 2: exact same seed and clubs, sides swapped (B plays team 0, A plays team 1).
-        const LegResult leg2 = play_leg(seed, c0, c1, &cfg, cfg.side_b, cfg.side_a);
+        const unsigned int seed = results[p].seed;
+        const LegResult leg1 = results[p].leg1;
+        const LegResult leg2 = results[p].leg2;
 
         const LegResult legs[2] = {leg1, leg2};
         for (int k = 0; k < 2; k++) {
@@ -437,7 +469,9 @@ int main(int argc, char** argv)
         }
     }
 
-    const double elapsed_s = (double)(clock() - t0) / (double)CLOCKS_PER_SEC;
+    free(results);
+    clock_gettime(CLOCK_MONOTONIC, &t1);
+    const double elapsed_s = (double)(t1.tv_sec - t0.tv_sec) + 1e-9 * (double)(t1.tv_nsec - t0.tv_nsec);
     const double matches = (double)(s.pairs_done * 2);
     const double sd = (s.pairs_done > 1) ? sqrt(s.diff_m2 / (double)(s.pairs_done - 1)) : 0.0;
     const double se = (s.pairs_done > 0) ? sd / sqrt((double)s.pairs_done) : 0.0;

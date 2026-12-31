@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Analyze a per-hit play log written by `obj/balance_report --play-log FILE.tsv`.
 
-Prints hit-zone outcomes (including front-center bunts), race margins, throw peaks,
-and optionally writes a top-down SVG spray diagram (`--svg FILE.svg`) on the official
-42 m x 96 m men's pesäpallo field.
+Prints:
+  1. Per-situation 8-direction spray fan (8° bins from left to right line), Shannon entropy,
+     hardness split (soft/mid/hard), outcome split (fair/outside/caught), and runs per hit.
+  2. Hit-zone outcomes, first-responder distribution, race margins, and throw peaks.
+  3. Optional top-down SVG spray diagram (`--svg FILE.svg`) on the 42 m x 96 m men's field.
 """
 
 import argparse
@@ -24,6 +26,18 @@ POST_NAMES = {
     7: "3-koppari",
     8: "2-koppari",
 }
+
+BASE_MASKS = [
+    (-1, "any"),
+    (0, "nobody"),
+    (1, "1st"),
+    (2, "2nd"),
+    (3, "1st 2nd"),
+    (4, "3rd"),
+    (5, "1st 3rd"),
+    (6, "2nd 3rd"),
+    (7, "all"),
+]
 
 
 def classify_zone(row):
@@ -75,6 +89,52 @@ def load_rows(path):
     return rows
 
 
+def direction_bin(heading_deg):
+    b = int(math.floor(heading_deg / 8.0)) + 4
+    return max(0, min(7, b))
+
+
+def print_direction_fan(rows):
+    print("  Where hits go (8 deg slices, left to right), entropy H/3.00, soft/mid/hard, fair/out/koppi, runs/hit")
+    print(f"  {'on base':<10} {'hits':>6}   {'-28  -20  -12   -4   +4  +12  +20  +28':<39}  {'H':>4}  {'s/m/h':<11}  {'fair/o/k':<11}  {'runs':>6}")
+    print("  " + "-" * 100)
+
+    groups = [(label, [r for r in rows if mask < 0 or r["runners"] == mask]) for mask, label in BASE_MASKS]
+    scored = [r for r in rows if r["runs_scored"] > 0]
+    if scored:
+        groups.append(("SCORED", scored))
+
+    for label, sub in groups:
+        if not sub:
+            continue
+        n = len(sub)
+        bins = [0] * 8
+        soft = mid = hard = fair = out = kop = runs = 0
+        for r in sub:
+            bins[direction_bin(r["heading_deg"])] += 1
+            if r["speed_mps"] < 16.0:
+                soft += 1
+            elif r["speed_mps"] < 32.0:
+                mid += 1
+            else:
+                hard += 1
+            if r["laiton"]:
+                out += 1
+            elif r["koppi"]:
+                kop += 1
+            else:
+                fair += 1
+            runs += r["runs_scored"]
+        ent = -sum((c / n) * math.log2(c / n) for c in bins if c > 0)
+        bstr = "".join(f"{100.0 * c / n:5.0f}" for c in bins)
+        print(
+            f"  {label:<10} {n:6d}  {bstr}  {ent:4.2f}  "
+            f"{100.0 * soft / n:3.0f}/{100.0 * mid / n:3.0f}/{100.0 * hard / n:3.0f}  "
+            f"{100.0 * fair / n:3.0f}/{100.0 * out / n:3.0f}/{100.0 * kop / n:3.0f}  {runs / n:6.3f}"
+        )
+    print()
+
+
 def write_svg(rows, out_path, max_dots=600):
     # Map field x in [-35, 35], z in [-115, 18] to SVG 700 x 1330
     scale = 10.0
@@ -98,17 +158,17 @@ def write_svg(rows, out_path, max_dots=600):
         f'  <circle cx="{sx(-21.0)}" cy="{sy(-39.8)}" r="{3.0 * scale}" fill="none" stroke="#fff" stroke-width="1.5"/>',
     ]
 
-    # Default fielder posts
+    # Takatilanne (3rd-base) reference posts (z = -1.3 - depth)
     posts = [
         (1.15, 0.0),
-        (-10.35, -19.75),
-        (20.0, -37.45),
-        (-20.0, -37.45),
-        (6.5, -15.8),
-        (-8.0, -35.3),
-        (8.5, -42.3),
-        (-10.5, -74.3),
-        (10.5, -74.3),
+        (-4.5, -15.3),
+        (18.0, -37.8),
+        (-18.0, -36.8),
+        (4.5, -15.3),
+        (-6.0, -45.3),
+        (6.0, -46.3),
+        (-9.5, -75.3),
+        (9.5, -76.3),
     ]
     for px, pz in posts:
         lines.append(f'  <circle cx="{sx(px):.1f}" cy="{sy(pz):.1f}" r="5" fill="#1b3a5c" stroke="#fff" stroke-width="1.5"/>')
@@ -146,6 +206,7 @@ def main():
         return 1
 
     print(f"\nPNB play log summary — {len(rows)} batted balls\n")
+    print_direction_fan(rows)
 
     zones = defaultdict(list)
     for r in rows:
