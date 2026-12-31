@@ -18,7 +18,7 @@
 #define MEMORY_SHIFT_THRESHOLD 0.62f
 
 // Pitch height targets: low is the ordinary tactical pitch (no tolppa condition beats always-low in
-// the Arena prior to Slice 6's pitching mechanics); Easy throws forgiving medium-high pitches so
+// the Arena prior to Slice 8's pitching mechanics); Easy throws forgiving medium-high pitches so
 // runners can move and Easy-vs-Easy plays like pesäpallo.
 #define PITCH_LOW_MIN 0.08f
 #define PITCH_LOW_SPAN 0.04f
@@ -144,7 +144,7 @@ static void choose_pitch(AIMind* mind, float* out_power, float* out_dir)
     }
 
     // Tactical captain: low pitch with slight natural variation. In the Arena, empty-field tolppas
-    // lose to always-low until Slice 6 adds pitcher poise and imperfect pitch reading, so the AI
+    // lose to always-low until Slice 8 adds pitcher poise and imperfect pitch reading, so the AI
     // holds to low pitches until a tolppa reason earns its place in the Arena.
     *out_power = PITCH_LOW_MIN + u_h * PITCH_LOW_SPAN;
     *out_dir = 0.0f;

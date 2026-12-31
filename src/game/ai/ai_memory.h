@@ -9,7 +9,7 @@
 #include "foundation.h"
 #include "world.h"
 
-// Named AI difficulty levels: Easy and Hard are for play (selectable at build time until Slice 8's
+// Named AI difficulty levels: Easy and Hard are for play (selectable at build time until Slice 7's
 // menus), while Master is our Arena evaluator, never offered in the game.
 typedef enum {
     AI_LEVEL_EASY = 0,
@@ -39,7 +39,7 @@ typedef enum {
 //   - thought_ticks: ticks between two pictured hits (1 = a new one every tick).
 //   - memory_decay: per-hit decay rate for opponent hit-zone memory (0.0f = memory off).
 //   - use_tactics:       1 = pre-pitch tactics enabled (counter-shifts, purposeful tolppa/väärä, pickoffs);
-//                        0 = basic Easy captain (FORMATION_AUTO, simple low pitches).
+//                        0 = basic Easy captain (FORMATION_AUTO, forgiving medium-high pitches).
 //   - throw_delay_ticks: calm decision beat in ticks after catching a ball before initiating a throw
 //                        (0 = immediate). Pure controller thinking time; never slows a body or throw.
 //   - robot:             AI_ROBOT_NONE for a real captain, or a fixed-plan robot override.
@@ -173,7 +173,7 @@ typedef struct _AIMind {
     int ball_held_ticks;
 
     AIHitMemory memory;
-    HitIdea idea; // the batter's best hit so far, from standing ready until the ball comes down
+    HitIdea idea; // the batter's best hit so far while standing ready before the pitch
     int thought_wait; // ticks until his next thought
     AISwingPlan swing;
 } AIMind;
