@@ -384,12 +384,17 @@ static void handle_free_walk_offers(
         }
         match->offers.free_walk = (match->free_walk.runner != -1);
     } else if (match->offers.free_walk == 1) {
-        // Withdraw the open offer if the entitled runner leaves play (out, wounded, scored, or idle)
-        // before answering, or if the half-inning / contest pair has ended. No -1 guard: an open
-        // offer always names a real player, asserted by state_validator.
+        // Withdraw the open offer if the entitled runner leaves play (out, wounded, scored, or idle),
+        // already reaches the target base safely on their own (so accepting would do nothing), or if
+        // the half-inning / contest pair has ended. No -1 guard: an open offer always names a real
+        // player, asserted by state_validator.
         const PlayerUnitState state = match->players[match->free_walk.runner].batting.presence.state;
+        const BaseID target = base_get_next(match->free_walk.from);
+        const int already_safe_at_target =
+            target != BASE_NONE &&
+            base_cmp(referee->batting_players[player_slot(match->free_walk.runner)].current_safety_base, target) >= 0;
         if (state == PLAYER_STATE_WOUNDED || state == PLAYER_STATE_OUT || state == PLAYER_STATE_SCORED ||
-            state == PLAYER_STATE_IDLE || play_ended) {
+            state == PLAYER_STATE_IDLE || already_safe_at_target || play_ended) {
             match->offers.free_walk = 0;
         }
     }

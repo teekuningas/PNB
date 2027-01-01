@@ -227,7 +227,7 @@ static int check_throw_recovery(int animation_profile)
     } else if (animation_profile == 4) {
         m->ball.location = body->location;
         m->ball.flight_has_hit_ground = 1;
-        check_if_ball_can_be_caught(m, ctx->state->field_positions, 0);
+        check_if_ball_can_be_caught(m, ctx->state->field_positions, false);
         ASSERT_EQ(15, m->ball.holder, "the recovering thrower can catch a ball after it has bounced");
         TickFacts facts = {0};
         facts.enforced_players[15].activity = m->players[15].events;
@@ -245,13 +245,15 @@ static int check_throw_recovery(int animation_profile)
         // Neither an order nor his own instinct moves him before he has his balance back.
         const Vector3D ordered_to = {25.0f, 0.0f, 25.0f};
         const FielderOrder order = {.fielder = (tick_index % 2) ? 15 : -1, .point = ordered_to};
-        simulate(m, ctx->state->field_positions, order, 0);
+        simulate(m, ctx->state->field_positions, order, false, false);
         ASSERT_EQ(tick_index < 41, fielding->throw_recovery_ticks != 0, "recovery lasts exactly 42 SIMULATE steps");
         ASSERT_FLOAT_EQ(release_position.x, body->location.x, 1e-6f, "recovery stays active through body movement");
         ASSERT_FLOAT_EQ(release_position.z, body->location.z, 1e-6f, "the last recovery tick cannot move the body");
     }
 
-    simulate(m, ctx->state->field_positions, (FielderOrder){.fielder = 15, .point = {25.0f, 0.0f, 25.0f}}, 0);
+    simulate(
+        m, ctx->state->field_positions, (FielderOrder){.fielder = 15, .point = {25.0f, 0.0f, 25.0f}}, false, false
+    );
     ASSERT_EQ(1, activity->moving, "and on the next tick he is off again");
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -355,5 +357,50 @@ int test_throw_launch_speed_scales_with_thrower_power(void)
     ASSERT_FLOAT_EQ(speeds[2], speeds[0], 1e-5f, "unset power (0) matches baseline power 3");
     ASSERT(speeds[1] < speeds[2], "power 1 throws slower than power 3");
     ASSERT(speeds[2] < speeds[3], "power 5 throws faster than power 3");
+    return TEST_PASSED;
+}
+
+// Re-aiming an unpowered gathering throw resets the windup toward the new base, re-declaring the same target
+// is a repeat-safe no-op, and once power is declared further targets are refused.
+int test_throw_can_reaim_while_unpowered_and_is_repeat_safe(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    setup_fielder_with_ball(ctx);
+    MatchSession* m = ctx->state->match;
+
+    declare_target(ctx, BASE_FIRST);
+    tick(ctx);
+    for (int i = 0; i < 10; i++)
+        tick(ctx);
+    ASSERT_EQ(BASE_FIRST, (int)m->catching_action.as.throw.target, "gathering toward 1st");
+    ASSERT_EQ(10, m->catching_action.timer, "timer advanced 10 ticks");
+
+    // Re-declaring the same target is a repeat-safe no-op: timer keeps advancing without reset.
+    declare_target(ctx, BASE_FIRST);
+    tick(ctx);
+    ASSERT_EQ(BASE_FIRST, (int)m->catching_action.as.throw.target, "still toward 1st");
+    ASSERT_EQ(11, m->catching_action.timer, "same target does not reset windup clock");
+
+    // Switching to a different valid base re-aims and resets the windup clock.
+    declare_target(ctx, BASE_SECOND);
+    tick(ctx);
+    ASSERT_EQ(BASE_SECOND, (int)m->catching_action.as.throw.target, "re-aimed to 2nd");
+    ASSERT_EQ(0, m->catching_action.timer, "re-aiming resets windup clock to 0");
+    ASSERT(m->players[15].body.orientation.x > 0.0f, "thrower turns to face 2nd base (+x)");
+
+    // Once power is declared, further target changes are refused at the gate.
+    declare_power(ctx, 1.0f);
+    tick(ctx);
+    ASSERT_EQ(1, m->catching_action.as.throw.powered, "power committed");
+    declare_target(ctx, BASE_THIRD);
+    IngestedCommands cmd = ingest_intents(m, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
+    ASSERT_EQ(0, cmd.throw.target_declared, "powered throw refuses re-aim");
+    ASSERT_EQ(1, cmd.refusals.count, "one refusal recorded");
+    ASSERT_EQ(RULE_CATCHING_ACTION_IN_PROGRESS, cmd.refusals.items[0].rule, "refused as catching action in progress");
+
+    ASSERT(run_until_release(ctx, THROW_WINDUP_MAX_FRAMES + 6, NULL) > 0.0f, "re-aimed throw releases cleanly");
+    ASSERT_EQ(BASE_SECOND, (int)m->ball.thrown_to, "released ball flies to the re-aimed 2nd base");
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

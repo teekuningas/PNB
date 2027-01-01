@@ -41,9 +41,9 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2026-12-31: evenly spaced polttolinja in FORMATION_PATTERN_THIRD, pre-pitch-only hit picturing
-// (removed mid-flight re-aiming), narrower PITCH_LOW_SPAN (0.04), Hard thought_ticks=3, and contest tie-break.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x7704545b2b941da9ULL
+// Re-recorded 2027-01-01: simultaneous ball+fielder catch window in throw_receiver, off-base air catch when
+// throw_receiver is nobody, §24 pitch-rights base coverage, and 1-vahti closer to 1st in FORMATION_PATTERN_FIRST.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x0c480fd6eb87a014ULL
 
 int test_ai_vs_ai_determinism(void)
 {

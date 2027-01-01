@@ -123,6 +123,7 @@ typedef enum {
 // never enters the World.
 typedef struct _ThrowWidget {
     InputWidget meter;
+    BaseID target; // base currently being charged (client-local, never read back from CatchingAction)
     int power_committed; // 1 from KEY_2 release while the throw winds up or flies cleanly
     float power; // [0,1] bar level where KEY_2 was released
 } ThrowWidget;

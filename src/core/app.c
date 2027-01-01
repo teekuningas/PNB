@@ -226,17 +226,28 @@ int app_init_game(AppContext* app, const AppConfig* config)
     app->resume_enabled = (!config->fixture.enabled && !config->disable_resume) ? 1 : 0;
     app->resume_settled_saved = 0;
 
+    MenuMode resume_mode = MENU_ENTRY_NORMAL;
     if (config->fixture.enabled) {
         if (apply_fixture(&config->fixture, app) != 0) {
             return -1;
         }
-    } else if (app->resume_enabled && match_resume_load(&app->state_info, &app->input_router, &app->rng_seed)) {
+    } else if (app->resume_enabled &&
+               match_resume_load(&app->state_info, &app->input_router, &app->rng_seed, &resume_mode)) {
         game_screen_sync_views(&app->state_info, &app->hud, &app->match_scene);
-        app->state_info.screen = SCREEN_GAME;
-        app->state_info.change_screen = 0;
-        app->state_info.updated = 1;
-        app->state_info.paused = 1;
-        app->hud.pause_focus = 0;
+        if (resume_mode == MENU_ENTRY_NORMAL) {
+            app->state_info.screen = SCREEN_GAME;
+            app->state_info.change_screen = 0;
+            app->state_info.updated = 1;
+            app->state_info.paused = 1;
+            app->hud.pause_focus = 0;
+        } else {
+            app->menu_info.mode = resume_mode;
+            app->menu_info.period_break_skipped = false;
+            app->state_info.screen = SCREEN_MAIN_MENU;
+            app->state_info.change_screen = 1;
+            app->state_info.updated = 0;
+            app->state_info.paused = 0;
+        }
     }
     return 0;
 }
@@ -259,7 +270,7 @@ void app_on_suspend(AppContext* app)
         app->hud.pause_focus = 0;
         app->match_scene.crowd_mood.applause = (CrowdApplause){0};
     }
-    match_resume_save(&app->state_info, &app->input_router, app->rng_seed);
+    match_resume_save(&app->state_info, &app->input_router, app->rng_seed, MENU_ENTRY_NORMAL);
     app->resume_settled_saved = 1;
 }
 
@@ -886,16 +897,21 @@ static int app_update_tick(AppContext* app, AppInputPollFn poll_input, void* use
                      app->rules.between_pitch.bat_outcome == BAT_OUTCOME_NONE &&
                      ball_is_home(&app->match, &app->field_positions));
                 if (just_paused || (quiet_home && !app->resume_settled_saved)) {
-                    match_resume_save(&app->state_info, &app->input_router, app->rng_seed);
+                    match_resume_save(&app->state_info, &app->input_router, app->rng_seed, MENU_ENTRY_NORMAL);
                     app->resume_settled_saved = 1;
                 } else if (!quiet_home) {
                     app->resume_settled_saved = 0;
                 }
             }
-        } else if (was_in_game &&
-                   (app->menu_info.mode == MENU_ENTRY_GAME_OVER || app->menu_info.mode == MENU_ENTRY_NORMAL)) {
-            match_resume_clear();
-            app->resume_settled_saved = 0;
+        } else if (was_in_game) {
+            if (app->menu_info.mode == MENU_ENTRY_INTER_PERIOD || app->menu_info.mode == MENU_ENTRY_SUPER_INNING ||
+                app->menu_info.mode == MENU_ENTRY_HOMERUN_CONTEST) {
+                match_resume_save(&app->state_info, &app->input_router, app->rng_seed, app->menu_info.mode);
+                app->resume_settled_saved = 1;
+            } else if (app->menu_info.mode == MENU_ENTRY_GAME_OVER || app->menu_info.mode == MENU_ENTRY_NORMAL) {
+                match_resume_clear();
+                app->resume_settled_saved = 0;
+            }
         }
     }
     const bool in_match = (app->state_info.screen == SCREEN_GAME);

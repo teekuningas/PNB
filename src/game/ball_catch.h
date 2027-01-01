@@ -1,6 +1,7 @@
 #ifndef BALL_CATCH_H
 #define BALL_CATCH_H
 
+#include <stdbool.h>
 #include "field.h"
 #include "world.h"
 
@@ -20,7 +21,7 @@ static inline int ball_may_be_left(const MatchSession* match)
 }
 
 // If a fielder is within reach of the loose ball and may take it, he catches it; catch_made is raised here.
-// When `leave_ball` is non-zero, unbounced batted flies are left alone until after their first ground contact.
-void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field, int leave_ball);
+// When `leave_ball` is true, unbounced batted flies are left alone until after their first ground contact.
+void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field, bool leave_ball);
 
 #endif /* BALL_CATCH_H */

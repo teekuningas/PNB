@@ -8,6 +8,7 @@
 #include "clubs_menu.h"
 #include "controls_menu.h"
 #include "font.h"
+#include "match_resume.h"
 #include "platform.h"
 #include "pointer.h"
 #include "season.h"
@@ -320,6 +321,39 @@ int test_app_resumes_a_season_fixture_and_returns_to_season_hub(void)
 
     ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "next boot after leaving");
     ASSERT_STR_EQ("PNB: front", hand_screen(&hand), "resume snapshot cleared on return to Season");
+    hand_close(&hand);
+    return TEST_PASSED;
+}
+
+// Transitioning from a completed period into the inter-period break saves a break snapshot so closing during
+// the period summary or next-period line-up reopens straight onto the period summary without replaying Period 1.
+int test_app_resumes_a_period_break_without_replaying_period_one(void)
+{
+    const ScreenSurface phone = {2424, 1080, 2.625f, {40.0f, 0.0f, 0.0f, 0.0f}};
+    ASSERT(hand_open_match(&hand, "period-end", phone), "opens on Period 1's closing walk");
+    hand.app.resume_enabled = 1;
+    // Wait for the walk-off into dugouts to hand over to the inter-period summary screen.
+    for (int s = 0; s < 120 && strcmp(hand_screen(&hand), "PNB: match") == 0; s++)
+        ASSERT(hand_ticks(&hand, 25), "period-end walk continues");
+    ASSERT(hand_ticks(&hand, 2), "period summary renders");
+    ASSERT_STR_EQ("PNB: period-summary", hand_screen(&hand), "reached Period 1 summary card");
+    const int saved_period = hand.app.rules.scoreboard.period;
+
+    // Step forward into Period 2's batting order, then close the app as if a phone tab was killed mid-break.
+    ASSERT(hand_tap(&hand, "Jatka"), "continue to Period 2 batting order");
+    ASSERT_STR_EQ("PNB: batting-order", hand_screen(&hand), "now on Period 2 batting order");
+    hand_close(&hand);
+
+    // Rebooting with no fixture lands directly on Period 1's summary card (Period 1 is finished, not replayed).
+    const AppConfig boot = {.seed = 99u, .deck_use = DECK_ALWAYS, .has_language = 1, .language = LANG_FI};
+    ASSERT(hand_start(&hand, &boot, phone, FULLSCREEN_NONE), "reboot during period break");
+    ASSERT_STR_EQ("PNB: period-summary", hand_screen(&hand), "reopens cleanly at the period break card");
+    ASSERT_EQ(saved_period, hand.app.rules.scoreboard.period, "period advancement is preserved");
+
+    // Proceeding from the restored card enters Period 2's batting order normally.
+    ASSERT(hand_tap(&hand, "Jatka"), "continue from restored period summary");
+    ASSERT_STR_EQ("PNB: batting-order", hand_screen(&hand), "enters Period 2 batting order cleanly");
+    match_resume_clear();
     hand_close(&hand);
     return TEST_PASSED;
 }

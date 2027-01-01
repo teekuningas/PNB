@@ -147,13 +147,13 @@ int test_idle_fielder_returns_to_its_home_geometry(void)
     const Vector3D home = p->body.home_location;
     p->body.location = (Vector3D){home.x - 3.0f, home.y, home.z - 4.0f};
 
-    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER, false, false);
     ASSERT_FLOAT_EQ(home.x, p->body.target_location.x, 1e-6f, "an idle fielder returns to its own formation post");
     ASSERT_FLOAT_EQ(home.z, p->body.target_location.z, 1e-6f, "the return uses home geometry, not the stale target");
     ASSERT_FLOAT_EQ(WALK_SPEED * 3.0f / 5.0f, p->body.velocity.x, 1e-6f, "the homeward walk has the right direction");
     ASSERT_FLOAT_EQ(WALK_SPEED * 4.0f / 5.0f, p->body.velocity.z, 1e-6f, "the homeward walk has walking speed");
     for (int tick = 0; tick < 200; tick++) {
-        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
+        simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, false, false);
     }
     ASSERT(vec3_distance_xz(&home, &p->body.location) <= TARGET_ACHIEVED_THRESHOLD, "and he walks all the way");
     ASSERT_EQ(0, p->motion.moving, "and stands there");
@@ -179,7 +179,7 @@ int test_one_man_fetches_the_ball_and_another_takes_his_base(void)
     const FieldPositions* field = ctx->state->field_positions;
     const Vector3D second = field->second_base_post;
     MatchSession* m = ball_lies_at(ctx, (Vector3D){second.x - 6.0f, BALL_RADIUS, second.z + 6.0f});
-    move_fielders(m, field, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER, false, false);
 
     const int chaser = m->catching.controlled_fielder;
     ASSERT(chaser != -1 && player_is_fielding(m, chaser), "the nearest fielder is sent after the ball");
@@ -216,7 +216,7 @@ static int stand_ins(BaseID base, float x, float z, bool* on_the_base, int* ball
     m->ball.location = m->players[man].body.location;
     m->catching.controlled_fielder = man;
     // Sent far out into the field: he has not left before he has left.
-    move_fielders(m, field, (FielderOrder){man, {0.0f, 0.0f, -60.0f}});
+    move_fielders(m, field, (FielderOrder){man, {0.0f, 0.0f, -60.0f}}, false, false);
     int coming = 0;
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
         const PlayerInfo* p = &m->players[i];
@@ -270,12 +270,12 @@ int test_an_order_replaces_the_instinct_while_it_is_given(void)
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ball_lies_at(ctx, (Vector3D){0.0f, BALL_RADIUS, -60.0f});
     const FieldPositions* field = ctx->state->field_positions;
-    move_fielders(m, field, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER, false, false);
     const int ordered = m->catching.controlled_fielder;
     const Vector3D to_the_ball = m->players[ordered].body.target_location;
 
     const Vector3D elsewhere = {-15.0f, 0.0f, -10.0f};
-    move_fielders(m, field, (FielderOrder){ordered, elsewhere});
+    move_fielders(m, field, (FielderOrder){ordered, elsewhere}, false, false);
     ASSERT_FLOAT_EQ(elsewhere.x, m->players[ordered].body.target_location.x, 1e-6f, "he goes where he is told");
     int fetching = 0;
     for (int i = 0; i < TOTAL_PLAYERS; i++) {
@@ -284,7 +284,7 @@ int test_an_order_replaces_the_instinct_while_it_is_given(void)
     }
     ASSERT_EQ(1, fetching, "and the next man goes for the ball");
 
-    move_fielders(m, field, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER, false, false);
     ASSERT_FLOAT_EQ(
         to_the_ball.x, m->players[ordered].body.target_location.x, 1e-6f, "let go of, he turns back to the ball"
     );
@@ -333,7 +333,8 @@ int test_leave_ball_lets_foul_drop_and_wakes_on_fair_bounce(void)
         cleanup_scenario(ctx);
     }
 
-    // Part C: Fair fly ball right over a fielder — left alone in the air, then scooped right after the fair bounce.
+    // Part C: Fair fly ball away from a fielder — with INTENT_LEAVE_BALL the chaser stops in place while the ball
+    // is airborne (instead of sprinting under it), then wakes up and runs to scoop it right after the fair bounce.
     {
         ScenarioContext* ctx = create_scenario();
         MatchSession* m = ctx->state->match;
@@ -341,18 +342,33 @@ int test_leave_ball_lets_foul_drop_and_wakes_on_fair_bounce(void)
         initialize_referee_from_physical_state(ctx);
         r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
         const int fielder = 14;
-        m->players[fielder].body.location = (Vector3D){0.0f, 0.0f, -45.0f};
-        m->ball.location = (Vector3D){0.0f, 1.5f, -45.0f};
+        const Vector3D start = {0.0f, 0.0f, -52.0f};
+        m->players[fielder].body.location = start;
+        m->ball.location = (Vector3D){0.0f, 2.5f, -45.0f};
         launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.0f}, 0);
 
+        // First let him start chasing normally, then issue INTENT_LEAVE_BALL: he must pull up and stop in place.
+        simulate_frames(ctx, 3);
+        ASSERT_EQ(1, m->players[fielder].motion.moving, "chaser starts sprinting after the airborne hit");
+        const Vector3D stopped_at = m->players[fielder].body.location;
+
         int bounced = 0;
-        for (int t = 0; t < 60 && m->ball.holder == -1; t++) {
-            if (!m->ball.flight_has_hit_ground) {
+        int moved_while_leaving = 0;
+        for (int t = 0; t < 160 && m->ball.holder == -1; t++) {
+            const int airborne_before = !m->ball.flight_has_hit_ground;
+            if (airborne_before) {
                 intent_push(&ctx->state->channels.catching, (IntentMessage){.kind = INTENT_LEAVE_BALL});
             }
             simulate_frames(ctx, 1);
+            if (airborne_before && !m->ball.flight_has_hit_ground) {
+                if (m->players[fielder].motion.moving ||
+                    vec3_distance_xz(&stopped_at, &m->players[fielder].body.location) > 0.5f) {
+                    moved_while_leaving = 1;
+                }
+            }
             if (r->between_pitch.has_ball_hit_ground) bounced = 1;
         }
+        ASSERT_EQ(0, moved_while_leaving, "chaser stops in place while Leave it is active on an airborne hit");
         ASSERT_EQ(1, bounced, "fair fly ball touched the ground first");
         ASSERT_EQ(0, r->referee.wounding_evaluation_active, "no koppi wounding after a fair bounce");
         ASSERT(m->ball.holder != -1, "fielder woke up and caught the fair ball off the bounce");
@@ -374,11 +390,11 @@ int test_the_ball_is_handed_to_a_lukkari_within_arms_reach(void)
 
     m->players[carrier].body.location = m->players[lukkari].body.location;
     m->players[carrier].body.location.x += 4.0f;
-    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER, false, false);
     ASSERT_EQ(carrier, m->ball.holder, "from four metres away it is still his to throw");
 
     m->players[carrier].body.location.x -= 3.0f;
-    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER);
+    move_fielders(m, ctx->state->field_positions, NO_FIELDER_ORDER, false, false);
     ASSERT_EQ(lukkari, m->ball.holder, "beside him he hands it over");
     ASSERT_EQ(lukkari, m->catching.controlled_fielder, "and control goes with the ball");
 

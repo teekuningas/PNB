@@ -124,6 +124,7 @@ int test_throw_recovery_preserves_the_movement_boundary(void);
 int test_throw_recovery_is_independent_of_animation(void);
 int test_ai_baseman_throws_to_idle_cover_on_own_base(void);
 int test_throw_launch_speed_scales_with_thrower_power(void);
+int test_throw_can_reaim_while_unpowered_and_is_repeat_safe(void);
 
 // Fielder-movement contracts (the destination message and the engine mover)
 int test_a_throw_nobody_waits_for_is_a_loose_ball(void);
@@ -147,6 +148,7 @@ int test_reset_recipes_leave_no_throw_recovery(void);
 int test_fielder_run_speed_scales_with_attributes(void);
 int test_formation_intent_is_repeat_safe_and_refused_during_pitch(void);
 int test_men_hold_posts_before_pitch_and_cover_open_bases_on_hit(void);
+int test_first_base_throw_from_home_and_pitch_rights_base_cover(void);
 
 // §12 batter-offer contract — only a joker may be seated once the order has come round
 // §27/§12/§7 — who may take the bat, refused at the INGEST gate (tests/.../test_batter_selection.c)
@@ -298,6 +300,7 @@ int test_multi_controller_routing_kb_gamepad_and_pointer_together(void);
 int test_hud_stacks_simultaneous_referee_verdicts(void);
 int test_app_suspends_and_resumes_a_paused_match(void);
 int test_app_resumes_a_season_fixture_and_returns_to_season_hub(void);
+int test_app_resumes_a_period_break_without_replaying_period_one(void);
 int test_state_validator_rejects_every_resting_invariant_violation(void);
 
 #endif // ALL_CONTRACTS_H

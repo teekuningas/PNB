@@ -6,6 +6,7 @@
 #include "intent_channel.h"
 #include "ingest.h"
 #include "fielding.h"
+#include "formations.h"
 #include "field_layout.h"
 #include "player_motion.h"
 #include "field.h"
@@ -59,7 +60,7 @@ static FielderOrder ingest_and_set_off(ScenarioContext* ctx)
 {
     const IngestedCommands ingested =
         ingest_intents(ctx->state->match, ctx->state->rules, ctx->state->field_positions, &ctx->state->channels);
-    move_fielders(ctx->state->match, ctx->state->field_positions, ingested.fielder_order);
+    move_fielders(ctx->state->match, ctx->state->field_positions, ingested.fielder_order, false, false);
     return ingested.fielder_order;
 }
 
@@ -278,7 +279,7 @@ static int whose_throw(float metres_off, Vector3D* going_to, Vector3D* base_post
     launch_thrown_ball(&m->ball, (Vector3D){-0.60f, 0.06f, -0.15f}, begin, BASE_FIRST);
     m->ball.holder = -1;
     m->catching.controlled_fielder = -1;
-    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, 0);
+    simulate(m, ctx->state->field_positions, NO_FIELDER_ORDER, false, false);
     const int whose = m->catching.controlled_fielder;
     *base_post = post;
     *going_to = (whose == -1) ? post : m->players[whose].body.target_location;
@@ -370,7 +371,7 @@ int test_men_hold_posts_before_pitch_and_cover_open_bases_on_hit(void)
     // At rest with the ball at home, fielders hold their formation posts rather than standing on bases.
     give_ball_to_pitcher(ctx);
     const int begin = team_player_begin((m->batting_team + 1) % 2);
-    move_fielders(m, field, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER, false, false);
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
         if (!player_is_fielding(m, i) || i == m->fielding_posts.baseman[BASE_HOME]) continue;
         ASSERT_EQ(0, m->players[i].motion.moving, "fielders at their 0-tilanne posts stand still before the pitch");
@@ -380,7 +381,7 @@ int test_men_hold_posts_before_pitch_and_cover_open_bases_on_hit(void)
     // men.
     m->ball.location = (Vector3D){0.0f, 1.0f, -5.0f};
     launch_batted_ball(&m->ball, (Vector3D){0.15f, 0.12f, -0.45f}, 0);
-    move_fielders(m, field, NO_FIELDER_ORDER);
+    move_fielders(m, field, NO_FIELDER_ORDER, false, false);
     int covered[BASE_COUNT] = {0};
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
         if (!player_is_fielding(m, i) || !m->players[i].motion.moving) continue;
@@ -394,5 +395,105 @@ int test_men_hold_posts_before_pitch_and_cover_open_bases_on_hit(void)
     ASSERT_EQ(1, covered[BASE_THIRD], "3rd base gets a coverer immediately on contact");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// 1st-base throws from home:
+//   1. §24 pitch rights needing a field base keep open bases covered even while the lukkari holds the ball at home.
+//   2. In 1-tilanne from standstill at his formation post, 1-vahti reaches 1st base in time for a full-power throw
+//      from a power-5 lukkari and catches it while guarding 1st base.
+//   3. When a throw from home outruns 1-vahti (e.g. from Edges), he catches it cleanly on the run in the air rather
+//      than letting it phase through him into foul ground.
+int test_first_base_throw_from_home_and_pitch_rights_base_cover(void)
+{
+    // Part 1: PITCH_RIGHTS_NEED_FIELD_BASE keeps 1st base covered even in takatilanne.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        place_runner_at_base(ctx, 0, BASE_THIRD, 0.0f);
+        give_ball_to_pitcher(ctx);
+        ctx->state->rules->half_inning.pitch_rights = PITCH_RIGHTS_NEED_FIELD_BASE;
+        const int first = m->fielding_posts.baseman[BASE_FIRST];
+        m->players[first].body.location = formation_post_location(field, FORMATION_PATTERN_THIRD, 1);
+
+        move_fielders(m, field, NO_FIELDER_ORDER, false, true);
+        ASSERT_EQ(1, m->players[first].motion.moving, "1-vahti moves to cover 1st when pitch rights need a base");
+        ASSERT(
+            vec3_distance_xz(&m->players[first].body.target_location, &field->first_base_post) < 1e-4f,
+            "1-vahti targets 1st base guard point"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Part 2: In 1-tilanne from standstill, even a slow (speed 1) 1-vahti catches a crisp throw from a power-5
+    // lukkari ON 1st base.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        place_runner_at_base(ctx, 0, BASE_FIRST, 0.0f);
+        give_ball_to_pitcher(ctx);
+        const int lukkari = m->fielding_posts.baseman[BASE_HOME];
+        const int first = m->fielding_posts.baseman[BASE_FIRST];
+        m->players[lukkari].attributes.power = 5;
+        m->players[first].attributes.speed = 1;
+        m->players[first].body.location = formation_post_location(field, FORMATION_PATTERN_FIRST, 1);
+        stop_movement(m->players, first);
+
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_FIRST}}
+        );
+        intent_push(
+            &ctx->state->channels.catching, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {0.80f}}
+        );
+
+        int caught_on_first = 0;
+        for (int t = 0; t < 120; t++) {
+            simulate_frames(ctx, 1);
+            if (m->ball.holder == first) {
+                caught_on_first = fielder_guards_base(m, field, first, BASE_FIRST) ? 1 : 0;
+                break;
+            }
+        }
+        ASSERT_EQ(first, m->ball.holder, "1-vahti catches the full-power throw from home");
+        ASSERT_EQ(1, caught_on_first, "and catches it while legally guarding 1st base in 1-tilanne");
+        cleanup_scenario(ctx);
+    }
+
+    // Part 3: From Edges (far off 1st), a full-power bullet outruns 1-vahti to the base, but he catches it in the air
+    // instead of letting it pass through him and bounce into foul ground.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        give_ball_to_pitcher(ctx);
+        m->fielding_posts.formation = FORMATION_EDGES;
+        const int lukkari = m->fielding_posts.baseman[BASE_HOME];
+        const int first = m->fielding_posts.baseman[BASE_FIRST];
+        m->players[lukkari].attributes.power = 5;
+        m->players[first].body.location = formation_post_location(field, FORMATION_PATTERN_EDGES, 1);
+        stop_movement(m->players, first);
+
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_FIRST}}
+        );
+        intent_push(
+            &ctx->state->channels.catching, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {1.0f}}
+        );
+
+        int bounced_before_catch = 0;
+        for (int t = 0; t < 120; t++) {
+            simulate_frames(ctx, 1);
+            if (m->ball.holder == -1 && m->ball.flight_has_hit_ground) bounced_before_catch = 1;
+            if (m->ball.holder == first) break;
+        }
+        ASSERT_EQ(first, m->ball.holder, "1-vahti catches the throw from home even starting from Edges");
+        ASSERT_EQ(0, bounced_before_catch, "caught cleanly in the air instead of passing through into foul ground");
+        cleanup_scenario(ctx);
+    }
+
     return TEST_PASSED;
 }

@@ -70,7 +70,11 @@ void engine_tick(
     actualize(match, rules, field_positions, &commands);
 
     // 4. SIMULATE — the physical world takes its step.
-    simulate(match, field_positions, commands.fielder_order, commands.leave_ball);
+    const bool play_stopped = rules->referee.foul_state != FOUL_STATE_NONE ||
+                              rules->referee.end_of_inning_state != END_INNING_STATE_NONE ||
+                              rules->referee.next_pair_state != HR_PAIR_STATE_NONE;
+    const bool needs_field_base = !play_stopped && rules->half_inning.pitch_rights == PITCH_RIGHTS_NEED_FIELD_BASE;
+    simulate(match, field_positions, commands.fielder_order, commands.leave_ball != 0, needs_field_base);
 
     TickFacts facts = {
         .pitch_released = match->events.pitch_released,

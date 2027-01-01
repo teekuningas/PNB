@@ -29,7 +29,7 @@ static const PostCoord PATTERNS[5][PLAYERS_IN_TEAM] = {
     [FORMATION_PATTERN_FIRST] =
         {
             {0.0f, 0.0f}, // 0: lukkari
-            {-7.0f, 13.5f}, // 1: 1-vahti
+            {-8.2f, 15.0f}, // 1: 1-vahti (close enough to 1st base to take home pickoffs on the fly)
             {19.5f, 37.5f}, // 2: 2-vahti
             {-18.0f, 34.0f}, // 3: 3-vahti
             {4.5f, 15.5f}, // 4: sieppari

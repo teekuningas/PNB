@@ -41,8 +41,8 @@
 #define THROW_CHARGE_FRAMES 35 // frames to reach full charge on a held throw (0.7 s at 50 Hz)
 
 static int check_throw_gesture(
-    const MatchSession* match, ClientInputState* input, const KeyStates* keys, TeamControlMode control, BaseID target,
-    IntentChannel* channel
+    const MatchSession* match, const FieldPositions* field, ClientInputState* input, const KeyStates* keys,
+    TeamControlMode control, BaseID target, IntentChannel* channel
 );
 static void check_move(
     const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
@@ -146,8 +146,9 @@ static void check_formation_toggle(
 }
 
 static void check_fielding_primary(
-    const MatchSession* match, const RefereeState* referee, const HalfInningState* half_inning, ClientInputState* input,
-    const KeyStates* keys, TeamControlMode control, int primary_pitches, IntentChannel* channel
+    const MatchSession* match, const FieldPositions* field, const RefereeState* referee,
+    const HalfInningState* half_inning, ClientInputState* input, const KeyStates* keys, TeamControlMode control,
+    int primary_pitches, IntentChannel* channel
 )
 {
     FieldingPress* press = &input->fielding_press;
@@ -177,11 +178,12 @@ static void check_fielding_primary(
     }
 
     if (pressed) {
-        if (can_leave) {
+        if (can_leave && directions == 0) {
             input->leave_ball_armed = !input->leave_ball_armed;
             *press = FIELDING_PRESS_LEAVE;
-        } else if (!has_ball) {
-            // A press begun while nobody holds the ball never turns into a drop on release after a catch.
+        } else if (!has_ball || match->catching_action.kind == CATCHING_ACTION_THROWING) {
+            // A press begun while nobody holds the ball (or while a previous throw finishes) never turns into
+            // a drop on release after a catch, and holding a direction with Action 1 preemptively queues a throw.
             *press = FIELDING_PRESS_LEAVE;
         } else {
             *press = primary_pitches && can_start && pitch_meter->mode == WIDGET_IDLE ? FIELDING_PRESS_PITCH_TAP
@@ -189,15 +191,23 @@ static void check_fielding_primary(
         }
     }
 
+    // Holding a direction with Action 1 during an airborne hit queues a throw instead of leaving the ball.
+    if (can_leave && held && directions > 0) {
+        input->leave_ball_armed = 0;
+    }
+
     if (can_leave && input->leave_ball_armed) {
         intent_push(channel, (IntentMessage){.kind = INTENT_LEAVE_BALL});
     }
 
-    // A direction only claims the hold if both inputs were down together. Multiple directions
-    // spend the hold too, but do not name a target.
-    const int throw_chord = can_start && held && has_ball && directions > 0;
-    const int throw_engaged =
-        check_throw_gesture(match, input, keys, control, throw_chord && directions == 1 ? target : BASE_NONE, channel);
+    // A direction claims the hold whenever both inputs are down together while holding the ball — either to begin
+    // a throw or to re-aim an unpowered gathering throw. Multiple directions spend the hold without naming a target.
+    const int throw_charging =
+        match->catching_action.kind == CATCHING_ACTION_THROWING && input->throw_widget.meter.mode == WIDGET_CHARGE;
+    const int throw_chord = (can_start || throw_charging) && held && has_ball && directions > 0;
+    const int throw_engaged = check_throw_gesture(
+        match, field, input, keys, control, throw_chord && directions == 1 ? target : BASE_NONE, channel
+    );
     if (throw_chord || throw_engaged) {
         *press = FIELDING_PRESS_THROW_CHORD;
         if (pitch_meter->mode == WIDGET_PING_PONG) *pitch_meter = (InputWidget){0};
@@ -220,7 +230,7 @@ static void check_fielding_primary(
 }
 
 void action_invocations(
-    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
+    const MatchSession* match, const FieldPositions* field, ClientInputState* input, const KeyStates* keys,
     const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* half_inning,
     IntentChannels* channels
 )
@@ -275,6 +285,7 @@ void action_invocations(
             tw->meter.mode = WIDGET_IDLE;
             tw->meter.counter_max = 0;
             tw->meter.dir = 0;
+            tw->target = BASE_NONE;
         }
         if (tw->power_committed && catching != CATCHING_ACTION_THROWING &&
             (match->ball.thrown_to == BASE_NONE || match->ball.flight_has_hit_ground)) {
@@ -295,6 +306,7 @@ void action_invocations(
         input->throw_widget.meter.mode = WIDGET_IDLE;
         input->throw_widget.meter.counter_max = 0;
         input->throw_widget.meter.dir = 0;
+        input->throw_widget.target = BASE_NONE;
         input->throw_widget.power_committed = 0;
         input->throw_widget.power = 0.0f;
         input->swing_widget = (SwingWidget){.flight_frames = -1};
@@ -312,10 +324,10 @@ void action_invocations(
     memset(input->skip_pressed, 0, sizeof(input->skip_pressed));
 
     check_fielding_primary(
-        match, referee, half_inning, input, keys, catching_control, primary_pitches, &channels->catching
+        match, field, referee, half_inning, input, keys, catching_control, primary_pitches, &channels->catching
     );
     check_formation_toggle(match, input, keys, catching_control, &channels->catching);
-    check_move(match, arena, input, keys, catching_control, &channels->catching);
+    check_move(match, &field->arena, input, keys, catching_control, &channels->catching);
 
     // If both offers are open simultaneously, resolve the free walk first.
     if (match->offers.free_walk == 1) {
@@ -338,9 +350,17 @@ void action_invocations(
     check_batting_team_run(match, input, keys, KEY_UP, batting_control, BASE_THIRD, referee, &channels->batting);
 }
 
+static void arm_throw_charge(ThrowWidget* gesture, BaseID target)
+{
+    gesture->target = target;
+    gesture->power_committed = 0;
+    gesture->power = 0.0f;
+    gesture->meter = (InputWidget){.counter = 0, .counter_max = THROW_CHARGE_FRAMES, .dir = 1, .mode = WIDGET_CHARGE};
+}
+
 static int check_throw_gesture(
-    const MatchSession* match, ClientInputState* input, const KeyStates* keys, TeamControlMode control, BaseID target,
-    IntentChannel* channel
+    const MatchSession* match, const FieldPositions* field, ClientInputState* input, const KeyStates* keys,
+    TeamControlMode control, BaseID target, IntentChannel* channel
 )
 {
     const CatchingActionKind catching = match->catching_action.kind;
@@ -348,8 +368,8 @@ static int check_throw_gesture(
     InputWidget* w = &gesture->meter;
 
     if (catching == CATCHING_ACTION_THROWING && w->mode == WIDGET_CHARGE) {
-        advance_widget(w);
         if (keys->released[control][KEY_2] || !keys->down[control][KEY_2]) {
+            advance_widget(w);
             float bar_level = (w->counter_max > 0) ? (float)w->counter / (float)w->counter_max : 0.0f;
             if (bar_level < 0.0f) bar_level = 0.0f;
             if (bar_level > 1.0f) bar_level = 1.0f;
@@ -357,21 +377,24 @@ static int check_throw_gesture(
             intent_push(channel, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = power}});
             gesture->power_committed = 1;
             gesture->power = bar_level;
-            w->mode = WIDGET_IDLE;
-            w->counter_max = 0;
-            w->dir = 0;
+            gesture->target = BASE_NONE;
+            *w = (InputWidget){0};
+            return 1;
         }
+        if (target != BASE_NONE && target != gesture->target && throw_may_begin(match, field, target).allowed) {
+            intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = target}});
+            arm_throw_charge(gesture, target);
+            return 1;
+        }
+        advance_widget(w);
         return 1;
     }
 
     if (target != BASE_NONE) {
         intent_push(channel, (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = target}});
-        gesture->power_committed = 0;
-        gesture->power = 0.0f;
-        w->mode = WIDGET_CHARGE;
-        w->counter = 0;
-        w->counter_max = THROW_CHARGE_FRAMES;
-        w->dir = 1;
+        if (throw_may_begin(match, field, target).allowed) {
+            arm_throw_charge(gesture, target);
+        }
         return 1;
     }
     return 0;
@@ -668,6 +691,7 @@ void init_client_input(ClientInputState* input)
     input->throw_widget.meter.counter_max = 0;
     input->throw_widget.meter.dir = 0;
     input->throw_widget.meter.mode = WIDGET_IDLE;
+    input->throw_widget.target = BASE_NONE;
     input->throw_widget.power_committed = 0;
     input->throw_widget.power = 0.0f;
     input->batter_widget.highlight = 0;

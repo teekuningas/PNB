@@ -16,8 +16,8 @@
 #include "player_motion.h"
 #include "vector_math.h"
 
-// A throw to a base goes past teammates on the way: only a man guarding that base takes it in the air. Any other
-// released ball clears the men right beside the thrower before it bounces.
+// A throw to a base goes past teammates on the way while someone will guard that base in time; when nobody will,
+// fielding treats it as a loose ball and an off-base fielder may take it in the air once clear of the thrower.
 #define THROW_CLEARS_METRES 12.0f
 
 static bool may_catch_released_ball(const MatchSession* match, const FieldPositions* field, int fielder)
@@ -25,7 +25,10 @@ static bool may_catch_released_ball(const MatchSession* match, const FieldPositi
     const BallInfo* ball = &match->ball;
     if (ball->released_by == -1 || ball->flight_has_hit_ground == 1) return true;
     if (fielder == ball->released_by) return false;
-    if (ball->thrown_to != BASE_NONE) return fielder_guards_base(match, field, fielder, ball->thrown_to);
+    if (ball->thrown_to != BASE_NONE) {
+        if (fielder_guards_base(match, field, fielder, ball->thrown_to)) return true;
+        if (throw_receiver(match, field).fielder != -1) return false;
+    }
     return vec3_distance_xz(&match->players[fielder].body.location, &match->players[ball->released_by].body.location) >
            THROW_CLEARS_METRES;
 }
@@ -52,7 +55,7 @@ static void complete_catch(MatchSession* match, int catcher)
     ball->location.y = BALL_HEIGHT_WITH_PLAYER;
 }
 
-void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field, int leave_ball)
+void check_if_ball_can_be_caught(MatchSession* match, const FieldPositions* field, bool leave_ball)
 {
     const BallInfo* ball = &match->ball;
     if (ball->holder != -1 || ball->pitch_in_flight || ball->left_arena || ball->reaction_ticks != 0) return;

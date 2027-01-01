@@ -83,8 +83,8 @@ int update_game_frame(StateInfo* state, MenuInfo* menu)
     // 1. CONTROL — every producer runs at the frame top against the same settled end-of-previous-tick world,
     // writing only value messages into its own team's intent channel.
     action_invocations(
-        match, &state->field_positions->arena, state->client_input, state->key_states, &rules->scoreboard,
-        &rules->referee, &rules->half_inning, &state->channels
+        match, state->field_positions, state->client_input, state->key_states, &rules->scoreboard, &rules->referee,
+        &rules->half_inning, &state->channels
     );
     ai_update(match, rules, state->field_positions, state->ai_controller, &state->channels);
 

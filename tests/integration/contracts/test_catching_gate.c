@@ -245,8 +245,13 @@ int test_throw_permission_names_each_rule(void)
     ASSERT_EQ(1, throw_may_begin(m, fp, BASE_FIRST).allowed, "control: a fielder with the ball may throw to first");
 
     m->catching_action.kind = CATCHING_ACTION_THROWING;
-    ASSERT_EQ(RULE_CATCHING_ACTION_IN_PROGRESS, throw_may_begin(m, fp, BASE_FIRST).denied_by, "not mid-throw");
-    m->catching_action.kind = CATCHING_ACTION_NONE;
+    m->catching_action.as.throw.powered = 0;
+    ASSERT_EQ(1, throw_may_begin(m, fp, BASE_SECOND).allowed, "unpowered gathering throw may re-aim");
+    m->catching_action.as.throw.powered = 1;
+    ASSERT_EQ(RULE_CATCHING_ACTION_IN_PROGRESS, throw_may_begin(m, fp, BASE_FIRST).denied_by, "not mid-powered-throw");
+    m->catching_action.kind = CATCHING_ACTION_PITCHING;
+    ASSERT_EQ(RULE_CATCHING_ACTION_IN_PROGRESS, throw_may_begin(m, fp, BASE_FIRST).denied_by, "not mid-pitch");
+    m->catching_action = (CatchingAction){0};
 
     m->ball.holder = -1;
     ASSERT_EQ(RULE_THROW_NEEDS_BALL_IN_HAND, throw_may_begin(m, fp, BASE_FIRST).denied_by, "nothing to throw");
@@ -453,9 +458,9 @@ int test_a_late_beginning_changes_nothing(void)
     fielder_with_ball(ctx);
     say(ctx, throw_target(BASE_SECOND));
     tick(ctx);
+    say(ctx, throw_power(0.5f));
     tick(ctx);
     capture(ctx, &mid);
-    say(ctx, throw_power(0.5f));
     for (int f = 0; f < 60; f++) {
         tick(ctx);
     }
@@ -463,13 +468,12 @@ int test_a_late_beginning_changes_nothing(void)
     ASSERT_EQ(-1, clean.match.ball.holder, "control: the throw was released");
 
     restore(ctx, &mid);
-    say(ctx, throw_target(BASE_THIRD)); // an older, different target, arriving mid-gather
-    say(ctx, throw_power(0.5f));
+    say(ctx, throw_target(BASE_THIRD)); // a late target arriving after power is committed
     for (int f = 0; f < 60; f++) {
         tick(ctx);
     }
     capture(ctx, &late);
-    ASSERT(identical(&clean, &late), "a late throw target is refused: no redirect once the body has turned");
+    ASSERT(identical(&clean, &late), "a late throw target is refused once power is committed");
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }

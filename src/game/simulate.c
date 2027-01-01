@@ -17,7 +17,10 @@
 #include "return_play.h"
 #include "actions/throwing_system.h"
 
-void simulate(MatchSession* match, const FieldPositions* field_positions, FielderOrder order, int leave_ball)
+void simulate(
+    MatchSession* match, const FieldPositions* field_positions, FielderOrder order, bool leave_ball,
+    bool needs_field_base
+)
 {
     if (match->return_play.kind != RETURN_NONE) {
         return_play_step(match, field_positions);
@@ -26,7 +29,7 @@ void simulate(MatchSession* match, const FieldPositions* field_positions, Fielde
 
     update_ball_status(match, &field_positions->arena); // the loose ball flies one step, meets the arena and ground
     check_if_ball_can_be_caught(match, field_positions, leave_ball); // a fielder meets the ball
-    move_fielders(match, field_positions, order); // every fielder sets off to where he belongs now
+    move_fielders(match, field_positions, order, leave_ball, needs_field_base); // fielders set off to their tasks
     player_location_orientation_and_targets(match, field_positions); // every body steps; arrivals happen
     base_runner_movements_on_base_arrivals(match); // answered the frame they happen
     update_ball_to_player(match); // the held ball follows its holder's new step

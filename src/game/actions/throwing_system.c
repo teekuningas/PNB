@@ -29,12 +29,14 @@ static float horizontal_length(Vector3D v)
     return (float)sqrt(v.x * v.x + v.z * v.z);
 }
 
-// May a throw to `base` begin in the world as it stands? Asked by the INGEST gate of a declared target:
-// nothing else is being done with the ball, somebody is holding it, and they are not already standing on
-// the base they would throw to.
+// May a throw to `base` begin (or an unpowered gathering throw re-aim to `base`) in the world as it stands?
+// Asked by the INGEST gate of a declared target: either nothing else is being done with the ball or an unpowered
+// throw is still gathering, somebody is holding the ball, and they are not already standing on the target base.
 Permission throw_may_begin(const MatchSession* match, const FieldPositions* fieldPositions, BaseID base)
 {
-    if (match->catching_action.kind != CATCHING_ACTION_NONE) {
+    const CatchingAction* action = &match->catching_action;
+    const int reaiming = (action->kind == CATCHING_ACTION_THROWING && !action->as.throw.powered);
+    if (action->kind != CATCHING_ACTION_NONE && !reaiming) {
         return (Permission){0, RULE_CATCHING_ACTION_IN_PROGRESS};
     }
     if (match->ball.holder == -1) {
@@ -110,17 +112,23 @@ void update_throw_actualization(MatchSession* match, const FieldPositions* field
 {
     CatchingAction* action = &match->catching_action;
 
-    // The gate has settled what these may do: a target only when nothing else is in progress, a power
-    // only while a throw is gathering or begins this tick.
+    // The gate has settled what these may do: a target begins a gather or re-aims an unpowered one
+    // (re-declaring the same target is a repeat-safe no-op); a power applies to a gathering throw.
+    int begun = 0;
     if (declared->target_declared) {
-        begin_throw_windup(match, fieldPositions, declared->target);
+        const int same_target =
+            (action->kind == CATCHING_ACTION_THROWING && !action->as.throw.powered &&
+             action->as.throw.target == declared->target);
+        if (!same_target) {
+            begin_throw_windup(match, fieldPositions, declared->target);
+            begun = 1;
+        }
     }
     if (declared->power_declared) {
         action->as.throw.powered = 1;
         action->as.throw.power = declared->power;
     }
-    if (declared->target_declared)
-        return; // never begin and release in the same frame — the windup is at least one tick
+    if (begun) return; // never begin (or re-aim) and release in the same frame — the windup is at least one tick
 
     if (action->kind == CATCHING_ACTION_THROWING) {
         action->timer++;

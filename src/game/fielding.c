@@ -95,12 +95,45 @@ BaseArrival throw_receiver(const MatchSession* match, const FieldPositions* fiel
     const BaseArrival nobody = {.fielder = -1};
     if (ball->holder != -1 || ball->thrown_to == BASE_NONE || ball->flight_has_hit_ground) return nobody;
     const BaseArrival man = soonest_to_base(match, field, ball->thrown_to, ball->released_by);
+    if (man.fielder == -1) return nobody;
+
+    // Simulate the throw's flight alongside the soonest baseman's run to his guard point: he takes the throw if there
+    // is a tick where he is touching the base (§15) and the ball is within catch reach — checking the whole catch
+    // window across the base rather than only the ball's first entry tick.
+    const PlayerInfo* player = &match->players[man.fielder];
+    const Vector3D from = player->body.location;
     const Vector3D guard = field_base_guard_point(field, ball->thrown_to);
-    const Vector3D catch_center = {guard.x, CATCH_CENTER_HEIGHT, guard.z};
-    const float ball_ticks = ball_ticks_to_reach(*ball, &field->arena, catch_center, CATCH_DISTANCE, 300);
-    return (isfinite(ball_ticks) && man.ticks <= ball_ticks)
-               ? (BaseArrival){.fielder = man.fielder, .ticks = ball_ticks}
-               : nobody;
+    const float dx_g = guard.x - from.x;
+    const float dz_g = guard.z - from.z;
+    const float dist = hypotf(dx_g, dz_g);
+    const float speed_toward = running_speed_toward(player->body.velocity.x, player->body.velocity.z, dx_g, dz_g);
+    const float top_speed = player_run_speed(player);
+    const int delay = player->fielding.throw_recovery_ticks;
+    const float r_sq = CATCH_DISTANCE * CATCH_DISTANCE;
+
+    BallInfo probe = *ball;
+    for (int tick = 0; tick <= 300; tick++) {
+        float px = guard.x;
+        float pz = guard.z;
+        if (dist > EPSILON) {
+            const float move_ticks = (tick > delay) ? (float)(tick - delay) : 0.0f;
+            const float covered = running_metres(speed_toward, top_speed, move_ticks);
+            const float frac = (covered < dist) ? (covered / dist) : 1.0f;
+            px = from.x + frac * dx_g;
+            pz = from.z + frac * dz_g;
+        }
+        if (base_touched(field, ball->thrown_to, px, pz)) {
+            const float bx = probe.location.x - px;
+            const float by = probe.location.y - CATCH_CENTER_HEIGHT;
+            const float bz = probe.location.z - pz;
+            if (bx * bx + by * by + bz * bz <= r_sq) {
+                return (BaseArrival){.fielder = man.fielder, .ticks = (float)tick};
+            }
+        }
+        if (!probe.moving) break;
+        ball_step(&probe, &field->arena, false);
+    }
+    return nobody;
 }
 
 void fielding_meetings(const MatchSession* match, const ArenaGeometry* arena, BallMeeting meetings[ROSTER_SIZE])
@@ -161,8 +194,9 @@ static bool any_runner_is_running(const MatchSession* match)
 }
 
 // Men hold their formation posts while play rests at home or a pitch is on; once a ball is batted or loose in play,
-// every open base goes to whoever gets there soonest so receivers are on the bases when the throw comes.
-static bool play_needs_base_cover(const MatchSession* match, const FieldPositions* field)
+// or §24 pitch rights still need a field-base visit, every open base goes to whoever gets there soonest so receivers
+// are on the bases when the throw comes.
+static bool play_needs_base_cover(const MatchSession* match, const FieldPositions* field, bool needs_field_base)
 {
     const BallInfo* ball = &match->ball;
     if (ball->pitch_in_flight) return false;
@@ -170,6 +204,7 @@ static bool play_needs_base_cover(const MatchSession* match, const FieldPosition
         // The pallopoika toss at reset is for the lukkari alone; any batted or loose ball is live play.
         return !(ball->thrown_to == BASE_HOME && ball->released_by == -1);
     }
+    if (needs_field_base) return true;
     if (match->catching_action.kind == CATCHING_ACTION_THROWING) return true;
     if (any_runner_is_running(match)) return true;
     return !fielder_guards_base(match, field, ball->holder, BASE_HOME);
@@ -192,9 +227,10 @@ base_is_covered(const MatchSession* match, const FieldPositions* field, const Fi
     return false;
 }
 
-static void cover_bases(const MatchSession* match, const FieldPositions* field, FieldingPlan* plan)
+static void
+cover_bases(const MatchSession* match, const FieldPositions* field, FieldingPlan* plan, bool needs_field_base)
 {
-    if (!play_needs_base_cover(match, field)) return;
+    if (!play_needs_base_cover(match, field, needs_field_base)) return;
     const int begin = team_player_begin((match->batting_team + 1) % 2);
     for (int base = BASE_HOME; base < BASE_COUNT; base++) {
         if (base_is_covered(match, field, plan, (BaseID)base)) continue;
@@ -218,7 +254,9 @@ static Vector3D holders_place(const MatchSession* match, const FieldPositions* f
     return match->players[holder].body.location;
 }
 
-static FieldingPlan make_plan(const MatchSession* match, const FieldPositions* field, FielderOrder order)
+static FieldingPlan make_plan(
+    const MatchSession* match, const FieldPositions* field, FielderOrder order, bool leave_ball, bool needs_field_base
+)
 {
     FieldingPlan plan = {.whose_ball = -1};
     const int holder = match->ball.holder;
@@ -227,20 +265,25 @@ static FieldingPlan make_plan(const MatchSession* match, const FieldPositions* f
         plan.of[player_slot(holder)] = (FielderTask){JOB_BALL, holders_place(match, field)};
     }
     const BallInfo* ball = &match->ball;
+    const bool leaving = leave_ball && ball_may_be_left(match);
     const int receiver = throw_receiver(match, field).fielder;
     if (receiver != -1) {
         plan.whose_ball = receiver;
         FielderTask* task = &plan.of[player_slot(receiver)];
         if (task->job == JOB_NONE) *task = (FielderTask){JOB_BASE, field_base_guard_point(field, ball->thrown_to)};
-    } else if (holder == -1 && !ball->pitch_in_flight && !ball->left_arena) {
+    } else if (holder == -1 && !ball->pitch_in_flight && !ball->left_arena && !leaving) {
         send_after_ball(match, &field->arena, &plan);
     }
-    cover_bases(match, field, &plan);
+    cover_bases(match, field, &plan, needs_field_base);
 
     const int begin = team_player_begin((match->batting_team + 1) % 2);
     for (int s = 0; s < ROSTER_SIZE; s++) {
         if (plan.of[s].job != JOB_NONE || !player_is_fielding(match, begin + s)) continue;
-        plan.of[s] = (FielderTask){JOB_POST, fielder_formation_spot(match, field, begin + s)};
+        // While "Leave it!" is active on an airborne hit, unassigned fielders pull up where they stand and watch the
+        // ball instead of sprinting underneath it or retreating to their formation posts.
+        const Vector3D spot =
+            leaving ? match->players[begin + s].body.location : fielder_formation_spot(match, field, begin + s);
+        plan.of[s] = (FielderTask){JOB_POST, spot};
     }
     return plan;
 }
@@ -279,13 +322,15 @@ static void hand_ball_to_lukkari(MatchSession* match, const FieldPositions* fiel
     match->catching.controlled_fielder = lukkari;
 }
 
-void move_fielders(MatchSession* match, const FieldPositions* field, FielderOrder order)
+void move_fielders(
+    MatchSession* match, const FieldPositions* field, FielderOrder order, bool leave_ball, bool needs_field_base
+)
 {
     // While a pitch is on, everybody watches it: who was walking walks on, and nobody else stirs.
     if (pitch_is_being_delivered(match)) return;
     hand_ball_to_lukkari(match, field);
 
-    const FieldingPlan plan = make_plan(match, field, order);
+    const FieldingPlan plan = make_plan(match, field, order, leave_ball, needs_field_base);
     if (match->catching.controlled_fielder == -1) match->catching.controlled_fielder = plan.whose_ball;
 
     // A new hit is first read: until the moment that takes has passed nobody sets off, and then everybody does.

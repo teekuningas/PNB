@@ -29,6 +29,7 @@ static void run_scenario_tests(void)
     RUN_TEST(test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home);
     RUN_TEST(test_free_walk_preserves_balls_for_consecutive_wrong_pitches);
     RUN_TEST(test_free_walk_accepted_on_the_way_walks_on_through_its_base);
+    RUN_TEST(test_free_walk_offer_closes_when_runner_reaches_target_base_on_own);
     RUN_TEST(test_run_of_honor);
     RUN_TEST(test_run_arrival_before_ball_lands);
     RUN_TEST(test_run_arrival_before_catch);

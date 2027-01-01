@@ -109,14 +109,15 @@ int test_deck_offers_what_the_moment_allows(void)
     }
     const DeckOffer leave = touch_deck_offer(APP_UI_CTX_FIELDING_LEAVE, 1);
     ASSERT(
-        !leave.shown[DECK_PAD] && leave.pad_rests && leave.shown[DECK_ACTION] &&
+        leave.shown[DECK_PAD] && !leave.pad_rests && leave.shown[DECK_ACTION] &&
             leave.label[DECK_ACTION] == STR_DECK_LEAVE,
-        "airborne hit offers Leave action with resting pad"
+        "airborne hit offers Leave action alongside active pad for preemptive throw chords"
     );
     const DeckOffer chase = touch_deck_offer(APP_UI_CTX_FIELDING_CHASE, 1);
     ASSERT(
-        !chase.shown[DECK_PAD] && chase.pad_rests && !chase.shown[DECK_ACTION],
-        "bounced/thrown loose ball rests the pad with no switch action"
+        chase.shown[DECK_PAD] && !chase.pad_rests && chase.shown[DECK_ACTION] &&
+            chase.label[DECK_ACTION] == STR_DECK_THROW && chase.eight_way,
+        "loose ball keeps pad and Throw action active for preemptive throws"
     );
     const DeckOffer walk = touch_deck_offer(APP_UI_CTX_RETURN, 1);
     ASSERT(walk.shown[DECK_SKIP] && !walk.shown[DECK_PAD] && !walk.shown[DECK_ACTION], "a walk has its skip alone");
@@ -243,7 +244,24 @@ int test_deck_a_finger_holds_what_it_pressed(void)
     tick(&h, APP_UI_CTX_BATTING);
     pointer_contact_cancel(&h.fingers, 11);
     keys = tick(&h, APP_UI_CTX_BATTING);
-    ASSERT(only(keys.down, BIT(KEY_MINUS)) && only(keys.cancelled, 0u), "a key another finger holds is still held");
+    // Preemptive throw holds survive loose-ball -> ball-in-hand transitions without dropping either thumb.
+    press(&h, 13, DECK_PAD, 0.7f, 0.0f);
+    press(&h, 14, DECK_ACTION, 0.0f, 0.0f);
+    keys = tick(&h, APP_UI_CTX_FIELDING_CHASE);
+    ASSERT(only(keys.down, BIT(KEY_RIGHT) | BIT(KEY_2)), "preemptive throw chord registers while ball is in flight");
+    keys = tick(&h, APP_UI_CTX_FIELDING_THROW);
+    ASSERT(
+        only(keys.down, BIT(KEY_RIGHT) | BIT(KEY_2)) && only(keys.cancelled, 0u),
+        "both thumbs stay held without cancellation when the ball is caught"
+    );
+    keys = tick(&h, APP_UI_CTX_FIELDING_LEAVE);
+    ASSERT(
+        only(keys.down, BIT(KEY_RIGHT) | BIT(KEY_2)) && only(keys.cancelled, 0u),
+        "preemptive throw chord also survives airborne-hit Leave context"
+    );
+    lift(&h, 13);
+    lift(&h, 14);
+    tick(&h, APP_UI_CTX_FIELDING_THROW);
     return TEST_PASSED;
 }
 

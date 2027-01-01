@@ -407,8 +407,8 @@ int test_human_action1_skips_active_return(void)
     KeyStates* keys = ctx->state->key_states;
     keys->released[CONTROL_PLAYER_1][KEY_2] = 1;
     action_invocations(
-        m, &ctx->state->field_positions->arena, ctx->state->client_input, keys, &r->scoreboard, &r->referee,
-        &r->half_inning, &ctx->state->channels
+        m, ctx->state->field_positions, ctx->state->client_input, keys, &r->scoreboard, &r->referee, &r->half_inning,
+        &ctx->state->channels
     );
     simulate_frames(ctx, 1);
     ASSERT_EQ(RETURN_FOUL, (int)m->return_play.kind, "a press from before the walk does not skip it");
@@ -417,8 +417,8 @@ int test_human_action1_skips_active_return(void)
     keys->pressed[CONTROL_PLAYER_1][KEY_2] = 1;
     keys->released[CONTROL_PLAYER_1][KEY_2] = 1;
     action_invocations(
-        m, &ctx->state->field_positions->arena, ctx->state->client_input, ctx->state->key_states, &r->scoreboard,
-        &r->referee, &r->half_inning, &ctx->state->channels
+        m, ctx->state->field_positions, ctx->state->client_input, ctx->state->key_states, &r->scoreboard, &r->referee,
+        &r->half_inning, &ctx->state->channels
     );
     simulate_frames(ctx, 1);
     keys->pressed[CONTROL_PLAYER_1][KEY_2] = 0;

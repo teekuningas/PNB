@@ -392,7 +392,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 [STR_HINT_BATTER_FIRST_PITCH] = "Lyöjä ei voi edetä ennen ensisyöttöä",
                 [STR_HINT_THROW_TOO_CLOSE] = "Olet jo sillä pesällä",
                 [STR_HINT_DROP_KOPPI] = "Pudota koppi?",
-                [STR_HINT_LEAVE_BALL] = "Anna mennä!",
+                [STR_HINT_LEAVE_BALL] = "Jätä!",
             },
         [LANG_EN] = {
             [STR_LOADING_TITLE] = "Loading resources...",

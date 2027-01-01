@@ -83,12 +83,13 @@ DeckOffer touch_deck_offer(AppUiContext context, int fullscreen_available)
         offer.eight_way = 1;
         break;
     case APP_UI_CTX_FIELDING_LEAVE:
+        offer.shown[DECK_PAD] = 1;
         offer.shown[DECK_ACTION] = 1;
         offer.label[DECK_ACTION] = STR_DECK_LEAVE;
-        offer.pad_rests = 1;
         break;
     case APP_UI_CTX_FIELDING_CHASE:
-        offer.pad_rests = 1;
+        action = STR_DECK_THROW;
+        offer.eight_way = 1;
         break;
     }
     if (action != STR_COUNT) {

@@ -50,7 +50,7 @@ int fielding_primary_pitches(const MatchSession* match, const RefereeState* refe
 void init_client_input(ClientInputState* input);
 
 void action_invocations(
-    const MatchSession* match, const ArenaGeometry* arena, ClientInputState* input, const KeyStates* keys,
+    const MatchSession* match, const FieldPositions* field, ClientInputState* input, const KeyStates* keys,
     const Scoreboard* scoreboard, const RefereeState* referee, const HalfInningState* half_inning,
     IntentChannels* channels
 );

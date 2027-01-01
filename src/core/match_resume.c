@@ -12,13 +12,14 @@
 #include "version.h"
 
 #define MATCH_RESUME_MAGIC 0x504E4252u // "PNBR"
-#define MATCH_RESUME_SCHEMA 1u
+#define MATCH_RESUME_SCHEMA 2u
 
 typedef struct {
     unsigned int magic;
     unsigned int schema;
     unsigned int sizes_tag;
     char version[16];
+    MenuMode menu_mode;
     MatchSession match;
     GameRulesState rules;
     AIControllerState ai_controller;
@@ -29,6 +30,11 @@ typedef struct {
     int routing_active;
     unsigned int app_rng_seed;
 } MatchResumeSnapshot;
+
+static int is_break_entry_mode(MenuMode mode)
+{
+    return mode == MENU_ENTRY_INTER_PERIOD || mode == MENU_ENTRY_SUPER_INNING || mode == MENU_ENTRY_HOMERUN_CONTEST;
+}
 
 static unsigned int expected_sizes_tag(void)
 {
@@ -53,9 +59,10 @@ static int find_club_by_id(const TeamCatalog* catalog, const char* id)
     return -1;
 }
 
-int match_resume_save(const StateInfo* state, const InputRouter* router, unsigned int app_rng_seed)
+int match_resume_save(const StateInfo* state, const InputRouter* router, unsigned int app_rng_seed, MenuMode menu_mode)
 {
     if (state == NULL || state->match == NULL || state->rules == NULL || state->ai_controller == NULL) return -1;
+    if (menu_mode != MENU_ENTRY_NORMAL && !is_break_entry_mode(menu_mode)) return -1;
     const Scoreboard* sb = &state->rules->scoreboard;
     if (team_is_ai(sb->teams[0].control) && team_is_ai(sb->teams[1].control)) return -1;
     if (state->match->return_play.kind == RETURN_MATCH_END) return -1;
@@ -73,6 +80,7 @@ int match_resume_save(const StateInfo* state, const InputRouter* router, unsigne
     snap.schema = MATCH_RESUME_SCHEMA;
     snap.sizes_tag = expected_sizes_tag();
     snprintf(snap.version, sizeof(snap.version), "%s", PNB_VERSION);
+    snap.menu_mode = menu_mode;
     snap.match = *state->match;
     snap.rules = *state->rules;
     snap.ai_controller = *state->ai_controller;
@@ -124,7 +132,7 @@ static int fixture_still_unplayed(const Season* season, const SeasonFixture* fix
            today.club_b == fix->club_b;
 }
 
-int match_resume_load(StateInfo* state, InputRouter* router, unsigned int* app_rng_seed)
+int match_resume_load(StateInfo* state, InputRouter* router, unsigned int* app_rng_seed, MenuMode* out_menu_mode)
 {
     if (state == NULL || state->match == NULL || state->rules == NULL || state->ai_controller == NULL) return 0;
     char path[PATH_MAX];
@@ -138,7 +146,8 @@ int match_resume_load(StateInfo* state, InputRouter* router, unsigned int* app_r
     fclose(fp);
 
     if (!read_ok || extra || snap.magic != MATCH_RESUME_MAGIC || snap.schema != MATCH_RESUME_SCHEMA ||
-        snap.sizes_tag != expected_sizes_tag() || strcmp(snap.version, PNB_VERSION) != 0) {
+        snap.sizes_tag != expected_sizes_tag() || strcmp(snap.version, PNB_VERSION) != 0 ||
+        (snap.menu_mode != MENU_ENTRY_NORMAL && !is_break_entry_mode(snap.menu_mode))) {
         match_resume_clear();
         return 0;
     }
@@ -187,7 +196,8 @@ int match_resume_load(StateInfo* state, InputRouter* router, unsigned int* app_r
     state->tick_refusals = (TickRefusals){0};
     state->channels = (IntentChannels){0};
     state->state_fault = 0;
-    state->paused = 1;
+    state->paused = is_break_entry_mode(snap.menu_mode) ? 0 : 1;
+    if (out_menu_mode != NULL) *out_menu_mode = snap.menu_mode;
 
     if (router != NULL) {
         input_router_clear_match_routing(router);
@@ -203,6 +213,9 @@ int match_resume_load(StateInfo* state, InputRouter* router, unsigned int* app_r
     if (app_rng_seed != NULL && snap.app_rng_seed != 0u) {
         *app_rng_seed = snap.app_rng_seed;
     }
-    pnb_log(LOG_INFO, "Restored paused match from local resume snapshot.");
+    pnb_log(
+        LOG_INFO, is_break_entry_mode(snap.menu_mode) ? "Restored period break from local resume snapshot."
+                                                      : "Restored paused match from local resume snapshot."
+    );
     return 1;
 }

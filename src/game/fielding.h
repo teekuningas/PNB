@@ -40,8 +40,11 @@ BaseArrival throw_receiver(const MatchSession* match, const FieldPositions* fiel
 // When and where each man of the catching team, by roster slot, can first catch the loose ball.
 void fielding_meetings(const MatchSession* match, const ArenaGeometry* arena, BallMeeting meetings[ROSTER_SIZE]);
 
-// Every fielder sets off to where he belongs now: the soonest man to the loose ball, a man to every
-// empty base, the rest to their posts.
-void move_fielders(MatchSession* match, const FieldPositions* field, FielderOrder order);
+// Every fielder sets off to where he belongs now: the soonest man to the loose ball (skipped while
+// `leave_ball` holds free fielders still under an airborne hit), a man to every empty base (kept covered
+// while `needs_field_base` waits for a §24 base visit), and the rest to their posts.
+void move_fielders(
+    MatchSession* match, const FieldPositions* field, FielderOrder order, bool leave_ball, bool needs_field_base
+);
 
 #endif /* FIELDING_H */

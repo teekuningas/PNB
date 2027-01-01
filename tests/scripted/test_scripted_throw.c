@@ -7,6 +7,7 @@
 #include "client_input.h"
 #include "action_invocations.h" // catching_widget_view — what the thrower sees on the bar
 #include "actions/throwing_system.h" // THROW_WINDUP_MAX_FRAMES (release-window budget)
+#include "ball_flight.h"
 #include <math.h>
 
 /*
@@ -295,5 +296,105 @@ int test_scripted_lukkari_can_drop_away_from_plate(void)
     scripted_destroy(g);
     ASSERT_EQ(-1, holder, "movement beginning on release does not swallow the drop away from the plate");
     ASSERT_EQ(1, dropped, "the ball was dropped, not pitched or thrown");
+    return TEST_PASSED;
+}
+
+// Preemptive throw holding (across thrown balls and airborne batted fly balls) begins charging the tick
+// the ball arrives, and switching direction while holding KEY_2 re-aims and restarts charging toward the new base.
+int test_scripted_throw_preemptive_hold_and_reaim(void)
+{
+    ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x2C0FFEE6u);
+    ASSERT_NOT_NULL(g, "scripted_create returned NULL");
+    ASSERT(tick_until_ball_holder_ready(g, 8000), "never reached human lukkari ready state");
+
+    MatchSession* m = scripted_match(g);
+    ClientInputState* ci = scripted_state(g)->client_input;
+    const int first = m->fielding_posts.baseman[BASE_FIRST];
+
+    // 1. Mid-charge re-aim at home: charge toward 1st for 20 ticks, briefly graze own base (DOWN = home),
+    //    then switch to 2nd (RIGHT) while keeping KEY_2 held -> resets charge and throws to 2nd.
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    scripted_hold(g, HUMAN_PAD, KEY_LEFT);
+    scripted_run(g, 21);
+    ASSERT_EQ(BASE_FIRST, (int)ci->throw_widget.target, "charging toward 1st");
+    const int charge_before_graze = ci->throw_widget.meter.counter;
+    ASSERT(charge_before_graze >= 18, "charge built up toward 1st");
+
+    // Grazing own base (home) must not reset or abort the active charge to 1st.
+    scripted_release(g, HUMAN_PAD, KEY_LEFT);
+    scripted_hold(g, HUMAN_PAD, KEY_DOWN);
+    scripted_tick(g);
+    ASSERT_EQ(BASE_FIRST, (int)ci->throw_widget.target, "grazing own base keeps existing target");
+    ASSERT(ci->throw_widget.meter.counter >= charge_before_graze, "grazing own base keeps charge advancing");
+
+    // Switching to 2nd (RIGHT) while still holding KEY_2 re-aims to 2nd and resets charge to 0.
+    scripted_release(g, HUMAN_PAD, KEY_DOWN);
+    scripted_hold(g, HUMAN_PAD, KEY_RIGHT);
+    scripted_tick(g);
+    ASSERT_EQ(BASE_SECOND, (int)ci->throw_widget.target, "switched target to 2nd");
+    ASSERT_EQ(0, ci->throw_widget.meter.counter, "re-aiming resets charge bar to 0");
+    scripted_run(g, 12);
+    ASSERT(ci->throw_widget.meter.counter >= 10, "charge builds toward 2nd");
+
+    // Release KEY_2 -> ball flies to 2nd base (not 1st!).
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_release(g, HUMAN_PAD, KEY_RIGHT);
+    for (int i = 0; i < THROW_WINDUP_MAX_FRAMES && m->ball.holder != -1; i++)
+        scripted_tick(g);
+    ASSERT_EQ(-1, m->ball.holder, "re-aimed throw left the hand");
+    ASSERT_EQ(BASE_SECOND, (int)m->ball.thrown_to, "ball flies to the re-aimed 2nd base");
+
+    // 2. Preemptive throw hold while the thrown ball is still in flight: hold KEY_2 + KEY_UP (to 3rd) BEFORE
+    //    the 2nd baseman catches it -> charging must start on the very tick after catch.
+    scripted_hold(g, HUMAN_PAD, KEY_UP);
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    int caught = 0;
+    for (int i = 0; i < 180; i++) {
+        scripted_tick(g);
+        if (m->ball.holder != -1) {
+            caught = 1;
+            break;
+        }
+    }
+    ASSERT_EQ(1, caught, "thrown ball reached 2nd baseman");
+    scripted_tick(g);
+    ASSERT_EQ(
+        CATCHING_ACTION_THROWING, (int)m->catching_action.kind,
+        "preemptively held KEY_2 + direction starts throw immediately on catch"
+    );
+    ASSERT_EQ((int)WIDGET_CHARGE, (int)ci->throw_widget.meter.mode, "charge widget armed immediately on catch");
+    ASSERT_EQ(BASE_THIRD, (int)ci->throw_widget.target, "queued throw targets 3rd base");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_release(g, HUMAN_PAD, KEY_UP);
+    for (int i = 0; i < 60 && m->ball.holder != -1; i++)
+        scripted_tick(g);
+    ASSERT_EQ(BASE_THIRD, (int)m->ball.thrown_to, "releasing fires the preemptively charged throw to 3rd");
+
+    // 3. Preemptive throw chord during an airborne batted fly ball must NOT arm Leave it!
+    m->ball.holder = -1;
+    m->ball.location = (Vector3D){m->players[first].body.location.x, 2.2f, m->players[first].body.location.z};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.05f, 0.0f}, 0);
+    scripted_state(g)->rules->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    scripted_state(g)->rules->between_pitch.has_ball_hit_ground = 0;
+    scripted_state(g)->rules->between_pitch.catch_has_been_made = 0;
+
+    scripted_hold(g, HUMAN_PAD, KEY_DOWN);
+    scripted_hold(g, HUMAN_PAD, KEY_2);
+    for (int i = 0; i < 60 && m->ball.holder == -1; i++) {
+        scripted_tick(g);
+        ASSERT_EQ(0, ci->leave_ball_armed, "holding direction + Action 1 on fly ball never arms Leave it");
+    }
+    ASSERT_EQ(first, m->ball.holder, "fielder caught the fly ball instead of leaving it");
+    scripted_tick(g);
+    ASSERT_EQ(CATCHING_ACTION_THROWING, (int)m->catching_action.kind, "preemptive throw starts right after fly catch");
+    ASSERT_EQ(BASE_HOME, (int)ci->throw_widget.target, "preemptive throw after fly catch aims home");
+    scripted_release(g, HUMAN_PAD, KEY_2);
+    scripted_release(g, HUMAN_PAD, KEY_DOWN);
+
+    int failed = scripted_failed(g);
+    char reason[SIM_FAIL_REASON_LEN];
+    snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
+    scripted_destroy(g);
+    ASSERT(!failed, reason);
     return TEST_PASSED;
 }

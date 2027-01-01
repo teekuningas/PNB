@@ -31,6 +31,7 @@ int main(void)
     RUN_TEST(test_scripted_throw_focus_loss_finishes_charge);
     RUN_TEST(test_scripted_lukkari_drops_ball_during_koppi_evaluation);
     RUN_TEST(test_scripted_lukkari_can_drop_away_from_plate);
+    RUN_TEST(test_scripted_throw_preemptive_hold_and_reaim);
     RUN_TEST(test_scripted_move_held_key_runs_at_run_speed);
     RUN_TEST(test_scripted_move_release_leaves_him_where_he_is);
     RUN_TEST(test_scripted_move_loose_ball_ignores_direction_and_leave_works);

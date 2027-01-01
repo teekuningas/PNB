@@ -142,9 +142,11 @@ static void run_contract_tests(void)
     RUN_TEST(test_throw_recovery_is_independent_of_animation);
     RUN_TEST(test_ai_baseman_throws_to_idle_cover_on_own_base);
     RUN_TEST(test_throw_launch_speed_scales_with_thrower_power);
+    RUN_TEST(test_throw_can_reaim_while_unpowered_and_is_repeat_safe);
 
     printf("\n--- Fielder movement (the destination message and the engine mover) ---\n");
     RUN_TEST(test_a_throw_nobody_waits_for_is_a_loose_ball);
+    RUN_TEST(test_first_base_throw_from_home_and_pitch_rights_base_cover);
     RUN_TEST(test_the_race_foretells_the_catch);
     RUN_TEST(test_a_runner_goes_when_he_is_there_before_the_ball);
     RUN_TEST(test_a_koppi_keeps_runners_on_and_calls_them_back);
@@ -297,6 +299,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_hud_stacks_simultaneous_referee_verdicts);
     RUN_TEST(test_app_suspends_and_resumes_a_paused_match);
     RUN_TEST(test_app_resumes_a_season_fixture_and_returns_to_season_hub);
+    RUN_TEST(test_app_resumes_a_period_break_without_replaying_period_one);
 }
 
 int main(int argc, char* argv[])

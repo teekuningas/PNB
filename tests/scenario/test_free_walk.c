@@ -568,3 +568,50 @@ int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void)
     cleanup_scenario(ctx);
     return TEST_PASSED;
 }
+
+// A runner stealing to the next base while a wrong pitch lands initially gets the free-walk offer
+// while still en route, and the offer closes automatically the tick he arrives safely on that base
+// on his own (since accepting it afterward would have no effect).
+int test_free_walk_offer_closes_when_runner_reaches_target_base_on_own(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    GameRulesState* r = st->rules;
+
+    const int runner = 0;
+    const int batter = 1;
+    place_runner_at_base(ctx, runner, BASE_FIRST, 0.0f);
+    setup_batter_at_home(ctx, batter);
+    setup_pitcher_ready(ctx);
+    initialize_referee_from_physical_state(ctx);
+    simulate_frames(ctx, 2);
+
+    // First wrong pitch (no walk yet with a runner on 1st).
+    ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: 1st wrong pitch resolves");
+    ASSERT_EQ(0, m->offers.free_walk, "1st wrong pitch with runner on 1st offers no walk yet");
+
+    // Start running from 1st to 2nd, then deliver the 2nd wrong pitch so it lands while he is en route.
+    give_ball_to_pitcher(ctx);
+    trigger_player_run_to_next_base(ctx, runner, BASE_FIRST);
+    ASSERT_EQ(1, deliver_pitch_in_free_walk_test(ctx, 0.5f), "setup: 2nd wrong pitch resolves");
+    ASSERT_EQ(BASE_FIRST, m->players[runner].batting.presence.base_id, "runner still en route to 2nd on BALL tick");
+    ASSERT_EQ(1, m->offers.free_walk, "free walk offer opens while runner is still between 1st and 2nd");
+    ASSERT_EQ(runner, m->free_walk.runner, "offer names the stealing runner");
+    ASSERT_EQ(BASE_FIRST, m->free_walk.from, "offer is from 1st to 2nd");
+
+    // Let him arrive safely at 2nd without answering the prompt: the obsolete offer must close by itself.
+    int arrived = 0;
+    for (int f = 0; f < 400; f++) {
+        simulate_frames(ctx, 1);
+        if (r->referee.batting_players[runner].current_safety_base == BASE_SECOND) {
+            arrived = 1;
+            break;
+        }
+    }
+    ASSERT_EQ(1, arrived, "runner reached 2nd safely on his own");
+    ASSERT_EQ(0, m->offers.free_walk, "obsolete free-walk offer withdraws automatically once safe on target base");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}

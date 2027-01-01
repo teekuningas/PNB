@@ -219,7 +219,7 @@ int test_simulate_raises_and_consumes_each_runner_arrival(void)
         ASSERT_EQ(0, m->players[i].path.arrived_at_base, "the consumer drains every arriving runner");
 
     *m = before;
-    simulate(m, field, NO_FIELDER_ORDER, 0);
+    simulate(m, field, NO_FIELDER_ORDER, false, false);
     ASSERT_EQ(BASE_FIRST, m->players[0].batting.presence.base_id, "the real SIMULATE advances the first runner");
     ASSERT_EQ(BASE_SECOND, m->players[1].batting.presence.base_id, "the real SIMULATE advances the other runner");
     for (int i = 0; i < 2; i++)

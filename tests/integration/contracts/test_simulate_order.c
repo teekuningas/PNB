@@ -93,7 +93,7 @@ static void simulate_one_tick(ScenarioContext* ctx, int fielder)
     const FielderOrder order = (fielder == -1)
                                    ? NO_FIELDER_ORDER
                                    : (FielderOrder){fielder, ctx->state->match->players[fielder].body.target_location};
-    simulate(ctx->state->match, ctx->state->field_positions, order, 0);
+    simulate(ctx->state->match, ctx->state->field_positions, order, false, false);
 }
 
 int test_a_fielder_walking_out_of_reach_still_catches_this_tick(void)
