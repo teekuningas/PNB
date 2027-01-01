@@ -28,6 +28,7 @@ int test_clear_frame_events_completeness(void)
     events.ball_splashed_lake = 1;
     events.free_walk_accepted = 1;
     events.batter_entered = 1;
+    events.throw_released = 1;
 
     clear_frame_events(&events);
 
@@ -44,12 +45,13 @@ int test_clear_frame_events_completeness(void)
     ASSERT_EQ(0, events.ball_splashed_lake, "ball_splashed_lake cleared");
     ASSERT_EQ(0, events.free_walk_accepted, "free_walk_accepted cleared");
     ASSERT_EQ(0, events.batter_entered, "batter_entered cleared");
+    ASSERT_EQ(0, events.throw_released, "throw_released cleared");
 
     // Guard: if GameEvents gains a new field, this assertion fails.
-    // 12 int fields × sizeof(int) = expected size.
+    // 13 int fields × sizeof(int) = expected size.
     // Update clear_frame_events(), the field checks above, AND this count.
     ASSERT_EQ(
-        12 * sizeof(int), sizeof(GameEvents), "GameEvents size changed — update clear_frame_events and this test"
+        13 * sizeof(int), sizeof(GameEvents), "GameEvents size changed — update clear_frame_events and this test"
     );
 
     return TEST_PASSED;

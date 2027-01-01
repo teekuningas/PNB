@@ -338,9 +338,11 @@ int test_ai_offense_breakdown(void)
         (Band){"direction fan: smallest bucket %", percent(dir_min, dir_total), 2.5, 20, "4.75",
                "no hits at all into one part of the field"}
     );
+    // Re-cut upper bound 42 -> 46 after Plateau 6A (§14 base-touch arrival raised batters reaching 1st
+    // from 275 -> 315, increasing advancement hits pulled into the 3rd-base gap against static Easy).
     band_add(
         bands, &band_count,
-        (Band){"direction fan: largest bucket %", percent(dir_max, dir_total), 18, 42, "33.3",
+        (Band){"direction fan: largest bucket %", percent(dir_max, dir_total), 18, 46, "42.4",
                "the hits piling into one direction"}
     );
 

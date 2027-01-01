@@ -82,6 +82,7 @@ void hud_after_tick(HudState* hud, const RefereeVerdicts* verdicts, GameEventTyp
         // verdict sits at slot 0 (newest first) while simultaneous rulings stay visible beneath it.
         if (verdicts->strike) hud_push_verdict(hud, EVENT_STRIKE);
         if (verdicts->ball) hud_push_verdict(hud, EVENT_BALL);
+        if (verdicts->delay_warning) hud_push_verdict(hud, EVENT_DELAY_WARNING);
         if (verdicts->illegal_hit) hud_push_verdict(hud, EVENT_OUT_OF_BOUNDS);
         if (verdicts->wound) hud_push_verdict(hud, EVENT_WOUNDED);
         if (verdicts->burn) hud_push_verdict(hud, EVENT_OUT);
@@ -289,6 +290,8 @@ const char* hud_info_event_text(GameEventType event, Language lang)
         return i18n_get(lang, STR_HUD_STRIKE);
     case EVENT_BALL:
         return i18n_get(lang, STR_HUD_BALL);
+    case EVENT_DELAY_WARNING:
+        return i18n_get(lang, STR_HUD_DELAY_WARNING);
     case EVENT_INNING_ENDING:
         return i18n_get(lang, STR_HUD_INNING_ENDING);
     case EVENT_NEXT_PAIR:
@@ -746,7 +749,7 @@ draw_word(const SceneView* scene, const HudState* hud, const HudLayout* at, int 
                                   : word_pill(room, HUD_WORD_W, pill_h);
             if (!stacked) pill.y = room.y + (float)drawn * (pill_h + pill_gap);
             float br = 0.72f, bg = 0.93f, bb = 0.32f;
-            if (ev == EVENT_OUT || ev == EVENT_OUT_OF_BOUNDS || ev == EVENT_WOUNDED) {
+            if (ev == EVENT_OUT || ev == EVENT_OUT_OF_BOUNDS || ev == EVENT_WOUNDED || ev == EVENT_DELAY_WARNING) {
                 br = 0.94f;
                 bg = 0.44f;
                 bb = 0.32f;
@@ -1050,7 +1053,8 @@ static void draw_base_card(const SceneView* scene, double alpha, UiRect area, co
         int runner = live_markers ? get_base_controller(scene->match, &scene->rules->referee, (BaseID)b) : -1;
         int armed_or_leading = 0;
         if (runner != -1) {
-            if (scene->match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
+            if (scene->match->players[runner].batting.presence.state == PLAYER_STATE_LEADING ||
+                scene->match->players[runner].path.lead_metres > 0.0f) {
                 armed_or_leading = 1;
             } else if (!team_is_ai(bat_ctrl) && scene->match->runner_commitments.armed[b] == 1) {
                 armed_or_leading = 1;

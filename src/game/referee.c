@@ -21,6 +21,27 @@
 // is in flight (dropped_in_flight == 1), allow up to 50 extra ticks for the ~36-tick drop fall.
 #define WOUNDING_DROP_FALL_MARGIN 50
 #define OUT_OF_BOUNDS_THRESHOLD 100
+// §22 Heittely: 2 consecutive fruitless between-pitch throws earn a warning (huomautus); each further
+// fruitless throw while warned awards a free walk to the lead runner.
+#define DELAY_THROWS_BEFORE_WARNING 2
+
+static void clear_delay_of_game_state(HalfInningState* his)
+{
+    his->delay_ball_settled_home = 0;
+    his->delay_throw_active = 0;
+    his->delay_throw_count = 0;
+    his->delay_warned = 0;
+}
+
+static bool any_runner_actively_running(const MatchSession* game)
+{
+    const int bat_base = team_player_begin(game->batting_team);
+    for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+        const PlayerUnitState st = game->players[bat_base + slot].batting.presence.state;
+        if (st == PLAYER_STATE_RUNNING || st == PLAYER_STATE_ADVANCING_FREELY) return true;
+    }
+    return false;
+}
 
 // Has the current half-inning or home-run-contest pair already ended?
 // Once either transition state machine has fired, the remaining timer is a display/reset pause
@@ -146,16 +167,18 @@ static void update_initialization_events(
                 }
             }
         }
-        // Reset strikes, balls, and §32 right to leave home for the new batter
+        // Reset strikes, balls, §32 right to leave home, and §22 delay tracking for the new batter
         halfInningState->strikes = 0;
         halfInningState->balls = 0;
         halfInningState->batter_may_leave_home = 0;
+        clear_delay_of_game_state(halfInningState);
     }
 
     // Pitch Released: Snapshot state for the new pitch
     if (events->pitch_released) {
         // 1. Reset Sticky Flags, and name the batter this pitch is thrown to: a run his hit brings is his to bat in
         clear_between_pitch_state(betweenPitchState);
+        clear_delay_of_game_state(halfInningState);
         betweenPitchState->batter = get_active_batter_index(game);
         referee->wounding_evaluation_finished = 0;
         referee->wounding_evaluation_active = 0;
@@ -182,13 +205,22 @@ static void update_initialization_events(
             referee->batting_players[slot].has_pending_run_of_honor = 0;
         }
 
-        // 5. Snapshot Base Positions (The "Legal Baseline" for this pitch)
+        // 5. Snapshot Base Positions (The "Legal Baseline" for this pitch).
+        // Read-before-write: compute prior base control across all slots before mutating any slot's
+        // base_at_pitch_start or current_safety_base so slot ordering can never affect the snapshot.
         const int bat_base = team_player_begin(game->batting_team);
+        int controlled_at_pitch[ROSTER_SIZE] = {0};
+        for (int slot = 0; slot < ROSTER_SIZE; slot++) {
+            const int pid = bat_base + slot;
+            const BaseID baseId = game->players[pid].batting.presence.base_id;
+            if (base_is_safe_haven(baseId) && get_base_controller(game, referee, baseId) == pid) {
+                controlled_at_pitch[slot] = 1;
+            }
+        }
         for (int slot = 0; slot < ROSTER_SIZE; slot++) {
             const int pid = bat_base + slot;
             if (game->players[pid].batting.presence.base_id != BASE_NONE) {
                 BaseID baseId = game->players[pid].batting.presence.base_id;
-                int base = base_to_int_index(baseId);
 
                 // Special case: Player is advancing freely.
                 // Their "pitch start" base is effectively the destination they are guaranteed to reach:
@@ -208,24 +240,13 @@ static void update_initialization_events(
                 } else {
                     referee->batting_players[slot].base_at_pitch_start = baseId;
 
-                    // Determine safety status for snapshot
-                    int hasSafety = 0;
-                    if (base >= 0 && base < 4) {
-                        if (get_base_controller(game, referee, (BaseID)base) == pid) {
-                            hasSafety = 1;
-                        }
-                    }
+                    int hasSafety = controlled_at_pitch[slot];
                     // Special case: Batter at home is considered to have "safety" in terms of not being irti yet
                     if (game->players[pid].batting.presence.state == PLAYER_STATE_AT_BAT) {
                         hasSafety = 1;
                     }
 
-                    // Initialize current safety tracking
-                    if (hasSafety) {
-                        referee->batting_players[slot].current_safety_base = baseId;
-                    } else {
-                        referee->batting_players[slot].current_safety_base = BASE_NONE;
-                    }
+                    referee->batting_players[slot].current_safety_base = hasSafety ? baseId : BASE_NONE;
                 }
 
                 // Clear temporary rule states
@@ -291,6 +312,7 @@ static void update_foul_play_logic(
             // ground); 3rd-strike foul burned the batter (§18(6)), so the next batter needs a fresh
             // pitch-rights round-trip.
             halfInningState->pitch_rights = pitch_rights_after_foul_reset(referee->strikes_at_pitch_start);
+            clear_delay_of_game_state(halfInningState);
             if (scoreboard->period < 4) {
                 if (referee->strikes_at_pitch_start < 2) {
                     const int battingTeamIndex = get_batting_team_index(scoreboard);
@@ -382,6 +404,13 @@ static void update_wounding_logic(
                 BaseID ref_baseAtStart = referee->batting_players[slot].base_at_pitch_start;
 
                 bool is_safe = player_is_safe_from_fly(phys_state, phys_base, ref_baseAtStart);
+                // §18(1) / §20 / §36: a player who already lost safety on their pitch-start base
+                // (e.g., a strike-3 batter or displaced runner) is never safe from a fly catch, even
+                // if still physically standing on that base when the catch is made.
+                if (phys_state != PLAYER_STATE_ADVANCING_FREELY &&
+                    referee->batting_players[slot].current_safety_base != ref_baseAtStart) {
+                    is_safe = false;
+                }
 
                 // Check if player is vulnerable (not safe from fly ball)
                 if (!is_safe) {
@@ -649,15 +678,16 @@ static void record_out_capped(HalfInningState* halfInningState, const Scoreboard
     calls->verdicts.burn = true;
 }
 
-static void update_force_outs(
+static int update_force_outs(
     const MatchSession* game, const Scoreboard* scoreboard, RefereeState* referee, HalfInningState* halfInningState,
     int ballAtBase, RefereeCalls* calls
 )
 {
+    int safety_stripped = 0;
 
     // Once the half-inning or contest pair is ending, no further outs or safety removals are recorded.
     // Mirrors the run paths' guard (update_runs / resolve_pending_runs).
-    if (play_has_ended(referee)) return;
+    if (play_has_ended(referee)) return 0;
 
     // Check for Force Outs (§33) and Safety Removal (§20(3))
     if (ballAtBase != -1) {
@@ -729,9 +759,75 @@ static void update_force_outs(
                     if (!is_protected) {
                         // Player has safety here but is "irti" - lose safety and must run
                         referee->batting_players[i].current_safety_base = BASE_NONE;
+                        safety_stripped = 1;
                     }
                 }
             }
+        }
+    }
+    return safety_stripped;
+}
+
+// §22 Heittely (delay of game): after the ball has settled at home with pitch rights granted and no
+// runner actively running, repeated fruitless throws away from home earn a warning (huomautus) first
+// and then a free walk to the lead runner. Any pitch, new batter, burn, §20(3) safety strip, or runner
+// advancement resets the streak; §24 pitch-rights throws and return throws to home are never penalized.
+static bool any_runner_running_forward(const MatchSession* game)
+{
+    const int begin = team_player_begin(game->batting_team);
+    for (int i = 0; i < ROSTER_SIZE; i++) {
+        const PlayerInfo* p = &game->players[begin + i];
+        if (p->batting.presence.state == PLAYER_STATE_RUNNING && p->path.going_forward == 1) return true;
+    }
+    return false;
+}
+
+static void update_delay_of_game_logic(
+    const MatchSession* game, RefereeState* referee, HalfInningState* his, int ballAtBase, int safety_stripped,
+    int out_recorded, RefereeCalls* calls
+)
+{
+    if (play_has_ended(referee) || referee->foul_state != FOUL_STATE_NONE || referee->wounding_evaluation_active) {
+        his->delay_throw_active = 0;
+        return;
+    }
+
+    if (out_recorded || safety_stripped || game->events.player_arrived_at_base) {
+        his->delay_throw_active = 0;
+        his->delay_throw_count = 0;
+        his->delay_warned = 0;
+        return;
+    }
+
+    const bool runners_running = any_runner_actively_running(game);
+    if (his->pitch_rights == PITCH_RIGHTS_GRANTED && ballAtBase == BASE_HOME && !runners_running &&
+        !game->ball.pitch_in_flight) {
+        his->delay_ball_settled_home = 1;
+    }
+
+    if (game->events.throw_released && his->delay_ball_settled_home && his->pitch_rights == PITCH_RIGHTS_GRANTED &&
+        !runners_running && game->ball.thrown_to != BASE_NONE && game->ball.thrown_to != BASE_HOME) {
+        his->delay_throw_active = 1;
+        return;
+    }
+
+    if (his->delay_throw_active && any_runner_running_forward(game)) {
+        his->delay_throw_active = 0;
+        return;
+    }
+
+    if (his->delay_throw_active && (game->ball.holder != -1 || game->ball.on_ground)) {
+        his->delay_throw_active = 0;
+        his->delay_throw_count++;
+        if (!his->delay_warned && his->delay_throw_count >= DELAY_THROWS_BEFORE_WARNING) {
+            his->delay_warned = 1;
+            calls->verdicts.delay_warning = true;
+            if (calls->announcement == EVENT_NONE) {
+                calls->announcement = EVENT_DELAY_WARNING;
+            }
+        } else if (his->delay_warned) {
+            referee->delay_free_walk_triggered = 1;
+            his->delay_throw_count = 0;
         }
     }
 }
@@ -1335,7 +1431,9 @@ static void clear_referee_for_pair_end(
     halfInningState->batter_may_leave_home = 0;
     halfInningState->pitch_rights = PITCH_RIGHTS_GRANTED;
     halfInningState->batter_turn = BATTER_TURN_NONE;
+    clear_delay_of_game_state(halfInningState);
     clear_between_pitch_state(betweenPitchState);
+    refereeState->delay_free_walk_triggered = 0;
     refereeState->strikes_at_pitch_start = 0;
     refereeState->batter_order_index_at_pitch_start = 0;
     refereeState->batter_turn_at_pitch_start = BATTER_TURN_NONE;
@@ -1374,6 +1472,7 @@ static void clear_referee_for_inning_end(
     halfInningState->runs_in_inning = 0;
     halfInningState->end_period = 0;
     halfInningState->jokers_left = JOKER_COUNT;
+    clear_delay_of_game_state(halfInningState);
     halfInningState->last_batter = (LastBatterState){.designated_index = -1, .last_regular_index = -1};
 
     // BetweenPitchState
@@ -1398,6 +1497,7 @@ static void clear_referee_for_inning_end(
     refereeState->wounding_evaluation_finished = 0;
     refereeState->wounding_evaluation_timer = -1;
     refereeState->homerun_pair_has_pitch = 0;
+    refereeState->delay_free_walk_triggered = 0;
 
     // Sub-state machines (foul + next-pair are done if inning is ending)
     refereeState->foul_state = FOUL_STATE_NONE;
@@ -1421,6 +1521,7 @@ void referee_reset_for_new_inning(RefereeState* ref, HalfInningState* his, Betwe
     his->runs_in_inning = 0;
     his->end_period = 0;
     his->jokers_left = JOKER_COUNT;
+    clear_delay_of_game_state(his);
     his->last_batter = (LastBatterState){.designated_index = -1, .last_regular_index = -1};
 
     clear_between_pitch_state(bps);
@@ -1567,6 +1668,7 @@ void update_referee(
     // or heard it. It starts every tick empty, so "nothing announced yet" means "this tick", which is what the
     // foul-play announcement asks before it speaks.
     *calls = (RefereeCalls){0};
+    refereeState->delay_free_walk_triggered = 0;
 
     // 0. Initialization Events (Milestone 17)
     update_initialization_events(game, refereeState, &game->events, betweenPitchState, halfInningState, scoreboard);
@@ -1599,8 +1701,13 @@ void update_referee(
 
         // 3. Safety Pipeline
         update_safety_status(game, refereeState, &calls->verdicts);
-        update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
+        const int outs_before = halfInningState->outs;
+        const int safety_stripped =
+            update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
         update_tuplahaava_logic(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
+        update_delay_of_game_logic(
+            game, refereeState, halfInningState, ballAtBase, safety_stripped, halfInningState->outs > outs_before, calls
+        );
         update_runs(game, refereeState, halfInningState, betweenPitchState, scoreboard, record, calls);
 
         // 3.5 Resolve Pending Runs (Milestone 17)
@@ -1864,6 +1971,7 @@ void update_referee(
 
 void referee_finalize(const MatchSession* game, RefereeState* refereeState, BetweenPitchState* betweenPitchState)
 {
+    refereeState->delay_free_walk_triggered = 0;
 
     // Foul play: RESETTING → NONE
     if (refereeState->foul_state == FOUL_STATE_RESETTING) {
@@ -1981,4 +2089,5 @@ static void initialize_referee_state(RefereeState* referee)
     referee->period_transition = PERIOD_TRANSITION_NONE;
     referee->period_transition_winner = -1;
     referee->homerun_pair_has_pitch = 0;
+    referee->delay_free_walk_triggered = 0;
 }

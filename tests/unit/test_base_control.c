@@ -200,3 +200,65 @@ int test_bases_are_the_shapes_that_are_drawn(void)
     );
     return TEST_PASSED;
 }
+
+// §14: field bases share the drawn 3 m shape + FOOT_REACH, while kotipesä includes the 7 m suoja-alue
+// behind kotiraja (so home_run_point at (-6.0, -1.30) counts as touching home for inside runners,
+// whereas fielders under §15 use the 5 m inner arc).
+int test_runner_touches_base_and_home_safety_area(void)
+{
+    FieldPositions fp;
+    field_init_positions(&fp);
+
+    // 1st, 2nd, 3rd bases: runner_touches_base agrees with base_touched at stop points and just outside rim.
+    const float foot_reach = 0.40f; // mirrors FOOT_REACH in field_layout.c
+    ASSERT(runner_touches_base(&fp, BASE_FIRST, fp.first_base_run.x, fp.first_base_run.z), "1st stop touches 1st");
+    ASSERT(runner_touches_base(&fp, BASE_SECOND, fp.second_base_run.x, fp.second_base_run.z), "2nd stop touches 2nd");
+    ASSERT(runner_touches_base(&fp, BASE_THIRD, fp.third_base_run.x, fp.third_base_run.z), "3rd stop touches 3rd");
+    ASSERT(
+        !runner_touches_base(&fp, BASE_SECOND, fp.second_base.x - BASE_RADIUS - foot_reach - 0.1f, fp.second_base.z),
+        "just beyond 2nd rim + foot reach does not touch"
+    );
+    ASSERT(
+        runner_touches_base(&fp, BASE_SECOND, fp.second_base.x - BASE_RADIUS - foot_reach + 0.05f, fp.second_base.z),
+        "within foot reach of 2nd rim touches 2nd"
+    );
+
+    // §14 vs §15 at kotipesä: home_run_point (-6.0, -1.30) is inside 7 m suoja-alue but outside 5 m inner arc.
+    ASSERT(
+        runner_touches_base(&fp, BASE_HOME, fp.home_run_point.x, fp.home_run_point.z),
+        "§14: home_run_point touches kotipesän suoja-alue"
+    );
+    ASSERT(
+        runner_touches_base(&fp, BASE_HOME_SCORED, fp.home_run_point.x, fp.home_run_point.z),
+        "§14: BASE_HOME_SCORED uses the same home touch zone"
+    );
+    ASSERT(
+        !base_touched(&fp, BASE_HOME, fp.home_run_point.x, fp.home_run_point.z),
+        "§15: fielder base_touched stays on the 5 m home arc, excluding (-6.0, -1.30)"
+    );
+    ASSERT(
+        !runner_touches_base(&fp, BASE_HOME, fp.home_run_point.x, HOME_LINE_Z - foot_reach - 0.10f),
+        "§14: just in front of kotiraja - foot_reach has not crossed home"
+    );
+    ASSERT(
+        runner_touches_base(&fp, BASE_HOME, fp.home_run_point.x, HOME_LINE_Z - foot_reach + 0.05f),
+        "§14: crossing kotiraja - foot_reach inside 7 m arc touches home"
+    );
+
+    // metres_to_runner_base measures exact remaining distance to touch (strictly less than to *_base_run).
+    const Vector3D from_home = {0.0f, 0.0f, 1.0f};
+    const float d_touch_1st = metres_to_runner_base(&fp, BASE_FIRST, from_home, fp.first_base_run);
+    const float d_stop_1st = vec3_distance_xz(&from_home, &fp.first_base_run);
+    ASSERT(d_touch_1st > 15.0f && d_touch_1st < d_stop_1st - 0.5f, "touching 1st is well before first_base_run");
+    ASSERT_FLOAT_EQ(
+        0.0f, metres_to_runner_base(&fp, BASE_HOME, fp.home_run_point, fp.home_run_point), 1e-6f,
+        "already inside home safety area has 0 m remaining"
+    );
+    const Vector3D approach_home = {fp.home_run_point.x, 0.0f, HOME_LINE_Z - foot_reach - 5.0f};
+    ASSERT_FLOAT_EQ(
+        5.0f, metres_to_runner_base(&fp, BASE_HOME, approach_home, fp.home_run_point), 0.05f,
+        "distance to touch kotiraja matches exact front edge"
+    );
+
+    return TEST_PASSED;
+}

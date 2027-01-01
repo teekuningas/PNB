@@ -93,6 +93,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_get_ball_at_base_index);
     RUN_TEST(test_players_stand_inside_their_bases);
     RUN_TEST(test_bases_are_the_shapes_that_are_drawn);
+    RUN_TEST(test_runner_touches_base_and_home_safety_area);
 
     // Player Utils tests
     RUN_TEST(test_get_active_batter_index);

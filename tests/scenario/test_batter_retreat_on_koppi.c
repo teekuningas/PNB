@@ -155,7 +155,7 @@ int test_batter_retreat_closes_stale_seat_offer(void)
 }
 
 // §18(1) / §34: once a batter spends their 3rd strike on a fair hit, BASE_HOME safety is gone —
-// repeatedly declaring RUN_BACK while the ball is in the outfield must never turn the batter back
+// repeatedly declaring RUNNER_ORDER_RETURN while the ball is in the outfield must never turn the batter back
 // or restore PLAYER_STATE_AT_BAT; they must finish running forward to 1st base.
 int test_strike_three_batter_cannot_retreat_to_at_bat(void)
 {
@@ -186,7 +186,8 @@ int test_strike_three_batter_cannot_retreat_to_at_bat(void)
         if (f > 0 && f < 100) {
             intent_push(
                 &ctx->state->channels.batting,
-                (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_BACK}}
+                (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                                .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_RETURN}}
             );
         }
         simulate_frames(ctx, 1);

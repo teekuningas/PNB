@@ -112,6 +112,7 @@ typedef struct _RefereeState {
     int period_transition_winner; // Winner index (valid when period_transition == GAME_OVER)
 
     int homerun_pair_has_pitch; // Has at least one pitch been released for current pair
+    int delay_free_walk_triggered; // §22: 1-tick ADJUDICATE→ENFORCE signal when post-warning heittely awards a walk
 } RefereeState;
 
 typedef struct _TeamInfo {
@@ -174,6 +175,12 @@ typedef struct _HalfInningState {
     // §7: "Joukkue voi käyttää jokaisessa sisävuorossa kolmea eri jokeripelaajaa, kerran kutakin."
     // A genuinely consumable resource, and per half-inning — so it lives with the half-inning.
     int jokers_left;
+    // §22 Heittely (delay-of-game throws between pitches): after the ball settles home with pitch rights,
+    // repeated fruitless throws away from home trigger a warning first and then a free walk to the lead runner.
+    int delay_ball_settled_home;
+    int delay_throw_active;
+    int delay_throw_count;
+    int delay_warned;
     LastBatterState last_batter;
 } HalfInningState;
 

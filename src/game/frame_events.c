@@ -5,6 +5,7 @@ void clear_frame_events(GameEvents* events)
     events->catch_made = 0;
     events->player_arrived_at_base = 0;
     events->pitch_released = 0;
+    events->throw_released = 0;
     events->ball_hit_by_bat = 0;
     events->ball_missed_by_bat = 0;
     events->ball_hit_ground = 0;

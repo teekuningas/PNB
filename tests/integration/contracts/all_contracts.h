@@ -32,6 +32,7 @@ int test_foul_restores_presence_without_replacing_batting_resources(void);
 int test_contest_pair_presence_has_its_own_lifetime(void);
 int test_third_home_route_visits_flag_before_physical_arrival(void);
 int test_third_home_retreat_returns_via_flag_to_third(void);
+int test_runner_arrival_triggers_on_base_touch_before_stop_point(void);
 int test_terminal_players_complete_all_exit_legs(void);
 int test_simulate_raises_and_consumes_each_runner_arrival(void);
 int test_batter_retreat_restores_at_bat_and_validator_rejects_on_base_at_home(void);
@@ -116,6 +117,9 @@ int test_batter_cannot_commit_before_first_pitch_but_may_arm(void);
 int test_batter_commit_on_pitch_release_tick_is_refused_at_frame_top(void);
 int test_an_order_given_in_the_flight_lapses_with_the_pitch(void);
 int test_batter_leave_home_lifecycle_through_referee(void);
+int test_runner_order_and_lead_are_repeat_safe_and_gated(void);
+int test_delay_of_game_heittely_warns_then_awards_free_walk(void);
+int test_delay_of_game_heittely_resets_and_exemptions(void);
 
 // Throw contracts (a declared target and power → the engine windup clock)
 int test_throw_declared_whole_releases_sized_to_power(void);
@@ -139,6 +143,8 @@ int test_position_pickoff_leading_runner_and_pitch_timing_law(void);
 int test_position_captain_shifts_against_hit_habit(void);
 int test_position_throw_ahead_of_forward_runner(void);
 int test_catching_ai_throw_delay_pauses_before_throwing(void);
+int test_runner_ticks_agree_with_section_14_touch_arrival(void);
+int test_position_batting_ai_reacts_to_between_pitch_pickoff(void);
 int test_move_target_sets_velocity_toward_the_point(void);
 int test_move_target_at_the_fielder_is_a_no_op(void);
 int test_move_target_stops_on_arrival(void);
@@ -212,6 +218,7 @@ int test_contest_pair_end_finishes_swing_animation_without_allowing_new_pitch(vo
 int test_wounded_runner_not_overwritten_by_same_frame_force_out(void);
 int test_foul_grace_blocks_safety_and_last_batter_inning_end(void);
 int test_run_of_honor_requires_batted_hit_and_retires_in_contest(void);
+int test_koppi_wounds_strike_three_batter_still_at_home_and_tuplahaava_cases(void);
 int test_strike_three_strips_home_safety_blocks_retreat_and_allows_first_base_burn(void);
 int test_wound_pending_retreating_batter_is_redirected_forward(void);
 int test_regular_order_advances_on_turn_conclusion_not_entry(void);

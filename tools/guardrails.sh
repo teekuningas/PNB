@@ -171,7 +171,7 @@ ratchet "files awaiting the function-quality audit" "$unaudited" 0 # 100% covera
 # and the way to fall it is to convert a definition while fixing the rule that needs it.
 # ---------------------------------------------------------------------------
 vocab_pending=$(awk -F'\t' '!/^#/ && NF > 1 && $2 != "predicate"' "$VOCAB_LEDGER" 2>/dev/null | wc -l)
-ratchet "rule definitions not yet a predicate" "$vocab_pending" 9
+ratchet "rule definitions not yet a predicate" "$vocab_pending" 8
 
 # ---------------------------------------------------------------------------
 # Text with no role yet, and it is now AT ZERO. Every text is drawn at a UiTextSize from ui_text / ui_text_size
@@ -232,7 +232,7 @@ ratchet "pointer casts other than allocations" "$pointer_casts" 0
 # the engine's copy, which is a wire's delay late; the human widgets keep their own copy instead
 # and the AI its plan. Held at 0 in the controllers' files.
 # ---------------------------------------------------------------------------
-controller_readbacks=$(grep -nE 'catching_action\.as|at_bat\.swing|runner_commitments\.armed' src/game/action_invocations.c \
+controller_readbacks=$(grep -nE 'catching_action\.as|at_bat\.swing|runner_commitments\.armed|path\.lead_metres' src/game/action_invocations.c \
     src/game/ai/*.c | grep -vE '^[^:]+:[0-9]+:[[:space:]]*//' | wc -l)
 ratchet "controller reads of declared values" "$controller_readbacks" 0
 

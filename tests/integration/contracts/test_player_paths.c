@@ -55,8 +55,12 @@ int test_third_home_route_visits_flag_before_physical_arrival(void)
             ASSERT_EQ(BASE_HOME_SCORED, p->batting.presence.base_id, "the arrival is a physical home marker");
             ASSERT_EQ(2, m->players[0].path.waypoint, "home completes the second leg");
             ASSERT(
-                vec3_distance_xz(&p->body.location, &field->home_run_point) < TARGET_ACHIEVED_THRESHOLD,
-                "arrival requires the body to reach home"
+                runner_touches_base(field, BASE_HOME, p->body.location.x, p->body.location.z),
+                "§14: arrival triggers on touching kotipesän suoja-alue"
+            );
+            ASSERT(
+                vec3_distance_xz(&p->body.location, &field->home_run_point) > TARGET_ACHIEVED_THRESHOLD,
+                "§14: touch arrival precedes the deceleration stop at home_run_point"
             );
         }
         base_runner_movements_on_base_arrivals(m);
@@ -291,7 +295,7 @@ int test_run_back_preserves_advancing_freely(void)
 
     ASSERT_EQ(
         PLAYER_STATE_ADVANCING_FREELY, m->players[1].batting.presence.state,
-        "RUN_BACK must never downgrade ADVANCING_FREELY to vulnerable RUNNING"
+        "RUNNER_ORDER_RETURN must never downgrade ADVANCING_FREELY to vulnerable RUNNING"
     );
     ASSERT_EQ(0, m->players[1].path.going_forward, "direction still switches backward");
 
@@ -305,25 +309,127 @@ int test_lead_from_first_and_second_clears_the_base_arc(void)
     MatchSession* m = ctx->state->match;
     const FieldPositions* field = ctx->state->field_positions;
 
+    ASSERT_FLOAT_EQ(0.0f, runner_max_lead_metres(field, BASE_HOME), 1e-6f, "no lead off home");
+    ASSERT_FLOAT_EQ(0.0f, runner_max_lead_metres(field, BASE_THIRD), 1e-6f, "no lead off third");
+    ASSERT(runner_max_lead_metres(field, BASE_FIRST) > FIRST_BASE_LEAD_METRES, "1st base has lead room");
+    ASSERT(runner_max_lead_metres(field, BASE_SECOND) > SECOND_BASE_LEAD_METRES, "2nd base has lead room");
+
     place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
     place_runner_at_base(ctx, 2, BASE_SECOND, 0.0f);
     m->players[1].body.location = field->first_base_run;
     m->players[2].body.location = field->second_base_run;
 
-    lead_from_base(m->players, field, 1);
-    lead_from_base(m->players, field, 2);
+    set_runner_lead(m, field, 1, BASE_FIRST, FIRST_BASE_LEAD_METRES);
+    set_runner_lead(m, field, 2, BASE_SECOND, SECOND_BASE_LEAD_METRES);
 
-    ASSERT_EQ(PLAYER_STATE_LEADING, m->players[1].batting.presence.state, "1st-base runner enters leading");
-    ASSERT_EQ(PLAYER_STATE_LEADING, m->players[2].batting.presence.state, "2nd-base runner enters leading");
+    const Vector3D p1 = runner_lead_point(field, BASE_FIRST, FIRST_BASE_LEAD_METRES);
+    const Vector3D p2 = runner_lead_point(field, BASE_SECOND, SECOND_BASE_LEAD_METRES);
+    ASSERT_FLOAT_EQ(p1.x, m->players[1].body.target_location.x, 1e-5f, "1st lead targets runner_lead_point");
+    ASSERT_FLOAT_EQ(p2.x, m->players[2].body.target_location.x, 1e-5f, "2nd lead targets runner_lead_point");
     ASSERT(
-        !base_touched(field, BASE_FIRST, m->players[1].body.target_location.x, m->players[1].body.target_location.z),
-        "leading from 1st must step outside 1st base's 3 m arc"
+        !runner_touches_base(field, BASE_FIRST, p1.x, p1.z), "leading from 1st must step outside 1st base's 3 m arc"
     );
     ASSERT(
-        !base_touched(field, BASE_SECOND, m->players[2].body.target_location.x, m->players[2].body.target_location.z),
-        "leading from 2nd must step outside 2nd base's 3 m arc"
+        !runner_touches_base(field, BASE_SECOND, p2.x, p2.z), "leading from 2nd must step outside 2nd base's 3 m arc"
     );
+    // While still physically inside the base, presence stays ON_BASE until foot crosses the 3 m rim (§14).
+    ASSERT_EQ(PLAYER_STATE_ON_BASE, m->players[1].batting.presence.state, "stays ON_BASE while still inside 1st rim");
+    for (int t = 0; t < 200 && (m->players[1].motion.moving || m->players[2].motion.moving); t++) {
+        player_location_orientation_and_targets(m, field);
+    }
+    ASSERT_EQ(PLAYER_STATE_LEADING, m->players[1].batting.presence.state, "1st-base runner enters LEADING outside rim");
+    ASSERT_EQ(PLAYER_STATE_LEADING, m->players[2].batting.presence.state, "2nd-base runner enters LEADING outside rim");
+
+    // Returning lead to 0 walks back and restores ON_BASE on touching the 3 m rim.
+    set_runner_lead(m, field, 1, BASE_FIRST, 0.0f);
+    int touched_rim_before_stop = 0;
+    for (int t = 0; t < 200 && m->players[1].motion.moving; t++) {
+        player_location_orientation_and_targets(m, field);
+        if (m->players[1].batting.presence.state == PLAYER_STATE_ON_BASE &&
+            vec3_distance_xz(&m->players[1].body.location, &field->first_base_run) > TARGET_ACHIEVED_THRESHOLD) {
+            touched_rim_before_stop = 1;
+        }
+    }
+    ASSERT_EQ(1, touched_rim_before_stop, "§14: lead retreat restores ON_BASE on touching the 3 m rim before stopping");
+    ASSERT_EQ(PLAYER_STATE_ON_BASE, m->players[1].batting.presence.state, "1st runner settled back ON_BASE");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// §14 contract: forward arrival on 1st, 2nd, 3rd and retreat to 1st trigger on the exact tick the
+// runner's foot reaches runner_touches_base — strictly before the *_base_run deceleration stop — and
+// the follow-through walk into *_base_run never re-raises arrived_at_base.
+int test_runner_arrival_triggers_on_base_touch_before_stop_point(void)
+{
+    const BaseID starts[3] = {BASE_HOME, BASE_FIRST, BASE_SECOND};
+    const BaseID dests[3] = {BASE_FIRST, BASE_SECOND, BASE_THIRD};
+
+    for (int leg = 0; leg < 3; leg++) {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        PlayerInfo* p = &m->players[0];
+        const Vector3D start_pt =
+            (starts[leg] == BASE_HOME) ? (Vector3D){0.0f, 0.0f, 1.0f} : field_base_run_point(field, starts[leg]);
+        const Vector3D stop_pt = field_base_run_point(field, dests[leg]);
+
+        p->batting.presence =
+            (BattingPresence){starts[leg] == BASE_HOME ? PLAYER_STATE_AT_BAT : PLAYER_STATE_ON_BASE, starts[leg]};
+        p->body.location = start_pt;
+        p->body.previous_location = start_pt;
+        run_to_next_base(m, field, 0, starts[leg]);
+
+        int arrivals = 0;
+        float dist_to_stop_on_arrival = 0.0f;
+        for (int tick = 0; tick < 1000 && p->motion.moving; tick++) {
+            player_location_orientation_and_targets(m, field);
+            if (p->path.arrived_at_base) {
+                arrivals++;
+                ASSERT_EQ(dests[leg], p->batting.presence.base_id, "arrival advances base_id to destination");
+                ASSERT_EQ(PLAYER_STATE_ON_BASE, p->batting.presence.state, "arrival immediately restores ON_BASE");
+                ASSERT(
+                    runner_touches_base(field, dests[leg], p->body.location.x, p->body.location.z),
+                    "§14: arrival occurs on runner_touches_base"
+                );
+                dist_to_stop_on_arrival = vec3_distance_xz(&p->body.location, &stop_pt);
+            }
+            base_runner_movements_on_base_arrivals(m);
+        }
+
+        ASSERT_EQ(1, arrivals, "exactly one arrival raised (follow-through walk never double-arrives)");
+        ASSERT(dist_to_stop_on_arrival > 0.5f, "§14: touch arrival happens > 0.5 m before *_base_run stop");
+        ASSERT(
+            vec3_distance_xz(&p->body.location, &stop_pt) < TARGET_ACHIEVED_THRESHOLD,
+            "follow-through walk settles cleanly at *_base_run"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Retreat back to 1st also restores ON_BASE on touching the 3 m rim before stopping at first_base_run.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        PlayerInfo* p = &m->players[0];
+        place_runner_at_base(ctx, 0, BASE_FIRST, 0.35f);
+        run_to_previous_base(m, field, 0, BASE_FIRST);
+
+        int touched_before_stop = 0;
+        for (int tick = 0; tick < 600 && p->motion.moving; tick++) {
+            player_location_orientation_and_targets(m, field);
+            if (!touched_before_stop && p->batting.presence.state == PLAYER_STATE_ON_BASE) {
+                ASSERT(
+                    runner_touches_base(field, BASE_FIRST, p->body.location.x, p->body.location.z),
+                    "§14: retreat restores ON_BASE on touching 1st base rim"
+                );
+                if (vec3_distance_xz(&p->body.location, &field->first_base_run) > 0.5f) touched_before_stop = 1;
+            }
+        }
+        ASSERT_EQ(1, touched_before_stop, "retreat restores ON_BASE on touching 1st rim before first_base_run");
+        ASSERT_EQ(0, m->events.player_arrived_at_base, "retreat raises no forward arrival event");
+        cleanup_scenario(ctx);
+    }
+
     return TEST_PASSED;
 }

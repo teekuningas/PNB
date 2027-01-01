@@ -165,7 +165,7 @@ int test_batter_may_leave_home_after_foul_reset(void)
     // Before any 2nd pitch is thrown, the continuing batter commits to run through the INGEST gate.
     intent_push(
         &ctx->state->channels.batting,
-        (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
+        (IntentMessage){.kind = INTENT_RUNNER_ORDER, .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
     );
     simulate_frames(ctx, 1);
 

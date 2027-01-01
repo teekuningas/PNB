@@ -417,6 +417,7 @@ static void initialize_non_critical_player_information(MatchSession* match)
         match->players[i].path.arrived_at_base = 0;
         match->players[i].path.waypoint = 0;
         match->players[i].path.going_forward = 0;
+        match->players[i].path.lead_metres = 0.0f;
 
         match->players[i].events =
             (PlayerActivityEvents){.latest = PLAYER_ACTIVITY_RESET, .started = PLAYER_ACTIVITY_RESET};

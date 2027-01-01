@@ -9,19 +9,22 @@
 
 typedef enum { FREE_WALK_IDLE = 0, FREE_WALK_ACCEPT = 1, FREE_WALK_REJECT = 2 } FreeWalkAction;
 
-// Base-running command intent (single-frame, consumed by actualize.c's base_run).
-// The producer (human input or AI) declares *which* of two distinct intents it wants — it is never
-// inferred from murky live-ball state (that inference, reading the batter's §32 right to leave home as if
-// it said "the ball is live", was the base-run slice's offense regression: a pre-pitch ARM got
-// mis-actualized as a RUN now):
-//   RUN_FORWARD — "arm / lead": the single-press intent. A settled runner arms to advance on the
-//                 next pitch, or on the hit if the pitch is already in the air (and leads off 1st/2nd). It NEVER starts
-//                 a settled runner moving this frame. This is the deferred command.
-//   RUN_COMMIT  — "run now": the double-press intent. Start for the next base immediately (a steal,
-//                 or chaining a hit once the ball is live). This is the immediate command.
-//   RUN_BACK    — disarm a pending lead, or run back to the previous base.
-// Both the human (action_invocations) and the AI (batting_ai) emit this same command — no click sim.
-typedef enum { RUN_NONE = 0, RUN_FORWARD = 1, RUN_COMMIT = 2, RUN_BACK = 3 } RunIntent;
+// Runner order intent (repeat-safe value message, consumed by actualize.c).
+// Split cleanly from place (INTENT_RUNNER_LEAD): an order declares ONLY when/whether the runner on
+// `base` should move — never a toggle, never a delta, never altering its meaning when applied twice.
+//   RUNNER_ORDER_STAY       — disarm any pending cue; keep current place (on base or leading).
+//   RUNNER_ORDER_WITH_PITCH — arm to break on pitch release (or on bat contact if the pitch is
+//                             already in flight, or for the batter at home). Never starts a settled
+//                             or leading runner moving immediately.
+//   RUNNER_ORDER_NOW        — sprint to the next base immediately (§32 gated for BASE_HOME).
+//   RUNNER_ORDER_RETURN     — disarm, drop any lead, and return immediately to `base`.
+typedef enum {
+    RUNNER_ORDER_NONE = 0,
+    RUNNER_ORDER_STAY = 1,
+    RUNNER_ORDER_WITH_PITCH = 2,
+    RUNNER_ORDER_NOW = 3,
+    RUNNER_ORDER_RETURN = 4
+} RunnerOrder;
 
 // ---------------------------------------------------------------------------
 // THE INTENT CHANNEL — one per team, a PARAMETER of the tick, never World state.
@@ -49,7 +52,8 @@ typedef enum { RUN_NONE = 0, RUN_FORWARD = 1, RUN_COMMIT = 2, RUN_BACK = 3 } Run
 // became two declared values and there was nothing left for it to hold.
 typedef enum {
     INTENT_NONE = 0,
-    INTENT_BASE_RUN, // batting: {base, command} — run/arm/come back, for the runner controlling `base`
+    INTENT_RUNNER_ORDER, // batting: {base, order} — stay / with_pitch / now / return for runner holding `base`
+    INTENT_RUNNER_LEAD, // batting: {base, metres} — lead distance beyond the 3 m rim of 1st or 2nd (0 = on base)
     INTENT_TAKE_FREE_WALK, // batting: {accept} — answer an offered free walk (§26)
     INTENT_SELECT_BATTER, // batting: {index} — seat this player as the next batter (§27)
     INTENT_SWING_ANGLE, // batting: {angle} — where on the arc the batter aims from
@@ -67,10 +71,17 @@ typedef enum {
     INTENT_SKIP_RETURN // either team: finish an active dead-ball return immediately (repeat-safe)
 } IntentKind;
 
-typedef struct _BaseRunIntent {
+typedef struct _RunnerOrderIntent {
     BaseID base;
-    RunIntent command;
-} BaseRunIntent;
+    RunnerOrder order;
+} RunnerOrderIntent;
+
+// Where a runner on 1st or 2nd stands before the pitch: 0.0 m means on the base, positive values
+// lead that many metres past the 3 m base rim along the path to the next base (clamped by the engine).
+typedef struct _RunnerLeadIntent {
+    BaseID base;
+    float metres;
+} RunnerLeadIntent;
 
 typedef struct _FreeWalkIntent {
     int accept; // 1 = take the walk, 0 = decline it
@@ -164,7 +175,8 @@ typedef struct _SetFormationIntent {
 typedef struct _IntentMessage {
     IntentKind kind;
     union {
-        BaseRunIntent base_run;
+        RunnerOrderIntent runner_order;
+        RunnerLeadIntent runner_lead;
         FreeWalkIntent free_walk;
         SelectBatterIntent select_batter;
         SwingAngleIntent swing_angle;
@@ -234,6 +246,7 @@ typedef enum {
     RULE_THROW_POWER_NEEDS_A_THROW, // there is no throw gathering to give a power to
     RULE_BASE_RUN_NEEDS_A_RUNNER, // nobody holds that base to run from it
     RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH, // §32: batter may not leave home before the turn's first pitch
+    RULE_RUNNER_LEAD_ONLY_FIRST_OR_SECOND, // leading is allowed only off 1st and 2nd base (never home or 3rd)
     RULE_PLAY_STOPPED_FOR_RETURN, // dead-ball return is in progress; play intents are refused until it finishes
     RULE_SKIP_NEEDS_A_RETURN, // there is no active dead-ball return to skip
     RULE_FORMATION_NOT_WHILE_PITCHING // formation shifts wait while a pitch is being delivered

@@ -1035,7 +1035,7 @@ int test_every_referee_word_is_read_whole(void)
             const UiTextSize title = hud_word_size(&space.frame.metrics);
             const UiTextSize least = ui_text_fitted(title, ui_text_least(title, 16.0f));
             for (int lang = 0; lang < LANG_COUNT; lang++) {
-                for (int e = EVENT_NONE + 1; e <= EVENT_MATCH_ENDING; e++) {
+                for (int e = EVENT_NONE + 1; e <= EVENT_DELAY_WARNING; e++) {
                     const char* word = hud_info_event_text((GameEventType)e, (Language)lang);
                     const float need = get_text_width_2d(word, (unsigned int)strlen(word), least);
                     snprintf(msg, sizeof(msg), "%s on %s (moment %d) needs %.0f", word, WINDOWS[w].name, c, need);

@@ -14,12 +14,12 @@
  * Scripted-human BASE-RUN behavioral test (the harness's first real customer — the base-running slice
  * is now stable, so it is knighted, per "testing is knighting").
  *
- * It proves the human input→intent mapping the slice introduced (action_invocations.c +
- * actualize.c's base_run): a SINGLE base-run tap = RUN_FORWARD ("arm / lead"), a DOUBLE tap = a
- * RUN_COMMIT ("run now"). The sharp behavioral difference is on the batter: with the ball live (a pitch
- * in the air, half_inning.batter_may_leave_home == 1), a lone tap only ARMS the batter — they keep standing — while a
- * double tap makes them break for first (the steal the user reported as broken before this mapping
- * existed). Driven entirely through the real action_invocations via scripted KeyStates.
+ * It proves the human input→intent mapping (action_invocations.c + actualize.c's runner_order /
+ * runner_lead): a SINGLE base-run tap = RUNNER_ORDER_WITH_PITCH ("arm" + lead on 1st/2nd), a DOUBLE
+ * tap = RUNNER_ORDER_NOW ("run now"). The sharp behavioral difference is on the batter: with the ball
+ * live (a pitch in the air, half_inning.batter_may_leave_home == 1), a lone tap only ARMS the batter —
+ * they keep standing — while a double tap makes them break for first. Driven entirely through the real
+ * action_invocations via scripted KeyStates.
  */
 
 #define HUMAN_PAD CONTROL_PLAYER_1 /* batting team (team 0) is the human */
@@ -126,7 +126,7 @@ int test_scripted_double_tap_before_first_pitch_does_not_run_batter(void)
     ASSERT(bi >= 0, "active batter should exist");
     ASSERT_EQ(0, scripted_state(g)->rules->half_inning.batter_may_leave_home, "§32 right must be 0 before first pitch");
 
-    // Double tap KEY_DOWN: first tap arms (RUN_FORWARD, allowed), second tap emits RUN_COMMIT (refused by §32).
+    // Double tap KEY_DOWN: first tap arms (RUNNER_ORDER_WITH_PITCH, allowed), second emits RUNNER_ORDER_NOW (refused).
     scripted_tap(g, CONTROL_PLAYER_1, KEY_DOWN);
     scripted_tap(g, CONTROL_PLAYER_1, KEY_DOWN);
     scripted_run(g, 10);
@@ -142,14 +142,14 @@ int test_scripted_double_tap_before_first_pitch_does_not_run_batter(void)
 
     ASSERT(!failed, reason);
     ASSERT_EQ(1, armed, "first tap of double-tap still arms the batter before first pitch");
-    ASSERT_EQ(0, going, "§32 must refuse RUN_COMMIT before first pitch");
+    ASSERT_EQ(0, going, "§32 must refuse RUNNER_ORDER_NOW before first pitch");
     ASSERT_EQ(PLAYER_STATE_AT_BAT, state, "batter must remain AT_BAT before first pitch");
-    ASSERT_EQ(1, cycle_open, "batting cycle must stay open when RUN_COMMIT is refused");
+    ASSERT_EQ(1, cycle_open, "batting cycle must stay open when RUNNER_ORDER_NOW is refused");
     return TEST_PASSED;
 }
 
 // 4. Slow second tap on 3rd base (or home) disarms a settled armed runner cleanly, while a fast
-//    double-tap still commits RUN_COMMIT immediately.
+//    double-tap still commits RUNNER_ORDER_NOW immediately.
 int test_scripted_slow_second_tap_disarms_settled_runner(void)
 {
     GameSetup setup;
@@ -166,7 +166,7 @@ int test_scripted_slow_second_tap_disarms_settled_runner(void)
     ASSERT_EQ(1, m->runner_commitments.armed[BASE_THIRD], "first KEY_UP tap arms third base");
     ASSERT_EQ((int)PLAYER_STATE_ON_BASE, (int)m->players[runner].batting.presence.state, "runner stays settled on 3rd");
 
-    // Wait past the double-press window, then tap KEY_UP again -> must send RUN_BACK and disarm!
+    // Wait past the double-press window, then tap KEY_UP again -> must send RUNNER_ORDER_STAY and disarm!
     scripted_run(g, 30);
     ASSERT_EQ(0, scripted_state(g)->client_input->run_press_window[BASE_THIRD], "double-press window expired");
     scripted_tap(g, CONTROL_PLAYER_1, KEY_UP);

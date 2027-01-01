@@ -21,6 +21,7 @@
 #include "actions_pure/batting_physics.h" // the flight solution, so the descent sizes itself from the ball
 #include "rules_pure/player_utils.h"
 #include "field_layout.h"
+#include "runner_paths.h"
 #include "vector_math.h"
 #include "rules_pure/base_control.h"
 
@@ -255,7 +256,7 @@ void action_invocations(
             // A pitch that ends has settled every base runner's order; the batter's waits for the hit.
             const int order_settled = b != BASE_HOME && flight_ended;
             if (play_resetting || order_settled || ctrl != input->run_armed_player[b] ||
-                (st != PLAYER_STATE_ON_BASE && st != PLAYER_STATE_AT_BAT)) {
+                (st != PLAYER_STATE_ON_BASE && st != PLAYER_STATE_AT_BAT && st != PLAYER_STATE_LEADING)) {
                 input->run_armed_player[b] = -1;
             }
         }
@@ -823,23 +824,30 @@ static void check_batting_team_run(
     int index = get_base_controller(match, referee, base);
     if (index == -1) return;
 
-    RunIntent command;
+    RunnerOrder order;
     if (input->run_press_window[base] > 0) {
-        command = RUN_COMMIT;
+        order = RUNNER_ORDER_NOW;
         input->run_press_window[base] = 0;
         input->run_armed_player[base] = -1;
     } else {
         PlayerUnitState state = match->players[index].batting.presence.state;
         if ((state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) && input->run_armed_player[base] != index) {
-            command = RUN_FORWARD;
-            if (match->players[index].motion.moving == 0) {
-                input->run_armed_player[base] = index;
+            order = RUNNER_ORDER_WITH_PITCH;
+            input->run_armed_player[base] = index;
+            if (base == BASE_FIRST || base == BASE_SECOND) {
+                const float lead = (base == BASE_FIRST) ? FIRST_BASE_LEAD_METRES : SECOND_BASE_LEAD_METRES;
+                intent_push(
+                    channel,
+                    (IntentMessage){.kind = INTENT_RUNNER_LEAD, .as.runner_lead = {.base = base, .metres = lead}}
+                );
             }
         } else {
-            command = RUN_BACK;
+            order = RUNNER_ORDER_RETURN;
             input->run_armed_player[base] = -1;
         }
         input->run_press_window[base] = RUN_DOUBLE_PRESS_WINDOW;
     }
-    intent_push(channel, (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = base, .command = command}});
+    intent_push(
+        channel, (IntentMessage){.kind = INTENT_RUNNER_ORDER, .as.runner_order = {.base = base, .order = order}}
+    );
 }

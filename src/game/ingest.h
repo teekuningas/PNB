@@ -21,8 +21,11 @@ typedef struct _IngestedCommands {
     int leave_ball; // let an unbounced batted fly ball drop instead of catching it in the air
     int drop_ball; // put the held ball down
     FreeWalkAction take_free_walk; // FREE_WALK_IDLE when no answer was given this tick
-    RunIntent base_run[BASE_COUNT]; // per base, RUN_NONE where nothing was commanded
-    int base_runner[BASE_COUNT]; // who the command was for: the base's runner at the top of the tick
+    RunnerOrder runner_order[BASE_COUNT]; // per base, RUNNER_ORDER_NONE where nothing was declared
+    int runner_order_player[BASE_COUNT]; // who the order was for: the base's runner at the top of the tick
+    int runner_lead_declared[BASE_COUNT]; // 1 when INTENT_RUNNER_LEAD was accepted for `base` this tick
+    float runner_lead_metres[BASE_COUNT]; // declared lead distance beyond the 3 m rim (0 = on base)
+    int runner_lead_player[BASE_COUNT]; // who the lead was for: the base's runner at the top of the tick
     int seat_batter_index; // who to seat as the next batter; -1 when nobody was named this tick
     int swing_angle_declared; // 0 when the batting side said nothing about its aim this tick
     float swing_angle;

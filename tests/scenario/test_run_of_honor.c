@@ -1,4 +1,5 @@
 #include "scenario_builder.h"
+#include "state_validator.h"
 #include "world.h"
 #include "test_helpers.h"
 #include "all_scenarios.h"
@@ -25,9 +26,9 @@ int test_run_of_honor(void)
     // 1. Setup PHYSICAL state: batter at home
     setup_batter_at_home(ctx, batterIndex);
 
-    // CRITICAL: Move pitcher/fielders away BEFORE initialization so the batter can circle to 3rd
+    // CRITICAL: Move pitcher/fielders to far arena corner BEFORE initialization so the batter can circle to 3rd
     move_pitcher_away(ctx);
-    Vector3D farAway = {120.0f, 0.0f, -120.0f};
+    Vector3D farAway = {ARENA_RIGHT_WALL_X - 3.0f, 0.0f, ARENA_BACK_BOARD_Z + 3.0f};
     for (int f = 0; f < TOTAL_PLAYERS; f++) {
         if (!player_is_fielding(ctx->state->match, f)) continue;
         ctx->state->match->players[f].body.location = farAway;
@@ -39,6 +40,8 @@ int test_run_of_honor(void)
 
     // 3. Emit pitch_released to snapshot base_at_pitch_start
     snapshot_pitch_start_state(ctx);
+    state_validator_set_active(1);
+    hold_fielders_still(ctx, 1600);
 
     printf("Setup: Batter %d at HOME\n", batterIndex);
 
@@ -59,6 +62,7 @@ int test_run_of_honor(void)
     int framesFirst = 0;
     while (ctx->state->match->players[batterIndex].batting.presence.base_id != BASE_FIRST && framesFirst < 500) {
         simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state remains valid on leg to 1st");
         framesFirst++;
     }
     printf(
@@ -68,18 +72,19 @@ int test_run_of_honor(void)
 
     if (ctx->state->match->players[batterIndex].batting.presence.base_id != BASE_FIRST) {
         printf("ERROR: Did not reach first base!\n");
+        state_validator_set_active(0);
         cleanup_scenario(ctx);
         return TEST_FAILED;
     }
 
     // === Run to SECOND ===
     printf("\n--- Running FIRST → SECOND ---\n");
-    ctx->state->match->players[batterIndex].path.going_forward = 1;
     trigger_player_run_to_next_base(ctx, batterIndex, BASE_FIRST);
 
     int framesSecond = 0;
     while (ctx->state->match->players[batterIndex].batting.presence.base_id != BASE_SECOND && framesSecond < 500) {
         simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state remains valid on leg to 2nd");
         framesSecond++;
     }
     printf(
@@ -89,6 +94,7 @@ int test_run_of_honor(void)
 
     if (ctx->state->match->players[batterIndex].batting.presence.base_id != BASE_SECOND) {
         printf("ERROR: Did not reach second base!\n");
+        state_validator_set_active(0);
         cleanup_scenario(ctx);
         return TEST_FAILED;
     }
@@ -102,13 +108,13 @@ int test_run_of_honor(void)
         ctx->state->rules->referee.batting_players[batterIndex].run_of_honor_scored
     );
 
-    ctx->state->match->players[batterIndex].path.going_forward = 1;
     trigger_player_run_to_next_base(ctx, batterIndex, BASE_SECOND);
 
     int framesThird = 0;
     int arrivedAtThird = 0;
     while (framesThird < 500) {
         simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state remains valid on leg to 3rd");
         framesThird++;
 
         if (ctx->state->match->players[batterIndex].batting.presence.base_id == BASE_THIRD && !arrivedAtThird) {
@@ -133,6 +139,7 @@ int test_run_of_honor(void)
 
     if (!arrivedAtThird) {
         printf("ERROR: Did not reach third base after %d frames!\n", framesThird);
+        state_validator_set_active(0);
         cleanup_scenario(ctx);
         return TEST_FAILED;
     }
@@ -149,6 +156,7 @@ int test_run_of_honor(void)
     printf("Still at third: %d (should be 1)\n", playerStillAtThird);
     printf("has_scored: %d (should be 0)\n", hasScored);
 
+    state_validator_set_active(0);
     cleanup_scenario(ctx);
 
     // Assertions

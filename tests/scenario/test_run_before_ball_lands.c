@@ -1,27 +1,20 @@
 #include "scenario_builder.h"
 #include "foundation.h"
+#include "state_validator.h"
 #include "test_helpers.h"
 #include "all_scenarios.h"
 #include <stdio.h>
 
 /**
- * TEST: Runner arrives at home BEFORE ball lands.
+ * TEST: Runner arrives at home BEFORE fair fly ball lands (§41 pending run).
  *
  * Scenario:
- * 1. Runner starts at 3rd base.
- * 2. Batter hits a high fly ball (long air time).
- * 3. Runner runs home and arrives quickly (placed close to home).
- * 4. Ball lands AFTER the runner has arrived.
+ * 1. Runner starts at 3rd base (already past the turning flag on the final approach to home).
+ * 2. Batter hits a high fair fly ball (long air time).
+ * 3. Runner touches home before the ball lands.
+ * 4. Ball lands fair untouched after arrival.
  *
- * Expected Behavior:
- * The run should count. The referee logic must handle the case where the run is scored
- * physically before the play becomes "live" (ball hits ground), provided the ball eventually
- * becomes live validly (e.g. not caught).
- *
- * Current Bug:
- * Referee only checks for runs on the frame of arrival. If ball hasn't hit ground yet,
- * the run is rejected. When ball finally hits ground, the arrival event is gone, so
- * the run is never scored.
+ * Expected: referee records a pending run at arrival and awards 1 run when the ball lands fair.
  */
 int test_run_arrival_before_ball_lands(void)
 {
@@ -62,9 +55,10 @@ int test_run_arrival_before_ball_lands(void)
         ctx->state->match->players[f].body.home_location = farAway;
     }
 
-    // 3. Initialize referee from physical state (referee doesn't mind runner is off-base)
+    // 3. Initialize referee from physical state
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
+    state_validator_set_active(1);
 
     // 4. Trigger Runner to run home from 3rd
     trigger_player_run_to_next_base(ctx, runnerIndex, BASE_THIRD);
@@ -86,6 +80,7 @@ int test_run_arrival_before_ball_lands(void)
 
     for (int i = 0; i < 300; i++) {
         simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state remains valid through pending run resolution");
 
         // Log transient events
         if (ctx->state->match->events.ball_hit_ground) {
@@ -118,30 +113,14 @@ int test_run_arrival_before_ball_lands(void)
         if (arrived && ballLanded) break;
     }
 
-    if (!arrived) {
-        printf("ERROR: Runner never arrived!\n");
-        return TEST_FAILED;
-    }
-
-    if (!ballLanded) {
-        printf("ERROR: Ball never landed!\n");
-        return TEST_FAILED;
-    }
-
-    if (arrivalFrame >= landingFrame) {
-        printf("WARNING: Test setup failed. Runner arrived AFTER ball landed. Adjust positions.\n");
-        // return TEST_FAILED; // Don't fail, but note that the test didn't exercise the bug condition
-    } else {
-        printf("SUCCESS: Runner arrived %d frames BEFORE ball landed.\n", landingFrame - arrivalFrame);
-    }
-
     int runsAfter = ctx->state->rules->half_inning.runs_in_inning;
-    printf("Runs after: %d\n", runsAfter);
-
+    state_validator_set_active(0);
     cleanup_scenario(ctx);
 
-    // THE ASSERTION THAT WILL FAIL IF BUG EXISTS
-    ASSERT_EQ(runsAtStart + 1, runsAfter, "Run should be scored even if ball lands after arrival");
+    ASSERT_EQ(1, arrived, "Runner should arrive at home");
+    ASSERT_EQ(1, ballLanded, "Ball should land fair");
+    ASSERT(arrivalFrame < landingFrame, "Setup: runner must arrive BEFORE ball lands");
+    ASSERT_EQ(runsAtStart + 1, runsAfter, "Run should be scored when fair ball lands after arrival");
 
     return TEST_PASSED;
 }

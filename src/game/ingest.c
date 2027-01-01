@@ -10,6 +10,7 @@
 */
 
 #include "ingest.h"
+#include <math.h>
 #include "field.h"
 #include "rules_state.h"
 #include "intents.h"
@@ -75,17 +76,25 @@ static Permission permit_select_batter(const MatchSession* match, const GameRule
     }
 }
 
-static Permission permit_base_run(const MatchSession* match, const GameRulesState* rules, BaseID base, RunIntent cmd)
+static Permission
+permit_runner_order(const MatchSession* match, const GameRulesState* rules, BaseID base, RunnerOrder order)
 {
     const int runner = get_base_controller(match, &rules->referee, base);
     if (runner == -1) return (Permission){0, RULE_BASE_RUN_NEEDS_A_RUNNER};
     // §32: the batter may not leave home until the turn's first pitch has left the lukkari's hand.
-    if (base == BASE_HOME && !rules->half_inning.batter_may_leave_home) {
-        const PlayerUnitState state = match->players[runner].batting.presence.state;
-        const int settled = (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT);
-        if (cmd == RUN_COMMIT || (cmd == RUN_FORWARD && !settled)) {
-            return (Permission){0, RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH};
-        }
+    if (base == BASE_HOME && !rules->half_inning.batter_may_leave_home && order == RUNNER_ORDER_NOW) {
+        return (Permission){0, RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH};
+    }
+    return (Permission){1, RULE_NONE};
+}
+
+static Permission permit_runner_lead(const MatchSession* match, const GameRulesState* rules, BaseID base)
+{
+    if (base != BASE_FIRST && base != BASE_SECOND) {
+        return (Permission){0, RULE_RUNNER_LEAD_ONLY_FIRST_OR_SECOND};
+    }
+    if (get_base_controller(match, &rules->referee, base) == -1) {
+        return (Permission){0, RULE_BASE_RUN_NEEDS_A_RUNNER};
     }
     return (Permission){1, RULE_NONE};
 }
@@ -128,8 +137,10 @@ static Permission permit(
     case INTENT_SET_FORMATION:
         return pitch_is_being_delivered(match) ? (Permission){0, RULE_FORMATION_NOT_WHILE_PITCHING}
                                                : (Permission){1, RULE_NONE};
-    case INTENT_BASE_RUN:
-        return permit_base_run(match, rules, message->as.base_run.base, message->as.base_run.command);
+    case INTENT_RUNNER_ORDER:
+        return permit_runner_order(match, rules, message->as.runner_order.base, message->as.runner_order.order);
+    case INTENT_RUNNER_LEAD:
+        return permit_runner_lead(match, rules, message->as.runner_lead.base);
     case INTENT_PITCH_AIM:
     case INTENT_THROW_POWER:
     case INTENT_NONE:
@@ -144,9 +155,9 @@ static Permission permit(
 // wire it is the difference between a peer playing its team and a peer playing yours.
 static int intent_belongs_to_batting_team(IntentKind kind)
 {
-    return kind == INTENT_BASE_RUN || kind == INTENT_TAKE_FREE_WALK || kind == INTENT_SELECT_BATTER ||
-           kind == INTENT_SWING_ANGLE || kind == INTENT_SWING_POWER || kind == INTENT_SWING_VERTICAL ||
-           kind == INTENT_SWING_PASS || kind == INTENT_SKIP_RETURN;
+    return kind == INTENT_RUNNER_ORDER || kind == INTENT_RUNNER_LEAD || kind == INTENT_TAKE_FREE_WALK ||
+           kind == INTENT_SELECT_BATTER || kind == INTENT_SWING_ANGLE || kind == INTENT_SWING_POWER ||
+           kind == INTENT_SWING_VERTICAL || kind == INTENT_SWING_PASS || kind == INTENT_SKIP_RETURN;
 }
 
 static int intent_belongs_to_catching_team(IntentKind kind)
@@ -233,11 +244,16 @@ static int message_is_malformed(const IntentMessage* message, int is_batting_cha
         (message->as.select_batter.index < 0 || message->as.select_batter.index >= ROSTER_SIZE)) {
         return 1;
     }
-    // A command for a base that does not exist, a command that is not a command, or a throw at
-    // something that is not a base, is the same class again.
-    if (message->kind == INTENT_BASE_RUN &&
-        (message->as.base_run.base < BASE_HOME || message->as.base_run.base >= BASE_COUNT ||
-         message->as.base_run.command < RUN_NONE || message->as.base_run.command > RUN_BACK)) {
+    // A command for a base that does not exist, an order outside RunnerOrder, a non-finite lead,
+    // or a throw at something that is not a base, is the same class again.
+    if (message->kind == INTENT_RUNNER_ORDER &&
+        (message->as.runner_order.base < BASE_HOME || message->as.runner_order.base >= BASE_COUNT ||
+         message->as.runner_order.order < RUNNER_ORDER_STAY || message->as.runner_order.order > RUNNER_ORDER_RETURN)) {
+        return 1;
+    }
+    if (message->kind == INTENT_RUNNER_LEAD &&
+        (message->as.runner_lead.base < BASE_HOME || message->as.runner_lead.base >= BASE_COUNT ||
+         !isfinite(message->as.runner_lead.metres))) {
         return 1;
     }
     if (message->kind == INTENT_THROW_TARGET &&
@@ -337,10 +353,19 @@ ingest_message(MatchSession* match, const RefereeState* referee, const IntentMes
         // ei voi vaihtaa pois lyömästä" — the choice is the team's until the bat is taken).
         out->seat_batter_index = team_player_id(match->batting_team, message->as.select_batter.index);
         break;
-    case INTENT_BASE_RUN:
-        out->base_run[message->as.base_run.base] = message->as.base_run.command;
-        out->base_runner[message->as.base_run.base] = get_base_controller(match, referee, message->as.base_run.base);
+    case INTENT_RUNNER_ORDER: {
+        const BaseID base = message->as.runner_order.base;
+        out->runner_order[base] = message->as.runner_order.order;
+        out->runner_order_player[base] = get_base_controller(match, referee, base);
         break;
+    }
+    case INTENT_RUNNER_LEAD: {
+        const BaseID base = message->as.runner_lead.base;
+        out->runner_lead_declared[base] = 1;
+        out->runner_lead_metres[base] = message->as.runner_lead.metres;
+        out->runner_lead_player[base] = get_base_controller(match, referee, base);
+        break;
+    }
     case INTENT_MOVE_TARGET:
         out->fielder_order = (FielderOrder){.fielder = match->ball.holder, .point = message->as.move_target.point};
         break;

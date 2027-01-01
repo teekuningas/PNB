@@ -1,5 +1,6 @@
 #include "scenario_builder.h"
 #include "rules_state.h"
+#include "state_validator.h"
 #include "world.h"
 #include "test_helpers.h"
 #include "all_scenarios.h"
@@ -53,9 +54,10 @@ int test_run_arrival_before_catch(void)
     ctx->state->match->players[fielderIdx].body.location = fielderLoc;
     ctx->state->match->players[fielderIdx].body.home_location = fielderLoc;
 
-    // 4. Initialize referee from physical state (referee doesn't mind runner is off-base)
+    // 4. Initialize referee from physical state
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
+    state_validator_set_active(1);
 
     // 5. Trigger Runner to run home from 3rd
     trigger_player_run_to_next_base(ctx, runnerIndex, BASE_THIRD);
@@ -90,6 +92,7 @@ int test_run_arrival_before_catch(void)
             ctx->state->rules->referee.batting_players[runnerIndex].status >= PLAYER_STATUS_WOUND_MARKED;
 
         simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state remains valid through koppi voiding pending run");
 
         // Check pending run state AFTER simulation
         int hasPendingRunNow = ctx->state->rules->referee.batting_players[runnerIndex].has_pending_run;
@@ -252,9 +255,13 @@ int test_run_arrival_before_catch(void)
     printf("Runner wounded (final): %d (expected: 1)\n", finalWounded);
     printf("Wounding evaluation finished: %d\n", woundingFinished);
 
+    state_validator_set_active(0);
     cleanup_scenario(ctx);
 
-    // THE ASSERTION: No run should be scored because runner was wounded by catch
+    ASSERT(arrivalFrame < catchFrame, "Setup: runner must arrive BEFORE catch");
+    ASSERT_EQ(1, pendingRunSet, "Pending run should be set on arrival before catch");
+    ASSERT_EQ(1, pendingRunCleared, "Pending run should be cleared when catch is confirmed");
+    ASSERT_EQ(1, finalWounded, "Runner should be WOUNDED by the catch");
     ASSERT_EQ(runsAtStart, runsAfter, "Run should NOT be scored - runner wounded by catch");
 
     return TEST_PASSED;

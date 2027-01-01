@@ -132,8 +132,11 @@ lapse_orders_given_in_flight(MatchSession* match, const FieldPositions* field_po
         if (!match->runner_commitments.armed[base]) continue;
         match->runner_commitments.armed[base] = 0;
         const int runner = get_base_controller(match, referee, base);
-        if (runner != -1 && match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
+        if (runner == -1) continue;
+        if (match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
             run_to_previous_base(match, field_positions, runner, base);
+        } else if (match->players[runner].path.lead_metres > 0.0f) {
+            set_runner_lead(match, field_positions, runner, base, 0.0f);
         }
     }
 }
@@ -371,16 +374,18 @@ static void handle_free_walk_offers(
         (referee->end_of_inning_state != END_INNING_STATE_NONE ||
          (scoreboard->period >= 4 && referee->next_pair_state != HR_PAIR_STATE_NONE));
 
-    // §26 / §8 entitlement is evaluated once on the exact tick a BALL resolves, against the physical
-    // world enforce_legal_state has already reconciled with this tick's verdicts. If the entitled
-    // player later advances on their own, the recorded base stays what the walk entitled them from.
-    if (ball_pitch_resolved) {
+    // §26 / §8 / §22 entitlement is evaluated on the exact tick a BALL resolves or a post-warning
+    // §22 delay-of-game throw completes, against the physical world enforce_legal_state has already
+    // reconciled with this tick's verdicts. If the entitled player later advances on their own, the
+    // recorded base stays what the walk entitled them from.
+    const int delay_walk = referee->delay_free_walk_triggered != 0;
+    if (ball_pitch_resolved || delay_walk) {
         if (play_ended) {
             match->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE};
         } else if (scoreboard->period >= 4) {
-            match->free_walk = determine_contest_free_walk_entitlement(match, his->balls);
+            match->free_walk = determine_contest_free_walk_entitlement(match, delay_walk ? 2 : his->balls);
         } else {
-            match->free_walk = determine_free_walk_entitlement(match, referee, his->balls);
+            match->free_walk = determine_free_walk_entitlement(match, referee, delay_walk ? 2 : his->balls);
         }
         match->offers.free_walk = (match->free_walk.runner != -1);
     } else if (match->offers.free_walk == 1) {

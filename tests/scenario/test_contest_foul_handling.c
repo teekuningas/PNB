@@ -108,7 +108,7 @@ int test_contest_first_strike_foul_resumes_same_pair(void)
     // Continuing contest batter may commit to leave home before the next pitch is thrown.
     intent_push(
         &ctx->state->channels.batting,
-        (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
+        (IntentMessage){.kind = INTENT_RUNNER_ORDER, .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
     );
     simulate_frames(ctx, 1);
     ASSERT_EQ(

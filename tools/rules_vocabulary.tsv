@@ -36,7 +36,7 @@
 # rule can be a faithful single predicate for behaviour we have deliberately simplified.
 #
 # §	status		concept					where it lives now / note
-14	proxy		arrival at a base is by TOUCH		distance test (TARGET_ACHIEVED_THRESHOLD) + PlayerPathState.arrived_at_base; no touch model. A deliberate simplification, not an oversight
+14	predicate	arrival at a base is by TOUCH		runner_touches_base (src/core/field_layout.c): field bases use the drawn shape + foot reach (§15) and home includes the 7 m suoja-alue; body_step.c and play_judge.c share it
 15	predicate		a fielder is at a base			base_touched (src/core/field_layout.c): the drawn shape of every base and a foot's reach, the one answer for the law, the stand-ins, the catch and the AI
 16	proxy		the ball is in a fielder's possession	ball.holder, set by proximity capture rather than by the rulebook's "in his hand"
 17	partial	batter vs runner			PLAYER_STATE_AT_BAT vs the runner states; the transition is implicit in state writes, not a predicate

@@ -19,8 +19,11 @@ void intent_push(IntentChannel* channel, IntentMessage message)
     memset(dst, 0, sizeof(*dst));
     dst->kind = message.kind;
     switch (message.kind) {
-    case INTENT_BASE_RUN:
-        dst->as.base_run = message.as.base_run;
+    case INTENT_RUNNER_ORDER:
+        dst->as.runner_order = message.as.runner_order;
+        break;
+    case INTENT_RUNNER_LEAD:
+        dst->as.runner_lead = message.as.runner_lead;
         break;
     case INTENT_TAKE_FREE_WALK:
         dst->as.free_walk = message.as.free_walk;

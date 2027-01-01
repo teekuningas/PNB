@@ -46,6 +46,7 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->referee.period_transition);
     RULE_VALUE(r->referee.period_transition_winner);
     RULE_VALUE(r->referee.homerun_pair_has_pitch);
+    RULE_VALUE(r->referee.delay_free_walk_triggered);
     RULE_VALUE(r->half_inning.outs);
     RULE_VALUE(r->half_inning.balls);
     RULE_VALUE(r->half_inning.strikes);
@@ -55,6 +56,10 @@ static unsigned long long rules_projection_hash(const GameRulesState* r)
     RULE_VALUE(r->half_inning.runs_in_inning);
     RULE_VALUE(r->half_inning.end_period);
     RULE_VALUE(r->half_inning.jokers_left);
+    RULE_VALUE(r->half_inning.delay_ball_settled_home);
+    RULE_VALUE(r->half_inning.delay_throw_active);
+    RULE_VALUE(r->half_inning.delay_throw_count);
+    RULE_VALUE(r->half_inning.delay_warned);
     RULE_VALUE(r->half_inning.last_batter.designated_index);
     RULE_VALUE(r->half_inning.last_batter.last_regular_index);
     RULE_VALUE(r->half_inning.last_batter.has_batted_again);

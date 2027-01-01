@@ -41,9 +41,10 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2027-01-01: simultaneous ball+fielder catch window in throw_receiver, off-base air catch when
-// throw_receiver is nobody, §24 pitch-rights base coverage, and 1-vahti closer to 1st in FORMATION_PATTERN_FIRST.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x0c480fd6eb87a014ULL
+// Re-recorded 2027-01-01 (Plateau 6A): §14 base-touch arrival (runner_touches_base) decoupled from *_base_run
+// deceleration stops, play_judge aligned to §14 touch distance, split repeat-safe INTENT_RUNNER_ORDER /
+// INTENT_RUNNER_LEAD, §22 heittely tracking, and batting_ai between-pitch pickoff reaction.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x84973db94af4153fULL
 
 int test_ai_vs_ai_determinism(void)
 {

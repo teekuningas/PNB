@@ -10,6 +10,7 @@
 #include <math.h>
 #include "collision.h"
 #include "field.h"
+#include "field_layout.h"
 #include "fielding.h"
 #include "world.h"
 #include "player_motion.h"
@@ -26,7 +27,9 @@ static bool watches_the_ball(const MatchSession* match, const FieldPositions* fi
 {
     const PlayerInfo* player = &match->players[i];
     if (!player->motion.moving) return true;
-    if (player_is_batting(match, i)) return player->batting.presence.state == PLAYER_STATE_LEADING;
+    if (player_is_batting(match, i)) {
+        return player->batting.presence.state == PLAYER_STATE_LEADING || player->path.lead_metres > 0.0f;
+    }
     return !player->motion.running && i == match->fielding_posts.baseman[BASE_HOME] &&
            fielder_guards_base(match, field_positions, i, BASE_HOME);
 }
@@ -186,6 +189,102 @@ static void gain_speed(PlayerInfo* player)
     vec3_set_xz(&body->velocity, dx * speed / way, dz * speed / way);
 }
 
+static void stop_at_base(MatchSession* match, int i, bool takes_his_stance)
+{
+    PlayerInfo* p = &match->players[i];
+    vec3_set_xz(&p->body.velocity, 0.0f, 0.0f);
+    stop_target_looking_player(&p->motion);
+    set_orientation(&p->body, &match->ball.location);
+    if (takes_his_stance) {
+        prepare_batter(match);
+    } else {
+        record_player_activity(&p->events, PLAYER_ACTIVITY_TARGET_REACHED, false);
+    }
+}
+
+// §14: a runner arrives at or returns to a base the exact tick he touches it, decoupled from the
+// smooth walk that settles his body onto the interior stop point (*_base_run / ready spot).
+// Returns true if a §14 touch transition occurred this tick.
+static bool
+handle_runner_base_touch(MatchSession* match, const FieldPositions* field_positions, int i, int* activeBatterIndex)
+{
+    PlayerInfo* p = &match->players[i];
+    if (!player_is_batting(match, i)) return false;
+
+    const PlayerUnitState st = p->batting.presence.state;
+    const BaseID base = p->batting.presence.base_id;
+    const float x = p->body.location.x;
+    const float z = p->body.location.z;
+
+    // §14: walking out to or back from a lead transitions ON_BASE <-> LEADING at the exact base rim.
+    if ((st == PLAYER_STATE_ON_BASE || st == PLAYER_STATE_LEADING) && (base == BASE_FIRST || base == BASE_SECOND) &&
+        p->motion.running == 0) {
+        const bool touching = runner_touches_base(field_positions, base, x, z);
+        if (p->path.lead_metres > 0.0f && !touching) {
+            p->batting.presence.state = PLAYER_STATE_LEADING;
+        } else if (touching && st == PLAYER_STATE_LEADING) {
+            p->batting.presence.state = PLAYER_STATE_ON_BASE;
+        }
+        return false;
+    }
+
+    const int is_running_bases =
+        (st == PLAYER_STATE_RUNNING || st == PLAYER_STATE_ADVANCING_FREELY ||
+         (st == PLAYER_STATE_WOUNDED && p->motion.running == 1));
+    if (!is_running_bases) return false;
+
+    if (p->path.going_forward == 1) {
+        if (base_can_advance(base)) {
+            const BaseID next = base_get_next(base);
+            if (!runner_touches_base(field_positions, next, x, z)) return false;
+
+            p->path.going_forward = 0;
+            p->batting.presence.base_id = next;
+            if (st != PLAYER_STATE_WOUNDED && st != PLAYER_STATE_OUT) {
+                p->batting.presence.state = PLAYER_STATE_ON_BASE;
+            }
+            match->events.player_arrived_at_base = 1;
+            p->path.arrived_at_base = 1;
+
+            const Vector3D stop = field_base_run_point(field_positions, next);
+            if (vec3_is_small_enough_circle_xz(x - stop.x, z - stop.z, TARGET_ACHIEVED_THRESHOLD) == 1) {
+                stop_at_base(match, i, false);
+            } else {
+                move_to_target(match->players, i, &stop);
+            }
+            return true;
+        }
+        if (base == BASE_THIRD && p->path.waypoint == 1 && runner_touches_base(field_positions, BASE_HOME, x, z)) {
+            handle_third_base_arrival(match, field_positions, i);
+            return true;
+        }
+        return false;
+    }
+
+    // Retreating back to `base` (going_forward == 0). From 3rd past the flag (waypoint == 1),
+    // the runner must return around the flag first before touching 3rd.
+    if (base == BASE_THIRD && p->path.waypoint == 1) return false;
+    if (!base_is_safe_haven(base) || !runner_touches_base(field_positions, base, x, z)) return false;
+
+    const Vector3D stop = p->body.target_location;
+    bool takes_his_stance = false;
+    if (base == BASE_HOME && st == PLAYER_STATE_RUNNING && *activeBatterIndex == -1) {
+        p->batting.presence.state = PLAYER_STATE_AT_BAT;
+        *activeBatterIndex = i;
+        takes_his_stance = true;
+    } else if (st != PLAYER_STATE_WOUNDED && st != PLAYER_STATE_OUT && st != PLAYER_STATE_ADVANCING_FREELY &&
+               st != PLAYER_STATE_AT_BAT) {
+        p->batting.presence.state = PLAYER_STATE_ON_BASE;
+    }
+
+    if (vec3_is_small_enough_circle_xz(x - stop.x, z - stop.z, TARGET_ACHIEVED_THRESHOLD) == 1) {
+        stop_at_base(match, i, takes_his_stance);
+    } else {
+        move_to_target(match->players, i, &stop);
+    }
+    return true;
+}
+
 void player_location_orientation_and_targets(MatchSession* match, const FieldPositions* field_positions)
 {
     int activeBatterIndex = get_active_batter_index(match);
@@ -203,6 +302,7 @@ void player_location_orientation_and_targets(MatchSession* match, const FieldPos
             }
 
             if (p->motion.following_target == 1) {
+                if (handle_runner_base_touch(match, field_positions, i, &activeBatterIndex)) continue;
                 const float dx = p->body.location.x - p->body.target_location.x;
                 const float dz = p->body.location.z - p->body.target_location.z;
                 if (vec3_is_small_enough_circle_xz(dx, dz, TARGET_ACHIEVED_THRESHOLD) == 1) {

@@ -25,15 +25,31 @@ void field_init_positions(FieldPositions* positions);
 Vector3D field_base_guard_point(const FieldPositions* field, BaseID base);
 
 /**
+ * @brief Where a runner stands/stops inside `base` (first/second/third_base_run, or home_run_point).
+ */
+Vector3D field_base_run_point(const FieldPositions* field, BaseID base);
+
+/**
  * @brief Does somebody standing at (x, z) touch this base? The one answer to "on the base", for the law, the fielders
- *        and the controllers alike: the shape that is drawn on the field, and a foot's reach round it.
+ *        and the controllers alike: the shape that is drawn on the field, and a foot's reach round it (§15).
  */
 bool base_touched(const FieldPositions* field, BaseID base, float x, float z);
+
+/**
+ * @brief §14: does a batting player (runner/batter) standing at (x, z) touch `base`? Field bases use the drawn base
+ *        shape + foot reach (same as §15); home base (`BASE_HOME` / `BASE_HOME_SCORED`) includes the 7 m suoja-alue.
+ */
+bool runner_touches_base(const FieldPositions* field, BaseID base, float x, float z);
 
 /**
  * @brief How far somebody at `from` has to walk towards `inside`, a point on the base, before he touches the base.
  */
 float metres_to_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside);
+
+/**
+ * @brief How far a runner at `from` has to run towards `inside`, a point inside `base`, before he touches `base` (§14).
+ */
+float metres_to_runner_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside);
 
 typedef struct {
     Vector3D position;

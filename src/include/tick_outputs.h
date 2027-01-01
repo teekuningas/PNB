@@ -55,6 +55,7 @@ typedef struct _RefereeVerdicts {
     bool decisive_run; // ratkaisujuoksu: a walk-off / period-clinching run scored
     bool strike; // suora: unswung pitch landed on the plate
     bool ball; // väärä: unswung pitch missed the plate
+    bool delay_warning; // huomautus (§22): warning for pointless between-pitch throws (heittely)
     bool next_pair; // seuraava pari: home-run contest pair concluded
     bool half_inning_over; // vuoronvaihto: the half-inning is over
     bool match_over; // peli päättyy: the half-inning that is over ends the match
@@ -90,7 +91,8 @@ typedef enum {
     EVENT_NEXT_PAIR = 8,
     EVENT_TWO_RUNS_SCORED = 9,
     EVENT_DECISIVE_RUN = 10,
-    EVENT_MATCH_ENDING = 11 // the half-inning that ends also ends the match, and no run decided it
+    EVENT_MATCH_ENDING = 11, // the half-inning that ends also ends the match, and no run decided it
+    EVENT_DELAY_WARNING = 12 // §22: warning (huomautus) for repeated fruitless between-pitch throws
 } GameEventType;
 
 // Which screen the program is on; the tick may ask for another (a period or the match ending).

@@ -30,11 +30,19 @@
 #include "rules_pure/player_utils.h"
 #include "rules_pure/rules_strikes.h"
 
-// The batting controller's one-line way of saying "this base, this command". Every run this AI
-// declares goes through here, so the message shape is written once rather than at five call sites.
-static void declare_run(IntentChannel* channel, BaseID base, RunIntent command)
+// The batting controller's one-line helpers for runner order and lead place.
+static void declare_run(IntentChannel* channel, BaseID base, RunnerOrder order)
 {
-    intent_push(channel, (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = base, .command = command}});
+    intent_push(
+        channel, (IntentMessage){.kind = INTENT_RUNNER_ORDER, .as.runner_order = {.base = base, .order = order}}
+    );
+}
+
+static void declare_lead(IntentChannel* channel, BaseID base, float metres)
+{
+    intent_push(
+        channel, (IntentMessage){.kind = INTENT_RUNNER_LEAD, .as.runner_lead = {.base = base, .metres = metres}}
+    );
 }
 
 // §27 gives the list, the captain chooses from it, and the hands declare the chosen slot as a value.
@@ -97,8 +105,8 @@ static void think_ahead(
 // ---- The runners
 // -----------------------------------------------------------------------------------------------------
 
-// Before the pitch is let go: a base runner who is to leave with it is told so, and one who is not is told to stay.
-// Both say the same thing however often they arrive.
+// Before the pitch is let go: a base runner who is to leave with it is told so (and takes a visible
+// lead on 1st/2nd), and one who is not is told to stay. Both are repeat-safe values.
 static void order_runners_for_the_pitch(
     const MatchSession* match, const GameRulesState* rules, int with_the_pitch, IntentChannel* channel
 )
@@ -107,38 +115,62 @@ static void order_runners_for_the_pitch(
         const int runner = get_base_controller(match, &rules->referee, (BaseID)base);
         if (runner == -1) continue;
         const PlayerUnitState state = match->players[runner].batting.presence.state;
-        if (with_the_pitch && state == PLAYER_STATE_ON_BASE) declare_run(channel, (BaseID)base, RUN_FORWARD);
-        if (!with_the_pitch && (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING)) {
-            declare_run(channel, (BaseID)base, RUN_BACK);
+        if (with_the_pitch && (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING)) {
+            declare_run(channel, (BaseID)base, RUNNER_ORDER_WITH_PITCH);
+            if (base == BASE_FIRST || base == BASE_SECOND) {
+                declare_lead(
+                    channel, (BaseID)base, (base == BASE_FIRST) ? FIRST_BASE_LEAD_METRES : SECOND_BASE_LEAD_METRES
+                );
+            }
+        } else if (!with_the_pitch && (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING)) {
+            declare_run(channel, (BaseID)base, RUNNER_ORDER_RETURN);
         }
     }
 }
 
-// The ball in play: everybody goes on or goes back as the judge has it, asked afresh every tick.
+// The ball in play or a between-pitch pickoff / loose ball: everybody goes on or goes back as the
+// judge has it, asked afresh every tick. Quiet between-pitch moments (ball held at home with no
+// throw underway and nobody running) leave pre-pitch leads undisturbed.
 static void run_the_bases(
     const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIMind* mind,
     IntentChannel* channel
 )
 {
     if (rules->referee.foul_state != FOUL_STATE_NONE || pitch_is_being_delivered(match)) return;
-    if (rules->between_pitch.bat_outcome == BAT_OUTCOME_NONE) return;
     // A hit has to be read by the runners too.
     if (match->ball.reaction_ticks > 0) return;
 
+    const bool hit_in_play = (rules->between_pitch.bat_outcome != BAT_OUTCOME_NONE);
+    const bool pickoff_or_live_ball =
+        (match->ball.holder == -1 || match->catching_action.kind == CATCHING_ACTION_THROWING ||
+         !ball_is_home(match, field));
+    const int begin = team_player_begin(match->batting_team);
+    bool any_running = false;
+    for (int i = begin; i < begin + ROSTER_SIZE; i++) {
+        if (match->players[i].batting.presence.state == PLAYER_STATE_RUNNING) {
+            any_running = true;
+            break;
+        }
+    }
+    if (!hit_in_play && !pickoff_or_live_ball && !any_running) return;
+
     const BallClock clock = ball_clock_with_sight(read_ball_clock(match, field), mind->sight_scale);
     const RunningPlan plan = judge_running(match, rules, field, &clock, stake_now(rules));
-    const int begin = team_player_begin(match->batting_team);
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
         const PlayerInfo* player = &match->players[i];
         const BaseID base = player->batting.presence.base_id;
         if (base < BASE_HOME || base > BASE_THIRD) continue;
         // The command reaches whoever holds the base in law; anybody else on his way is past calling.
         if (get_base_controller(match, &rules->referee, base) != i) continue;
-        const bool forward = player->batting.presence.state == PLAYER_STATE_RUNNING && player->path.going_forward;
+        const PlayerUnitState state = player->batting.presence.state;
+        const bool forward = (state == PLAYER_STATE_RUNNING && player->path.going_forward);
+        const bool leading = (state == PLAYER_STATE_LEADING);
         if (plan.goes[i] && !forward) {
-            if (base != BASE_HOME || rules->half_inning.batter_may_leave_home) declare_run(channel, base, RUN_COMMIT);
-        } else if (!plan.goes[i] && forward) {
-            declare_run(channel, base, RUN_BACK);
+            if (base != BASE_HOME || rules->half_inning.batter_may_leave_home) {
+                declare_run(channel, base, RUNNER_ORDER_NOW);
+            }
+        } else if (!plan.goes[i] && (forward || (leading && (hit_in_play || pickoff_or_live_ball)))) {
+            declare_run(channel, base, RUNNER_ORDER_RETURN);
         }
     }
 }
@@ -182,8 +214,9 @@ play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingP
         // longer going forward the command stops.
         for (int i = 1; i < BASE_COUNT; i++) {
             int index = get_base_controller(match, &rules->referee, (BaseID)i);
-            if (index != -1 && match->players[index].path.going_forward == 1) {
-                declare_run(channel, (BaseID)i, RUN_BACK);
+            if (index != -1 && (match->players[index].path.going_forward == 1 ||
+                                match->players[index].batting.presence.state == PLAYER_STATE_LEADING)) {
+                declare_run(channel, (BaseID)i, RUNNER_ORDER_RETURN);
             }
         }
         // The power was committed during the windup; taking it back now is worth a ball, where

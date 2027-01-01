@@ -682,13 +682,13 @@ int test_gate_refusals_surface_through_tick_outputs(void)
         "throw-target-too-close refusal surfaces in TickOutputs.refusals"
     );
 
-    // 3. §32 batter cannot RUN_COMMIT before first pitch -> batting-side refusal
+    // 3. §32 batter cannot RUNNER_ORDER_NOW before first pitch -> batting-side refusal
     setup_batter_at_home(ctx, 0);
     initialize_referee_from_physical_state(ctx);
     r->half_inning.batter_may_leave_home = 0;
     intent_push(
         &ctx->state->channels.batting,
-        (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
+        (IntentMessage){.kind = INTENT_RUNNER_ORDER, .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
     );
     engine_tick(
         m, r, ctx->state->field_positions, ctx->state->match_rosters, &ctx->state->channels,

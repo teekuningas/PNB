@@ -513,3 +513,112 @@ int test_run_of_honor_requires_batted_hit_and_retires_in_contest(void)
 
     return TEST_PASSED;
 }
+
+/*
+ * CONTRACT (§36 koppi & tuplahaava cases):
+ *   A. A strike-3 batter who already lost BASE_HOME safety (§18(1)) while still physically at
+ *      BASE_HOME is NOT safe from a fly catch — koppi marks them WOUND_MARKED (and wounds them
+ *      once confirmed), while a runner still holding safety on 1st base remains safe unless
+ *      joined at 1st by the wounded batter (tuplahaava).
+ *   B. A runner displaced off their starting base (§20(1)) who is still physically at that base
+ *      is likewise NOT safe from a fly catch.
+ */
+int test_koppi_wounds_strike_three_batter_still_at_home_and_tuplahaava_cases(void)
+{
+    // Subcase A: Strike-3 batter still physically AT_BAT (current_safety_base == BASE_NONE) on fly catch.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+
+        setup_batter_at_home(ctx, 0);
+        place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        r->half_inning.strikes = 3;
+        r->referee.batting_players[0].base_at_pitch_start = BASE_HOME;
+        r->referee.batting_players[0].current_safety_base = BASE_NONE; // §18(1) safety already stripped
+        r->referee.batting_players[0].status = PLAYER_STATUS_ACTIVE;
+
+        r->referee.batting_players[1].base_at_pitch_start = BASE_FIRST;
+        r->referee.batting_players[1].current_safety_base = BASE_FIRST; // held 1st safely
+        r->referee.batting_players[1].status = PLAYER_STATUS_ACTIVE;
+
+        // Fly ball caught on the fly by outfielder 16.
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        r->between_pitch.has_ball_hit_ground = 0;
+        r->between_pitch.catch_has_been_made = 0;
+        m->ball.holder = 16;
+        m->ball.location = (Vector3D){0.0f, 1.5f, -55.0f};
+        m->events.catch_made = 1;
+
+        adjudicate_one_frame(ctx);
+
+        ASSERT_EQ(
+            PLAYER_STATUS_WOUND_MARKED, (int)r->referee.batting_players[0].status,
+            "§36/§18(1): strike-3 batter without BASE_HOME safety must be marked WOUND_MARKED on koppi"
+        );
+        ASSERT_EQ(
+            PLAYER_STATUS_ACTIVE, (int)r->referee.batting_players[1].status,
+            "§36: runner who never left 1st stays safe on koppi while batter is still at home"
+        );
+
+        // ENFORCE sends a strike-3 batter running off home; advance past the evaluation window so
+        // they transition to WOUND_PENDING while en route to 1st (1st runner stays safe until arrival).
+        m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+        for (int f = 0; f < 55; f++)
+            adjudicate_one_frame(ctx);
+        ASSERT_EQ(
+            PLAYER_STATUS_WOUND_PENDING, (int)r->referee.batting_players[0].status,
+            "§36: strike-3 batter transitions to WOUND_PENDING until arriving at 1st"
+        );
+        ASSERT_EQ(
+            PLAYER_STATUS_ACTIVE, (int)r->referee.batting_players[1].status, "1st runner stays safe before arrival"
+        );
+
+        // Now batter reaches 1st base -> tuplahaava wounds BOTH batter and prior occupant on 1st!
+        m->players[0].batting.presence.base_id = BASE_FIRST;
+        m->players[0].batting.presence.state = PLAYER_STATE_ON_BASE;
+        adjudicate_one_frame(ctx);
+        ASSERT_EQ(PLAYER_STATUS_WOUNDED, (int)r->referee.batting_players[0].status, "batter finalized WOUNDED at 1st");
+        ASSERT_EQ(
+            PLAYER_STATUS_WOUNDED, (int)r->referee.batting_players[1].status,
+            "§36 tuplahaava: prior occupant on 1st is also wounded when WOUND_PENDING batter arrives"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Subcase B: Displaced runner still physically at base_at_pitch_start (current_safety_base == BASE_NONE)
+    // is marked WOUND_MARKED on koppi rather than treated as safe.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+
+        place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+        move_pitcher_away(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        r->referee.batting_players[1].base_at_pitch_start = BASE_FIRST;
+        r->referee.batting_players[1].current_safety_base = BASE_NONE; // lost safety via displacement or §20(3)
+        r->referee.batting_players[1].status = PLAYER_STATUS_ACTIVE;
+
+        r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+        r->between_pitch.has_ball_hit_ground = 0;
+        r->between_pitch.catch_has_been_made = 0;
+        m->ball.holder = 16;
+        m->ball.location = (Vector3D){0.0f, 1.5f, -55.0f};
+        m->events.catch_made = 1;
+
+        adjudicate_one_frame(ctx);
+
+        ASSERT_EQ(
+            PLAYER_STATUS_WOUND_MARKED, (int)r->referee.batting_players[1].status,
+            "§36: runner who lost safety on starting base is NOT safe from koppi"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}

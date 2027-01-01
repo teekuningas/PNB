@@ -21,7 +21,9 @@
 static void take_free_walk_decision(
     MatchSession* match, const Scoreboard* scoreboard, const FieldPositions* fieldPositions, int accepted
 );
-static void base_run(MatchSession* match, const FieldPositions* fieldPositions, BaseID base, int index, RunIntent cmd);
+static void apply_runner_order(
+    MatchSession* match, const FieldPositions* fieldPositions, BaseID base, int index, RunnerOrder order
+);
 
 void init_actualization(MatchSession* match)
 {
@@ -91,10 +93,19 @@ void actualize(
         );
     }
 
-    // baserunners must be able to run!
+    // Runner place (lead) first, then runner order, so a same-tick NOW or RETURN overrides a lead cleanly.
     for (i = 0; i < BASE_COUNT; i++) {
-        if (commands->base_run[i] != RUN_NONE) {
-            base_run(match, fieldPositions, i, commands->base_runner[i], commands->base_run[i]);
+        if (commands->runner_lead_declared[i]) {
+            set_runner_lead(
+                match, fieldPositions, commands->runner_lead_player[i], (BaseID)i, commands->runner_lead_metres[i]
+            );
+        }
+    }
+    for (i = 0; i < BASE_COUNT; i++) {
+        if (commands->runner_order[i] != RUNNER_ORDER_NONE) {
+            apply_runner_order(
+                match, fieldPositions, (BaseID)i, commands->runner_order_player[i], commands->runner_order[i]
+            );
         }
     }
     // SWING — the batter's frame. The two declared VALUES are not passed: the gate wrote them into
@@ -137,60 +148,44 @@ static void take_free_walk_decision(
     match->offers.free_walk = 0;
 }
 
-// Base running — the shared actualizer for the RunIntent command (set by the human in
-// action_invocations or by the AI in batting_ai; the actualizer does not care which).
+// Runner order actualizer — repeat-safe value orders split cleanly from lead place (set_runner_lead).
 //
-// The producer declares ARM vs COMMIT explicitly (RunIntent in intents.h); the actualizer NEVER
-// infers it from live-ball state. Reading the batter's §32 right to leave home (`batter_may_leave_home`, held for
-// the whole at-bat) as if it meant "the ball is live" was the slice's offense regression — a pre-pitch
-// arm fired after a caught fly got mis-read as "ball live, run now",
-// sending the next batter into a caught-fly out. With the intent explicit, that is unrepresentable.
-//
-//   RUN_FORWARD (single press — "arm / lead")
-//     - settled on base / at bat  -> arm to advance at the next cue: a base runner on the pitch's
-//                                    release, or on the hit when it is already in the air; the
-//                                    batter on the hit. And lead off 1st/2nd. If
-//                                    still settling onto the base (mid-move), wait this frame. NEVER
-//                                    starts a settled runner moving now — that is RUN_COMMIT's job.
-//     - leading / already running -> keep going to the next base.
-//   RUN_COMMIT (double press — "run now")
-//     - any state                 -> start for the next base immediately (a steal / chaining a hit).
-//                                    For the batter, §32 is already enforced at the INGEST gate
-//                                    (RULE_BASE_RUN_BATTER_NEEDS_FIRST_PITCH), so a commit issued
-//                                    before the turn's first pitch never reaches here.
-//   RUN_BACK
-//     - settled on base / at bat  -> disarm a pending lead.
-//     - otherwise                 -> run back to the previous base.
-//
-// The command is single-frame and consumed here; it encodes no timing (the old AI double-click sim
-// is gone). A human's single/double press maps to RUN_FORWARD/RUN_COMMIT in action_invocations.
-static void base_run(MatchSession* match, const FieldPositions* fieldPositions, BaseID base, int index, RunIntent cmd)
+//   RUNNER_ORDER_STAY       — disarm any pending cue; keep current place (on base or leading).
+//   RUNNER_ORDER_WITH_PITCH — arm settled or leading runner to break on pitch release (or on hit
+//                             when pitch is already in flight, or for the batter at home). Never
+//                             starts a settled or leading runner moving immediately.
+//   RUNNER_ORDER_NOW        — sprint to the next base immediately (§32 gated at INGEST for home).
+//   RUNNER_ORDER_RETURN     — disarm, drop any lead, and return immediately to `base`.
+static void
+apply_runner_order(MatchSession* match, const FieldPositions* fieldPositions, BaseID base, int index, RunnerOrder order)
 {
-    PlayerUnitState state = match->players[index].batting.presence.state;
-    int settled_on_base = (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT);
+    PlayerInfo* p = &match->players[index];
+    const PlayerUnitState state = p->batting.presence.state;
 
-    if (cmd == RUN_FORWARD) {
-        if (settled_on_base) {
-            // Arm only — never commit a settled runner here.
-            if (match->runner_commitments.armed[base] == 0 && match->players[index].motion.moving == 0) {
-                match->runner_commitments.armed[base] = 1;
-                if (base == BASE_FIRST || base == BASE_SECOND) {
-                    lead_from_base(match->players, fieldPositions, index);
-                }
-            }
-            // else: already armed, or still settling onto the base — wait.
-        } else {
-            // Leading or mid-run: keep going to the next base.
-            run_to_next_base(match, fieldPositions, index, base);
+    switch (order) {
+    case RUNNER_ORDER_STAY:
+        match->runner_commitments.armed[base] = 0;
+        break;
+    case RUNNER_ORDER_WITH_PITCH:
+        if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT || state == PLAYER_STATE_LEADING) {
+            match->runner_commitments.armed[base] = 1;
         }
-    } else if (cmd == RUN_COMMIT) {
-        // Deliberate "go now". §32 for BASE_HOME was already checked at the INGEST gate.
+        break;
+    case RUNNER_ORDER_NOW:
         run_to_next_base(match, fieldPositions, index, base);
-    } else { // RUN_BACK
-        if (settled_on_base) {
-            match->runner_commitments.armed[base] = 0; // cancel a pending lead
-        } else {
+        break;
+    case RUNNER_ORDER_RETURN:
+        match->runner_commitments.armed[base] = 0;
+        if (state == PLAYER_STATE_LEADING || state == PLAYER_STATE_RUNNING || state == PLAYER_STATE_ADVANCING_FREELY) {
             run_to_previous_base(match, fieldPositions, index, base);
+        } else if (state == PLAYER_STATE_ON_BASE && p->path.lead_metres > 0.0f) {
+            set_runner_lead(match, fieldPositions, index, base, 0.0f);
+        } else {
+            p->path.lead_metres = 0.0f;
         }
+        break;
+    case RUNNER_ORDER_NONE:
+    default:
+        break;
     }
 }

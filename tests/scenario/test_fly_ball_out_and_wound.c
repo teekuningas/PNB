@@ -1,6 +1,8 @@
 #include "scenario_builder.h"
 #include "tick_outputs.h"
+#include "field_layout.h"
 #include "rules_state.h"
+#include "state_validator.h"
 #include "world.h"
 #include "test_helpers.h"
 #include "all_scenarios.h"
@@ -9,29 +11,12 @@
 #include <math.h>
 
 /*
-  Rules for Koppi:
-   1. Caught in-between bases:
-       - If runner is between bases when ball is caught:
-           - If they continue to next base (before ball): WOUNDED.
-           - If they return to previous base: WOUNDED (if they were "in-between" at catch moment).
-   2. Caught at base:
-       - If runner is at original base: SAFE.
-       - If runner is at next base (and left pervious base before the catch): WOUNDED.
-   3. Out (Palo):
-       - You said: "You can make a OUT in a koppilyönti if player is in-between the bases."
-       - And: "The ball is delivered to second base before the player from first base gets there and its a OUT."
-       - This implies that if the ball is caught (fly), AND then thrown to the target base before the runner arrives,
-  it's an OUT.
-
-  Scenario Reconstruction:
+  §33 + §36 Koppi Out + Wound in the same play:
    1. Batter (Starts Home) -> Runs to 1st.
-   2. Runner (Starts 1st) -> Runs to 2nd.
-   3. Fly Ball Caught (Koppi).
-   4. Ball thrown to 2nd base.
-   5. Runner (1->2) in-between bases when ball is caught.
-   6. Batter (Home->1) arrives at 1st base  -> WOUNDED.
-
-  The Bug: Batter is NOT wounded.
+   2. Runner A (Starts 1st) -> Runs to 2nd.
+   3. Fly Ball Caught (Koppi) while both are off their starting bases.
+   4. Ball thrown to 2nd base before Runner A arrives -> Runner A is burnt (OUT, §33).
+   5. Batter B reaches 1st base -> Batter B is wounded (WOUNDED, §36) and loses safety (BASE_NONE).
 */
 
 int test_fly_ball_out_and_wound(void)
@@ -79,6 +64,7 @@ int test_fly_ball_out_and_wound(void)
     Vector3D pitchPlate = ctx->state->field_positions->pitch_plate;
     hold_fielders_still(ctx, 1000);
     hit_fly_ball_to_location(ctx, pitchPlate, centerField);
+    state_validator_set_active(1);
 
     printf("Setup complete: Runner A at 1st, Batter B at Home\n");
     printf("Fly ball hit to center field (0, 0, -30)\n");
@@ -106,6 +92,7 @@ int test_fly_ball_out_and_wound(void)
         }
 
         simulate_frames(ctx, 1);
+        ASSERT_EQ(1, state_validator_check(ctx->state), "state remains valid through koppi out + wound");
 
         // --- Check Events ---
         if (rules->between_pitch.catch_has_been_made && catchFrame == -1) {
@@ -132,10 +119,10 @@ int test_fly_ball_out_and_wound(void)
         // finalizes to PLAYER_STATE_WOUNDED (clearing base_id to BASE_NONE) on the arrival tick
         // itself — detect arrival either via base_id == BASE_FIRST or via wounding at 1st base.
         if (batterArrivalFrame == -1) {
-            float dx = match->players[1].body.location.x - ctx->state->field_positions->first_base.x;
-            float dz = match->players[1].body.location.z - ctx->state->field_positions->first_base.z;
+            const Vector3D loc = match->players[1].body.location;
             int arrivedAndWounded =
-                (match->players[1].batting.presence.state == PLAYER_STATE_WOUNDED && (dx * dx + dz * dz) < 2.25f);
+                (match->players[1].batting.presence.state == PLAYER_STATE_WOUNDED &&
+                 runner_touches_base(ctx->state->field_positions, BASE_FIRST, loc.x, loc.z));
             if (match->players[1].batting.presence.base_id == BASE_FIRST || arrivedAndWounded) {
                 batterArrivalFrame = frame;
                 int safetyBase = rules->referee.batting_players[1].current_safety_base;
@@ -233,16 +220,12 @@ int test_fly_ball_out_and_wound(void)
     ASSERT_NE(-1, outFrame, "Runner A should have been forced OUT");
     ASSERT_NE(-1, batterArrivalFrame, "Batter B should have arrived at 1st");
 
-    // THE BUG ASSERTION:
-    // We expect the Batter to be WOUNDED.
     ASSERT_NE(-1, woundFrame, "Batter should be WOUNDED after arriving on fly ball");
 
-    // CRITICAL BUG: Safety should be stripped when wounded on fly ball
-    // Currently the batter retains safety=1 (BASE_FIRST) even after wounding
-    // Expected: safety should be -1 (BASE_NONE) like Runner A who got OUT
     int batterFinalSafety = rules->referee.batting_players[1].current_safety_base;
-    cleanup_scenario(ctx); // after the last read of the scenario's state, which it frees
-    ASSERT_EQ(BASE_NONE, batterFinalSafety, "Wounded batter should lose safety (bug: they keep it)");
+    state_validator_set_active(0);
+    cleanup_scenario(ctx);
+    ASSERT_EQ(BASE_NONE, batterFinalSafety, "Wounded batter must lose safety (BASE_NONE)");
 
     return TEST_PASSED;
 }

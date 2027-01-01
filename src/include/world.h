@@ -90,6 +90,7 @@ typedef struct _PlayerPathState {
     int arrived_at_base; // Raised by the body step, consumed within the same SIMULATE.
     int waypoint; // 0..2 for the third-home route and for terminal exit choreography.
     int going_forward;
+    float lead_metres; // Desired lead distance beyond the 3 m rim of 1st/2nd (0 when on base or running).
 } PlayerPathState;
 
 // Loaded from the club roster at match start for all 24 players.
@@ -154,6 +155,7 @@ typedef struct _GameEvents {
     int player_arrived_at_base; // Runner arrived at base
 
     int pitch_released; // Ball left pitcher's hand
+    int throw_released; // Ball left fielder's hand on a throw
     int ball_hit_by_bat; // Bat made contact
     int ball_missed_by_bat; // Bat swung and missed
     int ball_hit_ground; // Ball touched the ground for the first time this flight
@@ -284,13 +286,14 @@ typedef struct _AtBat {
     int pose_dirty; // location and orientation are to be recomputed from arc_angle and step_in this frame
 } AtBat;
 
-// The runners told to go, per base. A RUN_FORWARD on a settled runner arms him, and the engine fires the order
-// at the next moment he can go on: a base runner told before the pitch sets off as it leaves the hand, one told
-// while it is in the air sets off when the bat meets it, and the batter always waits for the bat. The release
-// fires every base runner's order, so one still standing during a flight was given in it, and nothing needs to
-// say so. An order outlives a valesyöttö, and the batter's a missed swing too; a base runner's given in the
-// flight lapses when the pitch comes down unhit. A RUN_BACK disarms it, and it is taken off the base the moment
-// its runner leaves it by any run. Keyed by base and not by player because the order is "whoever is on this base",
+// The runners told to go, per base. A RUNNER_ORDER_WITH_PITCH on a settled or leading runner arms him,
+// and the engine fires the order at the next moment he can go on: a base runner told before the pitch
+// sets off as it leaves the hand, one told while it is in the air sets off when the bat meets it, and
+// the batter always waits for the bat. The release fires every base runner's order, so one still standing
+// during a flight was given in it, and nothing needs to say so. An order outlives a valesyöttö, and the
+// batter's a missed swing too; a base runner's given in the flight lapses when the pitch comes down unhit.
+// RUNNER_ORDER_STAY or RUNNER_ORDER_RETURN disarms it, and it is taken off the base the moment its runner
+// leaves it by any run. Keyed by base and not by player because the order is "whoever holds this base",
 // as the controller who gave it saw it.
 typedef struct _RunnerCommitments {
     int armed[BASE_COUNT];

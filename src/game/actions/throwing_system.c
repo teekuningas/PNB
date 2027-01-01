@@ -94,6 +94,7 @@ static void throw_release(MatchSession* match)
     // The flight is a throw to that base, which keeps the baseman there from wandering out to meet it,
     // and released_by prevents the thrower from catching it right out of his own hand.
     launch_thrown_ball(&(match->ball), velocity, match->ball.holder, windup.target);
+    match->events.throw_released = 1;
     match->catching.controlled_fielder = -1; // whoever takes it next is
 }
 

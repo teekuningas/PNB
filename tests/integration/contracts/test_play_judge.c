@@ -4,8 +4,12 @@
 #include "ai/ai_captain.h"
 #include "ai/ai_controller.h"
 #include "ai/ai_memory.h"
+#include "ai/batting_ai.h"
 #include "ai/catching_ai.h"
 #include "ai/play_judge.h"
+#include "body_step.h"
+#include "field_layout.h"
+#include "runner_paths.h"
 #include "actions_pure/batting_physics.h"
 #include "actions_pure/pitching_physics.h"
 #include "actions_pure/swing_geometry.h"
@@ -546,6 +550,179 @@ int test_catching_ai_throw_delay_pauses_before_throwing(void)
         if (ch.message[i].kind == INTENT_THROW_TARGET) threw = true;
     }
     ASSERT(threw, "fires throw cleanly once throw_delay_ticks has elapsed");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// §14 judge alignment: runner_ticks_forward and runner_ticks_back must agree with actual body_step
+// touch arrival ticks (within <= 1.5 ticks) across all 4 forward legs and retreats.
+int test_runner_ticks_agree_with_section_14_touch_arrival(void)
+{
+    const BaseID legs[4] = {BASE_HOME, BASE_FIRST, BASE_SECOND, BASE_THIRD};
+    for (int k = 0; k < 4; k++) {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        PlayerInfo* p = &m->players[0];
+        const Vector3D start =
+            (legs[k] == BASE_HOME) ? (Vector3D){0.0f, 0.0f, 1.0f} : field_base_run_point(field, legs[k]);
+
+        p->batting.presence =
+            (BattingPresence){legs[k] == BASE_HOME ? PLAYER_STATE_AT_BAT : PLAYER_STATE_ON_BASE, legs[k]};
+        p->body.location = start;
+        p->body.previous_location = start;
+        p->body.velocity = (Vector3D){0};
+        p->motion = (PlayerMotion){0};
+        p->path.waypoint = 0;
+
+        const float predicted = runner_ticks_forward(m, field, 0);
+        run_to_next_base(m, field, 0, legs[k]);
+        int actual = 0;
+        for (int t = 1; t <= 1000; t++) {
+            player_location_orientation_and_targets(m, field);
+            if (p->path.arrived_at_base) {
+                actual = t;
+                break;
+            }
+            base_runner_movements_on_base_arrivals(m);
+        }
+        ASSERT(actual > 0, "runner reached next base");
+        ASSERT(fabsf((float)actual - predicted) <= 1.5f, "runner_ticks_forward matches §14 touch arrival ticks");
+        cleanup_scenario(ctx);
+    }
+
+    // Retreats from mid-leg back to BASE_FIRST, BASE_SECOND, BASE_THIRD (before flag), and BASE_HOME.
+    for (int k = 0; k < 4; k++) {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* field = ctx->state->field_positions;
+        PlayerInfo* p = &m->players[0];
+        place_runner_at_base(ctx, 0, legs[k], 0.35f);
+        p->batting.presence.state = PLAYER_STATE_RUNNING;
+        p->body.velocity = (Vector3D){0};
+        p->motion = (PlayerMotion){0};
+        p->path.waypoint = 0;
+
+        const float predicted = runner_ticks_back(m, field, 0);
+        run_to_previous_base(m, field, 0, legs[k]);
+        int actual = 0;
+        for (int t = 1; t <= 1000; t++) {
+            player_location_orientation_and_targets(m, field);
+            if (p->batting.presence.state == PLAYER_STATE_ON_BASE || p->batting.presence.state == PLAYER_STATE_AT_BAT) {
+                actual = t;
+                break;
+            }
+        }
+        ASSERT(actual > 0, "retreating runner touched base");
+        ASSERT(fabsf((float)actual - predicted) <= 1.5f, "runner_ticks_back matches §14 retreat touch ticks");
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// Named position 7: between-pitch pickoff reaction in batting_ai.c.
+// With bat_outcome == BAT_OUTCOME_NONE:
+//   1. Ball resting calmly at home -> leading runner holds his quiet lead (no spurious RETURN).
+//   2. Pitcher winding up or throwing a pickoff to 1st -> batting AI immediately recalls leading
+//      runner via RUNNER_ORDER_RETURN.
+//   3. Wild / loose ball far in the outfield -> batting AI sends runner forward via RUNNER_ORDER_NOW.
+int test_position_batting_ai_reacts_to_between_pitch_pickoff(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    setup_batter_at_home(ctx, 0);
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
+    setup_pitcher_ready(ctx);
+
+    const int first_man = m->fielding_posts.baseman[BASE_FIRST];
+    m->players[first_man].body.location = field->first_base_post;
+
+    initialize_referee_from_physical_state(ctx);
+    const Vector3D lead_pos = runner_lead_point(field, BASE_FIRST, FIRST_BASE_LEAD_METRES);
+    m->players[ON_FIRST].body.location = lead_pos;
+    m->players[ON_FIRST].body.previous_location = lead_pos;
+    m->players[ON_FIRST].batting.presence.state = PLAYER_STATE_LEADING;
+    m->players[ON_FIRST].path.lead_metres = FIRST_BASE_LEAD_METRES;
+    r->between_pitch.bat_outcome = BAT_OUTCOME_NONE;
+    r->half_inning.strikes = 1;
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 77u);
+    const AIBattingPlan plan = {0};
+
+    // 1. Quiet ball at home: leading runner is NOT recalled.
+    {
+        IntentChannel ch = {0};
+        update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
+        int saw_return = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_FIRST &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_RETURN) {
+                saw_return = 1;
+            }
+        }
+        ASSERT_EQ(0, saw_return, "quiet ball resting at home must not recall a standing pre-pitch lead");
+    }
+
+    // 2. Pitcher begins throwing a pickoff to 1st (bat_outcome still BAT_OUTCOME_NONE): runner retreats!
+    {
+        m->catching_action = (CatchingAction){
+            .kind = CATCHING_ACTION_THROWING,
+            .as.throw = {.target = BASE_FIRST, .power = 0.8f, .powered = 1},
+        };
+        IntentChannel ch = {0};
+        update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
+        int saw_return = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_FIRST &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_RETURN) {
+                saw_return = 1;
+            }
+        }
+        ASSERT_EQ(1, saw_return, "batting AI recalls leading runner on between-pitch pickoff throw windup");
+    }
+
+    // 3. Pickoff throw released into flight toward 1st: runner still retreats!
+    {
+        m->catching_action = (CatchingAction){0};
+        scenario_throw_ball_to_base(ctx, field->pitcher, BASE_FIRST);
+        IntentChannel ch = {0};
+        update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
+        int saw_return = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_FIRST &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_RETURN) {
+                saw_return = 1;
+            }
+        }
+        ASSERT_EQ(1, saw_return, "batting AI recalls leading runner while pickoff throw is in flight");
+    }
+
+    // 4. Wild throw bouncing far in deep outfield (bat_outcome == BAT_OUTCOME_NONE): runner advances to 2nd!
+    {
+        m->ball.holder = -1;
+        m->ball.location = (Vector3D){0.0f, 0.2f, -85.0f};
+        m->ball.velocity = (Vector3D){0.0f, 0.0f, -0.05f};
+        m->ball.moving = 1;
+        m->ball.on_ground = 1;
+        m->ball.flight_has_hit_ground = 1;
+        m->ball.thrown_to = BASE_NONE;
+        IntentChannel ch = {0};
+        update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
+        int saw_now = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_FIRST &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_NOW) {
+                saw_now = 1;
+            }
+        }
+        ASSERT_EQ(1, saw_now, "batting AI sends leading runner forward on a wild between-pitch throw");
+    }
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

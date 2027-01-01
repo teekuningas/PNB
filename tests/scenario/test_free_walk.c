@@ -198,7 +198,7 @@ int test_free_walk_offered_to_running_batter_from_home(void)
     // Batter legally breaks off BASE_HOME while the wrong pitch is still in flight.
     intent_push(
         &st->channels.batting,
-        (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
+        (IntentMessage){.kind = INTENT_RUNNER_ORDER, .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
     );
     simulate_frames(ctx, 1);
     ASSERT_EQ(PLAYER_STATE_RUNNING, m->players[batter].batting.presence.state, "batter must be running off home");

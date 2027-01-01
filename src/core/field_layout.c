@@ -263,6 +263,22 @@ Vector3D field_base_guard_point(const FieldPositions* field, BaseID base)
     }
 }
 
+Vector3D field_base_run_point(const FieldPositions* field, BaseID base)
+{
+    switch (base) {
+    case BASE_FIRST:
+        return field->first_base_run;
+    case BASE_SECOND:
+        return field->second_base_run;
+    case BASE_THIRD:
+        return field->third_base_run;
+    case BASE_HOME:
+    case BASE_HOME_SCORED:
+    default:
+        return field->home_run_point;
+    }
+}
+
 // §15: a fielder is in a base when he touches it, and a foot touches this far from the middle of the body.
 #define FOOT_REACH 0.40f
 
@@ -300,9 +316,21 @@ bool base_touched(const FieldPositions* field, BaseID base, float x, float z)
     }
 }
 
-float metres_to_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside)
+bool runner_touches_base(const FieldPositions* field, BaseID base, float x, float z)
 {
-    if (base_touched(field, base, from.x, from.z)) return 0.0f;
+    if (base == BASE_HOME || base == BASE_HOME_SCORED) {
+        // §14: home base and its 7 m kotipesän suoja-alue are equivalent for inside players.
+        return in_circle(x, z, field->pitch_plate.x, HOME_LINE_Z, HOME_SAFETY_RADIUS) && z >= HOME_LINE_Z - FOOT_REACH;
+    }
+    return base_touched(field, base, x, z);
+}
+
+static float metres_to_touch(
+    const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside,
+    bool (*touches)(const FieldPositions*, BaseID, float, float)
+)
+{
+    if (touches(field, base, from.x, from.z)) return 0.0f;
     // Every base is convex, so the straight way crosses its edge once: halve the way until the edge is found.
     float off = 0.0f;
     float on = 1.0f;
@@ -310,13 +338,23 @@ float metres_to_base(const FieldPositions* field, BaseID base, Vector3D from, Ve
         const float middle = 0.5f * (off + on);
         const float x = from.x + middle * (inside.x - from.x);
         const float z = from.z + middle * (inside.z - from.z);
-        if (base_touched(field, base, x, z)) {
+        if (touches(field, base, x, z)) {
             on = middle;
         } else {
             off = middle;
         }
     }
     return on * hypotf(inside.x - from.x, inside.z - from.z);
+}
+
+float metres_to_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside)
+{
+    return metres_to_touch(field, base, from, inside, base_touched);
+}
+
+float metres_to_runner_base(const FieldPositions* field, BaseID base, Vector3D from, Vector3D inside)
+{
+    return metres_to_touch(field, base, from, inside, runner_touches_base);
 }
 
 int arena_point_inside(const ArenaGeometry* arena, float x, float z, float inset)

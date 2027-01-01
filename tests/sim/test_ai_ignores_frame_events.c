@@ -55,12 +55,13 @@ static GameEvents all_events_set(void)
     e.ball_splashed_lake = 1;
     e.free_walk_accepted = 1;
     e.batter_entered = 1;
+    e.throw_released = 1;
     return e;
 }
 
 // If GameEvents gains a field, this stops compiling and all_events_set() must be extended. The
 // test must never quietly stop covering part of the struct it exists to vary.
-_Static_assert(sizeof(GameEvents) == 12 * sizeof(int), "GameEvents changed — extend all_events_set()");
+_Static_assert(sizeof(GameEvents) == 13 * sizeof(int), "GameEvents changed — extend all_events_set()");
 
 // Everything the controller stage is allowed to touch: the physical world it declares intents
 // into, and its own private memory. Captured after the stage runs, so two probes can be compared.

@@ -336,7 +336,8 @@ int test_return_gate_refuses_play_intents_and_skip_is_repeat_safe(void)
         // Push play intents on both channels -> every one must be refused with RULE_PLAY_STOPPED_FOR_RETURN.
         intent_push(
             &once->state->channels.batting,
-            (IntentMessage){.kind = INTENT_BASE_RUN, .as.base_run = {.base = BASE_HOME, .command = RUN_COMMIT}}
+            (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                            .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
         );
         intent_push(
             &once->state->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.5f}}

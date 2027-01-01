@@ -145,25 +145,35 @@ BallClock read_ball_clock(const MatchSession* match, const FieldPositions* field
     return read_ball_clock_for(match, field, (1u << BASE_COUNT) - 1u);
 }
 
-// From point to point, losing at each turn what he loses on the field.
-static float ticks_along(const PlayerInfo* runner, const Vector3D* way, int points)
+// Ticks for `runner` to touch `target_base` (§14), running toward `inside` (optionally around `via_flag`
+// first, losing at the turn what he loses on the field).
+static float ticks_to_touch_base(
+    const PlayerInfo* runner, const FieldPositions* field, BaseID target_base, Vector3D inside, const Vector3D* via_flag
+)
 {
     const float top_speed = player_run_speed(runner);
     float ticks = 0.0f;
     Vector3D from = runner->body.location;
     Vector3D velocity = runner->body.velocity;
-    for (int i = 0; i < points; i++) {
-        const float dx = way[i].x - from.x;
-        const float dz = way[i].z - from.z;
+
+    if (via_flag != NULL) {
+        const float dx = via_flag->x - from.x;
+        const float dz = via_flag->z - from.z;
         const float metres = fmaxf(hypotf(dx, dz), EPSILON);
         const float speed = running_speed_toward(velocity.x, velocity.z, dx, dz);
         const float leg = running_ticks(speed, top_speed, metres);
         const float then = fminf(speed + RUN_ACCELERATION * leg, top_speed);
         velocity = (Vector3D){dx * then / metres, 0.0f, dz * then / metres};
-        from = way[i];
+        from = *via_flag;
         ticks += leg;
     }
-    return ticks;
+
+    const float metres = metres_to_runner_base(field, target_base, from, inside);
+    if (metres <= 0.0f) return ticks;
+    const float dx = inside.x - from.x;
+    const float dz = inside.z - from.z;
+    const float speed = running_speed_toward(velocity.x, velocity.z, dx, dz);
+    return ticks + running_ticks(speed, top_speed, metres);
 }
 
 float runner_ticks_forward(const MatchSession* match, const FieldPositions* field, int runner)
@@ -171,15 +181,16 @@ float runner_ticks_forward(const MatchSession* match, const FieldPositions* fiel
     const PlayerInfo* player = &match->players[runner];
     switch (player->batting.presence.base_id) {
     case BASE_HOME:
-        return ticks_along(player, &field->first_base_run, 1);
+        return ticks_to_touch_base(player, field, BASE_FIRST, field->first_base_run, NULL);
     case BASE_FIRST:
-        return ticks_along(player, &field->second_base_run, 1);
+        return ticks_to_touch_base(player, field, BASE_SECOND, field->second_base_run, NULL);
     case BASE_SECOND:
-        return ticks_along(player, &field->third_base_run, 1);
-    case BASE_THIRD: {
-        const Vector3D way[2] = {field->run_left_point, field->home_run_point};
-        return (player->path.waypoint == 0) ? ticks_along(player, way, 2) : ticks_along(player, &way[1], 1);
-    }
+        return ticks_to_touch_base(player, field, BASE_THIRD, field->third_base_run, NULL);
+    case BASE_THIRD:
+        return ticks_to_touch_base(
+            player, field, BASE_HOME, field->home_run_point,
+            (player->path.waypoint == 0) ? &field->run_left_point : NULL
+        );
     default:
         return 0.0f;
     }
@@ -189,16 +200,23 @@ float runner_ticks_back(const MatchSession* match, const FieldPositions* field, 
 {
     const PlayerInfo* player = &match->players[runner];
     switch (player->batting.presence.base_id) {
-    case BASE_HOME:
-        return ticks_along(player, &field->pitch_plate, 1);
-    case BASE_FIRST:
-        return ticks_along(player, &field->first_base_run, 1);
-    case BASE_SECOND:
-        return ticks_along(player, &field->second_base_run, 1);
-    case BASE_THIRD: {
-        const Vector3D way[2] = {field->run_left_point, field->third_base_run};
-        return (player->path.waypoint == 0) ? ticks_along(player, &way[1], 1) : ticks_along(player, way, 2);
+    case BASE_HOME: {
+        const Vector3D ready = {
+            field->pitch_plate.x + cosf(ZERO_BATTING_ANGLE) * BATTING_RADIUS,
+            0.0f,
+            field->pitch_plate.z - sinf(ZERO_BATTING_ANGLE) * BATTING_RADIUS,
+        };
+        return ticks_to_touch_base(player, field, BASE_HOME, ready, NULL);
     }
+    case BASE_FIRST:
+        return ticks_to_touch_base(player, field, BASE_FIRST, field->first_base_run, NULL);
+    case BASE_SECOND:
+        return ticks_to_touch_base(player, field, BASE_SECOND, field->second_base_run, NULL);
+    case BASE_THIRD:
+        return ticks_to_touch_base(
+            player, field, BASE_THIRD, field->third_base_run,
+            (player->path.waypoint != 0) ? &field->run_left_point : NULL
+        );
     default:
         return 0.0f;
     }

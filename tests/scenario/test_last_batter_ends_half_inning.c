@@ -127,7 +127,7 @@ static void score_a_run_from_third(ScenarioContext* ctx, int runnerIndex)
     snapshot_pitch_start_state(ctx);
     ctx->state->match->players[runnerIndex].path.waypoint = 1;
 
-    Vector3D outfield = {30.0f, 0.0f, 40.0f};
+    Vector3D outfield = {0.0f, 0.0f, -65.0f};
     hold_fielders_still(ctx, 450);
     place_ball_over_location(ctx, outfield);
     trigger_player_run_to_next_base(ctx, runnerIndex, BASE_THIRD);
