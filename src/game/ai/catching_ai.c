@@ -21,10 +21,10 @@
 // human batter can settle and fielders reach their posts.
 #define AI_PITCH_DELAY 150
 // Common pitch-aim hand scatter in ticks on the 52-frame aim bar (triangular half-width, identical at
-// every AI level; std dev ~4.0 ticks ≈ 80 ms). Low pitches (~±7.9-tick plate window) land on the plate
-// ~96% of the time with ~4% genuine accidental balls, while full tolppas (~±4.5 ticks) drift off the
-// plate ~29% of the time — the exact same meter law a human feels.
-#define AI_PITCH_HAND_TICKS 9.8f
+// every AI level; std dev ~3.7 ticks ≈ 74 ms). Low pitches (~±7.9-tick plate window) land on the plate
+// ~98% of the time with ~2% genuine accidental balls, while full tolppas (~±4.5 ticks) drift off the
+// plate ~25% of the time — the exact same meter law a human feels.
+#define AI_PITCH_HAND_TICKS 9.0f
 
 static float draw_pitch_hand_ticks(unsigned int* seed)
 {

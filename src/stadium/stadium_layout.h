@@ -40,7 +40,7 @@
 #define STADIUM_BOARD_HEIGHT ARENA_BOARD_HEIGHT
 #define STADIUM_CORNER_CX (0.5f * (STADIUM_RIGHT_WALL_X + STADIUM_MAIN_MAX_X))
 #define STADIUM_CORNER_CZ (0.5f * (STADIUM_WING_MAX_Z + STADIUM_MAIN_FRONT_Z))
-#define STADIUM_CORNER_HALF_LEN (9.60f)
+#define STADIUM_CORNER_HALF_LEN (16.15f)
 
 // Far-end scoreboard and single Finnish flagpole.
 #define STADIUM_SCOREBOARD_X ARENA_SCOREBOARD_X
@@ -49,7 +49,7 @@
 #define STADIUM_SCOREBOARD_BOTTOM_Y ARENA_SCOREBOARD_BOTTOM_Y
 #define STADIUM_SCOREBOARD_HEIGHT ARENA_SCOREBOARD_HEIGHT
 #define STADIUM_FLAGPOLE_X (-14.5f)
-#define STADIUM_FLAGPOLE_Z (-118.5f)
+#define STADIUM_FLAGPOLE_Z (-143.5f)
 #define STADIUM_FLAGPOLE_HEIGHT (15.5f)
 
 // Low weathered-timber roofed team benches (vaihtoaitiot) behind home, derived from ArenaGeometry bench anchors.
@@ -64,7 +64,7 @@
 
 // Far-shore wooden parish church.
 #define STADIUM_CHURCH_X (46.0f)
-#define STADIUM_CHURCH_Z (-208.0f)
+#define STADIUM_CHURCH_Z (-233.0f)
 
 typedef struct {
     float min_x;

@@ -120,7 +120,7 @@ int test_foul_ball_splashes_only_at_visible_water(void)
     const ArenaGeometry* arena = &ctx->state->field_positions->arena;
     const float radius = BALL_RADIUS;
 
-    m->ball.location = (Vector3D){140.0f, radius + 0.01f, -162.0f};
+    m->ball.location = (Vector3D){140.0f, radius + 0.01f, -187.0f};
     launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.1155f, 0.0f}, 0);
     m->ball.left_arena = 1;
     update_ball_status(m, arena);
@@ -129,7 +129,7 @@ int test_foul_ball_splashes_only_at_visible_water(void)
     ASSERT_EQ(1, m->ball.visible, "dry ground does not hide the foul ball");
 
     m->events = (GameEvents){0};
-    m->ball.location = (Vector3D){55.0f, radius + 2.31f, -166.0f};
+    m->ball.location = (Vector3D){55.0f, radius + 2.31f, -191.0f};
     launch_batted_ball(&m->ball, (Vector3D){0.0f, -0.01155f, 0.0f}, 0);
     m->ball.left_arena = 1;
     update_ball_status(m, arena);
@@ -141,7 +141,7 @@ int test_foul_ball_splashes_only_at_visible_water(void)
     ASSERT_EQ(0, m->events.ball_hit_ground, "water contact does not emit a ground hit");
 
     m->events = (GameEvents){0};
-    m->ball.location = (Vector3D){132.5f, radius, -169.5f};
+    m->ball.location = (Vector3D){132.5f, radius, -194.5f};
     launch_batted_ball(&m->ball, (Vector3D){-0.924f, 0.0f, 0.0f}, 0);
     m->ball.left_arena = 1;
     m->ball.on_ground = 1;

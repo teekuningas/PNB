@@ -55,10 +55,9 @@ add_arena_oriented_box(ArenaGeometry* arena, float cx, float cz, float hx, float
     arena->obstacles[arena->obstacle_count++] = b;
 }
 
-static void add_corner_stand_steps(ArenaGeometry* arena, float cx, float cz, float yaw_rad)
+static void add_corner_stand_steps(ArenaGeometry* arena, float cx, float cz, float yaw_rad, float half_len)
 {
     // Three stepped tiers behind the angled horseshoe corner kick-wall (matches stadium_mesh.c).
-    const float half_len = 9.60f;
     const float cos_y = cosf(yaw_rad);
     const float sin_y = sinf(yaw_rad);
     static const float STEPS[3][3] = {
@@ -114,8 +113,9 @@ void field_init_arena(ArenaGeometry* arena)
 
     // Angled horseshoe corners: 3 stepped oriented tiers strictly outside each diagonal kick-wall.
     const float corner_yaw = atan2f(mfz - wmax_z, rx - mmax_x);
-    add_corner_stand_steps(arena, 0.5f * (lx + mmin_x), 0.5f * (wmax_z + mfz), -corner_yaw);
-    add_corner_stand_steps(arena, 0.5f * (rx + mmax_x), 0.5f * (wmax_z + mfz), corner_yaw);
+    const float corner_half_len = 0.5f * hypotf(rx - mmax_x, mfz - wmax_z);
+    add_corner_stand_steps(arena, 0.5f * (lx + mmin_x), 0.5f * (wmax_z + mfz), -corner_yaw, corner_half_len);
+    add_corner_stand_steps(arena, 0.5f * (rx + mmax_x), 0.5f * (wmax_z + mfz), corner_yaw, corner_half_len);
 
     // Main stand behind home: 3 stepped seating tiers + open-back cantilevered timber canopy roof.
     add_arena_aabb(arena, mmin_x, mmax_x, 0.0f, 1.95f, mfz + 0.45f, mfz + 3.10f);
@@ -144,7 +144,7 @@ void field_init_lake(ArenaLake* lake)
     for (int i = 0; i <= ARENA_LAKE_SEGMENTS; i++) {
         const float u = -1.0f + 2.0f * (float)i / ARENA_LAKE_SEGMENTS;
         const float cap = (i == 0 || i == ARENA_LAKE_SEGMENTS) ? 0.0f : powf(1.0f - u * u, 0.36f);
-        const float mid_z = -168.0f - 2.40f * sinf(u * 2.5f);
+        const float mid_z = -193.0f - 2.40f * sinf(u * 2.5f);
         const float half_z = (26.0f + 2.80f * sinf(u * 4.8f + 0.7f)) * cap;
         lake->near_z[i] = mid_z + half_z;
         lake->far_z[i] = mid_z - half_z;

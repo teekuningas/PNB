@@ -41,11 +41,11 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2027-01-02 (Slice 8, Plateau 8A): poised pitcher stance (PITCHER_MOVE_AWAY_OFFSET =
-// 0.60 m instead of 1.85 m, shortening pitch-catch and home-pop-up timing), §25 valesyöttö removal
-// (unaimed windup releases leftmost pitch toward batter), §39 2nd-väärä free-walk burn-race fix,
-// and §26 walk gaps (off-field wrong pitch; 3-wrong empty-field 2nd-base / last-batter run).
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x651b6bcf469c8caeULL
+// Re-recorded 2027-01-02 (Slice 8, Plateau 8B): federation 150x100 m outfield boards (±50 m, -140 m,
+// restoring real 3rd-base kunnarit), post-apex imperfect pitch reading (vy < -0.04, sight_error-scaled
+// visual spread), symmetric 3-line physical pitching memories (expected_pitch_power, expected_vaara_rate,
+// expected_leave_rate), väärä alla runner leave-risk, 3-rule pitching captain, and AI_PITCH_HAND_TICKS=9.0.
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x4781db998bf0e3b2ULL
 
 int test_ai_vs_ai_determinism(void)
 {

@@ -865,10 +865,10 @@ int test_foul_return_watches_lake_ball_then_glides_camera_home(void)
     initialize_referee_from_physical_state(walked);
     snapshot_pitch_start_state(walked);
 
-    // Launch a towering batted fly ball aimed directly over the right-center fence into the lake (x~45, z~-155).
+    // Launch a towering batted fly ball aimed directly over the right-center fence into the lake (x~45, z~-185).
     m->ball.location = (Vector3D){0.0f, 1.5f, 0.0f};
     m->ball.previous_location = m->ball.location;
-    launch_batted_ball(&m->ball, (Vector3D){0.32f, 0.45f, -1.10f}, 10);
+    launch_batted_ball(&m->ball, (Vector3D){0.32f, 0.50f, -1.35f}, 10);
     m->events.ball_hit_by_bat = 1;
 
     CameraView cam;

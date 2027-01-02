@@ -283,18 +283,18 @@ int test_ai_offense_breakdown(void)
     );
     band_add(
         bands, &band_count,
-        (Band){"low-pitch share %", percent(T_pitch_h[0], T_pitches), 85, 100, "100.0",
-               "tactical pitching silently drifting away from low pitches before Slice 8 earns a tolppa"}
+        (Band){"low-pitch share %", percent(T_pitch_h[0], T_pitches), 70, 95, "86.1",
+               "tactical pitching abandoning low strikes or dropping Slice 8's empty-field height craft"}
     );
     band_add(
         bands, &band_count,
-        (Band){"contact rate %", percent(T_contacts, T_pitches), 85, 99, "96.7",
-               "the batter stops meeting the ball (a swing that no longer connects)"}
+        (Band){"contact rate %", percent(T_contacts, T_pitches), 78, 96, "88.5",
+               "the batter stops meeting strikes (a swing that no longer connects) or tactical väärä disappears"}
     );
     band_add(
         bands, &band_count,
-        (Band){"balls called", (double)T_balls, 12, 65, "30",
-               "pitch aim hand scatter collapsing to zero accidental misses or drifting wild"}
+        (Band){"balls called", (double)T_balls, 50, 170, "103",
+               "tactical väärä or pitch aim hand scatter collapsing to zero or drifting wild"}
     );
     band_add(
         bands, &band_count,
@@ -411,17 +411,18 @@ int test_ai_offense_breakdown(void)
         (Band){"whiffs caused by timing", (double)T_sw_miss_elev, 0, 25, "0",
                "a swing that stops connecting for timing reasons, or an AI made unrealistically perfect"}
     );
-    // How much margin the producer leaves the engine before the value is consumed — and, on a
-    // wire one day, how much a late message could eat.
+    // How much margin the producer leaves the engine before the value is consumed — after Slice 8B's
+    // post-apex pitch reading (vy < -0.04), vertical is declared once the ball is falling (~28 frames
+    // = 0.55 s before contact, well ahead of SWING_LEAD_FRAMES = 10).
     band_add(
         bands, &band_count,
-        (Band){"declaration lead frames, mean", T_sw_lead_n ? (double)T_sw_lead_sum / (double)T_sw_lead_n : 0.0, 60,
-               100, "71.8", "a producer drifting back toward declaring at the last possible moment"}
+        (Band){"declaration lead frames, mean", T_sw_lead_n ? (double)T_sw_lead_sum / (double)T_sw_lead_n : 0.0, 18, 45,
+               "27.7", "post-apex pitch reading drifting too late toward contact or back to tick-1 exact peeking"}
     );
     band_add(
         bands, &band_count,
-        (Band){"declined swings %", percent(T_sw_passes, T_sw_swings + T_sw_passes), 1.2, 8, "3.3",
-               "the batter swinging at accidental balls, or refusing to swing at strikes"}
+        (Band){"declined swings %", percent(T_sw_passes, T_sw_swings + T_sw_passes), 5.0, 22.0, "11.5",
+               "the batter swinging through clear tactical väärä pitches, or refusing to swing at strikes"}
     );
 
     // ---- the batting-selection bands -------------------------------------------------

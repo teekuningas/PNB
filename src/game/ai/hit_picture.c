@@ -27,7 +27,6 @@
 #define SOFTEST_HIT 0.15f
 #define HAND_HEADING_TICKS 2.0f
 #define HAND_VERTICAL_TICKS 1.8f
-#define ORDINARY_PITCH 0.10f
 
 static float draw_between(unsigned int* seed, float low, float high)
 {
@@ -177,12 +176,14 @@ static int fall_to_the_bat(BallInfo* ball)
 }
 
 void foresee_the_windup(
-    SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field
+    SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field,
+    float expected_pitch_power, float leave_risk
 )
 {
+    const float pitch_power = fminf(fmaxf(expected_pitch_power, 0.0f), 1.0f);
     BallInfo pitch = {
         .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
-        .velocity = pitch_velocity_from_aim(ORDINARY_PITCH, 0.0f),
+        .velocity = pitch_velocity_from_aim(pitch_power, 0.0f),
         .moving = 1,
     };
     const int flight = fall_to_the_bat(&pitch);
@@ -192,6 +193,7 @@ void foresee_the_windup(
     advance_the_runners(&moment->world[1], field, flight);
     moment->base_mask = active_runner_base_mask(match);
     moment->falling = pitch.velocity.y;
+    moment->leave_risk = leave_risk;
     moment->stake = stake_after_the_swing(rules);
 }
 
@@ -264,6 +266,9 @@ static void weigh_a_hit(
     }
     worth[0] /= (float)TIMES_PICTURED;
     worth[1] /= (float)TIMES_PICTURED;
+    if (moment->choices == 2) {
+        worth[1] -= moment->leave_risk;
+    }
 }
 
 void think_of_a_hit(

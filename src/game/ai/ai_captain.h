@@ -20,8 +20,9 @@ void ai_captain_observe_hit(
 FieldingFormation ai_captain_choose_formation(const AIMind* mind);
 
 // Build the catching plan for this tick. When `draw_pitch` is true, also draws the intended pitch
-// height and placement from the mind's RNG (low by default, or robot/Easy override).
-AICatchingPlan ai_captain_plan_catching(AIMind* mind, bool draw_pitch);
+// height and placement from the mind's RNG against the current base/count/batter situation.
+AICatchingPlan
+ai_captain_plan_catching(const MatchSession* match, const GameRulesState* rules, AIMind* mind, bool draw_pitch);
 
 // Build the batting plan for this tick: batter selection (when an offer is open) and whether the
 // hands should imagine hits or execute a fixed robot hit.

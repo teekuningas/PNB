@@ -34,6 +34,7 @@ typedef enum {
     AI_ROBOT_ALWAYS_EDGES = 7, // always defends in FORMATION_EDGES
     AI_ROBOT_GREEDY_LEAD = 8, // always dares a reckless deep lead off 1st/2nd without reading gathers
     AI_ROBOT_ALWAYS_PICKOFF = 9, // always throws pickoffs at leading runners (tests §22 heittely)
+    AI_ROBOT_ALWAYS_WRONG = 10, // always pitches tactical väärä in FORMATION_AUTO
 } AIRobotMode;
 
 // The dials that shape a mind's strength while keeping physical execution (the hand) identical:
@@ -181,6 +182,11 @@ typedef struct _AIMind {
     int ball_held_ticks;
 
     AIHitMemory memory;
+    float expected_pitch_power; // decaying average of observed opponent toss power [0, 1]
+    float expected_vaara_rate; // batting mind: observed opponent balls==0 wrong-pitch rate with runners
+    float expected_leave_rate; // catching mind: observed opponent balls==0 runner leave rate
+    int pitch_height_observed; // 1 once the current pitch flight's toss height has been logged
+    int leave_observed; // 1 once the current balls==0 pitch's runner break has been logged
     HitIdea idea; // the batter's best hit so far while standing ready before the pitch
     int thought_wait; // ticks until his next thought
     AISwingPlan swing;

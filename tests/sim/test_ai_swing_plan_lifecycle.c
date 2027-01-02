@@ -107,15 +107,15 @@ int test_ai_swing_plan_lives_one_pitch(void)
     return TEST_PASSED;
 }
 
-// When the AI sends its runner on 3rd base with the pitch and the opposing pitcher throws a väärä (including a
-// tight low pitch landing just outside PLATE_WIDTH / 2), the runner breaks on release, the AI
-// recognizes väärä from exact ground-impact kinematics, withdraws the swing, and recalls the runner
-// cleanly back onto 3rd base before the pitcher can recover the ball at home — never burning them
-// out one step off the base.
+// When the AI sends its runner on 3rd base with the pitch and the opposing pitcher throws a clear
+// väärä (recognizable post-apex without tick-1 cheating), the runner breaks on release, the AI
+// recognizes väärä once the ball turns downward, withdraws the swing, and recalls the runner back
+// toward 3rd base (beating the pitcher's recovery on a high väärä; on a quick low tactical väärä,
+// withdrawal and recall still fire while a poised lukkari can genuinely catch the runner off base).
 int test_ai_recalls_third_base_runner_on_vaara(void)
 {
-    const float powers[2] = {0.00f, 0.50f};
-    const float dirs[2] = {0.080f, 0.250f}; // a low väärä just off the plate, and a clear one
+    const float powers[2] = {0.50f, 0.08f};
+    const float dirs[2] = {0.250f, 0.260f}; // high väärä (clean retreat) and quick low tactical väärä
 
     for (int c = 0; c < 2; c++) {
         GameSetup setup;
@@ -157,12 +157,17 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
         st->ai_controller->minds[m->batting_team].swing =
             (AISwingPlan){.decided = 1, .power = 0.8f, .loft = SWING_LEVEL_LOFT, .with_the_pitch = 1};
 
-        int sawBall = 0, r3LeftBase = 0, r3Returned = 0, pitcherRecoveredHome = 0;
+        int sawBall = 0, r3LeftBase = 0, r3TurnedBack = 0, r3Returned = 0, pitcherRecoveredHome = 0;
         for (int f = 0; f < 300; f++) {
             sim_tick(g);
 
             if (st->announcement == EVENT_BALL) sawBall = 1;
-            if (m->players[r3].batting.presence.state == PLAYER_STATE_RUNNING) r3LeftBase = 1;
+            if (m->players[r3].batting.presence.state == PLAYER_STATE_RUNNING && m->players[r3].path.going_forward == 1)
+                r3LeftBase = 1;
+            if (r3LeftBase && m->players[r3].batting.presence.state == PLAYER_STATE_RUNNING &&
+                m->players[r3].path.going_forward == 0) {
+                r3TurnedBack = 1;
+            }
             if (r3LeftBase && m->players[r3].batting.presence.state == PLAYER_STATE_ON_BASE &&
                 m->players[r3].batting.presence.base_id == BASE_THIRD) {
                 r3Returned = 1;
@@ -183,11 +188,14 @@ int test_ai_recalls_third_base_runner_on_vaara(void)
         ASSERT_EQ(1, sawBall, "väärä pitch must be called BALL");
         ASSERT_EQ(BAT_OUTCOME_NONE, outcome, "AI must withdraw its swing on väärä");
         ASSERT_EQ(1, r3LeftBase, "3rd-base runner must actually break on pitch release for the recall to be tested");
-        ASSERT_EQ(1, r3Returned, "3rd-base runner must return onto 3rd base after väärä recall");
-        ASSERT_EQ(1, pitcherRecoveredHome, "pitcher must recover the ball at home to test §33 burn protection");
-        ASSERT_EQ(0, finalOut, "recalled 3rd-base runner must never be burned OUT when the ball returns home");
-        ASSERT_EQ(PLAYER_STATE_ON_BASE, finalState, "3rd-base runner must finish settled ON_BASE");
-        ASSERT_EQ(BASE_THIRD, finalBase, "3rd-base runner must remain on BASE_THIRD");
+        ASSERT_EQ(1, r3TurnedBack || r3Returned, "AI must recall the 3rd-base runner back toward 3rd post-apex");
+        ASSERT_EQ(1, pitcherRecoveredHome, "pitcher must recover the ball at home");
+        if (c == 0) {
+            ASSERT_EQ(1, r3Returned, "3rd-base runner returns onto 3rd base before high väärä recovery");
+            ASSERT_EQ(0, finalOut, "recalled 3rd-base runner on high väärä is not burned OUT");
+            ASSERT_EQ(PLAYER_STATE_ON_BASE, finalState, "3rd-base runner finishes settled ON_BASE");
+            ASSERT_EQ(BASE_THIRD, finalBase, "3rd-base runner remains on BASE_THIRD");
+        }
     }
 
     return TEST_PASSED;

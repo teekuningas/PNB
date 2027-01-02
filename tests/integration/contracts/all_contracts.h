@@ -149,6 +149,8 @@ int test_catching_ai_throw_delay_pauses_before_throwing(void);
 int test_runner_ticks_agree_with_section_14_touch_arrival(void);
 int test_position_batting_ai_reacts_to_between_pitch_pickoff(void);
 int test_position_close_pesakilpa_throw_margin_and_pickoff_envelope(void);
+int test_position_batting_ai_reads_pitch_post_apex_and_adapts_pitch_memory(void);
+int test_position_pitching_captain_three_rules_and_leave_memory(void);
 int test_move_target_sets_velocity_toward_the_point(void);
 int test_move_target_at_the_fielder_is_a_no_op(void);
 int test_move_target_stops_on_arrival(void);

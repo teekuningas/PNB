@@ -424,7 +424,7 @@ int test_position_captain_shifts_against_hit_habit(void)
     m->ball.pitch_in_flight = 0;
     m->catching_action.kind = CATCHING_ACTION_NONE;
     m->fielding_posts.formation = FORMATION_AUTO;
-    const AICatchingPlan shift_plan = ai_captain_plan_catching(hard, false);
+    const AICatchingPlan shift_plan = ai_captain_plan_catching(m, r, hard, false);
     IntentChannel ch = {0};
     update_catching_ai(m, r, field, &shift_plan, hard, &ch);
     bool sent_shift = false;
@@ -844,6 +844,230 @@ int test_position_close_pesakilpa_throw_margin_and_pickoff_envelope(void)
         BASE_NONE, judge_best_burn(m, r, field, &pick_clk, true),
         "§22 delay_warned suppresses speculative pickoff so AI avoids giving away free walks"
     );
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 9: post-apex imperfect pitch reading (never tick-1 exact landing solve) and
+// batter pitch-height + väärä-rate observation memory.
+int test_position_batting_ai_reads_pitch_post_apex_and_adapts_pitch_memory(void)
+{
+    // Part A: A rising tactical väärä is NOT judged on tick 1; once descending past apex (vy < -0.04),
+    // the batter calls it wrong, withdraws the swing, and recalls a forward-running 3rd-base runner.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* field = ctx->state->field_positions;
+
+        setup_batter_at_home(ctx, 1);
+        place_runner_at_base(ctx, 0, BASE_THIRD, 0.0f);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
+        m->players[0].path.going_forward = 1;
+
+        AIControllerState ai;
+        init_ai_controller(&ai, 101u);
+        AIMind* mind = &ai.minds[0];
+        mind->dials = ai_dials_for_level(AI_LEVEL_HARD);
+        mind->swing = (AISwingPlan){.decided = 1, .power = 0.7f, .loft = 0.2f};
+        const AIBattingPlan plan = ai_captain_plan_batting(m, r, mind);
+
+        // Launch a tactical väärä (+x toward lukkari): rising on tick 1 (vy > 0).
+        launch_pitched_ball(&m->ball, pitch_velocity_from_aim(0.08f, 0.26f), m->fielding_posts.baseman[BASE_HOME]);
+        IntentChannel ch = {0};
+        update_batting_ai(m, r, field, &plan, mind, &ch);
+        ASSERT_EQ(0, mind->swing.pitch_judged, "batting AI must NOT judge a rising pitch on tick 1");
+        ASSERT_EQ(0, mind->swing.wrong_pitch, "rising pitch is not yet called wrong");
+
+        // Advance the ball until it is falling past apex (vy < -0.04).
+        for (int t = 0; t < 120 && m->ball.velocity.y >= -0.04f; t++) {
+            ball_step(&m->ball, NULL, false);
+        }
+        ch = (IntentChannel){0};
+        update_batting_ai(m, r, field, &plan, mind, &ch);
+        ASSERT_EQ(1, mind->swing.pitch_judged, "post-apex descending pitch is judged");
+        ASSERT_EQ(1, mind->swing.wrong_pitch, "wide tactical väärä is called wrong post-apex");
+        int saw_pass = 0;
+        int saw_recall = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_SWING_PASS) saw_pass = 1;
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_THIRD &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_RETURN) {
+                saw_recall = 1;
+            }
+        }
+        ASSERT_EQ(1, saw_pass, "post-apex väärä withdraws the committed swing");
+        ASSERT_EQ(1, saw_recall, "post-apex väärä recalls the forward-running 3rd-base runner");
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: Batter pitch-height memory adapts to repeated tolppas on Hard, and stays flat on Easy.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* field = ctx->state->field_positions;
+        setup_batter_at_home(ctx, 1);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        AIControllerState ai_hard, ai_easy;
+        init_ai_controller(&ai_hard, 202u);
+        init_ai_controller(&ai_easy, 202u);
+        ai_hard.minds[0].dials = ai_dials_for_level(AI_LEVEL_HARD);
+        ai_easy.minds[0].dials = ai_dials_for_level(AI_LEVEL_EASY);
+
+        const int pitcher = m->fielding_posts.baseman[BASE_HOME];
+        for (int p = 0; p < 6; p++) {
+            m->ball.pitch_in_flight = 0;
+            IntentChannel ch = {0};
+            const AIBattingPlan ph = ai_captain_plan_batting(m, r, &ai_hard.minds[0]);
+            const AIBattingPlan pe = ai_captain_plan_batting(m, r, &ai_easy.minds[0]);
+            update_batting_ai(m, r, field, &ph, &ai_hard.minds[0], &ch);
+            ch = (IntentChannel){0};
+            update_batting_ai(m, r, field, &pe, &ai_easy.minds[0], &ch);
+
+            launch_pitched_ball(&m->ball, pitch_velocity_from_aim(0.94f, 0.0f), pitcher);
+            ch = (IntentChannel){0};
+            update_batting_ai(m, r, field, &ph, &ai_hard.minds[0], &ch);
+            ch = (IntentChannel){0};
+            update_batting_ai(m, r, field, &pe, &ai_easy.minds[0], &ch);
+        }
+        ASSERT(ai_hard.minds[0].expected_pitch_power > 0.75f, "Hard batter adapts expected_pitch_power to tolppas");
+        ASSERT_FLOAT_EQ(
+            0.10f, ai_easy.minds[0].expected_pitch_power, 1e-4f, "Easy (memory_decay == 0) keeps default pitch memory"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: Batter balls==0 väärä-rate memory rises against repeated tactical vääräs with runners on base.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* field = ctx->state->field_positions;
+        setup_batter_at_home(ctx, 1);
+        place_runner_at_base(ctx, 0, BASE_THIRD, 0.0f);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        AIControllerState ai;
+        init_ai_controller(&ai, 303u);
+        AIMind* mind = &ai.minds[0];
+        mind->dials = ai_dials_for_level(AI_LEVEL_HARD);
+        const int pitcher = m->fielding_posts.baseman[BASE_HOME];
+
+        for (int p = 0; p < 6; p++) {
+            r->half_inning.balls = 0;
+            mind->swing = (AISwingPlan){.decided = 1, .power = 0.6f, .loft = 0.2f};
+            launch_pitched_ball(&m->ball, pitch_velocity_from_aim(0.08f, 0.26f), pitcher);
+            for (int t = 0; t < 120 && m->ball.velocity.y >= -0.04f; t++) {
+                ball_step(&m->ball, NULL, false);
+            }
+            const AIBattingPlan plan = ai_captain_plan_batting(m, r, mind);
+            IntentChannel ch = {0};
+            update_batting_ai(m, r, field, &plan, mind, &ch);
+        }
+        ASSERT(mind->expected_vaara_rate > 0.75f, "Hard batter learns high opponent balls==0 väärä rate");
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// Named position 10: pitching captain's three rules (empty-field height by batter speed, tactical
+// väärä only on balls == 0 scaled by observed leave rate, low workhorse otherwise) and physical
+// runner-break observation.
+int test_position_pitching_captain_three_rules_and_leave_memory(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    setup_batter_at_home(ctx, 0);
+    setup_pitcher_ready(ctx);
+    initialize_referee_from_physical_state(ctx);
+
+    AIControllerState ai;
+    init_ai_controller(&ai, 404u);
+    AIMind* cap = &ai.minds[1];
+    cap->dials = ai_dials_for_level(AI_LEVEL_HARD);
+
+    // Part A: Empty-field pitch height craft adapts to batter speed (tolppa vs slow, half-high vs fast).
+    r->half_inning.balls = 0;
+    m->players[0].attributes.speed = 1;
+    int slow_tolppas = 0;
+    for (int i = 0; i < 200; i++) {
+        const AICatchingPlan p = ai_captain_plan_catching(m, r, cap, true);
+        if (p.pitch_power >= 0.80f) slow_tolppas++;
+        ASSERT_FLOAT_EQ(0.0f, p.pitch_direction, 1e-4f, "no tactical väärä on empty field");
+    }
+    ASSERT(slow_tolppas > 80, "slow empty-field batter draws frequent full tolppas");
+
+    m->players[0].attributes.speed = 5;
+    int fast_tolppas = 0;
+    int fast_half_high = 0;
+    for (int i = 0; i < 200; i++) {
+        const AICatchingPlan p = ai_captain_plan_catching(m, r, cap, true);
+        if (p.pitch_power >= 0.80f) fast_tolppas++;
+        if (p.pitch_power >= 0.35f && p.pitch_power <= 0.50f) fast_half_high++;
+    }
+    ASSERT_EQ(0, fast_tolppas, "fast empty-field batter never receives free-steal full tolppas");
+    ASSERT(fast_half_high > 50, "fast empty-field batter receives half-high puolikorkea mix");
+
+    // Part B: With runner on 3rd, tactical väärä scales with observed leave rate and stops on balls >= 1.
+    place_runner_at_base(ctx, 1, BASE_THIRD, 0.0f);
+    initialize_referee_from_physical_state(ctx);
+    r->half_inning.balls = 0;
+
+    cap->expected_leave_rate = 0.90f;
+    int agg_wrongs = 0;
+    for (int i = 0; i < 200; i++) {
+        const AICatchingPlan p = ai_captain_plan_catching(m, r, cap, true);
+        if (p.pitch_direction > 0.20f) agg_wrongs++;
+    }
+    cap->expected_leave_rate = 0.05f;
+    int timid_wrongs = 0;
+    for (int i = 0; i < 200; i++) {
+        const AICatchingPlan p = ai_captain_plan_catching(m, r, cap, true);
+        if (p.pitch_direction > 0.20f) timid_wrongs++;
+    }
+    ASSERT(agg_wrongs > 60, "aggressive balls==0 runner draws frequent tactical väärä");
+    ASSERT(timid_wrongs < 20, "timid balls==0 runner rarely draws wasted tactical väärä");
+
+    r->half_inning.balls = 1; // väärä alla
+    cap->expected_leave_rate = 1.0f;
+    for (int i = 0; i < 100; i++) {
+        const AICatchingPlan p = ai_captain_plan_catching(m, r, cap, true);
+        ASSERT_FLOAT_EQ(0.0f, p.pitch_direction, 1e-4f, "no tactical väärä when balls >= 1 (väärä alla)");
+    }
+
+    // Part C: Physical runner-break observation moves expected_leave_rate up and down cleanly.
+    r->half_inning.balls = 0;
+    cap->expected_leave_rate = 0.50f;
+    for (int k = 0; k < 6; k++) {
+        m->ball.pitch_in_flight = 0;
+        ai_captain_observe_hit(m, r, field, cap);
+        m->ball.pitch_in_flight = 1;
+        m->players[1].batting.presence.state = PLAYER_STATE_RUNNING;
+        m->players[1].path.going_forward = 1;
+        ai_captain_observe_hit(m, r, field, cap);
+    }
+    ASSERT(cap->expected_leave_rate > 0.85f, "repeated balls==0 breaks raise expected_leave_rate");
+
+    for (int k = 0; k < 6; k++) {
+        m->ball.pitch_in_flight = 0;
+        ai_captain_observe_hit(m, r, field, cap);
+        m->ball.pitch_in_flight = 1;
+        m->players[1].batting.presence.state = PLAYER_STATE_ON_BASE;
+        m->players[1].path.going_forward = 0;
+        ai_captain_observe_hit(m, r, field, cap);
+    }
+    ASSERT(cap->expected_leave_rate < 0.25f, "repeated balls==0 stays lower expected_leave_rate");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

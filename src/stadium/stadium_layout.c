@@ -217,8 +217,13 @@ int stadium_layout_generate_seats(StadiumSeat* out, int max_seats)
     // Angled horseshoe corners wrapping smoothly around home (same yaw as ArenaGeometry & stadium_mesh.c)
     const float corner_yaw =
         atan2f(STADIUM_MAIN_FRONT_Z - STADIUM_WING_MAX_Z, STADIUM_RIGHT_WALL_X - STADIUM_MAIN_MAX_X);
-    add_corner_seats(out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, 7.20f, rows, 6, 5501u);
-    add_corner_seats(out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, 7.20f, rows, 6, 6103u);
+    const float corner_seat_half_len = STADIUM_CORNER_HALF_LEN - 2.40f;
+    add_corner_seats(
+        out, &count, max_seats, -STADIUM_CORNER_CX, STADIUM_CORNER_CZ, -corner_yaw, corner_seat_half_len, rows, 6, 5501u
+    );
+    add_corner_seats(
+        out, &count, max_seats, STADIUM_CORNER_CX, STADIUM_CORNER_CZ, corner_yaw, corner_seat_half_len, rows, 6, 6103u
+    );
     // Roofed main stand behind home
     add_main_stand_seats(
         out, &count, max_seats, STADIUM_MAIN_MIN_X + 2.0f, STADIUM_MAIN_MAX_X - 2.0f, STADIUM_MAIN_FRONT_Z, rows, 16,
@@ -280,7 +285,7 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
     static const float BACK_LEFT_PINES[5] = {-160.0f, -130.0f, -100.0f, -68.0f, -34.0f};
     for (int i = 0; i < 5; i++) {
         float x = BACK_LEFT_PINES[i];
-        float z = -164.0f - hash_unit((unsigned int)i * 37u + 9u) * 10.0f;
+        float z = -189.0f - hash_unit((unsigned int)i * 37u + 9u) * 10.0f;
         float scale = 1.25f + hash_unit((unsigned int)i * 41u + 13u) * 0.40f;
         float twist = hash_unit((unsigned int)i * 43u + 17u) * 6.283f;
         try_add_tree(lake, out, &count, max_trees, x, 0.20f, z, scale, twist, (i % 4) == 2);
@@ -288,9 +293,9 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
 
     // 3. Calm near-bank grove right of the lake vista (strictly in front of the water's edge).
     static const float RIGHT_BANK[][4] = {
-        {86.0f, -126.0f, 1.22f, 0.0f},
-        {104.0f, -122.0f, 1.12f, 1.0f},
-        {122.0f, -128.0f, 1.30f, 0.0f},
+        {86.0f, -151.0f, 1.22f, 0.0f},
+        {104.0f, -147.0f, 1.12f, 1.0f},
+        {122.0f, -153.0f, 1.30f, 0.0f},
     };
     for (int i = 0; i < 3; i++) {
         try_add_tree(
@@ -301,8 +306,8 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
 
     // 4. Dry far-shore grove framing the Alajärvi-inspired church & detached kellotapuli.
     static const float CHURCH_TREES[][4] = {
-        {12.0f, -208.0f, 1.20f, 1.0f}, {24.0f, -214.0f, 1.32f, 0.0f},  {66.0f, -212.0f, 1.30f, 0.0f},
-        {82.0f, -208.0f, 1.16f, 1.0f}, {100.0f, -213.0f, 1.36f, 0.0f},
+        {12.0f, -233.0f, 1.20f, 1.0f}, {24.0f, -239.0f, 1.32f, 0.0f},  {66.0f, -237.0f, 1.30f, 0.0f},
+        {82.0f, -233.0f, 1.16f, 1.0f}, {100.0f, -238.0f, 1.36f, 0.0f},
     };
     const int n_ct = (int)(sizeof(CHURCH_TREES) / sizeof(CHURCH_TREES[0]));
     for (int i = 0; i < n_ct; i++) {
@@ -314,10 +319,12 @@ int stadium_layout_generate_trees(const ArenaLake* lake, StadiumTree* out, int m
 
     // 5. Evenly-paced asymmetric meadow groves flanking the left and right sides of the ballpark.
     for (int i = 0; i < 6; i++) {
-        float zl = -105.0f + (float)i * 25.0f + (hash_unit((unsigned int)i * 47u + 3u) - 0.5f) * 6.0f;
-        float zr = -92.0f + (float)i * 25.0f + (hash_unit((unsigned int)i * 51u + 7u) - 0.5f) * 6.0f;
-        float xl = ((zl < STADIUM_WING_MIN_Z) ? -52.0f : -58.0f) - hash_unit((unsigned int)i * 53u + 1u) * 18.0f;
-        float xr = ((zr < STADIUM_WING_MIN_Z) ? 52.0f : 58.0f) + hash_unit((unsigned int)i * 59u + 2u) * 18.0f;
+        float zl = -125.0f + (float)i * 28.0f + (hash_unit((unsigned int)i * 47u + 3u) - 0.5f) * 6.0f;
+        float zr = -112.0f + (float)i * 28.0f + (hash_unit((unsigned int)i * 51u + 7u) - 0.5f) * 6.0f;
+        float xl = ((zl < STADIUM_WING_MIN_Z) ? (STADIUM_LEFT_WALL_X - 17.0f) : (STADIUM_LEFT_WALL_X - 23.0f)) -
+                   hash_unit((unsigned int)i * 53u + 1u) * 18.0f;
+        float xr = ((zr < STADIUM_WING_MIN_Z) ? (STADIUM_RIGHT_WALL_X + 17.0f) : (STADIUM_RIGHT_WALL_X + 23.0f)) +
+                   hash_unit((unsigned int)i * 59u + 2u) * 18.0f;
         float sl = 1.08f + hash_unit((unsigned int)i * 61u) * 0.42f;
         float sr = 1.06f + hash_unit((unsigned int)i * 67u) * 0.44f;
         try_add_tree(lake, out, &count, max_trees, xl, 0.0f, zl, sl, (float)i * 1.1f, (i % 3) == 1);

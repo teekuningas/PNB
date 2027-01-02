@@ -168,6 +168,8 @@ static void run_contract_tests(void)
     RUN_TEST(test_runner_ticks_agree_with_section_14_touch_arrival);
     RUN_TEST(test_position_batting_ai_reacts_to_between_pitch_pickoff);
     RUN_TEST(test_position_close_pesakilpa_throw_margin_and_pickoff_envelope);
+    RUN_TEST(test_position_batting_ai_reads_pitch_post_apex_and_adapts_pitch_memory);
+    RUN_TEST(test_position_pitching_captain_three_rules_and_leave_memory);
     RUN_TEST(test_move_target_sets_velocity_toward_the_point);
     RUN_TEST(test_move_target_at_the_fielder_is_a_no_op);
     RUN_TEST(test_move_target_stops_on_arrival);

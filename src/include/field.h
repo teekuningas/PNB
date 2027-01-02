@@ -20,10 +20,11 @@
 
 // Default Finnish summer ballpark arena dimensions in metres around the official 42 m x 96 m men's
 // field (single source for both engine ArenaGeometry and client-side stadium geometry; Release 2
-// loads per-venue values). Free ground exceeds the rulebook's 10 m side/back and 17 m behind-home minima.
-#define ARENA_LEFT_WALL_X (-35.0f)
-#define ARENA_RIGHT_WALL_X (35.0f)
-#define ARENA_BACK_BOARD_Z (-115.0f)
+// loads per-venue values). Matches federation-recommended 150 m x 100 m clearance (±50 m sides,
+// -140 m back boards) so clean sideline breakthroughs can earn real 3rd-base kunnarit.
+#define ARENA_LEFT_WALL_X (-50.0f)
+#define ARENA_RIGHT_WALL_X (50.0f)
+#define ARENA_BACK_BOARD_Z (-140.0f)
 #define ARENA_WING_MIN_Z (-58.0f)
 #define ARENA_WING_MAX_Z (6.0f)
 #define ARENA_MAIN_MIN_X (-20.0f)
@@ -34,7 +35,7 @@
 #define ARENA_STAND_DEPTH (8.20f)
 
 #define ARENA_SCOREBOARD_X (0.0f)
-#define ARENA_SCOREBOARD_Z (-118.0f)
+#define ARENA_SCOREBOARD_Z (-143.0f)
 #define ARENA_SCOREBOARD_WIDTH (14.0f)
 #define ARENA_SCOREBOARD_BOTTOM_Y (2.40f)
 #define ARENA_SCOREBOARD_HEIGHT (7.40f)

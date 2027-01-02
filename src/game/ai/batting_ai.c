@@ -77,12 +77,44 @@ static void take_the_swing(AISwingPlan* plan, PicturedHit hit)
     plan->angle = -(hit.heading + plan->heading_error);
 }
 
+// Expected run-value risk of leaving with the pitch when balls == 0 (no väärä alla), scaled by the
+// batter's observed opponent väärä rate: a caught väärä at home burns the 3rd-base runner instantly
+// (§33), while 1st/2nd still force a throw. Once balls >= 1 (väärä alla), a second väärä yields a
+// free walk (§26/§39), so the risk drops to zero.
+static float vaara_leave_risk(const MatchSession* match, const GameRulesState* rules, const AIMind* mind)
+{
+    if (!mind->dials.use_tactics || rules->half_inning.balls >= 1) return 0.0f;
+    if (get_base_controller(match, &rules->referee, BASE_THIRD) != -1) {
+        return mind->expected_vaara_rate * (VALUE_AT_THIRD + 0.25f);
+    }
+    if (get_base_controller(match, &rules->referee, BASE_FIRST) != -1 ||
+        get_base_controller(match, &rules->referee, BASE_SECOND) != -1) {
+        return mind->expected_vaara_rate * 0.30f * VALUE_AT_SECOND;
+    }
+    return 0.0f;
+}
+
+// Observe the opponent's toss height once per pitch from physical ball launch speed (zero peeking at
+// CatchingAction). Decays smoothly toward recent pitches so tolppa spam is automatically recognized.
+static void observe_pitch_height(const MatchSession* match, AIMind* mind)
+{
+    if (!match->ball.pitch_in_flight) {
+        mind->pitch_height_observed = 0;
+        return;
+    }
+    if (mind->pitch_height_observed) return;
+    mind->pitch_height_observed = 1;
+    if (mind->dials.memory_decay <= 0.0f) return;
+    const float obs = fminf(fmaxf((match->ball.velocity.y - PITCH_BASE_SPEED) / PITCH_POWER_CONSTANT, 0.0f), 1.0f);
+    mind->expected_pitch_power += 0.35f * (obs - mind->expected_pitch_power);
+}
+
 // One thought before the pitch is let go.
 static void
 look_at_the_field(const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, AIMind* mind)
 {
     SwingMoment moment;
-    foresee_the_windup(&moment, match, rules, field);
+    foresee_the_windup(&moment, match, rules, field, mind->expected_pitch_power, vaara_leave_risk(match, rules, mind));
     const PicturedHit fresh = draw_a_hit(&mind->rng_seed);
     think_of_a_hit(&mind->idea, &fresh, &moment, rules, field, mind->sight_scale, &mind->rng_seed);
 }
@@ -248,28 +280,44 @@ static float vertical_for(const MatchSession* match, const AISwingPlan* plan)
     return vertical;
 }
 
-// The flight: judge the pitch, and restate the swing for as long as the ball is up.
-//
-// The swing is three complete values, decided once and restated for as long as the pitch lasts.
-//
-// Restating costs nothing and buys the property the whole design turns on: a value means the same thing
-// however often it arrives, so a duplicate is a no-op and a message that goes missing is repaired by the
-// next tick rather than by a retry.
-static void
-play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingPlan* plan, IntentChannel* channel)
+// Post-apex physical trigger: a batter cannot judge a pitch on tick 1 while it is still rising. Wait
+// until the ball has clearly turned past its apex (or is descending well outside bat reach), then
+// evaluate the perceived plate crossing with a sight_error-scaled visual spread.
+static bool can_judge_pitch_flight(const BallInfo* ball)
 {
+    return ball->velocity.y < -0.04f || (ball->velocity.y < 0.0f && fabsf(ball->location.x) > BALL_MAX_OFFSET);
+}
+
+// The flight: judge the pitch once it is falling past its apex, and restate the swing for as long as
+// the ball is up.
+static void
+play_the_flight(const MatchSession* match, const GameRulesState* rules, AIMind* mind, IntentChannel* channel)
+{
+    AISwingPlan* plan = &mind->swing;
     if (plan->pitch_judged == 0) {
+        if (!can_judge_pitch_flight(&match->ball)) return;
         plan->pitch_judged = 1;
-        if (fabsf(ball_landing_point(match->ball, NULL).x) > PLATE_WIDTH / 2.0f) {
+        const float u1 = (float)seeded_rand(&mind->rng_seed, 1001) / 1000.0f;
+        const float u2 = (float)seeded_rand(&mind->rng_seed, 1001) / 1000.0f;
+        const float spread = 0.08f + 0.60f * mind->dials.sight_error;
+        const float est_x = ball_landing_point(match->ball, NULL).x + (u1 + u2 - 1.0f) * spread;
+        if (fabsf(est_x) > PLATE_WIDTH * 0.5f + 0.10f) {
             plan->wrong_pitch = 1;
+        }
+        if (rules->half_inning.balls == 0 && mind->dials.memory_decay > 0.0f) {
+            const bool has_runner = get_base_controller(match, &rules->referee, BASE_FIRST) != -1 ||
+                                    get_base_controller(match, &rules->referee, BASE_SECOND) != -1 ||
+                                    get_base_controller(match, &rules->referee, BASE_THIRD) != -1;
+            if (has_runner) {
+                mind->expected_vaara_rate += 0.30f * ((plan->wrong_pitch ? 1.0f : 0.0f) - mind->expected_vaara_rate);
+            }
         }
     }
 
     if (plan->wrong_pitch == 1) {
-        // Väärä — and nobody can say so until the ball is in the air, which is exactly why the
-        // withdrawal exists. Any runner who already broke for the next base is called back, since the
-        // pitch is going to be a ball; RUN_BACK turns a forward run into a return, and once it is no
-        // longer going forward the command stops.
+        // Väärä — and nobody can say so until the ball is falling past its apex, which is what gives
+        // a tactical väärä real bite against runners who broke with the pitch. Any runner who already
+        // broke for the next base is called back; RUN_BACK turns a forward run into a return.
         for (int i = 1; i < BASE_COUNT; i++) {
             int index = get_base_controller(match, &rules->referee, (BaseID)i);
             if (index != -1 && (match->players[index].path.going_forward == 1 ||
@@ -278,15 +326,13 @@ play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingP
             }
         }
         // The power was committed during the windup; taking it back now is worth a ball, where
-        // swinging and missing would be worth a strike. Whether there is a power to take back is the
-        // plan's own memory — it was decided, and said, when the swing was open — never the engine's
-        // copy of what this controller declared.
+        // swinging and missing would be worth a strike.
         if (plan->decided) {
             intent_push(channel, (IntentMessage){.kind = INTENT_SWING_PASS});
         }
     } else if (plan->decided == 1) {
         // The elevation is the flight's beat: where on the ball the bat meets it, which is a question
-        // the batter answers while watching the pitch rather than before it exists.
+        // the batter answers while watching the pitch descend.
         intent_push(
             channel,
             (IntentMessage){.kind = INTENT_SWING_VERTICAL, .as.swing_vertical = {.vertical = vertical_for(match, plan)}}
@@ -333,6 +379,7 @@ void update_batting_ai(
 )
 {
     const int airborne = match->ball.pitch_in_flight;
+    observe_pitch_height(match, mind);
 
     // Answer an open free-walk offer, restated for as long as it is offered.
     if (match->offers.free_walk == 1) {
@@ -352,7 +399,7 @@ void update_batting_ai(
     if (match->offers.batter_seat == 1 && ball_home) {
         declare_batter_choice(plan, channel);
     } else if (airborne) {
-        play_the_flight(match, rules, &mind->swing, channel);
+        play_the_flight(match, rules, mind, channel);
     }
     maintain_pre_pitch_leads(match, rules, field, plan, channel);
     think_ahead(match, rules, field, plan, mind);

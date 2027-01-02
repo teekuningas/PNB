@@ -1181,8 +1181,8 @@ static void add_horizon_ring(MeshBuilder* mb)
 
         float h0 = 10.4f + 3.2f * sinf(a0 * 5.0f + 0.6f) + 1.85f * cosf(a0 * 11.0f - 0.4f) + 1.05f * sinf(a0 * 17.0f);
         float h1 = 10.4f + 3.2f * sinf(a1 * 5.0f + 0.6f) + 1.85f * cosf(a1 * 11.0f - 0.4f) + 1.05f * sinf(a1 * 17.0f);
-        if (ox0 > 12.0f && ox0 < 121.0f && oz0 < -208.0f) h0 *= 0.58f;
-        if (ox1 > 12.0f && ox1 < 121.0f && oz1 < -208.0f) h1 *= 0.58f;
+        if (ox0 > 12.0f && ox0 < 121.0f && oz0 < STADIUM_CHURCH_Z) h0 *= 0.58f;
+        if (ox1 > 12.0f && ox1 < 121.0f && oz1 < STADIUM_CHURCH_Z) h1 *= 0.58f;
 
         mb_quad_swatch(
             mb, (Vector3D){ox0, h0, oz0}, (Vector3D){ix0, -0.17f, iz0}, (Vector3D){ix1, -0.17f, iz1},

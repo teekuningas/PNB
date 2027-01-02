@@ -20,12 +20,14 @@ typedef struct {
     int choices; // 2 while they may still do either
     unsigned base_mask; // the bases a runner has a race to
     float falling; // the ball's vertical speed at the bat (m/tick, negative)
+    float leave_risk; // expected run-value cost of leaving with the pitch when balls == 0
     BattingStake stake;
 } SwingMoment;
 
-// Before the pitch is let go: an ordinary low pitch is expected.
+// Before the pitch is let go: picture the windup at the pitcher's expected toss height and väärä risk.
 void foresee_the_windup(
-    SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field
+    SwingMoment* moment, const MatchSession* match, const GameRulesState* rules, const FieldPositions* field,
+    float expected_pitch_power, float leave_risk
 );
 
 // Any hit a bat can make.

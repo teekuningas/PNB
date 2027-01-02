@@ -103,7 +103,7 @@ void ai_update(
         update_mind_sight(mind, play_active);
         ai_captain_observe_hit(match, rules, field, mind);
         const bool ready = catching_ai_ready_to_pitch(match, field, &rules->referee, &rules->half_inning, mind);
-        const AICatchingPlan plan = ai_captain_plan_catching(mind, ready);
+        const AICatchingPlan plan = ai_captain_plan_catching(match, rules, mind, ready);
         update_catching_ai(match, rules, field, &plan, mind, &channels->catching);
     }
     if (team_is_ai(batting_control)) {
@@ -128,6 +128,11 @@ void init_ai_controller(AIControllerState* ai, unsigned int rng_seed)
             .ball_holder_id = -1,
             .ball_held_ticks = 0,
             .memory = {0},
+            .expected_pitch_power = 0.10f,
+            .expected_vaara_rate = 0.15f,
+            .expected_leave_rate = 0.50f,
+            .pitch_height_observed = 0,
+            .leave_observed = 0,
             .swing = {0},
         };
     }
