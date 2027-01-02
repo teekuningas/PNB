@@ -97,7 +97,7 @@ int test_control_stage_precedes_execution(void);
 
 // Pitch contracts (a declared power and aim → the engine-owned windup)
 int test_pitch_aimed_releases_with_declared_velocity(void);
-int test_pitch_unaimed_is_valesyotto(void);
+int test_pitch_unaimed_releases_leftmost_toward_batter(void);
 int test_pitch_aim_declared_during_the_windup_is_the_aim_released(void);
 int test_no_pitch_after_three_correct_pitches(void);
 

@@ -81,6 +81,7 @@ int test_batted_ball_velocity(void);
 int test_pitch_velocity_from_aim(void);
 int test_pitch_minimum_height_meets_rule_23_floor(void);
 int test_pitch_plate_direction_half_width_matches_landing_and_halves_on_tolppa(void);
+int test_pitch_default_unaimed_direction_lands_off_plate_toward_batter(void);
 
 // Throwing physics (actions_pure/throwing_physics.c)
 int test_throw_windup_frames_scale_with_power(void);
@@ -116,6 +117,7 @@ int test_is_displaced_run_of_honor_batter(void);
 int test_determine_pitch_result_strike_and_ball_boundaries(void);
 int test_batter_has_become_runner_permanently_threshold(void);
 int test_contest_wrong_pitch_outcome_thresholds(void);
+int test_empty_field_wrong_pitch_target_follows_rule_26_and_39(void);
 
 // Pure physics & geometry utilities (physics/ball_physics.c, core/field_layout.c, core/vector_math.c)
 int test_ball_carries_as_far_as_a_real_one(void);
@@ -140,6 +142,7 @@ int test_vec3_setters_and_adders(void);
 // Rules: the §12 side change (rules_pure/rules_side_change.c)
 int test_designate_last_batter(void);
 int test_is_last_batter_turn_reached(void);
+int test_is_current_batter_last_batter_covers_clauses_and_jokers(void);
 
 // Rules: the §21 final resolution (rules_pure/rules_resolution.c)
 int test_player_has_reached_final_resolution(void);

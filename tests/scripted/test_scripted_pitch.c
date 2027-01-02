@@ -18,7 +18,7 @@
  * → declare power AND start the windup (power-as-start); click during the aim sweep → declare aim (and the
  * engine releases a real pitch). Timing the aim click on the early/low part of the sweep keeps the
  * direction near the plate (a strike). Dropping the aim click → the aim meter runs out and the engine
- * windup elapses → valesyöttö (a fake; the pitcher keeps the ball). The pitching team is the human here.
+ * windup elapses → releases at the leftmost aim-bar direction toward the batter. The pitching team is the human here.
  */
 
 #define HUMAN_PAD CONTROL_PLAYER_1 /* the catching (pitching) team is the human */
@@ -142,35 +142,37 @@ int test_scripted_pitch_two_pingpongs_strike(void)
     return TEST_PASSED;
 }
 
-// 2. Press → power click → no aim click → valesyöttö: the pitcher keeps the ball, no pitch is released.
-int test_scripted_pitch_dropped_aim_is_valesyotto(void)
+// 2. Press → power click → no aim click → releases the leftmost pitch toward the batter (-x).
+int test_scripted_pitch_dropped_aim_releases_leftmost_pitch(void)
 {
     ScriptedGame* g = scripted_create(0, 1, CONTROL_AI, HUMAN_PAD, 0x9117C402u);
     ASSERT_NOT_NULL(g, "scripted_create returned NULL");
     ASSERT(tick_until_pitch_ready(g, 8000), "never reached a human pitch-ready state");
 
     MatchSession* m = scripted_match(g);
-    int pitcher = m->fielding_posts.baseman[0];
 
     scripted_tap(g, HUMAN_PAD, KEY_2); // press: start the power meter sweeping
     ASSERT(tick_until_widget_sweeping(g, 8), "power meter did not start sweeping after the start press");
     scripted_tap(g, HUMAN_PAD, KEY_2); // click during the power sweep: lock power → POWER, windup begins
-    // Deliberately never click the aim. Tick well past the (power-dependent) windup deadline.
+    // Deliberately never click the aim. Watch for release at the leftmost aim-bar direction (-x).
     int wentAirborne = 0;
+    float launch_vx = 0.0f;
     for (int i = 0; i < 250; i++) {
         scripted_tick(g);
-        if (m->ball.pitch_in_flight) wentAirborne = 1;
+        if (m->ball.pitch_in_flight && !wentAirborne) {
+            wentAirborne = 1;
+            launch_vx = m->ball.velocity.x;
+        }
     }
 
-    int keptBall = (m->ball.holder == pitcher);
     int failed = scripted_failed(g);
     char reason[SIM_FAIL_REASON_LEN];
     snprintf(reason, sizeof(reason), "%s", scripted_fail_reason(g));
     scripted_destroy(g);
 
     ASSERT(!failed, reason);
-    ASSERT(!wentAirborne, "dropping the aim must NOT release a pitch");
-    ASSERT(keptBall, "valesyöttö: the pitcher keeps the ball");
+    ASSERT(wentAirborne, "dropping the aim must still release the pitch at windup end");
+    ASSERT(launch_vx < -0.005f, "dropped aim must release leftmost pitch drifting toward the batter (-x)");
     return TEST_PASSED;
 }
 

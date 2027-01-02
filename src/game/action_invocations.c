@@ -33,7 +33,6 @@
 // (52 frames), so both meters carry one steady marker speed regardless of toss height.
 #define PITCH_POWER_WIDGET_MAX SWING_POWER_SWEEP_FRAMES
 #define PITCH_AIM_SWEEP_FRAMES SWING_VERTICAL_SWEEP_FRAMES
-#define PITCH_AIM_FOCAL SWING_VERTICAL_FOCAL // on-the-plate strike mark (4/13), shared with the swing bar
 
 // Human throw charge meter feel knob (client-local). The charge widget rises for CHARGE_FRAMES then holds
 // at full; a release samples it to a declared power in [THROW_POWER_MIN, 1]. Independent of the AI windup
@@ -491,8 +490,9 @@ static float charge_to_power(int counter, int counter_max)
 //   click during power sweep  → PITCH_POWER = cursor fraction (right peak = max); the engine windup
 //                               begins; the aim meter starts descending from the right.
 //   click during aim descent  → PITCH_AIM = (cursor − FOCAL)·SCALE (FOCAL = on the plate / strike).
-// A meter that runs out unclicked: the power ping-pong cancels (press again to retry); the aim descent
-// rests at the left and the windup elapses unaimed → valesyöttö — see update_pitch_actualization.
+// A meter that runs out unclicked: the power ping-pong cancels cleanly client-side (press again to
+// retry); the aim descent rests at the left (f = 0.0) and the windup releases wide toward the batter
+// (PITCH_DEFAULT_UNAIMED_DIRECTION) — see update_pitch_actualization.
 //
 // What it reads of the world is the windup itself — physical, the pitcher's body — and never the values
 // it sent: those it keeps for itself, in the widget. The AI declares values directly and never touches it.

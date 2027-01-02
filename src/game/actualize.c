@@ -13,6 +13,7 @@
 #include "rules_state.h"
 #include "intents.h"
 #include "world.h"
+#include "base_logic.h"
 #include "runner_paths.h"
 #include "actions/pitching_system.h"
 #include "actions/batting_system.h"
@@ -73,7 +74,7 @@ void actualize(
         drop_ball(match);
     }
     // PITCH — a declared power begins the windup, a declared aim is held on it, and the engine's clock
-    // decides the release: aimed, a real pitch; unaimed, a valesyöttö. No meter read, no phase.
+    // releases the pitch (unaimed windups release at the leftmost aim-bar direction). No meter read, no phase.
     update_pitch_actualization(match, &rules->referee, fieldPositions, &commands->pitch);
 
     /*
@@ -123,25 +124,22 @@ static void take_free_walk_decision(
 )
 {
     if (accepted) {
-        int index = match->free_walk.runner;
-        BaseID base = match->free_walk.from;
+        const int index = match->free_walk.runner;
+        const BaseID target = match->free_walk.to;
         if (index != -1) {
             // The walk's legal consequence is the referee's: the event is all it is told. What is left
-            // here is the body's part of it, and the home-run contest's walk has none.
+            // here is the body's part of it, and runs awarded directly (3rd base, last-batter 3-wrong,
+            // or the home-run contest) need no physical run.
             match->events.free_walk_accepted = 1;
-            // there can be a little gap between the decision and when the possibility to decide came
-            // so player might have run already to the following base, and free walk actually
-            // gave him the right to go to just that base.
-            // so if he still has the same base as before we can go on
-            if (scoreboard->period < 4 && match->players[index].batting.presence.base_id == base &&
-                base != BASE_THIRD) {
-                // Start running to the next base
-                run_to_next_base(match, fieldPositions, index, base);
+            const BaseID current = match->players[index].batting.presence.base_id;
+            if (scoreboard->period < 4 && target != BASE_HOME_SCORED && base_is_index(current) &&
+                base_cmp(current, target) < 0) {
+                // Start running toward the walk's destination (enforce_legal_state continues through
+                // intermediate bases on a multi-base §26 empty-field 3-wrong walk).
+                run_to_next_base(match, fieldPositions, index, current);
                 // Protected from wounds/tags while advancing freely
                 match->players[index].batting.presence.state = PLAYER_STATE_ADVANCING_FREELY;
             }
-            // 3rd base: no physical run needed — the referee scores the run directly and sets
-            // has_scored, which is what makes enforce_legal_state remove the player
         }
     }
     // no more decision to make.

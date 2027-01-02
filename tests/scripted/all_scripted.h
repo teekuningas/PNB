@@ -13,7 +13,7 @@ int test_scripted_tap_during_the_pitch_waits_for_the_hit(void);
 int test_scripted_dare_lead_chord_and_gather_retreat(void);
 int test_scripted_pitch_two_pingpongs_strike(void);
 int test_scripted_pitch_meter_waits_for_the_batter_to_arrive(void);
-int test_scripted_pitch_dropped_aim_is_valesyotto(void);
+int test_scripted_pitch_dropped_aim_releases_leftmost_pitch(void);
 int test_scripted_human_pitch_ai_hit_flies(void);
 int test_scripted_catching_bar_follows_the_pitch_gesture(void);
 int test_scripted_pitch_blocked_until_pitch_rights_reacquired(void);

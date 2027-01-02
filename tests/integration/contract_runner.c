@@ -115,7 +115,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_batting_motion_and_recovery_follow_physical_time);
     RUN_TEST(test_drop_refused_during_a_later_windup);
     RUN_TEST(test_controlled_fielder_holds_during_a_later_windup);
-    RUN_TEST(test_pitch_unaimed_is_valesyotto);
+    RUN_TEST(test_pitch_unaimed_releases_leftmost_toward_batter);
     RUN_TEST(test_pitch_aim_declared_during_the_windup_is_the_aim_released);
     RUN_TEST(test_no_pitch_after_three_correct_pitches);
 

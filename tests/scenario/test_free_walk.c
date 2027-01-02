@@ -38,6 +38,7 @@ int test_free_walk_resolution(void)
     // 3. Setup: Free Walk Offer (artificial - normally from game_consolidation.c)
     game->free_walk.runner = runnerIdx;
     game->free_walk.from = BASE_FIRST;
+    game->free_walk.to = BASE_SECOND;
     game->offers.free_walk = 1;
 
     printf("[TEST] Offering Free Walk to Player %d from Base %d\n", runnerIdx, BASE_FIRST);
@@ -282,7 +283,7 @@ int test_free_walk_skips_player_out_or_scored_on_ball_frame(void)
 
     // Also verify BASE_HOME_SCORED (e.g., pending run) is never selected as a free-walk source.
     m->offers.free_walk = 0;
-    m->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE};
+    m->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE, .to = BASE_NONE};
     const int pending_scorer = 2;
     m->players[pending_scorer].batting.presence.base_id = BASE_HOME_SCORED;
     m->players[pending_scorer].batting.presence.state = PLAYER_STATE_ON_BASE;
@@ -331,6 +332,7 @@ int test_free_walk_from_third_walkoff_announces_decisive_run_and_walks_home(void
 
     m->free_walk.runner = runner;
     m->free_walk.from = BASE_THIRD;
+    m->free_walk.to = BASE_HOME_SCORED;
     m->offers.free_walk = 1;
     r->half_inning.balls = 2;
 
@@ -613,5 +615,413 @@ int test_free_walk_offer_closes_when_runner_reaches_target_base_on_own(void)
     ASSERT_EQ(0, m->offers.free_walk, "obsolete free-walk offer withdraws automatically once safe on target base");
 
     cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+static int deliver_pitched_ball(ScenarioContext* ctx, float power, float direction)
+{
+    StateInfo* st = ctx->state;
+    MatchSession* m = st->match;
+    GameRulesState* r = st->rules;
+
+    for (int w = 0; w < 200; w++) {
+        if (pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) break;
+        simulate_frames(ctx, 1);
+    }
+    if (!pitch_may_begin(m, &r->referee, r->half_inning.strikes, r->half_inning.pitch_rights).allowed) {
+        give_ball_to_pitcher(ctx);
+        m->players[m->ball.holder].body.location = m->players[m->ball.holder].body.home_location;
+        simulate_frames(ctx, 1);
+    }
+
+    intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {power}});
+    intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {direction}});
+
+    int released = 0;
+    for (int f = 0; f < 200; f++) {
+        simulate_frames(ctx, 1);
+        if (m->ball.pitch_in_flight) {
+            released = 1;
+            break;
+        }
+    }
+    if (!released) return 0;
+    for (int f = 0; f < 300 && m->ball.pitch_in_flight; f++) {
+        simulate_frames(ctx, 1);
+    }
+    return !m->ball.pitch_in_flight;
+}
+
+// §39: when a 3rd-base runner breaks home on a 2nd väärä and the poised lukkari catches that ball
+// at home, the runner must NOT be burned out while the free-walk offer is open or on the accept tick;
+// declining the offer immediately restores normal §33 burning.
+int test_second_vaara_protects_third_base_runner_from_burn_at_home(void)
+{
+    // Part A: Same-tick accept (AI path) scores 1 run instead of burning R3 at home.
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int runner = 0;
+        const int batter = 1;
+        place_runner_at_base(ctx, runner, BASE_THIRD, 0.0f);
+        setup_batter_at_home(ctx, batter);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.balls = 1; // väärä alla
+
+        // Arm 3rd-base runner to leave with the pitch, then pitch a tactical väärä toward the lukkari (+x).
+        intent_push(
+            &st->channels.batting,
+            (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                            .as.runner_order = {.base = BASE_THIRD, .order = RUNNER_ORDER_WITH_PITCH}}
+        );
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.1f, 0.25f), "setup: 2nd väärä resolves");
+        ASSERT_EQ(1, m->offers.free_walk, "2nd väärä opens free-walk offer for 3rd-base runner");
+        ASSERT_EQ(runner, m->free_walk.runner, "offer names 3rd-base runner");
+        ASSERT_EQ(BASE_HOME_SCORED, m->free_walk.to, "3rd-base walk target is BASE_HOME_SCORED");
+
+        // Accept on the very next tick (same tick the poised lukkari scoops the ball at home).
+        intent_push(
+            &st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}}
+        );
+        simulate_frames(ctx, 2);
+
+        ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "same-tick accept scores 1 run");
+        ASSERT_EQ(0, r->half_inning.outs, "3rd-base runner must NOT be burned at home on a 2nd väärä");
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: Multi-tick open offer (human reaction window) keeps R3 safe while lukkari holds ball at home.
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int runner = 0;
+        const int batter = 1;
+        place_runner_at_base(ctx, runner, BASE_THIRD, 0.0f);
+        setup_batter_at_home(ctx, batter);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.balls = 1;
+
+        intent_push(
+            &st->channels.batting,
+            (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                            .as.runner_order = {.base = BASE_THIRD, .order = RUNNER_ORDER_WITH_PITCH}}
+        );
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.1f, 0.25f), "setup: 2nd väärä resolves");
+        ASSERT_EQ(1, m->offers.free_walk, "free-walk offer opens");
+
+        // Wait 15 ticks (0.30 s): lukkari holds the ball at home while the prompt stays open.
+        simulate_frames(ctx, 15);
+        ASSERT_EQ(m->fielding_posts.baseman[BASE_HOME], m->ball.holder, "poised lukkari holds the caught ball at home");
+        ASSERT_EQ(0, r->half_inning.outs, "open free-walk offer protects R3 from burn while human decides");
+        ASSERT_EQ(1, m->offers.free_walk, "offer stays open until answered");
+
+        intent_push(
+            &st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}}
+        );
+        simulate_frames(ctx, 1);
+        ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "accepting after holding scores 1 run");
+        ASSERT_EQ(0, r->half_inning.outs, "still 0 outs after accepting");
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: Declining the offer immediately restores §33 burning when R3 is off 3rd and lukkari holds ball.
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int runner = 0;
+        const int batter = 1;
+        place_runner_at_base(ctx, runner, BASE_THIRD, 0.0f);
+        setup_batter_at_home(ctx, batter);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.balls = 1;
+
+        intent_push(
+            &st->channels.batting,
+            (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                            .as.runner_order = {.base = BASE_THIRD, .order = RUNNER_ORDER_WITH_PITCH}}
+        );
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.1f, 0.25f), "setup: 2nd väärä resolves");
+        simulate_frames(ctx, 5); // lukkari catches ball at home; R3 still mid-run
+        ASSERT_EQ(0, r->half_inning.outs, "protected before decline");
+
+        intent_push(
+            &st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 0}}
+        );
+        simulate_frames(ctx, 2);
+        ASSERT_EQ(0, m->offers.free_walk, "offer closed on decline");
+        ASSERT_EQ(1, r->half_inning.outs, "declining while off 3rd with ball at home restores §33 burn");
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// §26: a wrong pitch landing outside the playing area (outside BASE_HOME / kotipesän suoja-alue)
+// grants the lead runner an immediate free walk even on the 1st ball with runners on base.
+int test_off_field_wrong_pitch_grants_immediate_free_walk_with_runners(void)
+{
+    // Control: normal 1st wrong pitch inside home base with runner on 2nd raises NO offer.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        place_runner_at_base(ctx, 0, BASE_SECOND, 0.0f);
+        setup_batter_at_home(ctx, 1);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.4f, 0.25f), "control: in-home wrong pitch resolves");
+        ASSERT_EQ(1, r->half_inning.balls, "1 ball counted");
+        ASSERT_EQ(0, m->offers.free_walk, "1st in-home wrong pitch with runner on 2nd grants no walk yet");
+        cleanup_scenario(ctx);
+    }
+
+    // Off-field wrong pitch: high power + full direction lands > HOME_RADIUS (5 m) -> immediate walk on ball 1.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        place_runner_at_base(ctx, 0, BASE_SECOND, 0.0f);
+        setup_batter_at_home(ctx, 1);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 1.0f, 1.0f), "off-field wrong pitch resolves");
+        ASSERT_EQ(1, r->half_inning.balls, "1 ball counted");
+        ASSERT_EQ(1, m->offers.free_walk, "§26: off-field wrong pitch grants immediate walk on ball 1");
+        ASSERT_EQ(0, m->free_walk.runner, "offer goes to lead runner on 2nd");
+        ASSERT_EQ(BASE_SECOND, m->free_walk.from, "offer walks from 2nd");
+        ASSERT_EQ(BASE_THIRD, m->free_walk.to, "offer walks to 3rd");
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// §26 / §39 Tulkinnat: on an empty field, declining balls 1 & 2 and taking a 3rd wrong pitch awards
+// a free walk to 2nd base (via 1st) for a regular batter, or an immediate run for the last batter;
+// declining the 3rd and taking a 4th returns to a 1st-base walk.
+int test_empty_field_three_wrong_pitches_walks_to_second_and_scores_last_batter(void)
+{
+    // Part A: Not last batter -> 3rd wrong pitch offers BASE_HOME -> BASE_SECOND; accepting runs via 1st to 2nd.
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int batter = 0;
+        setup_batter_at_home(ctx, batter);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.last_batter.designated_index = 0;
+        r->half_inning.batter_turn = BATTER_TURN_REGULAR;
+
+        for (int b = 1; b <= 2; b++) {
+            ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.2f, 0.25f), "empty-field wrong pitch resolves");
+            ASSERT_EQ(1, m->offers.free_walk, "empty-field walk offered");
+            ASSERT_EQ(BASE_FIRST, m->free_walk.to, "balls 1-2 offer 1st base");
+            intent_push(
+                &st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 0}}
+            );
+            simulate_frames(ctx, 1);
+        }
+
+        // 3rd wrong pitch -> 2nd base!
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.2f, 0.25f), "3rd wrong pitch resolves");
+        ASSERT_EQ(3, r->half_inning.balls, "3 balls counted");
+        ASSERT_EQ(1, m->offers.free_walk, "3rd wrong pitch offers free walk");
+        ASSERT_EQ(batter, m->free_walk.runner, "offer names the batter");
+        ASSERT_EQ(BASE_HOME, m->free_walk.from, "offer is from BASE_HOME");
+        ASSERT_EQ(BASE_SECOND, m->free_walk.to, "§26: 3rd wrong pitch on empty field awards BASE_SECOND");
+
+        intent_push(
+            &st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}}
+        );
+        int touched_first = 0;
+        int reached_second = 0;
+        for (int f = 0; f < 600; f++) {
+            simulate_frames(ctx, 1);
+            if (m->players[batter].batting.presence.base_id == BASE_FIRST) touched_first = 1;
+            if (m->players[batter].batting.presence.base_id == BASE_SECOND &&
+                m->players[batter].batting.presence.state == PLAYER_STATE_ON_BASE) {
+                reached_second = 1;
+                break;
+            }
+        }
+        ASSERT_EQ(1, touched_first, "§26: batter must advance to 2nd via 1st base");
+        ASSERT_EQ(1, reached_second, "batter arrives safely at 2nd base on the 3-wrong walk");
+        ASSERT_EQ(BASE_SECOND, r->referee.batting_players[batter].current_safety_base, "safety held at 2nd base");
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: Declining the 3rd wrong pitch -> 4th wrong pitch returns to BASE_FIRST (§39 Tulkinnat).
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        setup_batter_at_home(ctx, 0);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.balls = 3;
+
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.2f, 0.25f), "4th wrong pitch resolves");
+        ASSERT_EQ(4, r->half_inning.balls, "4 balls counted");
+        ASSERT_EQ(1, m->offers.free_walk, "4th wrong pitch offers walk");
+        ASSERT_EQ(BASE_FIRST, m->free_walk.to, "§39 Tulkinnat: 4th wrong pitch returns to 1st base");
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: Last batter (9th regular, 0 runs, 0 jokers left) -> 3rd wrong pitch awards immediate run!
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int last_batter = 8;
+        r->scoreboard.teams[0].batter_order_index = 8;
+        setup_batter_at_home(ctx, last_batter);
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.last_batter.designated_index = 0; // opener was slot 0; after slot 8 comes slot 0
+        r->half_inning.batter_turn = BATTER_TURN_REGULAR;
+        r->half_inning.jokers_left = 0;
+        r->half_inning.balls = 2;
+
+        ASSERT_EQ(1, deliver_pitched_ball(ctx, 0.2f, 0.25f), "3rd wrong pitch to last batter resolves");
+        ASSERT_EQ(3, r->half_inning.balls, "3 balls counted");
+        ASSERT_EQ(1, m->offers.free_walk, "3rd wrong pitch offers last-batter run");
+        ASSERT_EQ(last_batter, m->free_walk.runner, "offer names the last batter");
+        ASSERT_EQ(BASE_HOME_SCORED, m->free_walk.to, "§26: last batter 3-wrong target is BASE_HOME_SCORED");
+
+        intent_push(
+            &st->channels.batting, (IntentMessage){.kind = INTENT_TAKE_FREE_WALK, .as.free_walk = {.accept = 1}}
+        );
+        simulate_frames(ctx, 2);
+        ASSERT_EQ(1, scenario_phase_runs(ctx, 0), "§26: last batter immediately scores 1 run without circling bases");
+        ASSERT_EQ(
+            PLAYER_STATE_SCORED, (int)m->players[last_batter].batting.presence.state, "last batter marked SCORED"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// Pitcher poise: at PITCHER_MOVE_AWAY_OFFSET = 0.60 m, a speed-5 batter who runs to 1st without
+// swinging under the lowest legal strike (power 0.0) is burned out at 1st; under a full tolppa
+// (power 1.0) he beats the throw safely.
+int test_poised_pitcher_burns_fast_batter_stealing_under_low_pitch(void)
+{
+    // Part A: Lowest legal strike (power 0.0) burns speed-5 batter trying to steal 1st.
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int batter = 0;
+        const int pitcher = m->fielding_posts.baseman[BASE_HOME];
+        setup_batter_at_home(ctx, batter);
+        m->players[batter].attributes.speed = 5;
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {0.0f}});
+        intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {0.0f}});
+
+        int sent = 0;
+        int threw = 0;
+        for (int f = 0; f < 300; f++) {
+            if (!sent && m->ball.pitch_in_flight) {
+                intent_push(
+                    &st->channels.batting,
+                    (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                                    .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
+                );
+                sent = 1;
+            }
+            if (sent && !threw && !m->ball.pitch_in_flight && m->ball.holder == pitcher) {
+                intent_push(
+                    &st->channels.catching,
+                    (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_FIRST}}
+                );
+                intent_push(
+                    &st->channels.catching, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {1.0f}}
+                );
+                threw = 1;
+            }
+            simulate_frames(ctx, 1);
+            if (r->referee.batting_players[batter].status == PLAYER_STATUS_OUT ||
+                r->referee.batting_players[batter].current_safety_base == BASE_FIRST) {
+                break;
+            }
+        }
+        ASSERT_EQ(1, threw, "poised lukkari fielded the bounced low strike and threw to 1st");
+        ASSERT_EQ(
+            PLAYER_STATUS_OUT, r->referee.batting_players[batter].status,
+            "poised lukkari burns speed-5 batter stealing 1st under lowest legal pitch"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: Full tolppa (power 1.0) still lets speed-5 batter reach 1st safely.
+    {
+        ScenarioContext* ctx = create_scenario();
+        StateInfo* st = ctx->state;
+        MatchSession* m = st->match;
+        GameRulesState* r = st->rules;
+        const int batter = 0;
+        const int pitcher = m->fielding_posts.baseman[BASE_HOME];
+        setup_batter_at_home(ctx, batter);
+        m->players[batter].attributes.speed = 5;
+        setup_pitcher_ready(ctx);
+        initialize_referee_from_physical_state(ctx);
+
+        intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_POWER, .as.pitch_power = {1.0f}});
+        intent_push(&st->channels.catching, (IntentMessage){.kind = INTENT_PITCH_AIM, .as.pitch_aim = {0.0f}});
+
+        int sent = 0;
+        int threw = 0;
+        for (int f = 0; f < 350; f++) {
+            if (!sent && m->ball.pitch_in_flight) {
+                intent_push(
+                    &st->channels.batting,
+                    (IntentMessage){.kind = INTENT_RUNNER_ORDER,
+                                    .as.runner_order = {.base = BASE_HOME, .order = RUNNER_ORDER_NOW}}
+                );
+                sent = 1;
+            }
+            if (sent && !threw && !m->ball.pitch_in_flight && m->ball.holder == pitcher) {
+                intent_push(
+                    &st->channels.catching,
+                    (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {BASE_FIRST}}
+                );
+                intent_push(
+                    &st->channels.catching, (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {1.0f}}
+                );
+                threw = 1;
+            }
+            simulate_frames(ctx, 1);
+            if (r->referee.batting_players[batter].status == PLAYER_STATUS_OUT ||
+                r->referee.batting_players[batter].current_safety_base == BASE_FIRST) {
+                break;
+            }
+        }
+        ASSERT_EQ(
+            BASE_FIRST, r->referee.batting_players[batter].current_safety_base,
+            "full tolppa remains naturally stealable by a speed-5 batter"
+        );
+        cleanup_scenario(ctx);
+    }
+
     return TEST_PASSED;
 }

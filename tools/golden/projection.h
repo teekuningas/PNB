@@ -214,8 +214,8 @@ static void project(const StateInfo* st, const PlayerView* players)
     put(3, "ib=%d br=%d bgo=%d bca=%d", ab->cycle == BATTING_CYCLE_ARRIVED, batter_stands_ready(ab),
         batting_cycle_is_open(ab), r->half_inning.batter_may_leave_home);
 
-    put(4, "pause=%d wbd=%d wfw=%d fwi=%d fwb=%d;", st->paused, m->offers.batter_seat, m->offers.free_walk,
-        m->free_walk.runner, (int)m->free_walk.from);
+    put(4, "pause=%d wbd=%d wfw=%d fwi=%d fwb=%d fwt=%d;", st->paused, m->offers.batter_seat, m->offers.free_walk,
+        m->free_walk.runner, (int)m->free_walk.from, (int)m->free_walk.to);
     put(4, "bh=%d;", ball_is_home(m, st->field_positions));
     put(4, "cca=%d", catching_action_code(m));
 

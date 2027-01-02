@@ -15,9 +15,9 @@
  *
  * The producer says a power, which begins the windup, and an aim, which is held on it; the engine runs
  * its own deterministic clock and resolves — aimed when the windup ends → a real pitch whose velocity ==
- * pitch_velocity_from_aim(power, direction); never aimed in time → valesyöttö (a fake, the pitcher keeps
- * the ball). We construct the ready state and drive the REAL gate and actualizer through the catching
- * channel, no AI and no meter.
+ * pitch_velocity_from_aim(power, direction); never aimed in time → still releases at the leftmost edge of
+ * the aim bar (PITCH_DEFAULT_UNAIMED_DIRECTION, toward the batter). We construct the ready state and drive
+ * the REAL gate and actualizer through the catching channel, no AI and no meter.
  */
 
 static void declare_power(ScenarioContext* ctx, float power)
@@ -100,23 +100,28 @@ int test_pitch_aimed_releases_with_declared_velocity(void)
     return TEST_PASSED;
 }
 
-// 2. A pitch never aimed in time resolves to a valesyöttö: the pitcher keeps the ball, no pitch is thrown.
-int test_pitch_unaimed_is_valesyotto(void)
+// 2. A pitch never aimed in time still releases at the leftmost edge of the aim bar (toward the batter, -x).
+int test_pitch_unaimed_releases_leftmost_toward_batter(void)
 {
     ScenarioContext* ctx = create_scenario();
     setup_pitcher_ready(ctx);
     MatchSession* match = ctx->state->match;
 
     // Power only — the aim never comes (a human whose aim meter ran out).
-    declare_power(ctx, 0.5f);
+    const float power = 0.5f;
+    declare_power(ctx, power);
 
-    // Run well past the windup deadline.
-    run_actualizer(ctx, pitch_windup_total_frames(0.5f) + 4);
+    // Run until release.
+    run_actualizer(ctx, pitch_windup_total_frames(power) + 4);
 
-    ASSERT_EQ(12, match->ball.holder, "valesyöttö: the pitcher keeps the ball (no pitch thrown)");
-    ASSERT_EQ(0, match->events.pitch_released, "valesyöttö must NOT fire pitch_released");
-    ASSERT_EQ(0, match->ball.pitch_in_flight, "valesyöttö ends with no pitch in flight");
-    ASSERT_EQ(CATCHING_ACTION_NONE, (int)match->catching_action.kind, "valesyöttö ends the catching action");
+    ASSERT_EQ(-1, match->ball.holder, "an unaimed windup still releases the pitch");
+    ASSERT_EQ(1, match->events.pitch_released, "an unaimed windup fires pitch_released");
+    ASSERT_EQ(1, match->ball.pitch_in_flight, "an unaimed windup puts the pitch in flight");
+    ASSERT_EQ(CATCHING_ACTION_NONE, (int)match->catching_action.kind, "the pitch is done at release");
+    Vector3D expected = pitch_velocity_from_aim(power, PITCH_DEFAULT_UNAIMED_DIRECTION);
+    ASSERT(expected.x < 0.0f, "leftmost default pitch drifts toward the batter (-x)");
+    ASSERT(fabs(expected.x - match->ball.velocity.x) < 0.0001f, "unaimed vx matches PITCH_DEFAULT_UNAIMED_DIRECTION");
+    ASSERT(fabs(expected.y - match->ball.velocity.y) < 0.0001f, "unaimed vy matches declared power");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

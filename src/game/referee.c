@@ -733,10 +733,17 @@ static int update_force_outs(
                 (player->batting.presence.state == PLAYER_STATE_ON_BASE ||
                  player->batting.presence.state == PLAYER_STATE_AT_BAT);
             int is_safe_from_force_out = has_safety_at_current && is_protected;
+            // §39: while a free-walk offer is open, the entitled runner cannot be burned at the base(s)
+            // the walk awards (e.g., 3rd-base runner running home on a 2nd väärä while the human decides).
+            // Declining the offer clears offers.free_walk and immediately restores normal §33 burning.
+            const int protected_by_free_walk_offer = game->offers.free_walk == 1 &&
+                                                     (bat_base + i) == game->free_walk.runner &&
+                                                     base_cmp(checkBaseId, game->free_walk.from) >= 0 &&
+                                                     base_cmp(base_get_next(checkBaseId), game->free_walk.to) <= 0;
 
             if (is_runner_burnt_in_base_race(
                     player->batting.presence.base_id, is_safe_from_force_out, checkBaseId,
-                    player->batting.presence.state == PLAYER_STATE_ADVANCING_FREELY,
+                    player->batting.presence.state == PLAYER_STATE_ADVANCING_FREELY || protected_by_free_walk_offer,
                     referee->foul_state != FOUL_STATE_NONE
                 )) {
 
@@ -1182,7 +1189,7 @@ static int update_free_walk_resolution(
     // 6. Free Walk Resolution
     if (events->free_walk_accepted && freeWalk->runner != -1) {
         int i = player_slot(freeWalk->runner);
-        BaseID sourceBase = freeWalk->from;
+        BaseID targetBase = freeWalk->to;
         int contest_pair_resolved = 0;
 
         // Guard against same-tick status/scoring races: if this runner was already called OUT,
@@ -1206,9 +1213,9 @@ static int update_free_walk_resolution(
         } else {
             // Normal Game Logic (§26: do NOT reset balls — every subsequent wrong pitch to the
             // same batter grants another free walk; balls resets on batter_entered / inning end).
-            if (sourceBase != BASE_THIRD) {
-                // Advance to next base without downgrading a runner who already holds safety further ahead.
-                BaseID targetBase = base_get_next(sourceBase);
+            if (targetBase != BASE_HOME_SCORED) {
+                // Advance to target base (from+1 normally, or BASE_SECOND on a 3rd wrong pitch to an
+                // empty field) without downgrading a runner who already holds safety further ahead.
                 if (targetBase != BASE_NONE &&
                     base_cmp(referee->batting_players[i].current_safety_base, targetBase) < 0) {
                     referee->batting_players[i].base_at_pitch_start = targetBase;
@@ -1220,7 +1227,8 @@ static int update_free_walk_resolution(
                     }
                 }
             } else {
-                // Score from 3rd base — no physical run, player is removed by enforceLegalState
+                // Score directly (3rd-base walk-in, or §26 last-batter 3rd wrong pitch to empty field):
+                // no physical run needed; enforce_legal_state removes the scored player.
                 referee->batting_players[i].base_at_pitch_start = BASE_HOME_SCORED;
                 referee->batting_players[i].current_safety_base = BASE_HOME_SCORED;
                 referee->batting_players[i].has_scored = 1;
@@ -1702,6 +1710,14 @@ void update_referee(
 
         // 3. Safety Pipeline
         update_safety_status(game, refereeState, &calls->verdicts);
+        // §39: resolve an accepted free walk BEFORE §33 force-outs so a 3rd-base runner accepting
+        // a 2nd-väärä walk scores instead of being burned by the poised lukkari catching that ball.
+        if (update_free_walk_resolution(
+                refereeState, halfInningState, betweenPitchState, scoreboard, record, &game->free_walk, &game->events,
+                calls
+            )) {
+            contest_walk_ended_pair = 1;
+        }
         const int outs_before = halfInningState->outs;
         const int safety_stripped =
             update_force_outs(game, scoreboard, refereeState, halfInningState, ballAtBase, calls);
@@ -1720,12 +1736,6 @@ void update_referee(
         strip_home_safety_on_strike_three(refereeState, halfInningState);
         if (update_contest_three_wrong_pitches(
                 game, refereeState, halfInningState, betweenPitchState, scoreboard, record, &game->events, calls
-            )) {
-            contest_walk_ended_pair = 1;
-        }
-        if (update_free_walk_resolution(
-                refereeState, halfInningState, betweenPitchState, scoreboard, record, &game->free_walk, &game->events,
-                calls
             )) {
             contest_walk_ended_pair = 1;
         }

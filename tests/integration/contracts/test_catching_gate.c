@@ -426,7 +426,7 @@ int test_pitch_and_throw_values_are_repeat_safe(void)
 // 7. A stale beginning arriving late — the power or target of an action already under way, as a
 //    redundant or reordered wire would deliver it — changes nothing. Under the phased messages this was
 //    not so: an old {phase=POWER} landing after {phase=AIMED} un-aimed the pitch, which then went as a
-//    valesyöttö.
+//    leftmost release.
 int test_a_late_beginning_changes_nothing(void)
 {
     ScenarioContext* ctx = create_scenario();

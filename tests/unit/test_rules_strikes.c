@@ -47,3 +47,23 @@ int test_contest_wrong_pitch_outcome_thresholds(void)
 
     return TEST_PASSED;
 }
+
+int test_empty_field_wrong_pitch_target_follows_rule_26_and_39(void)
+{
+    ASSERT_EQ(BASE_NONE, empty_field_wrong_pitch_target(0, 0), "0 wrong pitches: no free walk");
+    ASSERT_EQ(BASE_FIRST, empty_field_wrong_pitch_target(1, 0), "1st wrong pitch on empty field -> 1st base");
+    ASSERT_EQ(BASE_FIRST, empty_field_wrong_pitch_target(2, 0), "2nd wrong pitch on empty field -> 1st base");
+    ASSERT_EQ(
+        BASE_SECOND, empty_field_wrong_pitch_target(3, 0), "§26: 3rd wrong pitch on empty field -> 2nd base (via 1st)"
+    );
+    ASSERT_EQ(
+        BASE_HOME_SCORED, empty_field_wrong_pitch_target(3, 1),
+        "§26: 3rd wrong pitch to last batter on empty field -> immediate run"
+    );
+    ASSERT_EQ(BASE_FIRST, empty_field_wrong_pitch_target(4, 0), "§39 Tulkinnat: 4th wrong pitch returns to 1st base");
+    ASSERT_EQ(
+        BASE_FIRST, empty_field_wrong_pitch_target(4, 1),
+        "§39 Tulkinnat: 4th wrong pitch to last batter also returns to 1st base"
+    );
+    return TEST_PASSED;
+}

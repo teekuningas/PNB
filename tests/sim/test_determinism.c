@@ -41,12 +41,11 @@ static unsigned long long run_once(unsigned int seed)
 //
 // Only the latest re-recording is told here; the earlier ones are in this file's history.
 //
-// Re-recorded 2027-01-01 (Slice 6, Plateau 6B): controller-owned standing leads (default 0 m) decoupled
-// from WITH_PITCH, simplified SIMULATE runner body instinct (retreats whenever the ball leaves home,
-// running on both retreat and return to standing lead, never peeking at ball.thrown_to), granular
-// Action 2 + Left/Right hold/click controls + bolded armed minimap dots, AI standing leads with
-// physical gather-orientation reading, §22 heittely retreating-runner fix, and close pesäkilpa margin.
-#define SIM_BEHAVIOUR_BASELINE_HASH 0x64bda74955285627ULL
+// Re-recorded 2027-01-02 (Slice 8, Plateau 8A): poised pitcher stance (PITCHER_MOVE_AWAY_OFFSET =
+// 0.60 m instead of 1.85 m, shortening pitch-catch and home-pop-up timing), §25 valesyöttö removal
+// (unaimed windup releases leftmost pitch toward batter), §39 2nd-väärä free-walk burn-race fix,
+// and §26 walk gaps (off-field wrong pitch; 3-wrong empty-field 2nd-base / last-batter run).
+#define SIM_BEHAVIOUR_BASELINE_HASH 0x651b6bcf469c8caeULL
 
 int test_ai_vs_ai_determinism(void)
 {

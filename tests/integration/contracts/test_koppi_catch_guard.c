@@ -192,7 +192,11 @@ int test_nobody_stirs_while_the_pitch_is_up(void)
     }
     ASSERT_EQ(0, m->players[pitcher].motion.moving, "lukkari should have arrived at evaded spot");
     float evaded_x = m->players[pitcher].body.location.x;
-    ASSERT(evaded_x > m->players[pitcher].body.home_location.x + 1.5f, "lukkari stepped aside from the plate");
+    ASSERT(
+        evaded_x > m->players[pitcher].body.home_location.x + 0.35f &&
+            evaded_x <= m->players[pitcher].body.home_location.x + 0.70f,
+        "lukkari stepped aside from the plate into poised fielding stance"
+    );
 
     Vector3D stood[TOTAL_PLAYERS];
     for (int i = 0; i < TOTAL_PLAYERS; i++) {

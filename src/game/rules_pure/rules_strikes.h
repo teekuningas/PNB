@@ -32,4 +32,11 @@ typedef enum {
  */
 ContestWrongPitchOutcome contest_wrong_pitch_outcome(int wrong_pitches_received);
 
+/**
+ * §26 / §39 Tulkinnat: free-walk destination for the batter on an empty field (no runners on 1st–3rd).
+ * 1, 2, or 4+ wrong pitches -> BASE_FIRST; exactly 3 wrong pitches -> BASE_SECOND (via 1st), or
+ * BASE_HOME_SCORED (immediate run without circling bases) if this batter is the half-inning's last batter.
+ */
+BaseID empty_field_wrong_pitch_target(int wrong_pitches_received, int is_last_batter);
+
 #endif // RULES_STRIKES_H

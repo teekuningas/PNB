@@ -157,6 +157,7 @@ int main(int argc, char* argv[])
     RUN_TEST(test_pitch_velocity_from_aim);
     RUN_TEST(test_pitch_minimum_height_meets_rule_23_floor);
     RUN_TEST(test_pitch_plate_direction_half_width_matches_landing_and_halves_on_tolppa);
+    RUN_TEST(test_pitch_default_unaimed_direction_lands_off_plate_toward_batter);
     RUN_TEST(test_throw_windup_frames_scale_with_power);
 
     // Collision Physics tests
@@ -188,8 +189,10 @@ int main(int argc, char* argv[])
     RUN_TEST(test_determine_pitch_result_strike_and_ball_boundaries);
     RUN_TEST(test_batter_has_become_runner_permanently_threshold);
     RUN_TEST(test_contest_wrong_pitch_outcome_thresholds);
+    RUN_TEST(test_empty_field_wrong_pitch_target_follows_rule_26_and_39);
     RUN_TEST(test_designate_last_batter);
     RUN_TEST(test_is_last_batter_turn_reached);
+    RUN_TEST(test_is_current_batter_last_batter_covers_clauses_and_jokers);
     RUN_TEST(test_player_has_reached_final_resolution);
     RUN_TEST(test_advance_pitch_rights_round_trip);
     RUN_TEST(test_pitch_rights_after_foul_reset);

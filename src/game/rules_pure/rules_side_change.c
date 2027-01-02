@@ -17,3 +17,13 @@ int is_last_batter_turn_reached(
     }
     return has_batted_again; // §12(3)
 }
+
+int is_current_batter_last_batter(
+    int designated_index, int has_batted_again, int runs_in_the_inning, int next_after_current_index, int jokers_left
+)
+{
+    if (jokers_left > 0) return 0;
+    return is_last_batter_turn_reached(
+        designated_index, has_batted_again, runs_in_the_inning, next_after_current_index, 0
+    );
+}

@@ -178,11 +178,13 @@ typedef struct _BattingOffers {
     int free_walk; // the entitled runner may take the free walk, or decline it
 } BattingOffers;
 
-// §26: what the latest BALL entitles the batting side to — the lead runner, and the base he would walk
-// from — worked out on the tick the BALL resolves.
+// §26: what the latest BALL entitles the batting side to — the lead runner, the base he walks from,
+// and the base he walks to (normally from+1; on a 3rd wrong pitch to an empty field, BASE_SECOND or
+// BASE_HOME_SCORED for the last batter) — worked out on the tick the BALL resolves.
 typedef struct _FreeWalkEntitlement {
     int runner; // the lead runner it entitles; -1 when nobody is
     BaseID from; // the base he would walk from; BASE_NONE when nobody is
+    BaseID to; // the base he would walk to; BASE_NONE when nobody is
 } FreeWalkEntitlement;
 
 // What the catching team's ball-holder is doing with the ball, if anything. One at a time, which is
@@ -191,8 +193,8 @@ typedef struct _FreeWalkEntitlement {
 typedef enum { CATCHING_ACTION_NONE = 0, CATCHING_ACTION_THROWING, CATCHING_ACTION_PITCHING } CatchingActionKind;
 
 // A pitch being delivered. The power is known from the first frame, because it is what sizes the
-// windup; the aim may arrive at any point before release. A windup that runs out unaimed is a
-// valesyöttö, which needs no value of its own: it is simply a pitch that was never aimed.
+// windup; the aim may arrive at any point before release. A windup that runs out unaimed still
+// releases, defaulting to the leftmost edge of the aim bar (PITCH_DEFAULT_UNAIMED_DIRECTION).
 typedef struct _PitchWindup {
     float power; // [0,1]
     int aimed; // 0 until a direction has been declared — 0.0 is a real direction, straight over the plate
@@ -292,7 +294,8 @@ typedef struct _AtBat {
 // and the engine fires the order at the next moment he can go on: a base runner told before the pitch
 // sets off as it leaves the hand, one told while it is in the air sets off when the bat meets it, and
 // the batter always waits for the bat. The release fires every base runner's order, so one still standing
-// during a flight was given in it, and nothing needs to say so. An order outlives a valesyöttö, and the
+// during a flight was given in it, and nothing needs to say so. Armed orders persist until the next
+// pitch releases (or until the batter swings/misses, after which in-flight orders lapse).
 // batter's a missed swing too; a base runner's given in the flight lapses when the pitch comes down unhit.
 // RUNNER_ORDER_STAY or RUNNER_ORDER_RETURN disarms it, and it is taken off the base the moment its runner
 // leaves it by any run. Keyed by base and not by player because the order is "whoever holds this base",

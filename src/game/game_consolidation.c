@@ -9,6 +9,7 @@
 #include "base_logic.h"
 #include "base_control.h"
 #include "rules_pure/player_utils.h"
+#include "rules_pure/rules_side_change.h"
 #include "rules_pure/rules_strikes.h"
 #include "game_reset.h"
 #include "referee.h"
@@ -18,8 +19,10 @@
 // FORWARD DECLARATIONS
 // ===============================================================================================
 
-static FreeWalkEntitlement
-determine_free_walk_entitlement(const MatchSession* match, const RefereeState* referee, int balls);
+static FreeWalkEntitlement determine_free_walk_entitlement(
+    const MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
+    int balls, bool off_field_pitch
+);
 static FreeWalkEntitlement determine_contest_free_walk_entitlement(const MatchSession* match, int balls);
 static int enforce_legal_state(
     MatchSession* match, const FieldPositions* field_positions, const RefereeState* referee,
@@ -36,8 +39,8 @@ static void check_next_batter_decision(MatchSession* match, const GameRulesState
 static void
 apply_batter_becomes_runner(MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his);
 static void handle_free_walk_offers(
-    MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
-    int ball_pitch_resolved
+    MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his, const RefereeState* referee,
+    const Scoreboard* scoreboard, int ball_pitch_resolved
 );
 static int check_end_of_inning(
     MatchSession* match, const FieldPositions* field_positions, const TeamData* team_data,
@@ -277,7 +280,9 @@ static void update_game_flow(
 
     // §26 (normal play) and §8 (home-run contest: 2nd wrong pitch offers a free walk to the 3rd-base
     // runner; 3rd wrong pitch awards 2 runs directly in the referee with no offer).
-    handle_free_walk_offers(match, &rules->half_inning, &rules->referee, &rules->scoreboard, ball_pitch_resolved);
+    handle_free_walk_offers(
+        match, field_positions, &rules->half_inning, &rules->referee, &rules->scoreboard, ball_pitch_resolved
+    );
 }
 
 static void check_next_batter_decision(MatchSession* match, const GameRulesState* rules)
@@ -359,9 +364,22 @@ apply_batter_becomes_runner(MatchSession* match, const FieldPositions* field_pos
     }
 }
 
+// §26: "Jos pallo putoaa väärässä syötössä varsinaisen pelialueen ulkopuolelle, saa kärkietenijä
+// aina vapaataivaloikeuden. Kotipesän suoja-alue ja etukaari kentän rajojen ulkopuolelta eivät kuulu
+// varsinaiseen pelialueeseen." Home base itself (HOME_RADIUS) and the fair field are in-area;
+// kotipesän suoja-alue (between HOME_RADIUS and HOME_SAFETY_RADIUS) and anything further out are not.
+static bool pitch_landed_outside_playing_area(const MatchSession* match, const FieldPositions* field_positions)
+{
+    if (!is_ball_out_of_bounds(&match->ball, field_positions)) return false;
+    const float dx = match->ball.location.x - field_positions->pitch_plate.x;
+    const float dz = match->ball.location.z - HOME_LINE_Z;
+    const bool inside_home = (dx * dx + dz * dz <= HOME_RADIUS * HOME_RADIUS) && match->ball.location.z >= HOME_LINE_Z;
+    return !inside_home;
+}
+
 static void handle_free_walk_offers(
-    MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
-    int ball_pitch_resolved
+    MatchSession* match, const FieldPositions* field_positions, const HalfInningState* his, const RefereeState* referee,
+    const Scoreboard* scoreboard, int ball_pitch_resolved
 )
 {
     const int play_ended =
@@ -375,11 +393,15 @@ static void handle_free_walk_offers(
     const int delay_walk = referee->delay_free_walk_triggered != 0;
     if (ball_pitch_resolved || delay_walk) {
         if (play_ended) {
-            match->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE};
+            match->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE, .to = BASE_NONE};
         } else if (scoreboard->period >= 4) {
             match->free_walk = determine_contest_free_walk_entitlement(match, delay_walk ? 2 : his->balls);
         } else {
-            match->free_walk = determine_free_walk_entitlement(match, referee, delay_walk ? 2 : his->balls);
+            const bool off_field =
+                ball_pitch_resolved && !delay_walk && pitch_landed_outside_playing_area(match, field_positions);
+            match->free_walk = determine_free_walk_entitlement(
+                match, his, referee, scoreboard, delay_walk ? 2 : his->balls, off_field
+            );
         }
         match->offers.free_walk = (match->free_walk.runner != -1);
     } else if (match->offers.free_walk == 1) {
@@ -388,7 +410,7 @@ static void handle_free_walk_offers(
         // the half-inning / contest pair has ended. No -1 guard: an open offer always names a real
         // player, asserted by state_validator.
         const PlayerUnitState state = match->players[match->free_walk.runner].batting.presence.state;
-        const BaseID target = base_get_next(match->free_walk.from);
+        const BaseID target = match->free_walk.to;
         const int already_safe_at_target =
             target != BASE_NONE &&
             base_cmp(referee->batting_players[player_slot(match->free_walk.runner)].current_safety_base, target) >= 0;
@@ -506,12 +528,18 @@ static void populate_game_conclusion(
 //
 // A runner advancing on an accepted walk is placed on the walk's end base (§39), not where his body is.
 // Lead runner wins (highest base, tie-broken by base_at_pitch_start, then off-plate ahead of
-// AT_BAT at home). Under §26, an empty field (lead candidate at BASE_HOME) grants a walk on 1 wrong
-// pitch; any field runner (BASE_FIRST..BASE_THIRD) requires 2+.
-static FreeWalkEntitlement
-determine_free_walk_entitlement(const MatchSession* match, const RefereeState* referee, int balls)
+// AT_BAT at home). Under §26:
+//   - empty field (lead candidate at BASE_HOME): 1 wrong pitch entitles BASE_FIRST, exactly 3 wrong
+//     pitches entitles BASE_SECOND (via 1st) or BASE_HOME_SCORED for the last batter (§12), 4+ returns
+//     to BASE_FIRST (§39 Tulkinnat);
+//   - runners on field (BASE_FIRST..BASE_THIRD): 2+ wrong pitches entitle from+1, or 1 wrong pitch if
+//     the ball landed outside the playing area (off_field_pitch).
+static FreeWalkEntitlement determine_free_walk_entitlement(
+    const MatchSession* match, const HalfInningState* his, const RefereeState* referee, const Scoreboard* scoreboard,
+    int balls, bool off_field_pitch
+)
 {
-    FreeWalkEntitlement best = {.runner = -1, .from = BASE_NONE};
+    FreeWalkEntitlement best = {.runner = -1, .from = BASE_NONE, .to = BASE_NONE};
     BaseID best_start = BASE_NONE;
     const int bat_base = team_player_begin(match->batting_team);
 
@@ -553,9 +581,23 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
 
     if (best.runner == -1) return best;
 
-    const int required_balls = (best.from == BASE_HOME) ? 1 : 2;
+    const int required_balls = (best.from == BASE_HOME || off_field_pitch) ? 1 : 2;
     if (balls < required_balls) {
-        return (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE};
+        return (FreeWalkEntitlement){.runner = -1, .from = BASE_NONE, .to = BASE_NONE};
+    }
+
+    if (best.from == BASE_HOME) {
+        const TeamInfo* team = &scoreboard->teams[get_batting_team_index(scoreboard)];
+        const int next_slot = (his->batter_turn == BATTER_TURN_REGULAR)
+                                  ? team->batter_order[(team->batter_order_index + 1) % PLAYERS_IN_TEAM]
+                                  : team->batter_order[team->batter_order_index];
+        const int is_last = is_current_batter_last_batter(
+            his->last_batter.designated_index, his->last_batter.has_batted_again, his->runs_in_inning, next_slot,
+            his->jokers_left
+        );
+        best.to = empty_field_wrong_pitch_target(balls, is_last);
+    } else {
+        best.to = base_get_next(best.from);
     }
     return best;
 }
@@ -565,7 +607,7 @@ determine_free_walk_entitlement(const MatchSession* match, const RefereeState* r
 // pitches is resolved directly by the referee (2 runs, no offer).
 static FreeWalkEntitlement determine_contest_free_walk_entitlement(const MatchSession* match, int balls)
 {
-    FreeWalkEntitlement none = {.runner = -1, .from = BASE_NONE};
+    FreeWalkEntitlement none = {.runner = -1, .from = BASE_NONE, .to = BASE_NONE};
     if (contest_wrong_pitch_outcome(balls) != CONTEST_WRONG_PITCH_FREE_WALK) {
         return none;
     }
@@ -579,7 +621,7 @@ static FreeWalkEntitlement determine_contest_free_walk_entitlement(const MatchSe
             presence.state == PLAYER_STATE_SCORED || presence.state == PLAYER_STATE_IDLE) {
             continue;
         }
-        return (FreeWalkEntitlement){.runner = pid, .from = BASE_THIRD};
+        return (FreeWalkEntitlement){.runner = pid, .from = BASE_THIRD, .to = BASE_HOME_SCORED};
     }
     return none;
 }

@@ -309,7 +309,7 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                     "Syöttöliikkeen aikana tähtäysmerkki liikkuu oikealta vasemmalle. Paina kolmannen kerran "
                     "vihreällä alueella, niin pallo putoaa lautaselle. Korkea tolppa on vaikeampi lyödä ja vaikeampi "
                     "pitää lautasella.\n\n"
-                    "Jos et pysäytä tähtäysmerkkiä, syöttö peruuntuu ja pallo jää lukkarille.\n\n"
+                    "Jos et pysäytä tähtäysmerkkiä ajoissa, syöttö lähtee vääränä vasempaan reunaan lyöjää kohti.\n\n"
                     "Kun lyöjästä on tullut etenijä, saat syöttöoikeuden takaisin kierrättämällä pallon "
                     "kotipesästä minkä tahansa kenttäpesän kautta takaisin kotipesään. Kotiutuskilpailussa "
                     "syöttöoikeus on aina voimassa.",
@@ -689,7 +689,8 @@ static const char* const STRINGS[LANG_COUNT][STR_COUNT] =
                 "During the windup, the aim marker moves from right to left. Press a third time in the "
                 "green target zone to land the ball on the plate. A high tolppa is harder to hit and harder "
                 "to place on the plate.\n\n"
-                "If you don't stop the aim marker, the pitch is cancelled and the pitcher keeps the ball.\n\n"
+                "If you don't stop the aim marker in time, the pitch still releases wide to the left toward the "
+                "batter.\n\n"
                 "After a batter becomes a runner, regain the right to pitch by taking the ball from "
                 "home to any field base and back to home. In the home-run contest, you always have "
                 "the right to pitch.",

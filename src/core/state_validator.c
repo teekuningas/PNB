@@ -1,4 +1,5 @@
 #include "state_validator.h"
+#include "base_logic.h"
 #include "field.h"
 #include "field_layout.h"
 #include "rules_state.h"
@@ -611,6 +612,16 @@ int state_validator_check(StateInfo* state)
             "\n[STATE ERROR] FATAL: §8 — a home-run contest free walk may only belong to the 3rd-base runner "
             "(got from=%d)\n",
             game->free_walk.from
+        );
+        return 0;
+    }
+
+    // Invariant 4d: an open free-walk offer must name a valid source base and strictly ahead target base.
+    if (game->offers.free_walk == 1 &&
+        (!base_is_index(game->free_walk.from) || base_cmp(game->free_walk.to, game->free_walk.from) <= 0)) {
+        printf(
+            "\n[STATE ERROR] FATAL: open free-walk offer has invalid bases (from=%d, to=%d)\n", game->free_walk.from,
+            game->free_walk.to
         );
         return 0;
     }

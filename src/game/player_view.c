@@ -73,7 +73,6 @@ static void apply_activity(PlayerAnimation* animation, const PlayerTickFacts* fa
     case PLAYER_ACTIVITY_PITCH_RELEASED:
         animation->model = PLAYER_ANIM_PITCH_THROW;
         break;
-    case PLAYER_ACTIVITY_PITCH_FAKED:
     case PLAYER_ACTIVITY_BALL_CAUGHT:
         animation->model = PLAYER_ANIM_STAND_WITH_BALL;
         break;

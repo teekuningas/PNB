@@ -22,7 +22,7 @@ int main(void)
     RUN_TEST(test_scripted_dare_lead_chord_and_gather_retreat);
     RUN_TEST(test_scripted_pitch_meter_waits_for_the_batter_to_arrive);
     RUN_TEST(test_scripted_pitch_two_pingpongs_strike);
-    RUN_TEST(test_scripted_pitch_dropped_aim_is_valesyotto);
+    RUN_TEST(test_scripted_pitch_dropped_aim_releases_leftmost_pitch);
     RUN_TEST(test_scripted_human_pitch_ai_hit_flies);
     RUN_TEST(test_scripted_catching_bar_follows_the_pitch_gesture);
     RUN_TEST(test_scripted_pitch_blocked_until_pitch_rights_reacquired);

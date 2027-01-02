@@ -92,12 +92,14 @@ static void begin_windup(MatchSession* match, float power)
 }
 
 // Release the real pitch — the outcome is a pure function of the DECLARED values (never a live meter):
-// the ball leaves with velocity pitch_velocity_from_aim(power, direction).
+// the ball leaves with velocity pitch_velocity_from_aim(power, direction). If no aim was declared before
+// the windup elapsed, the release defaults to the leftmost edge of the aim bar (toward the batter, -x).
 static void release_pitch(MatchSession* match, const RefereeState* referee, const FieldPositions* fieldPositions)
 {
     int pitcher = match->ball.holder;
     const PitchWindup* pitch = &match->catching_action.as.pitch;
-    Vector3D v = pitch_velocity_from_aim(pitch->power, pitch->direction);
+    const float direction = pitch->aimed ? pitch->direction : PITCH_DEFAULT_UNAIMED_DIRECTION;
+    Vector3D v = pitch_velocity_from_aim(pitch->power, direction);
     Vector3D target;
 
     launch_pitched_ball(&(match->ball), v, pitcher);
@@ -118,25 +120,10 @@ static void release_pitch(MatchSession* match, const RefereeState* referee, cons
     match->catching_action = (CatchingAction){0};
 }
 
-// Valesyöttö (a fake): the windup ran out and nobody aimed it. No real pitch — the pitcher keeps the
-// ball, which returns to their position; no ball/strike is counted.
-static void fake_pitch(MatchSession* match)
-{
-    int pitcher = match->ball.holder;
-
-    match->ball.pitch_in_flight = 0;
-    if (pitcher != -1) {
-        match->ball.location.x = match->players[pitcher].body.location.x;
-        match->ball.location.z = match->players[pitcher].body.location.z;
-        record_player_activity(&match->players[pitcher].events, PLAYER_ACTIVITY_PITCH_FAKED, false);
-    }
-    match->catching_action = (CatchingAction){0};
-}
-
 // The pitch actualizer — the single engine entry point. A declared power begins the windup (the gate has
 // already established that it may); an aim, whenever it arrives, is held on the windup until release; and
-// the engine's clock decides the rest: aimed when the windup ends → a real pitch, unaimed → valesyöttö.
-// Timing is the master; the animation only follows.
+// the engine's clock releases the pitch when the windup ends (defaulting unaimed windups to the leftmost
+// aim-bar direction toward the batter). Timing is the master; the animation only follows.
 void update_pitch_actualization(
     MatchSession* match, const RefereeState* referee, const FieldPositions* fieldPositions, const PitchValues* declared
 )
@@ -157,11 +144,7 @@ void update_pitch_actualization(
     if (action->kind == CATCHING_ACTION_PITCHING) {
         action->timer++;
         if (action->timer >= pitch_windup_total_frames(action->as.pitch.power)) {
-            if (action->as.pitch.aimed) {
-                release_pitch(match, referee, fieldPositions);
-            } else {
-                fake_pitch(match);
-            }
+            release_pitch(match, referee, fieldPositions);
         }
     }
 }

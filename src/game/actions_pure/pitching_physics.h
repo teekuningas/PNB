@@ -2,6 +2,7 @@
 #define PITCHING_PHYSICS_H
 
 #include "foundation.h"
+#include "actions_pure/swing_geometry.h"
 
 // §23: a pitch rises at least 1.10 m above the pitcher's head (the 2027 rule; 1 m before it). A body stands 1.80 m, so
 // the lowest toss there is peaks at 2.90 m and an illegally low one cannot be made; the unit tier holds it there. A
@@ -37,7 +38,10 @@ Vector3D pitch_velocity_from_aim(float power, float direction);
 // one tick on the 52-frame aim bar shifts declared `direction` by PITCH_AIM_SCALE / sweep_frames.
 // Because a tolppa stays airborne twice as long as a low pitch, the same tick error drifts twice as far
 // off the plate on a tolppa as on a low pitch.
+#define PITCH_AIM_FOCAL SWING_VERTICAL_FOCAL // on-the-plate strike mark (4/13), shared with the swing bar
 #define PITCH_AIM_SCALE 0.42f
+// Leftmost aim-bar release (f = 0.0, toward the batter, -x): used when a windup finishes unaimed.
+#define PITCH_DEFAULT_UNAIMED_DIRECTION (-PITCH_AIM_FOCAL * PITCH_AIM_SCALE)
 
 static inline float pitch_direction_per_tick(int sweep_frames)
 {

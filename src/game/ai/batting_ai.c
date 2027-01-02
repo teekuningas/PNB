@@ -295,7 +295,7 @@ play_the_flight(const MatchSession* match, const GameRulesState* rules, AISwingP
 }
 
 // COMMIT THE POWER while the pitcher is still crouching — the batter's beat of the dance, and the AI takes it on the
-// same terms a human does: there is no ball yet, so committing is a real commitment, which is what gives a valesyöttö
+// same terms a human does: there is no ball yet, so committing is a real commitment (a wrong pitch can still trap them)
 // something to cost the batter. "As early as it legally can" rather
 // than "only during the windup": a windup can begin while the previous swing is still following through.
 static void commit_swing(

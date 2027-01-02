@@ -59,4 +59,15 @@ int is_last_batter_turn_reached(
     int designated_index, int has_batted_again, int runs_in_the_inning, int next_in_order_index, int regular_in_turn
 );
 
+/**
+ * @brief §12 / §26: is the batter currently at home the half-inning's last batter?
+ *
+ * True when no unused jokers remain (`jokers_left == 0`) and concluding this batter's turn would
+ * satisfy §12(2)/(3). Pass the regular order slot that follows the current batter (for a regular
+ * batter, `(batter_order_index + 1) % PLAYERS_IN_TEAM`; for a joker, `batter_order_index`).
+ */
+int is_current_batter_last_batter(
+    int designated_index, int has_batted_again, int runs_in_the_inning, int next_after_current_index, int jokers_left
+);
+
 #endif /* RULES_SIDE_CHANGE_H */

@@ -99,20 +99,24 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ASSERT_EQ(0, rejected, "unusedJokers > jokers_left must be rejected");
     }
 
-    // 5. Invariants 4 & 4b: free-walk offer naming nobody, and free-walk offer during pitch windup.
+    // 5. Invariants 4, 4b & 4d: free-walk offer naming nobody, invalid target base, and during pitch windup.
     {
         ScenarioContext* ctx = make_valid_resting_scenario();
         ctx->state->match->offers.free_walk = 1;
-        ctx->state->match->free_walk.runner = -1;
+        ctx->state->match->free_walk = (FreeWalkEntitlement){.runner = -1, .from = BASE_HOME, .to = BASE_FIRST};
         int nameless_offer = state_validator_check(ctx->state);
 
-        ctx->state->match->free_walk.runner = 1;
+        ctx->state->match->free_walk = (FreeWalkEntitlement){.runner = 1, .from = BASE_FIRST, .to = BASE_FIRST};
+        int non_advancing_offer = state_validator_check(ctx->state);
+
+        ctx->state->match->free_walk = (FreeWalkEntitlement){.runner = 1, .from = BASE_FIRST, .to = BASE_SECOND};
         ctx->state->match->catching_action.kind = CATCHING_ACTION_PITCHING;
         int offer_during_windup = state_validator_check(ctx->state);
 
         state_validator_set_active(0);
         cleanup_scenario(ctx);
         ASSERT_EQ(0, nameless_offer, "open free-walk offer with runner == -1 must be rejected");
+        ASSERT_EQ(0, non_advancing_offer, "open free-walk offer with to <= from must be rejected");
         ASSERT_EQ(0, offer_during_windup, "open free-walk offer during pitch windup must be rejected");
     }
 
@@ -158,7 +162,7 @@ int test_state_validator_rejects_every_resting_invariant_violation(void)
         ScenarioContext* ctx = make_valid_resting_scenario();
         ctx->state->rules->scoreboard.period = 4;
         ctx->state->match->offers.free_walk = 1;
-        ctx->state->match->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_HOME};
+        ctx->state->match->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_HOME, .to = BASE_FIRST};
         int rejected = state_validator_check(ctx->state);
         state_validator_set_active(0);
         cleanup_scenario(ctx);

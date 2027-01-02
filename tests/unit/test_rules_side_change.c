@@ -54,3 +54,20 @@ int test_is_last_batter_turn_reached(void)
 
     return TEST_PASSED;
 }
+
+int test_is_current_batter_last_batter_covers_clauses_and_jokers(void)
+{
+    // Any unused joker left means this batter is not the half-inning's last batter.
+    ASSERT_EQ(0, is_current_batter_last_batter(0, 0, 0, 0, 1), "unused joker left: not the last batter under §12(2)");
+    ASSERT_EQ(0, is_current_batter_last_batter(4, 1, 2, 5, 1), "unused joker left: not the last batter under §12(3)");
+
+    // §12(2) (< 2 runs): last batter iff the next regular slot wraps back to the opener and no jokers remain.
+    ASSERT_EQ(1, is_current_batter_last_batter(0, 0, 0, 0, 0), "9th regular before opener with 0 jokers is last");
+    ASSERT_EQ(0, is_current_batter_last_batter(0, 0, 0, 8, 0), "earlier regular before 9th is not last");
+    ASSERT_EQ(1, is_current_batter_last_batter(0, 0, 1, 0, 0), "1 run still uses §12(2)");
+
+    // §12(3) (>= 2 runs): last batter iff the designated batter has batted again and no jokers remain.
+    ASSERT_EQ(1, is_current_batter_last_batter(4, 1, 2, 5, 0), "designated batter's repeat turn with 0 jokers is last");
+    ASSERT_EQ(0, is_current_batter_last_batter(4, 0, 2, 4, 0), "before designated batter enters again is not last");
+    return TEST_PASSED;
+}

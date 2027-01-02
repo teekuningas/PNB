@@ -115,7 +115,7 @@ int test_referee_pitch_rights_lifecycle(void)
     // Field-runner free walk (from 1st -> 2nd) does NOT revoke pitch rights for the continuing batter.
     place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
     r->referee.batting_players[1].current_safety_base = BASE_FIRST;
-    m->free_walk = (FreeWalkEntitlement){.runner = 1, .from = BASE_FIRST};
+    m->free_walk = (FreeWalkEntitlement){.runner = 1, .from = BASE_FIRST, .to = BASE_SECOND};
     m->events.free_walk_accepted = 1;
     adjudicate_one_frame(ctx);
     ASSERT_EQ(PITCH_RIGHTS_GRANTED, (int)r->half_inning.pitch_rights, "field-runner free walk preserves GRANTED");
@@ -161,7 +161,7 @@ int test_referee_pitch_rights_lifecycle(void)
 
     // §18(3): Batter 2 accepts free walk from BASE_HOME while lukkari already holds ball at Home ->
     // revokes to NEED_HOME and immediately advances to NEED_FIELD_BASE on the same tick!
-    m->free_walk = (FreeWalkEntitlement){.runner = 2, .from = BASE_HOME};
+    m->free_walk = (FreeWalkEntitlement){.runner = 2, .from = BASE_HOME, .to = BASE_FIRST};
     m->events.free_walk_accepted = 1;
     adjudicate_one_frame(ctx);
     ASSERT_EQ(

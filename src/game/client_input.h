@@ -22,7 +22,7 @@
 // The mode governs advance_widget's motion and gates whether the meter is displayed (IDLE = not shown):
 //   PING_PONG — 0 → max → 0 then stop        (pitch power; a click samples the level, right peak = max).
 //   DESCENT   — starts at max, → 0 then stop  (pitch aim; slow and aimable, resting at 0 when it runs out
-//               unclicked = valesyöttö pending).
+//               unclicked = leftmost aim release pending).
 //   CHARGE    — 0 → max then HOLD at max      (throw power; hold-release — the level is sampled on release).
 // The swing uses PING_PONG then DESCENT, the same two the pitch uses. A looping ping-pong was tried
 // for the swing's power and removed: a meter that never runs out gives the batter unlimited time,

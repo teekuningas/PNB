@@ -36,3 +36,14 @@ ContestWrongPitchOutcome contest_wrong_pitch_outcome(int wrong_pitches_received)
     }
     return CONTEST_WRONG_PITCH_NONE;
 }
+
+// §26 / §39 Tulkinnat — on an empty field, 1st/2nd wrong pitch entitles 1st base, the 3rd entitles
+// 2nd base (via 1st) or an immediate run for the last batter, and any 4th+ wrong pitch returns to 1st.
+BaseID empty_field_wrong_pitch_target(int wrong_pitches_received, int is_last_batter)
+{
+    if (wrong_pitches_received < 1) return BASE_NONE;
+    if (wrong_pitches_received == 3) {
+        return is_last_batter ? BASE_HOME_SCORED : BASE_SECOND;
+    }
+    return BASE_FIRST;
+}

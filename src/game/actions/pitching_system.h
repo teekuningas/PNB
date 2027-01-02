@@ -7,7 +7,10 @@
 #include "world.h"
 
 // Where the pitcher stands while the pitch is delivered (strictly inside HOME_RADIUS = 5 m).
-#define PITCHER_MOVE_AWAY_OFFSET (0.10f + DISTANCE_FROM_HOME_LOCATION_THRESHOLD + TARGET_ACHIEVED_THRESHOLD)
+// Places the lukkari at x = 1.75 m — clear of the batter's swing sector (BALL_MAX_OFFSET = 0.65 m)
+// while keeping him poised to field low strikes and tactical väärä pitches off the bounce, so low
+// pitches burn steals to 1st while high tolppa tosses stay naturally stealable.
+#define PITCHER_MOVE_AWAY_OFFSET 0.60f
 
 // Is a pitch physically on its way — the pitcher winding up, or the ball in the air? Two halves with two
 // homes: the windup is the catching action's, the flight is the ball's (`pitch_in_flight`), and this is the
@@ -36,8 +39,8 @@ typedef struct _PitchValues {
 } PitchValues;
 
 // The pitch actualizer: a power begins the windup, an aim is held until release, and the engine's
-// clock decides when the ball leaves — aimed, a real pitch; unaimed, a valesyöttö. Called once per
-// frame from actualize.
+// clock decides when the ball leaves (unaimed windups release at the leftmost aim-bar direction).
+// Called once per frame from actualize.
 void update_pitch_actualization(
     MatchSession* match, const RefereeState* referee, const FieldPositions* fieldPositions, const PitchValues* declared
 );

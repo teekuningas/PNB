@@ -87,3 +87,22 @@ int test_pitch_plate_direction_half_width_matches_landing_and_halves_on_tolppa(v
     ASSERT(ratio >= 1.85f && ratio <= 2.15f, "lowest pitch strike zone must be about twice as wide as a tolppa's");
     return TEST_PASSED;
 }
+
+// §25 removal: an unaimed windup releases at the leftmost end of the aim bar (toward the batter, -x),
+// landing off the plate (a ball) and inside home base at every legal pitch height.
+int test_pitch_default_unaimed_direction_lands_off_plate_toward_batter(void)
+{
+    ASSERT(PITCH_DEFAULT_UNAIMED_DIRECTION < 0.0f, "unaimed default direction aims toward the batter (-x)");
+    const float powers[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+    for (int i = 0; i < 5; i++) {
+        const BallInfo ball = {
+            .location = {0.0f, BALL_HEIGHT_WITH_PLAYER, 0.0f},
+            .velocity = pitch_velocity_from_aim(powers[i], PITCH_DEFAULT_UNAIMED_DIRECTION),
+            .moving = 1,
+        };
+        const Vector3D land = ball_landing_point(ball, NULL);
+        ASSERT(land.x < -PLATE_WIDTH * 0.5f, "unaimed pitch must miss the plate toward the batter");
+        ASSERT(land.x > -HOME_RADIUS + 0.5f, "unaimed pitch stays inside home base");
+    }
+    return TEST_PASSED;
+}

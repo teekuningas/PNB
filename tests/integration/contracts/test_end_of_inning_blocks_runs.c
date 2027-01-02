@@ -107,7 +107,7 @@ int test_normal_play_free_walk_offer_closes_on_end_of_inning(void)
     initialize_referee_from_physical_state(ctx);
 
     // 1. An already-open normal-play free-walk offer must close when the half-inning ends.
-    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_FIRST};
+    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_FIRST, .to = BASE_SECOND};
     m->offers.free_walk = 1;
     r->scoreboard.period = 0;
     r->referee.end_of_inning_state = END_INNING_STATE_DETECTED;
@@ -239,7 +239,7 @@ int test_immediate_run_after_non_fly_catch_without_ground_bounce(void)
 
 int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
 {
-    // 1. Runner burned OUT on the same tick free_walk_accepted fires must NOT score or gain safety.
+    // 1. Runner already OUT when free_walk_accepted fires must NOT score or gain safety.
     ScenarioContext* ctx = create_scenario();
     MatchSession* m = ctx->state->match;
     GameRulesState* r = ctx->state->rules;
@@ -248,10 +248,11 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
 
+    r->referee.batting_players[0].status = PLAYER_STATUS_OUT;
     m->players[0].batting.presence.state = PLAYER_STATE_RUNNING;
     m->ball.holder = m->fielding_posts.baseman[BASE_HOME];
     m->ball.location = ctx->state->field_positions->pitch_plate;
-    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_THIRD};
+    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_THIRD, .to = BASE_HOME_SCORED};
     m->events.free_walk_accepted = 1;
 
     RefereeCalls calls;
@@ -278,7 +279,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
     m->players[0].batting.presence.base_id = BASE_HOME_SCORED;
     m->players[0].batting.presence.state = PLAYER_STATE_ON_BASE;
     m->events.player_arrived_at_base = 1;
-    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_THIRD};
+    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_THIRD, .to = BASE_HOME_SCORED};
     m->events.free_walk_accepted = 1;
 
     update_referee(
@@ -298,7 +299,7 @@ int test_free_walk_resolution_guards_status_scoring_and_ahead_safety(void)
     initialize_referee_from_physical_state(ctx);
     snapshot_pitch_start_state(ctx);
 
-    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_FIRST};
+    m->free_walk = (FreeWalkEntitlement){.runner = 0, .from = BASE_FIRST, .to = BASE_SECOND};
     m->events.free_walk_accepted = 1;
 
     update_referee(

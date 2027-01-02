@@ -27,6 +27,18 @@ int test_free_walk_accepted_on_the_way_walks_on_through_its_base(void); // §26/
 int test_free_walk_offer_closes_when_runner_reaches_target_base_on_own(
     void
 ); // obsolete offer withdraws once runner reaches target base safely
+int test_second_vaara_protects_third_base_runner_from_burn_at_home(
+    void
+); // §39 — 2nd väärä free-walk offer/accept protects R3 from burn at home
+int test_off_field_wrong_pitch_grants_immediate_free_walk_with_runners(
+    void
+); // §26 — wrong pitch landing outside playing area walks lead runner on ball 1
+int test_empty_field_three_wrong_pitches_walks_to_second_and_scores_last_batter(
+    void
+); // §26/§39 — 3 wrong on empty field -> 2nd base (via 1st) or immediate run for last batter
+int test_poised_pitcher_burns_fast_batter_stealing_under_low_pitch(
+    void
+); // pitcher poise: low pitch burns speed-5 steal to 1st; full tolppa stays stealable
 int test_run_of_honor(void); // §42 Kunniajuoksu (Run of Honor)
 int test_run_arrival_before_ball_lands(void); // Regression test for "Lost Run" bug
 int test_run_arrival_before_catch(void); // Pending run voided by catch
