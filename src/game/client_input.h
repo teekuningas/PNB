@@ -154,6 +154,14 @@ typedef struct _ClientInputState {
     int run_armed_player[BASE_COUNT];
     int pitch_was_in_flight; // on the last tick, to see a flight end
 
+    // Client-local dare-lead state for Action 2 + Left/Right on 1st/2nd base: `lead_target` tracks
+    // the stretched distance without reading back World state, `lead_dir_spent` suppresses a
+    // spurious base-run tap when releasing the direction key after creeping out, and `lead_chord_used`
+    // Granular lead chord state: Action 2 + quick-click Left/Right resets that base's standing lead to
+    // 0 m; Action 2 + hold Left/Right walks that base's standing lead outward while calm at home.
+    int lead_hold_ticks[BASE_COUNT];
+    bool lead_dir_spent[BASE_COUNT];
+
     // Whether each pad's Action 1 went down during the walk under way: only a tap made in the walk skips it, never
     // the end of a press that belonged to the play before.
     int skip_pressed[HUMAN_PAD_COUNT];

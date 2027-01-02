@@ -800,13 +800,14 @@ static void update_delay_of_game_logic(
     }
 
     const bool runners_running = any_runner_actively_running(game);
+    const bool runners_advancing = any_runner_running_forward(game);
     if (his->pitch_rights == PITCH_RIGHTS_GRANTED && ballAtBase == BASE_HOME && !runners_running &&
         !game->ball.pitch_in_flight) {
         his->delay_ball_settled_home = 1;
     }
 
     if (game->events.throw_released && his->delay_ball_settled_home && his->pitch_rights == PITCH_RIGHTS_GRANTED &&
-        !runners_running && game->ball.thrown_to != BASE_NONE && game->ball.thrown_to != BASE_HOME) {
+        !runners_advancing && game->ball.thrown_to != BASE_NONE && game->ball.thrown_to != BASE_HOME) {
         his->delay_throw_active = 1;
         return;
     }

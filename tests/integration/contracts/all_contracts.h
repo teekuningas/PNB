@@ -120,6 +120,9 @@ int test_batter_leave_home_lifecycle_through_referee(void);
 int test_runner_order_and_lead_are_repeat_safe_and_gated(void);
 int test_delay_of_game_heittely_warns_then_awards_free_walk(void);
 int test_delay_of_game_heittely_resets_and_exemptions(void);
+int test_runner_instinct_baseline_lead_and_physical_throw_retreat(void);
+int test_runner_instinct_retreats_from_charging_ball_carrier(void);
+int test_runner_instinct_uncommitted_retreat_on_batted_ball(void);
 
 // Throw contracts (a declared target and power → the engine windup clock)
 int test_throw_declared_whole_releases_sized_to_power(void);
@@ -145,6 +148,7 @@ int test_position_throw_ahead_of_forward_runner(void);
 int test_catching_ai_throw_delay_pauses_before_throwing(void);
 int test_runner_ticks_agree_with_section_14_touch_arrival(void);
 int test_position_batting_ai_reacts_to_between_pitch_pickoff(void);
+int test_position_close_pesakilpa_throw_margin_and_pickoff_envelope(void);
 int test_move_target_sets_velocity_toward_the_point(void);
 int test_move_target_at_the_fielder_is_a_no_op(void);
 int test_move_target_stops_on_arrival(void);

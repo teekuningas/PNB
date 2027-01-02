@@ -138,6 +138,9 @@ static void run_contract_tests(void)
     RUN_TEST(test_runner_order_and_lead_are_repeat_safe_and_gated);
     RUN_TEST(test_delay_of_game_heittely_warns_then_awards_free_walk);
     RUN_TEST(test_delay_of_game_heittely_resets_and_exemptions);
+    RUN_TEST(test_runner_instinct_baseline_lead_and_physical_throw_retreat);
+    RUN_TEST(test_runner_instinct_retreats_from_charging_ball_carrier);
+    RUN_TEST(test_runner_instinct_uncommitted_retreat_on_batted_ball);
 
     // Throw contracts (a declared target and power → the engine windup clock)
     RUN_TEST(test_throw_declared_whole_releases_sized_to_power);
@@ -164,6 +167,7 @@ static void run_contract_tests(void)
     RUN_TEST(test_catching_ai_throw_delay_pauses_before_throwing);
     RUN_TEST(test_runner_ticks_agree_with_section_14_touch_arrival);
     RUN_TEST(test_position_batting_ai_reacts_to_between_pitch_pickoff);
+    RUN_TEST(test_position_close_pesakilpa_throw_margin_and_pickoff_envelope);
     RUN_TEST(test_move_target_sets_velocity_toward_the_point);
     RUN_TEST(test_move_target_at_the_fielder_is_a_no_op);
     RUN_TEST(test_move_target_stops_on_arrival);

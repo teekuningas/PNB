@@ -11,6 +11,7 @@
 #include "fielding.h"
 #include "player_motion.h"
 #include "referee.h"
+#include "runner_paths.h"
 #include "running.h"
 #include "vector_math.h"
 
@@ -18,6 +19,9 @@
 // inside 28 m we also weigh a quick 0.60 throw whose shorter windup can win close plays.
 #define SHORT_THROW_CHECK_METRES 28.0f
 #define SHORT_THROW_POWER 0.60f
+// Close-race pesäkilpa margin: if no sure burn exists, challenge an actively running runner who
+// beats the throw by at most this many ticks (0.24 s ≈ 2 m) instead of giving up and throwing home.
+#define CLOSE_RACE_MARGIN_TICKS 12.0f
 
 static float value_at_base(BaseID base)
 {
@@ -489,14 +493,38 @@ BaseID judge_best_burn(
                 best_score = score;
                 best = next;
             }
+        } else if (running_forward && ball_next <= safe_in + CLOSE_RACE_MARGIN_TICKS) {
+            // Close pesäkilpa challenge: strictly below any sure burn or pickoff so sure outs always win.
+            const float score = 0.05f * value_at_base(base_get_next(at->base_id)) - 0.001f * (ball_next - safe_in);
+            if (score > best_score) {
+                best_score = score;
+                best = next;
+            }
         }
 
         // §20(3): a runner off his own field base loses safety if the ball reaches that base before he
-        // gets back. Worth attacking when allowed by the captain's plan and no direct burn pays more.
+        // gets back. Against a leading runner relying on 0.20 s body instinct, a throw beats him when
+        // post-release arrival (ticks - windup) < RUNNER_THROW_REACTION_TICKS + back — automatically
+        // ignoring modest leads while attacking greedy dares. Under a §22 heittely warning,
+        // require a much tighter guarantee before throwing so the AI does not hand out free walks.
         if (allow_pickoff && holds && off_base && at->base_id >= BASE_FIRST && at->base_id <= BASE_THIRD &&
             ball_at_base != (int)at->base_id) {
-            const float ball_from = clock->to[at->base_id].ticks;
-            if (ball_from < back) {
+            const BallToBase* to_from = &clock->to[at->base_id];
+            const float ball_from = to_from->ticks;
+            bool beats_runner = false;
+            if (to_from->on_foot) {
+                beats_runner = ball_from < back;
+            } else if (to_from->receiver_ticks <= to_from->throw_ticks) {
+                if (rules->half_inning.delay_warned) {
+                    beats_runner = ball_from < back;
+                } else {
+                    const float windup = (float)throw_windup_total_frames(to_from->power);
+                    const float post_release = ball_from - windup;
+                    const float margin = (rules->half_inning.delay_throw_count > 0) ? 8.0f : 0.0f;
+                    beats_runner = post_release + margin < (float)RUNNER_THROW_REACTION_TICKS + back;
+                }
+            }
+            if (beats_runner) {
                 const float score = 0.5f * value_at_base(at->base_id) - 0.0001f * ball_from;
                 if (score > best_score) {
                     best_score = score;

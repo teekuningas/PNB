@@ -27,11 +27,12 @@ static bool watches_the_ball(const MatchSession* match, const FieldPositions* fi
 {
     const PlayerInfo* player = &match->players[i];
     if (!player->motion.moving) return true;
+    if (player->motion.running) return false;
     if (player_is_batting(match, i)) {
-        return player->batting.presence.state == PLAYER_STATE_LEADING || player->path.lead_metres > 0.0f;
+        return player->batting.presence.state == PLAYER_STATE_LEADING ||
+               (player->batting.presence.state == PLAYER_STATE_ON_BASE && player->path.lead_metres > 0.0f);
     }
-    return !player->motion.running && i == match->fielding_posts.baseman[BASE_HOME] &&
-           fielder_guards_base(match, field_positions, i, BASE_HOME);
+    return i == match->fielding_posts.baseman[BASE_HOME] && fielder_guards_base(match, field_positions, i, BASE_HOME);
 }
 
 static void turn_to_the_ball(MatchSession* match, const FieldPositions* field_positions, int activeBatterIndex)
@@ -216,9 +217,8 @@ handle_runner_base_touch(MatchSession* match, const FieldPositions* field_positi
     const float x = p->body.location.x;
     const float z = p->body.location.z;
 
-    // §14: walking out to or back from a lead transitions ON_BASE <-> LEADING at the exact base rim.
-    if ((st == PLAYER_STATE_ON_BASE || st == PLAYER_STATE_LEADING) && (base == BASE_FIRST || base == BASE_SECOND) &&
-        p->motion.running == 0) {
+    // §14: moving out to or back from a lead transitions ON_BASE <-> LEADING at the exact base rim.
+    if ((st == PLAYER_STATE_ON_BASE || st == PLAYER_STATE_LEADING) && (base == BASE_FIRST || base == BASE_SECOND)) {
         const bool touching = runner_touches_base(field_positions, base, x, z);
         if (p->path.lead_metres > 0.0f && !touching) {
             p->batting.presence.state = PLAYER_STATE_LEADING;
@@ -239,6 +239,7 @@ handle_runner_base_touch(MatchSession* match, const FieldPositions* field_positi
             if (!runner_touches_base(field_positions, next, x, z)) return false;
 
             p->path.going_forward = 0;
+            p->path.lead_metres = 0.0f;
             p->batting.presence.base_id = next;
             if (st != PLAYER_STATE_WOUNDED && st != PLAYER_STATE_OUT) {
                 p->batting.presence.state = PLAYER_STATE_ON_BASE;

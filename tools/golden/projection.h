@@ -193,8 +193,9 @@ static void project(const StateInfo* st, const PlayerView* players)
     const BallInfo* b = &m->ball;
     V(1, b->location);
     V(1, b->velocity);
-    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
-        b->hit_ground_to_unwound, b->dropped_in_flight, b->batted_in_flight, b->left_arena, b->reaction_ticks);
+    put(1, "%d,%d,%d,%d,%d,%d,%d,%d,%d,%d", b->visible, b->moving, b->flight_has_hit_ground, b->on_ground,
+        b->hit_ground_to_unwound, b->dropped_in_flight, b->batted_in_flight, b->left_arena, b->reaction_ticks,
+        b->flight_ticks);
 
     for (int i = 0; i < 4; i++)
         put(2, "%d;", m->fielding_posts.baseman[i]);

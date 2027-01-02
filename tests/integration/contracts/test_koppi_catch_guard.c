@@ -8,6 +8,7 @@
 #include "field.h"
 #include "fielding.h"
 #include "player_motion.h"
+#include "runner_paths.h"
 #include "intent_channel.h"
 #include "intents.h"
 #include "scenario_builder.h"
@@ -437,6 +438,9 @@ int test_tactical_drop_unwound_resolves_two_wound_marked_runners_cleanly(void)
 
     // Runner 0 leads off 1st (keeping BASE_FIRST safety) while Batter 1 runs toward 1st on a fly ball.
     r->between_pitch.bat_outcome = BAT_OUTCOME_HIT;
+    const Vector3D lead_pos = runner_lead_point(ctx->state->field_positions, BASE_FIRST, 4.5f);
+    m->players[0].body.location = lead_pos;
+    m->players[0].body.previous_location = lead_pos;
     m->players[0].batting.presence.state = PLAYER_STATE_LEADING;
     m->players[1].batting.presence.base_id = BASE_FIRST;
     m->players[1].batting.presence.state = PLAYER_STATE_RUNNING;

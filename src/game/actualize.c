@@ -176,12 +176,11 @@ apply_runner_order(MatchSession* match, const FieldPositions* fieldPositions, Ba
         break;
     case RUNNER_ORDER_RETURN:
         match->runner_commitments.armed[base] = 0;
-        if (state == PLAYER_STATE_LEADING || state == PLAYER_STATE_RUNNING || state == PLAYER_STATE_ADVANCING_FREELY) {
+        if (state == PLAYER_STATE_LEADING || (state == PLAYER_STATE_ON_BASE && p->path.lead_metres > 0.0f)) {
+            // Duck back to base from a lead without erasing the controller-set standing lead.
+            retreat_to_base_keeping_lead(match, fieldPositions, index, base);
+        } else if (state == PLAYER_STATE_RUNNING || state == PLAYER_STATE_ADVANCING_FREELY) {
             run_to_previous_base(match, fieldPositions, index, base);
-        } else if (state == PLAYER_STATE_ON_BASE && p->path.lead_metres > 0.0f) {
-            set_runner_lead(match, fieldPositions, index, base, 0.0f);
-        } else {
-            p->path.lead_metres = 0.0f;
         }
         break;
     case RUNNER_ORDER_NONE:

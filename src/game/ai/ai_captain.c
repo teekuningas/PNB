@@ -157,6 +157,7 @@ AICatchingPlan ai_captain_plan_catching(AIMind* mind, bool draw_pitch)
         .pitch_power = PITCH_LOW_MIN,
         .pitch_direction = 0.0f,
         .pickoff_leads = mind->dials.use_tactics && mind->dials.robot != AI_ROBOT_ALWAYS_LOW,
+        .force_pickoff = mind->dials.robot == AI_ROBOT_ALWAYS_PICKOFF,
     };
     if (draw_pitch) {
         choose_pitch(mind, &plan.pitch_power, &plan.pitch_direction);
@@ -218,9 +219,29 @@ static int choose_batter_slot(const MatchSession* match, const GameRulesState* r
 
 AIBattingPlan ai_captain_plan_batting(const MatchSession* match, const GameRulesState* rules, const AIMind* mind)
 {
-    AIBattingPlan plan = {.batter_slot = -1};
+    AIBattingPlan plan = {.batter_slot = -1, .gather_react_ticks = 999};
     if (match->offers.batter_seat == 1) {
         plan.batter_slot = choose_batter_slot(match, rules);
+    }
+    if (mind->dials.robot == AI_ROBOT_GREEDY_LEAD) {
+        plan.lead_metres[BASE_FIRST] = 4.5f;
+        plan.lead_metres[BASE_SECOND] = 8.5f;
+        plan.gather_react_ticks = 999;
+        return plan;
+    }
+    if (mind->dials.use_tactics) {
+        const bool on_second = get_base_controller(match, &rules->referee, BASE_SECOND) != -1;
+        const bool on_third = get_base_controller(match, &rules->referee, BASE_THIRD) != -1;
+        // Take a standing lead only when the next base is open (never into a blocked base).
+        // If the pitcher already threw a pickoff check on this batter, tighten to a safe lead.
+        if (rules->half_inning.delay_throw_count == 0) {
+            if (!on_second) plan.lead_metres[BASE_FIRST] = mind->dare_lead[BASE_FIRST];
+            if (!on_third) plan.lead_metres[BASE_SECOND] = mind->dare_lead[BASE_SECOND];
+        } else {
+            if (!on_second) plan.lead_metres[BASE_FIRST] = 0.75f;
+            if (!on_third) plan.lead_metres[BASE_SECOND] = 1.50f;
+        }
+        plan.gather_react_ticks = (mind->gather_react_ticks > 0) ? mind->gather_react_ticks : 24;
     }
     switch (mind->dials.robot) {
     case AI_ROBOT_SPAM_LEFT:

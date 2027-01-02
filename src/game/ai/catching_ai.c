@@ -165,7 +165,17 @@ void update_catching_ai(
     if (mind->ball_held_ticks < mind->dials.throw_delay_ticks) return;
 
     const BallClock clock = ball_clock_with_sight(read_ball_clock(match, field), mind->sight_scale);
-    const BaseID burn = judge_best_burn(match, rules, field, &clock, plan->pickoff_leads != 0);
+    BaseID burn = judge_best_burn(match, rules, field, &clock, plan->pickoff_leads != 0);
+    if (burn == BASE_NONE && plan->force_pickoff && match->ball.holder == match->fielding_posts.baseman[BASE_HOME] &&
+        rules->half_inning.pitch_rights == PITCH_RIGHTS_GRANTED && match->offers.free_walk == 0) {
+        for (int b = BASE_SECOND; b >= BASE_FIRST; b--) {
+            const int runner = get_base_controller(match, &rules->referee, (BaseID)b);
+            if (runner != -1 && match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
+                burn = (BaseID)b;
+                break;
+            }
+        }
+    }
     if (burn != BASE_NONE) {
         if (get_ball_at_base_index(match, field) != (int)burn) {
             bring_ball_to(match, field, burn, channel);

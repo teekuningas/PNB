@@ -12,6 +12,8 @@
 #include "game_reset.h"
 #include "actions_pure/pitching_physics.h"
 #include "runner_paths.h"
+#include "ball_flight.h"
+#include "ball_catch.h"
 #include "tick_outputs.h"
 #include <math.h>
 #include <string.h>
@@ -468,11 +470,8 @@ int test_an_order_given_in_the_flight_lapses_with_the_pitch(void)
     ASSERT_EQ(1, saw_leading, "he steps past the 3 m arc into LEADING during the pitch");
     ASSERT_EQ(0, m->ball.pitch_in_flight, "the pitch comes down unhit");
     ASSERT_EQ(0, m->runner_commitments.armed[BASE_FIRST], "the order lapses with it");
-    ASSERT_FLOAT_EQ(0.0f, runner->path.lead_metres, 1e-6f, "the lead clears with it");
-    for (int i = 0; i < 300 && runner->batting.presence.state != PLAYER_STATE_ON_BASE; i++)
-        simulate_frames(ctx, 1);
-    ASSERT_EQ(PLAYER_STATE_ON_BASE, (int)runner->batting.presence.state, "and he is back on his base");
-    ASSERT_EQ(BASE_FIRST, (int)runner->batting.presence.base_id, "the one he came from");
+    ASSERT(runner->path.lead_metres > 0.0f, "standing lead remains independent of the lapsed arm");
+    ASSERT_EQ(BASE_FIRST, (int)runner->batting.presence.base_id, "and he still holds 1st base");
 
     cleanup_scenario(ctx);
     return TEST_PASSED;
@@ -553,7 +552,7 @@ int test_runner_order_and_lead_are_repeat_safe_and_gated(void)
         const int runner = one_runner_on_first(ctx);
         m->players[runner].body.location = ctx->state->field_positions->first_base_run;
         m->players[runner].body.previous_location = m->players[runner].body.location;
-        move_pitcher_away(ctx);
+        setup_pitcher_ready(ctx);
 
         lead_command(ctx, BASE_FIRST, FIRST_BASE_LEAD_METRES);
         order_command(ctx, BASE_FIRST, RUNNER_ORDER_WITH_PITCH);
@@ -748,5 +747,253 @@ int test_delay_of_game_heittely_resets_and_exemptions(void)
         cleanup_scenario(ctx);
     }
 
+    return TEST_PASSED;
+}
+
+// Body instinct: calm pre-pitch baseline leads on 1st and 2nd, 0.20 s physical throw-ray retreat
+// (never reading ball.thrown_to), safe retreat against even a power-5 pitcher from baseline,
+// no spurious retreat on an orthogonal throw, and genuine §20(3) pickoff risk on a greedy dare lead.
+int test_runner_instinct_baseline_lead_and_physical_throw_retreat(void)
+{
+    // Part A: calm at home -> baseline leads on 1st & 2nd; power-5 throw to 1st (with ball.thrown_to
+    // cleared to BASE_NONE!) still triggers 0.20 s physical-ray retreat and runner gets back safely.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* fp = ctx->state->field_positions;
+
+        setup_batter_at_home(ctx, 0);
+        place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+        m->players[1].body.location = fp->first_base_run;
+        m->players[1].body.previous_location = fp->first_base_run;
+        setup_pitcher_ready(ctx);
+
+        const int pitcher = m->fielding_posts.baseman[BASE_HOME];
+        const int first_man = m->fielding_posts.baseman[BASE_FIRST];
+        m->players[pitcher].attributes.power = 5; // hardest arm in the league
+        m->players[1].attributes.speed = 1; // slowest runner in the league
+        m->players[first_man].body.location = fp->first_base_post;
+        m->players[first_man].body.home_location = fp->first_base_post;
+
+        initialize_referee_from_physical_state(ctx);
+        r->half_inning.pitch_rights = PITCH_RIGHTS_GRANTED;
+
+        // Default standing lead is 0 m: runner stays calmly on 1st until the controller declares a lead.
+        simulate_frames(ctx, 30);
+        ASSERT_EQ(PLAYER_STATE_ON_BASE, (int)m->players[1].batting.presence.state, "default lead is 0 (on base)");
+        ASSERT_FLOAT_EQ(0.0f, m->players[1].path.lead_metres, 1e-6f, "engine never invents a lead distance");
+
+        // Controller sets a safe standing lead (0.75 m) via INTENT_RUNNER_LEAD -> walks out into LEADING.
+        lead_command(ctx, BASE_FIRST, 0.75f);
+        for (int f = 0; f < 160; f++) {
+            simulate_frames(ctx, 1);
+            if (m->players[1].batting.presence.state == PLAYER_STATE_LEADING && !m->players[1].motion.moving) break;
+        }
+        ASSERT_EQ(PLAYER_STATE_LEADING, (int)m->players[1].batting.presence.state, "standing lead enters LEADING");
+        ASSERT_FLOAT_EQ(0.75f, m->players[1].path.lead_metres, 1e-4f, "exact controller-set standing lead");
+
+        // Throw home -> 1st, then zero ball.thrown_to on release to prove instinct NEVER peeks at thrown_to.
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = BASE_FIRST}}
+        );
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = 1.0f}}
+        );
+        int released = 0;
+        int reacted_early = 0;
+        int caught = 0;
+        for (int f = 0; f < 160; f++) {
+            simulate_frames(ctx, 1);
+            if (m->ball.holder == -1) {
+                if (!released) released = 1;
+                m->ball.thrown_to = BASE_NONE; // hide declared target completely
+                if (m->ball.flight_ticks < RUNNER_THROW_REACTION_TICKS &&
+                    m->players[1].batting.presence.state == PLAYER_STATE_RUNNING) {
+                    reacted_early = 1;
+                }
+            } else if (released) {
+                caught = 1;
+                break;
+            }
+        }
+        ASSERT_EQ(1, caught, "power-5 pickoff throw caught at 1st");
+        ASSERT_EQ(0, reacted_early, "body instinct respects full 0.20 s reaction window before retreating");
+        ASSERT_EQ(
+            BASE_FIRST, (int)r->referee.batting_players[1].current_safety_base,
+            "modest 0.75 m standing lead beats even a power-5 pickoff back to 1st safely"
+        );
+        ASSERT_EQ(PLAYER_STATE_ON_BASE, (int)m->players[1].batting.presence.state, "runner touched 1st safely");
+        ASSERT_FLOAT_EQ(0.75f, m->players[1].path.lead_metres, 1e-4f, "retreat preserves standing lead");
+
+        // Return ball calmly to the lukkari at home -> instinct automatically resumes the 0.75 m lead.
+        give_ball_to_pitcher(ctx);
+        for (int f = 0; f < 160; f++) {
+            simulate_frames(ctx, 1);
+            if (m->players[1].batting.presence.state == PLAYER_STATE_LEADING && !m->players[1].motion.moving) break;
+        }
+        ASSERT_EQ(
+            PLAYER_STATE_LEADING, (int)m->players[1].batting.presence.state,
+            "runner automatically resumes his standing lead when calm returns at home"
+        );
+        cleanup_scenario(ctx);
+    }
+
+    // Part B: any throw leaving home (even home -> 2nd) ducks a leading 1st-base runner back onto 1st
+    // after 0.20 s (ball out of home is always a risk), while respecting the full 0.20 s reaction window.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        const FieldPositions* fp = ctx->state->field_positions;
+
+        setup_batter_at_home(ctx, 0);
+        place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+        setup_pitcher_ready(ctx);
+        const int second_man = m->fielding_posts.baseman[BASE_SECOND];
+        m->players[second_man].body.location = fp->second_base_post;
+        initialize_referee_from_physical_state(ctx);
+
+        const Vector3D lead_pos = runner_lead_point(fp, BASE_FIRST, 0.75f);
+        m->players[1].body.location = lead_pos;
+        m->players[1].body.previous_location = lead_pos;
+        m->players[1].batting.presence.state = PLAYER_STATE_LEADING;
+        m->players[1].path.lead_metres = 0.75f;
+
+        scenario_throw_ball_to_base(ctx, fp->pitcher, BASE_SECOND);
+        simulate_frames(ctx, RUNNER_THROW_REACTION_TICKS - 1);
+        ASSERT_EQ(
+            PLAYER_STATE_LEADING, (int)m->players[1].batting.presence.state,
+            "holds lead during the 0.20 s reaction window after a throw leaves home"
+        );
+        simulate_frames(ctx, 25);
+        ASSERT_EQ(
+            PLAYER_STATE_ON_BASE, (int)m->players[1].batting.presence.state,
+            "ducks back onto 1st whenever the ball is thrown out of home"
+        );
+        ASSERT_FLOAT_EQ(0.75f, m->players[1].path.lead_metres, 1e-4f, "standing lead preserved for return");
+        cleanup_scenario(ctx);
+    }
+
+    // Part C: greedy dare lead (3.5 m off 1st) loses to a crisp pickoff when relying only on body instinct.
+    {
+        ScenarioContext* ctx = create_scenario();
+        MatchSession* m = ctx->state->match;
+        GameRulesState* r = ctx->state->rules;
+        const FieldPositions* fp = ctx->state->field_positions;
+
+        setup_batter_at_home(ctx, 0);
+        place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+        setup_pitcher_ready(ctx);
+        const int first_man = m->fielding_posts.baseman[BASE_FIRST];
+        m->players[first_man].body.location = fp->first_base_post;
+        initialize_referee_from_physical_state(ctx);
+
+        const Vector3D dare_pos = runner_lead_point(fp, BASE_FIRST, 3.5f);
+        m->players[1].body.location = dare_pos;
+        m->players[1].body.previous_location = dare_pos;
+        m->players[1].batting.presence.state = PLAYER_STATE_LEADING;
+        m->players[1].path.lead_metres = 3.5f;
+
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_THROW_TARGET, .as.throw_target = {.base = BASE_FIRST}}
+        );
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_THROW_POWER, .as.throw_power = {.power = 1.0f}}
+        );
+        int safety_lost = 0;
+        for (int f = 0; f < 160; f++) {
+            simulate_frames(ctx, 1);
+            if (r->referee.batting_players[1].current_safety_base == BASE_NONE) {
+                safety_lost = 1;
+                break;
+            }
+        }
+        ASSERT_EQ(1, safety_lost, "§20(3): greedy 3.5 m dare lead is caught irti by a pickoff without gather retreat");
+        cleanup_scenario(ctx);
+    }
+
+    return TEST_PASSED;
+}
+
+// Physical carrier threat: a pitcher (or any ball-carrier) running toward 1st/2nd carrying the ball
+// cannot walk up and strip a leading runner's safety — body instinct retreats as soon as the carrier
+// advances > 2 m closer than home or closes on foot.
+int test_runner_instinct_retreats_from_charging_ball_carrier(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* fp = ctx->state->field_positions;
+
+    setup_batter_at_home(ctx, 0);
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    setup_pitcher_ready(ctx);
+    initialize_referee_from_physical_state(ctx);
+
+    const Vector3D dare_pos = runner_lead_point(fp, BASE_FIRST, 3.5f);
+    m->players[1].body.location = dare_pos;
+    m->players[1].body.previous_location = dare_pos;
+    m->players[1].batting.presence.state = PLAYER_STATE_LEADING;
+    m->players[1].path.lead_metres = 3.5f;
+
+    // Pitcher charges straight toward 1st base carrying the ball via INTENT_MOVE_TARGET.
+    int safety_ever_lost = 0;
+    int runner_back_on_base = 0;
+    for (int f = 0; f < 220; f++) {
+        intent_push(
+            &ctx->state->channels.catching,
+            (IntentMessage){.kind = INTENT_MOVE_TARGET, .as.move_target = {.point = fp->first_base_post}}
+        );
+        simulate_frames(ctx, 1);
+        if (r->referee.batting_players[1].current_safety_base == BASE_NONE) safety_ever_lost = 1;
+        if (m->players[1].batting.presence.state == PLAYER_STATE_ON_BASE) runner_back_on_base = 1;
+    }
+    ASSERT_EQ(1, runner_back_on_base, "leading runner retreats onto 1st when ball-carrier charges toward 1st");
+    ASSERT_EQ(0, safety_ever_lost, "charging pitcher carrying the ball never strips safety on an alert runner");
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Uncommitted leading runner on a batted ball steps back onto his base after 0.20 s (protecting
+// beginners from accidental koppi wounds), whereas a runner sent forward keeps sprinting.
+int test_runner_instinct_uncommitted_retreat_on_batted_ball(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    const FieldPositions* fp = ctx->state->field_positions;
+
+    setup_batter_at_home(ctx, 0);
+    place_runner_at_base(ctx, 1, BASE_FIRST, 0.0f);
+    setup_pitcher_ready(ctx);
+    initialize_referee_from_physical_state(ctx);
+
+    const Vector3D lead_pos = runner_lead_point(fp, BASE_FIRST, 0.75f);
+    m->players[1].body.location = lead_pos;
+    m->players[1].body.previous_location = lead_pos;
+    m->players[1].batting.presence.state = PLAYER_STATE_LEADING;
+    m->players[1].path.lead_metres = 0.75f;
+
+    // Launch a high fly ball into the outfield (batted_in_flight = 1, reaction_ticks = 10).
+    m->ball.location = (Vector3D){0.0f, 1.0f, -2.0f};
+    launch_batted_ball(&m->ball, (Vector3D){0.0f, 0.45f, -0.35f}, FIELDERS_REACTION_TICKS);
+
+    simulate_frames(ctx, FIELDERS_REACTION_TICKS);
+    ASSERT_EQ(
+        PLAYER_STATE_LEADING, (int)m->players[1].batting.presence.state,
+        "holds lead during the 0.20 s reaction window so controllers get first turn on tick 11"
+    );
+
+    simulate_frames(ctx, 30);
+    ASSERT_EQ(
+        PLAYER_STATE_ON_BASE, (int)m->players[1].batting.presence.state,
+        "uncommitted leading runner steps back onto 1st base after 0.20 s on a batted ball"
+    );
+
+    cleanup_scenario(ctx);
     return TEST_PASSED;
 }

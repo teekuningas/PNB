@@ -70,6 +70,8 @@ typedef struct _BallInfo {
     // after the ball or catches it. Set on bat contact, counted down as the fielders wait, cleared by any new launch
     // or catch.
     int reaction_ticks;
+    // Ticks this loose ball has been flying since its last launch; zeroed on launch, catch, and reset.
+    int flight_ticks;
 } BallInfo;
 // The catching team's own engine state. Control follows the ball: whoever catches it is controlled, a throw or a hit
 // lets go of control, and a loose ball gives it to the man who can catch it soonest. Where everybody goes is no state
@@ -90,7 +92,7 @@ typedef struct _PlayerPathState {
     int arrived_at_base; // Raised by the body step, consumed within the same SIMULATE.
     int waypoint; // 0..2 for the third-home route and for terminal exit choreography.
     int going_forward;
-    float lead_metres; // Desired lead distance beyond the 3 m rim of 1st/2nd (0 when on base or running).
+    float lead_metres; // Standing lead distance beyond the 3 m rim of 1st/2nd (0 = on base; controller-set).
 } PlayerPathState;
 
 // Loaded from the club roster at match start for all 24 players.

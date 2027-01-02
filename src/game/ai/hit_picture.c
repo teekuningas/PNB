@@ -133,7 +133,10 @@ static bool send_the_runners(MatchSession* world, const FieldPositions* field)
     const int begin = team_player_begin(world->batting_team);
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
         const BattingPresence* at = &world->players[i].batting.presence;
-        if (!on_a_field_base(&world->players[i]) || at->state != PLAYER_STATE_ON_BASE) continue;
+        if (!on_a_field_base(&world->players[i]) ||
+            (at->state != PLAYER_STATE_ON_BASE && at->state != PLAYER_STATE_LEADING)) {
+            continue;
+        }
         run_to_next_base(world, field, i, at->base_id);
         anybody = true;
     }

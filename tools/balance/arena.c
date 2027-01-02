@@ -81,8 +81,10 @@ static void print_usage(const char* prog)
         "  --b-name STR        Display label for side B (default: B)\n"
         "  --a-level LVL       Side A preset: easy, hard, master\n"
         "  --b-level LVL       Side B preset: easy, hard, master\n"
-        "  --a-robot BOT       Side A fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges\n"
-        "  --b-robot BOT       Side B fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges\n"
+        "  --a-robot BOT       Side A fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges, "
+        "greedy-lead, always-pickoff\n"
+        "  --b-robot BOT       Side B fixed-plan robot: spam-left, spam-right, bunt, deep, low, tolppa, edges, "
+        "greedy-lead, always-pickoff\n"
         "  --a-thought N       Side A ticks between two pictured hits (default: the level's)\n"
         "  --a-sight F         Side A per-play sight error >= 0 (default: 0.0)\n"
         "  --a-memory F        Side A hit-memory decay rate >= 0 (0 = off)\n"
@@ -147,6 +149,14 @@ static int parse_robot(const char* val, AIRobotMode* out)
     }
     if (strcmp(val, "edges") == 0) {
         *out = AI_ROBOT_ALWAYS_EDGES;
+        return 1;
+    }
+    if (strcmp(val, "greedy-lead") == 0) {
+        *out = AI_ROBOT_GREEDY_LEAD;
+        return 1;
+    }
+    if (strcmp(val, "always-pickoff") == 0) {
+        *out = AI_ROBOT_ALWAYS_PICKOFF;
         return 1;
     }
     return 0;

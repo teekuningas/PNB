@@ -19,6 +19,7 @@
 #include "ai/play_judge.h"
 #include "ball_catch.h"
 #include "ball_flight.h"
+#include "fielding.h"
 #include "running.h"
 #include "vector_math.h"
 #include "player_motion.h"
@@ -105,8 +106,8 @@ static void think_ahead(
 // ---- The runners
 // -----------------------------------------------------------------------------------------------------
 
-// Before the pitch is let go: a base runner who is to leave with it is told so (and takes a visible
-// lead on 1st/2nd), and one who is not is told to stay. Both are repeat-safe values.
+// Before the pitch is let go: a base runner who is to leave with it is armed, and one who is not
+// stays calmly at his current lead (never dropping his lead as a tell). Both are repeat-safe values.
 static void order_runners_for_the_pitch(
     const MatchSession* match, const GameRulesState* rules, int with_the_pitch, IntentChannel* channel
 )
@@ -115,35 +116,72 @@ static void order_runners_for_the_pitch(
         const int runner = get_base_controller(match, &rules->referee, (BaseID)base);
         if (runner == -1) continue;
         const PlayerUnitState state = match->players[runner].batting.presence.state;
-        if (with_the_pitch && (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING)) {
-            declare_run(channel, (BaseID)base, RUNNER_ORDER_WITH_PITCH);
-            if (base == BASE_FIRST || base == BASE_SECOND) {
-                declare_lead(
-                    channel, (BaseID)base, (base == BASE_FIRST) ? FIRST_BASE_LEAD_METRES : SECOND_BASE_LEAD_METRES
-                );
-            }
-        } else if (!with_the_pitch && (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING)) {
-            declare_run(channel, (BaseID)base, RUNNER_ORDER_RETURN);
+        if (state != PLAYER_STATE_ON_BASE && state != PLAYER_STATE_LEADING) continue;
+        declare_run(channel, (BaseID)base, with_the_pitch ? RUNNER_ORDER_WITH_PITCH : RUNNER_ORDER_STAY);
+    }
+}
+
+// While play rests calmly at home before a pitch, execute the captain's planned dare leads on 1st/2nd.
+static void maintain_pre_pitch_leads(
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIBattingPlan* plan,
+    IntentChannel* channel
+)
+{
+    if (rules->referee.foul_state != FOUL_STATE_NONE || match->offers.free_walk != 0) return;
+    const int lukkari = match->fielding_posts.baseman[BASE_HOME];
+    if (lukkari == -1 || match->ball.holder != lukkari || !fielder_guards_base(match, field, lukkari, BASE_HOME)) {
+        return;
+    }
+    if (match->catching_action.kind != CATCHING_ACTION_NONE || match->ball.pitch_in_flight ||
+        !batter_stands_ready(&match->at_bat)) {
+        return;
+    }
+    for (int base = BASE_FIRST; base <= BASE_SECOND; base++) {
+        const int runner = get_base_controller(match, &rules->referee, (BaseID)base);
+        if (runner == -1) continue;
+        const PlayerUnitState state = match->players[runner].batting.presence.state;
+        if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING) {
+            declare_lead(channel, (BaseID)base, plan->lead_metres[base]);
         }
     }
 }
 
+// Pure physical check: is the ball-holder's body orientation during a throw gather facing near `base`?
+// Reads ONLY physical body.orientation (never catching_action.as.throw.target), so mid-charge
+// re-aim fakes fool the AI runner just like a human.
+static bool thrower_faces_base(const MatchSession* match, const FieldPositions* field, BaseID base)
+{
+    const int holder = match->ball.holder;
+    if (holder == -1) return false;
+    const PlayerBody* body = &match->players[holder].body;
+    const float olen = hypotf(body->orientation.x, body->orientation.z);
+    if (olen < EPSILON) return false;
+    const Vector3D target = (base == BASE_FIRST) ? field->first_base : field->second_base;
+    const float dx = target.x - body->location.x;
+    const float dz = target.z - body->location.z;
+    const float dlen = hypotf(dx, dz);
+    if (dlen < EPSILON) return false;
+    const float cos_angle = (body->orientation.x * dx + body->orientation.z * dz) / (olen * dlen);
+    return cos_angle > 0.92f; // within ~23 degrees
+}
+
 // The ball in play or a between-pitch pickoff / loose ball: everybody goes on or goes back as the
-// judge has it, asked afresh every tick. Quiet between-pitch moments (ball held at home with no
-// throw underway and nobody running) leave pre-pitch leads undisturbed.
+// judge has it, asked afresh every tick. Quiet between-pitch moments leave pre-pitch leads undisturbed,
+// and during a between-pitch throw gather a leading runner only reacts after `gather_react_ticks` when
+// the thrower's physical body orientation faces his base.
 static void run_the_bases(
-    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIMind* mind,
-    IntentChannel* channel
+    const MatchSession* match, const GameRulesState* rules, const FieldPositions* field, const AIBattingPlan* cap_plan,
+    const AIMind* mind, IntentChannel* channel
 )
 {
     if (rules->referee.foul_state != FOUL_STATE_NONE || pitch_is_being_delivered(match)) return;
     // A hit has to be read by the runners too.
     if (match->ball.reaction_ticks > 0) return;
 
-    const bool hit_in_play = (rules->between_pitch.bat_outcome != BAT_OUTCOME_NONE);
-    const bool pickoff_or_live_ball =
-        (match->ball.holder == -1 || match->catching_action.kind == CATCHING_ACTION_THROWING ||
-         !ball_is_home(match, field));
+    const bool gathering_throw = (match->catching_action.kind == CATCHING_ACTION_THROWING);
+    const bool loose_or_field_ball = (match->ball.holder == -1 || !ball_is_home(match, field));
+    const bool hit_still_active =
+        (rules->between_pitch.bat_outcome != BAT_OUTCOME_NONE && !batter_stands_ready(&match->at_bat));
     const int begin = team_player_begin(match->batting_team);
     bool any_running = false;
     for (int i = begin; i < begin + ROSTER_SIZE; i++) {
@@ -152,7 +190,26 @@ static void run_the_bases(
             break;
         }
     }
-    if (!hit_in_play && !pickoff_or_live_ball && !any_running) return;
+
+    // Between-pitch throw gather at home: read the thrower's physical body orientation after a
+    // human-like reaction beat (never peeking at catching_action.as.throw.target).
+    if (!hit_still_active && !loose_or_field_ball && !any_running) {
+        if (gathering_throw && match->catching_action.timer >= cap_plan->gather_react_ticks) {
+            for (int base = BASE_FIRST; base <= BASE_SECOND; base++) {
+                const int runner = get_base_controller(match, &rules->referee, (BaseID)base);
+                if (runner == -1 || match->players[runner].batting.presence.state != PLAYER_STATE_LEADING) continue;
+                if (thrower_faces_base(match, field, (BaseID)base)) {
+                    declare_run(channel, (BaseID)base, RUNNER_ORDER_RETURN);
+                }
+            }
+        }
+        return;
+    }
+
+    // During a clean between-pitch pickoff throw (not a batted ball, not dropped/on ground),
+    // a batter standing at home does not jump out of the box to challenge a crisp throw to 2nd/3rd.
+    const bool routine_pickoff_throw =
+        !hit_still_active && !match->ball.batted_in_flight && !match->ball.on_ground && !match->ball.dropped_in_flight;
 
     const BallClock clock = ball_clock_with_sight(read_ball_clock(match, field), mind->sight_scale);
     const RunningPlan plan = judge_running(match, rules, field, &clock, stake_now(rules));
@@ -166,10 +223,11 @@ static void run_the_bases(
         const bool forward = (state == PLAYER_STATE_RUNNING && player->path.going_forward);
         const bool leading = (state == PLAYER_STATE_LEADING);
         if (plan.goes[i] && !forward) {
+            if (base == BASE_HOME && state == PLAYER_STATE_AT_BAT && routine_pickoff_throw) continue;
             if (base != BASE_HOME || rules->half_inning.batter_may_leave_home) {
                 declare_run(channel, base, RUNNER_ORDER_NOW);
             }
-        } else if (!plan.goes[i] && (forward || (leading && (hit_in_play || pickoff_or_live_ball)))) {
+        } else if (!plan.goes[i] && (forward || (leading && (hit_still_active || loose_or_field_ball)))) {
             declare_run(channel, base, RUNNER_ORDER_RETURN);
         }
     }
@@ -296,6 +354,7 @@ void update_batting_ai(
     } else if (airborne) {
         play_the_flight(match, rules, &mind->swing, channel);
     }
+    maintain_pre_pitch_leads(match, rules, field, plan, channel);
     think_ahead(match, rules, field, plan, mind);
 
     if (!mind->swing.wrong_pitch && swing_may_be_declared(match)) {
@@ -310,5 +369,5 @@ void update_batting_ai(
         mind->thought_wait = 0;
     }
 
-    run_the_bases(match, rules, field, mind, channel);
+    run_the_bases(match, rules, field, plan, mind, channel);
 }

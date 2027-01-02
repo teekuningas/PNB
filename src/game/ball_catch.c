@@ -51,6 +51,7 @@ static void complete_catch(MatchSession* match, int catcher)
     ball->batted_in_flight = 0;
     ball->left_arena = 0;
     ball->reaction_ticks = 0;
+    ball->flight_ticks = 0;
     ball->location = match->players[catcher].body.location;
     ball->location.y = BALL_HEIGHT_WITH_PLAYER;
 }

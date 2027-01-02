@@ -10,8 +10,12 @@
 #include "runner_paths.h"
 #include "player_motion.h"
 #include <math.h>
+#include "actions/batting_system.h"
+#include "ball_catch.h"
 #include "field.h"
 #include "field_layout.h"
+#include "fielding.h"
+#include "running.h"
 #include "world.h"
 #include "rules_pure/base_control.h"
 #include "vector_math.h"
@@ -70,7 +74,9 @@ void run_to_next_base(MatchSession* match, const FieldPositions* field_positions
     run_to_target(match->players, index, &target);
 }
 
-void run_to_previous_base(MatchSession* match, const FieldPositions* field_positions, int index, BaseID base)
+static void retreat_runner_to_base(
+    MatchSession* match, const FieldPositions* field_positions, int index, BaseID base, bool clear_lead
+)
 {
     if (index == -1) return;
 
@@ -100,7 +106,7 @@ void run_to_previous_base(MatchSession* match, const FieldPositions* field_posit
 
     PlayerInfo* p = &match->players[index];
     match->runner_commitments.armed[base] = 0;
-    p->path.lead_metres = 0.0f;
+    if (clear_lead) p->path.lead_metres = 0.0f;
 
     // Repeat-safe: already settled on base or already sprinting back to this leg target -> no-op.
     const PlayerUnitState st = p->batting.presence.state;
@@ -118,6 +124,16 @@ void run_to_previous_base(MatchSession* match, const FieldPositions* field_posit
         p->batting.presence.state = PLAYER_STATE_RUNNING;
     }
     run_to_target(match->players, index, &target);
+}
+
+void run_to_previous_base(MatchSession* match, const FieldPositions* field_positions, int index, BaseID base)
+{
+    retreat_runner_to_base(match, field_positions, index, base, true);
+}
+
+void retreat_to_base_keeping_lead(MatchSession* match, const FieldPositions* field_positions, int index, BaseID base)
+{
+    retreat_runner_to_base(match, field_positions, index, base, false);
 }
 
 void send_armed_runner(
@@ -159,12 +175,19 @@ Vector3D runner_lead_point(const FieldPositions* field_positions, BaseID base, f
     return (Vector3D){from.x + radius * dx / len, 0.0f, from.z + radius * dz / len};
 }
 
-void set_runner_lead(MatchSession* match, const FieldPositions* field_positions, int index, BaseID base, float metres)
+static void apply_runner_lead(
+    MatchSession* match, const FieldPositions* field_positions, int index, BaseID base, float metres, bool sprint
+)
 {
     if (index == -1 || (base != BASE_FIRST && base != BASE_SECOND)) return;
     PlayerInfo* p = &match->players[index];
     const PlayerUnitState st = p->batting.presence.state;
-    // A lead never interrupts a runner who is already sprinting or advancing freely.
+    // Allow clearing a standing lead to 0 while already retreating onto the base; otherwise never
+    // interrupt a runner sprinting between bases or advancing freely.
+    if (st == PLAYER_STATE_RUNNING && p->path.going_forward == 0 && metres <= 0.0f) {
+        p->path.lead_metres = 0.0f;
+        return;
+    }
     if (st != PLAYER_STATE_ON_BASE && st != PLAYER_STATE_LEADING) return;
 
     const float limit = runner_max_lead_metres(field_positions, base);
@@ -192,10 +215,72 @@ void set_runner_lead(MatchSession* match, const FieldPositions* field_positions,
         return;
     }
 
-    // Repeat-safe: already walking toward this exact lead/stop point -> no-op.
-    if (p->motion.moving == 1 && p->motion.running == 0 && same_xz_point(p->body.target_location, target)) {
+    const int want_run = (sprint || clamped <= 0.0f) ? 1 : 0;
+    // Repeat-safe: already moving toward this exact lead/stop point -> no-op (preserve running gait
+    // if already running out to the same target).
+    if (p->motion.moving == 1 && (p->motion.running == want_run || (p->motion.running == 1 && clamped > 0.0f)) &&
+        same_xz_point(p->body.target_location, target)) {
         return;
     }
 
-    move_to_target(match->players, index, &target);
+    if (want_run) {
+        run_to_target(match->players, index, &target);
+    } else {
+        move_to_target(match->players, index, &target);
+    }
+}
+
+void set_runner_lead(MatchSession* match, const FieldPositions* field_positions, int index, BaseID base, float metres)
+{
+    apply_runner_lead(match, field_positions, index, base, metres, false);
+}
+
+// Pure physical check: has the ball left home base (other than a pitch in flight)?
+// Any ball out on the field — carried off home plate, thrown (after 0.20 s reaction), or batted
+// (after 0.20 s hit reaction) — is a risk to a leading runner, without ever peeking at ball.thrown_to.
+static bool ball_left_home_threatens_lead(const MatchSession* match, const FieldPositions* field)
+{
+    const BallInfo* ball = &match->ball;
+    if (ball->pitch_in_flight) return false;
+    if (ball->holder != -1) {
+        if (match->catching_action.kind == CATCHING_ACTION_PITCHING) return false;
+        return !ball_is_home(match, field);
+    }
+    if (ball->batted_in_flight) {
+        return ball->flight_ticks > FIELDERS_REACTION_TICKS;
+    }
+    if (ball->released_by != -1 && ball->moving && !ball->on_ground) {
+        return ball->flight_ticks >= RUNNER_THROW_REACTION_TICKS;
+    }
+    return !ball_is_home(match, field);
+}
+
+void update_runner_instinct(MatchSession* match, const FieldPositions* field_positions)
+{
+    const int lukkari = match->fielding_posts.baseman[BASE_HOME];
+    const bool calm_at_home = lukkari != -1 && match->ball.holder == lukkari &&
+                              fielder_guards_base(match, field_positions, lukkari, BASE_HOME) &&
+                              match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight &&
+                              batter_stands_ready(&match->at_bat) && match->offers.free_walk == 0;
+    const bool threatened = ball_left_home_threatens_lead(match, field_positions);
+
+    const int begin = team_player_begin(match->batting_team);
+    const int end = team_player_end(match->batting_team);
+    for (int i = begin; i < end; i++) {
+        const PlayerInfo* p = &match->players[i];
+        const BaseID base = p->batting.presence.base_id;
+        if (base != BASE_FIRST && base != BASE_SECOND) continue;
+
+        const PlayerUnitState st = p->batting.presence.state;
+        const bool has_standing_lead = p->path.lead_metres > 0.0f;
+
+        if (threatened && (st == PLAYER_STATE_LEADING || (st == PLAYER_STATE_ON_BASE && has_standing_lead))) {
+            if (st == PLAYER_STATE_LEADING || p->motion.moving) {
+                retreat_to_base_keeping_lead(match, field_positions, i, base);
+            }
+        } else if (!threatened && calm_at_home && st == PLAYER_STATE_ON_BASE && !p->motion.moving &&
+                   has_standing_lead) {
+            apply_runner_lead(match, field_positions, i, base, p->path.lead_metres, true);
+        }
+    }
 }

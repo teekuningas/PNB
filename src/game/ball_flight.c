@@ -19,6 +19,7 @@ void update_ball_status(MatchSession* match, const ArenaGeometry* arena)
     if (ball->holder != -1 || ball->moving == 0) return;
 
     const BallTouch touch = ball_step(ball, arena, match->return_play.kind != RETURN_NONE);
+    ball->flight_ticks++;
 
     if (touch.first_ground) {
         match->events.ball_hit_ground = 1;
@@ -51,6 +52,7 @@ static void set_ball_in_motion(BallInfo* ball, Vector3D velocity)
     ball->flight_has_hit_ground = 0;
     ball->on_ground = 0;
     ball->holder = -1;
+    ball->flight_ticks = 0;
     vec3_set_xyz(&(ball->velocity), velocity.x, velocity.y, velocity.z);
 }
 

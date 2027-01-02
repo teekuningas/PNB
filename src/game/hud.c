@@ -1050,20 +1050,6 @@ static void draw_base_card(const SceneView* scene, double alpha, UiRect area, co
     const char* base_lbls[4] = {i18n_get(scene->language, STR_HUD_HOME_SHORT), "1", "2", "3"};
 
     for (int b = 0; b < 4; b++) {
-        int runner = live_markers ? get_base_controller(scene->match, &scene->rules->referee, (BaseID)b) : -1;
-        int armed_or_leading = 0;
-        if (runner != -1) {
-            if (scene->match->players[runner].batting.presence.state == PLAYER_STATE_LEADING ||
-                scene->match->players[runner].path.lead_metres > 0.0f) {
-                armed_or_leading = 1;
-            } else if (!team_is_ai(bat_ctrl) && scene->match->runner_commitments.armed[b] == 1) {
-                armed_or_leading = 1;
-            }
-        }
-        if (armed_or_leading) {
-            ui_draw_diamond_2d(bx[b], by[b], pad_r + 7.0f * size, 0.96f, 0.68f, 0.08f, 0.92f);
-            ui_draw_diamond_2d(bx[b], by[b], pad_r + 4.0f * size, 1.0f, 0.96f, 0.72f, 0.96f);
-        }
         ui_draw_diamond_2d(bx[b], by[b], pad_r + 2.0f, 0.08f, 0.13f, 0.05f, 0.92f);
         ui_draw_diamond_2d(bx[b], by[b], pad_r, 0.96f, 0.99f, 0.88f, 0.98f);
     }
@@ -1134,9 +1120,21 @@ static void draw_base_card(const SceneView* scene, double alpha, UiRect area, co
 
         float rx = bx[from_b] + (bx[to_b] - bx[from_b]) * phase;
         float ry = by[from_b] + (by[to_b] - by[from_b]) * phase;
-        ui_draw_diamond_2d(rx, ry, dot_r + 3.0f, 0.05f, 0.08f, 0.03f, 0.96f);
-        ui_draw_diamond_2d(rx, ry, dot_r + 1.2f, 1.0f, 1.0f, 1.0f, 0.96f);
-        ui_draw_diamond_2d(rx, ry, dot_r - 0.5f, runner_col[0], runner_col[1], runner_col[2], 1.0f);
+        const bool armed = !team_is_ai(bat_ctrl) && bid >= BASE_HOME && bid < BASE_COUNT &&
+                           scene->match->runner_commitments.armed[bid] == 1 &&
+                           get_base_controller(scene->match, &scene->rules->referee, bid) == i;
+        if (armed) {
+            // Bold the runner dot itself (at his physical location) when armed to leave on the next cue;
+            // leading distance on 1st/2nd is already shown neutrally by the runner dot's position alone.
+            ui_draw_diamond_2d(rx, ry, dot_r + 6.0f * size, 0.05f, 0.08f, 0.03f, 0.98f);
+            ui_draw_diamond_2d(rx, ry, dot_r + 4.0f * size, 0.98f, 0.76f, 0.14f, 0.98f);
+            ui_draw_diamond_2d(rx, ry, dot_r + 1.8f * size, 1.0f, 1.0f, 1.0f, 0.98f);
+            ui_draw_diamond_2d(rx, ry, dot_r + 0.3f * size, runner_col[0], runner_col[1], runner_col[2], 1.0f);
+        } else {
+            ui_draw_diamond_2d(rx, ry, dot_r + 3.0f, 0.05f, 0.08f, 0.03f, 0.96f);
+            ui_draw_diamond_2d(rx, ry, dot_r + 1.2f, 1.0f, 1.0f, 1.0f, 0.96f);
+            ui_draw_diamond_2d(rx, ry, dot_r - 0.5f, runner_col[0], runner_col[1], runner_col[2], 1.0f);
+        }
     }
 }
 

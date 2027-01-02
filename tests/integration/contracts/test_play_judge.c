@@ -653,7 +653,7 @@ int test_position_batting_ai_reacts_to_between_pitch_pickoff(void)
 
     AIControllerState ai;
     init_ai_controller(&ai, 77u);
-    const AIBattingPlan plan = {0};
+    const AIBattingPlan plan = {.gather_react_ticks = 15};
 
     // 1. Quiet ball at home: leading runner is NOT recalled.
     {
@@ -669,11 +669,19 @@ int test_position_batting_ai_reacts_to_between_pitch_pickoff(void)
         ASSERT_EQ(0, saw_return, "quiet ball resting at home must not recall a standing pre-pitch lead");
     }
 
-    // 2. Pitcher begins throwing a pickoff to 1st (bat_outcome still BAT_OUTCOME_NONE): runner retreats!
+    // 2a. Pitcher begins throwing a pickoff to 1st, but either before gather_react_ticks or while facing
+    //     2nd (fake-aim): runner on 1st does NOT prematurely retreat (never peeks at catching_action.as.throw.target).
     {
+        const int pitcher = m->fielding_posts.baseman[BASE_HOME];
         m->catching_action = (CatchingAction){
             .kind = CATCHING_ACTION_THROWING,
+            .timer = 20,
             .as.throw = {.target = BASE_FIRST, .power = 0.8f, .powered = 1},
+        };
+        m->players[pitcher].body.orientation = (Vector3D){
+            field->second_base.x - m->players[pitcher].body.location.x,
+            0.0f,
+            field->second_base.z - m->players[pitcher].body.location.z,
         };
         IntentChannel ch = {0};
         update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
@@ -684,7 +692,38 @@ int test_position_batting_ai_reacts_to_between_pitch_pickoff(void)
                 saw_return = 1;
             }
         }
-        ASSERT_EQ(1, saw_return, "batting AI recalls leading runner on between-pitch pickoff throw windup");
+        ASSERT_EQ(0, saw_return, "thrower facing 2nd does not trigger 1st-base gather retreat");
+
+        // Facing 1st, but still before gather_react_ticks: waits for human-like reaction beat.
+        m->players[pitcher].body.orientation = (Vector3D){
+            field->first_base.x - m->players[pitcher].body.location.x,
+            0.0f,
+            field->first_base.z - m->players[pitcher].body.location.z,
+        };
+        m->catching_action.timer = 10;
+        ch = (IntentChannel){0};
+        update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
+        saw_return = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_FIRST &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_RETURN) {
+                saw_return = 1;
+            }
+        }
+        ASSERT_EQ(0, saw_return, "gather retreat waits for gather_react_ticks");
+
+        // 2b. Facing 1st past gather_react_ticks: batting AI immediately recalls leading runner!
+        m->catching_action.timer = 15;
+        ch = (IntentChannel){0};
+        update_batting_ai(m, r, field, &plan, &ai.minds[0], &ch);
+        saw_return = 0;
+        for (int i = 0; i < ch.count; i++) {
+            if (ch.message[i].kind == INTENT_RUNNER_ORDER && ch.message[i].as.runner_order.base == BASE_FIRST &&
+                ch.message[i].as.runner_order.order == RUNNER_ORDER_RETURN) {
+                saw_return = 1;
+            }
+        }
+        ASSERT_EQ(1, saw_return, "batting AI recalls leading runner once thrower faces 1st past gather_react_ticks");
     }
 
     // 3. Pickoff throw released into flight toward 1st: runner still retreats!
@@ -723,6 +762,88 @@ int test_position_batting_ai_reacts_to_between_pitch_pickoff(void)
         }
         ASSERT_EQ(1, saw_now, "batting AI sends leading runner forward on a wild between-pitch throw");
     }
+
+    cleanup_scenario(ctx);
+    return TEST_PASSED;
+}
+
+// Named position 8: close pesäkilpa throw margin and honest pickoff envelope in judge_best_burn.
+//   - When no sure burn exists, an actively running runner beating the throw by <= 12 ticks (0.24 s)
+//     still draws a throw instead of meekly throwing home.
+//   - A sure burn always outranks a close-race challenge, and a hopeless race (> 12 ticks late) is skipped.
+//   - Pickoff envelope: calm baseline lead is ignored; greedy dare lead is attacked; §22 delay_warned
+//     suppresses speculative pickoffs.
+int test_position_close_pesakilpa_throw_margin_and_pickoff_envelope(void)
+{
+    ScenarioContext* ctx = create_scenario();
+    MatchSession* m = ctx->state->match;
+    GameRulesState* r = ctx->state->rules;
+    const FieldPositions* field = ctx->state->field_positions;
+
+    // 1. Close pesäkilpa challenge vs hopeless race vs sure burn priority.
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.5f);
+    initialize_referee_from_physical_state(ctx);
+    m->players[ON_FIRST].batting.presence.state = PLAYER_STATE_RUNNING;
+    m->players[ON_FIRST].path.going_forward = 1;
+
+    const float fwd = runner_ticks_forward(m, field, ON_FIRST);
+    BallClock clock = ball_at_every_base_after(1000.0f);
+    clock.to[BASE_SECOND].ticks = fwd + 8.0f; // runner beats throw by 8 ticks (0.16 s)
+    ASSERT_EQ(
+        BASE_SECOND, judge_best_burn(m, r, field, &clock, false),
+        "challenges close pesäkilpa race within margin instead of giving up"
+    );
+
+    clock.to[BASE_SECOND].ticks = fwd + 25.0f; // hopeless 0.50 s late
+    ASSERT_EQ(BASE_NONE, judge_best_burn(m, r, field, &clock, false), "does not waste throw on hopeless race");
+
+    // Add a sure burn on 3rd -> home: sure burn must always beat a close challenge at 2nd.
+    place_runner_at_base(ctx, 3, BASE_THIRD, 0.4f);
+    m->players[3].batting.presence.state = PLAYER_STATE_RUNNING;
+    m->players[3].path.going_forward = 1;
+    r->referee.batting_players[3].current_safety_base = BASE_THIRD;
+    clock.to[BASE_SECOND].ticks = fwd + 6.0f;
+    clock.to[BASE_HOME].ticks = runner_ticks_forward(m, field, 3) - 5.0f;
+    ASSERT_EQ(BASE_HOME, judge_best_burn(m, r, field, &clock, false), "sure burn always beats close-race challenge");
+    cleanup_scenario(ctx);
+
+    // 2. Honest pickoff envelope from home -> 1st.
+    ctx = create_scenario();
+    m = ctx->state->match;
+    r = ctx->state->rules;
+    field = ctx->state->field_positions;
+    setup_batter_at_home(ctx, 0);
+    place_runner_at_base(ctx, ON_FIRST, BASE_FIRST, 0.0f);
+    setup_pitcher_ready(ctx);
+    const int first_man = m->fielding_posts.baseman[BASE_FIRST];
+    m->players[first_man].body.location = field->first_base_post;
+    initialize_referee_from_physical_state(ctx);
+
+    // Safe modest standing lead (0.75 m): body instinct beats the throw -> judge skips pointless pickoff.
+    const Vector3D base_pos = runner_lead_point(field, BASE_FIRST, 0.75f);
+    m->players[ON_FIRST].body.location = base_pos;
+    m->players[ON_FIRST].batting.presence.state = PLAYER_STATE_LEADING;
+    BallClock pick_clk = read_ball_clock(m, field);
+    ASSERT_EQ(
+        BASE_NONE, judge_best_burn(m, r, field, &pick_clk, true),
+        "judge ignores safe modest 0.75 m lead that beats 0.20 s body-instinct pickoff"
+    );
+
+    // Greedy dare lead (3.5 m): throw beats 0.20 s body instinct -> judge fires pickoff to 1st!
+    const Vector3D dare_pos = runner_lead_point(field, BASE_FIRST, 3.5f);
+    m->players[ON_FIRST].body.location = dare_pos;
+    pick_clk = read_ball_clock(m, field);
+    ASSERT_EQ(
+        BASE_FIRST, judge_best_burn(m, r, field, &pick_clk, true),
+        "judge attacks greedy 3.5 m dare lead past the 0.20 s body-instinct envelope"
+    );
+
+    // Under §22 delay_warned, skip speculative pickoff (3.5 m is beat-able by gather read, so ball_from > back).
+    r->half_inning.delay_warned = 1;
+    ASSERT_EQ(
+        BASE_NONE, judge_best_burn(m, r, field, &pick_clk, true),
+        "§22 delay_warned suppresses speculative pickoff so AI avoids giving away free walks"
+    );
 
     cleanup_scenario(ctx);
     return TEST_PASSED;

@@ -32,6 +32,8 @@ typedef enum {
     AI_ROBOT_ALWAYS_LOW = 5, // always pitches low strikes in FORMATION_AUTO
     AI_ROBOT_ALWAYS_TOLPPA = 6, // always pitches a high tolppa in FORMATION_AUTO
     AI_ROBOT_ALWAYS_EDGES = 7, // always defends in FORMATION_EDGES
+    AI_ROBOT_GREEDY_LEAD = 8, // always dares a reckless deep lead off 1st/2nd without reading gathers
+    AI_ROBOT_ALWAYS_PICKOFF = 9, // always throws pickoffs at leading runners (tests §22 heittely)
 } AIRobotMode;
 
 // The dials that shape a mind's strength while keeping physical execution (the hand) identical:
@@ -112,6 +114,7 @@ typedef struct _AICatchingPlan {
     float pitch_power; // intended toss height [0, 1]
     float pitch_direction; // intended placement: 0.0 = strike centre, ±offset = deliberate väärä
     int pickoff_leads; // 1 = attack leading runners at their own base (§20(3))
+    int force_pickoff; // 1 = robot override: throw pickoffs at any leading runner regardless of safety
 } AICatchingPlan;
 
 // Plain plan handed from the batting captain (pelinjohto) to the batting hands.
@@ -120,6 +123,8 @@ typedef struct _AIBattingPlan {
     int fixed_hit; // 1 = robot override: execute the fixed hit below without imagining alternatives
     PicturedHit hit;
     int fixed_with_pitch;
+    float lead_metres[BASE_COUNT]; // desired standing lead on 1st/2nd (0 = stand on base)
+    int gather_react_ticks; // ticks into a throw gather before reading the thrower's facing (999 = instinct only)
 } AIBattingPlan;
 
 // Per-match decaying counts of where the opponent hits (direction and landing depth).
@@ -166,6 +171,9 @@ typedef struct _AIMind {
     int sight_used; // a play has begun since it was drawn
     int sight_drawn;
     float sight_scale;
+    int tactics_drawn; // 1 once per-play dare_lead & gather_react_ticks were drawn for this settled play
+    float dare_lead[BASE_COUNT]; // per-play tactical dare lead on 1st/2nd (drawn once per settled play)
+    int gather_react_ticks; // per-play human-like reaction ticks to a pickoff gather facing this runner's base
 
     // Catching controller's decision pause: who currently holds the ball and for how many ticks,
     // reset whenever possession changes or a catching action starts.

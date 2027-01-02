@@ -124,20 +124,11 @@ void consolidation_update(
 // ===============================================================================================
 
 // The pitch came down unhit. The release sent every base runner told to go before it, so whoever still has an order
-// was given it in the flight, to go on the hit: there was none, and he stays, back on his base if he had led off.
-static void
-lapse_orders_given_in_flight(MatchSession* match, const FieldPositions* field_positions, const RefereeState* referee)
+// was given it in the flight, to go on the hit: there was none, and his arm lapses while any standing lead remains.
+static void lapse_orders_given_in_flight(MatchSession* match)
 {
     for (BaseID base = BASE_FIRST; base < BASE_COUNT; base++) {
-        if (!match->runner_commitments.armed[base]) continue;
         match->runner_commitments.armed[base] = 0;
-        const int runner = get_base_controller(match, referee, base);
-        if (runner == -1) continue;
-        if (match->players[runner].batting.presence.state == PLAYER_STATE_LEADING) {
-            run_to_previous_base(match, field_positions, runner, base);
-        } else if (match->players[runner].path.lead_metres > 0.0f) {
-            set_runner_lead(match, field_positions, runner, base, 0.0f);
-        }
     }
 }
 
@@ -157,6 +148,7 @@ static int enforce_legal_state(
                 }
                 match->players[pid].batting.presence.state = PLAYER_STATE_OUT;
                 match->players[pid].batting.presence.base_id = BASE_NONE;
+                match->players[pid].path.lead_metres = 0.0f;
                 move_player_out(match->players, field_positions, pid);
             }
         }
@@ -170,6 +162,7 @@ static int enforce_legal_state(
             BaseID scored_from = match->players[pid].batting.presence.base_id;
             match->players[pid].batting.presence.state = PLAYER_STATE_SCORED;
             match->players[pid].batting.presence.base_id = BASE_NONE;
+            match->players[pid].path.lead_metres = 0.0f;
             move_scored_player_home(match->players, field_positions, pid, scored_from);
         }
 
@@ -181,6 +174,7 @@ static int enforce_legal_state(
                 }
                 match->players[pid].batting.presence.state = PLAYER_STATE_WOUNDED;
                 match->players[pid].batting.presence.base_id = BASE_NONE;
+                match->players[pid].path.lead_metres = 0.0f;
                 move_player_out(match->players, field_positions, pid);
             }
         }
@@ -221,7 +215,7 @@ static int enforce_legal_state(
     int ball_pitch_resolved = 0;
     if (bps->pitch_result != PITCH_RESULT_NONE && match->ball.pitch_in_flight) {
         match->ball.pitch_in_flight = 0;
-        lapse_orders_given_in_flight(match, field_positions, referee);
+        lapse_orders_given_in_flight(match);
         // A BALL asks §26 / §8's free-walk question afresh in update_game_flow on this same tick.
         if (bps->pitch_result == PITCH_RESULT_BALL) {
             ball_pitch_resolved = 1;

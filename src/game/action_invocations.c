@@ -71,6 +71,10 @@ static void check_swing(
     const MatchSession* match, ClientInputState* input, const KeyStates* keys, int swing_key, int withdraw_key,
     TeamControlMode control, IntentChannel* channel
 );
+static void check_batting_lead(
+    const MatchSession* match, const FieldPositions* field, ClientInputState* input, const KeyStates* keys,
+    TeamControlMode control, const RefereeState* referee, IntentChannel* channel
+);
 static void check_batting_team_run(
     const MatchSession* match, ClientInputState* input, const KeyStates* keys, int key, TeamControlMode control,
     BaseID base, const RefereeState* referee, IntentChannel* channel
@@ -301,6 +305,8 @@ void action_invocations(
         input->leave_ball_armed = 0;
         input->formation_chord_used = false;
         input->direction_spent_on_chord = false;
+        memset(input->lead_hold_ticks, 0, sizeof(input->lead_hold_ticks));
+        memset(input->lead_dir_spent, 0, sizeof(input->lead_dir_spent));
         input->pitch_widget.meter.mode = WIDGET_IDLE;
         input->pitch_widget.meter.counter_max = 0;
         input->pitch_widget.meter.dir = 0;
@@ -344,6 +350,7 @@ void action_invocations(
     }
     check_batter_angle(match, input, keys, KEY_PLUS, KEY_MINUS, batting_control, &channels->batting);
     check_swing(match, input, keys, KEY_2, KEY_1, batting_control, &channels->batting);
+    check_batting_lead(match, field, input, keys, batting_control, referee, &channels->batting);
 
     check_batting_team_run(match, input, keys, KEY_DOWN, batting_control, BASE_HOME, referee, &channels->batting);
     check_batting_team_run(match, input, keys, KEY_LEFT, batting_control, BASE_FIRST, referee, &channels->batting);
@@ -677,6 +684,8 @@ void init_client_input(ClientInputState* input)
     for (int i = 0; i < BASE_COUNT; i++) {
         input->run_press_window[i] = 0;
         input->run_armed_player[i] = -1;
+        input->lead_hold_ticks[i] = 0;
+        input->lead_dir_spent[i] = false;
     }
     input->pitch_was_in_flight = 0;
     input->leave_ball_armed = 0;
@@ -813,6 +822,94 @@ static void check_swing(
     }
 }
 
+static float physical_lead_metres(const MatchSession* match, const FieldPositions* field, int runner, BaseID base)
+{
+    if (base != BASE_FIRST && base != BASE_SECOND) return 0.0f;
+    const Vector3D centre = (base == BASE_FIRST) ? field->first_base : field->second_base;
+    const float beyond = vec3_distance_xz(&match->players[runner].body.location, &centre) - BASE_RADIUS;
+    return (beyond > 0.0f) ? beyond : 0.0f;
+}
+
+// Standing lead control (granular per base, zero conflict with standalone Action 2):
+//   - Hold Action 2 (KEY_1) + hold Left (1st) or Right (2nd) past LEAD_HOLD_THRESHOLD_TICKS while calm
+//     at home -> smoothly walks that runner outward and plants him right where he stands on release.
+//   - Hold Action 2 (KEY_1) + quick-click Left (1st) or Right (2nd) -> resets that base's standing lead
+//     to 0 m so the runner promptly runs back onto his base.
+// Standalone Action 2 never touches leads (stays dedicated to batter select, free walk, swing cancel).
+#define LEAD_HOLD_THRESHOLD_TICKS 10
+#define LEAD_WALK_LOOKAHEAD_METRES 0.35f
+
+static void check_batting_lead(
+    const MatchSession* match, const FieldPositions* field, ClientInputState* input, const KeyStates* keys,
+    TeamControlMode control, const RefereeState* referee, IntentChannel* channel
+)
+{
+    if (team_is_ai(control)) return;
+
+    const bool offers_open = match->offers.free_walk != 0 || match->offers.batter_seat != 0;
+    const int lukkari = match->fielding_posts.baseman[BASE_HOME];
+    const bool calm = !offers_open && lukkari != -1 && match->ball.holder == lukkari &&
+                      fielder_guards_base(match, field, lukkari, BASE_HOME) &&
+                      match->catching_action.kind == CATCHING_ACTION_NONE && !match->ball.pitch_in_flight;
+
+    static const BaseID lead_bases[2] = {BASE_FIRST, BASE_SECOND};
+    static const int lead_keys[2] = {KEY_LEFT, KEY_RIGHT};
+
+    for (int k = 0; k < 2; k++) {
+        const BaseID base = lead_bases[k];
+        const int key = lead_keys[k];
+        const bool chord_held =
+            !offers_open && !pitch_is_being_delivered(match) && keys->down[control][KEY_1] && keys->down[control][key];
+
+        if (chord_held) {
+            input->lead_hold_ticks[base]++;
+            input->lead_dir_spent[base] = true;
+            if (input->lead_hold_ticks[base] >= LEAD_HOLD_THRESHOLD_TICKS && calm) {
+                const int runner = get_base_controller(match, referee, base);
+                if (runner != -1) {
+                    const PlayerUnitState state = match->players[runner].batting.presence.state;
+                    if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING) {
+                        const float phys = physical_lead_metres(match, field, runner, base);
+                        const float limit = runner_max_lead_metres(field, base);
+                        const float ahead = fminf(phys + LEAD_WALK_LOOKAHEAD_METRES, limit);
+                        intent_push(
+                            channel, (IntentMessage){.kind = INTENT_RUNNER_LEAD,
+                                                     .as.runner_lead = {.base = base, .metres = ahead}}
+                        );
+                    }
+                }
+            }
+            continue;
+        }
+
+        if (input->lead_hold_ticks[base] > 0) {
+            if (!offers_open && !pitch_is_being_delivered(match)) {
+                const int runner = get_base_controller(match, referee, base);
+                if (runner != -1) {
+                    const PlayerUnitState state = match->players[runner].batting.presence.state;
+                    if (input->lead_hold_ticks[base] < LEAD_HOLD_THRESHOLD_TICKS) {
+                        if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_LEADING ||
+                            (state == PLAYER_STATE_RUNNING && match->players[runner].path.going_forward == 0)) {
+                            intent_push(
+                                channel, (IntentMessage){.kind = INTENT_RUNNER_LEAD,
+                                                         .as.runner_lead = {.base = base, .metres = 0.0f}}
+                            );
+                        }
+                    } else if (calm && state == PLAYER_STATE_LEADING) {
+                        // Plant the runner right where he stands on release (zero runaway coasting).
+                        const float phys = physical_lead_metres(match, field, runner, base);
+                        intent_push(
+                            channel, (IntentMessage){.kind = INTENT_RUNNER_LEAD,
+                                                     .as.runner_lead = {.base = base, .metres = phys}}
+                        );
+                    }
+                }
+            }
+            input->lead_hold_ticks[base] = 0;
+        }
+    }
+}
+
 static void check_batting_team_run(
     const MatchSession* match, ClientInputState* input, const KeyStates* keys, int key, TeamControlMode control,
     BaseID base, const RefereeState* referee, IntentChannel* channel
@@ -820,6 +917,10 @@ static void check_batting_team_run(
 {
     if (control == CONTROL_AI) return;
     if (!keys->released[control][key]) return;
+    if (input->lead_dir_spent[base]) {
+        input->lead_dir_spent[base] = false;
+        return;
+    }
 
     int index = get_base_controller(match, referee, base);
     if (index == -1) return;
@@ -830,17 +931,21 @@ static void check_batting_team_run(
         input->run_press_window[base] = 0;
         input->run_armed_player[base] = -1;
     } else {
-        PlayerUnitState state = match->players[index].batting.presence.state;
-        if ((state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT) && input->run_armed_player[base] != index) {
+        const PlayerUnitState state = match->players[index].batting.presence.state;
+        const bool throw_live =
+            match->catching_action.kind == CATCHING_ACTION_THROWING ||
+            (match->ball.holder == -1 && !match->ball.pitch_in_flight && !match->ball.batted_in_flight);
+        if (throw_live && state == PLAYER_STATE_LEADING) {
+            // Immediate manual duck-back during a pickoff gather or throw flight (keeps standing lead).
+            order = RUNNER_ORDER_RETURN;
+            input->run_armed_player[base] = -1;
+        } else if ((state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT || state == PLAYER_STATE_LEADING) &&
+                   input->run_armed_player[base] != index) {
             order = RUNNER_ORDER_WITH_PITCH;
             input->run_armed_player[base] = index;
-            if (base == BASE_FIRST || base == BASE_SECOND) {
-                const float lead = (base == BASE_FIRST) ? FIRST_BASE_LEAD_METRES : SECOND_BASE_LEAD_METRES;
-                intent_push(
-                    channel,
-                    (IntentMessage){.kind = INTENT_RUNNER_LEAD, .as.runner_lead = {.base = base, .metres = lead}}
-                );
-            }
+        } else if (state == PLAYER_STATE_ON_BASE || state == PLAYER_STATE_AT_BAT || state == PLAYER_STATE_LEADING) {
+            order = RUNNER_ORDER_STAY;
+            input->run_armed_player[base] = -1;
         } else {
             order = RUNNER_ORDER_RETURN;
             input->run_armed_player[base] = -1;

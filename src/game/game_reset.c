@@ -447,6 +447,7 @@ static void initialize_ball_info(MatchSession* match)
     match->ball.holder = -1;
     match->ball.released_by = -1;
     match->ball.reaction_ticks = 0;
+    match->ball.flight_ticks = 0;
 }
 // Empty everything a play can have left on the table that is not physics: the catching action in progress,
 // the at-bat swing cycle, the runners' standing orders, and who the catching team controls. Each is cleared as a
